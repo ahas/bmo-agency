@@ -315,10 +315,10 @@ pub async fn clear_one(db: &DatabaseConnection, account: &str, node: &str) -> Re
 }
 
 /// Why a node cannot stand in an account's record with the marks given, or none where it can. The node service
-/// keeps the node; a node it reserves for a service is the administrator's account's alone to hold, since a
+/// keeps the node; a node it reserves for a service is a platform administrator's account's alone to hold, since a
 /// person holding one would turn a platform machine into an owned node; and a node no hub link reaches is no PC,
-/// so a record naming one carries neither `own` nor `default` unless the account is the administrator's, whose
-/// own machine is this one. `administrator` is whether they are.
+/// so a record naming one carries neither `own` nor `default` unless the account is an administrator's, whose own
+/// machine this one may be. `administrator` is whether the relations answer the account `admin` on the platform.
 pub async fn refusal(
   nodes: &dyn NodeService,
   node: &str,
@@ -332,13 +332,13 @@ pub async fn refusal(
       "{node} is no node the node service keeps: name one the console's node screen lists, or join the machine to the \
        hub first"
     )),
-    // The administrator's account holds a node reserved for a service, which no other account may, and marks
+    // A platform administrator's account holds a node reserved for a service, which no other account may, and marks
     // this machine's entry as its own. A PC is reached through its hub link; a node reached over SSH alone lends
     // its account reach by itself.
     Some(read) if !administrator => match read.role {
       Some(role) => Some(format!(
-        "{node} is reserved for {role}, so it is no account's own machine: name another node; only the \
-           administrator frees a reserved node"
+        "{node} is reserved for {role}, so it is no account's own machine: name another node; only a \
+           platform administrator frees a reserved node"
       )),
       None if read.kind != NodeKind::Jake && marks.names_pc() => Some(format!(
         "{node} is no hub node, so it is no PC of the account: a record naming it carries neither `own` nor \
@@ -479,6 +479,14 @@ pub async fn owners_of<C: ConnectionTrait>(db: &C, node: &str) -> Result<Vec<Str
   Ok(owners)
 }
 
+/// The account `node` belongs to as a machine, as `machine_owner_of` judges it among the node's owners; none where
+/// it is no account's or that account is not a number.
+pub async fn machine_owner<C: ConnectionTrait>(db: &C, node: &str) -> Result<Option<i64>, Refusal> {
+  let owners = owners_of(db, node).await?;
+
+  Ok(machine_owner_of(db, node, &owners).await?.and_then(|account| account.parse().ok()))
+}
+
 /// The account `node` belongs to as a machine, among its `owners`: the one whose record marks it its own machine,
 /// else the one owner where a single account owns it; none otherwise.
 async fn machine_owner_of<C: ConnectionTrait>(
@@ -513,8 +521,9 @@ pub struct Caller<'a> {
 }
 
 /// What a caller acts as: the account it acts for, none for the deployment's own, whether it holds the
-/// administrator's grant, which an administrator's supervisor alone does, and the organisation unit its agent
-/// row is filed under where that row names no account, whose secret space such a caller is handed.
+/// administrator's grant, which a supervisor of an account the relations answer `admin` on the platform alone does,
+/// and the organisation unit its agent row is filed under where that row names no account, whose secret space such a
+/// caller is handed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActingFor {
   pub account: Option<String>,
@@ -558,21 +567,28 @@ impl ActingFor {
 
 /// What a caller acts as. Its account is the supervisor's it is, else the role agent's
 /// of its name, else the seat's its run holds at its role and folder, each by its `ownerAccount`. It holds the
-/// administrator's grant where it is a supervisor of the administrator's account. A
-/// thrown-away session's place is read as its session's agent.
+/// administrator's grant where it is a supervisor of an account `relations` answer `admin` on the platform; a caller
+/// asking no relations, which reads the account alone, and a check unanswered hold none. A thrown-away session's
+/// place is read as its session's agent.
 pub async fn acting_for<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
   caller: Caller<'_>,
+  relations: Option<&crate::relations::Relations>,
 ) -> Result<ActingFor, Refusal> {
   let agent =
     crate::apart_places::session_agent(data_root, caller.agent).unwrap_or_else(|| caller.agent.to_owned());
 
   if let Some(supervisor) = crate::supervisors::named(db, &agent).await? {
     let account = supervisor.owner_account.map(|account| account.to_string());
-    let administrator = match &account {
-      Some(account) => crate::account_isolation::is_administrator(db, account).await?,
-      None => false,
+    let administrator = match (supervisor.owner_account, relations) {
+      (Some(user), Some(relations)) => relations.is_admin(user).await.unwrap_or_else(|why| {
+        eprintln!(
+          "{agent}: whether account {user} stands as a platform administrator went unanswered: {why}"
+        );
+        false
+      }),
+      _ => false,
     };
 
     return Ok(ActingFor {
@@ -619,8 +635,8 @@ pub struct Access {
   pub agent: String,
   /// The account the caller acts for; none for the deployment's own.
   pub account: Option<String>,
-  /// Whether it holds the administrator's grant, which a supervisor of the administrator's own account holds:
-  /// where it is true, `account` names that account.
+  /// Whether it holds the administrator's grant, which a supervisor of an account the relations answer `admin` on
+  /// the platform holds: where it is true, `account` names that account.
   pub administrator: bool,
   pub reaches: bool,
   /// The node path of the workplace root of the caller's account, where its record names the node co-owned and the
@@ -630,14 +646,15 @@ pub struct Access {
 
 /// Whether `caller` reaches `node` (docs/person-nodes.md, 「Who reaches a node」): where its account owns the node,
 /// or where it holds the administrator's grant and the node is shared. The grant stands on an account: it is
-/// answered true only of a caller standing under the administrator's own, which `acting_for` then answers as the
-/// caller's `account`, so the grant names no account beside the read's own. It reaches no other owned node: the
-/// super-administrator holds nothing on a node by being one.
+/// answered true only of a caller standing under an account the relations answer `admin` on the platform, which
+/// `acting_for` then answers as the caller's `account`, so the grant names no account beside the read's own. It
+/// reaches no other owned node: an administrator holds nothing on a node by being one.
 pub async fn access<C: ConnectionTrait>(
   db: &C,
   data_root: &Path,
   node: &str,
   caller: Caller<'_>,
+  relations: &crate::relations::Relations,
 ) -> Result<Access, Refusal> {
   let owners = owners_of(db, node).await?;
   let machine_owner = machine_owner_of(db, node, &owners).await?;
@@ -647,7 +664,7 @@ pub async fn access<C: ConnectionTrait>(
     account,
     administrator,
     ..
-  } = acting_for(db, data_root, caller).await?;
+  } = acting_for(db, data_root, caller, Some(relations)).await?;
   let owns = |account: &str| owners.iter().any(|owner| owner == account);
   let reaches = account.as_deref().is_some_and(owns) || administrator && shared;
   let root = match &account {
@@ -778,8 +795,8 @@ pub async fn records_on<C: ConnectionTrait>(db: &C, node: &str) -> Result<Vec<(S
   )
 }
 
-/// Who sets a record or gives a unit a node: the deployment's own call, or a person, the administrator among them
-/// judged as the person they are, with whether the store records their account as the administrator's.
+/// Who sets a record or gives a unit a node: the deployment's own call, or a person, an administrator among them
+/// judged as the person they are, with whether the relations answer them `admin` on the platform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setter {
   Deployment,
@@ -787,7 +804,7 @@ pub enum Setter {
 }
 
 impl Setter {
-  /// Whether the call is the platform's: the deployment's own or the administrator's.
+  /// Whether the call is the platform's: the deployment's own or a platform administrator's.
   pub fn platform(self) -> bool {
     matches!(
       self,
@@ -878,7 +895,7 @@ impl std::fmt::Display for SetRefused {
       }
       Self::Shared { node } => write!(
         out,
-        "{node} is a shared node, the platform's: only the administrator designates its first owner"
+        "{node} is a shared node, the platform's: only a platform administrator designates its first owner"
       ),
       Self::NotOwner {
         node,
@@ -1009,12 +1026,13 @@ pub fn may_clear(
 
 /// Why an agent cannot make `node` its home, given the node's owners, or none where it can (docs/role-agents.md,
 /// 「What an agent is」): an agent runs on an owned node alone, one its account is among the owners of, and an agent
-/// of no account, the deployment's own, on one the administrator's account owns; a shared node takes none.
+/// of no account, the deployment's own, on one owned by an account the relations answer `admin` on the platform,
+/// `platform_owner`, where the caller found one; a shared node takes none.
 pub fn home_refused(
   node: &str,
   owners: &[String],
   account: Option<&str>,
-  administrators: Option<&str>,
+  platform_owner: Option<&str>,
 ) -> Option<String> {
   if owners.is_empty() {
     return Some(format!(
@@ -1024,7 +1042,7 @@ pub fn home_refused(
     ));
   }
 
-  let standing = account.or(administrators);
+  let standing = account.or(platform_owner);
 
   if standing.is_some_and(|account| owners.iter().any(|owner| owner == account)) {
     return None;
@@ -1032,7 +1050,7 @@ pub fn home_refused(
 
   let whose = match account {
     Some(account) => format!("account {account}"),
-    None => "the deployment, which stands on the administrator's account's nodes,".to_owned(),
+    None => "the deployment, which stands on the nodes of a platform administrator's account,".to_owned(),
   };
 
   Some(format!(

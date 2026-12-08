@@ -20,6 +20,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde_json::{Value, json};
 
 use crate::support::grounds::seeded_with;
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
 // A stand-in of `bmo-pocket`: the owner verbs as the personal apps' tests keep them, `--app` kept on the pointer, and
@@ -324,10 +325,10 @@ fn caller(headers: &HeaderMap) -> i64 {
   headers.get("owner-key").and_then(|key| key.to_str().ok()?.parse().ok()).unwrap_or(0)
 }
 
-async fn account_service(chain: Chain) -> String {
+fn account_service(chain: Chain) -> axum::Router {
   use axum::routing::{get, put};
 
-  let app = axum::Router::new()
+  axum::Router::new()
     .route(
       "/chain/kinds/{key}/resolve",
       get(|State(chain): State<Chain>, UrlPath(key): UrlPath<String>, Query(query): Query<BTreeMap<String, String>>| async move {
@@ -398,7 +399,10 @@ async fn account_service(chain: Chain) -> String {
     .route(
       "/chain/kinds/{key}/links/platform/rules",
       put(|State(chain): State<Chain>, UrlPath(key): UrlPath<String>, headers: HeaderMap, axum::Json(body): axum::Json<Value>| async move {
-        if caller(&headers).to_string() != ADMINISTRATOR {
+        // The platform's administrator writes any rule; a person writes the offer of an app they share alone.
+        let offer = key.starts_with("app.") && key.ends_with(".offered");
+
+        if caller(&headers).to_string() != ADMINISTRATOR && !(offer && caller(&headers) != 0) {
           return (StatusCode::FORBIDDEN, axum::Json(json!({ "code": "forbidden" })));
         }
 
@@ -410,23 +414,13 @@ async fn account_service(chain: Chain) -> String {
       "/units/{unit}",
       get(|UrlPath(unit): UrlPath<i64>| async move { axum::Json(json!({ "id": unit, "heads": [HEAD], "left": [], "path": [] })) }),
     )
-    // Every person here is a member, whose secrets stand in their own space (docs/tools.md, 「Whose secret space」).
-    .route(
-      "/users/{user}",
-      get(|UrlPath(user): UrlPath<i64>| async move { axum::Json(json!({ "id": user, "administrator": false })) }),
-    )
     .route(
       "/units/{unit}/subtree",
       get(|| async {
         axum::Json(json!({ "units": [{ "id": 40, "heads": [{ "user": HEAD }], "members": [{ "user": MAKER }, { "user": TEAMMATE }] }] }))
       }),
     )
-    .with_state(chain);
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  address
+    .with_state(chain)
 }
 
 struct Stood {
@@ -530,31 +524,23 @@ async fn stood() -> Stood {
 // which lets a test read a repository it made itself and no network.
 async fn stood_with(more: BTreeMap<String, String>) -> Stood {
   let chain = Chain::default();
-  let address = account_service(chain.clone()).await;
   let scratch = Scratch::new().await;
+  // The relations answer the platform administrator beside the chain's routes, behind the chain's token.
+  let relations = Stub::serving(scratch.db(), "chain-token", account_service(chain.clone())).await;
   let home = tempfile::tempdir().unwrap();
   let pocket = home.path().join("fake-pocket");
 
   std::fs::write(&pocket, POCKET).unwrap();
   std::fs::set_permissions(&pocket, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-  let mut variables = BTreeMap::from([
-    (personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned()),
-    ("WEB_ADDRESS".to_owned(), address),
-    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
-  ]);
+  let mut variables =
+    BTreeMap::from([(personal_apps::POCKET_VARIABLE.to_owned(), pocket.to_string_lossy().into_owned())]);
 
+  variables.extend(relations.variables());
   variables.extend(more);
   let ground = seeded_with(scratch.db(), home.path(), &variables).await;
 
-  scratch
-    .run(
-      &format!(
-        r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '{ADMINISTRATOR}')"#
-      ),
-      vec![],
-    )
-    .await;
+  relations.admin(ADMINISTRATOR.parse().unwrap());
 
   Stood {
     _scratch: scratch,

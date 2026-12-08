@@ -1,7 +1,7 @@
 //! The turn a person typed into a supervisor's program, read (docs/api.md, 「supervisors」; docs/agent-control.md,
 //! 「A person's typed turn, read」): answered only while the record holds the typed turn open, the program
-//! recorded is alive and its pane reads working or waiting on a question, with the administrator's account as the
-//! one that reaches a pane on this machine.
+//! recorded is alive and its pane reads working or waiting on a question, with the account the supervisor is filed
+//! under as the one that reaches a pane on this machine.
 
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use tokio::net::TcpListener;
 
 use crate::integration::common::herdr::HerdrModel;
 use crate::support::grounds::seeded;
-use crate::support::rows::{ADMINISTRATOR, supervisor};
+use crate::support::rows::{OWNER, supervisor};
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "control";
@@ -53,12 +53,6 @@ async fn a_typed_turn_is_answered_only_while_its_program_is_alive_and_on_it() {
   // A supervisor serving the platform stands here, on this machine, as every other stands on its account's
   // isolation node.
   supervisor(scratch.db(), AGENT, &[("serves_platform", 1i64.into())]).await;
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', $1) ON CONFLICT ("key") DO NOTHING"#,
-      vec![ADMINISTRATOR.to_string().into()],
-    )
-    .await;
 
   let place = Place::of(&ground.roots.data, AGENT);
   let places = Places::new(ground, Arc::default());
@@ -99,7 +93,7 @@ async fn a_typed_turn_is_answered_only_while_its_program_is_alive_and_on_it() {
   )
   .unwrap();
 
-  let open = json!({ "turn": { "startedAt": 10, "typedBy": ADMINISTRATOR } });
+  let open = json!({ "turn": { "startedAt": 10, "typedBy": OWNER } });
 
   assert_eq!(read(port, AGENT).await, (200, open.clone()));
   herdr.agent_status(&pane, "blocked");

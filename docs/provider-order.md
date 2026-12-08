@@ -14,7 +14,7 @@ person's run goes out inside its road is `docs/supply.md`.
 
 ## A supply source is an axis inside a road
 
-- **A run of a person other than the administrator takes a supply source as it starts:** the person's own
+- **A run of a person takes a supply source as it starts,** a platform administrator's as any other's: the person's own
   credential, a platform source the supply hook reserves, or none (`docs/supply.md`). The source never moves a
   run to another provider or model: a source holding no credential for the road's provider is passed over, and
   one that runs out hands the run to the next source on the same road.

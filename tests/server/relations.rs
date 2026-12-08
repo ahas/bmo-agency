@@ -1,0 +1,100 @@
+//! The owner relations agency writes to the account service (docs/account-isolation.md, 「Relations」): each row filed
+//! under an account or a unit has its owner written, a row moved or gone has the one agency wrote removed, a tuple
+//! agency did not write is left alone, and what the service did not take is written on the next pass.
+
+use agency_server::relations::{Kind, Reconciled, Relation, Subject, Tuple, reconcile};
+
+use crate::support::grounds::ground_on;
+use crate::support::relations::Stub;
+use crate::support::rows;
+use crate::support::scratch::Scratch;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_owned_row_s_owner_is_written_once_and_taken_back_when_it_moves() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+  stub.admin(3);
+
+  let ground = ground_on(db.clone(), home.path());
+  let supervisor = Kind::Supervisor.object("tester");
+  let repository = Kind::Repository.object("tools");
+
+  rows::supervisor(db, "tester", &[("owner_account", 8i64.into())]).await;
+  rows::repository(db, "tools", "/repos/tools", &[("owner_unit", 4i64.into())]).await;
+
+  let first = reconcile(&ground).await.unwrap();
+
+  assert!(first.written >= 2, "{first:?}");
+  assert!(
+    stub
+      .written()
+      .contains(&Tuple::new(Subject::User(8), Relation::Owner, supervisor.clone()))
+  );
+  assert!(
+    stub
+      .written()
+      .contains(&Tuple::new(Subject::Unit(4), Relation::Owner, repository.clone()))
+  );
+  assert_eq!(reconcile(&ground).await.unwrap(), Reconciled::default());
+
+  scratch
+    .run(r#"UPDATE "supervisors" SET "owner_account" = 9 WHERE "name" = 'tester'"#, vec![])
+    .await;
+  scratch.run(r#"DELETE FROM "repositories" WHERE "name" = 'tools'"#, vec![]).await;
+
+  assert_eq!(
+    reconcile(&ground).await.unwrap(),
+    Reconciled {
+      written: 1,
+      removed: 2
+    }
+  );
+  assert!(
+    stub
+      .written()
+      .contains(&Tuple::new(Subject::User(9), Relation::Owner, supervisor.clone()))
+  );
+  assert!(!stub.written().contains(&Tuple::new(Subject::User(8), Relation::Owner, supervisor)));
+  assert!(!stub.written().iter().any(|tuple| tuple.object == repository));
+  assert!(stub.written().contains(&Tuple::admin(3)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owner_the_service_did_not_take_is_written_on_the_next_pass() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(db.clone(), home.path());
+  let owner = Tuple::new(Subject::User(8), Relation::Owner, Kind::Supervisor.object("tester"));
+
+  rows::supervisor(db, "tester", &[("owner_account", 8i64.into())]).await;
+  stub.answering(false);
+
+  assert_eq!(reconcile(&ground).await.unwrap().written, 0);
+
+  stub.answering(true);
+
+  assert!(reconcile(&ground).await.unwrap().written >= 1);
+  assert!(stub.written().contains(&owner));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deployment_naming_no_account_service_writes_nothing() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  rows::supervisor(scratch.db(), "tester", &[("owner_account", 8i64.into())]).await;
+
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  assert_eq!(reconcile(&ground).await.unwrap(), Reconciled::default());
+  assert_eq!(scratch.count(r#"SELECT count(*) FROM "relation_writes""#, vec![]).await, 0);
+}

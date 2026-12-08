@@ -12,7 +12,7 @@ use agency_server::now_ms;
 use cache_siren::reader::Passing;
 use cache_siren::{Keeping, Reader, Slot, Window};
 
-use crate::support::grounds::signed_in;
+use crate::support::grounds::{ground_on, signed_in};
 use crate::support::scratch::Scratch;
 
 /// A reader of Claude Code's windows whose reading stands for half an hour, and which passes over nothing.
@@ -48,6 +48,8 @@ const SPARE: Slot<'static> = Slot {
 async fn a_login_rests_until_a_full_window_s_reset_and_on_one_naming_none_only_while_its_reading_stands() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
+  let ground_home = tempfile::tempdir().unwrap();
+  let ground = &ground_on(db.clone(), ground_home.path());
   let now = now_ms() / 1000;
   let resets_at = now + 600;
   let read = Keeping::new(db.clone(), vec![Arc::new(HalfHour)]);
@@ -61,6 +63,7 @@ async fn a_login_rests_until_a_full_window_s_reset_and_on_one_naming_none_only_w
   let rest = |windows| async move {
     rest_until(
       Judging {
+        ground,
         db,
         windows,
         data_root: Path::new("/nonexistent"),
@@ -143,6 +146,8 @@ async fn a_login_rests_until_a_full_window_s_reset_and_on_one_naming_none_only_w
 async fn each_account_s_view_carries_its_own_headline_windows_and_an_endpoint_account_none() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
+  let ground_home = tempfile::tempdir().unwrap();
+  let ground = ground_on(db.clone(), ground_home.path());
   let windows = Keeping::new(db.clone(), vec![Arc::new(HalfHour)]);
   let window = |name: &str, used: f64| Window {
     name: name.into(),
@@ -188,6 +193,7 @@ async fn each_account_s_view_carries_its_own_headline_windows_and_an_endpoint_ac
     .unwrap();
 
   let views = views(Judging {
+    ground: &ground,
     db,
     windows: &windows,
     data_root: Path::new("/nonexistent"),
@@ -216,9 +222,12 @@ async fn each_account_s_view_carries_its_own_headline_windows_and_an_endpoint_ac
 async fn an_account_reports_only_the_windows_of_the_login_answering_for_it() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
+  let ground_home = tempfile::tempdir().unwrap();
+  let ground = ground_on(db.clone(), ground_home.path());
   let now = now_ms() / 1000;
   let windows = Keeping::new(db.clone(), vec![Arc::new(HalfHour)]);
   let judging = Judging {
+    ground: &ground,
     db,
     windows: &windows,
     data_root: Path::new("/nonexistent"),
@@ -343,8 +352,11 @@ fn the_earliest_moment_under_an_expiring_name_answers_in_milliseconds() {
 async fn an_account_never_signed_in_here_is_listed_as_holding_no_login() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
+  let ground_home = tempfile::tempdir().unwrap();
+  let ground = ground_on(db.clone(), ground_home.path());
   let windows = Keeping::new(db.clone(), vec![Arc::new(HalfHour)]);
   let judging = Judging {
+    ground: &ground,
     db,
     windows: &windows,
     data_root: Path::new("/nonexistent"),

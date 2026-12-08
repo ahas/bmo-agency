@@ -3,7 +3,6 @@
 //! credential, turned on or off, put in order, removed, and chosen to run on now. What is kept is where
 //! a credential is reached, never a credential.
 
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -12,7 +11,7 @@ use policy::fill_marks;
 use regex::Regex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde_json::Value;
-use tool_call::secret_space::{SecretSpace, Unreadable};
+use tool_call::secret_space::SecretSpace;
 
 use super::Refused;
 use super::claude_accounts::{Account, Credential, CredentialKind, EndpointModels, accounts};
@@ -100,16 +99,15 @@ impl CredentialGiven {
   }
 
   /// The same parts with the secret an `api-key` account's key sits in resolved under the data root's
-  /// `env/`, in the secret space of the account's owner as `space` answers it (docs/tools.md, 「Whose secret
-  /// space」): a change names the secret by its plain name, or by its whole address in that space, never another
-  /// path (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」). The space is asked only where
-  /// a secret is named; one that cannot be read refuses the change. A key file given for another kind is left as it
-  /// was given; `held` is the kind of the account changed, none for one added.
-  pub async fn with_secret_under(
+  /// `env/`, in `space`, the secret space of the account's owner (docs/tools.md, 「Whose secret space」): a change
+  /// names the secret by its plain name, or by its whole address in that space, never another path
+  /// (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」). A key file given for another kind is
+  /// left as it was given; `held` is the kind of the account changed, none for one added.
+  pub fn with_secret_under(
     mut self,
     held: Option<CredentialKind>,
     data_root: &Path,
-    space: impl Future<Output = Result<SecretSpace, Unreadable>>,
+    space: SecretSpace,
   ) -> Result<Self, SecretRefused> {
     let kind = self.kind.or(held).unwrap_or(CredentialKind::Directory);
 
@@ -118,7 +116,6 @@ impl CredentialGiven {
     }
 
     if let Some(named) = self.key_file.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
-      let space = space.await.map_err(|_| SecretRefused::SpaceUnreadable)?;
       let path = secret_path(data_root, &space, named).ok_or(SecretRefused::Name)?;
 
       self.key_file = Some(path.to_string_lossy().into_owned());
@@ -133,8 +130,6 @@ impl CredentialGiven {
 pub enum SecretRefused {
   /// The name is neither a plain name nor an address in the owner's space: the caller's to fix.
   Name,
-  /// The owner's standing could not be read, so their space is not known: nobody's to fix but the account service.
-  SpaceUnreadable,
 }
 
 impl SecretRefused {
@@ -142,7 +137,6 @@ impl SecretRefused {
   pub fn sentence(self) -> String {
     match self {
       Self::Name => CONTROL_WORDS.accounts.secret_name.clone(),
-      Self::SpaceUnreadable => CONTROL_WORDS.accounts.secret_space_unreadable.clone(),
     }
   }
 }
@@ -259,27 +253,20 @@ pub enum Names {
 }
 
 impl Names {
-  /// The names an account owned as `owner_account` and `owner_unit` stands among, given the platform's administrator.
-  pub fn of(owner_account: Option<i64>, owner_unit: Option<i64>, administrator: Option<i64>) -> Self {
+  /// The names an account owned as `owner_account` and `owner_unit` stands among.
+  pub fn of(owner_account: Option<i64>, owner_unit: Option<i64>) -> Self {
     match (owner_unit, owner_account) {
       (Some(unit), _) => Self::Unit(unit),
-      (None, Some(person)) if administrator.is_some() && Some(person) != administrator => {
-        Self::Person(person)
-      }
-      _ => Self::Platform,
+      (None, Some(person)) => Self::Person(person),
+      (None, None) => Self::Platform,
     }
   }
 
   /// The names of the accounts of `held` standing among these, every one but `but`'s.
-  pub fn held<'a>(
-    self,
-    held: &'a [Account],
-    administrator: Option<i64>,
-    but: Option<&str>,
-  ) -> Vec<&'a str> {
+  pub fn held<'a>(self, held: &'a [Account], but: Option<&str>) -> Vec<&'a str> {
     held
       .iter()
-      .filter(|one| Self::of(one.owner_account, one.owner_unit, administrator) == self)
+      .filter(|one| Self::of(one.owner_account, one.owner_unit) == self)
       .filter(|one| but != Some(one.id.as_str()))
       .map(|one| one.name.as_str())
       .collect()
@@ -434,10 +421,8 @@ pub async fn add_owned(
   owning: &Owning,
 ) -> Result<String, Refused> {
   let held = accounts(db).await?;
-  let administrator = super::claude_accounts::administrator(db).await?;
   let ids: Vec<&str> = held.iter().map(|one| one.id.as_str()).collect();
-  let names =
-    Names::of(owning.owner_account, owning.owner_unit, administrator).held(&held, administrator, None);
+  let names = Names::of(owning.owner_account, owning.owner_unit).held(&held, None);
   let id = minted_id(name, &ids).map_err(Refused::failed)?;
   let asked = given.over(None).map_err(Refused::failed)?;
   let reached = |credential: &Credential| match owning.node {
@@ -591,12 +576,7 @@ pub async fn update(
   };
 
   let others: Vec<&Account> = held.iter().filter(|one| one.id != id).collect();
-  let administrator = super::claude_accounts::administrator(db).await?;
-  let names = Names::of(account.owner_account, account.owner_unit, administrator).held(
-    &held,
-    administrator,
-    Some(id),
-  );
+  let names = Names::of(account.owner_account, account.owner_unit).held(&held, Some(id));
   let credential = given
     .filter(|given| !given.is_empty())
     .map(|given| given.over(Some(&account.credential)))

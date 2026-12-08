@@ -1,9 +1,9 @@
 //! The skills and MCP servers an account attaches to its agents (docs/person-nodes.md, 「Attaching skills and MCP
-//! servers」): the holders an account has — its supervisors and its role agents, and for the administrator's account
-//! those of no account too — and what is attached to each, kept in `agent_attachments`; the attached skills a launch
-//! places on a line that takes them, refused on one that does not, and none where they do not read whole; agency's
-//! own record of the account's MCP servers, `mcp_servers`; and the keys of the account's MCP servers a record's holder
-//! is not attached to, which its withheld-apps file names, every one where what is attached cannot be known.
+//! servers」): the holders an account has — its supervisors and its role agents — and what is attached to each,
+//! kept in `agent_attachments`; the attached skills a launch places on a line that takes them, refused on one that
+//! does not, and none where they do not read whole; agency's own record of the account's MCP servers, `mcp_servers`;
+//! and the keys of the account's MCP servers a record's holder is not attached to, which its withheld-apps file
+//! names, every one where what is attached cannot be known.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -563,23 +563,21 @@ struct Row {
   line: String,
 }
 
-// The account's holders: its supervisors, the oldest first, then its role agents by name; for the administrator's
-// account, those of no account as well.
+// The account's holders: its supervisors, the oldest first, then its role agents by name.
 async fn rows(ground: &Ground, account: &str) -> Result<Vec<Row>, Refused> {
-  let administrator = crate::account_isolation::is_administrator(&ground.db, account).await?;
   let number: Option<i64> = account.parse().ok();
   let supervisors = all(
     &ground.db,
     r#"SELECT "name", "label" FROM "supervisors"
-       WHERE "owner_account" = $1 OR ($2 AND "owner_account" IS NULL) ORDER BY "created_at", "name""#,
-    vec![number.into(), administrator.into()],
+       WHERE "owner_account" = $1 ORDER BY "created_at", "name""#,
+    vec![number.into()],
   )
   .await?;
   let agents = all(
     &ground.db,
     r#"SELECT a."name", a."role", r."line" FROM "role_agents" a LEFT JOIN "roles" r ON r."name" = a."role"
-       WHERE a."owner_account" = $1 OR ($2 AND a."owner_account" IS NULL) ORDER BY a."name""#,
-    vec![number.into(), administrator.into()],
+       WHERE a."owner_account" = $1 ORDER BY a."name""#,
+    vec![number.into()],
   )
   .await?;
   let mut found = Vec::new();

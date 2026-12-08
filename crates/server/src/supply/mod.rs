@@ -303,21 +303,36 @@ pub async fn settle_choice(
   }
 }
 
-/// The person a run is for, where it is for a person other than the administrator; none for the deployment's
-/// own runs.
-pub async fn person(ground: &Ground, account: Option<i64>) -> Result<Option<i64>, Refusal> {
-  let Some(account) = account else { return Ok(None) };
-
-  if crate::account_isolation::is_administrator(&ground.db, &account.to_string()).await? {
-    return Ok(None);
-  }
-
-  Ok(Some(account))
+/// The person a run is for, whoever they are; none for the deployment's own runs.
+pub async fn person(_ground: &Ground, account: Option<i64>) -> Result<Option<i64>, Refusal> {
+  Ok(account)
 }
 
 /// The account a named agent's runs are for: the supervisor's, else the role agent's.
 pub async fn account_of(ground: &Ground, agent: &str) -> Result<Option<i64>, Refusal> {
-  let acting = crate::person_nodes::acting_for(
+  Ok(acting(ground, agent).await?.account.and_then(|account| account.parse().ok()))
+}
+
+/// The account whose supply a named agent's runs go out on: `account_of`'s, but none for a supervisor serving the
+/// platform, whose runs are the deployment's own whichever account it is filed under (docs/supervisors.md,
+/// 「Serving the platform」).
+pub async fn payer_of(ground: &Ground, agent: &str) -> Result<Option<i64>, Refusal> {
+  let acting = acting(ground, agent).await?;
+
+  if acting.platform {
+    return Ok(None);
+  }
+
+  Ok(acting.account.and_then(|account| account.parse().ok()))
+}
+
+/// The account a supervisor's runs go out on the supply of: its own, none where it serves the platform.
+pub fn payer_of_supervisor(supervisor: &crate::supervisors::Supervisor) -> Option<i64> {
+  supervisor.owner_account.filter(|_| !supervisor.serves_platform)
+}
+
+async fn acting(ground: &Ground, agent: &str) -> Result<crate::person_nodes::ActingFor, Refusal> {
+  crate::person_nodes::acting_for(
     &ground.db,
     &ground.roots.data,
     crate::person_nodes::Caller {
@@ -325,14 +340,13 @@ pub async fn account_of(ground: &Ground, agent: &str) -> Result<Option<i64>, Ref
       role: None,
       checkout: None,
     },
+    None,
   )
-  .await?;
-
-  Ok(acting.account.and_then(|account| account.parse().ok()))
+  .await
 }
 
 /// The Claude logins a run walks, for the supply it goes out on: a person's own on personal supply, the
-/// lendable ones on a platform source, and the platform's and the administrator's for the deployment's own.
+/// lendable ones on a platform source, and the platform's for the deployment's own.
 pub fn carrying(chosen: Option<&Chosen>) -> Carrying {
   match chosen.map(|chosen| (&chosen.source, chosen.account)) {
     Some((Source::Personal | Source::Owned, Some(account))) => Carrying::Own(account),

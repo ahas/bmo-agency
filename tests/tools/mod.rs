@@ -15,6 +15,7 @@ mod deepseek_top_up_payment;
 mod jobs;
 mod manifests;
 mod person_nodes;
+mod relations;
 mod relay;
 mod secret_request;
 mod secret_space;

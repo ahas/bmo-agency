@@ -99,8 +99,8 @@ flowchart TD
   under the data root's `env/` among them. Where a tool of its own does a task, the tool is the road; where none
   does, the shell is, and the task is done before a road of its own is asked for. The shell guard refuses one
   thing, a command that would start Claude Code (「No print mode」). A role's run is held by the job guard.
-- **Every account's supervisor and runs reach their own node alone,** the administrator's account among them,
-  a supervisor serving the platform aside: its PC, or its isolation node on this machine under a user of its own,
+- **Every account's supervisor and runs reach their own node alone,** a platform administrator's account among
+  them, a supervisor serving the platform aside: its PC, or its isolation node on this machine under a user of its own,
   reading and writing nothing outside that user's home (`docs/account-isolation.md`).
 
 ## A run in a pane of its own

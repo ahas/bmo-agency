@@ -20,15 +20,15 @@ fn words() -> &'static UsageSourceWords {
   &CONTROL_WORDS.usage_sources
 }
 
-// The person a call on their own sources acts for, and whether they are the administrator; the refusal of a call
-// naming none.
+// The person a call on their own sources acts for, and whether the relations answer them `admin` on the platform;
+// the refusal of a call naming none.
 fn person(call: &Call) -> impl std::future::Future<Output = Result<(i64, bool), Refused>> + Send + 'static {
   let acting = Acting::of(call);
+  let ground = call.shared_ground();
 
   async move {
     match acting.await? {
-      Acting::Person(user) => Ok((user, false)),
-      Acting::Administrator(user) => Ok((user, true)),
+      Acting::Person(user) => Ok((user, crate::relations::is_admin(&ground, user).await?)),
       Acting::Platform => {
         Err(Refused::new(StatusCode::FORBIDDEN, &words().no_person).with_code("forbidden"))
       }
@@ -88,7 +88,8 @@ fn name_given(value: &Value) -> Result<String, Refused> {
   })
 }
 
-// An address given, checked as a person may name it: the administrator any, another person the internet's alone.
+// An address given, checked as a person may name it: a platform administrator any, another person the internet's
+// alone.
 async fn url_given(value: &Value, administrator: bool) -> Result<String, Refused> {
   let address = value
     .as_str()

@@ -95,24 +95,24 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   telling a block that will pass from an answer that cannot be taken (`docs/agent-control.md`, 「A kept answer is
   carried out when the block has passed」).
 - **A call carrying a key is the person it names, `Owner-Role: administrator` included.** `Owner-Role` widens no
-  reach on any route this section governs. Whether that person is the administrator is agency's own record of
-  the administrator's account, the store's `users_administrator` (`docs/account-isolation.md`, 「The scope」):
-  the key naming that account is the administrator's call, and a key naming any other account is a member's,
-  whatever role it carries. The administrator's account stands with the platform, so beside what it reaches
-  as a person it reaches the platform's own rows, those filed under no account and no unit, changes the roles,
-  and acts on the platform's supply as that supply's owner. Another account's rows, and the rows of a unit it
-  does not head, it reaches no more than any person does. A store naming no administrator's account leaves
-  every key a member's.
-- **A call naming `Owner-Role` and no key is a console login with no user, never the platform's.** Naming
-  `administrator`, as the administrator's own console login does, it is the administrator's account the store
-  records, refused 403 `forbidden` where it records none; naming any other role it names no person agency reads
-  and is refused 403 `forbidden`, as a key that is no user id is.
-- **The platform's supply is the administrator's own** (`docs/supply.md`, 「Owned supply」), so on the supply
-  routes, `/fallback`, `/accounts`, `/claude-logins`, `/personal-supply`, `/supply-test`, `/gateway-members`,
-  the registry's owner fields under `/models` and the custom providers, the administrator's call acts as the
-  platform does: it reads the platform's accounts and its own, each person's roads, and makes the changes
-  `docs/supply.md` gives the administrator alone, lending any account, filing an account under a unit and naming
-  a gateway member's or a registration's owner.
+  reach on any route this section governs. What that person may see, change or use is the account service's
+  relations' word (`docs/account-isolation.md`, 「Relations」), checked as the call is judged and recorded nowhere
+  in agency: a row filed under an account or a unit they hold `editor` on, which its owner holds, and the units
+  they head. A person the relations answer `admin` on the platform is a platform administrator, and there may be
+  several: beside what they reach as a person, they reach the platform's own rows, those filed under no account and
+  no unit, change the roles, file a row under another account and act on the platform's supply as the platform
+  does. Another account's rows, and the rows of a unit they do not head, they reach no more than any person does.
+  A check the account service does not answer, or a person's call where no account service is named, is refused
+  503 `access-unchecked`.
+- **A call naming `Owner-Role` and no key is a console login with no user, never the platform's,** and is refused
+  403 `forbidden`, as a key that is no user id is.
+- **The platform's supply is reached by a platform administrator as the platform reaches it** (`docs/supply.md`,
+  「Owned supply」), so on the supply routes, `/fallback`, `/accounts`, `/claude-logins`, `/personal-supply`,
+  `/supply-test`, `/gateway-members`, the registry's owner fields under `/models` and the custom providers, a
+  platform administrator's call reads the platform's accounts and its own, each person's roads, and makes the
+  changes `docs/supply.md` gives an administrator alone, lending any account, filing an account under a unit and
+  naming a gateway member's or a registration's owner. In what follows, 「the administrator」 is a platform
+  administrator so answered.
 - **A member's access to agent management is the console's.** Agent management is five parts, each under the
   console section of the agent management tab that holds it (the web's `docs/accounts.md`, 「Console
   sections」), a role's agents standing under the roles section with the roles:
@@ -175,9 +175,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   path naming a row the store does not hold goes on to its route, which answers it as it does. The caller
   carrying no key changes every row and files it where the body says. The administrator's call changes the rows
   of its own account and the platform's, and those of the units it heads; a row it adds is filed under the
-  platform where the body names no owner, a supervisor under its own account instead, under its own account where
-  the body names it, and a body naming
-  another account is refused 403 `forbidden` as a member's is.
+  platform where the body names no owner, a supervisor under its own account instead, and under the account the
+  body names, another's among them.
 - **The lists answer the rows the caller reaches.** `GET /supervisors`, `/role-agents`, `/repositories`,
   `/models` and `/runs` answer a member the rows filed under their own account and those filed under the units
   they head, a head above heading the units below; rows of the platform's and of another account stand in no
@@ -303,8 +302,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   them alike.
 - **A supervisor is owned by a login account,** `ownerAccount`, the id of the user it belongs to, the same id
   an account's `owner_account` names (`docs/store.md`), and never by an organisation unit, which holds no agent
-  and declares agents for its people instead: a supervisor is always someone's, the platform's own the
-  administrator's account's, and a row that names no account is refused its turns, 422 `no-owner`. A member named
+  and declares agents for its people instead: a supervisor is always someone's, and a row that names no account is refused its turns, 422 `no-owner`. A member named
   on the call registers, changes, resets and ends the supervisors of their own account (「Who a caller acts
   for」); the platform's own call writes the owner it is handed and is refused one it names none of.
 - **A supervisor answers its row:** `name`, `label`, `ownerAccount`; `aliases`, its call names as one line
@@ -379,7 +377,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **The answer is 201,** `supervisor`, as the read answers it, and `brain`, what became of its brain:
   `made`, `kept` where one already stood under its key, `none` where no brain is deployed, or `failed`, the
   failure logged. The registration stands whatever the brain answers; the brain is filed under its owner's
-  id as the account key where it names an owner account, and under `AGENCY_BRAIN_ACCOUNT` where it is a unit's.
+  id as the account key, and none is made for a supervisor of no owner.
 - **A supervisor's accounts on chat services** (`docs/supervisors.md`, 「Its accounts on chat services」):
   `GET /supervisors/{supervisorName}/accounts` lists them, each `service`, `number` (a string, as the service
   numbers it) and `secret` (the saved secret's name); `PUT /supervisors/{supervisorName}/accounts/{service}`
@@ -455,8 +453,8 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   reading as it then stands. A supervisor the store does not hold is answered 404.
 - **`GET /supervisors/{supervisorName}/typed-turn`** answers `turn`: the turn a person typed into the
   supervisor's program while the program is still on it (`docs/agent-control.md`, 「A person's typed turn, read」),
-  or null. A turn is `startedAt` and `typedBy`, the account that alone reaches the pane: the administrator's
-  account for a program on this machine, null on a node or where the store names no administrator. It is read
+  or null. A turn is `startedAt` and `typedBy`, the account that alone reaches the pane: the account the
+  supervisor is filed under for a program on this machine, null on a node or for a supervisor of no account. It is read
   afresh on every call and states facts only; whether they open anything is the caller's. A supervisor the store
   does not hold is answered 404.
 - **`POST /supervisors/{supervisorName}/resets`** starts a supervisor afresh (`docs/supervisors.md`,
@@ -567,7 +565,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   while it follows the supervisor.
 - **`GET /roles/{roleName}?askedBy=<supervisor>` answers the role as a run that supervisor asks reads it,** for a
   caller that walks the role's seats itself with no slot (「sessions」): `askedBy`, the supervisor; `agents`, only
-  the seats that supervisor's account may take, the account its row names, else the administrator's
+  the seats that supervisor's account may take, the account its row names, else the platform's seats of no account
   (`docs/role-slots.md`, 「Accounts」), a declaration never among them; and on each agent `askerRoads`, the
   supervisor's roads in their order where the agent follows its asker (`followsSupervisor`), an empty list where it
   does not (`docs/role-agents.md`, 「An agent that follows its asker」). A supervisor the store does not hold is
@@ -1766,7 +1764,7 @@ organisation unit it belongs to where a unit owns it, `node`, the node a
 person's login stands on or null, and `lendable`, whether the account goes out for another person's run on a
 platform source (`docs/supply.md`, 「The lendable accounts」); `update-account` takes `lendable` for any account,
 a person's, a unit's or the platform's, from the administrator alone, a person's call naming it refused 403
-`forbidden`; and takes `unitId` from the owner alone, a unit's number giving an account of no person's to that
+`forbidden`; and takes `unitId` from the administrator and the deployment's own call alone, a unit's number giving an account of no person's to that
 organisation (`docs/supply.md`, 「Organisation supply」), null giving it back to the platform, either leaving its
 `lendable` as it is, a person's account refused 422 `persons-own`. It may also name a base prompt that a worker-line run on it opens
 with. The list reports each account's kind, its home and, for an endpoint account, its base URL, key-file
@@ -1984,11 +1982,11 @@ new login the same way where it names neither, a name another of the platform's 
 | GET | `/org-units/{unit}/removal` | Count what removing an organisation unit for good would take, changing nothing. |
 | DELETE | `/org-units/{unit}` | Remove everything agency keeps of an organisation unit, for good. |
 
-- **The administrator's alone.** Each route takes the control token with `Owner-Role: administrator` — the
-  console vouches for the caller it verified, whatever account the `Owner-Key` names — or with an `Owner-Key`
-  naming the administrator's account (「Who a caller acts for」); any other caller — a member's key without the
-  role, a store naming no administrator's account, or the deployment's own caller carrying no key — is refused
-  403 `forbidden` before anything is read.
+- **A platform administrator's alone.** Each route takes the control token with an `Owner-Key` naming a person
+  the account service's relations answer `admin` on the platform (「Who a caller acts for」), whatever its
+  `Owner-Role`; any other caller — a member's key, a role with no key, or the deployment's own caller carrying no
+  key — is refused 403 `forbidden` before anything is read, and a check the account service does not answer 503
+  `access-unchecked`.
 - **The numbers:** `{account}` is a login account's user id, the number `Owner-Key` carries and an owner column
   holds, never a Claude account's id; `{unit}` is an organisation unit's id, and `company`, a query parameter, the
   unit's company where the caller names it. Each is a positive decimal whole number, anything else refused 400
@@ -2158,7 +2156,7 @@ new login the same way where it names neither, a name another of the platform's 
   changes the repositories of their own account and those filed under the units they head (「Who a caller
   acts for」, `docs/repositories.md`, 「An organisation's repository」), and removes none.
 - **A repository takes the work of its own side alone.** A side is one account, or the platform's: what is
-  filed under no account or under the administrator's own; a repository an organisation unit owns, `ownerUnit`,
+  filed under no account; a repository an organisation unit owns, `ownerUnit`,
   takes the work of the people of that unit's path alone (`docs/repositories.md`, 「An organisation's
   repository」). Work stands on a repository only where its holder —
   the supervisor that files or holds it, or the role agent's seat, by its `ownerAccount` — stands on the
@@ -2184,16 +2182,15 @@ new login the same way where it names neither, a name another of the platform's 
 - **A change is judged whole before anything is written:** its fields, its placement, its node checkouts and its
   sampling each judged first, and a refusal of any of them leaves the repository as it stood.
 - **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's
-  call carrying no `Owner-Key` or one whose `Owner-Key` names the administrator's account (「Who a caller acts
-  for」), whatever its `Owner-Role`, or a run's session token whose holder holds the capability
+  call carrying no `Owner-Key` or one whose `Owner-Key` names a person the relations answer `admin` on the
+  platform (「Who a caller acts for」), whatever its `Owner-Role`, or a run's session token whose holder holds the capability
   `repositories.remove`, which the route takes beside the control token (「The control port」). The holder holds it
   where its record does, or where a record issued for it now would: a record keeps what was true when it was
   issued, so an owner's supervisor whose program started before the capability reached it removes all the same,
   and the shell verb `bmo repository remove`, which an agent's shell runs with its session token since it holds no
-  control token, is let in. Any other caller, a member under any section and any chain setting among them, is refused 403
-  `removal-withheld`, with `whoMay` and `next`. The administrator's call is judged on the row as any change of
-  it is: it removes a repository of its own account or the platform's, and one filed under another account is
-  refused 403 `forbidden` before the removal is weighed, as is one of a unit it does not head; the deployment's own
+  control token, is let in. Any other run, and any other person's call, is refused 403 `removal-withheld`, with `whoMay` and `next`. An
+  administrator's call is judged on the row as any change of it is: one filed under another account is refused 403
+  `forbidden` before the removal is weighed, as is one of a unit they do not head; the deployment's own
   call and the owner's supervisors remove any.
 - **A removal takes two calls.** A call naming no `confirmation` removes nothing and answers 428
   `confirmation-required`, its body `RepositoryRemoval`: `code`, `error`, `next`, `repositoryName`, `checkouts`,
@@ -2329,17 +2326,15 @@ where the shell stands in an agent's program, else the owner.
   different values is 400.
 - **The node is any node the node service keeps that it reserves for no service,** a hub node or one reached over
   SSH alike, as `docs/person-nodes.md` 「Shared nodes and owned nodes」 tells it. A node the service reserves for a
-  service is the administrator's account's alone to hold. A record naming a node no hub link reaches lends its
-  account its reach and is no PC of its, so it carries neither `own` nor `default` unless the account is the
-  administrator's, whose own machine is this one. A record naming anything else is
+  service is a platform administrator's account's alone to hold. A record naming a node no hub link reaches lends
+  its account its reach and is no PC of its, so it carries neither `own` nor `default` unless the account is a
+  platform administrator's, whose own machine is this one. A record naming anything else is
   422 `not-a-hub-node`, and a node service that cannot answer is 502 `upstream-failed`. Taking away a record no
   account holds is 404 `not-found`.
 - **Who may set a record is the node's** (`docs/person-nodes.md`, 「An organisation's nodes」). The caller is the
-  person `Owner-Key` names, judged as that person here and as the administrator where the key names the
-  administrator's account (「Who a caller acts for」), whatever its `Owner-Role`; a call naming `Owner-Role:
-  administrator` and no key, as the administrator's own console login does, is judged as the administrator's
-  account, refused 403 `forbidden` where the store names none, and one naming another role and no key is refused
-  403 `forbidden`; a call naming neither is the deployment's own:
+  person `Owner-Key` names, judged as that person here and as the administrator where the relations answer them
+  `admin` on the platform (「Who a caller acts for」), whatever its `Owner-Role`; a call naming a role and no key
+  is refused 403 `forbidden`; a call naming neither is the deployment's own:
   - a node a unit holds takes only an account standing in a holding unit or a unit under it, as the
     chain's path of the account names its units, else 403 `not-in-unit`; and only on the deployment's own call or a person's who
     heads a holding unit, else 403 `forbidden`;
@@ -2369,8 +2364,9 @@ where the shell stands in an agent's program, else the owner.
   them. The answer is `node`; `owners`, the accounts whose record names the node or whose isolation node it is;
   `shared`, true where no account's record and no unit's names the node; `units`, the units holding it, by id;
   `agent`; `account`, the account the caller acts for, null for the deployment's own, read off the seat at its
-  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of the
-  administrator's own account holds and no other caller does, so where it is true `account` names that account;
+  role and folder as well; `administrator`, whether it holds the administrator's grant, which a supervisor of an
+  account the relations answer `admin` on the platform holds and no other caller does, a supervisor of no account
+  and a check unanswered holding none, so where it is true `account` names that account;
   `reaches`, true where the caller's account is among the owners or where it holds the grant and the node is
   shared, false on every other node, the administrator's included; and `root`, the node path of the workplace
   root of the caller's account where that account's record names the node co-owned and the node's workplace is
@@ -2392,7 +2388,7 @@ where the shell stands in an agent's program, else the owner.
   positive whole number, or none, is 400 `bad-request`, and a node service that cannot answer 502
   `upstream-failed`.
 - **The administrator's grant is written into the records agency issues** (`docs/tools.md`, 「The session record」):
-  a record held under the name of a supervisor of the administrator's account holds each grant
+  a record held under the name of a supervisor of a platform administrator's account holds each grant
   `policy/person-nodes.toml` names, `node.admin`, which marks the holder the platform's operator and reaches the
   shared nodes, and `platform.payment`, which agency's DeepSeek top-up declares (`docs/tools.md`, 「The DeepSeek
   top-up」), and every other record holds none: another account's supervisor's, a role agent's, a seat's run's and
@@ -3644,11 +3640,14 @@ It asks the chain's routes through the base library `bmo-chain` (bmo-chat's `doc
 that declares its kinds. Where none is named, agency stands alone: no account heads any unit, and every chained setting says nothing, so
 its default stands. Whether a person heads a unit is the chain's answer of who writes the unit's link of the
 resource's kind, `GET /chain/kinds/{key}/links/unit:<id>` in the person's name answered with `writable` true, and the units under a unit are
-`GET /units/{unit}/subtree` in the reader's name. Whether a person is a platform administrator, whose secrets
-stand in the platform's space, is the account service's `GET /users/{user}` answering `administrator`, asked as a
-record is issued for the person, as a place of their MCP server is handed its secrets, as an `api-key` account or a
-local AI of theirs names its secret, and by the model gateway on each beat for every person whose own key it lays
-(`docs/tools.md`, 「Whose secret space」). The authority is asked, as a record is issued for a person's account and as a resident program's turn begins, for the
+`GET /units/{unit}/subtree` in the reader's name. Who may see, change or use a row, and whether a person is a
+platform administrator, are the account service's relations (`docs/account-isolation.md`, 「Relations」), asked on
+the service's own token as a call or a run is judged: `POST /relations/check` with `subject`, `relation` and
+`object`, answered `allowed`, and `POST /relations/checks` with `checks`, a list of them, answered `allowed`, a list
+in the order asked; a platform administrator is one answered true for `admin` on `platform:root`. The owner
+relations of the rows agency files under an account or a unit are written with `PUT /relations` and removed with
+`DELETE /relations`, each one tuple and idempotent, after each change a route made, on a beat and as the server
+starts. The authority is asked, as a record is issued for a person's account and as a resident program's turn begins, for the
 declared kinds with `GET /chain/kinds` and for each app's two settings for that person with `GET
 /chain/kinds/{key}/resolve?person=` (`docs/tools.md`, 「The apps a person reaches」). As its server stands, and
 again where a resolution finds one undeclared, it declares the settings its prompt layers read with `PUT
@@ -3726,8 +3725,7 @@ role `administrator`, each else from the mail unit's settings file `env/mail.tom
   and the agent's key, and never makes one by itself. A brain agency makes is of the kind `agent`, and an
   agent's brain is found by its key among the brains of that kind alone, so a unit's org brain filed under
   the same key never answers for an agent. A brain agency makes carries, as the account key,
-  the id of the login account owning the agent where it names one, and otherwise the key
-  `AGENCY_BRAIN_ACCOUNT` names; as the agent's key, the agent's registered name — the key the brain tool
+  the id of the login account owning the agent; as the agent's key, the agent's registered name — the key the brain tool
   and the gate look a brain up by. The brain reads no meaning into the account key. With no account to
   file it under, agency makes no brain and logs that it made none.
 - **The base persona.** At a chat launch the agent's brain, found by its key, is asked for its persona

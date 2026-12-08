@@ -47,7 +47,6 @@ pub enum Fault {
   NoOlder(String),
   NotFound(String),
   SecretMissing(String),
-  SpaceUnreadable,
 }
 
 impl From<Fault> for Refused {
@@ -96,12 +95,6 @@ impl From<Fault> for Refused {
         format!("the person's secret space holds no secret {name}, which the MCP server asks for"),
       )
       .with_code("secret-missing"),
-      Fault::SpaceUnreadable => Refused::new(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "The account service could not be asked the person's standing, so the space their secrets stand in is not \
-         known",
-      )
-      .with_code("access-unchecked"),
     }
   }
 }
@@ -345,10 +338,7 @@ pub async fn read_secrets(
     return Ok(BTreeMap::new());
   }
 
-  let space = crate::secret_spaces::of(ground, None, Some(account))
-    .await
-    .map_err(|_| Fault::SpaceUnreadable)?
-    .folder(&ground.roots.data);
+  let space = crate::secret_spaces::of(None, Some(account)).folder(&ground.roots.data);
   let mut read = BTreeMap::new();
 
   for name in names {

@@ -389,8 +389,7 @@ async fn target_of(db: &DatabaseConnection, data_root: &Path, body: &Value) -> R
       }
     }
     (None, given) => {
-      let administrator = super::claude_accounts::administrator(db).await?;
-      let names = changes::Names::Platform.held(&held, administrator, None);
+      let names = changes::Names::Platform.held(&held, None);
       let name = new_login_name(given, &names, Some(data_root))?;
       let home = new_home(data_root, &name);
       if holds_files(&home) || home == data_root.join("env") {
@@ -415,7 +414,7 @@ impl Route for StartClaudeLogin {
   const PATH: &'static str = "/claude-logins";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call).await?.on_supply();
+    let acting = Acting::of(&call).await?;
     let body = call.body().await?;
 
     if let Acting::Person(user) = acting {
@@ -432,8 +431,16 @@ impl Route for StartClaudeLogin {
     let policy = &CLAUDE_CODE.console_login;
     let (program, arguments) =
       policy.command.split_first().ok_or_else(|| Refused::failed("no sign-in command"))?;
+    // The sign-in runs on the ground's own environment, its PATH and its HOME, as every program agency starts
+    // does: a deployment's is the process's, and a test's names no program of the machine's.
+    let machine = call.ground().machine();
+    let program = machine
+      .program(program)
+      .ok_or_else(|| Refused::failed(format!("no {program} on the PATH")))?;
     let mut command = Command::new(program);
     command
+      .env_clear()
+      .envs(machine.every_var())
       .args(arguments)
       .env("CLAUDE_CONFIG_DIR", target.home())
       // The browser is the owner's own, wherever they are: none is opened on this machine.
@@ -500,7 +507,7 @@ impl Route for ClaudeLoginCode {
   const PATH: &'static str = "/claude-logins/{login}/code";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call).await?.on_supply();
+    let acting = Acting::of(&call).await?;
     let login = call.param("login").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let code = text(&body, "code").map(str::to_owned).ok_or_else(|| {
@@ -576,7 +583,7 @@ impl Route for GiveUpClaudeLogin {
   const PATH: &'static str = "/claude-logins/{login}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call).await?.on_supply();
+    let acting = Acting::of(&call).await?;
     let login = call.param("login").unwrap_or_default().to_owned();
 
     // The CLI is ended before its directory is taken away, so it writes nothing there after; a pane on a node
@@ -876,8 +883,7 @@ async fn start_on_node(
   let name = match &again {
     Some((_, name, ..)) => name.clone(),
     None => {
-      let administrator = super::claude_accounts::administrator(&ground.db).await?;
-      let names = changes::Names::of(Some(user), None, administrator).held(&held, administrator, None);
+      let names = changes::Names::of(Some(user), None).held(&held, None);
 
       match text(body, "name") {
         Some(given) => new_login_name(Some(given), &names, None)?,

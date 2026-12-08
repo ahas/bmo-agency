@@ -275,10 +275,17 @@ fn agents_on(agents: &[RoleAgent], on: impl Fn(&RoleAgent) -> bool) -> String {
   if named.is_empty() { JOB_NOTICES.none_named.clone() } else { named.join(", ") }
 }
 
-/// An instruction for the owner's private room alone, of the kind `event` with no number after it.
-pub fn owner_instruction(event: &str, key: &str, summary: String, order: String) -> Value {
+/// An instruction for the private room `room` of the account it concerns, or where the receiver places it where
+/// that is none, of the kind `event` with no number after it.
+pub fn owner_instruction(
+  event: &str,
+  key: &str,
+  summary: String,
+  order: String,
+  room: Option<i64>,
+) -> Value {
   json!({
-    "room": Value::Null,
+    "room": room,
     "said": { "order": crate::job_notices::told(event, order, None) },
     "agentName": Value::Null,
     "sort": "job",
@@ -289,8 +296,8 @@ pub fn owner_instruction(event: &str, key: &str, summary: String, order: String)
   })
 }
 
-/// Each registration's and each node's change since the state kept for it told once to the owner's private room,
-/// and the state kept anew. A registration that appears or goes is told as moving from or to `absent`, once a
+/// Each registration's and each node's change since the state kept for it told once to the private room of the
+/// account that owns it, a node's being the account it is the machine of, and the state kept anew. A registration that appears or goes is told as moving from or to `absent`, once a
 /// state of one has been kept before; a node first read keeps its state and tells nothing, and one no longer read
 /// lets its row go. A registration whose health was not read keeps its state. A deployment that names no receiver
 /// keeps and tells nothing.
@@ -305,6 +312,12 @@ pub async fn tell_changes(
   }
 
   let fault = |why: crate::Refusal| why.detail;
+  let model_owners: BTreeMap<String, Option<i64>> = registry::registrations(db)
+    .await
+    .map_err(|why| why.error)?
+    .into_iter()
+    .map(|registration| (registration.name, registration.owner_account))
+    .collect();
   let link =
     |heard: bool| if heard { JOB_NOTICES.link_heard.clone() } else { JOB_NOTICES.link_lost.clone() };
   let kept_models = settings::named(db, MODEL_STATE_PREFIX).await.map_err(fault)?;
@@ -374,11 +387,16 @@ pub async fn tell_changes(
         )
       };
       let order = fill_marks(order, &[("name", &name), ("was", &was), ("now", &state), ("agents", &on)]);
+      let owner = match prefix == MODEL_STATE_PREFIX {
+        true => model_owners.get(&name).copied().flatten(),
+        false => crate::person_nodes::machine_owner(db, &name).await.map_err(fault)?,
+      };
+      let room = Receiver::room_of(vars, owner).await;
       let body =
-        owner_instruction(event, &format!("{event}:{name}"), format!("{name} is now {state}"), order);
+        owner_instruction(event, &format!("{event}:{name}"), format!("{name} is now {state}"), order, room);
 
       outbox::owe(db, vars, Notice::instruction(body, Keep::Once)).await?;
-      println!("queue: {name} moved from {was} to {state}, owed to the owner");
+      println!("queue: {name} moved from {was} to {state}, owed to its owner");
     }
 
     match state == state::ABSENT {

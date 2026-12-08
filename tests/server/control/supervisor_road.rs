@@ -40,7 +40,8 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   let token = "secret";
 
   std::fs::create_dir_all(&data).unwrap();
-  crate::support::rows::supervisor(scratch.db(), "chat-agent", &[]).await;
+  // A supervisor serving the platform, whose runs go out on the platform's own supply.
+  crate::support::rows::supervisor(scratch.db(), "chat-agent", &[("serves_platform", 1i64.into())]).await;
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
@@ -339,9 +340,9 @@ async fn only_the_administrator_marks_a_supervisor_as_serving_the_platform() {
   std::fs::create_dir_all(&data).unwrap();
   crate::support::rows::supervisor(scratch.db(), "ops", &[("owner_account", 9i64.into())]).await;
   crate::support::rows::supervisor(scratch.db(), "own", &[("owner_account", 8i64.into())]).await;
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(9);
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;

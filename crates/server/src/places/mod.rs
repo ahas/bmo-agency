@@ -253,8 +253,15 @@ impl Places {
       return Ok(false);
     }
 
-    let settled =
-      links::settle(&ground.db, ground.peers.node.as_ref(), &Systemd(&ground.roots), &ground.roots).await?;
+    let relations = crate::relations::of(ground);
+    let settled = links::settle(
+      &ground.db,
+      ground.peers.node.as_ref(),
+      &Systemd(&ground.roots),
+      &ground.roots,
+      &relations,
+    )
+    .await?;
 
     for node in &settled.started {
       println!("node link {node}: started");

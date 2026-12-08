@@ -394,14 +394,12 @@ async fn unit_path(ground: &Ground, unit: i64) -> Result<Vec<i64>, Fault> {
   Ok(units_in(&chain::path_of(&answer)))
 }
 
-/// The reader a call names: the administrator for the company asked, else the person where they stand.
+/// The reader a call names: a platform administrator, as the account service's relations answer, for the company
+/// asked, else the person where they stand.
 pub async fn reader(ground: &Ground, account: &str, company: Option<i64>) -> Result<Reader, Fault> {
   let person: i64 = account.parse().map_err(|_| Fault::BadRequest(format!("{account:?} is no account")))?;
 
-  if crate::account_isolation::is_administrator(&ground.db, account)
-    .await
-    .map_err(|_| Fault::Unchecked)?
-  {
+  if crate::relations::is_admin(ground, person).await.map_err(|_| Fault::Unchecked)? {
     // A company named is read, and none named reads as an empty one; where it is the company the administrator's home
     // unit stands in, they read it as a member of it as well.
     let company = company.unwrap_or(0);
@@ -1333,7 +1331,7 @@ pub async fn share(
   let kind = shared["kind"].as_str().unwrap_or(APP).to_owned();
   let key = shared["key"].as_str().unwrap_or_default().to_owned();
 
-  offer_to_company(ground, &key, maker.company).await?;
+  offer_to_company(ground, &key, maker.company, maker.person).await?;
 
   drop(staged);
   spawn_review(ground, maker.company, account.parse().ok(), &id, &version, &kind);
@@ -1369,20 +1367,21 @@ async fn pc_source(ground: &Ground, account: &str, name: &str) -> Result<(String
   Ok((version, source.last["files"].clone()))
 }
 
-// The app offered to its maker's company alone: the platform's rule naming the company, written as the platform's
-// administrator, the one writer of the platform's link, so no other company's people are offered it.
-pub(crate) async fn offer_to_company(ground: &Ground, key: &str, company: i64) -> Result<(), Fault> {
-  let administrator = crate::account_isolation::administrator(&ground.db)
-    .await
-    .map_err(|_| Fault::Unchecked)?
-    .and_then(|account| account.parse::<i64>().ok())
-    .ok_or(Fault::Unchecked)?;
+// The app offered to its maker's company alone: the platform's rule naming the company, written in the maker's
+// name, whom the account service lets write that one rule as they share their app, so no other company's people
+// are offered it.
+pub(crate) async fn offer_to_company(
+  ground: &Ground,
+  key: &str,
+  company: i64,
+  maker: i64,
+) -> Result<(), Fault> {
   let rules = json!([{ "who": format!("unit:{company}"), "value": true }]);
   let written = chain::write_rules(
     &crate::apps::service(ground),
     &format!("app.{key}.offered"),
     "platform",
-    administrator,
+    maker,
     rules,
   )
   .await

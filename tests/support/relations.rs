@@ -1,0 +1,251 @@
+//! The account service's relations as a test stands them: an HTTP stand-in on the routes agency calls
+//! (`/relations/check`, `/relations/checks`, `PUT` and `DELETE /relations`), named to a data root through its
+//! `env/web.env`. It keeps the tuples written to it, and answers beside them the owner relation of every row the
+//! test's store files under an account or a unit, so it stands in step with the store as a reconciled service does.
+//! `owner` holds `editor` and `viewer`, and a unit's relation reaches each account written `member` of the unit.
+//! A test whose account service answers other routes too serves them beside the relations on one port
+//! (`Stub::serving`). It is spawned on the test's runtime and goes with it.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use agency_server::relations::{Relation, Relations, Subject, Tuple};
+use axum::Json;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{post, put};
+use sea_orm::DatabaseConnection;
+use serde_json::{Value, json};
+
+/// The token the stand-in takes, unless the test names its own.
+const TOKEN: &str = "relations-token";
+
+/// A stand-in for the account service's relations.
+#[derive(Clone)]
+pub struct Stub {
+  pub address: String,
+  state: Shared,
+}
+
+#[derive(Clone)]
+struct Shared {
+  written: Arc<Mutex<BTreeSet<Tuple>>>,
+  db: Option<DatabaseConnection>,
+  answering: Arc<Mutex<bool>>,
+  token: String,
+}
+
+impl Stub {
+  /// A stand-in answering from the tuples written alone.
+  pub async fn new() -> Self {
+    Self::serve(None, TOKEN, axum::Router::new()).await
+  }
+
+  /// A stand-in answering the store's owner relations beside the tuples written, named to `data` in its
+  /// `env/web.env`.
+  pub async fn on(db: &DatabaseConnection, data: &Path) -> Self {
+    let stub = Self::serve(Some(db.clone()), TOKEN, axum::Router::new()).await;
+
+    stub.name_to(data);
+    stub
+  }
+
+  /// A stand-in answering the store's owner relations behind `token`, with the test's own `routes` of the account
+  /// service on the same port; the test names its address where its ground reads the service's.
+  pub async fn serving(db: &DatabaseConnection, token: &str, routes: axum::Router) -> Self {
+    Self::serve(Some(db.clone()), token, routes).await
+  }
+
+  async fn serve(db: Option<DatabaseConnection>, token: &str, routes: axum::Router) -> Self {
+    let state = Shared {
+      written: Arc::default(),
+      db,
+      answering: Arc::new(Mutex::new(true)),
+      token: token.to_owned(),
+    };
+    let app = axum::Router::new()
+      .route("/relations/check", post(check))
+      .route("/relations/checks", post(checks))
+      .route("/relations", put(write).delete(remove))
+      .with_state(state.clone())
+      .merge(routes);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    Self { address, state }
+  }
+
+  /// The variables naming the stand-in as the account service.
+  pub fn variables(&self) -> Vec<(String, String)> {
+    vec![
+      ("WEB_ADDRESS".to_owned(), self.address.clone()),
+      ("WEB_TOKEN".to_owned(), self.state.token.clone()),
+    ]
+  }
+
+  /// A client of the stand-in, as agency's code reaches the account service.
+  pub fn relations(&self) -> Relations {
+    Relations::new(tool_call::account_service::AccountService {
+      address: self.address.clone(),
+      token: self.state.token.clone(),
+    })
+  }
+
+  /// The stand-in named as the account service in `data`'s `env/web.env`, the lines it held otherwise kept.
+  pub fn name_to(&self, data: &Path) {
+    let file = data.join("env/web.env");
+    let kept: Vec<String> = std::fs::read_to_string(&file)
+      .unwrap_or_default()
+      .lines()
+      .filter(|line| !line.starts_with("WEB_ADDRESS=") && !line.starts_with("WEB_TOKEN="))
+      .map(str::to_owned)
+      .collect();
+    let lines: Vec<String> = kept
+      .into_iter()
+      .chain(self.variables().into_iter().map(|(name, value)| format!("{name}={value}")))
+      .collect();
+
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+  }
+
+  /// A person granted `admin` on the platform.
+  pub fn admin(&self, user: i64) -> &Self {
+    self.grant(Tuple::admin(user))
+  }
+
+  /// A tuple written as a call to the service would write it.
+  pub fn grant(&self, tuple: Tuple) -> &Self {
+    self.state.written.lock().unwrap().insert(tuple);
+    self
+  }
+
+  /// The tuples written to it, by a test or by agency.
+  pub fn written(&self) -> BTreeSet<Tuple> {
+    self.state.written.lock().unwrap().clone()
+  }
+
+  /// Whether the stand-in answers; one that does not answers every call 503.
+  pub fn answering(&self, answering: bool) {
+    *self.state.answering.lock().unwrap() = answering;
+  }
+}
+
+fn authorised(state: &Shared, headers: &HeaderMap) -> Result<(), StatusCode> {
+  if !*state.answering.lock().unwrap() {
+    return Err(StatusCode::SERVICE_UNAVAILABLE);
+  }
+
+  match headers.get("authorization").and_then(|value| value.to_str().ok()) {
+    Some(value) if value == format!("Bearer {}", state.token) => Ok(()),
+    _ => Err(StatusCode::UNAUTHORIZED),
+  }
+}
+
+fn tuple_of(body: &Value) -> Option<Tuple> {
+  let subject = match body["subject"].as_str()?.split_once(':')? {
+    ("user", id) => Subject::User(id.parse().ok()?),
+    ("unit", id) => Subject::Unit(id.parse().ok()?),
+    _ => return None,
+  };
+  let relation = match body["relation"].as_str()? {
+    "owner" => Relation::Owner,
+    "member" => Relation::Member,
+    "viewer" => Relation::Viewer,
+    "editor" => Relation::Editor,
+    "admin" => Relation::Admin,
+    _ => return None,
+  };
+
+  Some(Tuple::new(subject, relation, body["object"].as_str()?))
+}
+
+// Every tuple standing: those written and the store's owner relations.
+async fn standing(state: &Shared) -> BTreeSet<Tuple> {
+  let mut all = state.written.lock().unwrap().clone();
+
+  if let Some(db) = &state.db {
+    all.extend(agency_server::relations::owned(db).await.unwrap_or_default());
+  }
+
+  all
+}
+
+// Whether `asked` holds among `all`: written as it is, implied by `owner`, or held by a unit the subject is a member
+// of.
+fn holds(all: &BTreeSet<Tuple>, asked: &Tuple) -> bool {
+  let direct = |subject: Subject| {
+    all.contains(&Tuple::new(subject, asked.relation, asked.object.clone()))
+      || matches!(asked.relation, Relation::Editor | Relation::Viewer)
+        && all.contains(&Tuple::new(subject, Relation::Owner, asked.object.clone()))
+  };
+
+  direct(asked.subject)
+    || all.iter().any(|tuple| {
+      tuple.subject == asked.subject
+        && tuple.relation == Relation::Member
+        && tuple
+          .object
+          .strip_prefix("unit:")
+          .and_then(|id| id.parse().ok())
+          .is_some_and(|unit| direct(Subject::Unit(unit)))
+    })
+}
+
+async fn check(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Json(body): Json<Value>,
+) -> Result<Json<Value>, StatusCode> {
+  authorised(&state, &headers)?;
+
+  let asked = tuple_of(&body).ok_or(StatusCode::BAD_REQUEST)?;
+
+  Ok(Json(json!({ "allowed": holds(&standing(&state).await, &asked) })))
+}
+
+async fn checks(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Json(body): Json<Value>,
+) -> Result<Json<Value>, StatusCode> {
+  authorised(&state, &headers)?;
+
+  let asked: Vec<Tuple> = body["checks"]
+    .as_array()
+    .ok_or(StatusCode::BAD_REQUEST)?
+    .iter()
+    .map(tuple_of)
+    .collect::<Option<_>>()
+    .ok_or(StatusCode::BAD_REQUEST)?;
+  let all = standing(&state).await;
+
+  Ok(Json(
+    json!({ "allowed": asked.iter().map(|tuple| holds(&all, tuple)).collect::<Vec<_>>() }),
+  ))
+}
+
+async fn write(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Json(body): Json<Value>,
+) -> Result<Json<Value>, StatusCode> {
+  authorised(&state, &headers)?;
+  state.written.lock().unwrap().insert(tuple_of(&body).ok_or(StatusCode::BAD_REQUEST)?);
+
+  Ok(Json(json!({})))
+}
+
+async fn remove(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Json(body): Json<Value>,
+) -> Result<Json<Value>, StatusCode> {
+  authorised(&state, &headers)?;
+  state.written.lock().unwrap().remove(&tuple_of(&body).ok_or(StatusCode::BAD_REQUEST)?);
+
+  Ok(Json(json!({})))
+}

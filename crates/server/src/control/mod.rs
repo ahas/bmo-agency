@@ -291,6 +291,15 @@ impl From<sea_orm::DbErr> for Refused {
   }
 }
 
+// A check the account service did not answer: 503 `access-unchecked`, no fault of the caller's.
+impl From<crate::relations::Unanswered> for Refused {
+  fn from(why: crate::relations::Unanswered) -> Self {
+    let refusal = crate::Refusal::from(why);
+
+    Self::new(refusal.status, refusal.detail).with_code(refusal.code)
+  }
+}
+
 // A refusal of agency's own helpers, said as any unexpected failure is.
 impl From<crate::Refusal> for Refused {
   fn from(refusal: crate::Refusal) -> Self {
@@ -755,7 +764,19 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
     return refused.into_response();
   }
 
-  match route.answer(call).await {
+  let ground = call.shared_ground();
+  let answered = route.answer(call).await;
+
+  // A change that stood may have filed, moved or removed an owned row: its owner relations are set right before
+  // the caller is answered, so the next call's checks find them (docs/account-isolation.md, 「Relations」).
+  if !matches!(method, Method::GET | Method::HEAD)
+    && answered.as_ref().is_ok_and(|response| response.status().is_success())
+    && let Err(why) = crate::relations::reconcile(&ground).await
+  {
+    eprintln!("agency: the owner relations were not set right: {why}");
+  }
+
+  match answered {
     Ok(response) => response,
     Err(refused) => refused.into_response(),
   }

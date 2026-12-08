@@ -4,8 +4,8 @@
 //! `withheldAppsFile`, which the tool host reads at every listing, description and call; and beside them what the
 //! person's personal tools may reach, the chain's `personal-apps.network` and `personal-apps.secrets` for the person
 //! (docs/person-nodes.md, 「The network and secrets of a call」); and with them the keys of the account's MCP servers
-//! not attached to the record's holder (docs/person-nodes.md, 「Attaching skills and MCP servers」), for the
-//! administrator's account alone where it is theirs. Resolved as a record is issued and again as each turn of a
+//! not attached to the record's holder (docs/person-nodes.md, 「Attaching skills and MCP servers」), for a
+//! supervisor serving the platform the account it is filed under alone. Resolved as a record is issued and again as each turn of a
 //! resident program begins.
 
 use std::collections::BTreeSet;
@@ -157,7 +157,7 @@ impl AppsOf {
 /// Whose apps a record for `caller` resolves: the platform's for a supervisor serving the platform, else the
 /// person's account it acts for; none for the deployment's own callers, which act for no account.
 pub async fn apps_of(ground: &Ground, caller: Caller<'_>) -> Result<Option<AppsOf>, Refusal> {
-  let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
+  let acting = acting_for(&ground.db, &ground.roots.data, caller, None).await?;
 
   Ok(acting.account.map(|account| match acting.platform {
     true => AppsOf::Platform(account),

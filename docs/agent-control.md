@@ -928,7 +928,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 
   A turn ended, interrupted, whose program ended, or whose pane rests, is gone, or does not answer, is none, so
   nothing the read answers outlasts the turn. Beside the turn it names the account that alone reaches the pane:
-  the administrator's on this machine, where the program runs as the owner's user; none on a node.
+  the account the supervisor is filed under on this machine, none for one of no account; none on a node.
 - **Where a session starts and ends** is drawn by the program itself: a program's opening screen,
   `/clear`'s empty screen, `/compact`'s compacted marker. A session the fresh-start path replaces
   is opened under a new name the round chose, which is a new command, so the program is started
@@ -3904,7 +3904,7 @@ them run a browser, and whose a place is.
   take, the order being the job service's own: the highest priority, then the earliest place, then the lowest
   number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
 - **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
-  is switched on, a seat the deployment's own launch may take (of no account or of the administrator's), and its
+  is switched on, a seat the deployment's own launch may take (of no account), and its
   road names a provider and a model; it can be used now
   (「An agent that cannot be used now」 below) and is not held back by its engine serving all of its runs at once
   (「A seat whose engine is full asks for nothing」); it is free, carrying no run at work, read as the launch
@@ -4329,9 +4329,9 @@ elsewhere, so it goes only where reading it is the point of the notice.
 Every change of an item or of a job that calls for a judgement or an action is told to the supervisor that
 ordered the work, as a quiet instruction in the orderer's room, and by no other road: the job plugin a
 supervisor's session holds subscribes to no queue, so nothing of the queue reaches a session as the plugin's
-facts. One notice is told in the owner's private room as well: a job that ended `failed` or `blocked` in another
-room, beside the instruction its orderer has, since the owner's supervisor keeps every room's broken work in
-view and a person's room may not mend it alone.
+facts. One notice is told in a private room as well: a job that ended `failed` or `blocked` in a room of its own,
+told beside the instruction its orderer has in the private room of the account owning the supervisor that ordered
+it, since that account's supervisor keeps its rooms' broken work in view and a room may not mend it alone.
 
 - **Every notice of an item is spoken by the supervisor that ordered it**, named as its `agentName` by the
   `ordered-by` label of the item its room was found on (the label agency files an item with, and that a
@@ -4353,6 +4353,10 @@ view and a person's room may not mend it alone.
   this for every notice below; nothing else finds an orderer. A notice of a job's own — its end, its wait, its
   review — whose orderer cannot be read because the job service does not answer goes to the room the job was
   launched for, so none waits on that answer or is lost for it.
+- **A job's end belongs to the account that ordered it.** Its report goes to the room its item was asked in, else
+  to the private room the receiver names for the account owning the supervisor that ordered the item
+  (`GET /accounts/{account}/private-room`); a job ordered by no supervisor of an account, or whose account the
+  receiver names no room for, goes where the receiver places a notice naming no room.
 - **Through the receiver.** A notice is `POST /instructions` of the receiver: an order under the sort `job` in
   the orderer's room (null for the owner's private room), with a `kind` of its row and the item's, the
   question's or the agent's name, so a newer notice of the same kind replaces one still pending there, and,
@@ -4468,8 +4472,8 @@ view and a person's room may not mend it alone.
 | A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's start and its end are told」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
 | A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
 | A deployment of any repository, whoever started it, first seen running | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-started:<unit>`, `deploy-started:#<item>` for each item it carries, `deploy-started` where it carries none |
-| A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to the owner」) | the owner's private room | instruction, from the minute pass, once for each change | `model-state:<registration>` |
-| A node's link lost or heard again, for a node an agent names as its home or a registration names an address on | the owner's private room | instruction, from the minute pass, once for each change | `node-link:<node>` |
+| A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to its owner」) | the owning account's private room | instruction, from the minute pass, once for each change | `model-state:<registration>` |
+| A node's link lost or heard again, for a node an agent names as its home or a registration names an address on | the private room of the account the node is the machine of | instruction, from the minute pass, once for each change | `node-link:<node>` |
 | The machine's room short or returned (「A launch waits for room」) | the owner's private room | instruction, from the machine watch, once for each change | `machine-room-held`, `machine-room-returned` |
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
@@ -4483,8 +4487,8 @@ view and a person's room may not mend it alone.
 | A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the turn ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
-| A job's end, however it came | the orderer | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |
-| A job ended `failed` or `blocked`, a dead pane's among them, whose orderer is a room other than the owner's private room | the owner's private room, beside the orderer's `job-ended` | instruction | `job-failed:<item>`, `job-failed:#<item>` |
+| A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |
+| A job ended `failed` or `blocked`, a dead pane's among them, whose orderer is a room other than the private room of the ordering supervisor's account | that account's private room, beside the orderer's `job-ended` | instruction | `job-failed:<item>`, `job-failed:#<item>` |
 | An ended job's item still leased at the lease pass after the one that first found it so, unless its commit waits for its repository's batch deployment | the orderer | instruction, from the lease pass, told once for each lease and kept until the lease ends or the commit waits for its deployment | `job-awaits-close:<item>`, `job-awaits-close:#<item>` |
 
 - **A job that stays starting is told once more.** A job's wait is told as it begins; one that still stands
@@ -4612,21 +4616,24 @@ view and a person's room may not mend it alone.
 - **A job's start is told to its orderer.** A job whose first turn goes out, moving it from `starting` to
   `running`, is told once as `job-started` with its checkout, its agent, its road and how long it stood
   `starting`.
-- **A registration's and a node's change are told to the owner.** The minute pass reads, for every registration
+- **A registration's and a node's change are told to its owner.** The minute pass reads, for every registration
   of the model registry, the state an agent's availability reads of it (「An agent that cannot be used now」):
   `on`, `off`, `no-address`, `card-held` or `aside`; and, for every node an agent names as its home or a
   registration names an address on, whether its link is heard. A registration that is on and placed has its health
   asked only where an agent's road names it, and one whose health was not read, no agent naming it or its engine
   giving no answer, keeps the state kept for it, so no answer missed is told as a change. Each is kept as a
   settings row, `model_state:<registration>` and `node_link:<node>`; one that changes from what was kept is told
-  once to the owner's private room as `model-state:<registration>` or `node-link:<node>`, with the state it left
+  once to the private room of the account that owns it — a registration's owner account, the account a node is the
+  machine of — as `model-state:<registration>` or `node-link:<node>`, a change of no owner's, or of an account the
+  receiver names no room for, where the receiver places a notice naming no room; with the state it left
   and the state it reached and the agents whose road or home it is. A registration that appears or goes is told
   as moving from or to `absent`, once any registration's state has been kept; the first pass, and a node first
   read, keep the state and tell nothing.
-- **A failed job is told to the owner as well.** A job's end whose outcome is `failed` or `blocked` is told
-  to its orderer as every end is, and, where the orderer is a room other than the owner's private room, also
-  queued as an owner notice `job-failed` naming the job, the item, the checkout, the outcome and the room, so
-  the owner hears of a failure in a room he may not read.
+- **A failed job is told to its owning account as well.** A job's end whose outcome is `failed` or `blocked` is
+  told to its orderer as every end is, and, where the orderer is a room of its own other than the private room of
+  the account owning the ordering supervisor, also queued as a notice `job-failed` in that private room, naming
+  the job, the item, the checkout, the outcome and the room, so the account hears of a failure in a room it may
+  not read.
 - **An ended job's item left unclosed is told once for its lease.** An ended job keeps its item's lease for
   the close; the first lease pass that finds the lease still standing marks it, and each later pass that still
   finds it standing reads the item. An item whose close merged its commit, an entry of its record of closes

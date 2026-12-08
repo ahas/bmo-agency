@@ -508,7 +508,7 @@ pub async fn install(
   let kind = read["kind"].as_str().unwrap_or("app").to_owned();
 
   stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account()).await?;
-  catalogue::offer_to_company(ground, &key, reader.company()).await?;
+  catalogue::offer_to_company(ground, &key, reader.company(), reader.person()).await?;
 
   let installed = catalogue::install(ground, reader, &id).await;
 

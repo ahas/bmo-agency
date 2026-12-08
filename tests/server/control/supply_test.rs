@@ -160,13 +160,9 @@ async fn a_person_tests_their_own_supply_and_the_platform_its_own_and_nothing_is
       vec![login.to_string_lossy().into_owned().into()],
     )
     .await;
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![],
-    )
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(1);
   scratch
     .run(
       r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "added_at")

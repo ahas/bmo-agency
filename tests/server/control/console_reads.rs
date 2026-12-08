@@ -45,6 +45,8 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
   let token = "secret";
 
   std::fs::create_dir_all(&data).unwrap();
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &data).await;
   supervisor(scratch.db(), "chat-agent", &[]).await;
   supervisor(
     scratch.db(),

@@ -95,8 +95,8 @@ async fn installed<C: ConnectionTrait>(mut personal: Personal, db: &C, account: 
 
 /// The layers a supervisor owned by `owner` is composed with. The platform's rules are attached to a supervisor of
 /// no account, a role's run of no account among them, and to one serving the platform, whichever account it is
-/// filed under (docs/supervisors.md, 「Serving the platform」); a supervisor of an account, the administrator's as
-/// every other, has its organisation's instructions, its persona's choice and the person's own instructions,
+/// filed under (docs/supervisors.md, 「Serving the platform」); a supervisor of an account, a platform
+/// administrator's as every other, has its organisation's instructions, its persona's choice and the person's own instructions,
 /// which each agent takes its part of, read off the chain for that person. Where the account service is named and
 /// does not answer, the layers this process last read for the account stand; with none read yet, the sentence of
 /// why is the error, so no turn goes out without its organisation's instructions.

@@ -1,7 +1,7 @@
 //! The apps a person reaches (docs/tools.md, 「The apps a person reaches」): each app's two settings resolved on a
 //! stand-in account service for the person a record acts for, the apps not both offered and on written into the
 //! record's withheld-apps file before the record is issued, the file resolved again as a turn begins and a change
-//! owed to the session, and none withheld for the deployment's own callers or the administrator's.
+//! owed to the session, and none withheld for the deployment's own callers.
 //!
 //! The stand-in answers each resolution as the account service's delegation chain resolves it for the settings the
 //! tool host's `put` declares: the company app `ledger` is offered by the platform's rule to one company alone, and
@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tool_call::account_service::AccountService;
 
 use crate::support::grounds::{ground_with, seeded_with};
+use crate::support::relations::Stub as Relations;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
 
@@ -42,16 +43,15 @@ fn table() -> Table {
   Arc::new(Mutex::new(held))
 }
 
-/// The account service standing in on a loopback port of its own, behind the token `chain-token`: the kinds it lists
-/// are the two apps' settings and a setting that is no app's; account 9 is a platform administrator, account 66 one
-/// it cannot answer the standing of, and every other a member.
-async fn account_service(table: Table) -> String {
+/// The account service's routes the tests read, behind the token `chain-token`: the kinds it lists are the two apps'
+/// settings and a setting that is no app's.
+fn routes(table: Table) -> axum::Router {
   let kinds = json!({ "kinds": [
     { "key": "app.almanac.offered" }, { "key": "app.almanac.on" },
     { "key": "app.ledger.offered" }, { "key": "app.ledger.on" },
     { "key": "supply.own" },
   ]});
-  let app = axum::Router::new()
+  axum::Router::new()
     .route(
       "/chain/kinds",
       axum::routing::get(move |headers: axum::http::HeaderMap| {
@@ -79,21 +79,6 @@ async fn account_service(table: Table) -> String {
       ),
     )
     .route(
-      "/users/{user}",
-      axum::routing::get(|Path(user): Path<String>| async move {
-        match user.as_str() {
-          "66" => (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            axum::Json(json!({ "code": "unavailable" })),
-          ),
-          _ => (
-            axum::http::StatusCode::OK,
-            axum::Json(json!({ "id": user, "administrator": user == "9" })),
-          ),
-        }
-      }),
-    )
-    .route(
       "/units/{unit}",
       axum::routing::get(|Path(unit): Path<i64>| async move {
         axum::Json(
@@ -101,7 +86,12 @@ async fn account_service(table: Table) -> String {
         )
       }),
     )
-    .with_state(table);
+    .with_state(table)
+}
+
+/// The account service standing in on a loopback port of its own.
+async fn account_service(table: Table) -> String {
+  let app = routes(table);
   let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
 
@@ -292,7 +282,7 @@ fn issuing_host(socket: &std::path::Path) -> Arc<Mutex<Vec<Value>>> {
 }
 
 // "A person not offered an app does not see its tools": the record of a person's supervisor names the file its
-// withheld apps were written into before it was issued, a supervisor of the administrator's account the same way,
+// withheld apps were written into before it was issued, a supervisor of an administrator's account the same way,
 // its apps resolved through the chain for its account; a supervisor serving the platform has the platform's apps,
 // which withhold its unattached MCP servers alone and keep the network and secrets (docs/tools.md, 「The apps a
 // person reaches」).
@@ -303,22 +293,21 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
   let home = tempfile::tempdir().unwrap();
   let socket = home.path().join("mcp-host.sock");
   let issued = issuing_host(&socket);
-  let address = account_service(table()).await;
-  let more = BTreeMap::from([
-    ("WEB_ADDRESS".to_owned(), address),
-    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+  // The relations answer account 9 `admin` on the platform, beside the account service's own routes.
+  let relations = Relations::serving(db, "chain-token", routes(table())).await;
+  let mut more = BTreeMap::from([
     ("BMO_MCP_HOST_SOCKET".to_owned(), socket.to_string_lossy().into_owned()),
     ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
     (agency_server::personal_apps::POCKET_VARIABLE.to_owned(), empty_registry(home.path())),
   ]);
-  let ground = seeded_with(db, home.path(), &more).await;
 
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
+  more.extend(relations.variables());
+  relations.admin(9);
+
+  let ground = seeded_with(db, home.path(), &more).await;
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into())]).await;
+  rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into()), ("owner_account", 9i64.into())]).await;
 
   let person = |agent: &'static str| {
     let ground = &ground;
@@ -338,12 +327,12 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
   };
 
   assert_eq!(person("u8").await, Some(AppsOf::Person(OTHER_PERSON.to_owned())));
-  // The administrator's account resolves its apps through the chain as every account does.
-  assert_eq!(person("u9").await, Some(AppsOf::Person("9".to_owned())), "the administrator's account");
+  // An administrator's account resolves its apps through the chain as every account does.
+  assert_eq!(person("u9").await, Some(AppsOf::Person("9".to_owned())), "an administrator's account");
   assert_eq!(
     person("keeper").await,
     Some(AppsOf::Platform("9".to_owned())),
-    "a supervisor serving the platform has the platform's apps, filed under the administrator"
+    "a supervisor serving the platform has the platform's apps, filed under its owner's account"
   );
 
   let place = home.path().join("places").join("u8");
@@ -397,9 +386,9 @@ fn empty_registry(home: &std::path::Path) -> String {
 
 // "A record names the account it acts for and the runner its personal tools run on" (docs/tools.md, 「The owner and
 // the runner a record names」): a person's on the runner socket of the PC whose link runs that person's personal tools,
-// the administrator's on this machine's node link until a PC of the administrator's runs them, whatever supervisor
-// acts for the account, and a caller of no account none; and the secret space 「Whose secret space」 names, a
-// member's own, the administrator's the platform's, and none where the standing cannot be read.
+// an administrator's, as the relations answer `admin` on the platform, on this machine's node link until a PC of
+// theirs runs them, whatever supervisor acts for the account, and a caller of no account none; and the secret space
+// 「Whose secret space」 names, every account's its own, an administrator's as well.
 #[tokio::test]
 async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tools_run_on() {
   let scratch = Scratch::new().await;
@@ -407,23 +396,21 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
   let home = tempfile::tempdir().unwrap();
   let socket = home.path().join("mcp-host.sock");
   let issued = issuing_host(&socket);
-  let address = account_service(table()).await;
-  let more = BTreeMap::from([
-    ("WEB_ADDRESS".to_owned(), address),
-    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+  // The relations answer account 9 `admin` on the platform, beside the account service's own routes.
+  let relations = Relations::serving(db, "chain-token", routes(table())).await;
+  let mut more = BTreeMap::from([
     ("BMO_MCP_HOST_SOCKET".to_owned(), socket.to_string_lossy().into_owned()),
     ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
     (agency_server::personal_apps::POCKET_VARIABLE.to_owned(), empty_registry(home.path())),
   ]);
-  let ground = seeded_with(db, home.path(), &more).await;
 
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
+  more.extend(relations.variables());
+  relations.admin(9);
+
+  let ground = seeded_with(db, home.path(), &more).await;
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "u66", &[("owner_account", 66i64.into())]).await;
-  rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into())]).await;
+  rows::supervisor(db, "keeper", &[("serves_platform", 1i64.into()), ("owner_account", 9i64.into())]).await;
   scratch
     .run(
       r#"INSERT INTO "person_nodes" ("owner_account", "node", "co_owned", "set_at") VALUES ('8', 'u8pc', false, 1)"#,
@@ -488,19 +475,13 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
 
     assert_eq!(record["ownerAccount"], "9", "{agent}: {record}");
     assert_eq!(record["runner"], administrators, "{agent}: {record}");
-    assert_eq!(record["secretSpace"], json!(ground.roots.data.join("env")), "{agent}: {record}");
-    assert_eq!(record["labels"]["secrets"], "platform", "{agent}: {record}");
+    assert_eq!(
+      record["secretSpace"],
+      json!(ground.roots.data.join("env").join("users").join("9")),
+      "{agent}: {record}"
+    );
+    assert_eq!(record["labels"]["secrets"], "users/9", "{agent}: {record}");
   }
-
-  // A person whose standing the account service does not answer is issued a record all the same, naming no space,
-  // which the tool host refuses a secret of and the secret request answers unreadable.
-  let unread = issue("u66").await;
-
-  assert_eq!(unread["ownerAccount"], "66", "{unread}");
-  assert!(
-    unread.get("secretSpace").is_none() && unread["labels"].get("secrets").is_none(),
-    "{unread}"
-  );
 
   let stray = issue("stray").await;
 

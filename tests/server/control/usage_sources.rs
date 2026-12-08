@@ -13,26 +13,8 @@ use tokio::net::TcpListener;
 
 use super::owned_accounts::{client, front, refused};
 use crate::support::grounds::ground_on;
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
-
-// The account service standing in for people's standing, named in the data root's env file: account 1 a platform
-// administrator, every other a member.
-async fn standing(home: &std::path::Path) {
-  let app = axum::Router::new().route(
-    "/users/{user}",
-    axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
-      axum::Json(json!({ "id": user, "administrator": user == "1" }))
-    }),
-  );
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-  let env = home.join("data/env");
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  std::fs::create_dir_all(&env).unwrap();
-  std::fs::write(env.join("web.env"), format!("WEB_ADDRESS={address}\nWEB_TOKEN=standing-token\n"))
-    .unwrap();
-}
 
 // A source answering the form to the bearer `k-1` alone, and a 500 while `failing` stands.
 async fn source(failing: Arc<AtomicBool>) -> String {
@@ -81,15 +63,11 @@ async fn a_person_reads_their_own_source_and_no_one_else_finds_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
-  standing(home.path()).await;
-  std::fs::write(home.path().join("data/env/usage-key"), "k-1\n").unwrap();
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![],
-    )
-    .await;
+  // Account 1 a platform administrator in the relations the account service answers, every other a member.
+  Stub::on(scratch.db(), &home.path().join("data")).await.admin(1);
+  // The source's key stands in its owner's own space, as every account's secrets do.
+  std::fs::create_dir_all(home.path().join("data/env/users/1")).unwrap();
+  std::fs::write(home.path().join("data/env/users/1/usage-key"), "k-1\n").unwrap();
 
   let failing = Arc::new(AtomicBool::new(false));
   let address = source(failing.clone()).await;

@@ -60,13 +60,9 @@ async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_ne
   signed_in(&platform_login);
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
   account(&scratch, "platform", &platform_login.to_string_lossy(), None, None).await;
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![],
-    )
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(1);
   crate::support::rows::supervisor(scratch.db(), "u11", &[("owner_account", 11i64.into())]).await;
 
   let port = front(ground_with(scratch.db().clone(), home.path(), &BTreeMap::new())).await;

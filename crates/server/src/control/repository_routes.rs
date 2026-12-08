@@ -466,8 +466,15 @@ impl Route for RepositoryCreate {
         crate::organisation::repositories::may_file_under_unit(call.ground(), acting, unit).await?;
         None
       }
-      None => acting
-        .files_under(body.get("ownerAccount").and_then(Value::as_i64), &format!("the repository {name}"))?,
+      None => {
+        acting
+          .files_under(
+            call.ground(),
+            body.get("ownerAccount").and_then(Value::as_i64),
+            &format!("the repository {name}"),
+          )
+          .await?
+      }
     };
     let fields = Fields::of(call.ground(), &body).await?;
     let path = fields.path.clone().ok_or_else(|| bad("path", "A repository names its path."))?;
@@ -603,14 +610,17 @@ impl Route for RepositoryChange {
           Some((None, Some(unit)))
         }
         None => match body.get("ownerAccount").and_then(Value::as_i64) {
-          Some(account) => {
-            Some((acting.files_under(Some(account), &format!("the repository {name}"))?, None))
-          }
-          None if acting.with_platform() => Some((None, None)),
+          Some(account) => Some((
+            acting
+              .files_under(call.ground(), Some(account), &format!("the repository {name}"))
+              .await?,
+            None,
+          )),
+          None if acting.with_platform(call.ground()).await? => Some((None, None)),
           None => {
             return Err(bad(
               "ownerAccount",
-              "Only the administrator files a repository under the platform.",
+              "Only a platform administrator files a repository under the platform.",
             ));
           }
         },

@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait, Value};
 
-use crate::statements::{Fault, one, run};
+use crate::statements::{Fault, run};
 
 /// The agents a role is seeded with, as many as its declaration's count, each on the road it names
 /// (docs/role-agents.md, 「The roles the policy seeds」), for a role that holds none yet.
@@ -113,7 +113,6 @@ pub async fn settle(db: &DatabaseConnection, seeds: &Seeds) -> Result<(), Fault>
   if let Some(account) = &seeds.account {
     account_seed(&writing, account, now).await?;
   }
-  supervisors_owned(&writing).await?;
   for prompt in &seeds.base_prompts {
     base_prompt_seed(&writing, prompt, now).await?;
   }
@@ -126,7 +125,7 @@ pub async fn settle(db: &DatabaseConnection, seeds: &Seeds) -> Result<(), Fault>
   }
 
   follows_the_release(&writing, seeds, now).await?;
-  agents_owned(&writing).await?;
+  agents_declared(&writing).await?;
   writing.commit().await?;
 
   Ok(())
@@ -211,83 +210,12 @@ async fn catalogue_entry<C: ConnectionTrait>(db: &C, entry: &CatalogueSeed, now:
   Ok(())
 }
 
-// Every supervisor filed under no account and no unit is filed under the administrator's account, where the
-// settings name one, and marked as serving the platform, since a supervisor no one filed is the platform's own
-// (docs/supervisors.md, 「Serving the platform」); where they name none it stays as it is, and its turns are
-// refused.
-async fn supervisors_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
-  let held = one(
-    db,
-    r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
-    vec![crate::settings::ADMINISTRATOR.into()],
-  )
-  .await?
-  .map(|row| row.try_get::<Option<String>>("", "value"))
-  .transpose()?
-  .flatten();
-  let Some(administrator) = held.as_deref().and_then(crate::settings::leading_integer) else {
-    return Ok(());
-  };
-
-  run(
-    db,
-    r#"UPDATE "supervisors" SET "owner_account" = $1, "serves_platform" = 1
-       WHERE "owner_account" IS NULL"#,
-    vec![administrator.into()],
-  )
-  .await?;
-
-  Ok(())
-}
-
 /// Each role holding no declaration is given one, `platform-<role>`, made of the role's first switched-on agent of no
-/// owner, else of the administrator's; then every agent of no owner that is no declaration is filed under the
-/// administrator's account, where the settings name one, since every seat is a person's (docs/role-agents.md, 「What an
-/// agent is」).
+/// owner (docs/role-agents.md, 「What an agent is」).
 pub const ROLE_DECLARATIONS: &str = include_str!("seed/role_declarations.sql");
 
-async fn agents_owned<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
-  let administrator = administrator_of(db).await?;
-
-  run(db, ROLE_DECLARATIONS, vec![administrator.into()]).await?;
-
-  let Some(administrator) = administrator else {
-    return Ok(());
-  };
-
-  run(
-    db,
-    r#"UPDATE "role_agents" SET "owner_account" = $1
-       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL AND "declared" = 0"#,
-    vec![administrator.into()],
-  )
-  .await?;
-  // A slot the deployment asked for and that still waits or stands is the administrator's, as every ask of no
-  // account now is (docs/role-slots.md, 「Accounts」), so it is let in on his seats.
-  run(
-    db,
-    r#"UPDATE "role_slot_requests" SET "account" = $1
-       WHERE "account" IS NULL AND "state" IN ('waiting', 'active')"#,
-    vec![administrator.to_string().into()],
-  )
-  .await?;
-
-  Ok(())
-}
-
-// The administrator's account the settings name, none where they name none.
-async fn administrator_of<C: ConnectionTrait>(db: &C) -> Result<Option<i64>, Fault> {
-  let held = one(
-    db,
-    r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
-    vec![crate::settings::ADMINISTRATOR.into()],
-  )
-  .await?
-  .map(|row| row.try_get::<Option<String>>("", "value"))
-  .transpose()?
-  .flatten();
-
-  Ok(held.as_deref().and_then(crate::settings::leading_integer))
+async fn agents_declared<C: ConnectionTrait>(db: &C) -> Result<(), Fault> {
+  run(db, ROLE_DECLARATIONS, vec![]).await.map(drop)
 }
 
 // The account is given to a store holding none; a list the owner has written to is left alone.

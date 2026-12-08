@@ -19,7 +19,6 @@ use tool_call::secret_space::SecretSpace;
 
 use crate::Refusal;
 use crate::chain::{self, Subject};
-use crate::control::Refused;
 use crate::control::supply_test::Outcome;
 use crate::places::Ground;
 
@@ -34,19 +33,13 @@ pub fn given_name(account: i64, registration: &str) -> Option<&str> {
 }
 
 /// The file of a person's secret under the data root's `env/`, as their local AI's address names it: its address
-/// in the secret space their standing names (docs/tools.md, 「Whose secret space」), asked as the address is
-/// written; refused where that standing cannot be read.
-pub async fn key_file(ground: &Ground, account: i64, secret: &str) -> Result<String, Refused> {
-  let space = crate::secret_spaces::of_owner(ground, Some(account)).await.map_err(|_| {
-    Refused::new(hyper::StatusCode::SERVICE_UNAVAILABLE, &SUPPLY.local_ai.words.key_space)
-      .with_code("access-unchecked")
-  })?;
-
-  Ok(space.address(secret))
+/// in their own secret space (docs/tools.md, 「Whose secret space」).
+pub fn key_file(account: i64, secret: &str) -> String {
+  crate::secret_spaces::of_owner(Some(account)).address(secret)
 }
 
-/// The secret's name a key file of the person's names, in their own space or the platform's, whichever their
-/// standing named as it was written; none for any other file.
+/// The secret's name a key file of the person's names, in their own space or, for an address written before every
+/// person's secrets stood in their own, the platform's; none for any other file.
 pub fn secret_of(account: i64, key_file: &str) -> Option<String> {
   SecretSpace::Person(account.to_string())
     .name_at(key_file)

@@ -61,13 +61,19 @@ pub async fn person_node(data_root: &Path, verb: PersonNodeVerb) -> Result<Answe
   let service = service(data_root).await?;
   let nodes = super::node_service(data_root, &service);
 
-  person_node_on(&service.db, nodes.as_ref(), verb).await
+  let relations =
+    crate::relations::Relations::new(tool_call::account_service::AccountService::read(data_root, |name| {
+      std::env::var(name).ok()
+    }));
+
+  person_node_on(&service.db, nodes.as_ref(), &relations, verb).await
 }
 
-/// The step asked on the store and the node service given.
+/// The step asked on the store, the node service and the account service's relations given.
 pub async fn person_node_on(
   db: &DatabaseConnection,
   nodes: &dyn NodeService,
+  relations: &crate::relations::Relations,
   verb: PersonNodeVerb,
 ) -> Result<Answer, VerbError> {
   match verb {
@@ -100,6 +106,7 @@ pub async fn person_node_on(
       let added = written(
         db,
         nodes,
+        relations,
         &account,
         &node,
         Marks {
@@ -135,7 +142,7 @@ pub async fn person_node_on(
         own: own.unwrap_or(record.own),
         default: default.unwrap_or(record.is_default),
       };
-      let set = written(db, nodes, &account, &node, marks).await?;
+      let set = written(db, nodes, relations, &account, &node, marks).await?;
 
       Ok(Answer::from(vec![format!("set {}", line(&set))]))
     }
@@ -213,19 +220,23 @@ async fn standing(db: &DatabaseConnection, account: &str, node: &str) -> Result<
 }
 
 /// The record written with the marks given, where the node may be the account's: a node the node service keeps
-/// that it reserves for no service, a node no hub link reaches held unmarked unless the account is the
-/// administrator's, no unit's node, and none another account's record holds unless both are co-owned.
+/// that it reserves for no service, a node no hub link reaches held unmarked unless the relations answer the account
+/// `admin` on the platform, no unit's node, and none another account's record holds unless both are co-owned.
 async fn written(
   db: &DatabaseConnection,
   nodes: &dyn NodeService,
+  relations: &crate::relations::Relations,
   account: &str,
   node: &str,
   marks: Marks,
 ) -> Result<PersonNode, VerbError> {
-  let administrators = crate::account_isolation::is_administrator(db, account).await.map_err(refused)?;
+  let platform_admin = match account.parse::<i64>() {
+    Ok(user) => relations.is_admin(user).await.map_err(|why| VerbError::Refused(why.to_string()))?,
+    Err(_) => false,
+  };
   let unanswered = |fault: crate::peers::PeerFault| VerbError::Refused(fault.to_string());
 
-  if let Some(why) = person_nodes::refusal(nodes, node, marks, administrators).await.map_err(unanswered)? {
+  if let Some(why) = person_nodes::refusal(nodes, node, marks, platform_admin).await.map_err(unanswered)? {
     return Err(VerbError::Refused(why));
   }
 

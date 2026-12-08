@@ -23,10 +23,10 @@ fn not_found(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("No declaration is named {name}.")).with_code("not-found")
 }
 
-// Whether the caller speaks for the link: the platform's own call and the administrator's for every link, a head of
-// a unit for that unit's.
+// Whether the caller speaks for the link: the platform's own call and a person the relations answer `admin` on the
+// platform for every link, a head of a unit for that unit's.
 async fn speaks_for(ground: &Ground, acting: Acting, unit: Option<i64>) -> Result<bool, Refused> {
-  if matches!(acting, Acting::Platform | Acting::Administrator(_)) {
+  if acting.with_platform(ground).await? {
     return Ok(true);
   }
 

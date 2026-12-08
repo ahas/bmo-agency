@@ -32,22 +32,24 @@ pub fn refused(unit: i64, what: &str) -> Refused {
   bmo_app_service::refused(&Owner::unit(unit), what).into()
 }
 
-/// Who the call acts for, as the SDK's reach reads it: the administrator as the person they are, the platform's own
-/// rows they reach being agency's to add (「Reach」).
+/// Who the call acts for, as the SDK's reach reads it: a person as the person they are, the platform's own rows
+/// they reach being agency's to add (「Reach」).
 pub(super) fn acting_of(acting: Acting) -> bmo_app_service::Acting {
   match acting {
     Acting::Platform => bmo_app_service::Acting::Platform,
-    Acting::Person(person) | Acting::Administrator(person) => bmo_app_service::Acting::Person(person),
+    Acting::Person(person) => bmo_app_service::Acting::Person(person),
   }
 }
 
-/// The caller's reach over the rows of agent management, the SDK's reach on agency's kind, and for the
-/// administrator the platform's own rows besides, those filed under no account and no unit, where a list names no
-/// owner (docs/api.md, 「Who a caller acts for」).
+/// The caller's reach over the rows of agent management, the SDK's reach on agency's kind, and for a caller with the
+/// platform, a person the relations answer `admin` on it among them, the platform's own rows besides, those filed
+/// under no account and no unit, where a list names no owner (docs/api.md, 「Who a caller acts for」).
 pub struct Reach<'a> {
   ground: &'a Ground,
   reach: bmo_app_service::Reach<'a>,
-  platform_rows: bool,
+  acting: Acting,
+  narrowed: bool,
+  platform_rows: Option<bool>,
 }
 
 impl<'a> Reach<'a> {
@@ -55,8 +57,22 @@ impl<'a> Reach<'a> {
     Self {
       ground,
       reach: bmo_app_service::Reach::new(chain, key(), acting_of(acting)),
-      platform_rows: acting.with_platform(),
+      acting,
+      narrowed: false,
+      platform_rows: None,
     }
+  }
+
+  /// Whether the platform's own rows stand in the reach, asked of the relations once.
+  async fn platform_rows(&mut self) -> Result<bool, Refused> {
+    if let Some(known) = self.platform_rows {
+      return Ok(known);
+    }
+
+    let known = !self.narrowed && self.acting.with_platform(self.ground).await?;
+    self.platform_rows = Some(known);
+
+    Ok(known)
   }
 
   /// The reach of a list call, narrowed by its `ownerAccount`, `unit` and `unitSubtree=true` parameters
@@ -79,7 +95,9 @@ impl<'a> Reach<'a> {
     Ok(Self {
       ground,
       reach: bmo_app_service::Reach::listed(chain, key(), acting_of(acting), &narrowing).await?,
-      platform_rows: acting.with_platform() && !narrowed,
+      acting,
+      narrowed,
+      platform_rows: None,
     })
   }
 
@@ -89,7 +107,7 @@ impl<'a> Reach<'a> {
     owner_account: Option<i64>,
     owner_unit: Option<i64>,
   ) -> Result<bool, Refused> {
-    if self.platform_rows && owner_account.is_none() && owner_unit.is_none() {
+    if owner_account.is_none() && owner_unit.is_none() && self.platform_rows().await? {
       return Ok(true);
     }
 
@@ -135,9 +153,10 @@ impl<'a> Reach<'a> {
       owners.entry(name).or_insert(pair);
     }
 
+    let platform_rows = self.platform_rows().await?;
     let pair = |name: &String| owners.get(name).copied().unwrap_or((None, None));
     let (platform, others): (Vec<String>, Vec<String>) =
-      names.iter().cloned().partition(|name| self.platform_rows && pair(name) == (None, None));
+      names.iter().cloned().partition(|name| platform_rows && pair(name) == (None, None));
     let kept = self.reach.keep(others, |name: &String| {
       let (account, unit) = pair(name);
 
@@ -183,7 +202,7 @@ impl<'a> Reach<'a> {
     Ok(Some(Owners {
       accounts,
       units,
-      platform: self.platform_rows,
+      platform: self.platform_rows().await?,
     }))
   }
 }

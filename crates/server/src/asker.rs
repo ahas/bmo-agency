@@ -14,8 +14,7 @@ use crate::role_agents::RoleAgent;
 #[derive(Clone, Debug)]
 pub struct Asker {
   pub name: String,
-  /// The account its row names, else the administrator's (docs/role-slots.md, 「Accounts」); none only where the
-  /// settings name no administrator.
+  /// The account its row names (docs/role-slots.md, 「Accounts」); none for a supervisor filed under none.
   pub account: Option<String>,
   pub roads: Vec<Entry>,
   /// The roads its researches go out on before any a seat follows or holds: none where they take the research
@@ -30,10 +29,7 @@ impl Asker {
       Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("No supervisor named {name} is held"))
         .with_code("unknown-supervisor")
     })?;
-    let account = match supervisor.owner_account {
-      Some(account) => Some(account.to_string()),
-      None => crate::account_isolation::administrator(db).await?,
-    };
+    let account = supervisor.owner_account.map(|account| account.to_string());
 
     Ok(Asker {
       name: supervisor.name.clone(),

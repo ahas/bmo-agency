@@ -82,26 +82,26 @@ impl Tally {
 fn forbidden() -> Refused {
   Refused::new(
     StatusCode::FORBIDDEN,
-    "Only the platform's administrator removes an owner or an organisation unit for good.",
+    "Only a platform administrator removes an owner or an organisation unit for good.",
   )
   .with_code("forbidden")
 }
 
-/// The administrator's call: the control token with `Owner-Role: administrator` — the console vouches for the
-/// caller it verified, whatever account the `Owner-Key` names — or with an `Owner-Key` naming the administrator's
-/// account (docs/api.md, 「Who a caller acts for」).
+/// A platform administrator's call: the control token with an `Owner-Key` naming a person the account service's
+/// relations answer `admin` on the platform (docs/api.md, 「Who a caller acts for」). `Owner-Role` vouches for no
+/// standing.
 fn administrator(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
   let control = *call.bearer() == Bearer::Control;
-  let role = call.header("owner-role").map(|role| role.trim().to_owned());
   let acting = crate::access::Acting::of(call);
+  let ground = call.shared_ground();
 
   async move {
-    if control && role.as_deref().is_some_and(|role| role.eq_ignore_ascii_case("administrator")) {
-      return Ok(());
-    }
-
     match acting.await? {
-      crate::access::Acting::Administrator(_) if control => Ok(()),
+      crate::access::Acting::Person(user)
+        if control && crate::relations::is_admin(&ground, user).await? =>
+      {
+        Ok(())
+      }
       _ => Err(forbidden()),
     }
   }

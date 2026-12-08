@@ -673,6 +673,7 @@ pub async fn tell_unused(
     UNUSED_OWED,
     format!("{} agents have nothing to take", due.len()),
     order,
+    None,
   );
 
   outbox::owe(db, vars, Notice::instruction(body, Keep::Kept).marked(mark.clone())).await?;
@@ -742,8 +743,13 @@ pub async fn tell_take_failures(
     }
     (None, most) => format!("{most} items the queue could not work"),
   };
-  let body =
-    crate::watches::availability::owner_instruction(TAKE_FAILED_OWED, TAKE_FAILED_OWED, summary, order);
+  let body = crate::watches::availability::owner_instruction(
+    TAKE_FAILED_OWED,
+    TAKE_FAILED_OWED,
+    summary,
+    order,
+    None,
+  );
 
   outbox::owe(db, vars, Notice::instruction(body, Keep::Kept).marked(mark.clone())).await?;
   println!("queue: the take cannot work what it marks {mark}, owed to the owner");

@@ -176,6 +176,11 @@ default = true
 # `platform`-only kind is a value the whole platform shares: the deploy queue is one queue, and a DeepSeek secret
 # name names the platform's space. The research supervisor stands at units too: the nearest link of the person a
 # run serves names the supervisor its brain tools work for.
+# The owner relations agency writes to the account service for the rows it files under an account or a unit
+# (docs/account-isolation.md, 「Relations」), set right again on this beat beside after each change.
+[relations]
+reconcile_seconds = 300
+
 [settings]
 
 [settings.research_supervisor]

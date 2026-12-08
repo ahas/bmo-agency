@@ -242,7 +242,7 @@ async fn a_record_names_any_kept_node_and_its_pc_marks_stand_on_a_hub_node_alone
   assert_eq!(
     person_nodes::refusal(&TwoNodes, "engine", unmarked, false).await.unwrap().as_deref(),
     Some(
-      "engine is reserved for voice, so it is no account's own machine: name another node; only the \
+      "engine is reserved for voice, so it is no account's own machine: name another node; only a platform \
        administrator frees a reserved node"
     )
   );
@@ -309,20 +309,16 @@ async fn a_unit_s_node_is_shared_to_nobody_and_reached_only_by_its_designated_ac
   );
 }
 
-// "every supervisor of an account stands on its isolation node, the administrator's account's as every other's, a PC
-// holding no session, and one serving the platform stands here"
+// "every supervisor of an account stands on its isolation node, whoever's account it is, a PC holding no session, and
+// one serving the platform stands here"
 #[tokio::test]
 async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_one_serving_the_platform_here() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
   rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
   rows::supervisor(db, "u8", &[("owner_account", 8i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "bmo", &[]).await;
   rows::supervisor(db, "ops", &[("owner_account", 9i64.into()), ("serves_platform", 1i64.into())]).await;
   person_nodes::set(db, "7", "pc-7", marks(false, false)).await.unwrap().unwrap();
 
@@ -335,16 +331,7 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_one_ser
     Some("account-8"),
     "an account with no PC stands on its isolation node"
   );
-  assert_eq!(
-    node("u9").await.as_deref(),
-    Some("account-9"),
-    "the administrator's account is placed alike"
-  );
-  assert_eq!(
-    node("bmo").await.as_deref(),
-    Some("account-9"),
-    "a supervisor named no owner is the administrator's"
-  );
+  assert_eq!(node("u9").await.as_deref(), Some("account-9"), "every account is placed alike");
   assert_eq!(node("ops").await, None, "one serving the platform stands here");
   assert!(
     AgentRow::standing(db)
@@ -356,7 +343,6 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_one_ser
   assert_eq!(
     supervisors_placed(db).await.unwrap(),
     [
-      ("bmo".into(), Some("account-9".into())),
       ("ops".into(), None),
       ("u7".into(), Some("account-7".into())),
       ("u8".into(), Some("account-8".into())),
@@ -365,16 +351,12 @@ async fn every_supervisor_of_an_account_stands_on_its_isolation_node_and_one_ser
   );
 }
 
-// "a role run stands on its seat's account's node, the administrator's as every other's, and a run on the
-// deployment's own seat stands here"
+// "a role run stands on its seat's account's node, whoever's account it is, and a run on the deployment's own seat
+// stands here"
 #[tokio::test]
 async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deployment_s_own_stands_here() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
-
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
 
   for (name, account) in [
     ("coder-07", Some(7i64)),
@@ -402,17 +384,17 @@ async fn a_role_run_stands_on_its_seat_s_account_s_node_and_one_on_the_deploymen
   assert_eq!(
     placed("coder-09").await.unwrap(),
     on(Some("9"), Some("account-9")),
-    "a run asked on the administrator's seat follows its account to its isolation node"
+    "every account's seat follows its account to its isolation node"
   );
   assert_eq!(placed("coder-01").await.unwrap(), on(None, None));
 
-  // A job stands where its worker does, whatever its seat's account, and the administrator's seats are the
-  // platform's own, so a job on one may work in this machine's own space; a member's may not.
+  // A job stands where its worker does, whatever its seat's account, and a seat of an account the relations answer
+  // a platform administrator may work in this machine's own space, the platform's; a member's may not.
   let seat =
     |name: &'static str| async move { agency_server::role_agents::named(db, name).await.unwrap().unwrap() };
 
-  assert_eq!(seat("coder-09").await.foreign_here(Some("9")), None);
-  assert!(seat("coder-08").await.foreign_here(Some("9")).is_some());
+  assert_eq!(seat("coder-09").await.foreign_here(true), None);
+  assert!(seat("coder-08").await.foreign_here(false).is_some());
   assert_eq!(
     run_placed(db, Some("coder"), "/work").await.unwrap(),
     on(None, None),
@@ -631,21 +613,19 @@ async fn a_waiting_run_s_placement_is_read_from_the_present_records_and_a_role_r
   assert_eq!(node("u7").await, None, "a removed supervisor stands nowhere");
 }
 
-// "an account's caller reaches its own account's nodes alone, and the administrator's grant the shared nodes and the
-// nodes the administrator's account owns"
+// "an account's caller reaches its own account's nodes alone, and the grant of a platform administrator's supervisor
+// the shared nodes and the nodes its account owns"
 #[tokio::test]
 async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrator_s_grant_the_shared_ones_and_its_own()
  {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let data = tempfile::tempdir().unwrap();
+  let stub = crate::support::relations::Stub::new().await;
+  let relations = &stub.admin(9).relations();
 
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
   rows::supervisor(db, "u7", &[("owner_account", 7i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "bmo", &[]).await;
   for (name, account) in [("coder-07", Some(7i64)), ("coder-01", None)] {
     scratch
       .run(
@@ -686,6 +666,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
           role,
           checkout,
         },
+        relations,
       )
       .await
       .unwrap()
@@ -707,27 +688,27 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   );
   assert!(!access("pc-8", "u7", None, None).await.reaches, "another node is not its account's");
 
-  // A node no record names is a shared node, the platform's own, which the administrator's grant reaches.
-  let deployment = access("pc-8", "bmo", None, None).await;
+  // A node no record names is a shared node, the platform's own, which the grant of a supervisor of an account the
+  // relations answer a platform administrator reaches.
+  let shared = access("pc-8", "u9", None, None).await;
 
-  assert!(deployment.owners.is_empty() && deployment.shared && deployment.units.is_empty());
-  assert_eq!(deployment.machine_owner, None, "a shared node is no account's machine");
-  assert!(deployment.administrator && deployment.reaches);
-  assert_eq!(deployment.account.as_deref(), Some("9"));
+  assert!(shared.owners.is_empty() && shared.shared && shared.units.is_empty());
+  assert_eq!(shared.machine_owner, None, "a shared node is no account's machine");
+  assert!(shared.administrator && shared.reaches);
+  assert_eq!(shared.account.as_deref(), Some("9"));
 
-  // A supervisor of the administrator's account is the owner's own and holds the grant.
-  let administrator = access("pc-8", "u9", None, None).await;
+  // A caller of no row the store holds acts for no account and holds no grant.
+  let nobody = access("pc-8", "bmo", None, None).await;
 
-  assert!(administrator.administrator && administrator.reaches);
-  assert_eq!(administrator.account.as_deref(), Some("9"));
+  assert!(nobody.account.is_none() && !nobody.administrator && !nobody.reaches);
 
   // The grant reaches an owned node only where the administrator's account is among its owners.
   assert!(
-    access("pc-7", "bmo", None, None).await.reaches,
+    access("pc-7", "u9", None, None).await.reaches,
     "the administrator's account co-owns pc-7"
   );
   person_nodes::set(db, "8", "pc-6", marks(false, true)).await.unwrap().unwrap();
-  let another = access("pc-6", "bmo", None, None).await;
+  let another = access("pc-6", "u9", None, None).await;
 
   assert!(
     another.administrator && !another.shared && !another.reaches,
@@ -743,14 +724,10 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   assert_eq!(designated.owners, ["7", "9"]);
   assert!(designated.reaches);
   assert_eq!(designated.machine_owner.as_deref(), Some("9"), "the account whose own machine it is");
-  assert!(
-    !access("pc-6", "u9", None, None).await.reaches,
-    "nor by the administrator's own supervisor"
-  );
 
   // A node a unit holds is owned, by the accounts designated onto it alone; the grant reaches it no more.
   person_nodes::give_unit(db, 5, "unit-box").await.unwrap().unwrap();
-  let held = access("unit-box", "bmo", None, None).await;
+  let held = access("unit-box", "u9", None, None).await;
 
   assert_eq!((held.shared, held.units.as_slice(), held.reaches), (false, &[5i64][..], false));
   person_nodes::set(db, "7", "unit-box", marks(false, false)).await.unwrap().unwrap();
@@ -807,6 +784,7 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
           role: None,
           checkout: None,
         },
+        Some(relations),
       )
       .await
       .unwrap()

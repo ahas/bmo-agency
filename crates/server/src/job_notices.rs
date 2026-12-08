@@ -748,14 +748,15 @@ pub fn question_settled(reply: &Value, question: Option<&Value>, orderer: &Order
   )
 }
 
-/// Whether a job's end is a failure the owner's private room is told of as well: its outcome `failed` or
-/// `blocked`, its orderer a room other than the owner's private room.
+/// Whether a job's end is a failure the owning account's private room is told of as well: its outcome `failed` or
+/// `blocked`, its orderer a room of its own.
 pub fn owner_hears_failure(member: &Value, orderer: &Orderer) -> bool {
   orderer.room.is_some() && matches!(member["outcome"].as_str(), Some("failed" | "blocked"))
 }
 
-/// A job that failed in a room other than the owner's, told in the owner's private room.
-pub fn failed(member: &Value, room: Option<i64>) -> Value {
+/// A job that failed in `room`, told in `owner_room`, the private room of the account it belongs to, or where the
+/// receiver places it where that is none.
+pub fn failed(member: &Value, room: Option<i64>, owner_room: Option<i64>) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let order = fill_marks(
     &JOB_NOTICES.failed_order,
@@ -771,7 +772,10 @@ pub fn failed(member: &Value, room: Option<i64>) -> Value {
   instruction(
     "job-failed",
     item,
-    &Orderer::default(),
+    &Orderer {
+      room: owner_room,
+      ..Orderer::default()
+    },
     format!("The job of item #{item} failed"),
     order,
   )

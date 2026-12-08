@@ -35,7 +35,6 @@ fn person(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>
   async move {
     acting
       .await?
-      .on_supply()
       .person()
       .ok_or_else(|| Refused::new(StatusCode::FORBIDDEN, &words().no_person).with_code("forbidden"))
   }
@@ -162,9 +161,7 @@ impl Route for PersonalModelPut {
     let key_file = match body.get("keyName") {
       None | Some(Value::Null) => None,
       Some(Value::String(secret)) if secret.trim().is_empty() => None,
-      Some(Value::String(secret)) => {
-        Some(local_ai::key_file(call.ground(), account, &checked_secret(secret)?).await?)
-      }
+      Some(Value::String(secret)) => Some(local_ai::key_file(account, &checked_secret(secret)?)),
       Some(_) => return Err(Refused::failed(&words().key_name).with_field("keyName")),
     };
     let held = local_ai::named(call.store(), account, &name).await?;

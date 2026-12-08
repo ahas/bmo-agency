@@ -10,9 +10,9 @@ use store::migration::{
   AGENT_NAMED_ONLY, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES,
   CUSTOM_PROVIDERS, DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED,
   JOB_END_CAUSE, JOB_HELD_KIND, JOB_ORDERED_BY, JOB_STANDING_ROAD, JOB_START_TOLD, MIGRATIONS_TABLE,
-  Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE,
-  PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAITS, ROAD_ACCOUNTS,
-  ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
+  Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PLATFORM_SUPERVISORS,
+  POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAITS,
+  ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
   SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS,
   SUPPORT_PER_LAUNCH, TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
 };
@@ -75,6 +75,7 @@ const USAGE_SOURCES_SQL: &str = include_str!("../../crates/store/src/migration/u
 const DECLARATION_TERMS_SQL: &str = include_str!("../../crates/store/src/migration/declaration_terms.sql");
 const SUPERVISORS_NO_UNIT_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisors_no_unit.sql");
+const OWNER_RELATIONS_SQL: &str = include_str!("../../crates/store/src/migration/owner_relations.sql");
 const BUILTIN_HOLDS_SQL: &str = include_str!("../../crates/store/src/migration/builtin_holds.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
@@ -328,6 +329,7 @@ fn every_run() -> Vec<String> {
       DECLARATION_TERMS.to_owned(),
       SUPERVISORS_NO_UNIT.to_owned(),
       BUILTIN_HOLDS.to_owned(),
+      OWNER_RELATIONS.to_owned(),
     ])
     .collect()
 }
@@ -408,6 +410,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(DECLARATION_TERMS_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISORS_NO_UNIT_SQL).await.unwrap();
   laid.db().execute_unprepared(BUILTIN_HOLDS_SQL).await.unwrap();
+  laid.db().execute_unprepared(OWNER_RELATIONS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -842,6 +845,31 @@ async fn the_supervisors_no_unit_migration_files_a_units_supervisor_under_the_ad
     .await
     .is_empty()
   );
+}
+
+// "the setting that named the platform's administrator goes, and the table of the owner relations written stands"
+#[tokio::test]
+async fn the_owner_relations_migration_drops_the_administrator_setting_and_keeps_the_others() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"DELETE FROM "settings" WHERE "key" IN ('users_administrator', 'users_moved_at');
+       INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '7'), ('users_moved_at', '1')"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(OWNER_RELATIONS_SQL).await.unwrap();
+
+  assert_eq!(
+    texts(
+      db,
+      r#"SELECT "key" AS "text" FROM "settings" WHERE "key" IN ('users_administrator', 'users_moved_at')"#
+    )
+    .await,
+    ["users_moved_at"]
+  );
+  assert_eq!(texts(db, r#"SELECT COUNT(*)::text AS "text" FROM "relation_writes""#).await, ["0"]);
 }
 
 // "a declaration that held its instructions fixed holds its extensions fixed too, and the held-off columns stand"

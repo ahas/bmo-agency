@@ -1397,26 +1397,23 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
   assert_eq!(refused(&peers)[5], ("item-agent-refused:144".to_owned(), json!(-1440)));
 }
 
-// The standing reads the seats the deployment's own launch takes: an administrator's seat is free and offered, and
-// a person's seat is neither offered nor named busy for an item none names (docs/agent-control.md, 「An idle agent
-// is told to the orderers of the items it could take」).
+// The standing reads the seats the deployment's own launch takes: a seat of no account is free and offered, and a
+// person's seat is neither offered nor named busy for an item none names (docs/agent-control.md, 「An idle agent is
+// told to the orderers of the items it could take」).
 #[test]
 fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_other_busy() {
-  let administrators = RoleAgent {
-    owner_account: Some(1),
-    ..coder("coder-admin", "model-a")
+  let platforms = RoleAgent {
+    owner_account: None,
+    ..coder("coder-platform", "model-a")
   };
   let persons = RoleAgent {
     owner_account: Some(65),
     ..coder("coder-person", "model-a")
   };
   let mut standing = Standing {
-    agents: vec![administrators, persons],
+    agents: vec![platforms, persons],
     roles: vec!["coder".to_owned()],
-    launcher: agency_server::role_agents::Launcher {
-      administrator: Some(1),
-      ..Default::default()
-    },
+    launcher: agency_server::role_agents::Launcher::default(),
     ..standing(vec![for_coder(1)], &["w1"])
   };
   let why = |standing: &Standing| {
@@ -1425,11 +1422,11 @@ fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_
     reasons.iter().find(|reason| reason.subject == "item:1").unwrap().reason.clone()
   };
 
-  assert_eq!(idle(&standing), [("coder-admin".to_owned(), vec![1])]);
-  assert!(why(&standing).ends_with("it can start now on coder-admin"), "{}", why(&standing));
+  assert_eq!(idle(&standing), [("coder-platform".to_owned(), vec![1])]);
+  assert!(why(&standing).ends_with("it can start now on coder-platform"), "{}", why(&standing));
 
-  standing.carrying = vec!["coder-admin".to_owned()];
-  assert_eq!(why(&standing), "every agent that could take it is busy: coder-admin");
+  standing.carrying = vec!["coder-platform".to_owned()];
+  assert_eq!(why(&standing), "every agent that could take it is busy: coder-platform");
 }
 
 // "The queue's standing, and which notices carry it": the idle agents with their roles and models, and each waiting

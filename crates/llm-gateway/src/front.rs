@@ -13,8 +13,7 @@
 //! names the request's payer to the child; a call key reaches the request routes and the model lists alone,
 //! a request of its whose model cannot be read is refused, and its request goes on under the gateway's own
 //! key. A personal member answers its own person alone, a member or registration a person owns answers its
-//! owner alone and the gateway's own key only where that owner is the administrator, whose own call key
-//! is asked for no reservation, what stands filed under a unit answers the call keys of accounts holding an
+//! owner's call key alone, what stands filed under a unit answers the call keys of accounts holding an
 //! open reservation naming that unit, and every listing or description of models leaves out what a
 //! call key does not reach while the gateway's own key lists the whole table; a person reaches the
 //! platform's supply only on an open reservation of the platform's own (`supply`). What each request cost comes back from the
@@ -476,10 +475,10 @@ impl Front {
         _ => Some(not_yours()),
       };
     }
-    if owner.is_some_and(|owner| !owner.admits(payer, self.supply.administrator())) {
+    if owner.is_some_and(|owner| !owner.admits(payer)) {
       return Some(not_yours());
     }
-    match self.judged(payer) {
+    match payer {
       Payer::Account(account) if owner.is_none() && !self.supply.supplied(account).await => {
         Some(no_supply())
       }
@@ -850,16 +849,6 @@ impl Front {
 }
 
 impl Front {
-  // The payer a request's supply is judged as: the administrator's call key as the gateway's own key, asked
-  // for no reservation, since the administrator's runs are the deployment's own; every other as it is. Whose
-  // a model is stays judged by the key itself, which reaches the administrator's own names.
-  fn judged(&self, payer: Payer) -> Payer {
-    match payer {
-      Payer::Account(account) if self.supply.administrator() == Some(account) => Payer::Platform,
-      _ => payer,
-    }
-  }
-
   // Whom a model name answers where it is a person's own: the name's own entry, else, for `<name>@<node>`
   // not served yet, its registration's.
   fn owner_of(&self, model: &str) -> Option<Owner> {
@@ -876,7 +865,7 @@ impl Front {
       Some(Owner::Organisation(unit)) => {
         matches!(payer, Payer::Account(account) if self.supply.supplied_by_unit(account, unit).await)
       }
-      Some(owner) => owner.admits(payer, self.supply.administrator()),
+      Some(owner) => owner.admits(payer),
     }
   }
 

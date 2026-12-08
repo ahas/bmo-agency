@@ -23,7 +23,7 @@ fn session(data: &Path, owner: Option<&str>, chat: Option<&str>) -> Session {
     ..Session::default()
   };
 
-  // The space a record names a person who is no administrator, and the platform's for a caller of no account.
+  // The space a record names a person, and the platform's for a caller of no account.
   session.labels.secrets =
     Some(owner.map_or_else(|| "platform".to_owned(), |owner| format!("users/{owner}")));
   session
@@ -178,10 +178,10 @@ fn an_administrator_s_session_reads_the_platform_space() {
   assert!(unsaved.contains("&user=7"), "{unsaved}");
 }
 
-// "a standing that cannot be read is answered as unreadable and never as missing": a record naming no space says
+// "a record of an account naming no space it knows is answered as unreadable and never as missing": it says
 // nothing of whether the secret is saved, names no path and writes no link, wherever a file of the name stands
 #[test]
-fn a_session_whose_standing_was_not_read_is_answered_unreadable() {
+fn an_account_s_session_naming_no_known_space_is_answered_unreadable() {
   let data = tempfile::tempdir().unwrap();
   let env = data.path().join("env");
 
@@ -204,6 +204,23 @@ fn a_session_whose_standing_was_not_read_is_answered_unreadable() {
       "{label:?}: {answer}"
     );
   }
+}
+
+// "a record of the deployment's own names no space, its space being the platform's"
+#[test]
+fn the_deployment_s_own_session_reads_the_platform_s_space() {
+  let data = tempfile::tempdir().unwrap();
+
+  std::fs::create_dir_all(data.path().join("env")).unwrap();
+  std::fs::write(data.path().join("env").join("mail-imap"), "x").unwrap();
+
+  let mut own = session(data.path(), None, Some("-1001"));
+
+  own.labels.secrets = None;
+
+  let answer = text(&request_with(&own, &fields("mail-imap", &["USER"]), Some("https://console.example")));
+
+  assert!(answer.contains("saved at"), "{answer}");
 }
 
 // "a unit's session is answered its unit's own place instead": its space is the unit's, and an unsaved secret is

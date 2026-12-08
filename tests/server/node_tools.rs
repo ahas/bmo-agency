@@ -91,7 +91,7 @@ fn words(record: &Value, field: &str) -> Vec<String> {
 }
 
 // "a person's supervisor holds no capability that operates the platform, and its program on a node is handed the
-// tool host's namespaces in place of the servers it could not start there; the administrator's supervisors hold
+// tool host's namespaces in place of the servers it could not start there; an administrator's supervisors hold
 // every such capability and stand on their own node all the same, and one serving the platform keeps its servers at
 // home"
 #[tokio::test]
@@ -101,12 +101,12 @@ async fn a_member_s_record_reaches_the_hosted_tools_and_holds_no_capability_that
   let home = tempfile::tempdir().unwrap();
   let (ground, issued) = issuing_ground(&scratch, home.path()).await;
 
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(9);
   rows::supervisor(db, "u60", &[("owner_account", 60i64.into())]).await;
   rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
-  rows::supervisor(db, "keeper", &[]).await;
+  rows::supervisor(db, "keeper", &[("owner_account", 9i64.into())]).await;
   rows::supervisor(db, "platform-keeper", &[("serves_platform", 1i64.into())]).await;
   scratch
     .run(

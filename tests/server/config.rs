@@ -45,15 +45,6 @@ fn a_named_address_is_read_with_its_token() {
 }
 
 #[test]
-fn the_brain_s_account_key_is_read_trimmed_and_a_blank_one_names_none() {
-  assert_eq!(
-    read(&[("AGENCY_BRAIN_ACCOUNT", " 1 ")]).unwrap().peers.brain_account.as_deref(),
-    Some("1")
-  );
-  assert_eq!(read(&[("AGENCY_BRAIN_ACCOUNT", "  ")]).unwrap().peers.brain_account, None);
-}
-
-#[test]
 fn the_persona_values_file_is_the_named_one_and_none_where_unnamed() {
   assert_eq!(read(&[]).unwrap().persona_values, None);
   assert_eq!(read(&[("AGENCY_PERSONA_VALUES", "  ")]).unwrap().persona_values, None);

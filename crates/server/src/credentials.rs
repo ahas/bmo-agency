@@ -88,7 +88,7 @@ pub async fn keys(db: &DatabaseConnection) -> Result<Vec<Key>, Refused> {
 /// Whose a credential is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
-  /// The platform's: no person's and no unit's, or the administrator's own.
+  /// The platform's: no person's and no unit's.
   Platform,
   Person(i64),
   Unit(i64),
@@ -96,11 +96,7 @@ pub enum Owner {
 
 impl Owner {
   /// The owner of a Claude account.
-  pub fn of_account(account: &Account, administrator: Option<i64>) -> Self {
-    if claude_accounts::platform_owned(account, administrator) {
-      return Self::Platform;
-    }
-
+  pub fn of_account(account: &Account) -> Self {
     match (account.owner_account, account.owner_unit) {
       (_, Some(unit)) => Self::Unit(unit),
       (Some(person), None) => Self::Person(person),
@@ -122,11 +118,14 @@ impl Owner {
 /// unit with its own path, itself first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Holder {
-  /// The deployment's own row, or the administrator's.
+  /// The deployment's own row.
   Platform,
+  /// A person's row, with whether the relations answer them `admin` on the platform, which names the platform's
+  /// credentials as the platform's own rows do.
   Person {
     account: i64,
     units: Vec<i64>,
+    platform: bool,
   },
   Unit {
     units: Vec<i64>,
@@ -145,7 +144,8 @@ impl Holder {
         units.contains(&unit) || lendable
       }
       (Self::Unit { .. }, Owner::Person(_)) => lendable,
-      (Self::Person { .. } | Self::Unit { .. }, Owner::Platform) => lendable,
+      (Self::Person { platform, .. }, Owner::Platform) => *platform || lendable,
+      (Self::Unit { .. }, Owner::Platform) => lendable,
     }
   }
 }
@@ -219,14 +219,12 @@ pub async fn owner_named(
     );
   }
 
-  let administrator = claude_accounts::administrator(db).await?;
-
   Ok(
     claude_accounts::accounts(db)
       .await?
       .iter()
       .find(|account| account.id == reference)
-      .map(|account| (Owner::of_account(account, administrator), account.lendable)),
+      .map(|account| (Owner::of_account(account), account.lendable)),
   )
 }
 
@@ -236,8 +234,8 @@ pub fn keyed_road(provider: &str) -> bool {
   provider != crate::supply::CLAUDE_CODE && provider != crate::supply::REGISTERED
 }
 
-/// The holder a row of `owner` or `unit` stands for: the platform for a row of neither or of the administrator's, a
-/// person with their path, or a unit with its own.
+/// The holder a row of `owner` or `unit` stands for: the platform for a row of neither, a person with their path
+/// and whether they stand `admin` on the platform, or a unit with its own.
 pub async fn holder(
   ground: &crate::places::Ground,
   owner: Option<i64>,
@@ -249,13 +247,12 @@ pub async fn holder(
     });
   }
 
-  let administrator = claude_accounts::administrator(&ground.db).await?;
-
   Ok(match owner {
-    Some(account) if Some(account) != administrator => Holder::Person {
+    Some(account) => Holder::Person {
       account,
       units: crate::supply::sources::path_for(ground, account).await,
+      platform: crate::relations::is_admin(ground, account).await?,
     },
-    _ => Holder::Platform,
+    None => Holder::Platform,
   })
 }

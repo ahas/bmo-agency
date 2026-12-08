@@ -589,14 +589,17 @@ pub fn lent_login(held: &[Account], config_dir: &Path, owner: i64) -> Option<Str
 /// several accounts share, or on any node once the login's lendable mark is taken away — let go between its turns:
 /// the place's program file removed here, which the link then says gone on the node, and the program standing there
 /// ended through the link, so the lent token stays on neither, and the agent's next turn stands on a login its supply
-/// carries then (docs/supply.md, 「The lendable accounts」). The administrator's program on a login of the platform's
-/// is their own, never lent. A program with a turn going, or whose last turn's end has not yet reached its caller,
-/// is left to that turn and let go at a later pass. The agents let go.
-pub async fn withdraw_lent(db: &DatabaseConnection, roots: &Roots) -> Result<Vec<String>, Refusal> {
+/// carries then (docs/supply.md, 「The lendable accounts」). The program of an account the relations answer `admin`
+/// on the platform, on a login of the platform's, stands there by that standing, never lent; a check unanswered lets
+/// it go. A program with a turn going, or whose last turn's end has not yet reached its caller, is left to that turn
+/// and let go at a later pass. The agents let go.
+pub async fn withdraw_lent(
+  db: &DatabaseConnection,
+  roots: &Roots,
+  relations: &crate::relations::Relations,
+) -> Result<Vec<String>, Refusal> {
   let mut withdrawn = Vec::new();
   let mut held: Option<Vec<Account>> = None;
-  // The administrator, read once a lent login is met: their runs go out on the platform's logins as their own.
-  let mut administrator: Option<Option<i64>> = None;
   let marked = std::fs::read_dir(roots.data.join(PLACES_DIR)).into_iter().flatten().flatten();
 
   for entry in marked {
@@ -627,7 +630,7 @@ pub async fn withdraw_lent(db: &DatabaseConnection, roots: &Roots) -> Result<Vec
       role: None,
       checkout: None,
     };
-    let acting = crate::person_nodes::acting_for(db, &roots.data, caller).await?;
+    let acting = crate::person_nodes::acting_for(db, &roots.data, caller, None).await?;
     let Some(owner) = acting.account.as_deref().and_then(|account| account.parse::<i64>().ok()) else {
       continue;
     };
@@ -644,18 +647,13 @@ pub async fn withdraw_lent(db: &DatabaseConnection, roots: &Roots) -> Result<Vec
       continue;
     };
     let account = every.iter().find(|one| one.id == login);
-
-    if administrator.is_none() {
-      administrator = Some(
-        crate::control::claude_accounts::administrator(db)
-          .await
-          .map_err(|refused| crate::lines::fault(refused.error))?,
-      );
-    }
-
-    let platform_runs_on_it = Some(owner) == administrator.flatten()
-      && account
-        .is_some_and(|one| crate::control::claude_accounts::platform_owned(one, administrator.flatten()));
+    let platform_runs_on_it = account.is_some_and(crate::control::claude_accounts::platform_owned)
+      && relations.is_admin(owner).await.unwrap_or_else(|why| {
+        eprintln!(
+          "{agent}: whether account {owner} stands on the platform's logins went unanswered: {why}"
+        );
+        false
+      });
     let unmarked = account.is_some_and(|one| !one.lendable);
 
     if platform_runs_on_it || !(shared || unmarked) {
@@ -1141,6 +1139,7 @@ pub async fn settle(
   nodes: &dyn NodeService,
   units: &impl LinkUnits,
   roots: &Roots,
+  relations: &crate::relations::Relations,
 ) -> Result<Settled, String> {
   let refused = |refusal: Refusal| refusal.detail;
   let mut settled = Settled::default();
@@ -1168,7 +1167,7 @@ pub async fn settle(
   }
 
   // A login lent to an account is never left standing on a node other accounts share.
-  settled.withdrawn = withdraw_lent(db, roots).await.map_err(refused)?;
+  settled.withdrawn = withdraw_lent(db, roots, relations).await.map_err(refused)?;
 
   // An account placed on its isolation node whose workplace is not ready is stood up apart from the server: at once
   // where it has none, and again once a while has passed since its last setup said what it missed

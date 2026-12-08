@@ -1,6 +1,6 @@
 //! Who a request is for and what it may reach, as the store says (docs/own-llm.md, 「The keys」, 「Personal
 //! members」 and 「The gateway」): the call keys by their digests, the people's own keys for a gateway road,
-//! the administrator, whose owned supply the gateway's own key reaches, which accounts hold an open
+//! which accounts hold an open
 //! platform reservation, without which a call key reaches nothing of the platform's, and which hold an open
 //! reservation of an organisation unit's supply, which opens that unit's names and no others. All of it is
 //! read on the launcher's beat, on a connection opened read-only for each reading, and what a request finds
@@ -74,8 +74,6 @@ pub struct Reading {
   pub call_keys: HashMap<String, i64>,
   /// Every row of personal supply, open or not.
   pub personal: Vec<PersonalKey>,
-  /// The account that administers the platform, where the settings name one.
-  pub administrator: Option<i64>,
   /// Each account holding an open platform reservation, with the latest moment one of them expires, none
   /// where one never does.
   pub reservations: HashMap<i64, Option<i64>>,
@@ -133,7 +131,6 @@ async fn read_on(store: &mut AnyConnection) -> Result<Reading, sqlx::Error> {
     })
   })
   .collect::<Result<Vec<_>, sqlx::Error>>()?;
-  let administrator = store::settings::administrator(store).await?;
   let mut reservations: HashMap<i64, Option<i64>> = HashMap::new();
   let mut unit_reservations: HashMap<i64, Vec<i64>> = HashMap::new();
   for row in sqlx::query(
@@ -173,7 +170,6 @@ async fn read_on(store: &mut AnyConnection) -> Result<Reading, sqlx::Error> {
   Ok(Reading {
     call_keys,
     personal,
-    administrator,
     reservations,
     unit_reservations,
   })
@@ -272,11 +268,6 @@ impl Supply {
         None
       }
     }
-  }
-
-  /// The account that administers the platform, as the last reading names it.
-  pub fn administrator(&self) -> Option<i64> {
-    self.held.lock().unwrap().administrator
   }
 
   /// Whether the account may reach an organisation unit's own members: only on an open reservation of that

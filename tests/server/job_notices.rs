@@ -165,7 +165,7 @@ fn a_failure_is_the_owner_s_only_for_failed_or_blocked_in_another_room() {
 
 #[test]
 fn a_failed_job_is_an_instruction_in_the_owner_s_private_room_naming_the_job_its_worker_outcome_and_room() {
-  let told = failed(&member(1, Some("failed"), None), Some(-1));
+  let told = failed(&member(1, Some("failed"), None), Some(-1), None);
   let order = told["said"]["order"].as_str().unwrap();
 
   assert_eq!(

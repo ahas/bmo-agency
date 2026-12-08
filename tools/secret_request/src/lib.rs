@@ -55,7 +55,7 @@ pub fn secret_name(name: &str) -> bool {
 }
 
 /// The folder the session's secrets are saved into: the space its record names (docs/tools.md, 「Whose secret
-/// space」), none where the caller's standing could not be read.
+/// space」), none where the record names no space agency knows.
 pub fn space(session: &Session) -> Result<PathBuf, Unreadable> {
   session.secret_space().map(|space| space.folder(&session.data_root()))
 }
@@ -96,9 +96,9 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
 
   let Ok(space) = session.secret_space() else {
     return Answer::text(format!(
-      "Whether a secret {name} is saved cannot be read now: the account service did not answer this session's \
-       standing as it was issued, so the space its secrets stand in is not known. Say so, ask for no value and send \
-       no link: it is not known missing. The standing is read again when this session is next issued."
+      "Whether a secret {name} is saved cannot be read now: this session's record names no secret space agency \
+       knows, so the space its secrets stand in is not known. Say so, ask for no value and send no link: it is not \
+       known missing. The space is named again when this session is next issued."
     ));
   };
   let saved = space.folder(&session.data_root()).join(name);

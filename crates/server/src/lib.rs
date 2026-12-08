@@ -107,6 +107,7 @@ pub mod places;
 pub mod prompt_layers;
 pub mod queue;
 pub mod readiness;
+pub mod relations;
 pub mod relays;
 pub mod repositories;
 pub mod rest;

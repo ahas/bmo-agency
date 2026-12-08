@@ -1066,7 +1066,9 @@ async fn logins(
     return Ok(Ok(quota.account.clone().or_else(|| open.first().map(|first| first.id.clone()))));
   }
 
-  let carried = claude_accounts::carried_for_user(&ground.db, ask.user).await.map_err(refused)?;
+  let carried = claude_accounts::carried_for_user(claude_accounts::Judging::of(ground), ask.user)
+    .await
+    .map_err(refused)?;
 
   if carried.is_empty() {
     return Ok(Ok(None));

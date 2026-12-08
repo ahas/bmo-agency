@@ -7,13 +7,14 @@
 
 use std::sync::Arc;
 
-use agency_server::control::claude_accounts::{accounts, lent_accounts};
+use agency_server::control::claude_accounts::{Judging, accounts, lent_accounts};
 use agency_server::control::{Front, router};
 use bmo_agency_client::{AgencyClient, ClientFailure, FallbackChange, ListAccountsQuery};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::support::grounds::ground_on;
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
 pub(super) const TOKEN: &str = "secret";
@@ -58,9 +59,10 @@ fn change(body: Value) -> FallbackChange {
   serde_json::from_value(body).unwrap()
 }
 
-// The platform's account `main`, the administrator's `owner`, and two people's, `seven` and `eight`; the
-// administrator user 1, and person 8 holding a key for DeepSeek's road beside their login.
-async fn accounts_of_four(scratch: &Scratch, home: &std::path::Path) {
+// The platform's account `main`, the platform administrator's own `owner`, and two people's, `seven` and
+// `eight`; user 1 a platform administrator in the relations stand-in named in the data root, and person 8 holding a
+// key for DeepSeek's road beside their login.
+async fn accounts_of_four(scratch: &Scratch, home: &std::path::Path) -> Stub {
   let login = home.join("login");
 
   std::fs::create_dir_all(&login).unwrap();
@@ -78,46 +80,16 @@ async fn accounts_of_four(scratch: &Scratch, home: &std::path::Path) {
     .await;
   scratch
     .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![],
-    )
-    .await;
-  scratch
-    .run(
       r#"INSERT INTO "personal_supply" ("owner_account", "road", "secret", "place", "added_at")
          VALUES (8, 'deepseek', 'ds', 1, 0)"#,
       vec![],
     )
     .await;
-}
 
-// The account service standing in for people's standing, named in the data root's env file: account 1 a platform
-// administrator, account 8 one whose standing it does not answer, every other a member.
-async fn standing(home: &std::path::Path) {
-  let app = axum::Router::new().route(
-    "/users/{user}",
-    axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
-      match user.as_str() {
-        "8" => (
-          axum::http::StatusCode::SERVICE_UNAVAILABLE,
-          axum::Json(json!({ "code": "unavailable" })),
-        ),
-        _ => (
-          axum::http::StatusCode::OK,
-          axum::Json(json!({ "id": user, "administrator": user == "1" })),
-        ),
-      }
-    }),
-  );
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-  let env = home.join("data/env");
+  let stub = Stub::on(scratch.db(), &home.join("data")).await;
 
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  std::fs::create_dir_all(&env).unwrap();
-  std::fs::write(env.join("web.env"), format!("WEB_ADDRESS={address}\nWEB_TOKEN=standing-token\n"))
-    .unwrap();
+  stub.admin(1);
+  stub
 }
 
 fn ids(accounts: &[bmo_agency_client::FallbackAccount]) -> Vec<&str> {
@@ -133,7 +105,8 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
 
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let member = client(port, Some(("7", "member")));
-  // The administrator is account 1, which the store records, whatever role the console names.
+  // The administrator is account 1, whom the relations answer `admin` on the platform, whatever role the console
+  // names.
   let administrator = client(port, Some(("1", "member")));
   let deployment = client(port, None);
 
@@ -143,12 +116,13 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   assert_eq!(own.accounts[0].user_id, Some(7));
   assert_eq!((own.active, own.personal_supply), (None, None));
 
-  // A member's key claiming the administrator's role reads their own still: the store names account 1 alone.
+  // A member's key claiming the administrator's role reads their own still: the role widens nothing.
   let claimed = client(port, Some(("7", "administrator"))).get_fallback().await.unwrap();
 
   assert_eq!(ids(&claimed.accounts), ["seven"]);
   assert_eq!(claimed.personal_supply, None);
 
+  // The administrator reads their own login beside the platform's.
   let platform = administrator.get_fallback().await.unwrap();
   let people: Vec<(i64, Vec<String>)> = platform
     .personal_supply
@@ -161,12 +135,14 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   assert_eq!(
     people,
     [
+      (1, vec!["claude-code".to_owned()]),
       (7, vec!["claude-code".to_owned()]),
       (8, vec!["claude-code".to_owned(), "deepseek".to_owned()])
     ]
   );
 
-  // The accounts list answers the same: the person's own, and the platform's with each person's roads.
+  // The accounts list answers the same: the person's own, and to the deployment's own call the platform's alone,
+  // no person's among them, with each person's roads.
   let listed = |page: &bmo_agency_client::AccountPage| -> Vec<String> {
     page.items.iter().map(|account| account.id.clone()).collect()
   };
@@ -174,8 +150,8 @@ async fn a_member_reads_their_own_accounts_and_the_platform_reads_its_own_and_ea
   let platform = deployment.list_accounts(&ListAccountsQuery::default()).await.unwrap();
 
   assert_eq!((listed(&own), own.personal_supply), (vec!["seven".to_owned()], None));
-  assert_eq!(listed(&platform), ["main", "owner"]);
-  assert_eq!(platform.personal_supply.map(|people| people.len()), Some(2));
+  assert_eq!(listed(&platform), ["main"]);
+  assert_eq!(platform.personal_supply.map(|people| people.len()), Some(3));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -184,7 +160,6 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
   let home = tempfile::tempdir().unwrap();
 
   accounts_of_four(&scratch, home.path()).await;
-  standing(home.path()).await;
 
   let key = home.path().join("data/env/users/7/anthropic");
 
@@ -209,9 +184,12 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
   assert_eq!((keyed.user_id, keyed.credential_kind.as_str()), (Some(7), "api-key"));
   assert_eq!(keyed.key_file.as_deref(), key.to_str());
 
-  // The administrator's secret stands in the platform space, where the console saves it (docs/tools.md, 「Whose
-  // secret space」).
-  std::fs::write(home.path().join("data/env/anthropic"), "sk-ant-api-test\n").unwrap();
+  // The administrator's secret stands in their own space, as every person's does (docs/tools.md, 「Whose secret
+  // space」).
+  let own_key = home.path().join("data/env/users/1/anthropic");
+
+  std::fs::create_dir_all(own_key.parent().unwrap()).unwrap();
+  std::fs::write(&own_key, "sk-ant-api-test\n").unwrap();
   let administrator = client(port, Some(("1", "member")));
   let added = administrator
     .change_fallback(&change(json!({
@@ -223,20 +201,8 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
 
   assert_eq!(
     platform_keyed.key_file.as_deref(),
-    home.path().join("data/env/anthropic").to_str(),
-    "an administrator's secret is named in the platform space"
-  );
-
-  // A person whose standing cannot be read is told so, and the secret is not judged missing or misnamed.
-  assert_eq!(
-    refused(
-      client(port, Some(("8", "member")))
-        .change_fallback(&change(json!({
-          "action": "add-account", "name": "unread", "kind": "api-key", "path": login, "keyFile": "anthropic"
-        })))
-        .await
-    ),
-    (503, "access-unchecked".to_owned())
+    own_key.to_str(),
+    "an administrator's secret is named in their own space"
   );
 
   // Another's account stands nowhere for them, and the platform's order and choice are not theirs.
@@ -274,7 +240,7 @@ async fn a_member_changes_their_own_accounts_alone_and_a_platform_account_alone_
     .await
     .unwrap();
 
-  let lendable: Vec<String> = lent_accounts(scratch.db(), 8)
+  let lendable: Vec<String> = lent_accounts(Judging::of(&ground_on(scratch.db().clone(), home.path())), 8)
     .await
     .unwrap()
     .into_iter()
@@ -441,14 +407,17 @@ async fn the_owner_s_sign_in_says_each_refusal_by_its_own_code() {
     refusal(started(json!({ "account": "nine" })).await.unwrap()).await,
     (404, "unknown-account".to_owned())
   );
-  // The owner's login is named among the platform's own accounts, the administrator's among them, and a name a
-  // person holds refuses nothing.
-  assert_eq!(
-    refusal(started(json!({ "name": "owner" })).await.unwrap()).await,
-    (409, "name-taken".to_owned())
-  );
+  // The platform's login is named among the platform's own accounts, and a name a person holds refuses nothing:
+  // the start goes on to the sign-in program, which the test's ground does not hold on its PATH.
   assert_eq!(
     refusal(started(json!({ "name": "main" })).await.unwrap()).await,
     (409, "name-taken".to_owned())
   );
+
+  let unheld = started(json!({ "name": "owner" })).await.unwrap();
+  let status = unheld.status().as_u16();
+  let body: Value = unheld.json().await.unwrap();
+
+  assert_eq!(status, 400, "{body}");
+  assert!(body["error"].as_str().unwrap_or_default().contains("on the PATH"), "{body}");
 }

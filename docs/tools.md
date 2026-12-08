@@ -48,7 +48,8 @@ here.
 - **The session record** is the tool host's: the holder's name, the session's namespaces,
   capabilities, grants and shown entries, and the variables handed to every call's environment. The
   data root stands in those variables as `BMO_DATA_DIR`. The grants agency writes are the administrator's,
-  `node.admin` and `platform.payment`, on the record of a supervisor of the administrator's account, and none on
+  `node.admin` and `platform.payment`, on the record of a supervisor of an account the account service's
+  relations answer `admin` on the platform (`docs/account-isolation.md`, 「Relations」), and none on
   any other record: not another account's supervisor's, a role agent's, a seat's run's or
   a job's (`docs/person-nodes.md`, 「Who reaches a node」). The capabilities that operate the platform, `deploy`,
   `research.owner`, `agents.manage`, `nodes.manage`, `accounts.manage` and `repositories.remove`, go on the same records alone, with the namespace the role
@@ -63,8 +64,8 @@ here.
   `reads` at all where the model reads none; and, for a caller whose agent row stands filed under an organisation
   unit (「The owner and the runner a record names」), the unit's number under `unit` and its company's under
   `company`, the company read from the account service as the record is issued and left out where it cannot be
-  read; the secret space the record's caller is answered (「Whose secret space」) under `secrets`, left out where
-  none could be named; an apart
+  read; the secret space the record's caller is answered (「Whose secret space」) under `secrets`, left out for a
+  caller of no account and no unit; an apart
   session's caller adds labels of its own beside them (`docs/api.md`, 「sessions」), which agency's tools do not read. The turn's own variables stand in `variables`, beside the
   deployment's variables the run's line names in `policy/run-lines.toml` for the placed tools that read
   them, each where the deployment sets it in agency's environment — the chat and worker lines'
@@ -72,9 +73,9 @@ here.
   gate's translate tool and the job service's queue tools call it with, so no token enters the record. A tool reads only the parts it needs and passes over
   the rest.
 - **The apps the record withholds** stand in the file its `withheldAppsFile` names, on the record of every session
-  agency issues for a caller acting for an account, the administrator's among them, and for a supervisor serving
-  the platform it is the platform's file (「The apps a person reaches」); a record of the deployment's own, which
-  acts for no account, names none.
+  agency issues for a caller acting for an account, a platform administrator's among them, and for a supervisor
+  serving the platform it is the platform's file (「The apps a person reaches」); a record of the deployment's
+  own, which acts for no account, names none.
 - **The platform's base is turned off** for the brain tools of a record issued for a person's account where the
   delegation chain's `brain.global` resolves false for that person (`GET /chain/kinds/brain.global/resolve?person=`;
   the brain's `docs/design.md`, 「The layers a reading takes」): the record's `BMO_BRAIN_BASE` is `off`, and the
@@ -99,10 +100,11 @@ here.
   as the tool is put. An app reaches a person where both resolve true for them; a tool naming no app is the
   system's and is never withheld.
 - **Agency resolves them for the person a session acts for:** the account its caller acts for (`docs/person-nodes.md`,
-  「Who reaches a node」), the administrator's account as every other. A caller of the deployment's own, which acts
-  for no account, has no app withheld, as the system's own sessions have, and a supervisor serving the platform
-  (`docs/supervisors.md`, 「Serving the platform」) is written the platform's file in place of its person's: every
-  app kept but the MCP servers of its account it is not attached to (below), and `personal` both true.
+  「Who reaches a node」), a platform administrator's account as every other. A caller of the deployment's own,
+  which acts for no account, has no app withheld, as the system's own sessions have, and a supervisor serving
+  the platform (`docs/supervisors.md`, 「Serving the platform」) is written the platform's file in place of its
+  person's: every app kept but the MCP servers of its account it is not attached to (below), and `personal`
+  both true.
 - **What it writes:** a JSON object, `apps`, the keys of the apps that do not reach the person, `account`, the
   account they were resolved for, and `personal`, `{network, secrets}`, whether the person's personal tools may reach
   the network and secrets — the chain's `personal-apps.network` and `personal-apps.secrets` resolved for the person,
@@ -152,15 +154,15 @@ here.
 
 - **Every record agency issues names the account its caller acts for,** `ownerAccount` (the tool host's
   `docs/api.md`, 「The session record」): the account a person's caller acts for (`docs/person-nodes.md`, 「Who
-  reaches a node」), and the administrator's account for a caller holding the administrator's grant, a supervisor of
-  no account among them. A caller of the deployment's own that holds no grant names none. The tool host shows a
-  session the personal tools of that account alone.
+  reaches a node」), a holder of the administrator's grant among them; a caller of no account, the deployment's
+  own, names none. The tool host shows a session the personal tools of that account alone.
 - **Beside it, the runner that account's personal tools run on,** `runner` (`docs/person-nodes.md`, 「Personal tools
   on a PC」):
-  - an account's, on its PC, the administrator's account as every other: the runner socket of the PC's link, where
-    the link's spec names that account as the one the PC runs personal tools for;
-  - the administrator's, until its PC's link names it so, on this machine: the command of this deployment's node
-    link, `bin/node-link runner`, over the data root's `personal-tools/` folder, for that account alone;
+  - an account's, on its PC, a platform administrator's account as every other: the runner socket of the PC's
+    link, where the link's spec names that account as the one the PC runs personal tools for;
+  - an account the account service's relations answer `admin` on the platform, until its PC's link names it so,
+    on this machine: the command of this deployment's node link, `bin/node-link runner`, over the data root's
+    `personal-tools/` folder, for that account alone;
   - none for any other account on a shared PC, with no PC, or on a PC whose link has no spec yet, so a call of a
     personal tool fails saying no runner is named.
 - **And the folder that account's secrets stand in,** `secretSpace`, which a call of a personal tool naming secrets
@@ -175,21 +177,15 @@ here.
   gives it, and every part of agency that reads or names a person's or a unit's secret takes the space from it.
 - **A unit's caller is answered the unit's space,** `env/units/<unit>/`, where its agent row stands filed under an
   organisation unit, whatever account it otherwise acts for; no standing is read for it.
-- **A person's space follows their standing, read from the account service as the space is asked for:** the
-  account service's user read, `GET /users/{user}` (`docs/api.md`, 「Calls agency makes」), answering
-  `administrator`. A platform administrator, of whom there may be several, is answered the platform space, `env/`
-  itself; any other person their own space, `env/users/<account>/`. No setting of agency's names the
-  administrator for this.
-- **A standing that cannot be read names no space,** never a person's own in its place: no account service named,
-  none answering, an answer other than success, a body with no `administrator` true or false, a user the console
-  does not hold. Each consumer answers it as unreadable, and none answers a secret missing for it.
-- **What no account owns is the platform's,** in `env/` with no standing read: a key file of the deployment's own,
-  a row of supply or a registration no account owns.
+- **A person's caller is answered their own space,** `env/users/<account>/`, whatever their standing: a platform
+  administrator's secrets stand in their own space as anyone's do, and no standing is read for the space.
+- **What no account owns is the platform's,** in `env/` itself: a key file of the deployment's own, a caller of no
+  account, a row of supply or a registration no account owns.
 - **A secret's address** is its path under `env/`: the name alone in the platform space, `users/<account>/<name>`
   in a person's, `units/<unit>/<name>` in a unit's. A key file a row keeps is that address, named as the row is
-  written; the model gateway asks each owner's space afresh as it reads its rows (`docs/own-llm.md`, 「Personal
+  written; the model gateway names each owner's space as it reads its rows (`docs/own-llm.md`, 「Personal
   members」).
-- **A non-administrator is never shown the platform space:** no answer made for them names a path under it or
+- **A person is never shown the platform space:** no answer made for them names a path under it or
   says whether a file stands there.
 
 ## Agency's server as a tool reaches it
@@ -213,16 +209,16 @@ here.
   shape, both of `kind` and `fields` or neither, and an empty purpose are refused.
 - **The space it reads** is the record's, its `secrets` label (「Whose secret space」). A file of the name standing
   there is answered as saved, with its name and its path; the tool never opens it, and no answer carries a value.
-  A record with no `secrets` label, its caller's standing not read, is answered that the space could not be named
-  and the call is to be made again once the account service answers, with no word on whether the secret is saved
-  and no link.
+  A record with no `secrets` label and no account is the deployment's own, whose space is the platform's; one naming
+  an account beside no space, or a space no reader knows, is answered that the space could not be named, with no
+  word on whether the secret is saved and no link.
 - **Where none is saved, it answers the console's request link:** the console's public address,
   `BMO_CONSOLE_ADDRESS` in the tool's own environment, else in `env/agency.env` under the data root, joined by one
   slash to `rooms/<chat>`, the chat the turn answers (`tool_call::Turn`), then the query `secret=<name>`,
   `kind=<key>` or `fields=<keys joined by commas>`, `for=<purpose>`, and `user=<account>` where the record names
   one, every value percent-encoded, a `*` as `%2A` among them, so a chat's formatting takes nothing in it as a mark.
   The console saves into that person's own space and opens the form for that person alone; a link naming no user is
-  the platform administrator's request. A call outside a room's turn is refused, and where the address is empty
+  a request for the platform space. A call outside a room's turn is refused, and where the address is empty
   the answer says it is not set in agency's settings and writes no link.
 - **A unit's session is answered its unit's own place instead,** since the console's request form saves into its
   reader's own space alone: the secret store tab of the console's organisation screen at the unit, the console's
@@ -253,7 +249,7 @@ here.
   beneath one of those, the way down held at every step and no step taking a link out, and the slot is handed the
   place it stands at, since the run reads that road in another process. A folder beyond that ground is refused in
   the one sentence that says nothing of whether it exists, and a ground no unit can answer is refused as
-  `ground-unknown` rather than reaching the machine. The platform administrator's account, a run carrying the job
+  `ground-unknown` rather than reaching the machine. A platform administrator's account, a run carrying the job
   runner's marker and a record naming no account keep any path here (`docs/account-isolation.md`, 「A hosted entry's
   path」). An app names no path, so its folder is never judged: this entry derives it from the app's name under the
   data root and makes it as it always did, as it makes the scratch workspace a call naming neither is set to.
@@ -337,9 +333,9 @@ here.
   declares `agency/provider_list`, `agency/provider_add`, `agency/provider_set` and `agency/provider_remove`: the
   providers the agents' roads go out on, listed, added, changed and removed (`docs/providers.md`).
 - **Only the owner's supervisors call them.** `agents.manage` is one of the capabilities that operate the platform,
-  which agency writes into the record of a supervisor of the administrator's account alone
-  (`docs/person-nodes.md`, 「Who reaches a node」), so the tool host refuses every other session before the tool
-  runs. The tool refuses a record held by nobody, or one that does not hold the capability, before agency is
+  which agency writes into the record of a supervisor of an account the relations answer `admin` on the
+  platform alone (`docs/person-nodes.md`, 「Who reaches a node」), so the tool host refuses every other session
+  before the tool runs. The tool refuses a record held by nobody, or one that does not hold the capability, before agency is
   asked, telling it to ask the owner or to change the agents in the console's roles section.
 - **Each call acts as the deployment.** It reaches agency's server as every tool of agency's does, with the control
   token, so it reaches every agent, whatever account or unit it is filed under: the listing asks `GET /role-agents`,
@@ -371,8 +367,8 @@ here.
   nodes an account stands on, listed, shown, added, changed and taken away one at a time (`docs/person-nodes.md`,
   「Working an account's records」).
 - **Only the owner's supervisors call them.** `nodes.manage` is one of the capabilities that operate the platform,
-  written into the record of a supervisor of the administrator's account alone, and the node
-  service's node tools ask it too. The tool refuses a record held by nobody, or one that does not hold the
+  written into the record of a supervisor of an account the relations answer `admin` on the platform alone, and
+  the node service's node tools ask it too. The tool refuses a record held by nobody, or one that does not hold the
   capability, before agency is asked, telling it to ask the owner or to set the records from the console's node
   screen.
 - **Each call acts as the deployment.** It reaches agency's server as every tool of agency's does, with the control
@@ -425,7 +421,7 @@ here.
 ### Its secrets
 
 - **Both are secrets of the console's secret store** (bmo-web's `docs/accounts.md`, 「The secret store」), files
-  of the platform administrator's space, the data root's `env/`, each one `KEY=VALUE` line to a field, written as
+  of the platform space, the data root's `env/`, each one `KEY=VALUE` line to a field, written as
   typed:
   - the card, in the console's kind `card`, with the fields `CARD_NUMBER`, `CARD_EXPIRY`, `CARD_CVC` and
     `CARD_HOLDER_NAME`, in the file `deepseekCardSecret` names;

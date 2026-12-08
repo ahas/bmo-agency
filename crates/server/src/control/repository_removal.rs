@@ -75,20 +75,21 @@ impl Confirmations {
 fn withheld() -> Refused {
   Refused::new(
     StatusCode::FORBIDDEN,
-    "Removing a repository is the platform's operator's alone: the administrator's account or the platform's own supervisors.",
+    "Removing a repository is the platform's operator's alone: a platform administrator's account or one of its supervisors.",
   )
   .with_code("removal-withheld")
   .with_recourse(
-    Some("the administrator's account in the console, or a supervisor of the platform's own".to_owned()),
+    Some("a platform administrator's account in the console, or one of its supervisors".to_owned()),
     Some("Ask the platform's operator to remove it from the console's repository tab, or ask the operator's supervisor.".to_owned()),
   )
 }
 
 /// Who asks, as a token is bound to it, where the caller may remove a repository at all: a run whose holder holds
 /// the capability, by its holder, its record's or what a record issued for it now would hold (「operates_now」); the
-/// control token's call carrying no key, as the deployment's own, or naming the administrator's account, by that
-/// account; a key naming any other account is a member's, whatever its `Owner-Role` (docs/api.md, 「Who a caller
-/// acts for」).
+/// control token's call carrying no key, as the deployment's own, or naming a person the relations answer `admin`
+/// on the platform, by their account, whose standing on the repository itself the managed routes' judgement
+/// (`crate::access::judge`) read before; a key naming any other account is refused, whatever its `Owner-Role`
+/// (docs/api.md, 「Who a caller acts for」).
 fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
   let run = match call.bearer() {
     Bearer::Run {
@@ -108,8 +109,13 @@ fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refu
       Some(_) => Err(withheld()),
       None => match acting.await? {
         Acting::Platform => Ok("control:".to_owned()),
-        Acting::Administrator(account) => Ok(format!("control:{account}")),
-        Acting::Person(_) => Err(withheld()),
+        person @ Acting::Person(account) => {
+          if person.with_platform(&ground).await? {
+            Ok(format!("control:{account}"))
+          } else {
+            Err(withheld())
+          }
+        }
       },
     }
   }

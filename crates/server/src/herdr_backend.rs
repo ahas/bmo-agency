@@ -661,7 +661,7 @@ where
     kind: crate::supply::Kind::Turn,
     id: ledger.unwrap_or_else(now_ms),
     agent,
-    account: supervisor.owner_account,
+    account: crate::supply::payer_of_supervisor(&supervisor),
     provider: &road.provider,
     model: &road.model,
     credential: road.account.as_deref(),
@@ -3615,15 +3615,27 @@ impl HerdrSessions {
             None => None,
           };
           let home = seated.as_ref().and_then(|agent| agent.home_node.clone());
-          // This machine is the administrator's: an agent of another account or of a unit that nothing places on a
-          // node of its own runs nowhere (docs/role-agents.md, 「What an agent is」).
+          // This machine is the platform's: an agent of a unit, or of an account the relations do not answer
+          // `admin` on the platform, that nothing places on a node of its own runs nowhere; a check unanswered
+          // keeps it off (docs/role-agents.md, 「What an agent is」).
           let foreign = match &seated {
-            Some(agent) => {
-              let administrator = crate::account_isolation::administrator(db).await.ok().flatten();
+            Some(agent) if agent.home_node.is_none() => {
+              let platform_owner = match (agent.owner_account, agent.owner_unit) {
+                (Some(user), None) => {
+                  crate::relations::is_admin(self.ground(), user).await.unwrap_or_else(|why| {
+                    eprintln!(
+                      "{}: whether account {user} stands on the platform went unanswered: {why}",
+                      agent.name
+                    );
+                    false
+                  })
+                }
+                _ => false,
+              };
 
-              agent.foreign_here(administrator.as_deref())
+              agent.foreign_here(platform_owner)
             }
-            None => None,
+            Some(_) | None => None,
           };
           let going = crate::on_heap(|| async {
             let mut placed =

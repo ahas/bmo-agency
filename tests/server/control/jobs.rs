@@ -1339,7 +1339,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-02")), "{launched}");
 
   // A free agent on the model filed under an account the deployment's own launch may not take: refused naming
-  // that agent and why, never as a model no agent runs; once that account is the administrator's, its seat is
+  // that agent and why, never as a model no agent runs; once the agent is filed under no account, its seat is
   // the platform's own and the launch takes it.
   scratch
     .run(
@@ -1371,11 +1371,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   assert!(why.contains("agent=worker-09") && why.contains("filed under account 7"), "{why}");
 
   scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '7')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![store::settings::ADMINISTRATOR.into()],
-    )
+    .run(r#"UPDATE "role_agents" SET "owner_account" = NULL WHERE "name" = 'worker-09'"#, vec![])
     .await;
 
   let (status, launched) = run_job(port, token, fifth, 75, on_model("example-q38fn")).await;

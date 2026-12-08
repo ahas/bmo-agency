@@ -510,13 +510,13 @@ async fn shared_homes(db: &DatabaseConnection, node: &str) -> Result<Vec<String>
 
 /// Whether a run on a node may go out on a login (docs/work-nodes.md, 「The workplace on a node」): an endpoint
 /// account never, since its key file stays on this machine; on an account's isolation node, a login of that account
-/// alone (docs/account-isolation.md, 「Standing it up」); on any other node, the platform's and the administrator's
-/// account's, since another account's runs stand on its isolation node and never there.
-pub fn offered_on_node(account: &Account, isolated: Option<i64>, administrator: Option<i64>) -> bool {
+/// alone (docs/account-isolation.md, 「Standing it up」); on any other node, the platform's, filed under no account
+/// and no unit, since an account's runs stand on its isolation node and never there.
+pub fn offered_on_node(account: &Account, isolated: Option<i64>) -> bool {
   account.credential.runs_on_nodes()
     && match isolated {
       Some(user) => account.owner_account == Some(user),
-      None => account.owner_account.is_none() || account.owner_account == administrator,
+      None => crate::control::claude_accounts::platform_owned(account),
     }
 }
 
@@ -527,9 +527,6 @@ async fn logins(
   only_user: Option<i64>,
 ) -> Result<Vec<SetupLogin>, VerbError> {
   let held = accounts(db).await.map_err(|refused| VerbError::Refused(refused.error))?;
-  let administrator = crate::control::claude_accounts::administrator(db)
-    .await
-    .map_err(|refused| VerbError::Refused(refused.error))?;
   let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
     .filter(|dir| !dir.is_empty())
     .map_or_else(|| home().join(".claude"), PathBuf::from);
@@ -538,7 +535,7 @@ async fn logins(
   Ok(
     held
       .iter()
-      .filter(|account| offered_on_node(account, only_user, administrator))
+      .filter(|account| offered_on_node(account, only_user))
       .map(|account| SetupLogin {
         account: account.name.clone(),
         own_directory: account.credential.own_home().is_some(),

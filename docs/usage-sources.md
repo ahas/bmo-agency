@@ -11,10 +11,10 @@ nothing else: no road, supply, account judgement or fallback reads it.
   in their own secret space (`docs/tools.md`, 「Whose secret space」) whose key goes with each read, or none, and an
   on/off. A person keeps at most ten.
 - **Only the person adds, lists, changes and removes theirs,** through `/usage-sources` (`docs/api.md`, 「accounts,
-  rest and usage」). The administrator keeps their own sources as any person does and sees no one else's; a call of
+  rest and usage」). A platform administrator keeps their own sources as any person does and sees no one else's; a call of
   no person is refused.
-- **The address is http or https,** with no credentials and no fragment. The administrator may name any; another
-  person may name only an address of the internet, never one on this machine or a private, link-local or shared
+- **The address is http or https,** with no credentials and no fragment. A person the account service's relations answer
+  `admin` on the platform may name any; another person, and one whose standing goes unanswered, may name only an address of the internet, never one on this machine or a private, link-local or shared
   network. The rule is checked as the address is given and again at every read, against the addresses its
   host resolves to then, and the read goes to the addresses just checked.
 - **A person off-boarded has their sources turned off,** and a person removed for good has them taken.

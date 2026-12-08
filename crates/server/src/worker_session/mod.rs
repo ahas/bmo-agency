@@ -126,7 +126,7 @@ pub async fn account_named(ground: &Ground, id: &str) -> Result<Option<Account>,
 // Whether logins are registered to carry the worker line and none of them answers now, which a turn
 // is never put out on the machine's own login in place of.
 async fn no_login_answers(ground: &Ground) -> Result<bool, Refusal> {
-  let carried = claude_accounts::carried_for_user(&ground.db, None)
+  let carried = claude_accounts::carried_for_user(claude_accounts::Judging::of(ground), None)
     .await
     .map_err(|refused| fault(refused.error))?;
 

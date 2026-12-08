@@ -1,17 +1,11 @@
 //! Whose secret space a caller's secrets stand in (docs/tools.md, 「Whose secret space」), the console's secret
-//! store's own rule: a unit's caller its unit's space, a person the platform space where the account service
-//! answers them an administrator and their own space where it answers them none, and no space where their standing
-//! cannot be read. Every part of agency that reads or names a person's or a unit's secret asks it here.
+//! store's own rule: a unit's caller its unit's space, a person their own space whatever their standing, and the
+//! platform space only for a caller no account owns. Every part of agency that reads or names a person's or a
+//! unit's secret asks it here.
 
 use std::fmt;
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::time::Duration;
-
-use serde_json::Value;
-
-use crate::account_service::AccountService;
 
 /// The folder under the data root every secret space stands in.
 const ENV: &str = "env";
@@ -19,13 +13,10 @@ const ENV: &str = "env";
 /// The label a record carries its caller's space under, left out where none could be named.
 pub const LABEL: &str = "secrets";
 
-/// How long a standing read waits on the account service before it is answered unreadable.
-const ASK_SECONDS: u64 = 10;
-
 /// One secret space of the console's secret store.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SecretSpace {
-  /// The platform's, `env/` itself: a platform administrator's, and what no account owns.
+  /// The platform's, `env/` itself: what no account and no unit owns.
   Platform,
   /// A person's own, `env/users/<account>/`.
   Person(String),
@@ -33,41 +24,27 @@ pub enum SecretSpace {
   Unit(i64),
 }
 
-/// A person's standing could not be read, so no space is named for them.
+/// A caller's space could not be read, so none is named for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unreadable;
 
 impl fmt::Display for Unreadable {
   fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-    formatter.write_str("the account service did not answer whether the person is a platform administrator")
+    formatter.write_str("the caller's secret space could not be read")
   }
 }
 
 impl std::error::Error for Unreadable {}
 
 impl SecretSpace {
-  /// The space a caller's secrets stand in: its unit's where it is filed under one, with no standing read; else the
-  /// one the person's standing names, `administrator` asked only then; else the platform's, for a caller no account
-  /// owns.
-  pub async fn of<F, Fut>(
-    unit: Option<i64>,
-    account: Option<&str>,
-    administrator: F,
-  ) -> Result<Self, Unreadable>
-  where
-    F: FnOnce(String) -> Fut,
-    Fut: Future<Output = Result<bool, Unreadable>>,
-  {
+  /// The space a caller's secrets stand in: its unit's where it is filed under one; else the person's own; else
+  /// the platform's, for a caller no account owns.
+  pub fn of(unit: Option<i64>, account: Option<&str>) -> Self {
     match (unit, account) {
-      (Some(unit), _) => Ok(Self::Unit(unit)),
-      (None, Some(account)) => Ok(Self::of_person(account, administrator(account.to_owned()).await?)),
-      (None, None) => Ok(Self::Platform),
+      (Some(unit), _) => Self::Unit(unit),
+      (None, Some(account)) => Self::Person(account.to_owned()),
+      (None, None) => Self::Platform,
     }
-  }
-
-  /// A person's space as their standing names it.
-  pub fn of_person(account: &str, administrator: bool) -> Self {
-    if administrator { Self::Platform } else { Self::Person(account.to_owned()) }
   }
 
   /// The space's path under `env/`, empty for the platform's.
@@ -134,37 +111,4 @@ impl FromStr for SecretSpace {
 // Whether a name names one file of a folder and nothing outside it.
 fn plain_name(name: &str) -> bool {
   !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])
-}
-
-/// The account service's path a person's standing is read at.
-pub fn standing_path(account: &str) -> String {
-  format!("/users/{account}")
-}
-
-/// Whether the account service's answer to the standing read names a platform administrator: a success whose body
-/// carries `administrator` true or false; anything else, a user it does not hold among them, is unreadable.
-pub fn administrator_in(status: u16, body: &Value) -> Result<bool, Unreadable> {
-  if !(200..300).contains(&status) {
-    return Err(Unreadable);
-  }
-
-  body.get("administrator").and_then(Value::as_bool).ok_or(Unreadable)
-}
-
-/// A person's standing asked of the account service directly, for a caller that holds no road of its own to it.
-pub async fn ask_administrator(service: &AccountService, account: &str) -> Result<bool, Unreadable> {
-  if service.address.is_empty() || service.token.is_empty() {
-    return Err(Unreadable);
-  }
-
-  let url = format!("{}{}", service.address, standing_path(account));
-  let client = bmo_app_transport::apply(reqwest::Client::builder(), &url)
-    .timeout(Duration::from_secs(ASK_SECONDS))
-    .build()
-    .map_err(|_| Unreadable)?;
-  let answer = client.get(&url).bearer_auth(&service.token).send().await.map_err(|_| Unreadable)?;
-  let status = answer.status().as_u16();
-  let body = answer.json::<Value>().await.unwrap_or(Value::Null);
-
-  administrator_in(status, &body)
 }

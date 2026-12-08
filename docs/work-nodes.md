@@ -74,7 +74,7 @@ side of a remote agent, the rotation, and what a dropped node does.
      written into the node's setup record here, which the link reads; the name is the setup verb's,
      the packages under it taking it as given;
   7. every login a run on the node goes out on — on an account's isolation node that account's own alone, and on
-     any other node the platform's and the administrator's account's, whose supply the deployment's own runs go
+     any other node the platform's, filed under no account and no unit, whose supply the deployment's own runs go
      out on, since every account's runs but a supervisor's serving the platform stand on its isolation node and
      never there — marked as past its
      first-run screens, its configuration

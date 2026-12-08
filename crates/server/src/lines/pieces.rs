@@ -214,7 +214,7 @@ pub(crate) async fn walked_login_for(
     .find(|login| !on_node || login.runs_on_nodes());
 
   if login.is_none()
-    && !claude_accounts::carried_for_user(&ground.db, carrying)
+    && !claude_accounts::carried_for_user(claude_accounts::Judging::of(ground), carrying)
       .await
       .map_err(|refused| fault(refused.error))?
       .is_empty()

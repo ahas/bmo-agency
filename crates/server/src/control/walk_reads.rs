@@ -90,14 +90,15 @@ async fn any_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
   }
 }
 
-// A custom provider is the administrator's and the deployment's own to add, change and remove: through its models
+// A custom provider is a platform administrator's and the deployment's own to add, change and remove: through its models
 // it writes any owner's registrations and their addresses, as the address route does (docs/api.md, 「providers,
 // models and model files」).
 fn platform_only(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
   let acting = crate::access::Acting::of(call);
+  let ground = call.shared_ground();
 
   async move {
-    if acting.await?.on_supply() != crate::access::Acting::Platform {
+    if !acting.await?.with_platform(&ground).await? {
       return Err(
         Refused::new(
           StatusCode::FORBIDDEN,

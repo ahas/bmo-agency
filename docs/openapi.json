@@ -13369,7 +13369,7 @@
         "tags": [
           "person-nodes"
         ],
-        "summary": "The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for the administrator's account.",
+        "summary": "The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for a platform administrator's account.",
         "responses": {
           "200": {
             "description": "Answered.",

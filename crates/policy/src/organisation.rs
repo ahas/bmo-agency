@@ -55,6 +55,13 @@ pub struct Settings {
   pub deepseek_login_secret: Kind,
 }
 
+/// How often the owner relations agency writes are set right again.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Relations {
+  pub reconcile_seconds: u64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Organisation {
@@ -66,6 +73,7 @@ pub struct Organisation {
   pub own_agents: OwnAgents,
   /// The head check for the resources filed under a unit (docs/api.md, 「Who a caller acts for」).
   pub resources: Kind,
+  pub relations: Relations,
   pub settings: Settings,
 }
 

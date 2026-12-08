@@ -19,37 +19,25 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::owned_accounts::{client, front, refused};
 use crate::support::grounds::ground_with;
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
 const KEY: &str = "local-secret";
 
 // The account service standing in: `supply.personal-local-ai` off for person 8, every other kind saying nothing;
-// account 1 a platform administrator, every other a member.
-async fn account_service() -> String {
-  let app = axum::Router::new()
-    .route(
-      "/chain/kinds/{key}/resolve",
-      axum::routing::get(
-        |axum::extract::Path(key): axum::extract::Path<String>,
-         axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
-          let off =
-            key == "supply.personal-local-ai" && query.get("person").map(String::as_str) == Some("8");
+// beside it the relations, which answer account 1 a platform administrator and every other a member.
+fn account_service() -> axum::Router {
+  axum::Router::new().route(
+    "/chain/kinds/{key}/resolve",
+    axum::routing::get(
+      |axum::extract::Path(key): axum::extract::Path<String>,
+       axum::extract::Query(query): axum::extract::Query<BTreeMap<String, String>>| async move {
+        let off = key == "supply.personal-local-ai" && query.get("person").map(String::as_str) == Some("8");
 
-          axum::Json(json!({ "value": if off { json!(false) } else { Value::Null } }))
-        },
-      ),
-    )
-    .route(
-      "/users/{user}",
-      axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
-        axum::Json(json!({ "id": user, "administrator": user == "1" }))
-      }),
-    );
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  address
+        axum::Json(json!({ "value": if off { json!(false) } else { Value::Null } }))
+      },
+    ),
+  )
 }
 
 // One request the local AI standing in answers: the model it serves under the key it takes, and a refusal of any
@@ -171,11 +159,10 @@ const ADDRESS: &str = "http://localhost:11434/v1/chat/completions";
 async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let address = account_service().await;
-  let variables = BTreeMap::from([
-    ("WEB_ADDRESS".to_owned(), address),
-    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
-  ]);
+  let relations = Stub::serving(scratch.db(), "chain-token", account_service()).await;
+  let variables: BTreeMap<String, String> = relations.variables().into_iter().collect();
+
+  relations.admin(1);
   let ground = ground_with(scratch.db().clone(), home.path(), &variables);
   let roots = ground.roots.clone();
   let env = roots.data.join("env").join("users").join("7");
@@ -183,9 +170,6 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
   std::fs::create_dir_all(&env).unwrap();
   std::fs::write(env.join(KEY), "a-key\n").unwrap();
   std::fs::write(env.join("wrong"), "not-the-key\n").unwrap();
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')"#, vec![])
-    .await;
   // Persons 7 and 8 each hold a PC of their own whose link runs their personal tools; person 9 holds none.
   for (owner, node) in [("7", "u7pc"), ("8", "u8pc")] {
     scratch

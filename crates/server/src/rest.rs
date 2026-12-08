@@ -104,7 +104,7 @@ pub async fn rest_until(judging: Judging<'_>, now: i64) -> Result<Option<i64>, R
 
   let mut soonest: Option<i64> = None;
 
-  for id in platform_accounts(db).await? {
+  for id in platform_accounts(judging).await? {
     match account_rest_until(judging, &id).await?.filter(|until| *until > now) {
       Some(until) => soonest = Some(soonest.map_or(until, |held| held.min(until))),
       None => return Ok(None),
@@ -116,8 +116,8 @@ pub async fn rest_until(judging: Judging<'_>, now: i64) -> Result<Option<i64>, R
 
 // The enabled accounts the platform's own work runs on, whose rests alone make the deployment's: a person's or
 // an organisation's own login neither holds the rest nor lifts it.
-async fn platform_accounts(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
-  let carried = claude_accounts::carried_for_user(db, Carrying::Platform)
+async fn platform_accounts(judging: Judging<'_>) -> Result<Vec<String>, Refusal> {
+  let carried = claude_accounts::carried_for_user(judging, Carrying::Platform)
     .await
     .map_err(|refused| Refusal::new(refused.status, "accounts-unread", refused.error))?;
 
@@ -154,7 +154,7 @@ pub async fn clear_passed_rests(judging: Judging<'_>, now: i64) -> Result<Option
     passed.push(REST_KIND.to_owned());
   }
 
-  for id in platform_accounts(db).await? {
+  for id in platform_accounts(judging).await? {
     let own_key = format!("{REST_UNTIL}:{id}");
 
     held.push(account_rest_until(judging, &id).await?);
@@ -237,7 +237,7 @@ pub async fn watch_silence(ground: &Ground, now: i64) -> Result<(), Refusal> {
   } else {
     let mut windowed = false;
 
-    for id in platform_accounts(db).await? {
+    for id in platform_accounts(judging).await? {
       windowed |= full_window_until(judging.windows, &id, now).await.is_some();
     }
 
@@ -293,7 +293,7 @@ pub async fn end_rest(judging: Judging<'_>, now: i64) -> Result<bool, Refusal> {
   settings::forget(db, REST_UNTIL).await?;
   settings::forget(db, REST_KIND).await?;
 
-  for id in platform_accounts(db).await? {
+  for id in platform_accounts(judging).await? {
     settings::forget(db, &format!("{REST_UNTIL}:{id}")).await?;
 
     for whose in settings::named(db, &format!("{MODEL_REST}{id}:")).await? {

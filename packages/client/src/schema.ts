@@ -3146,7 +3146,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for the administrator's account. */
+        /** The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for a platform administrator's account. */
         get: operations["getNodeReach"];
         put?: never;
         post?: never;

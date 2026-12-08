@@ -104,11 +104,6 @@ value = "bmo"
 name = "agent.label"
 value = "BMO"
 
-# The account key the administrator's agents' brains are filed under: the console's first account, the owner's.
-[[value]]
-name = "agency.brain-account"
-value = "1"
-
 [[database]]
 name = "bmo_agency"
 
@@ -128,7 +123,6 @@ AGENCY_SENDER_NAME={{value.agent.label}}
 AGENCY_OWNER_NAME={{input.web.owner-name}}
 AGENCY_BRAIN_URL=http://127.0.0.1:{{port.brain.server}}
 AGENCY_BRAIN_TOKEN={{token.brain.service}}
-AGENCY_BRAIN_ACCOUNT={{value.agency.brain-account}}
 AGENCY_PERSONA_VALUES={{data_root}}/env/persona.toml
 BMO_JOB_URL=http://127.0.0.1:{{port.job.server}}
 BMO_JOB_TOKEN={{token.job.agency}}

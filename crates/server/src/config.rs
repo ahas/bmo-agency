@@ -100,8 +100,6 @@ pub struct PeerAddresses {
   /// The arbiter's master, which grants the cards a registration naming a card service runs on
   /// (docs/own-llm.md, 「An engine the arbiter stands」).
   pub arbiter: Option<MasterAddress>,
-  /// The account key a brain agency makes is filed under, none where the deployment names none.
-  pub brain_account: Option<String>,
 }
 
 impl Config {
@@ -115,9 +113,6 @@ impl Config {
         brain: PeerAddress::read(&brain::ADDRESS, &variable)?,
         gate: gate::GateAddress::read(&variable)?,
         arbiter: MasterAddress::read(&variable)?,
-        brain_account: variable(brain::ACCOUNT)
-          .map(|value| value.trim().to_owned())
-          .filter(|value| !value.is_empty()),
       },
       brain: variable(BRAIN_ROOT)
         .map(|value| value.trim().to_owned())

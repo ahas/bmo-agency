@@ -50,16 +50,13 @@ impl Route for SupervisorTypedTurnRead {
 
 crate::moved!(SupervisorTypedTurnRead);
 
-/// The account that alone reaches the pane a supervisor's program stands in: on this machine its program runs
-/// as the owner's user, whose herdr session only the owner's own login reaches, so the administrator's account;
-/// on a node, none, since who reaches a node's herdr session is not one account agency can name
-/// (docs/account-isolation.md, 「The scope」).
+/// The account that alone reaches the pane a supervisor's program stands in: on this machine, the account the
+/// supervisor is filed under, none for one of no account; on a node, none, since who reaches a node's herdr session
+/// is not one account agency can name (docs/account-isolation.md, 「The scope」).
 async fn typed_by(db: &DatabaseConnection, row: &AgentRow) -> Result<Option<i64>, Refused> {
   if row.node.is_some() {
     return Ok(None);
   }
 
-  let administrator = crate::account_isolation::administrator(db).await?;
-
-  Ok(administrator.and_then(|account| account.parse().ok()))
+  Ok(crate::supervisors::named(db, &row.name).await?.and_then(|held| held.owner_account))
 }

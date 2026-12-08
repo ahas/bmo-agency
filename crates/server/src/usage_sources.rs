@@ -248,9 +248,7 @@ struct Source {
 
 // The key a source's secret holds, read from the owner's own space and dropped once the request is sent.
 async fn key_of(ground: &Ground, owner: i64, secret: &str) -> Result<String, String> {
-  let space = crate::secret_spaces::of_owner(ground, Some(owner))
-    .await
-    .map_err(|_| "the owner's secret space could not be read".to_owned())?;
+  let space = crate::secret_spaces::of_owner(Some(owner));
   let path = crate::control::claude_account_changes::secret_path(&ground.roots.data, &space, secret)
     .ok_or("the key's name is not a plain name")?;
 
@@ -305,9 +303,14 @@ async fn read(ground: &Ground, source: &Source, public_only: bool) -> Result<Vec
 }
 
 /// Each source read once now and its outcome kept: a reading replaces the last, and a failure is kept beside the
-/// last reading, which stands. A person other than the administrator reaches the internet's addresses alone.
-async fn read_and_keep(ground: &Ground, source: &Source, administrator: Option<i64>) -> Result<(), String> {
-  let outcome = read(ground, source, Some(source.owner) != administrator).await;
+/// last reading, which stands. A person the relations do not answer `admin` on the platform reaches the internet's
+/// addresses alone, and so does one whose standing went unanswered.
+async fn read_and_keep(ground: &Ground, source: &Source) -> Result<(), String> {
+  let platform = crate::relations::is_admin(ground, source.owner).await.unwrap_or_else(|why| {
+    eprintln!("usage source {}: its owner's standing went unanswered: {why}", source.id);
+    false
+  });
+  let outcome = read(ground, source, !platform).await;
   let at = now_ms();
 
   match outcome {
@@ -363,12 +366,9 @@ async fn sources(db: &DatabaseConnection, only: Option<i64>) -> Result<Vec<Sourc
 
 /// Every source that is on read once, or the one `only` names where it is on.
 pub async fn pass(ground: &Ground, only: Option<i64>) -> Result<(), String> {
-  let administrator = crate::control::claude_accounts::administrator(&ground.db)
-    .await
-    .map_err(|why| why.error)?;
   let found = sources(&ground.db, only).await?;
 
-  futures_util::future::join_all(found.iter().map(|source| read_and_keep(ground, source, administrator)))
+  futures_util::future::join_all(found.iter().map(|source| read_and_keep(ground, source)))
     .await
     .into_iter()
     .collect()

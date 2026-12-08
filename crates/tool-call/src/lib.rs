@@ -7,6 +7,7 @@ pub mod account_service;
 mod answer;
 mod control;
 mod handed;
+pub mod relations;
 pub mod secret_space;
 mod session;
 mod tree;

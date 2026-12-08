@@ -122,35 +122,34 @@ async fn a_run_that_holds_no_seat_goes_out_as_the_agent_its_road_was_taken_from(
   assert_eq!(taken(&busy, "claude-sonnet-5"), Some(("tr-b".to_owned(), "fable".to_owned())));
 }
 
-// A launch takes the seats its account may take, and the deployment's own, of no account, the administrator's
-// seats beside its own; an agent on the model it may not take is named with why, one of another road is not
-// (docs/role-agents.md, 「Which agent a run takes」).
-// This machine is the administrator's (docs/role-agents.md, 「What an agent is」): an agent of no account or of the
-// administrator's runs here where nothing places it elsewhere, and one of another account or of a unit never does.
+// A launch takes the seats its account may take, and the deployment's own, of no account, the seats of no account
+// alone; an agent on the model it may not take is named with why, one of another road is not (docs/role-agents.md,
+// 「Which agent a run takes」).
+// This machine's own space is the platform's (docs/role-agents.md, 「What an agent is」): an agent of no account or of
+// an account the relations answer a platform administrator runs here where nothing places it elsewhere, and one of
+// another account or of a unit never does.
 #[test]
-fn only_the_platforms_and_the_administrators_agents_run_on_this_machine() {
+fn only_the_platforms_and_a_platform_administrators_agents_run_on_this_machine() {
   let filed = |name: &str, account: Option<i64>, unit: Option<i64>| agency_server::role_agents::RoleAgent {
     owner_account: account,
     owner_unit: unit,
     ..advised(name, "model-a", "none")
   };
 
-  assert_eq!(filed("platform", None, None).foreign_here(Some("1")), None);
-  assert_eq!(filed("owners", Some(1), None).foreign_here(Some("1")), None);
+  assert_eq!(filed("platform", None, None).foreign_here(false), None);
+  assert_eq!(filed("owners", Some(1), None).foreign_here(true), None);
 
-  let person = filed("persons", Some(65), None).foreign_here(Some("1")).unwrap();
+  let person = filed("persons", Some(65), None).foreign_here(false).unwrap();
 
   assert!(
     person.starts_with("foreign-machine:") && person.contains("persons") && person.contains("account 65"),
     "{person}"
   );
-  assert!(filed("units", None, Some(4)).foreign_here(Some("1")).unwrap().contains("unit 4"));
-  // With no administrator named, a person's agent is foreign all the same.
-  assert!(filed("owners", Some(1), None).foreign_here(None).is_some());
+  assert!(filed("units", None, Some(4)).foreign_here(true).unwrap().contains("unit 4"));
 }
 
 #[test]
-fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_no_other() {
+fn a_launch_of_no_account_takes_the_seats_of_no_account_and_names_why_it_takes_no_other() {
   use agency_server::role_agents::Launcher;
 
   let filed = |name: &str, account: Option<i64>, unit: Option<i64>| agency_server::role_agents::RoleAgent {
@@ -160,31 +159,34 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
     owner_unit: unit,
     ..advised(name, "example-q38fn", "none")
   };
-  let deployment = |administrator: Option<i64>| Launcher {
+  let deployment = Launcher {
     account: None,
-    administrator,
     run_place: None,
   };
   let owners = filed("owners", Some(1), None);
   let platform = filed("platform", None, None);
   let units = filed("units", None, Some(4));
 
-  assert!(owners.candidate_for("coder", "example-q38fn", &deployment(Some(1))));
-  assert!(owners.candidate_for("coder", "registered/example-q38fn", &deployment(Some(1))));
-  assert!(platform.candidate_for("coder", "example-q38fn", &deployment(Some(1))));
-  assert!(!units.candidate_for("coder", "example-q38fn", &deployment(Some(1))));
+  assert!(platform.candidate_for("coder", "example-q38fn", &deployment));
+  assert!(platform.candidate_for("coder", "registered/example-q38fn", &deployment));
+  assert!(!owners.candidate_for("coder", "example-q38fn", &deployment));
+  assert!(!units.candidate_for("coder", "example-q38fn", &deployment));
   assert_eq!(
-    owners.untaken_for("coder", "example-q38fn", &deployment(None)).as_deref(),
+    owners.untaken_for("coder", "example-q38fn", &deployment).as_deref(),
     Some("filed under account 1, which the deployment's own launch, of no account, may not take")
   );
 
-  // A person's launch takes neither the administrator's seat nor the deployment's own.
+  // An account's launch takes its own seats, and neither another account's nor the deployment's own.
+  let ones = Launcher {
+    account: Some(1),
+    run_place: None,
+  };
   let persons = Launcher {
     account: Some(60),
-    administrator: Some(1),
     run_place: None,
   };
 
+  assert!(owners.candidate_for("coder", "example-q38fn", &ones));
   assert!(!owners.candidate_for("coder", "example-q38fn", &persons));
   assert_eq!(
     platform.untaken_for("coder", "example-q38fn", &persons).as_deref(),
@@ -196,19 +198,15 @@ fn a_launch_of_no_account_takes_the_administrators_seats_and_names_why_it_takes_
     ..platform.clone()
   };
 
-  assert_eq!(
-    off.untaken_for("coder", "example-q38fn", &deployment(Some(1))).as_deref(),
-    Some("switched off")
-  );
+  assert_eq!(off.untaken_for("coder", "example-q38fn", &deployment).as_deref(), Some("switched off"));
   assert_eq!(platform.untaken_for("coder", "claude-opus-5", &persons), None);
   assert_eq!(platform.untaken_for("worker", "example-q38fn", &persons), None);
 }
 
-// Every seat is a person's, the platform's the administrator's: his own launch takes his seats as the deployment's
-// own does, and no launch takes a declaration, which only the agents people are given start from (docs/role-agents.md,
-// 「What an agent is」).
+// No launch takes a declaration, which only the agents people are given start from (docs/role-agents.md, 「What an
+// agent is」).
 #[test]
-fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration() {
+fn no_launch_takes_a_declaration() {
   use agency_server::role_agents::Launcher;
 
   let seat = agency_server::role_agents::RoleAgent {
@@ -229,21 +227,18 @@ fn the_administrators_launch_takes_his_seats_and_no_launch_takes_a_declaration()
     declared_from: None,
     ..seat.clone()
   };
-  let administrators = Launcher {
+  let owners = Launcher {
     account: Some(1),
-    administrator: Some(1),
     run_place: None,
   };
   let deployment = Launcher {
     account: None,
-    administrator: Some(1),
     run_place: None,
   };
 
-  assert!(seat.candidate_for("coder", "example-q38fn", &administrators));
-  assert!(seat.candidate_for("coder", "example-q38fn", &deployment));
+  assert!(seat.candidate_for("coder", "example-q38fn", &owners));
 
-  for launcher in [&administrators, &deployment] {
+  for launcher in [&owners, &deployment] {
     assert!(!declaration.candidate_for("coder", "example-q38fn", launcher));
     assert_eq!(
       declaration.untaken_for("coder", "example-q38fn", launcher).as_deref(),
@@ -270,7 +265,6 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
   };
   let global = Launcher {
     account: Some(60),
-    administrator: Some(1),
     run_place: None,
   };
   let project = global.clone().for_place("project-7");

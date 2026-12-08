@@ -130,14 +130,9 @@ async fn stood(more: &[(&str, &str)]) -> Stood {
 
   let ground = seeded_with(scratch.db(), home.path(), &variables).await;
 
-  scratch
-    .run(
-      &format!(
-        r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '{ADMINISTRATOR}')"#
-      ),
-      vec![],
-    )
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(ADMINISTRATOR.parse().unwrap());
 
   // The administrator's runner is their PC's, as any person's is: a link whose spec names them as the one it runs
   // personal tools for, its runner the real runner of this build over this data root's 'my apps' and personal tools.

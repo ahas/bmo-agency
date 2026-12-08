@@ -259,6 +259,7 @@ mod queue {
 }
 mod keepalive_agents;
 mod readiness;
+mod relations;
 mod rest;
 mod review_sessions;
 mod road;

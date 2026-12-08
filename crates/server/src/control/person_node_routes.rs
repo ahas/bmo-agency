@@ -55,24 +55,28 @@ impl Route for ListPersonNodes {
 crate::moved!(ListPersonNodes);
 
 /// Who a call sets a record or gives a unit a node as, read as every caller is (docs/api.md, 「Who a caller acts
-/// for」): the person `Owner-Key` names, the administrator where the store records that account as the
-/// administrator's and never by `Owner-Role`; the administrator's account where the console names the administrator
-/// and no key, as its own login does, refused where the store records none; else the deployment's own call.
+/// for」): the person `Owner-Key` names, an administrator where the account service's relations answer them `admin`
+/// on the platform and never by `Owner-Role`; else the deployment's own call.
 fn setter_of(call: &Call) -> impl std::future::Future<Output = Result<Setter, Refused>> + Send + 'static {
   let acting = Acting::of(call);
+  let ground = call.shared_ground();
 
   async move {
     Ok(match acting.await? {
       Acting::Platform => Setter::Deployment,
-      Acting::Administrator(person) => Setter::Person {
-        person,
-        administrator: true,
-      },
       Acting::Person(person) => Setter::Person {
         person,
-        administrator: false,
+        administrator: crate::relations::is_admin(&ground, person).await?,
       },
     })
+  }
+}
+
+// Whether the account a path or query names stands `admin` on the platform, as the relations answer.
+async fn account_is_admin(ground: &crate::places::Ground, account: &str) -> Result<bool, Refused> {
+  match account.parse::<i64>() {
+    Ok(user) => Ok(crate::relations::is_admin(ground, user).await?),
+    Err(_) => Ok(false),
   }
 }
 
@@ -220,7 +224,7 @@ impl Route for SetPersonNode {
     let body = call.body().await?;
     let node = node_in(&body)?;
     let marks = marks_in(&body)?;
-    let administrators = crate::account_isolation::is_administrator(&call.ground().db, &account).await?;
+    let administrators = account_is_admin(call.ground(), &account).await?;
 
     if let Some(why) =
       person_nodes::refusal(call.ground().peers.node.as_ref(), &node, marks, administrators)
@@ -300,7 +304,14 @@ impl Route for NodeAccess {
       role: role.as_deref(),
       checkout: checkout.as_deref(),
     };
-    let access = person_nodes::access(call.store(), &call.ground().roots.data, &node, caller).await?;
+    let access = person_nodes::access(
+      call.store(),
+      &call.ground().roots.data,
+      &node,
+      caller,
+      &crate::relations::of(call.ground()),
+    )
+    .await?;
 
     Ok(answer(StatusCode::OK, json!(access)))
   }
@@ -329,7 +340,7 @@ impl Route for NodeReach {
       return Err(no_account());
     }
 
-    let administrator = crate::account_isolation::is_administrator(&call.ground().db, &account).await?;
+    let administrator = account_is_admin(call.ground(), &account).await?;
     let nodes =
       person_nodes::reached(call.store(), call.ground().peers.node.as_ref(), &account, administrator)
         .await?;

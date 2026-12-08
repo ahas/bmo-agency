@@ -76,6 +76,16 @@ describe("the logins a work key is offered", () => {
     expect(await claudeAccountOpen(archive, second)).toBe(true);
   });
 
+  test("a user's run goes on that user's logins alone, and the platform's on the logins no user owns", async () => {
+    const { archive, second } = await twoAccounts();
+
+    await archive.sql.run("UPDATE claude_accounts SET owner_account = 5 WHERE id = ?", second);
+
+    expect((await claudeAccountWalk(archive)).map((one) => one.id)).toEqual([SEED_ACCOUNT_ID]);
+    expect((await claudeAccountWalk(archive, 5)).map((one) => one.id)).toEqual([second]);
+    expect((await claudeAccountWalk(archive, 6)).map((one) => one.id)).toEqual([]);
+  });
+
   test("a login turned off is not offered at all", async () => {
     const { archive, second } = await twoAccounts();
 

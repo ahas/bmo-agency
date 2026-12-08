@@ -109,7 +109,7 @@ pub async fn on_accounts<T, A: Attempt<T>>(
     let carried = if named {
       named_accounts(db, walking.accounts).await.map_err(refused)?
     } else {
-      carried_for_user(db, user).await.map_err(refused)?
+      carried_for_user(walking.judging(), user).await.map_err(refused)?
     };
     let (taken, passed): (Vec<Account>, Vec<Account>) =
       carried.into_iter().partition(|account| attempt.takes(account));

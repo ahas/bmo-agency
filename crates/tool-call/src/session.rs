@@ -101,9 +101,14 @@ impl Session {
     self.variables.get(DATA_ROOT_VARIABLE).map_or_else(PathBuf::new, PathBuf::from)
   }
 
-  /// The secret space the record names for its caller; unreadable where it names none.
+  /// The secret space the record names for its caller: the platform's for a record of the deployment's own, which
+  /// names no account and no space; unreadable where it names a space no reader knows, or none beside an account.
   pub fn secret_space(&self) -> Result<SecretSpace, Unreadable> {
-    self.labels.secrets.as_deref().and_then(|label| label.parse().ok()).ok_or(Unreadable)
+    match (self.labels.secrets.as_deref(), self.owner_account.as_deref().map(str::trim)) {
+      (Some(label), _) => label.parse().map_err(|_| Unreadable),
+      (None, None | Some("")) => Ok(SecretSpace::Platform),
+      (None, Some(_)) => Err(Unreadable),
+    }
   }
 
   /// The store's address.

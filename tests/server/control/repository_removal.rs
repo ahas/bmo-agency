@@ -192,6 +192,8 @@ async fn only_the_owner_removes_a_repository() {
 
   std::fs::create_dir_all(&data).unwrap();
   session_host(&host);
+  // Account 1 a platform administrator in the relations the account service answers.
+  crate::support::relations::Stub::on(scratch.db(), &data).await.admin(1);
   repository(scratch.db(), "kept", "/checkouts/kept", &[]).await;
   repository(scratch.db(), "mine", "/checkouts/mine", &[]).await;
   scratch
@@ -221,8 +223,9 @@ async fn only_the_owner_removes_a_repository() {
   );
   assert!(said(&job).contains("Ask the platform's operator"), "{}", said(&job));
 
-  // A supervisor's record keeps what it was issued with, so the holder is read again: the owner's supervisor whose
-  // record was issued before the capability existed is answered the confirmation, and a person's is refused.
+  // A supervisor's record keeps what it was issued with, so the holder is read again: a platform administrator's
+  // supervisor whose record was issued before the capability existed is answered the confirmation, and a person's
+  // is refused.
   crate::support::rows::supervisor(scratch.db(), "platform-bmo", &[]).await;
   crate::support::rows::supervisor(scratch.db(), "person-bmo", &[("owner_account", 5i64.into())]).await;
 
@@ -253,16 +256,11 @@ async fn only_the_owner_removes_a_repository() {
   assert_eq!((status, body["code"].as_str()), (403, Some("removal-withheld")), "{body}");
   assert!(body["whoMay"].is_string() && body["next"].is_string(), "{body}");
 
-  // The administrator is the account the store records, never a key the header calls one: account 5 claiming the
-  // role is still a member. Account 9, the administrator's, whatever it claims, is answered the confirmation for the
-  // platform's repository, and refused another account's as any change of that row is.
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![],
-    )
-    .await;
+  // A platform administrator is an account the relations answer `admin` on the platform, never a key the header
+  // calls one: account 5 claiming the role is refused even its own repository. Account 9, whatever it claims, is
+  // answered the confirmation for the platform's repository, and refused another account's as any change of that
+  // row is.
+  crate::support::relations::Stub::on(scratch.db(), data).await.admin(9);
 
   let asked = |name: &'static str, key: &'static str, role: &'static str| async move {
     let answer = reqwest::Client::new()

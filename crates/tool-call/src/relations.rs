@@ -1,0 +1,239 @@
+//! The account service's relation tuples as agency's code reaches them (docs/account-isolation.md, 「Relations」):
+//! who stands in which relation to an agency object or to the platform, asked and written there. Agency keeps no
+//! permission rule of its own; every access and ownership decision is a check here, and an answer that cannot be
+//! read is a refusal.
+
+use std::fmt;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::account_service::AccountService;
+
+/// How long one relation call waits on the account service before it is answered unreadable.
+const ASK_SECONDS: u64 = 10;
+
+/// The object platform standing is a relation on: `admin` on it is a platform administrator's.
+pub const PLATFORM: &str = "platform:root";
+
+/// Who stands in a relation: a person's account or an organisation unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Subject {
+  User(i64),
+  Unit(i64),
+}
+
+impl fmt::Display for Subject {
+  fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      Self::User(user) => write!(formatter, "user:{user}"),
+      Self::Unit(unit) => write!(formatter, "unit:{unit}"),
+    }
+  }
+}
+
+/// A relation the account service answers. `owner` implies `editor` and `viewer`; a unit's relation extends to the
+/// unit's members.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Relation {
+  Owner,
+  Member,
+  Viewer,
+  Editor,
+  Admin,
+}
+
+impl Relation {
+  /// The relation's name on the wire.
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Owner => "owner",
+      Self::Member => "member",
+      Self::Viewer => "viewer",
+      Self::Editor => "editor",
+      Self::Admin => "admin",
+    }
+  }
+}
+
+/// The kinds of agency object a relation names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+  Supervisor,
+  Agent,
+  ClaudeLogin,
+  Key,
+  Model,
+  Repository,
+  Node,
+}
+
+impl Kind {
+  /// The kind's name in an object, `agency/<kind>:<id>`.
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Supervisor => "supervisor",
+      Self::Agent => "agent",
+      Self::ClaudeLogin => "claude-login",
+      Self::Key => "key",
+      Self::Model => "model",
+      Self::Repository => "repository",
+      Self::Node => "node",
+    }
+  }
+
+  /// The object of one row of this kind.
+  pub fn object(self, id: impl fmt::Display) -> String {
+    format!("agency/{}:{id}", self.name())
+  }
+}
+
+/// One relation tuple: a subject standing in a relation to an object.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Tuple {
+  pub subject: Subject,
+  pub relation: Relation,
+  pub object: String,
+}
+
+impl Tuple {
+  pub fn new(subject: Subject, relation: Relation, object: impl Into<String>) -> Self {
+    Self {
+      subject,
+      relation,
+      object: object.into(),
+    }
+  }
+
+  /// A person's platform standing: `admin` on the platform.
+  pub fn admin(user: i64) -> Self {
+    Self::new(Subject::User(user), Relation::Admin, PLATFORM)
+  }
+
+  fn body(&self) -> serde_json::Value {
+    json!({ "subject": self.subject.to_string(), "relation": self.relation.name(), "object": self.object })
+  }
+}
+
+/// The account service did not answer a relation call readably, so nothing is allowed on it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unanswered(pub String);
+
+impl fmt::Display for Unanswered {
+  fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(formatter, "the account service did not answer the relation call: {}", self.0)
+  }
+}
+
+impl std::error::Error for Unanswered {}
+
+#[derive(Deserialize)]
+struct Checked {
+  allowed: bool,
+}
+
+#[derive(Deserialize)]
+struct CheckedAll {
+  allowed: Vec<bool>,
+}
+
+#[derive(Serialize)]
+struct Checks {
+  checks: Vec<serde_json::Value>,
+}
+
+/// The account service's relations, reached with the service's own token.
+#[derive(Clone, Debug)]
+pub struct Relations {
+  service: AccountService,
+}
+
+impl Relations {
+  pub fn new(service: AccountService) -> Self {
+    Self { service }
+  }
+
+  /// Whether the account service is named at all; a deployment that names none answers every check unreadable.
+  pub fn named(&self) -> bool {
+    !self.service.address.is_empty() && !self.service.token.is_empty()
+  }
+
+  /// Whether the tuple holds.
+  pub async fn check(&self, tuple: &Tuple) -> Result<bool, Unanswered> {
+    let answer = self.send(reqwest::Method::POST, "/relations/check", tuple.body()).await?;
+
+    serde_json::from_value::<Checked>(answer)
+      .map(|checked| checked.allowed)
+      .map_err(unreadable)
+  }
+
+  /// Whether each tuple holds, in the order asked.
+  pub async fn checks(&self, tuples: &[Tuple]) -> Result<Vec<bool>, Unanswered> {
+    if tuples.is_empty() {
+      return Ok(Vec::new());
+    }
+
+    let body = Checks {
+      checks: tuples.iter().map(Tuple::body).collect(),
+    };
+    let answer = self.send(reqwest::Method::POST, "/relations/checks", json!(body)).await?;
+    let allowed = serde_json::from_value::<CheckedAll>(answer).map_err(unreadable)?.allowed;
+
+    if allowed.len() != tuples.len() {
+      return Err(Unanswered(format!("{} answers to {} checks", allowed.len(), tuples.len())));
+    }
+
+    Ok(allowed)
+  }
+
+  /// Whether a person stands as a platform administrator.
+  pub async fn is_admin(&self, user: i64) -> Result<bool, Unanswered> {
+    self.check(&Tuple::admin(user)).await
+  }
+
+  /// Writes the tuple; writing one that stands already changes nothing.
+  pub async fn write(&self, tuple: &Tuple) -> Result<(), Unanswered> {
+    self.send(reqwest::Method::PUT, "/relations", tuple.body()).await.map(drop)
+  }
+
+  /// Removes the tuple; removing one that stands not changes nothing.
+  pub async fn remove(&self, tuple: &Tuple) -> Result<(), Unanswered> {
+    self.send(reqwest::Method::DELETE, "/relations", tuple.body()).await.map(drop)
+  }
+
+  async fn send(
+    &self,
+    method: reqwest::Method,
+    path: &str,
+    body: serde_json::Value,
+  ) -> Result<serde_json::Value, Unanswered> {
+    if !self.named() {
+      return Err(Unanswered("no account service is named".to_owned()));
+    }
+
+    let url = format!("{}{path}", self.service.address);
+    let client = bmo_app_transport::apply(reqwest::Client::builder(), &url)
+      .timeout(Duration::from_secs(ASK_SECONDS))
+      .build()
+      .map_err(unreadable)?;
+    let answer = client
+      .request(method, &url)
+      .bearer_auth(&self.service.token)
+      .json(&body)
+      .send()
+      .await
+      .map_err(unreadable)?;
+    let status = answer.status();
+
+    if !status.is_success() {
+      return Err(Unanswered(format!("{path} answered {status}")));
+    }
+
+    Ok(answer.json::<serde_json::Value>().await.unwrap_or(serde_json::Value::Null))
+  }
+}
+
+fn unreadable(error: impl fmt::Display) -> Unanswered {
+  Unanswered(error.to_string())
+}

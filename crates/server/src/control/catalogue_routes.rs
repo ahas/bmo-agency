@@ -382,7 +382,7 @@ impl Route for SeenCatalogue {
 
 crate::moved!(SeenCatalogue);
 
-/// `GET /catalogue-promotions`: every company's requests to make an app a platform app, for the administrator.
+/// `GET /catalogue-promotions`: every company's requests to make an app a platform app, for a platform administrator.
 pub struct ListCataloguePromotions;
 
 impl Route for ListCataloguePromotions {
@@ -393,20 +393,14 @@ impl Route for ListCataloguePromotions {
     let acting = Acting::of(&call).await?;
     let ground = call.shared_ground();
 
-    if let Acting::Person(person) = acting {
-      let administrator = crate::account_isolation::is_administrator(&ground.db, &person.to_string())
-        .await
-        .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why.detail))?;
-
-      if !administrator {
-        return Err(
-          Refused::new(
-            StatusCode::FORBIDDEN,
-            "The requests to make an app a platform app are the administrator's",
-          )
-          .with_code("forbidden"),
-        );
-      }
+    if !acting.with_platform(&ground).await? {
+      return Err(
+        Refused::new(
+          StatusCode::FORBIDDEN,
+          "The requests to make an app a platform app are a platform administrator's",
+        )
+        .with_code("forbidden"),
+      );
     }
 
     let items = catalogue::promotions(&ground).await?;

@@ -49,7 +49,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 - **They reach a supervisor of no account and one serving the platform,** the runs that keep the whole machine
   (`docs/account-isolation.md`, 「The scope」; `docs/supervisors.md`, 「Serving the platform」), and no other: one
   serving the platform carries them beside its account's organisation's instructions. Any other supervisor of an
-  account, the administrator's among them, is never given them, whatever its organisation's settings say.
+  account, a platform administrator's among them, is never given them, whatever its organisation's settings say.
 - **Any other agent is given its own node's rulebook in their place,** `prompts/rules/own-node.md`: its session is
   kept on this machine and its work done on its own node (`docs/account-isolation.md`, 「The scope」); what it says
   of a machine — its network, its disks and files, its processes, its hardware — it reads on its node and says of its
@@ -68,7 +68,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 - **The worker line carries `environment.md` and `preservation.md` on every run of the platform's own,** after
   the rule against destroying the system, since its standing rules are the platform's own work
   (`docs/launch-lines.md`): a run of no seat, or seated on an agent of no account. A run seated on an agent of any
-  account, the administrator's among them, or of a unit carries `own-node.md` in their place.
+  account, a platform administrator's among them, or of a unit carries `own-node.md` in their place.
 
 ## What every agent is told
 
@@ -86,7 +86,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 ## The organisation's instructions
 
 - **A setting of the delegation chain** (the account service's 「The delegation chain」), the kind
-  `agency.org-instructions`: a text, `layered`, held at the platform's link and at a unit's. The platform
+  `agency.org-instructions`: a text, `layered`, held at the platform's link and at a unit's. A platform
   administrator writes the platform's, and a head of a unit writes that unit's and every unit's below it.
 - **Resolved for the person the supervisor serves,** its owner account, as a person: every link's text up
   that person's chain, the outermost first — the platform's, their company's, each unit's down to their home
@@ -190,7 +190,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 ## Tests
 
 - **The proof is composed prompts:** a supervisor of no account carries the platform's rulebooks and one of an
-  account serving no platform, the administrator's among them, does not, on either turn shape; the organisation's
+  account serving no platform, a platform administrator's among them, does not, on either turn shape; the organisation's
   instructions stand between the platform's rules and the role in the chain's order, and a lock above leaves
   a unit's below out; the person's instructions stand after the role, before the persona on the pieces shape and
   last on the window shape, whose persona opens it, the text for every agent before the agent's own, and none stands where the chain withholds them; a persona chosen `none` leaves no

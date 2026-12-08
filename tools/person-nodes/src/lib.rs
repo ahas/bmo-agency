@@ -447,7 +447,7 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
     }
     (_, _, Some("not-a-hub-node")) => {
       "Name a node the console's node screen lists, by its key: any account holds a node the node service keeps \
-       unless it reserves that node for a service, which is the administrator's account's alone, and `own` or \
+       unless it reserves that node for a service, which is a platform administrator's account's alone, and `own` or \
        `default` needs a hub node, whose link carries the account's runs."
     }
     (_, _, Some("not-in-unit")) => {

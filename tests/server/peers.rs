@@ -216,11 +216,10 @@ fn peers_at(address: &str, token: Option<&str>) -> Peers {
   Peers::of(&config.peers)
 }
 
-// The brain at the stand-in, a brain it makes filed under the account named.
-fn brain_at(address: &str, account: Option<&str>) -> Peers {
+// The brain at the stand-in.
+fn brain_at(address: &str) -> Peers {
   let config = Config::read(|name| match name {
     "AGENCY_BRAIN_URL" => Some(address.to_owned()),
-    "AGENCY_BRAIN_ACCOUNT" => account.map(str::to_owned),
     _ => None,
   })
   .unwrap();
@@ -368,12 +367,12 @@ async fn the_brain_is_asked_by_the_agent_and_its_refusals_come_back_as_faults() 
 }
 
 #[tokio::test]
-async fn a_brain_is_made_under_the_account_named_where_the_agent_keeps_none() {
+async fn a_brain_is_made_under_its_owner_s_account_where_the_agent_keeps_none() {
   let (address, calls) = stand_in().await;
-  let peers = brain_at(&address, Some("1"));
+  let peers = brain_at(&address);
 
-  assert_eq!(peers.brain.make("kept", "Kept", None).await.unwrap(), Made::Kept);
-  assert_eq!(peers.brain.make("fresh", "Fresh one", None).await.unwrap(), Made::Made);
+  assert_eq!(peers.brain.make("kept", "Kept", Some(42)).await.unwrap(), Made::Kept);
+  assert_eq!(peers.brain.make("fresh", "Fresh one", Some(42)).await.unwrap(), Made::Made);
 
   let made = taken(&calls);
 
@@ -390,10 +389,10 @@ async fn a_brain_is_made_under_the_account_named_where_the_agent_keeps_none() {
   );
   assert_eq!(
     made[2].body,
-    json!({ "accountKey": "1", "agentKey": "fresh", "kind": "agent", "name": "Fresh one" })
+    json!({ "accountKey": "42", "agentKey": "fresh", "kind": "agent", "name": "Fresh one" })
   );
 
-  let refused = brain_at(&address, Some("  ")).brain.make("fresh", "Fresh one", None).await.unwrap_err();
+  let refused = peers.brain.make("fresh", "Fresh one", None).await.unwrap_err();
 
   assert!(
     matches!(&refused, PeerFault::Refused { peer: "brain", code, .. } if code == "no-account"),
@@ -402,23 +401,8 @@ async fn a_brain_is_made_under_the_account_named_where_the_agent_keeps_none() {
   assert_eq!(
     taken(&calls).iter().map(|call| call.method.as_str()).collect::<Vec<_>>(),
     ["GET"],
-    "with no account named the brain is only looked for"
+    "with no owner the brain is only looked for"
   );
-}
-
-#[tokio::test]
-async fn a_brain_is_filed_under_its_owner_s_account_where_the_agent_names_one() {
-  let (address, calls) = stand_in().await;
-
-  for account in [Some("1"), None] {
-    let made = brain_at(&address, account).brain.make("fresh", "Fresh one", Some(42)).await.unwrap();
-
-    assert_eq!(made, Made::Made);
-    assert_eq!(
-      taken(&calls).last().map(|call| call.body.clone()),
-      Some(json!({ "accountKey": "42", "agentKey": "fresh", "kind": "agent", "name": "Fresh one" }))
-    );
-  }
 }
 
 #[tokio::test]
@@ -445,7 +429,7 @@ async fn a_service_with_no_listener_is_unreachable() {
 
   assert!(matches!(fault, PeerFault::Unreachable { peer: "brain", .. }), "{fault:?}");
 
-  let fault = brain_at(&address, Some("1")).brain.make("kept", "Kept", None).await.unwrap_err();
+  let fault = brain_at(&address).brain.make("kept", "Kept", Some(42)).await.unwrap_err();
 
   assert!(matches!(fault, PeerFault::Unreachable { peer: "brain", .. }), "{fault:?}");
 }

@@ -153,6 +153,8 @@ async fn off_boarding_turns_a_person_s_supply_off_and_revokes_their_call_key() {
     .await;
 
   let key = call_keys::ensure(scratch.db(), &data, 7).await.unwrap();
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &data).await;
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
 
   assert_eq!(

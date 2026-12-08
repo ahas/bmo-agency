@@ -1,8 +1,8 @@
 //! An owner and an organisation unit removed for good (docs/api.md, 「owners and organisation units removed for
 //! good」), through the agency's own client on a test's ground, which reaches no user, unit or firewall of this
 //! machine: the count says exactly what the removal takes and changes nothing, a second removal takes nothing,
-//! another account's and the platform's rows stand as they stood, and only the administrator is let in, on numbers
-//! that are positive whole numbers alone.
+//! another account's and the platform's rows stand as they stood, and only a platform administrator is let in, on
+//! numbers that are positive whole numbers alone.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -64,15 +64,9 @@ fn written(path: &Path, text: &str) {
 }
 
 // Everything agency keeps of person 7, of person 8 beside them, and of no account, a row or a file of each kind.
-// Three owners' rows, account 1 standing as the administrator's account the store records.
+// Three owners' rows, account 1 a platform administrator in the relations the account service answers.
 async fn three_owners(scratch: &Scratch, data: &Path) {
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![],
-    )
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), data).await.admin(1);
 
   let db = scratch.db();
 
@@ -351,7 +345,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     2
   );
 
-  // Person 8's and the platform's stand as they stood, the platform's supervisor the administrator's.
+  // Person 8's and the platform's stand as they stood, the platform's supervisor filed under account 1.
   for (table, column, left) in [
     ("supervisors", r#""owner_account" IN (8, 1)"#, 2),
     ("role_agents", r#""owner_account" = '8' OR "owner_account" IS NULL"#, 2),
@@ -471,7 +465,7 @@ async fn a_unit_s_count_is_what_its_removal_takes_and_another_unit_s_stand() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_administrator_removes_and_only_on_positive_whole_numbers() {
+async fn only_a_platform_administrator_removes_and_only_on_positive_whole_numbers() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
@@ -480,8 +474,12 @@ async fn only_the_administrator_removes_and_only_on_positive_whole_numbers() {
   let port = front(ground_on(scratch.db().clone(), home.path())).await;
   let company = OrgUnitRemovalQuery { company: Some(40) };
 
-  // A member's key without the administrator's role is refused, and a call naming no owner is refused.
-  for caller in [client(port, Some(("7", "member"))), client(port, None)] {
+  // A member's key is refused, whatever role it claims, and a call naming no owner is refused.
+  for caller in [
+    client(port, Some(("7", "member"))),
+    client(port, Some(("7", "administrator"))),
+    client(port, None),
+  ] {
     assert_eq!(refused(caller.count_owner_removal(7).await), (403, "forbidden".to_owned()));
     assert_eq!(refused(caller.remove_owner(7).await), (403, "forbidden".to_owned()));
     assert_eq!(
@@ -491,12 +489,11 @@ async fn only_the_administrator_removes_and_only_on_positive_whole_numbers() {
     assert_eq!(refused(caller.remove_org_unit(40, &company).await), (403, "forbidden".to_owned()));
   }
 
-  // The console vouches for the caller it verified: its token with `Owner-Role: administrator` reaches the
-  // removal's count whatever account the `Owner-Key` names.
-  let vouched = client(port, Some(("7", "administrator")));
+  // A person the relations answer `admin` on the platform reaches the removal's count, whatever role is named.
+  let administrator = client(port, Some(("1", "member")));
   assert!(
-    vouched.count_org_unit_removal(40, &company).await.is_ok(),
-    "the console's vouched call is let in"
+    administrator.count_org_unit_removal(40, &company).await.is_ok(),
+    "a platform administrator's call is let in"
   );
 
   assert_eq!(

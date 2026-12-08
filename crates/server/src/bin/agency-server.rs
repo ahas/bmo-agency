@@ -344,6 +344,21 @@ fn clocks(ground: &Arc<Ground>, front: Arc<control::Front>) {
   tokio::spawn(agency_server::rest::keep_watching(ground.clone()));
   tokio::spawn(agency_server::door::session_secrets::keep(ground.clone()));
 
+  let related = ground.clone();
+
+  // The owner relations of every owned row, written at start for the rows that stood before them and set right
+  // on a beat (docs/account-isolation.md, 「Relations」).
+  tokio::spawn(async move {
+    let period = Duration::from_secs(policy::organisation::ORGANISATION.relations.reconcile_seconds);
+
+    every("owner relations", Duration::ZERO, period, move || {
+      let ground = related.clone();
+
+      async move { agency_server::relations::reconcile(&ground).await.map(drop) }
+    })
+    .await
+  });
+
   let watched = ground.clone();
 
   tokio::spawn(async move {

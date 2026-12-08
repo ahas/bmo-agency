@@ -39,28 +39,14 @@ async fn an_accounts_supervisor_leads_its_prompt_with_its_accounts_mark_alone() 
 }
 
 // A supervisor of an account's program holds the account's user id, which what it writes names and what it reads is
-// held to, and nothing more where the account is the administrator's, marked as the deployment's own run where the
-// supervisor serves the platform (docs/supervisors.md, 「Serving the platform」); one filed under no account is
-// refused, whatever administrator the store records, and a name the store holds no supervisor under holds nothing.
+// held to, marked as the deployment's own run where the supervisor serves the platform (docs/supervisors.md,
+// 「Serving the platform」); one filed under no account is refused, and a name the store holds no supervisor under holds nothing.
 #[tokio::test]
 async fn a_supervisors_program_holds_the_account_it_acts_for() {
   let scratch = Scratch::new().await;
 
   supervisor(&scratch, "agent-a", Some(7)).await;
   supervisor(&scratch, "agent-c", None).await;
-
-  assert_eq!(
-    own_variables(scratch.db(), "agent-a").await.unwrap(),
-    vec![(ACCOUNT_VARIABLE.to_owned(), "7".to_owned())]
-  );
-
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '7')
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![store::settings::ADMINISTRATOR.into()],
-    )
-    .await;
 
   assert_eq!(
     own_variables(scratch.db(), "agent-a").await.unwrap(),

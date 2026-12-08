@@ -73,7 +73,10 @@ impl Logins {
   }
 
   async fn open(&self, windows: &Keeping) -> Vec<String> {
+    let ground_home = tempfile::tempdir().unwrap();
+    let ground = crate::support::grounds::ground_on(self.scratch.db().clone(), ground_home.path());
     let judging = Judging {
+      ground: &ground,
       db: self.scratch.db(),
       windows,
       data_root: std::path::Path::new("/nonexistent"),

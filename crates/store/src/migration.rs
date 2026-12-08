@@ -52,6 +52,7 @@ mod m20271212_000001_usage_sources;
 mod m20271213_000001_declaration_terms;
 mod m20271214_000001_supervisors_no_unit;
 mod m20271215_000001_builtin_holds;
+mod m20271216_000001_owner_relations;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -177,7 +178,7 @@ pub const JOB_STANDING_ROAD: &str = m20271208_000001_job_standing_road::NAME;
 pub const RUN_TOOLS_RECOUNTED: &str = m20271209_000002_run_tools_recounted::NAME;
 /// The migration that keeps, on a support checkout's record, the folder it is made at.
 pub const SUPPORT_PATHS: &str = m20271210_000001_support_paths::NAME;
-/// The migration that marks the supervisors serving the platform, the administrator's standing at it among them.
+/// The migration that marks the supervisors serving the platform.
 pub const PLATFORM_SUPERVISORS: &str = m20271211_000001_platform_supervisors::NAME;
 /// The migration that stands a person's own usage sources.
 pub const USAGE_SOURCES: &str = m20271212_000001_usage_sources::NAME;
@@ -187,6 +188,8 @@ pub const DECLARATION_TERMS: &str = m20271213_000001_declaration_terms::NAME;
 pub const SUPERVISORS_NO_UNIT: &str = m20271214_000001_supervisors_no_unit::NAME;
 /// The migration that keeps the built-in skills and MCP tools an agent or a supervisor is held off.
 pub const BUILTIN_HOLDS: &str = m20271215_000001_builtin_holds::NAME;
+/// The migration that keeps the owner relations agency wrote and drops the administrator's setting.
+pub const OWNER_RELATIONS: &str = m20271216_000001_owner_relations::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -196,7 +199,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 76] = [
+pub const OWN_TABLES: [&str; 77] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -273,6 +276,7 @@ pub const OWN_TABLES: [&str; 76] = [
   "catalogue_pieces",
   "catalogue_github",
   "usage_sources",
+  "relation_writes",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
@@ -444,6 +448,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271213_000001_declaration_terms::Migration),
       Box::new(m20271214_000001_supervisors_no_unit::Migration),
       Box::new(m20271215_000001_builtin_holds::Migration),
+      Box::new(m20271216_000001_owner_relations::Migration),
     ]
   }
 

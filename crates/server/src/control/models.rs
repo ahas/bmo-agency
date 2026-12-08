@@ -1057,7 +1057,7 @@ impl Route for ChangeModel {
     }
 
     if let Some(account) = body.get("account") {
-      if Acting::of(&call).await?.on_supply() != Acting::Platform {
+      if !Acting::of(&call).await?.with_platform(call.ground()).await? {
         return Err(
           Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
             .with_code("forbidden"),
@@ -1199,7 +1199,7 @@ impl Route for SetModelAddress {
     let node = call.param("node").unwrap_or_default().to_owned();
     let (provider, name) = super::walk_reads::model_key(&key, call.query("provider").as_deref());
 
-    if Acting::of(&call).await?.on_supply() != Acting::Platform {
+    if !Acting::of(&call).await?.with_platform(call.ground()).await? {
       return Err(
         Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
           .with_code("forbidden"),

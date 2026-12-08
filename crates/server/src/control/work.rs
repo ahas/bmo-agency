@@ -2663,7 +2663,7 @@ async fn supply_of_turn(
   taken: &Road,
   owned_passed: bool,
 ) -> Result<crate::supply::Choice, String> {
-  let account = crate::supply::account_of(ground, job.holder).await.map_err(|why| why.detail)?;
+  let account = crate::supply::payer_of(ground, job.holder).await.map_err(|why| why.detail)?;
   let room = room_of_job(ground, job.id).await;
   let asked = crate::supply::Asked {
     kind: crate::supply::Kind::Job,

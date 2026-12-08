@@ -796,9 +796,20 @@ async fn a_job_on_its_role_s_order_or_its_repository_s_pin_says_which_chose_it()
 // a run takes」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_supervisor_that_asks_it() {
+  use crate::server::supply::Consumer;
+
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = standing(&scratch, home.path()).await;
+  // The asking supervisor is a person's, whose job goes out on the platform source their order holds.
+  let consumer = Consumer::stand().await;
+
+  consumer.register(&ground);
+  consumer.answers("order", json!({ "sources": ["global"] }));
+  consumer.answers(
+    "reserve:global",
+    json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0 }),
+  );
 
   // The worker's agents are switched on and name no road.
   scratch
@@ -853,6 +864,7 @@ async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_s
 
   assert_eq!(roads[0]["provider"], "deepseek");
   assert_eq!(roads[0]["model"], "deepseek-flash");
+  consumer.down().await;
 }
 
 // A job on a registered model whose turn answers the bench-lock 503 holds rather than ending: the provider's

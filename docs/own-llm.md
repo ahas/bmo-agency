@@ -499,7 +499,7 @@ never the model's name.
   and the command receive, for each address, only whether its key is usable; a key reaches the bot once,
   in the body of the save that gives it, and is never sent back.
 - **How Claude Code is handed one:** its settings name a key helper that prints a key file — the call key of the
-  account the run is for, the administrator's account among them, a role's run of no account of its own being for
+  account the run is for, a platform administrator's among them, a role's run of no account of its own being for
   the account its place was placed for, whose node holds that key alone, or the gateway's own key for a run of no account
   and for a run whose program holds `BMO_DEPLOYMENT_RUN=1` beside `BMO_OWNER_ACCOUNT`, a supervisor's serving the
   platform or a job it ordered (`docs/supervisors.md`, 「Serving the platform」; `docs/agent-ownership.md`, 「What the
@@ -514,8 +514,8 @@ never the model's name.
     before without the prefix keeps working, since the front compares the key whole.
   - `bmo install --rotate agency.gateway` makes it anew and restarts the services reading it, the gateway's
     launcher among them, which hands the new key to its child.
-- **Every account holds a call key of its own,** the administrator's among them, issued by agency's server the
-  first time a link or a launch needs one for the account, and the only key that account's nodes are sent:
+- **Every account holds a call key of its own,** a platform administrator's among them, issued by agency's server
+  the first time a link or a launch needs one for the account, and the only key that account's nodes are sent:
   - it is minted as `sk-bmo-` followed by 64 hex characters, so the shared secret shapes find it by its prefix;
     a key minted before in another form keeps working, since the front looks a key up by its digest alone;
   - its value is written once, at `0600`, as `llm-gateway-calls/<account>.key` under `env/`, and the store
@@ -579,9 +579,8 @@ never the model's name.
 - **Claude's subscription OAuth is no member.** A local endpoint is a registration or a member whose
   provider is `openai` and whose `api_base` is the endpoint's address.
 - **An owned member or registration answers its owner alone:** a request naming it, or `<name>@<node>` of
-  it, under its owner's call key goes on, and under the gateway's own key where its owner is the administrator,
-  whose supply the deployment's own runs go out on (`docs/supply.md`, 「Owned supply」); under any other key it is
-  answered 403 with the code `not-your-member` and the type `permission_error`, as a personal member is
+  it, under its owner's call key goes on (`docs/supply.md`, 「Owned supply」); under any other key, the gateway's own
+  among them, it is answered 403 with the code `not-your-member` and the type `permission_error`, as a personal member is
   (「Personal members」). **What stands filed under a unit answers the unit's people's runs:** a request naming
   it, or `<name>@<node>` of it, goes on under the call key of an account holding an open reservation naming that
   unit, as the unit's key variants do (「Personal members」 below), and under no other key, the gateway's own
@@ -593,10 +592,6 @@ never the model's name.
   whole table, since the deployment's own reads of it name what stands, not what they may run. An owner set or
   taken away reaches the front on the next beat, read from the members file and the registry whether or not the
   table itself was built again.
-- **The administrator's call key is asked for no reservation,** where one is issued: the platform's supply is the
-  administrator's own, so the gateway reads that key as the platform's payer. It is otherwise a call key like any
-  other: it reaches the request routes and the model lists alone, and the platform's names with the administrator's
-  own, personal members among them.
 - **A call key's request whose model cannot be read is refused** 400 before it reaches LiteLLM, on every route
   that names a model, since its owner and its supply cannot be judged.
 
@@ -605,12 +600,9 @@ never the model's name.
 - **A person's own key for a gateway road is a member of its own** (`docs/supply.md`, 「What a person
   brings」): for the first open row of personal supply a person holds for a road, the launcher lays beside
   each member of that road, whoever owns it, one more under `<member>@u<account>`, its `key_file` the person's secret,
-  its address in the space the account service's standing names for them (`docs/tools.md`, 「Whose secret space」)
-  — a secret that is not one plain file name lays none — and no road of its own, so no road's model list names it.
-  Each person's space is asked once a beat; where their standing cannot be read the space last named for them
-  stands, so a beat the account service misses moves no key, and a person never yet named a space lays no member
-  until one is. Its key
-  reaches the child's environment alone, as every member's does.
+  its address in their own secret space (`docs/tools.md`, 「Whose secret space」) — a secret that is not one plain
+  file name lays none — and no road of its own, so no road's model list names it. Its key reaches the child's
+  environment alone, as every member's does.
 - **The store's personal supply is read on each beat,** as the registry is, so a key added, turned off or
   found refused reaches the gateway without a restart.
 - **Only that person's call key reaches it:** a request naming `<member>@u<account>` under any other key,

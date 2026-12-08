@@ -227,7 +227,7 @@ impl Route for SupervisorRoad {
           kind: crate::supply::Kind::Turn,
           id: now_ms(),
           agent: &name,
-          account: supervisor.owner_account,
+          account: crate::supply::payer_of_supervisor(&supervisor),
           provider: &first.provider,
           model: &first.model,
           credential: first.account.as_deref(),
@@ -534,7 +534,8 @@ impl Route for SupervisorCreate {
     // call, which is no person's, names it (docs/api.md, 「supervisors」).
     let acting = Acting::of(&call).await?;
     let owner = acting
-      .files_under(named, &format!("the supervisor {name}"))?
+      .files_under(call.ground(), named, &format!("the supervisor {name}"))
+      .await?
       .or(acting.person())
       .ok_or_else(|| owner_required(&name))
       .map(Some)?;
@@ -637,22 +638,17 @@ impl Route for SupervisorChange {
       Some(_) => return Err(bad("seeded", "Only false takes the seeded mark off; nothing puts it on.")),
     };
 
-    if unseed
-      && !matches!(
-        crate::access::Acting::of(&call).await?,
-        crate::access::Acting::Platform | crate::access::Acting::Administrator(_)
-      )
-    {
+    if unseed && !crate::access::Acting::of(&call).await?.with_platform(call.ground()).await? {
       return Err(
         Refused::new(
           StatusCode::FORBIDDEN,
-          "Only the platform's administrator takes a supervisor's seeded mark off.",
+          "Only a platform administrator takes a supervisor's seeded mark off.",
         )
         .with_code("forbidden"),
       );
     }
 
-    // Whether a supervisor serves the platform is the platform's own word alone, the administrator's or the
+    // Whether a supervisor serves the platform is the platform's own word alone, a platform administrator's or the
     // deployment's (docs/supervisors.md, 「Serving the platform」).
     let serves_platform = match body.get("servesPlatform") {
       None => None,
@@ -661,15 +657,12 @@ impl Route for SupervisorChange {
     };
 
     if serves_platform.is_some()
-      && !matches!(
-        crate::access::Acting::of(&call).await?,
-        crate::access::Acting::Platform | crate::access::Acting::Administrator(_)
-      )
+      && !crate::access::Acting::of(&call).await?.with_platform(call.ground()).await?
     {
       return Err(
         Refused::new(
           StatusCode::FORBIDDEN,
-          "Only the platform's administrator marks whether a supervisor serves the platform.",
+          "Only a platform administrator marks whether a supervisor serves the platform.",
         )
         .with_code("forbidden"),
       );

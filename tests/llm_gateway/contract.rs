@@ -225,22 +225,6 @@ fn command() -> Command {
   }
 }
 
-// The account service standing in for people's standing on a loopback port of its own: account 1 a platform
-// administrator, as `ADMINISTRATOR` names it in the settings, every other a member.
-async fn standing() -> String {
-  let app = axum::Router::new().route(
-    "/users/{user}",
-    axum::routing::get(|axum::extract::Path(user): axum::extract::Path<String>| async move {
-      axum::Json(json!({ "id": user, "administrator": user == "1" }))
-    }),
-  );
-  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = format!("http://{}", listener.local_addr().unwrap());
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  address
-}
-
 struct World {
   dir: tempfile::TempDir,
   store: Scratch,
@@ -271,12 +255,6 @@ impl World {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     private(&root.join("data/env/llm-gateway.key"), &format!("{GATEWAY_KEY}\n"), 0o600);
-    let standing = standing().await;
-    private(
-      &root.join("data/env/web.env"),
-      &format!("WEB_ADDRESS={standing}\nWEB_TOKEN=standing-token\n"),
-      0o600,
-    );
     private(&root.join("data/env/alpha-llm.token"), "alpha-key\n", 0o600);
     std::fs::create_dir_all(root.join("bin")).unwrap();
     std::fs::write(root.join("bin/standin.ts"), STANDIN).unwrap();
@@ -1912,53 +1890,8 @@ async fn a_personal_member_answers_its_own_persons_call_key_alone() {
   assert_eq!(asked["headers"]["x-bmo-payer"], "7");
 }
 
-#[tokio::test]
-async fn the_administrators_personal_member_answers_the_administrators_call_key_and_not_the_gateways() {
-  let person = "INSERT INTO personal_supply (owner_account, road, secret, place, enabled, added_at, refused_at) \
-                VALUES (1, 'openrouter', 'router-own', 1, true, 1, NULL);";
-  let world = World::new(&format!(
-    "{PAIR}{ADMINISTRATOR}{}{person}{SUPPLY_HOOK}",
-    call_key(1, "call-key-one", false)
-  ))
-  .await
-  .with_members(json!([{
-    "name": "router-flash", "road": "openrouter", "label": "Router Flash", "provider": "openrouter",
-    "model": "vendor/flash-1", "api_base": "https://openrouter.ai/api/v1", "key_file": "openrouter.key",
-    "context_tokens": 131072, "answer_tokens": 8192, "thinking": false,
-  }]));
-  private(&world.root().join("data/env/openrouter.key"), "platform-key\n", 0o600);
-  // The administrator's secret stands in the platform space, where the console saves it (docs/tools.md, 「Whose
-  // secret space」).
-  private(&world.root().join("data/env/router-own"), "person-key\n", 0o600);
-  let world = world.start().await;
-  let table = world.serving_holding("router-flash@u1").await;
-
-  let started = world.events("started");
-  let child = started.iter().find(|entry| entry["table"] == table.as_str()).unwrap();
-  assert_eq!(
-    child["env"]["BMO_KEY_ROUTER_OWN"], "person-key",
-    "the administrator's key is read from the platform space"
-  );
-
-  let (status, _, answer) = chat_on(&world, "call-key-one", "router-flash@u1").await;
-  assert_eq!(status, 200, "{answer}");
-  assert_openai_error(chat_on(&world, GATEWAY_KEY, "router-flash@u1").await, 403, "not-your-member");
-  assert_eq!(
-    listed_models(&world, "/v1/models", "call-key-one").await,
-    [
-      "pair-0-1",
-      "pair-0-1@alpha",
-      "pair-0-1@bravo",
-      "router-flash",
-      "router-flash@k1",
-      "router-flash@u1"
-    ],
-    "the administrator's key is also served under its own member, which a road naming it goes out on"
-  );
-}
-
 // The members of OpenRouter's road the owned-supply tests serve: `router-flash` owned by account 7,
-// `router-own` by the administrator, account 1, and `router-free` by nobody.
+// `router-own` by account 1, and `router-free` by nobody.
 fn owned_members() -> Value {
   let member = |name: &str, account: Option<i64>| {
     let mut member = json!({
@@ -1977,9 +1910,6 @@ fn owned_members() -> Value {
   ])
 }
 
-// The administrator named in the settings, as the console writes it.
-const ADMINISTRATOR: &str = "INSERT INTO settings (key, value) VALUES ('users_administrator', '1');";
-
 // A chat request naming the model under the key given.
 async fn chat_on(world: &World, key: &str, model: &str) -> (u16, hyper::HeaderMap, String) {
   let body = json!({ "model": model }).to_string();
@@ -1989,10 +1919,10 @@ async fn chat_on(world: &World, key: &str, model: &str) -> (u16, hyper::HeaderMa
 }
 
 #[tokio::test]
-async fn an_owned_member_or_registration_answers_its_owner_alone_and_the_gateways_key_the_administrators() {
+async fn an_owned_member_or_registration_answers_its_owner_alone_and_the_gateways_key_none() {
   let owned = "UPDATE registered_models SET owner_account = 7 WHERE name = 'pair-0-1';";
   let world = World::new(&format!(
-    "{PAIR}{owned}{ADMINISTRATOR}{}{}{}",
+    "{PAIR}{owned}{}{}{}",
     call_key(1, "call-key-one", false),
     call_key(7, "call-key-seven", false),
     call_key(8, "call-key-eight", false)
@@ -2010,21 +1940,17 @@ async fn an_owned_member_or_registration_answers_its_owner_alone_and_the_gateway
     let (status, _, answer) = chat_on(&world, "call-key-seven", model).await;
     assert_eq!(status, 200, "{model} under its owner's key: {answer}");
   }
-  // The administrator's member answers the gateway's own key, and the administrator's call key as it, which
-  // reaches the platform's member with no reservation asked.
-  for (key, model) in [
-    (GATEWAY_KEY, "router-own"),
-    ("call-key-one", "router-own"),
-    ("call-key-one", "router-free"),
-  ] {
-    let (status, _, answer) = chat_on(&world, key, model).await;
-    assert_eq!(status, 200, "{model} under {key}: {answer}");
-  }
-  for key in ["call-key-seven", "call-key-eight"] {
+  // Account 1's member answers its own call key alone, the gateway's own key none: no account stands apart.
+  let (status, _, answer) = chat_on(&world, "call-key-one", "router-own").await;
+  assert_eq!(status, 200, "router-own under its owner's key: {answer}");
+  for key in [GATEWAY_KEY, "call-key-seven", "call-key-eight"] {
     assert_openai_error(chat_on(&world, key, "router-own").await, 403, "not-your-member");
   }
-  // The platform's member is no person's own, so a call key reaches it only on a reservation.
-  assert_openai_error(chat_on(&world, "call-key-eight", "router-free").await, 402, "no-supply");
+  // The platform's member is no person's own, so a call key reaches it only on a reservation, account 1's as
+  // every other.
+  for key in ["call-key-one", "call-key-eight"] {
+    assert_openai_error(chat_on(&world, key, "router-free").await, 402, "no-supply");
+  }
 
   // Every listing and description of models leaves out what a call key does not reach; the gateway's own key
   // lists the whole table, which the deployment's reads of what stands go by, a person's own registration

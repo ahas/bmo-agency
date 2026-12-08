@@ -722,7 +722,7 @@ impl Route for UsageRoute {
     let acting = crate::access::Acting::of(&call).await?;
     let owners = match acting {
       crate::access::Acting::Platform => None,
-      crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
+      crate::access::Acting::Person(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let pairs = owner_pairs_in_span(call.store(), after, before).await?;

@@ -89,18 +89,34 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
   let (_, someone) = get(port, token, "/accounts?userName=someone").await;
   assert!(someone["items"].as_array().unwrap().is_empty());
 
-  // Every login, each with the home its records are kept under.
-  let (status, accounts) = get(port, token, "/accounts").await;
-  let homes: Vec<&str> = accounts["items"]
-    .as_array()
-    .unwrap()
-    .iter()
-    .map(|one| one["home"].as_str().unwrap())
-    .collect();
+  // The platform's own call reads the logins no one owns; asked after one user's, it is answered over every login,
+  // each with the home its records are kept under.
+  let homes = |accounts: &serde_json::Value| -> Vec<String> {
+    accounts["items"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|one| one["home"].as_str().unwrap().to_owned())
+      .collect()
+  };
+  let (status, platform) = get(port, token, "/accounts").await;
 
   assert_eq!(status, 200);
-  assert_eq!(homes.len(), 3, "{homes:?}");
-  assert_eq!(&homes[1..], ["/logins/two", "/logins/one"]);
+  assert_eq!(
+    platform["items"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|one| one["id"].clone())
+      .collect::<Vec<_>>(),
+    [json!("login-c")]
+  );
+
+  let accounts = seven;
+  let every = homes(&accounts);
+
+  assert_eq!(every.len(), 3, "{every:?}");
+  assert_eq!(&every[1..], ["/logins/two", "/logins/one"]);
 
   // Each login answers its own two headline windows, and null where it holds no such window.
   let of = |id: &str| {

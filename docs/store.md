@@ -236,6 +236,9 @@ seeds. The other crates and the server reach the store only through it.
     catalogue id, where it came from, the ref and commit it is pinned to, who installed it, when the repository was
     last looked at, what stands there now and whether that makes an update wait (`docs/person-nodes.md`,
     「Installing from a repository」);
+  - the owner relations agency wrote to the account service: `relation_writes`, one row a tuple — its object,
+    its subject and when it was written — so a removal takes back only what agency wrote
+    (`docs/account-isolation.md`, 「Relations」);
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a turn wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer
@@ -343,9 +346,9 @@ seeds. The other crates and the server reach the store only through it.
     its token could not be read with (`docs/usage-windows.md`, 「The Claude account reader」);
   - an account's credits mark, `usage_credits_pay:*` by the account, the moment a reading last found its
     usage credits paying (`docs/usage-windows.md`, 「What reads the windows」);
-  - the data move's mark, `users_moved_at`, and the user who administers the platform,
-    `users_administrator`, carried with the rows of a store moved across; agency reads them and never
-    writes them, and a store without them reads as not moved and as naming no administrator.
+  - the data move's mark, `users_moved_at`, carried with the rows of a store moved across; agency reads it and
+    never writes it, and a store without it reads as not moved. No setting names a platform administrator: that
+    standing is the account service's relation (`docs/account-isolation.md`, 「Relations」).
 
 ## Its seeds
 
@@ -382,16 +385,12 @@ seeds. The other crates and the server reach the store only through it.
   needs no repository history to settle its store.
 - **The account:** a store holding no account is given the one the seed names, the login the machine
   already has; a list the owner has written to is left alone.
-- **The supervisors' owner:** every supervisor filed under no account is filed under the account
-  the settings name as the administrator's, `users_administrator`, where they name one, and marked as serving
-  the platform (`docs/supervisors.md`, 「Serving the platform」); where they name none
-  the row stays as it is and its turns are refused (`docs/agent-ownership.md`, 「What the supervisor's row
-  carries」).
-- **The agents' owner and the roles' declarations:** each role holding no declaration is given one,
-  `platform-<role>`, made of the role's first switched-on agent of no owner, else of the administrator's, its owner
-  none and marked `declared`; then every agent of no owner and no unit that is no declaration is filed under the
-  administrator's account, where the settings name one (`docs/role-agents.md`, 「What an agent is」), and so is every
-  slot of no account still waiting or let in, as every ask of no account is his (`docs/role-slots.md`, 「Accounts」).
+- **No row is filed under an account by the settling:** a supervisor, an agent or a slot of no account stays the
+  platform's, and a supervisor of no owner has its turns refused (`docs/agent-ownership.md`, 「What the
+  supervisor's row carries」).
+- **The roles' declarations:** each role holding no declaration is given one,
+  `platform-<role>`, made of the role's first switched-on agent of no owner, its owner none and marked
+  `declared` (`docs/role-agents.md`, 「What an agent is」); a role with no such agent holds none.
 - **The model catalogue:** its entries are written once, as its table is made (`docs/model-catalogue.md`,
   「Where it is kept」).
 - **The roles:** each is given once by its name and recorded as given, a role of its name already held

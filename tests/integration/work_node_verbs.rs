@@ -778,7 +778,7 @@ fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
     home: "/logins/one".into(),
   };
   let platform = login(None, directory());
-  let administrator = login(Some(1), directory());
+  let owned = login(Some(1), directory());
   let person = login(Some(67), directory());
   let endpoint = login(
     None,
@@ -788,16 +788,19 @@ fn a_node_is_offered_only_the_logins_whose_runs_go_out_on_it() {
     },
   );
 
-  // A work node or a shared PC: the platform's and the administrator's logins.
-  assert!(offered_on_node(&platform, None, Some(1)));
-  assert!(offered_on_node(&administrator, None, Some(1)));
-  assert!(!offered_on_node(&person, None, Some(1)), "a person's login never goes to another node");
-  assert!(!offered_on_node(&endpoint, None, Some(1)), "an endpoint's key stays on this machine");
+  // A work node or a shared PC: the platform's logins alone, an account's runs standing on its isolation node.
+  assert!(offered_on_node(&platform, None));
+  assert!(
+    !offered_on_node(&owned, None),
+    "an account's login never goes to a node of no account's"
+  );
+  assert!(!offered_on_node(&person, None), "a person's login never goes to another node");
+  assert!(!offered_on_node(&endpoint, None), "an endpoint's key stays on this machine");
 
   // That person's isolation node: their own login alone.
-  assert!(offered_on_node(&person, Some(67), Some(1)));
-  assert!(!offered_on_node(&platform, Some(67), Some(1)));
-  assert!(!offered_on_node(&administrator, Some(67), Some(1)));
+  assert!(offered_on_node(&person, Some(67)));
+  assert!(!offered_on_node(&platform, Some(67)));
+  assert!(!offered_on_node(&owned, Some(67)));
 }
 
 // A node running this machine's builds, as an account's isolation node on this machine does, is given the deploy tree's

@@ -46,14 +46,6 @@ pub fn standing() -> [Standing; 4] {
   ]
 }
 
-/// The administrator's account, which writes the platform's links; none where the deployment names none.
-pub async fn administrator(ground: &Ground) -> Result<Option<i64>, String> {
-  crate::account_isolation::administrator(&ground.db)
-    .await
-    .map(|held| held.and_then(|text| text.trim().parse::<i64>().ok()))
-    .map_err(|why| why.to_string())
-}
-
 // A link's value that says something: a text with letters in it, a number or a flag.
 fn said(value: &Value) -> Option<Value> {
   match value {

@@ -1245,21 +1245,13 @@ fn unasked(asked: &Asked<'_>, source: &str, role: &AgentRole, account: Option<St
 }
 
 // The account a request belongs to: the one its ask names, else its asking supervisor's, none where neither
-// names one.
+// names one, the deployment's own request, which takes the platform's seats (docs/role-slots.md, 「Accounts」).
 async fn asked_account<C: ConnectionTrait>(db: &C, asked: &Asked<'_>) -> Result<Option<String>, Fault> {
   if let Some(account) = asked.account {
     return Ok(Some(account.to_owned()));
   }
 
-  if let Some(account) = account_of(db, asked.asked_by).await? {
-    return Ok(Some(account));
-  }
-
-  // The deployment's own request is the administrator's, whose seats are the platform's (docs/role-slots.md,
-  // 「Accounts」); none where the settings name no administrator.
-  crate::account_isolation::administrator(db)
-    .await
-    .map_err(|refusal| faulted(refusal.detail))
+  account_of(db, asked.asked_by).await
 }
 
 // The account a request belongs to: its asking supervisor's (docs/role-slots.md, 「Accounts」), none where no

@@ -176,11 +176,10 @@ impl Route for CredentialList {
       Some(person) => Some(order_of(&ground, person).await),
       None => None,
     };
-    let administrator = claude_accounts::administrator(&ground.db).await?;
     let mut items = Vec::new();
 
     for account in claude_accounts::accounts(&ground.db).await? {
-      let owner = Owner::of_account(&account, administrator);
+      let owner = Owner::of_account(&account);
 
       if holder.may_name(owner, account.lendable) {
         items.push(item(account_view(&account), owner, order.as_ref(), person));

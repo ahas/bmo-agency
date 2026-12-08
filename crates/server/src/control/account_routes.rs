@@ -97,9 +97,9 @@ impl Route for UsageRest {
 
 crate::moved!(UsageRest);
 
-/// Whether a user holds a login that is on. A person's call reads their own accounts alone; the platform's
-/// reads the platform's accounts and of each person's supply the roads it serves, save where it asks after
-/// one user's logins, as the job unit does, which it is answered over every account (docs/api.md, 「Who a
+/// Whether a user holds a login that is on. A person's call reads their own accounts, and the platform's where the
+/// relations answer them `admin` on the platform; the platform's reads the platform's accounts, save where it asks
+/// after one user's logins, as the job unit does, which it is answered over every account (docs/api.md, 「Who a
 /// caller acts for」).
 pub struct AccountHeld;
 
@@ -108,7 +108,7 @@ impl Route for AccountHeld {
   const PATH: &'static str = "/accounts";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = crate::access::Acting::of(&call).await?.on_supply();
+    let acting = crate::access::Acting::of(&call).await?;
     let machine = call.machine();
     let user = call.query("userName").or_else(|| call.query("user"));
     let mut items = Vec::new();
@@ -121,12 +121,13 @@ impl Route for AccountHeld {
     };
 
     let judging = Judging::of(call.ground());
-    let administrator = super::claude_accounts::administrator(call.store()).await?;
+    let with_platform = acting.with_platform(call.ground()).await?;
     let shown = |account: &super::claude_accounts::Account| match acting {
-      crate::access::Acting::Person(user) => account.owner_account == Some(user),
-      crate::access::Acting::Platform | crate::access::Acting::Administrator(_) => {
-        user.is_some() || super::claude_accounts::platform_owned(account, administrator)
+      crate::access::Acting::Person(person) => {
+        account.owner_account == Some(person)
+          || with_platform && super::claude_accounts::platform_owned(account)
       }
+      crate::access::Acting::Platform => user.is_some() || super::claude_accounts::platform_owned(account),
     };
 
     for account in accounts(call.store()).await?.into_iter().filter(|one| shown(one)) {

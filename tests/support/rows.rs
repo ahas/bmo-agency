@@ -18,13 +18,12 @@ async fn insert(db: &DatabaseConnection, table: &str, columns: Vec<(&str, Value)
   .unwrap_or_else(|why| panic!("the {table} row could not be written: {}", why.detail));
 }
 
-/// The account recorded as the administrator's where a supervisor is laid down before the test records one.
-pub const ADMINISTRATOR: i64 = 1;
+/// The account a supervisor the test names no owner for is filed under.
+pub const OWNER: i64 = 1;
 
 /// A supervisor: one session across every room, the window's turns and a road on Claude Code unless the test
 /// names otherwise. A supervisor always names a road, so none is laid down without one, and is always someone's,
-/// so one the test names no owner for is the administrator's: the account the store records, else `ADMINISTRATOR`,
-/// which it then records.
+/// so one the test names no owner for is `OWNER`'s.
 pub async fn supervisor(db: &DatabaseConnection, name: &str, with: &[(&str, Value)]) {
   let mut columns: Vec<(&str, Value)> = vec![("name", name.into())];
 
@@ -40,34 +39,12 @@ pub async fn supervisor(db: &DatabaseConnection, name: &str, with: &[(&str, Valu
   }
 
   if !with.iter().any(|(named, _)| *named == "owner_account") {
-    columns.push(("owner_account", administrator(db).await.into()));
+    columns.push(("owner_account", OWNER.into()));
   }
 
   columns.extend(with.iter().cloned());
   columns.extend([("created_at", 0i64.into()), ("updated_at", 0i64.into())]);
   insert(db, "supervisors", columns).await;
-}
-
-// The account the store records as the administrator's, recorded as `ADMINISTRATOR` where it records none.
-async fn administrator(db: &DatabaseConnection) -> i64 {
-  store::run(
-    db,
-    r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2) ON CONFLICT ("key") DO NOTHING"#,
-    vec![store::settings::ADMINISTRATOR.into(), ADMINISTRATOR.to_string().into()],
-  )
-  .await
-  .unwrap_or_else(|why| panic!("the administrator could not be recorded: {}", why.detail));
-
-  let held = store::one(
-    db,
-    r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
-    vec![store::settings::ADMINISTRATOR.into()],
-  )
-  .await
-  .unwrap_or_else(|why| panic!("the administrator could not be read: {}", why.detail))
-  .and_then(|row| row.try_get::<String>("", "value").ok());
-
-  held.as_deref().and_then(store::settings::leading_integer).unwrap_or(ADMINISTRATOR)
 }
 
 /// A repository whose base checkout stands at a path.

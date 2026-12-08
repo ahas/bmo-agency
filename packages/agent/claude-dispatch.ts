@@ -76,27 +76,19 @@ export async function walkingClaudeAccount(archive: Archive): Promise<string | n
   return (await openClaudeAccounts(archive))[0]?.id ?? null;
 }
 
-// A setting's leading whole number, as agency's Rust side reads one; none where it holds none.
-function leadingInteger(value: string | null): number | null {
-  const found = value?.trim().match(/^[+-]?\d+/);
-
-  return found === null || found === undefined ? null : Number(found[0]);
-}
-
 /**
  * Which accounts may carry a run made for a user (docs/store.md): a
  * user's run goes on that user's own accounts alone, and a run made for no user — the platform's
- * own work — on the administrator's and on any account no user owns. Off the multi-user model no
- * account names a user, and every account carries every run.
+ * own work — on any account no user owns. Off the multi-user model no account names a user, and
+ * every account carries every run.
  */
 async function carriers(archive: Archive, user: number | null): Promise<(account: string) => boolean> {
   const owners = new Map((await claudeAccounts(archive)).map((account) => [account.id, account.userId]));
-  const administrator = user === null ? leadingInteger(await archive.settings().getSetting("users_administrator")) : null;
 
   return (account) => {
     const owner = owners.get(account) ?? null;
 
-    return user === null ? owner === null || administrator === null || owner === administrator : owner === user;
+    return user === null ? owner === null : owner === user;
   };
 }
 

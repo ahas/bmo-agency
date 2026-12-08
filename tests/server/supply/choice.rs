@@ -1,14 +1,14 @@
 //! The source a run takes as it starts (docs/supply.md, 「Choosing a source as a run starts」, 「Owned
-//! supply」): the deployment's own runs and the administrator's the platform's, unreserved and unasked; a
+//! supply」): the deployment's own runs the platform's, unreserved and unasked; a
 //! person's personal supply alone with no hook; a member or registration the person owns their personal
 //! supply, its refusal marking no key of theirs and passing it over to no platform source, and another
 //! person's no platform source; with a hook its order walked past a refused reservation to the first
 //! accepted, the run closed with the policy's sentence where every source refuses, and personal supply alone
-//! where the hook fails or answers what does not read; and a Claude account the administrator marked lendable
+//! where the hook fails or answers what does not read; and a Claude account marked lendable
 //! lent on a platform source whoever owns it, never to its owner (「The lendable accounts」).
 
 use agency_server::control::claude_account_changes::set_lendable;
-use agency_server::control::claude_accounts::{Carrying, carried_for_user, moment_words};
+use agency_server::control::claude_accounts::{Carrying, Judging, carried_for_user, moment_words};
 use agency_server::supply::reservations::held;
 use agency_server::supply::{
   Choice, Chosen, Shortfall, Source, carrying, choose, pass_owned, refuse_personal_key,
@@ -38,22 +38,17 @@ fn closed(choice: Choice) -> (String, String) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_deployment_s_own_runs_and_the_administrator_s_go_out_unreserved_and_unasked() {
+async fn the_deployment_s_own_runs_go_out_unreserved_and_unasked() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
 
   consumer.register(&ground);
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')"#, vec![])
-    .await;
 
-  for account in [None, Some(1)] {
-    let chosen = going(choose(&ground, &asked(account, "deepseek")).await.unwrap());
+  let chosen = going(choose(&ground, &asked(None, "deepseek")).await.unwrap());
 
-    assert_eq!((chosen.source, chosen.account), (Source::Deployment, None), "account {account:?}");
-  }
+  assert_eq!((chosen.source, chosen.account), (Source::Deployment, None));
 
   assert!(consumer.heard().is_empty(), "the hook is asked nothing for the deployment's own runs");
   consumer.down().await;
@@ -319,7 +314,10 @@ async fn a_hook_that_fails_or_does_not_read_leaves_personal_supply_alone() {
 
 // The ids of the Claude accounts a run carrying `carrying` may go out on, in order.
 async fn carried(scratch: &Scratch, carrying: Carrying) -> Vec<String> {
-  carried_for_user(scratch.db(), carrying)
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  carried_for_user(Judging::of(&ground), carrying)
     .await
     .unwrap()
     .into_iter()
@@ -346,9 +344,6 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
       vec![login.to_string_lossy().into_owned().into()],
     )
     .await;
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')"#, vec![])
-    .await;
   consumer.register(&ground);
   consumer.answers("order", json!({ "sources": ["personal", "global"] }));
   consumer.answers(
@@ -356,7 +351,7 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
     json!({ "accepted": true, "reservation": "r-global", "amountUsd": 1.0 }),
   );
 
-  // Unmarked, the administrator's account is lent to nobody.
+  // Unmarked, account 1's login is lent to nobody.
   assert_eq!(
     closed(choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap()),
     (
@@ -376,7 +371,11 @@ async fn an_account_marked_lendable_is_lent_on_a_platform_source_whoever_owns_it
   // The owner's own runs still carry it as their own, and a person's lendable account is lent to others alone.
   set_lendable(scratch.db(), "eight", true).await.unwrap();
 
-  assert_eq!(carried(&scratch, Carrying::Platform).await, ["owner"]);
+  assert_eq!(carried(&scratch, Carrying::Own(1)).await, ["owner"]);
+  assert!(
+    carried(&scratch, Carrying::Platform).await.is_empty(),
+    "an owned login is not the platform's"
+  );
   assert_eq!(carried(&scratch, Carrying::Own(8)).await, ["eight"]);
   assert_eq!(carried(&scratch, Carrying::Lent(8)).await, ["owner"]);
   assert_eq!(carried(&scratch, Carrying::Lent(PERSON)).await, ["owner", "eight"]);
@@ -472,9 +471,6 @@ async fn no_login_is_lent_to_a_person_whose_node_other_accounts_share() {
       vec![login.to_string_lossy().into_owned().into()],
     )
     .await;
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '1')"#, vec![])
-    .await;
   set_lendable(scratch.db(), "owner", true).await.unwrap();
   consumer.register(&ground);
   consumer.answers("order", json!({ "sources": ["global"] }));
@@ -520,8 +516,8 @@ async fn no_login_is_lent_to_a_person_whose_node_other_accounts_share() {
   );
   assert!(carried(&scratch, Carrying::Lent(PERSON)).await.is_empty());
   assert!(carried(&scratch, Carrying::Lent(8)).await.is_empty());
-  // The owner's own runs, and the platform's, still carry it.
-  assert_eq!(carried(&scratch, Carrying::Platform).await, ["owner"]);
+  // The owner's own runs still carry it.
+  assert_eq!(carried(&scratch, Carrying::Own(1)).await, ["owner"]);
 
   match choose(&ground, &asked(Some(PERSON), "claude-code")).await.unwrap() {
     Choice::Closed(closed) => {

@@ -21,8 +21,8 @@ async fn chat_agent(scratch: &Scratch, scope: &str) {
   supervisor(scratch.db(), "chat-agent", &[("session_scope", scope.into())]).await;
 }
 
-// The conversational agent as a supervisor serving the platform, which stands at home: every other, the
-// administrator's among them, stands on its account's isolation node, where the servers this machine runs are not
+// The conversational agent as a supervisor serving the platform, which stands at home: every other, whoever's,
+// stands on its account's isolation node, where the servers this machine runs are not
 // started.
 async fn home_chat_agent(scratch: &Scratch) {
   supervisor(
@@ -207,8 +207,8 @@ async fn a_chat_launch_opens_on_the_platform_s_harness_and_is_handed_whole() {
     .position(|word| word == "--system-prompt-file")
     .expect("the whole-prompt flag");
 
-  // The supervisor is the administrator's, so its account's mark leads the prompt, then the harness.
-  let mark = agency_server::supervisors::account_mark(crate::support::rows::ADMINISTRATOR);
+  // The supervisor is an account's, so its account's mark leads the prompt, then the harness.
+  let mark = agency_server::supervisors::account_mark(crate::support::rows::OWNER);
 
   assert!(system.starts_with(&format!("{mark}\n{}\n\n", harness.trim())), "{system}");
   assert!(
@@ -1123,18 +1123,8 @@ async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<Strin
   ])
 }
 
-async fn record_administrator(scratch: &Scratch, account: &str) {
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)
-         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
-      vec![store::settings::ADMINISTRATOR.into(), account.into()],
-    )
-    .await;
-}
-
 // A supervisor of an account holds its own account, its program standing on its account's node, where the tool
-// host's namespace stands in for the server, the administrator's account as every other; one serving the platform
+// host's namespace stands in for the server, whoever the account; one serving the platform
 // stands at home, where its artifact server acts for that account too; and one filed under no account is refused its
 // turn (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[tokio::test]
@@ -1144,7 +1134,6 @@ async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds()
   let some = |value: &str| Some(value.to_owned());
 
   chat_agent(&scratch, "agent").await;
-  record_administrator(&scratch, "9").await;
   scratch
     .run(r#"UPDATE "supervisors" SET "owner_account" = 9 WHERE "name" = 'chat-agent'"#, vec![])
     .await;

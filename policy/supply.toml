@@ -151,8 +151,6 @@ enabled = "A switch is true or false."
 # No local AI of the person's of that {name}.
 unknown = "There is no local AI {name} of yours."
 unchecked = "Whether your organisation lets you add a local AI could not be checked: the account service did not answer."
-# The person's standing, which names the space their secrets stand in, not read.
-key_space = "Where your secrets are kept could not be checked: the account service did not answer."
 # A candidate a test names without its address or its model.
 candidate = "A local AI to test names its address and its model."
 # The address taken by none of the policy's ports.

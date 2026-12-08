@@ -63,6 +63,9 @@ async fn ground(scratch: &Scratch, home: &std::path::Path) -> Ground {
     )
     .await;
 
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &home.join("data")).await;
+
   ground_with(scratch.db().clone(), home, &std::collections::BTreeMap::new())
 }
 

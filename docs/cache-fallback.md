@@ -183,7 +183,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   own that never moves, and that is what its sessions, its usage windows, its rest and every road naming it
   name; the name is the owner's to rewrite at will, and rewriting it changes nothing the account already holds.
   No two accounts share an identifier, across every owner. A name stands apart within its owner's own accounts
-  alone — the platform's, the administrator's among them, one person's, or one organisation unit's — since nobody
+  alone — the platform's, one person's, or one organisation unit's — since nobody
   sees another owner's accounts: a name another owner holds refuses nothing, and a list, which shows one owner's
   accounts, never holds two that cannot be told apart. A name two owners hold names neither where an account is
   looked up by its name; its identifier names it.
@@ -263,8 +263,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   (「A login that is about to end」).
 - **An account belongs to a person or to the platform:** its `owner_account` names the person, or none for the
   platform's. A road of a person's row names an account that person may use; which a person's run goes out on,
-  and who pays for it, is `docs/supply.md`. An account of the administrator's is the owner's own personal supply
-  (`docs/supply.md`, 「Owned supply」).
+  and who pays for it, is `docs/supply.md`. A platform administrator's account is that person's own, as any
+  person's is (`docs/supply.md`, 「Owned supply」).
 - **A person's account is made by that person alone:** an account added with a signed-in person's headers is
   pinned to that person, and a person reads and changes their own accounts alone (`docs/api.md`, 「Who a caller
   acts for」).
@@ -535,7 +535,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   it as waiting for a person; a balance never read closes nothing.
 - **A window read full closes its login** whether or not any run has met the refusal yet. The windows are
   read on a clock from the account's own login, so a login spent elsewhere is closed by the reading, and
-  a rest removed by hand does not reopen a login whose window is still full. The administrator's end of the
+  a rest removed by hand does not reopen a login whose window is still full. A platform administrator's end of the
   deployment's rest (`docs/api.md`, 「accounts, rest and usage」) is the one exception: it sets the full windows
   kept for the platform's own logins aside with their rests, so they answer again at once, and the reader's
   next reading of each login closes it again where its window is still full.

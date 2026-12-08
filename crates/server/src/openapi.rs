@@ -5242,7 +5242,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/nodes/reach",
     id: "getNodeReach",
     tag: "person-nodes",
-    summary: "The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for the administrator's account.",
+    summary: "The nodes an account reaches: its records' nodes, and the platform's shared nodes besides for a platform administrator's account.",
     params: &[Param {
       name: "account",
       place: "query",

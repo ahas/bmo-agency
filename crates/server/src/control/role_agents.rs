@@ -448,8 +448,6 @@ async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result
   if acting == Acting::Platform {
     if agent.declared {
       agent.owner_account = None;
-    } else if agent.owner_account.is_none() {
-      agent.owner_account = crate::control::claude_accounts::administrator(&ground.db).await?;
     }
 
     return Ok(());
@@ -465,7 +463,9 @@ async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result
     );
   }
 
-  let owner = acting.files_under(agent.owner_account, &format!("the role agent {}", agent.name))?;
+  let owner = acting
+    .files_under(ground, agent.owner_account, &format!("the role agent {}", agent.name))
+    .await?;
 
   agent.owner_account = owner;
 
@@ -473,8 +473,8 @@ async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result
 }
 
 // The home node judged: a hub node the node service keeps, and an owned node the agent's account is among the
-// owners of, whoever writes it, the super-administrator's call included: an agent of no account stands on a node
-// the administrator's account owns. A shared node, one no record names, takes no agent, since agents run on owned
+// owners of, whoever writes it, the platform's call included: an agent of no account stands on a node owned by an
+// account the relations answer `admin` on the platform. A shared node, one no record names, takes no agent, since agents run on owned
 // nodes alone (docs/person-nodes.md, 「Shared nodes and owned nodes」; docs/role-agents.md, 「What an agent is」).
 async fn home_judged(ground: &Ground, agent: &mut RoleAgent) -> Result<(), Refused> {
   let Some(node) = agent.home_node.clone() else {
@@ -512,12 +512,20 @@ async fn home_judged(ground: &Ground, agent: &mut RoleAgent) -> Result<(), Refus
   let owners = crate::person_nodes::owners_of(&ground.db, &node).await?;
 
   let account = agent.owner_account.map(|account| account.to_string());
-  let administrators = match account {
-    Some(_) => None,
-    None => crate::account_isolation::administrator(&ground.db).await?,
-  };
+  let mut platform_owner = None;
 
-  match crate::person_nodes::home_refused(&node, &owners, account.as_deref(), administrators.as_deref()) {
+  if account.is_none() {
+    for owner in &owners {
+      if let Ok(user) = owner.parse::<i64>()
+        && crate::relations::is_admin(ground, user).await?
+      {
+        platform_owner = Some(owner.clone());
+        break;
+      }
+    }
+  }
+
+  match crate::person_nodes::home_refused(&node, &owners, account.as_deref(), platform_owner.as_deref()) {
     None => Ok(()),
     Some(why) => Err(unprocessable(why)),
   }

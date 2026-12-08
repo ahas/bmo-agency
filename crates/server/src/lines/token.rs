@@ -159,7 +159,7 @@ pub async fn operates_now(ground: &Ground, holder: &str, capability: &str) -> Re
     checkout: None,
   };
 
-  if !acting_for(&ground.db, &ground.roots.data, caller)
+  if !acting_for(&ground.db, &ground.roots.data, caller, Some(&crate::relations::of(ground)))
     .await?
     .capabilities()
     .iter()
@@ -240,7 +240,8 @@ async fn capabilities(
         role: None,
         checkout: None,
       };
-      let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
+      let relations = crate::relations::of(ground);
+      let acting = acting_for(&ground.db, &ground.roots.data, caller, Some(&relations)).await?;
 
       (acting.capabilities(), acting.namespaces())
     }
@@ -429,10 +430,10 @@ async fn issued_for(
 // their PC, through its link's runner socket, where the PC's link spec names the account as the one it runs
 // personal tools for; the administrator's on this machine, under this deployment's node link, until such a link
 // stands; and any other account on a shared PC or with no PC is named no runner. The secret space is the
-// one 「Whose secret space」 answers, named under the `secrets` label as well; where the caller's standing cannot be
-// read the record names none, and the record is issued all the same.
+// one 「Whose secret space」 answers, named under the `secrets` label as well; a record of the deployment's own names
+// none, its space being the platform's.
 async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>) -> Result<(), Refusal> {
-  let acting = acting_for(&ground.db, &ground.roots.data, caller).await?;
+  let acting = acting_for(&ground.db, &ground.roots.data, caller, None).await?;
   let account = acting.account;
 
   unit_labels(ground, &mut request.labels, acting.unit).await;
@@ -443,10 +444,10 @@ async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>
     return Ok(());
   }
 
-  if let Ok(space) = crate::secret_spaces::of(ground, acting.unit, account.as_deref()).await {
-    request.labels.insert(secret_space::LABEL.to_owned(), json!(space.to_string()));
-    request.secret_space = Some(space.folder(&ground.roots.data));
-  }
+  let space = crate::secret_spaces::of(acting.unit, account.as_deref());
+
+  request.labels.insert(secret_space::LABEL.to_owned(), json!(space.to_string()));
+  request.secret_space = Some(space.folder(&ground.roots.data));
 
   if let Some(account) = &account {
     request.runner = runner_of(ground, account).await?;
@@ -479,9 +480,9 @@ async fn unit_labels(ground: &Ground, labels: &mut Map<String, Value>, unit: Opt
 
 /// The runner an account's personal tools run on (docs/person-nodes.md, 「Personal tools on a PC」): the runner
 /// socket of its PC's link, where its spec names the account as the one it runs personal tools for, for every
-/// account alike. Until the administrator's PC link names them so, the administrator's tools keep running on this
-/// machine, as a command of this deployment's node link over the data root's own folder of them; any other account
-/// with no such link is named none.
+/// account alike. Until their PC link names them so, the tools of an account the relations answer `admin` on the
+/// platform keep running on this machine, as a command of this deployment's node link over the data root's own
+/// folder of them; any other account with no such link is named none.
 pub async fn runner_of(ground: &Ground, account: &str) -> Result<Option<Runner>, Refusal> {
   let roots = &ground.roots;
   let socket = match crate::person_nodes::pc_of(&ground.db, account).await? {
@@ -494,7 +495,15 @@ pub async fn runner_of(ground: &Ground, account: &str) -> Result<Option<Runner>,
     None => None,
   };
 
-  if socket.is_some() || !crate::account_isolation::is_administrator(&ground.db, account).await? {
+  let administrator = match account.parse::<i64>() {
+    Ok(user) => crate::relations::is_admin(ground, user).await.unwrap_or_else(|why| {
+      eprintln!("whether account {account} stands as a platform administrator went unanswered: {why}");
+      false
+    }),
+    Err(_) => false,
+  };
+
+  if socket.is_some() || !administrator {
     return Ok(socket);
   }
 
@@ -547,10 +556,7 @@ pub async fn issue_screen_session(
     withheld_apps_file: None,
     owner_account: Some(account.to_owned()),
     runner: Some(runner),
-    secret_space: crate::secret_spaces::of(ground, None, Some(account))
-      .await
-      .ok()
-      .map(|space| space.folder(&ground.roots.data)),
+    secret_space: Some(crate::secret_spaces::of(None, Some(account)).folder(&ground.roots.data)),
     labels,
     ttl_ms: Some(SCREEN_SESSION_MS),
   };
@@ -641,10 +647,14 @@ pub async fn issue(
   issue_record(ground, &request).await.map(Some)
 }
 
-// The administrator's grants a record for `caller` holds: the policy's where it is a supervisor of the
-// administrator's account, none for any other (docs/person-nodes.md, 「Who reaches a node」).
+// The administrator's grants a record for `caller` holds: the policy's where it is a supervisor of an account the
+// relations answer `admin` on the platform, none for any other (docs/person-nodes.md, 「Who reaches a node」).
 async fn granted(ground: &Ground, caller: Caller<'_>) -> Result<Vec<String>, Refusal> {
-  Ok(acting_for(&ground.db, &ground.roots.data, caller).await?.grants())
+  Ok(
+    acting_for(&ground.db, &ground.roots.data, caller, Some(&crate::relations::of(ground)))
+      .await?
+      .grants(),
+  )
 }
 
 /// The deployment's variables the line hands every record of its runs, each the deployment sets.

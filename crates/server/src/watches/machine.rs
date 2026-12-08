@@ -428,7 +428,7 @@ pub async fn watch_room(
       JOB_NOTICES.machine_returned_order.clone(),
     ),
   };
-  let body = crate::watches::availability::owner_instruction(event, event, summary.to_owned(), order);
+  let body = crate::watches::availability::owner_instruction(event, event, summary.to_owned(), order, None);
 
   outbox::owe(db, vars, Notice::instruction(body, Keep::Once)).await?;
   settings::set(db, ROOM_TOLD, state).await.map_err(fault)?;

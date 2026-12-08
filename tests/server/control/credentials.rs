@@ -62,6 +62,8 @@ fn references(read: &Value) -> Vec<(String, String, String)> {
 async fn each_holder_reads_the_credentials_it_may_name_and_a_person_whether_their_order_holds_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
   let platform = key(&scratch, None, None, true).await;
@@ -149,6 +151,8 @@ async fn a_gateway_road_names_a_key_of_its_own_road_its_rows_owner_may_use() {
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data")).await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let platform = key(&scratch, None, None, true).await;
   let persons = key(&scratch, Some(7), None, true).await;

@@ -221,8 +221,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 - **A session holding `program.files` or `program.shell` reads and writes as the user its program runs as,** on
   the machine it runs on, whatever that user may reach; the tool limit narrows nothing below that.
-- **A supervisor of an account works on its person's node or its isolation node,** the administrator's account
-  among them, unless it serves the platform (`docs/account-isolation.md`, 「The scope」): its program runs as that
+- **A supervisor of an account works on its person's node or its isolation node,** a platform administrator's
+  account among them, unless it serves the platform (`docs/account-isolation.md`, 「The scope」): its program runs as that
   node's own user, and on this machine an isolation node reads and writes inside its own home alone, so the data
   root, its `env/` folder with the units' token and settings files, and every other account's home are refused it.
 - **A supervisor of no account, and one serving the platform, runs as the owner's own user on this
@@ -253,13 +253,13 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   search and page fetch (`docs/agent-roles.md`, 「The bundles」).
 - **The chat line itself holds `gate.translate`, `gate.reference`, `research.ask` and the voice namespace,**
   whatever the supervisor, as `docs/launch-lines.md` declares.
-- **The capabilities that operate the platform are the administrator's supervisors' alone:** `deploy`,
+- **The capabilities that operate the platform are a platform administrator's supervisors' alone:** `deploy`,
   `research.owner`, `agents.manage`, which a role's agents are managed under (`docs/tools.md`, 「The role agent
   tools」), `nodes.manage`, which the nodes an account stands on are managed under (`docs/tools.md`, 「The
   person-node tools」), `accounts.manage`, which the people's accounts and the organisation are worked under
   (bmo-web's `docs/verbs.md`), and `repositories.remove`, which a repository is removed under
-  (`docs/repositories.md`, 「Removing a repository」), stand in the record of a supervisor of the administrator's account, and in
-  no person's supervisor's (`docs/person-nodes.md`, 「Who reaches a node」).
+  (`docs/repositories.md`, 「Removing a repository」), stand in the record of a supervisor of an account the relations answer
+  `admin` on the platform (`docs/account-isolation.md`, 「Relations」), and in no other person's supervisor's (`docs/person-nodes.md`, 「Who reaches a node」).
 - **Every supervisor's program is handed the same servers,** whatever its scope and shape: the tool host's
   namespaces, the job service's plugin and agency's own, so every supervisor reads the queue, files items,
   assigns a worker and launches an item's job (`docs/launch-lines.md`, 「What a line's program is allowed,
@@ -391,19 +391,19 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   account it is filed under: it deploys, reads the services' journals and closes items, which take the owner's
   user, its sudo and docker, and the data root.
 - **It stands on this machine by that role,** never on its account's isolation node, and runs as the owner's own
-  user (`docs/account-isolation.md`, 「The scope」). Every other supervisor of an account, the administrator's
-  among them, stands on its account's node by the one rule every account's runs follow.
+  user (`docs/account-isolation.md`, 「The scope」). Every other supervisor of an account, a platform
+  administrator's among them, stands on its account's node by the one rule every account's runs follow.
 - **Its turns carry the platform's rulebooks** beside its account's organisation's instructions
   (`docs/prompt-layers.md`, 「The platform's rules」).
-- **Its runs are the deployment's own toward the model gateway and the tool host:** its program holds the mark
+- **Its runs are the deployment's own toward supply, the model gateway and the tool host:** they go out on the
+  platform's supply, reserving nothing (`docs/supply.md`), and its program holds the mark
   of a deployment's own run beside its account, so its requests go out on the road's own key (`docs/own-llm.md`,
   「The keys」), and its records keep every app but the MCP servers its holder is not attached to, as the
   platform's own runs do (`docs/tools.md`, 「The apps a person reaches」).
-- **The mark is the platform's word alone:** a supervisor the seed files under the administrator because it was
-  filed under no one serves the platform, and the platform's own call or the administrator's sets the mark with
-  `PATCH /supervisors/{name}` naming `servesPlatform` (`docs/api.md`, 「supervisors」). The administrator's
-  authority is a grant and never this mark: a supervisor of the administrator's account the mark does not name
-  is placed and limited as any person's.
+- **The mark is the platform's word alone:** the platform's own call or a platform administrator's sets it with
+  `PATCH /supervisors/{name}` naming `servesPlatform` (`docs/api.md`, 「supervisors」), and no seed sets it. A
+  platform administrator's authority is a grant and never this mark: a supervisor of such an account the mark does
+  not name is placed and limited as any person's.
 
 ## A session in each room
 

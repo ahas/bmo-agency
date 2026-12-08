@@ -23,14 +23,16 @@ use crate::access::Acting;
 // One owner's change of the members file at a time, so two never write over each other's.
 static WRITING: Mutex<()> = Mutex::new(());
 
-// The refusal of a member's call: who owns a member is the owner's to say.
+// The refusal of a caller without the platform: who owns a member is said by the platform's own call and a person
+// the relations answer `admin` on the platform.
 fn owner_only(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
   let acting = Acting::of(call);
+  let ground = call.shared_ground();
 
   async move {
-    match acting.await? {
-      Acting::Platform | Acting::Administrator(_) => Ok(()),
-      Acting::Person(_) => Err(
+    match acting.await?.with_platform(&ground).await? {
+      true => Ok(()),
+      false => Err(
         Refused::new(StatusCode::FORBIDDEN, CONTROL_WORDS.registry.owner_only.as_str())
           .with_code("forbidden"),
       ),
@@ -213,7 +215,7 @@ pub fn road_header(path: &Path, road: &str, header: &str) -> Option<String> {
 }
 
 /// `GET /gateway-members`: the members of the members file the caller reaches, each with its road, label,
-/// provider and owner: the administrator's and the deployment's own read every one, a member their own members
+/// provider and owner: a person standing `admin` on the platform and the deployment's own read every one, a member their own members
 /// and those filed under the units they head, the units below included as the chain answers them.
 pub struct ListGatewayMembers;
 
@@ -222,7 +224,7 @@ impl Route for ListGatewayMembers {
   const PATH: &'static str = "/gateway-members";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call).await?.on_supply();
+    let acting = Acting::of(&call).await?;
     let chain = crate::organisation::resources::chain(call.ground());
     let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
     let mut items: Vec<Value> = Vec::new();

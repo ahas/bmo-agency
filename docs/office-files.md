@@ -32,7 +32,8 @@ own shell, at the path the turn names, as markdown.
 ## Where an agent is told
 
 - **The supervisor's manual names the command** beside the rule that a file a room's message carries is read where
-  it stands and never asked for again, so every supervisor reads it, the administrator's and every account's alike.
+  it stands and never asked for again, so every supervisor reads it, a platform administrator's and every account's
+  alike.
 - **The file is where the turn says,** on an account's isolation node too: agency lays a room's files the turn names
   on that node before the turn goes in (`docs/account-isolation.md`, 「A room's files on the node」).
 

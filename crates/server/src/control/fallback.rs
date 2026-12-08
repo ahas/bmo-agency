@@ -190,7 +190,7 @@ impl Route for FallbackView {
   const PATH: &'static str = "/fallback";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call).await?.on_supply();
+    let acting = Acting::of(&call).await?;
     let db = call.store();
     let judging = Judging::of(call.ground());
     let machine = call.machine();
@@ -209,10 +209,12 @@ impl Route for FallbackView {
       }
     }
 
-    // What the supervisors stand on now is the platform's, and names its account: a person reads it not.
-    let active = match acting {
-      Acting::Platform | Acting::Administrator(_) => active_agent_usage(judging).await?,
-      Acting::Person(_) => Value::Null,
+    // What the supervisors stand on now is the platform's, and names its account: a person reads it only where the
+    // relations answer them `admin` on the platform.
+    let with_platform = acting.with_platform(call.ground()).await?;
+    let active = match with_platform {
+      true => active_agent_usage(judging).await?,
+      false => Value::Null,
     };
     let mut view = json!({
       "codexPresent": missing(db, machine, named("codex")?).await?.is_none(),
@@ -222,7 +224,7 @@ impl Route for FallbackView {
       "accounts": account_views(judging, acting).await?,
     });
 
-    if acting == Acting::Platform {
+    if with_platform {
       view["personalSupply"] = json!(super::personal_supply::people(db).await?);
     }
 
@@ -236,28 +238,21 @@ fn bad(error: impl Into<String>) -> Refused {
   Refused::failed(error.into())
 }
 
-// An account's secret not resolved: a name the caller fixes, or an owner's standing the account service did not
-// answer, which is no fault of the call's.
+// An account's secret not resolved: a name the caller fixes.
 fn secret_refused(refused: SecretRefused) -> Refused {
-  match refused {
-    SecretRefused::Name => bad(refused.sentence()),
-    SecretRefused::SpaceUnreadable => {
-      Refused::new(StatusCode::SERVICE_UNAVAILABLE, refused.sentence()).with_code("access-unchecked")
-    }
-  }
+  bad(refused.sentence())
 }
 
-/// The accounts a caller reads (docs/api.md, 「Who a caller acts for」): a person their own alone, and the
-/// platform its own.
+/// The accounts a caller reads (docs/api.md, 「Who a caller acts for」): a person their own, and the platform's where
+/// the relations answer them `admin` on the platform; the platform its own.
 pub(super) async fn account_views(judging: Judging<'_>, acting: Acting) -> Result<Vec<Value>, Refused> {
-  match acting {
-    Acting::Person(user) => claude_accounts::views_of(judging, |one| one.owner_account == Some(user)).await,
-    Acting::Platform | Acting::Administrator(_) => {
-      let administrator = claude_accounts::administrator(judging.db).await?;
+  let with_platform = acting.with_platform(judging.ground).await?;
+  let person = acting.person();
 
-      claude_accounts::views_of(judging, |one| claude_accounts::platform_owned(one, administrator)).await
-    }
-  }
+  claude_accounts::views_of(judging, |one| {
+    person.is_some() && one.owner_account == person || with_platform && claude_accounts::platform_owned(one)
+  })
+  .await
 }
 
 pub(super) async fn accounts_answer(judging: Judging<'_>, acting: Acting) -> Result<Response, Refused> {
@@ -277,12 +272,20 @@ pub(super) fn unknown_account(id: &str) -> Refused {
 /// own alone for a person; another's is answered as unknown.
 async fn changed_account(judging: Judging<'_>, acting: Acting, id: &str) -> Result<(), Refused> {
   let Acting::Person(user) = acting else { return Ok(()) };
-  let theirs = accounts(judging.db)
+  let held = accounts(judging.db)
     .await?
-    .iter()
-    .any(|one| one.id == id && one.owner_account == Some(user));
+    .into_iter()
+    .find(|one| one.id == id && one.owner_unit.is_none());
+  let Some(held) = held else { return Err(unknown_account(id)) };
+  let object = claude_accounts::object(&held);
 
-  if theirs { Ok(()) } else { Err(unknown_account(id)) }
+  if crate::relations::may_edit(judging.ground, user, &object, claude_accounts::platform_owned(&held))
+    .await?
+  {
+    Ok(())
+  } else {
+    Err(unknown_account(id))
+  }
 }
 
 /// What of an account's credential a change sends, whether the account is added or changed, or the
@@ -338,8 +341,9 @@ pub fn base_prompt_given(body: &Value) -> Result<BasePromptGiven, Refused> {
 }
 
 /// A change of the Claude accounts answered, or nothing where the action is none of them. A person's call
-/// changes their own accounts alone and pins what it adds to them; ordering and choosing the accounts is the
-/// platform's (docs/api.md, 「Who a caller acts for」).
+/// changes the accounts the relations let them edit, their own and, standing `admin` on the platform, the
+/// platform's, and pins what it adds to them; lending an account and filing it under a unit is a caller's with the
+/// platform (docs/api.md, 「Who a caller acts for」).
 async fn own_change(
   ground: &crate::places::Ground,
   judging: Judging<'_>,
@@ -367,8 +371,7 @@ async fn own_change(
       let name = text("name").ok_or_else(|| bad(CONTROL_WORDS.accounts.name_needed.as_str()))?;
 
       let given = credential_given(body)?
-        .with_secret_under(None, judging.data_root, crate::secret_spaces::of_owner(ground, acting.person()))
-        .await
+        .with_secret_under(None, judging.data_root, crate::secret_spaces::of_owner(acting.person()))
         .map_err(secret_refused)?;
 
       if given.path.as_deref().is_none_or(|path| path.trim().is_empty()) {
@@ -400,9 +403,8 @@ async fn own_change(
         .with_secret_under(
           held.map(|one| one.credential.kind()),
           judging.data_root,
-          crate::secret_spaces::of_owner(ground, owner),
+          crate::secret_spaces::of_owner(owner),
         )
-        .await
         .map_err(secret_refused)?;
       let lendable = match body.get("lendable") {
         None | Some(Value::Null) => None,
@@ -410,10 +412,10 @@ async fn own_change(
         Some(_) => return Err(bad(CONTROL_WORDS.accounts.switch.as_str()).with_field("lendable")),
       };
 
-      // Whether an account is lent, whoever owns it, is the administrator's alone to set (docs/supply.md,
+      // Whether an account is lent, whoever owns it, is set by a caller with the platform alone (docs/supply.md,
       // 「The lendable accounts」).
       if let Some(lendable) = lendable {
-        if acting != Acting::Platform {
+        if !acting.with_platform(ground).await? {
           return Err(
             Refused::new(axum::http::StatusCode::FORBIDDEN, CONTROL_WORDS.accounts.lend_owner.clone())
               .with_code("forbidden"),
@@ -437,7 +439,7 @@ async fn own_change(
       // (docs/supply.md, 「Organisation supply」).
       match body.get("unitId") {
         None => {}
-        Some(_) if acting != Acting::Platform => {
+        Some(_) if !acting.with_platform(ground).await? => {
           return Err(
             Refused::new(axum::http::StatusCode::FORBIDDEN, CONTROL_WORDS.accounts.unit_owner.clone())
               .with_code("forbidden"),
@@ -486,7 +488,7 @@ impl Route for FallbackChange {
   const PATH: &'static str = "/fallback";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let acting = Acting::of(&call).await?.on_supply();
+    let acting = Acting::of(&call).await?;
     let body = call.body().await?;
     let action = body.get("action").and_then(Value::as_str).unwrap_or_default();
 

@@ -54,8 +54,7 @@ pub struct Table {
 pub enum Owner {
   /// A personal member, laid on the account's own key: that account's call key alone.
   Personal(i64),
-  /// A member or a registration the account owns: its call key, and the gateway's own key where the account
-  /// is the administrator, whose supply the deployment's own runs go out on.
+  /// A member or a registration the account owns: its call key alone.
   Owned(i64),
   /// A member laid on an organisation unit's own key: a call key whose account holds an open reservation on
   /// that unit's supply alone, which the front judges itself (docs/own-llm.md, 「Personal members」).
@@ -63,13 +62,11 @@ pub enum Owner {
 }
 
 impl Owner {
-  /// Whether a request its payer sends reaches the name, the platform administered by `administrator`.
-  pub fn admits(self, payer: Payer, administrator: Option<i64>) -> bool {
+  /// Whether a request its payer sends reaches the name.
+  pub fn admits(self, payer: Payer) -> bool {
     match (self, payer) {
-      (Owner::Organisation(_), _) => false,
+      (Owner::Organisation(_), _) | (_, Payer::Platform) => false,
       (Owner::Personal(account) | Owner::Owned(account), Payer::Account(paying)) => paying == account,
-      (Owner::Personal(_), Payer::Platform) => false,
-      (Owner::Owned(account), Payer::Platform) => administrator == Some(account),
     }
   }
 }
@@ -86,28 +83,23 @@ pub struct Personal {
 
 /// The personal members the rows of personal supply lay: for each person and road, the open row with the
 /// lowest place, and beside each member of that road one more, `<member>@u<account>`, on the person's
-/// secret in the space their standing names (docs/tools.md, 「Whose secret space」), its address under the data
+/// secret in their own space (docs/tools.md, 「Whose secret space」), its address under the data
 /// root's `env/`, of no road of its own, so no road's model list names it; and for each organisation unit's rows
 /// the same, `<member>@o<unit>` on the unit's secret `units/<unit>/<secret>`. Every open row lays one more beside
 /// each member of its road, `<member>@k<row>`, on that row's secret alone, which a road naming the key goes out
-/// under (docs/own-llm.md, 「Personal members」). `spaces` holds the space each person's standing last named; a
-/// person it holds none for, a row turned off or found refused and a row naming a secret outside its owner's
-/// folder lay none.
-pub fn personal_members(
-  members: &[Member],
-  keys: &[PersonalKey],
-  spaces: &BTreeMap<i64, SecretSpace>,
-) -> Vec<Personal> {
+/// under (docs/own-llm.md, 「Personal members」). A row turned off or found refused and a row naming a secret
+/// outside its owner's folder lay none.
+pub fn personal_members(members: &[Member], keys: &[PersonalKey]) -> Vec<Personal> {
   let space_of = |owner: Owner| match owner {
-    Owner::Organisation(unit) => Some(SecretSpace::Unit(unit)),
-    Owner::Personal(account) | Owner::Owned(account) => spaces.get(&account).cloned(),
+    Owner::Organisation(unit) => SecretSpace::Unit(unit),
+    Owner::Personal(account) | Owner::Owned(account) => SecretSpace::Person(account.to_string()),
   };
   let mut first: BTreeMap<(Owner, &str), (&PersonalKey, String)> = BTreeMap::new();
   let mut each: Vec<(Owner, &str, i64, String)> = Vec::new();
 
   for key in keys.iter().filter(|key| key.open()) {
     let Some(owner) = key.owner() else { continue };
-    let Some(space) = space_of(owner) else { continue };
+    let space = space_of(owner);
     let address = space.address(&key.secret);
     if space.name_at(&address) != Some(key.secret.as_str()) {
       continue;

@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::support::grounds::{ground_on, seeded};
+use crate::support::relations::Stub as Relations;
 use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "secret";
@@ -212,33 +213,27 @@ async fn subtree(State(stub): State<Stub>, Path(_unit): Path<i64>) -> Json<Value
   Json(json!({ "units": units }))
 }
 
-// The account service on a loopback port of its own, answering as its stub says.
-async fn account_service(stub: Stub) -> String {
-  let app = Router::new()
+// The account service's routes, answering as its stub says.
+fn account_service(stub: Stub) -> Router {
+  Router::new()
     .route("/users/{user}/sections", get(sections))
     .route("/chain/kinds/{kind}/links/{link}", get(entry))
     .route("/chain/kinds/{kind}/links/{link}/value", put(write_value))
     .route("/chain/kinds/{kind}/resolve", get(resolve))
     .route("/chain/kinds/{kind}", put(declare))
     .route("/units/{unit}/subtree", get(subtree))
-    .with_state(stub);
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-  format!("http://127.0.0.1:{port}")
+    .with_state(stub)
 }
 
-// A ground seeded as the deployment seeds it, with the account service named in the data root's env file.
-async fn ground(scratch: &Scratch, home: &std::path::Path, address: &str) -> Arc<Ground> {
+// A ground seeded as the deployment seeds it, with the account service named in the data root's env file: the
+// stub's routes beside the relations, which answer the store's owners and the platform administrator a test grants.
+async fn ground(scratch: &Scratch, home: &std::path::Path, stub: Stub) -> (Arc<Ground>, Relations) {
   let served = seeded(scratch.db(), home).await;
-  let env = home.join("data/env");
+  let relations = Relations::serving(scratch.db(), TOKEN, account_service(stub)).await;
 
-  std::fs::create_dir_all(&env).unwrap();
-  std::fs::write(env.join("web.env"), format!("WEB_ADDRESS={address}\nWEB_TOKEN={TOKEN}\n")).unwrap();
+  relations.name_to(&home.join("data"));
 
-  Arc::new(served)
+  (Arc::new(served), relations)
 }
 
 async fn front(ground: Arc<Ground>) -> u16 {
@@ -251,13 +246,13 @@ async fn front(ground: Arc<Ground>) -> u16 {
   port
 }
 
-/// A served world: the stub account service, agency's own front on a port, and the ground both stand on.
-async fn stand(scratch: &Scratch, home: &std::path::Path) -> (u16, Stub, Arc<Ground>) {
+/// A served world: the stub account service, agency's own front on a port, the ground both stand on, and the
+/// relations the account service answers.
+async fn stand(scratch: &Scratch, home: &std::path::Path) -> (u16, Stub, Arc<Ground>, Relations) {
   let stub = Stub::default();
-  let address = account_service(stub.clone()).await;
-  let ground = ground(scratch, home, &address).await;
+  let (ground, relations) = ground(scratch, home, stub.clone()).await;
 
-  (front(ground.clone()).await, stub, ground)
+  (front(ground.clone()).await, stub, ground, relations)
 }
 
 async fn call(
@@ -450,7 +445,7 @@ fn as_id(value: &Value) -> Option<i64> {
 async fn the_list_of_each_resource_answers_a_member_their_own_rows_and_their_unit_s_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   rows(&scratch, home.path()).await;
 
@@ -501,7 +496,7 @@ async fn the_list_of_each_resource_answers_a_member_their_own_rows_and_their_uni
 async fn the_owner_params_narrow_lists_and_a_member_names_only_what_they_reach() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   stub.grant(&[("supervisors", true, false)]);
 
@@ -565,7 +560,7 @@ async fn the_owner_params_narrow_lists_and_a_member_names_only_what_they_reach()
 async fn a_single_row_of_a_unit_the_reader_does_not_head_is_answered_as_none_stands_there() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   stub.grant(&[("models", true, false)]);
   seat(&scratch, "seat-gated", None, Some(5)).await;
@@ -593,7 +588,7 @@ async fn a_single_row_of_a_unit_the_reader_does_not_head_is_answered_as_none_sta
 async fn a_head_files_a_model_under_their_unit_no_supervisor_and_no_seat_and_a_stranger_is_refused() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   stub.head(&[(MEMBER, 5)]);
 
@@ -727,7 +722,7 @@ async fn a_head_files_a_model_under_their_unit_no_supervisor_and_no_seat_and_a_s
 async fn a_run_stands_under_its_agent_s_owners_and_the_list_narrows_by_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   seat(&scratch, "seat-unit", None, Some(5)).await;
   supervisor(&scratch, "sup-plain", None).await;
@@ -785,12 +780,12 @@ async fn a_run_stands_under_its_agent_s_owners_and_the_list_narrows_by_them() {
 async fn the_settings_are_the_agency_s_own_rows_and_nothing_is_written_on_a_chain() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   scratch
     .run(
       r#"INSERT INTO "settings" ("key", "value")
-         VALUES ('users_administrator', '9'), ('deploy_flush_minutes', '30')
+         VALUES ('deploy_flush_minutes', '30')
          ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value""#,
       vec![],
     )
@@ -847,8 +842,7 @@ async fn a_provider_turned_off_below_the_person_closes_the_walk() {
 
   stub.resolve_to("provider.deepseek.offered", json!(false));
 
-  let address = account_service(stub.clone()).await;
-  let ground = ground(&scratch, home.path(), &address).await;
+  let (ground, _relations) = ground(&scratch, home.path(), stub.clone()).await;
 
   let closed = walk(&ground).await.expect("a turned-off provider leaves no source");
 
@@ -876,8 +870,7 @@ async fn a_model_the_chain_withholds_closes_the_walk_the_road_judgement_and_the_
     json!([{ "link": "unit:5", "value": { "withheld": ["deepseek-flash"] } }]),
   );
 
-  let address = account_service(stub.clone()).await;
-  let ground = ground(&scratch, home.path(), &address).await;
+  let (ground, _relations) = ground(&scratch, home.path(), stub.clone()).await;
 
   let closed = walk(&ground).await.expect("a withheld model leaves no source");
 
@@ -952,8 +945,7 @@ async fn the_withheld_models_are_read_with_the_link_naming_each_and_a_list_is_ju
     ]),
   );
 
-  let address = account_service(stub.clone()).await;
-  let port = front(ground(&scratch, home.path(), &address).await).await;
+  let port = front(ground(&scratch, home.path(), stub.clone()).await.0).await;
 
   let (status, body) =
     send(port, reqwest::Method::GET, "/withheld-models?unit=5", None, None, Value::Null).await;
@@ -1075,7 +1067,7 @@ fn group(page: &Value, key: &str) -> Value {
 async fn a_member_reads_the_log_of_the_agents_they_reach_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
   seat(&scratch, "seat-unit", None, Some(5)).await;
@@ -1126,11 +1118,9 @@ async fn a_member_reads_the_log_of_the_agents_they_reach_alone() {
 async fn the_administrator_reads_the_platform_s_log_and_their_own_and_the_header_makes_no_administrator() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, relations) = stand(&scratch, home.path()).await;
 
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
+  relations.admin(9);
   supervisor(&scratch, "sup-nine", Some(9)).await;
   supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
   seat(&scratch, "seat-unit", None, Some(5)).await;
@@ -1181,7 +1171,7 @@ async fn the_administrator_reads_the_platform_s_log_and_their_own_and_the_header
 async fn a_role_s_log_page_shows_a_member_only_their_own_agents_lines() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, _stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, _stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   scratch
     .run(
@@ -1209,7 +1199,7 @@ async fn a_role_s_log_page_shows_a_member_only_their_own_agents_lines() {
 async fn a_member_writes_a_note_only_into_a_log_they_reach() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, _stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, _stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
   supervisor(&scratch, "sup-plain", None).await;
@@ -1244,7 +1234,7 @@ async fn a_member_writes_a_note_only_into_a_log_they_reach() {
 async fn a_member_s_usage_stands_over_only_the_work_they_reach() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
 
   supervisor(&scratch, "sup-seven", Some(MEMBER)).await;
   seat(&scratch, "seat-unit", None, Some(5)).await;

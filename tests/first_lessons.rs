@@ -89,9 +89,7 @@ async fn stand(held: Vec<Value>) -> (Held, tempfile::TempDir) {
   std::fs::create_dir_all(data.path().join("env")).unwrap();
   std::fs::write(
     data.path().join("env/agency.env"),
-    format!(
-      "AGENCY_BRAIN_URL={address}\nAGENCY_BRAIN_TOKEN={TOKEN}\nAGENCY_BRAIN_ACCOUNT=administrator\nAGENCY_AGENT_KEY={AGENT}\n"
-    ),
+    format!("AGENCY_BRAIN_URL={address}\nAGENCY_BRAIN_TOKEN={TOKEN}\nAGENCY_AGENT_KEY={AGENT}\n"),
   )
   .unwrap();
 

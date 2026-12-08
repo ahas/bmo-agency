@@ -66,7 +66,9 @@ fn parsed(words: &[&str]) -> Result<PersonNodeVerb, clap::Error> {
 async fn asked(scratch: &Scratch, words: &[&str]) -> Result<Vec<String>, String> {
   let verb = parsed(words).unwrap();
 
-  match person_node_on(scratch.db(), &HubNodes, verb).await {
+  let relations = crate::support::relations::Stub::new().await.relations();
+
+  match person_node_on(scratch.db(), &HubNodes, &relations, verb).await {
     Ok(answer) => Ok(answer.lines),
     Err(VerbError::Refused(said)) => Err(said),
     Err(other) => panic!("{other}"),

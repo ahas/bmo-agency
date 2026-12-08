@@ -39,7 +39,7 @@ Beside its one road, its cache warming per provider and its compaction threshold
 | `session_scope` | one session across its rooms (`agent`) or one in each room (`room`) | `agent` | `room` |
 | `turn_shape` | the shape of its turns: the window (`window`) or the pieces (`pieces`) | `window` | `pieces` |
 | `prompts` | the folder under `prompts/agents/` a pieces-shaped turn's persona is read from, one plain name, or none | none: the chat line reads its own documents | none, or the folder its seed names |
-| `owner_account` | the id of the login account that owns it | the administrator's | the one its registration files it under |
+| `owner_account` | the id of the login account that owns it | the account it was registered under | the one its registration files it under |
 
 - **A supervisor of an account keeps its prompt apart from every other account's:** its system prompt, in either
   turn shape, is led by a mark made from its owner account alone, so no engine or provider reuses a cached prompt
@@ -53,15 +53,13 @@ Beside its one road, its cache warming per provider and its compaction threshold
   platform's whole among them, holds no supervisor and no agent: it declares the agents its people are given and
   sets the policies over them (`docs/role-agents.md`, 「The agents an account is given」). A registration naming a
   unit is refused 422 `unit-holds-no-seat`.
-  The platform's own supervisors are the administrator's: they are filed under the account the store records as
-  the administrator's, and hold the administrator's grant as that account's supervisors do
-  (`docs/account-isolation.md`). A row that names no account is refused its turns, 422 `no-owner`, rather than run
-  as anyone's; the settling files every such row under the administrator's account each time the server starts,
-  where the store records one, and marks it serving the platform (`docs/store.md`, 「Its seeds」;
-  `docs/supervisors.md`, 「Serving the platform」).
-- **A supervisor of the administrator's account runs as that account's,** as any account's supervisor does: it
-  holds its account in `BMO_OWNER_ACCOUNT` and nothing beside it, so its requests to the model gateway go out on
-  the administrator's call key (`docs/own-llm.md`, 「The keys」), unless it serves the platform.
+  A row that names no account is refused its turns, 422 `no-owner`, rather than run as anyone's, and no seed
+  files it under an account. A supervisor of an account the account service's relations answer `admin` on the
+  platform holds the administrator's grant (`docs/account-isolation.md`, 「Relations」); serving the platform is a
+  mark of its own (`docs/supervisors.md`, 「Serving the platform」).
+- **A supervisor of a platform administrator's account runs as that account's,** as any account's supervisor does:
+  it holds its account in `BMO_OWNER_ACCOUNT` and nothing beside it, so its requests to the model gateway go out on
+  that account's call key (`docs/own-llm.md`, 「The keys」), unless it serves the platform.
 - **A supervisor serving the platform holds `BMO_DEPLOYMENT_RUN=1` beside its account,** whichever account it is
   filed under, so its requests go out on the road's own key as the deployment's own runs' do (`docs/supervisors.md`,
   「Serving the platform」).
@@ -121,8 +119,7 @@ Beside its one road, its cache warming per provider and its compaction threshold
 
 - **Each supervisor's long-term memory is a brain of its own,** kept by the brain service and keyed by an
   account and an agent (the brain's design document, 「Whose a brain is」). Agency makes it as the supervisor
-  is registered and files it under the id of the login account that owns the supervisor, else the key
-  `AGENCY_BRAIN_ACCOUNT` names, and under the supervisor's registered name (`docs/api.md`, 「Calls agency
+  is registered and files it under the id of the login account that owns the supervisor, and under the supervisor's registered name (`docs/api.md`, 「Calls agency
   makes」). The brain tool and the gates find it by the same two keys.
 - **Everything a supervisor reads beside the conversation in front of it is a memory in its brain:**
   episodes, facts, situation rules, a room's rules, its knowledge, its persona and its lore, each a row

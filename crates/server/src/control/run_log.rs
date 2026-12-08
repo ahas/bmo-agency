@@ -200,7 +200,7 @@ impl Route for RunLogLines {
     let acting = crate::access::Acting::of(&call).await?;
     let reached = match acting {
       crate::access::Acting::Platform => Reached::whole(),
-      crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
+      crate::access::Acting::Person(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let met = store::all(
@@ -360,7 +360,7 @@ impl Route for AgentLogLines {
     let acting = crate::access::Acting::of(&call).await?;
     let reached = match acting {
       crate::access::Acting::Platform => Reached::whole(),
-      crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
+      crate::access::Acting::Person(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
         let own = all(
@@ -560,7 +560,7 @@ async fn job_reached(
 ) -> Result<Reached, Refused> {
   match acting {
     crate::access::Acting::Platform => Ok(Reached::whole()),
-    crate::access::Acting::Person(_) | crate::access::Acting::Administrator(_) => {
+    crate::access::Acting::Person(_) => {
       let chain = crate::organisation::resources::chain(ground);
       let mut reach = crate::organisation::resources::Reach::new(ground, &chain, acting);
       let met = all(

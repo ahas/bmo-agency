@@ -123,14 +123,9 @@ async fn stood() -> Stood {
   ]);
   let ground = seeded_with(scratch.db(), home.path(), &variables).await;
 
-  scratch
-    .run(
-      &format!(
-        r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '{ADMINISTRATOR}')"#
-      ),
-      vec![],
-    )
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(ADMINISTRATOR.parse().unwrap());
   scratch
     .run(
       &format!(
@@ -213,7 +208,7 @@ async fn a_holder_s_lists_are_set_whole_and_refused_where_its_line_takes_none() 
     (StatusCode::NOT_FOUND, "not-found".to_owned())
   );
 
-  // An agent of no account is the administrator's holder, never another account's.
+  // An agent of no account is no account's holder, an administrator's no more than another's.
   let deployment_s = role_agents::of_role(&ground.db, "coder")
     .await
     .unwrap()
@@ -227,7 +222,7 @@ async fn a_holder_s_lists_are_set_whole_and_refused_where_its_line_takes_none() 
     (StatusCode::FORBIDDEN, "forbidden".to_owned())
   );
   assert!(
-    attachments::listing(ground, ADMINISTRATOR)
+    !attachments::listing(ground, ADMINISTRATOR)
       .await
       .unwrap()
       .holders

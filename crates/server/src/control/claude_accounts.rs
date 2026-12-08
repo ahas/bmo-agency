@@ -25,6 +25,7 @@ use crate::places::Ground;
 /// this machine keeps each account's token for the work nodes under.
 #[derive(Clone, Copy)]
 pub struct Judging<'a> {
+  pub ground: &'a Ground,
   pub db: &'a DatabaseConnection,
   pub windows: &'a Keeping,
   pub data_root: &'a Path,
@@ -34,6 +35,7 @@ impl<'a> Judging<'a> {
   /// The judgement on agency's ground.
   pub fn of(ground: &'a Ground) -> Self {
     Self {
+      ground,
       db: &ground.db,
       windows: &ground.windows,
       data_root: &ground.roots.data,
@@ -1026,34 +1028,26 @@ pub fn judged(mut account: Account, data_root: &Path, now: i64) -> Account {
   account
 }
 
-/// The user who administers the platform, where the multi-user model names one.
-pub async fn administrator(db: &DatabaseConnection) -> Result<Option<i64>, Refused> {
-  Ok(
-    setting(db, store::settings::ADMINISTRATOR)
-      .await?
-      .and_then(|value| leading_integer(&value)),
-  )
+/// Whether an account is the platform's own: one of no person's and no organisation's.
+pub fn platform_owned(account: &Account) -> bool {
+  account.owner_unit.is_none() && account.owner_account.is_none()
 }
 
-/// Whether an account is the platform's own, given the user who administers it: one of no person's and no
-/// organisation's, or of the administrator's, and every account of no organisation while the multi-user model
-/// names no administrator.
-pub fn platform_owned(account: &Account, administrator: Option<i64>) -> bool {
-  account.owner_unit.is_none()
-    && (account.owner_account.is_none()
-      || administrator.is_none()
-      || account.owner_account == administrator)
+/// The login's object among the account service's relations.
+pub fn object(account: &Account) -> String {
+  crate::relations::Kind::ClaudeLogin.object(&account.id)
 }
 
 /// The logins a run may go out on (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Carrying {
-  /// The platform's own work's: the platform's accounts and the administrator's, lent or not.
+  /// The platform's own work's: the accounts no person and no organisation owns, lent or not.
   Platform,
   /// One person's own accounts alone.
   Own(i64),
-  /// The accounts marked lendable, whoever owns them, save the borrowing person's own, which that person's
-  /// run on a platform source walks (docs/supply.md, 「The lendable accounts」).
+  /// The accounts marked lendable, whoever owns them, save the borrowing person's own, and the platform's own the
+  /// account service's relations let the borrower use, which that person's run on a platform source walks
+  /// (docs/supply.md, 「The lendable accounts」).
   Lent(i64),
   /// One organisation unit's own accounts alone, which a run of a person under it on organisation supply walks
   /// (docs/supply.md, 「Organisation supply」).
@@ -1070,13 +1064,15 @@ impl From<Option<i64>> for Carrying {
 }
 
 /// The logins a run may go out on for whom it carries, whether or not they answer now, in the order the
-/// road takes them: one person's own logins alone, the lendable ones of others — none for a person whose node
-/// other accounts share (docs/supply.md, 「The lendable accounts」) — or for no person the platform's own work's.
+/// road takes them: one person's own logins alone, the lendable ones of others and the platform's own the person
+/// may use — none for a person whose node other accounts share (docs/supply.md, 「The lendable accounts」) — or for
+/// no person the platform's own work's.
 pub async fn carried_for_user(
-  db: &DatabaseConnection,
+  judging: Judging<'_>,
   user: impl Into<Carrying>,
 ) -> Result<Vec<Account>, Refused> {
   let carrying = user.into();
+  let db = judging.db;
 
   // A login lent to a person whose node others share would stand where their programs read it, so none is.
   if let Carrying::Lent(borrower) = carrying
@@ -1085,21 +1081,68 @@ pub async fn carried_for_user(
     return Ok(Vec::new());
   }
 
-  let administrator = if carrying == Carrying::Platform { administrator(db).await? } else { None };
+  let ordered = road_order(db).await?;
+  let usable = match carrying {
+    Carrying::Lent(borrower) => platform_usable(judging.ground, borrower, &ordered).await,
+    _ => Default::default(),
+  };
   let carries = |account: &Account| match carrying {
     Carrying::Own(user) => account.owner_account == Some(user),
-    Carrying::Platform => platform_owned(account, administrator),
-    Carrying::Lent(borrower) => account.lendable && account.owner_account != Some(borrower),
+    Carrying::Platform => platform_owned(account),
+    Carrying::Lent(borrower) => {
+      account.lendable && account.owner_account != Some(borrower) || usable.contains(&account.id)
+    }
     Carrying::Organisation(unit) => account.owner_unit == Some(unit),
   };
 
-  Ok(road_order(db).await?.into_iter().filter(|one| carries(one)).collect())
+  Ok(ordered.into_iter().filter(|one| carries(one)).collect())
 }
 
-/// The accounts marked lendable that `borrower`'s run on a platform source may go out on, in the order the
-/// road takes them (docs/supply.md, 「The lendable accounts」).
-pub async fn lent_accounts(db: &DatabaseConnection, borrower: i64) -> Result<Vec<Account>, Refused> {
-  carried_for_user(db, Carrying::Lent(borrower)).await
+// The platform's own logins among `accounts` a person may use, as the account service's relations answer: those
+// they hold `viewer` on, and every one where they stand `admin` on the platform, asked in one call. None where the
+// service does not answer.
+async fn platform_usable(
+  ground: &Ground,
+  user: i64,
+  accounts: &[Account],
+) -> std::collections::BTreeSet<String> {
+  use crate::relations::{Relation, Subject, Tuple};
+
+  let platform: Vec<&Account> = accounts.iter().filter(|one| platform_owned(one)).collect();
+
+  if platform.is_empty() {
+    return Default::default();
+  }
+
+  let mut asked: Vec<Tuple> = platform
+    .iter()
+    .map(|one| Tuple::new(Subject::User(user), Relation::Viewer, object(one)))
+    .collect();
+
+  asked.push(Tuple::admin(user));
+
+  match crate::relations::of(ground).checks(&asked).await {
+    Ok(allowed) => {
+      let admin = allowed.last().copied().unwrap_or(false);
+
+      platform
+        .iter()
+        .zip(allowed)
+        .filter(|(_, viewer)| admin || *viewer)
+        .map(|(one, _)| one.id.clone())
+        .collect()
+    }
+    Err(why) => {
+      eprintln!("agency: which platform logins account {user} may use was not read: {why}");
+      Default::default()
+    }
+  }
+}
+
+/// The accounts marked lendable and the platform's own that `borrower`'s run on a platform source may go out on,
+/// in the order the road takes them (docs/supply.md, 「The lendable accounts」).
+pub async fn lent_accounts(judging: Judging<'_>, borrower: i64) -> Result<Vec<Account>, Refused> {
+  carried_for_user(judging, Carrying::Lent(borrower)).await
 }
 
 /// The logins a run on `model` is offered for whom it carries: of the logins it may go out on, those that
@@ -1112,7 +1155,7 @@ pub async fn walk_for_user(
   let now = now_ms();
   let mut open = Vec::new();
 
-  for account in carried_for_user(judging.db, user).await? {
+  for account in carried_for_user(judging, user).await? {
     if open_now(judging, &account, model, now).await? {
       open.push(judged(account, judging.data_root, now));
     }

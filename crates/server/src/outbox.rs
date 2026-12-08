@@ -36,6 +36,21 @@ impl Receiver {
     Some(Self { url, token })
   }
 
+  /// The private room of the account a notice is about, where the receiver names one: none for a notice about no
+  /// account, and none where the account keeps none or the receiver could not be asked, which the receiver then
+  /// places itself.
+  pub async fn room_of(vars: &BTreeMap<String, String>, account: Option<i64>) -> Option<i64> {
+    let (Some(account), Some(receiver)) = (account, Self::of(vars)) else { return None };
+
+    match receiver.private_room(account).await {
+      Ok(room) => room,
+      Err(why) => {
+        eprintln!("the private room of account {account} was not read: {why}");
+        None
+      }
+    }
+  }
+
   /// A line the receiver keeps in the agent's owner's private room, in its record alone (the receiver's
   /// `docs/api.md`, 「Kept lines」): one try, and why it was not kept where it was not.
   pub async fn keep_line(&self, agent: &str, line: &Value) -> Result<(), String> {

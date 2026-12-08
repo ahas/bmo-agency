@@ -156,8 +156,9 @@ async fn return_lease(vars: &BTreeMap<String, String>, member: &Value) {
 }
 
 /// The job's report owed to the item's orderer: an instruction that waits in the receiver for the next turn,
-/// naming the item and carrying the report whole; and a failure in a room other than the owner's own owed to the
-/// owner as well. Once both rows are written the job's end is marked owed, so the sender owes no end twice and
+/// naming the item and carrying the report whole, in the room the item was asked in, else in the private room of
+/// the account whose supervisor ordered it; and a failure in a room other than that account's own owed to that
+/// account as well. Once both rows are written the job's end is marked owed, so the sender owes no end twice and
 /// owes one a stop cut off. No receiver named is a deployment that carries none, and then no one is told.
 async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, member: &Value) {
   if crate::outbox::Receiver::of(vars).is_none() {
@@ -166,7 +167,12 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
     return;
   }
 
-  let orderer = orderer(vars, member).await;
+  let mut orderer = orderer(vars, member).await;
+  let heard_apart = crate::job_notices::owner_hears_failure(member, &orderer);
+  let owner_room = crate::outbox::Receiver::room_of(vars, owning_account(db, &orderer).await).await;
+
+  orderer.room = orderer.room.or(owner_room);
+
   let ended = Notice::instruction(instruction_body(member, &orderer), Keep::Once);
   let mut owed = true;
 
@@ -175,10 +181,11 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
     owed = false;
   }
 
-  if crate::job_notices::owner_hears_failure(member, &orderer) {
+  if heard_apart && owner_room != orderer.room {
     // Keyed by the job, so the orderer's own `job-ended` and another failure of the item are never replaced by it.
-    let failed = Notice::instruction(crate::job_notices::failed(member, orderer.room), Keep::Once)
-      .keyed(format!("job-failed:{}@owner", id_of(member)));
+    let failed =
+      Notice::instruction(crate::job_notices::failed(member, orderer.room, owner_room), Keep::Once)
+        .keyed(format!("job-failed:{}@owner", id_of(member)));
 
     if let Err(why) = crate::outbox::owe(db, vars, failed).await {
       eprintln!("job {}: its failure was not owed to the owner's room: {why}", id_of(member));
@@ -253,6 +260,23 @@ pub async fn orderer(vars: &BTreeMap<String, String>, member: &Value) -> crate::
   }
 }
 
+/// The account a job's notices belong to: that of the supervisor that ordered its item, none where no supervisor
+/// is named, the store holds none of that name, or it is filed under no account.
+pub async fn owning_account(
+  db: &DatabaseConnection,
+  orderer: &crate::queue::orderer::Orderer,
+) -> Option<i64> {
+  let name = orderer.ordered_by.as_deref()?;
+
+  match crate::supervisors::named(db, name).await {
+    Ok(held) => held.and_then(|supervisor| supervisor.owner_account),
+    Err(why) => {
+      eprintln!("the supervisor {name} was not read: {}", why.detail);
+      None
+    }
+  }
+}
+
 fn id_of(member: &Value) -> i64 {
   member["id"].as_i64().unwrap_or_default()
 }
@@ -304,7 +328,7 @@ pub fn order(member: &Value) -> String {
 }
 
 /// The instruction queued for the orderer: the order, the item it names as news of the queue, the orderer's
-/// room, the owner's private room where it names none, the supervisor that ordered the item that room was found
+/// room, the receiver's choice where it names none, the supervisor that ordered the item that room was found
 /// on, and the run it was. It is a job's status notice, an order under the sort `job`.
 pub fn instruction_body(member: &Value, orderer: &crate::queue::orderer::Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();

@@ -208,6 +208,8 @@ async fn the_form_refuses_a_built_in_change_a_taken_name_and_what_it_does_not_ho
   let data = home.path().join("data");
 
   std::fs::create_dir_all(&data).unwrap();
+  // The relations the account service answers, which hold no administrator.
+  crate::support::relations::Stub::on(scratch.db(), &data).await;
   registered(&scratch, "plain", None, None).await;
   registered(&scratch, "carded", Some("arena"), None).await;
   scratch

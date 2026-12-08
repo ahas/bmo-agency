@@ -287,37 +287,25 @@ impl RoleAgent {
   }
 
   /// Whether a job's launch may seat it (docs/role-agents.md, 「Which agent a run takes」): a seat its launcher's
-  /// account may take, and for the deployment's own launcher, of no account, a seat of the administrator's
-  /// account as well, which is the platform's own as the administrator's logins are.
+  /// account may take, the platform's alone for the deployment's own launcher, of no account.
   fn launch_may_take(&self, launcher: &Launcher) -> bool {
-    !self.declared && self.may_take_seat(launcher)
+    !self.declared && self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref())
   }
 
-  // Whether the seat is one the launcher's account may take, a declaration aside.
-  fn may_take_seat(&self, launcher: &Launcher) -> bool {
-    self.may_take(launcher.account.map(|owner| owner.to_string()).as_deref())
-      || (launcher.account.is_none()
-        && self.owner_unit.is_none()
-        && self.owner_account.is_some()
-        && self.owner_account == launcher.administrator)
-  }
-
-  /// Why a run of it may not do its work in this machine's own space, the administrator's, where nothing places it on
-  /// a node its owner owns: an agent of a unit, or of an account other than the administrator's (`administrator`, its
-  /// id in digits);
-  /// none for an agent of no account or of the administrator's (docs/role-agents.md, 「What an agent is」).
-  pub fn foreign_here(&self, administrator: Option<&str>) -> Option<String> {
+  /// Why a run of it may not do its work in this machine's own space, the platform's, where nothing places it on a
+  /// node its owner owns: an agent of a unit, or of an account the relations do not answer `admin` on the platform
+  /// (`platform_owner`); none for an agent of no account or of such an administrator's (docs/role-agents.md, 「What an
+  /// agent is」).
+  pub fn foreign_here(&self, platform_owner: bool) -> Option<String> {
     let whose = match (self.owner_account, self.owner_unit) {
       (_, Some(unit)) => format!("unit {unit}"),
-      (Some(account), None) if Some(account.to_string().as_str()) != administrator => {
-        format!("account {account}")
-      }
+      (Some(account), None) if !platform_owner => format!("account {account}"),
       _ => return None,
     };
 
     Some(format!(
       "foreign-machine: the agent {} of {whose} has no node its owner owns to do its work on, and this machine's \
-       own space is the administrator's; give the agent a home node of its owner's",
+       own space is the platform's; give the agent a home node of its owner's",
       self.name
     ))
   }
@@ -514,25 +502,21 @@ pub async fn item_seats(
 }
 
 /// Who launches a job, as the seats its launch may take are judged (docs/role-agents.md, 「Which agent a run
-/// takes」): the launching supervisor's account, none for the deployment's own; the administrator's account, whose seats the deployment's own launch takes as the platform's own;
-/// and the place the launch is for, whose seats a run of it naming no agent takes.
+/// takes」): the launching supervisor's account, none for the deployment's own; and the place the launch is for,
+/// whose seats a run of it naming no agent takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launcher {
   pub account: Option<i64>,
-  pub administrator: Option<i64>,
   /// The place the launch is for, none for the global one (docs/role-agents.md, 「The place a seat belongs
   /// to」): an item's launch is for the place its item stands in, and every other run for the global place.
   pub run_place: Option<String>,
 }
 
 impl Launcher {
-  /// The launcher of this account, the administrator read from the store, for the global place.
-  pub async fn of(ground: &crate::places::Ground, account: Option<i64>) -> Result<Self, Fault> {
-    let administrator = administrator(&ground.db).await?;
-
+  /// The launcher of this account, for the global place.
+  pub async fn of(_ground: &crate::places::Ground, account: Option<i64>) -> Result<Self, Fault> {
     Ok(Self {
       account,
-      administrator,
       run_place: None,
     })
   }
@@ -579,29 +563,10 @@ impl Launcher {
   }
 
   /// The deployment's own launcher, of no account, as the queue's standing reads the seats a launch of its may
-  /// take: those of no account and the administrator's.
-  pub async fn deployment_own<C: ConnectionTrait>(db: &C) -> Result<Self, Fault> {
-    Ok(Self {
-      administrator: administrator(db).await?,
-      ..Self::default()
-    })
+  /// take: those of no account.
+  pub async fn deployment_own<C: ConnectionTrait>(_db: &C) -> Result<Self, Fault> {
+    Ok(Self::default())
   }
-}
-
-/// The administrator's account, as the settings name it; none where they name none.
-async fn administrator<C: ConnectionTrait>(db: &C) -> Result<Option<i64>, Fault> {
-  Ok(
-    one(
-      db,
-      r#"SELECT "value" FROM "settings" WHERE "key" = $1"#,
-      vec![store::settings::ADMINISTRATOR.into()],
-    )
-    .await?
-    .map(|row| row.try_get::<String>("", "value"))
-    .transpose()?
-    .as_deref()
-    .and_then(store::settings::leading_integer),
-  )
 }
 
 /// A role's agents with their roads, as a refusal for a model none of them runs names them: one an agent, its

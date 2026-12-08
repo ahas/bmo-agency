@@ -188,11 +188,10 @@ async fn a_store_holding_no_account_is_given_the_seed_again() {
   );
 }
 
-// A supervisor filed under no owner is filed under the administrator's account once the settings name one, marked as
-// serving the platform, and stays as it is while they name none; one of an account keeps its owner and serves no
-// platform.
+// A supervisor filed under no owner stays as it is, its turns refused, and is marked as serving no platform: no account
+// stands as the platform's to file it under; one of an account keeps its owner.
 #[tokio::test]
-async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
+async fn a_supervisor_of_no_owner_is_left_unfiled_by_the_settling() {
   let scratch = Scratch::blank().await;
 
   settle(scratch.db(), &seeds()).await.unwrap();
@@ -207,40 +206,21 @@ async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
       .await;
   }
 
-  let filed = |name: &'static str, account: i64| {
-    let scratch = &scratch;
-
-    async move {
-      scratch
-        .count(
-          r#"SELECT COUNT(*) FROM "supervisors" WHERE "name" = $1 AND "owner_account" = $2"#,
-          vec![name.into(), account.into()],
-        )
-        .await
-    }
-  };
-
-  settle(scratch.db(), &seeds()).await.unwrap();
-  assert_eq!(
-    scratch
-      .count(r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" IS NULL"#, vec![])
-      .await,
-    1
-  );
-
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '5')"#,
-      vec![store::settings::ADMINISTRATOR.into()],
-    )
-    .await;
   settle(scratch.db(), &seeds()).await.unwrap();
 
-  assert_eq!((filed("orphan", 5).await, filed("theirs", 8).await), (1, 1));
   assert_eq!(
     scratch
       .count(
-        r#"SELECT COUNT(*) FROM "supervisors" WHERE "serves_platform" = 1 AND "name" = 'orphan'"#,
+        r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" IS NULL AND "name" = 'orphan'"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "supervisors" WHERE "owner_account" = 8 AND "name" = 'theirs'"#,
         vec![]
       )
       .await,
@@ -250,7 +230,7 @@ async fn a_supervisor_of_no_owner_is_filed_under_the_administrators_account() {
     scratch
       .count(r#"SELECT COUNT(*) FROM "supervisors" WHERE "serves_platform" = 1"#, vec![])
       .await,
-    1
+    0
   );
 }
 
@@ -526,7 +506,7 @@ async fn a_role_that_held_no_prompt_takes_the_one_a_later_release_names() {
 }
 
 #[tokio::test]
-async fn the_settling_declares_each_role_and_files_every_seat_of_no_owner_under_the_administrator() {
+async fn the_settling_declares_each_role_and_files_no_seat_of_no_owner_under_an_account() {
   let scratch = Scratch::blank().await;
 
   settle(scratch.db(), &seeds()).await.unwrap();
@@ -548,12 +528,6 @@ async fn the_settling_declares_each_role_and_files_every_seat_of_no_owner_under_
       .await;
   }
 
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '5')"#,
-      vec![store::settings::ADMINISTRATOR.into()],
-    )
-    .await;
   settle(scratch.db(), &seeds()).await.unwrap();
 
   let owner = |name: &'static str| {
@@ -580,9 +554,9 @@ async fn the_settling_declares_each_role_and_files_every_seat_of_no_owner_under_
       .await,
     1
   );
-  assert_eq!(owner("coder-a").await, 5);
-  assert_eq!(owner("coder-b").await, 5);
-  assert_eq!(owner("coder-off").await, 5);
+  assert_eq!(owner("coder-a").await, -1);
+  assert_eq!(owner("coder-b").await, -1);
+  assert_eq!(owner("coder-off").await, -1);
   assert_eq!(owner("coder-u8").await, 8);
   assert_eq!(owner("coder-g3").await, -1);
 

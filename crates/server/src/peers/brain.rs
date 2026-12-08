@@ -20,9 +20,6 @@ pub const ADDRESS: Variables = Variables {
   token: "AGENCY_BRAIN_TOKEN",
 };
 
-/// The variable naming the account key a brain agency makes is filed under.
-pub const ACCOUNT: &str = "AGENCY_BRAIN_ACCOUNT";
-
 const PEER: &str = "brain";
 
 /// What a reset of an agent took of the brain, or would take: the brains let go, counted, and what it could
@@ -85,7 +82,7 @@ impl Pending {
 /// What agency asks the brain.
 pub trait Brain: Send + Sync {
   /// The agent's own brain made under its key, named as given, where the brain keeps none yet: filed under
-  /// the id of the login account owning it where one is named, and the deployment's account otherwise.
+  /// the id of the login account owning it, and refused where none is named.
   fn make<'a>(&'a self, agent: &'a str, name: &'a str, owner: Option<i64>) -> Asking<'a, Made>;
   /// The agent's brain let go whole, once nothing writes there.
   fn forget<'a>(&'a self, agent: &'a str) -> Asking<'a, ()>;
@@ -144,32 +141,30 @@ impl Brain for NoBrain {
   }
 }
 
-/// The brain asked through its published client, and the account key a brain agency makes is filed under
-/// where the deployment names one.
+/// The brain asked through its published client.
 pub struct PublishedBrain {
   client: BrainClient,
-  account: Option<String>,
 }
 
 impl PublishedBrain {
-  pub fn new(address: PeerAddress, account: Option<String>) -> Result<Self, String> {
+  pub fn new(address: PeerAddress) -> Result<Self, String> {
     let client = BrainClient::new(address.url.as_str(), address.token.unwrap_or_default())?;
 
-    Ok(Self { client, account })
+    Ok(Self { client })
   }
 
-  /// The agent's brain made where none is kept under its key, filed under its owner's account or the
-  /// deployment's: refused where neither names one.
+  /// The agent's brain made where none is kept under its key, filed under its owner's account: refused where
+  /// it names none.
   async fn made(&self, agent: &str, name: &str, owner: Option<i64>) -> Result<Made, PeerFault> {
     if self.find(agent).await?.is_some() {
       return Ok(Made::Kept);
     }
 
-    let Some(account) = owner.map(|owner| owner.to_string()).or_else(|| self.account.clone()) else {
+    let Some(account) = owner.map(|owner| owner.to_string()) else {
       return Err(PeerFault::Refused {
         peer: PEER,
         code: "no-account".into(),
-        message: format!("{ACCOUNT} names no account key to file the brain of {agent} under"),
+        message: format!("{agent} is owned by no account to file its brain under"),
       });
     };
     let asked = NewBrain {
@@ -372,13 +367,13 @@ impl Brain for PublishedBrain {
   }
 }
 
-/// The client the address chooses, filing a brain it makes under the account named.
-pub fn client(address: Option<PeerAddress>, account: Option<String>) -> Arc<dyn Brain> {
+/// The client the address chooses.
+pub fn client(address: Option<PeerAddress>) -> Arc<dyn Brain> {
   let Some(address) = address else {
     return Arc::new(NoBrain);
   };
 
-  match PublishedBrain::new(address, account) {
+  match PublishedBrain::new(address) {
     Ok(brain) => Arc::new(brain),
     Err(why) => {
       eprintln!("agency: the brain's address did not read: {why}");

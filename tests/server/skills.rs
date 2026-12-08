@@ -39,14 +39,9 @@ async fn a_skill_is_saved_listed_read_and_removed_at_home() {
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
 
-  scratch
-    .run(
-      &format!(
-        r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '{ADMINISTRATOR}')"#
-      ),
-      vec![],
-    )
-    .await;
+  crate::support::relations::Stub::on(scratch.db(), &home.path().join("data"))
+    .await
+    .admin(ADMINISTRATOR.parse().unwrap());
 
   let refused = |fault: Fault| match fault {
     Fault::Bad(why) => why,

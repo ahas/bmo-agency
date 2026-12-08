@@ -176,7 +176,9 @@ async fn a_workplace_not_ready_is_checked_again_once_its_while_has_passed_and_st
   }
 
   let units = Units::default();
-  let settled = settle(scratch.db(), &LogsInToOne, &units, &roots).await.unwrap();
+  let settled = settle(scratch.db(), &LogsInToOne, &units, &roots, &relations_with(&[]).await)
+    .await
+    .unwrap();
 
   assert_eq!(settled.checking, ["u7"]);
   assert_eq!(*units.checked.lock().unwrap(), ["u7"]);
@@ -251,7 +253,7 @@ async fn a_persons_pc_is_neither_stood_up_nor_checked_and_another_hub_node_is_ch
   }
 
   let units = Units::default();
-  let settled = settle(db, &HoldsPcs, &units, &roots).await.unwrap();
+  let settled = settle(db, &HoldsPcs, &units, &roots, &relations_with(&[]).await).await.unwrap();
 
   assert!(settled.setting_up.is_empty(), "a PC is a resource: no workplace is stood up on it");
   assert!(units.set_up.lock().unwrap().is_empty());
@@ -320,7 +322,9 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
   }
 
   let units = Units::default();
-  let settled = settle(scratch.db(), &LogsInToOne, &units, &roots).await.unwrap();
+  let settled = settle(scratch.db(), &LogsInToOne, &units, &roots, &relations_with(&[]).await)
+    .await
+    .unwrap();
 
   assert_eq!(settled.started, ["n1", "u7", "u8"]);
   assert_eq!(
@@ -409,8 +413,8 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let home = Path::new(&policy::account_isolation::ACCOUNT_ISOLATION.home_base).join("bmo-account-8");
   let at = |part: &str| home.join(part).display().to_string();
 
-  // Account 8's supervisor has no PC; account 9 is the administrator's, its own supervisor placed alike on its own
-  // isolation node, while the one it holds serving the platform stays on this machine.
+  // Account 8's supervisor has no PC; account 9 is a platform administrator, its own supervisor placed alike on its
+  // own isolation node, while the one it holds serving the platform stays on this machine.
   crate::support::rows::supervisor(db, "u8-bmo", &[("owner_account", 8i64.into())]).await;
   crate::support::rows::supervisor(db, "u9-bmo", &[("owner_account", 9i64.into())]).await;
   crate::support::rows::supervisor(
@@ -419,12 +423,8 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
     &[("owner_account", 9i64.into()), ("serves_platform", 1i64.into())],
   )
   .await;
-  scratch
-    .run(r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', '9')"#, vec![])
-    .await;
-
   let units = Units::default();
-  let settled = settle(db, &LogsInToOne, &units, &roots).await.unwrap();
+  let settled = settle(db, &LogsInToOne, &units, &roots, &relations_with(&[9]).await).await.unwrap();
 
   assert_eq!(
     settled.setting_up,
@@ -479,7 +479,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   .unwrap();
 
   let units = Units::default();
-  let settled = settle(db, &LogsInToOne, &units, &roots).await.unwrap();
+  let settled = settle(db, &LogsInToOne, &units, &roots, &relations_with(&[]).await).await.unwrap();
 
   assert!(settled.setting_up.is_empty(), "a ready node is not stood up again");
   assert!(settled.preparing.is_empty(), "a ready node brings no pass sooner");
@@ -578,7 +578,9 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
     .unwrap();
   }
 
-  let settled = settle(db, &LogsInToOne, &Units::default(), &roots).await.unwrap();
+  let settled = settle(db, &LogsInToOne, &Units::default(), &roots, &relations_with(&[]).await)
+    .await
+    .unwrap();
 
   assert_eq!(settled.started, ["u7"]);
 
@@ -653,8 +655,8 @@ async fn a_program_on_a_login_no_longer_lent_is_let_go_on_any_node_and_the_admin
     .unwrap();
   }
 
-  // u9 a person's own, borrowing; u1 the administrator's, filed under the account the store records as theirs, on a
-  // login of the platform's.
+  // u9 a person's own, borrowing; u1 of account 1, which the relations answer a platform administrator, on a login of
+  // the platform's.
   crate::support::rows::supervisor(db, "u9", &[("owner_account", 9i64.into())]).await;
   crate::support::rows::supervisor(db, "u1", &[]).await;
 
@@ -676,7 +678,7 @@ async fn a_program_on_a_login_no_longer_lent_is_let_go_on_any_node_and_the_admin
   let u1 = placed("u1", "pc-one", &platform);
 
   assert!(
-    withdraw_lent(db, &roots).await.unwrap().is_empty(),
+    withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap().is_empty(),
     "a login still lent stays on a PC of its own"
   );
   assert!(u9.join("program.json").exists());
@@ -685,13 +687,13 @@ async fn a_program_on_a_login_no_longer_lent_is_let_go_on_any_node_and_the_admin
     .run(r#"UPDATE "claude_accounts" SET "lendable" = false WHERE "id" = 'lent'"#, vec![])
     .await;
 
-  assert_eq!(withdraw_lent(db, &roots).await.unwrap(), ["u9"]);
+  assert_eq!(withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap(), ["u9"]);
   assert!(!u9.join("program.json").exists(), "the login no longer lent is taken back");
   assert!(
     u1.join("program.json").exists(),
     "the administrator's program on the platform's login stays"
   );
-  assert!(withdraw_lent(db, &roots).await.unwrap().is_empty());
+  assert!(withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap().is_empty());
 }
 
 // A login lent to an account never stays on a PC other accounts share: the program standing there on it is let go
@@ -794,14 +796,14 @@ async fn a_program_on_a_lent_login_is_let_go_from_a_node_other_accounts_share_be
   turn_pickup::keep(db, &kept).await;
 
   assert!(
-    withdraw_lent(db, &roots).await.unwrap().is_empty(),
+    withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap().is_empty(),
     "every turn is left to reach its caller"
   );
   assert!(u7.join("program.json").exists());
 
   turn_pickup::forget(db, "chat:-7:1", "its end reached its caller").await;
 
-  assert_eq!(withdraw_lent(db, &roots).await.unwrap(), ["u7"]);
+  assert_eq!(withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap(), ["u7"]);
   assert!(!u7.join("program.json").exists(), "the lent login's program is let go");
   assert!(u7_own.join("program.json").exists(), "the account's own login stays");
   assert!(u8.join("program.json").exists(), "a program with a turn going is left to its turn");
@@ -809,7 +811,18 @@ async fn a_program_on_a_lent_login_is_let_go_from_a_node_other_accounts_share_be
 
   end_run(&u8, 2).unwrap();
 
-  assert_eq!(withdraw_lent(db, &roots).await.unwrap(), ["u8"]);
+  assert_eq!(withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap(), ["u8"]);
   assert!(!u8.join("program.json").exists());
-  assert!(withdraw_lent(db, &roots).await.unwrap().is_empty());
+  assert!(withdraw_lent(db, &roots, &relations_with(&[1]).await).await.unwrap().is_empty());
+}
+
+// The account service's relations as a stand-in answers them, the accounts named platform administrators.
+async fn relations_with(admins: &[i64]) -> agency_server::relations::Relations {
+  let stub = crate::support::relations::Stub::new().await;
+
+  for admin in admins {
+    stub.admin(*admin);
+  }
+
+  stub.relations()
 }

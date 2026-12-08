@@ -1,12 +1,13 @@
-//! A supervisor's prompt layers (docs/prompt-layers.md): the platform's rules for the platform administrator's
-//! supervisors alone, the organisation's instructions and the persona's choice read off a stand-in account
+//! A supervisor's prompt layers (docs/prompt-layers.md): the platform's rules for a supervisor of no account and
+//! one serving the platform alone, the organisation's instructions and the persona's choice read off a stand-in account
 //! service for the person a supervisor serves, and both turn shapes composed with them out of this checkout's
 //! documents.
 //!
 //! The stand-in resolves as the account service's delegation chain does: a `layered` kind answers every link's
 //! word up the person's path, the outermost first, cut at the farthest lock above the person; a `nearest` kind
 //! answers the nearest word still read, else its default. Person 7 stands in a company that delegates freely,
-//! person 8 in one that locks both settings at its own link, and person 9 is the platform administrator.
+//! person 8 in one that locks both settings at its own link, and person 9 holds a supervisor that may serve the
+//! platform.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -185,17 +186,9 @@ async fn account_service(declared: bool) -> (AccountService, Shared) {
   )
 }
 
-// A store naming the platform's administrator.
+// A fresh store.
 async fn store() -> Scratch {
-  let scratch = Scratch::new().await;
-
-  scratch
-    .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', $1)"#,
-      vec![ADMINISTRATOR.to_string().into()],
-    )
-    .await;
-  scratch
+  Scratch::new().await
 }
 
 // This checkout, which stands as the deploy tree a prompt is composed from.

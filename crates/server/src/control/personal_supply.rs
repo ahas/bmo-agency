@@ -33,7 +33,7 @@ fn forbidden(why: &str) -> Refused {
 fn person(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
   let acting = Acting::of(call);
 
-  async move { acting.await?.on_supply().person().ok_or_else(|| forbidden(&words().no_person)) }
+  async move { acting.await?.person().ok_or_else(|| forbidden(&words().no_person)) }
 }
 
 fn unknown(id: &str) -> Refused {
@@ -74,11 +74,10 @@ async fn own_key(
   )
 }
 
-/// Each person other than the administrator whose supply serves a road now, with the roads it serves:
+/// Each person whose supply serves a road now, with the roads it serves:
 /// `claude-code` where they hold a Claude account that is on, and the road of each key of theirs that is on.
 /// No key's secret is in it.
 pub async fn people(db: &DatabaseConnection) -> Result<Vec<Value>, Refused> {
-  let administrator = super::claude_accounts::administrator(db).await?;
   let mut roads: BTreeMap<i64, Vec<String>> = BTreeMap::new();
 
   for row in all(
@@ -101,13 +100,7 @@ pub async fn people(db: &DatabaseConnection) -> Result<Vec<Value>, Refused> {
     roads.entry(row.try_get("", "owner_account")?).or_default().push(row.try_get("", "road")?);
   }
 
-  Ok(
-    roads
-      .into_iter()
-      .filter(|(user, _)| Some(*user) != administrator)
-      .map(|(user, roads)| json!({ "user": user, "roads": roads }))
-      .collect(),
-  )
+  Ok(roads.into_iter().map(|(user, roads)| json!({ "user": user, "roads": roads })).collect())
 }
 
 /// `GET /personal-supply`: a person's own keys, or for the platform each person's roads.
@@ -119,7 +112,7 @@ impl Route for PersonalSupplyList {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let db = call.store();
-    let Acting::Person(user) = Acting::of(&call).await?.on_supply() else {
+    let Acting::Person(user) = Acting::of(&call).await? else {
       return Ok(answer(StatusCode::OK, json!({ "people": people(db).await? })));
     };
     let rows = all(
@@ -374,7 +367,8 @@ pub async fn off_board(
   })
 }
 
-/// `POST /people/{user}/off-boarding`: a person's supply switched off, the deployment's own call alone.
+/// `POST /people/{user}/off-boarding`: a person's supply switched off, by a caller with the platform: the deployment's
+/// own call, or a person the relations answer `admin` on the platform.
 pub struct OffBoarding;
 
 impl Route for OffBoarding {
@@ -382,7 +376,7 @@ impl Route for OffBoarding {
   const PATH: &'static str = "/people/{user}/off-boarding";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    if Acting::of(&call).await?.on_supply() != Acting::Platform {
+    if !Acting::of(&call).await?.with_platform(call.ground()).await? {
       return Err(forbidden(&words().off_boarding));
     }
 

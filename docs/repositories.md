@@ -12,7 +12,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   - **its name,** the key every reader finds it by, the small alphabet a URL, a unit's name and a lock
     file's take without quoting (`policy/workers.toml`); and **its label**, what a screen shows it as;
   - **its owner,** the login account it belongs to, or the organisation unit it belongs to (「An
-    organisation's repository」), or neither for the administrator's;
+    organisation's repository」), or neither for the platform's;
   - **its path,** the base checkout, the directory its jobs work in, which every add names: agency makes no
     checkout and no directory for a repository; and **its node,** where the base checkout stands on a work
     node that takes jobs rather than here (`docs/work-nodes.md`, 「Which nodes take jobs」);
@@ -71,20 +71,19 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 
 - **A removal cannot be undone,** since the row holds the repository's whole declaration, so it is the owner's
   alone and goes through a confirmed step of two calls.
-- **Only the owner removes a repository:** the console's call as the administrator's account, a run whose session
+- **Only the owner removes a repository:** the console's call as a person who may change it, a run whose session
   record holds the capability `repositories.remove`, and the deployment's own call carrying no person's key.
   `repositories.remove` is one of the capabilities that operate the platform, written into the record of a
-  supervisor of the administrator's account alone (`docs/supervisors.md`), so the owner's
-  supervisors hold it and no person's supervisor and no job does. A record keeps what was true when it was issued,
+  supervisor of a platform administrator's account alone (`docs/supervisors.md`), so those supervisors hold it and
+  no other person's supervisor and no job does. A record keeps what was true when it was issued,
   so the removal reads the holder's standing again as well: a supervisor whose record would be given the
   capability now, its tool limit naming it where it names any, removes though its running program's record was
-  issued without it. Anyone else, a member heading the unit the
-  repository is filed under among them, is refused 403 `removal-withheld`, the refusal naming who may remove it
-  and the step to take instead. The console's call as the administrator's account is the person that account is,
-  read from the store and never from the role the console names (`docs/api.md`, 「Who a caller acts for」), so it
-  removes the platform's repositories and its own account's, and one filed under another account or under a unit
-  it does not head is refused as a change of that row; the owner's supervisors and the deployment's own call
-  remove any.
+  issued without it. Any other run is refused 403 `removal-withheld`, the refusal naming
+  who may remove it and the step to take instead. The console's call is the person its key names, never the role
+  the console names (`docs/api.md`, 「Who a caller acts for」): a person the relations answer `admin` on the
+  platform, and any other is refused 403 `removal-withheld`, the owner of the repository among them. That call is
+  judged as a change of the row as well: one filed under another account or under a unit they do not head is
+  refused; the platform's supervisors and the deployment's own call remove any.
 - **The first call removes nothing.** It answers what the removal would take, the repository and every checkout
   of it, base, support and node, each with its path, node and the job holding it, together with a confirmation
   token and when the token lapses, ten minutes on (`policy/workers.toml`).
@@ -95,7 +94,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   409 `confirmation-mismatch`, and the caller starts again with a first call.
 - **A job holding one of its checkouts refuses either call** 409 `conflict`, naming the checkout.
 - **An account or an organisation unit removed for good** takes its repositories without this step, since that
-  removal is the administrator's alone and its count answers first what it takes (「An organisation's
+  removal is a platform administrator's alone and its count answers first what it takes (「An organisation's
   repository」).
 
 ## An organisation's repository
@@ -183,8 +182,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A model an item names is taken at the launch.** The `model` label names the model as an agent's road names
   it, `claude-opus-5`, or with its provider before it, `claude-code/claude-opus-5`; the role is the item's
   `role` label's, else the role a job runs as. The launch takes the first agent by name of that role,
-  switched on, of the launching supervisor's account, the deployment's own launcher taking the administrator's
-  seats beside those of no account, whose road runs that model, and free; the choice and the
+  switched on, of the launching supervisor's account, the deployment's own launcher taking the seats of no
+  account, whose road runs that model, and free; the choice and the
   job's writing are one step, so two launches at once take two different agents (`docs/role-agents.md`,
   「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
   role or road changes after the launch.
