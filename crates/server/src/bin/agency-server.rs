@@ -13,7 +13,7 @@ use agency_server::config::Config;
 use agency_server::control::claude_accounts::Judging;
 use agency_server::places::{Ground, Places};
 use agency_server::verbs::reload::{Redeploy, TreeRedeploy};
-use agency_server::verbs::{CONTROL_PORT, CONTROL_TOKEN};
+use agency_server::verbs::{CONTROL_PORT, CONTROL_TOKEN, DEFAULT_CONTROL_PORT};
 use agency_server::watches::machine;
 use agency_server::{Service, archive_place, control, now_ms};
 use clap::Parser;
@@ -40,7 +40,7 @@ struct Args {
   #[arg(long, env = "BMO_DATA_DIR")]
   data_root: Option<PathBuf>,
   /// The control port every caller speaks to.
-  #[arg(long, env = CONTROL_PORT)]
+  #[arg(long, env = CONTROL_PORT, default_value_t = DEFAULT_CONTROL_PORT)]
   control_port: u16,
   /// The token every caller carries; no front stands without it.
   #[arg(long, env = CONTROL_TOKEN, hide_env_values = true)]

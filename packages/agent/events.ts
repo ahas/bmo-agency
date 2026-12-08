@@ -40,6 +40,8 @@ const bufferSize = 500;
 const buffer: AgencyEvent[] = [];
 const listeners = new Set<AgencyEventListener>();
 const relaying = new Set<Promise<void>>();
+// The port agency's server listens on where nothing names one (docs/api.md, 「The control port」).
+const defaultControlPort = 3220;
 let nextId = 1;
 let missedSaid = false;
 
@@ -61,8 +63,8 @@ function tokenFromFile(path: string | null): string | null {
 /**
  * Agency's server as this process reaches it: the port and the token its environment names, else those
  * the data root's `env/agency.env` names (docs/api.md, 「The control port」), the token by value or in the
- * file `AGENCY_CONTROL_TOKEN_FILE` names; none where neither names a token. A token named with no port, or
- * with a port that is not a decimal number from 1 to 65535, throws naming `AGENCY_CONTROL_PORT`.
+ * file `AGENCY_CONTROL_TOKEN_FILE` names, the port 3220 where neither names one; none where neither names a
+ * token. A port named that is not a decimal number from 1 to 65535 throws naming `AGENCY_CONTROL_PORT`.
  */
 export function controlServer(): { port: number; token: string } | null {
   let file: Record<string, string | undefined> = {};
@@ -84,12 +86,7 @@ export function controlServer(): { port: number; token: string } | null {
     return null;
   }
 
-  const port = named("AGENCY_CONTROL_PORT");
-
-  if (port === null) {
-    throw new Error("AGENCY_CONTROL_PORT is not set in this process nor in env/agency.env");
-  }
-
+  const port = named("AGENCY_CONTROL_PORT") ?? String(defaultControlPort);
   const number = /^\d+$/.test(port) ? Number(port) : 0;
 
   if (number < 1 || number > 65535) {
@@ -99,8 +96,8 @@ export function controlServer(): { port: number; token: string } | null {
   return { port: number, token };
 }
 
-// Agency's server as `controlServer` reads it, none where it names no token; a server named without a port is
-// said once on the error stream and not relayed to.
+// Agency's server as `controlServer` reads it, none where it names no token; a server named on a port that is
+// no port is said once on the error stream and not relayed to.
 function relayServer(): { port: number; token: string } | null {
   try {
     return controlServer();

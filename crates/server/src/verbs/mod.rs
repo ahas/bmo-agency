@@ -327,31 +327,32 @@ pub async fn ground(data_root: &Path) -> Result<Ground, VerbError> {
 pub const CONTROL_PORT: &str = "AGENCY_CONTROL_PORT";
 pub const CONTROL_TOKEN: &str = "AGENCY_CONTROL_TOKEN";
 
+/// The port agency's server listens on where nothing names one (docs/api.md, 「The control port」).
+pub const DEFAULT_CONTROL_PORT: u16 = 3220;
+
 /// The port agency's server listens on: the one the environment names, else the one the deployment's
 /// `env/agency.env` under the data root names — a job's own program is handed neither, and finds the server
-/// there (docs/api.md, 「The control port」); the sentence naming what is missing where neither names one.
+/// there (docs/api.md, 「The control port」) — or else its own; the sentence naming what is wrong where no data
+/// root is named or the port named is no port.
 pub fn control_port() -> Result<u16, String> {
   control_port_in(&data_root()?)
 }
 
-/// The port agency's server listens on, the deployment's settings read under `data_root`: a fault naming the
-/// variable and the file where neither names one, or where the one named is no port.
+/// The port agency's server listens on, the deployment's settings read under `data_root`, else
+/// [`DEFAULT_CONTROL_PORT`]: a fault naming the variable where the one named is no port.
 pub fn control_port_in(data_root: &Path) -> Result<u16, String> {
   let named = std::env::var(CONTROL_PORT)
     .ok()
     .filter(|port| !port.trim().is_empty())
-    .or_else(|| deployment_setting(data_root, CONTROL_PORT))
-    .ok_or_else(|| {
-      format!(
-        "{CONTROL_PORT} is not set in this process nor in {}",
-        data_root.join(DEPLOYMENT_SETTINGS).display()
-      )
-    })?;
+    .or_else(|| deployment_setting(data_root, CONTROL_PORT));
 
-  named
-    .trim()
-    .parse::<u16>()
-    .map_err(|_| format!("{CONTROL_PORT} names {named}, which is no port"))
+  match named {
+    Some(named) => named
+      .trim()
+      .parse::<u16>()
+      .map_err(|_| format!("{CONTROL_PORT} names {named}, which is no port")),
+    None => Ok(DEFAULT_CONTROL_PORT),
+  }
 }
 
 /// The deployment's settings file under the data root.
