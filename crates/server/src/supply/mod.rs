@@ -21,7 +21,7 @@ use policy::supply::SUPPLY;
 use store::{one, run};
 
 use crate::Refusal;
-use crate::control::claude_accounts::{Carrying, Judging, moment_words, walk_for_user};
+use crate::control::claude_accounts::{Carrying, Judging, carried_for_user, moment_words, walk_for_user};
 use crate::places::Ground;
 pub use hook::Kind;
 
@@ -315,22 +315,15 @@ pub async fn account_of(ground: &Ground, agent: &str) -> Result<Option<i64>, Ref
   Ok(acting(ground, agent).await?.account.and_then(|account| account.parse().ok()))
 }
 
-/// The account whose supply a named agent's runs go out on: `account_of`'s, but none for a supervisor serving the
-/// platform, whose runs are the deployment's own whichever account it is filed under (docs/supervisors.md,
-/// 「Serving the platform」).
+/// The account whose supply a named agent's runs go out on: `account_of`'s, a supervisor serving the platform's
+/// among them, since a run is always its account's (docs/supervisors.md, 「Serving the platform」).
 pub async fn payer_of(ground: &Ground, agent: &str) -> Result<Option<i64>, Refusal> {
-  let acting = acting(ground, agent).await?;
-
-  if acting.platform {
-    return Ok(None);
-  }
-
-  Ok(acting.account.and_then(|account| account.parse().ok()))
+  Ok(acting(ground, agent).await?.account.and_then(|account| account.parse().ok()))
 }
 
-/// The account a supervisor's runs go out on the supply of: its own, none where it serves the platform.
+/// The account a supervisor's runs go out on the supply of: its own, whether or not it serves the platform.
 pub fn payer_of_supervisor(supervisor: &crate::supervisors::Supervisor) -> Option<i64> {
-  supervisor.owner_account.filter(|_| !supervisor.serves_platform)
+  supervisor.owner_account
 }
 
 async fn acting(ground: &Ground, agent: &str) -> Result<crate::person_nodes::ActingFor, Refusal> {
@@ -1197,17 +1190,30 @@ pub async fn judged(ground: &Ground, asked: &Asked<'_>) -> Result<Result<Carryin
 }
 
 /// `granted_choice` as the judgement answers it: the person's own logins, the only ones a run of theirs walks, or why
-/// none is left.
+/// none is left. On Claude Code's road a person who holds logins of their own, none of them open now, is judged on
+/// those logins, so the road says why each is closed — its limit, its sign-in and the command that signs it in again —
+/// rather than that they hold none.
 async fn granted_carrying(
   ground: &Ground,
   asked: &Asked<'_>,
   account: i64,
   closed: Closed,
 ) -> Result<Result<Carrying, Closed>, Refusal> {
-  Ok(match granted(ground, account, asked.provider, asked.model, asked.credential).await? {
-    true => Ok(Carrying::Own(account)),
-    false => Err(closed),
-  })
+  if granted(ground, account, asked.provider, asked.model, asked.credential).await? {
+    return Ok(Ok(Carrying::Own(account)));
+  }
+
+  if asked.provider == CLAUDE_CODE
+    && asked.credential.is_none()
+    && !carried_for_user(Judging::of(ground), Carrying::Own(account))
+      .await
+      .map_err(|refused| Refusal::failed(refused.error))?
+      .is_empty()
+  {
+    return Ok(Ok(Carrying::Own(account)));
+  }
+
+  Ok(Err(closed))
 }
 
 /// The sources of a run's order after the one it goes out on now, the platform's alone: where an extension

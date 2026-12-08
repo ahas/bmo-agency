@@ -109,6 +109,14 @@ async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_ne
   node_program_stood(&ground, &env_of(&own_login)).await;
   signed_in(std::path::Path::new(&own_login));
 
-  assert_eq!(road(port).await, (false, json!(no_personal)));
+  // The road says why the person's own login is closed, and how to sign it in again, not that they hold none.
+  let (answers, why) = road(port).await;
+
+  assert!(!answers);
+  assert!(
+    why.as_str().is_some_and(|why| why.contains("own waits for a person to sign in again")),
+    "{why}"
+  );
+  assert!(why.as_str().is_some_and(|why| why.contains(" claude /login")), "{why}");
   assert_eq!(tested().await, (false, Some("login-needed".to_owned())));
 }

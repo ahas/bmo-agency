@@ -218,11 +218,24 @@ impl From<Refusal> for NotClosed {
 
 /// Opens a run, answering its id.
 pub async fn open<C: ConnectionTrait>(db: &C, opening: &Opening) -> Result<i64, Refusal> {
-  // The run stands under its agent's owners: the account the agent row is filed under, or a declaration's unit,
-  // none for the platform's, so a head's list and a stranger's are each read by the row's own ground (docs/api.md, 「runs」).
-  // A checkout is no supervisor's and no seat's row, whatever name it shares with one.
+  // The run stands under its agent's owners: the account the agent row is filed under, or a declaration's unit, so a
+  // head's list and a stranger's are each read by the row's own ground (docs/api.md, 「runs」). A checkout is no
+  // supervisor's and no seat's row, whatever name it shares with one: its run is the job's at work in it, its seat's
+  // owner's, else its holder's.
   let owners = match opening.kind {
-    AgentKind::Checkout => None,
+    AgentKind::Checkout => {
+      one(
+        db,
+        r#"SELECT COALESCE(a."owner_account", s."owner_account") AS "owner_account", a."owner_unit"
+             FROM "jobs" j
+             LEFT JOIN "role_agents" a ON a."name" = j."item_agent"
+             LEFT JOIN "supervisors" s ON s."name" = j."holder_name"
+            WHERE j."worker_name" = $1 AND j."state" IN ('starting', 'running', 'reviewing')
+            ORDER BY j."id" DESC LIMIT 1"#,
+        vec![opening.agent.clone().into()],
+      )
+      .await?
+    }
     _ => {
       one(
         db,

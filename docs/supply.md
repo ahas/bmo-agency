@@ -23,8 +23,8 @@ platform pays for takes it.
   changes only who pays.
 - **Stop:** nothing left. A run waits or ends saying so (「Running out mid-turn」).
 - **The deployment's own runs** go out on the platform's credentials, their cost recorded and reserved nowhere: a
-  run of no account, and a run of a supervisor serving the platform, whichever account it is filed under, a job it
-  holds among them, on a gateway road on the gateway's own key (`docs/supervisors.md`, 「Serving the platform」).
+  run of no account, on a gateway road on the gateway's own key. A supervisor serving the platform is no such run:
+  its runs and the jobs it holds are its account's (`docs/supervisors.md`, 「Serving the platform」).
   Every rule below holds for the other runs of every account, a platform administrator's among them, until their
   order leaves nothing (「The platform's supply by relation」).
 
