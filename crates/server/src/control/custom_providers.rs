@@ -257,9 +257,12 @@ fn checked_addresses(named: &Value, name: &str, protocol: &str) -> Result<Vec<Cu
 }
 
 // The models a change names, each a key with the settings it names beside it, which are saved on the model.
+// A provider's owner: a person's account and an organisation unit, one of them at most.
+type Owner = (Option<i64>, Option<i64>);
+
 // The owner a body names, where it names one: `account`, a person's id, or `unit`, never both; null for either takes
 // that axis away. None where the body names neither.
-fn checked_owner(body: &Value) -> Result<Option<(Option<i64>, Option<i64>)>, Fault> {
+fn checked_owner(body: &Value) -> Result<Option<Owner>, Fault> {
   match (body.get("account"), body.get("unit")) {
     (None, None) => Ok(None),
     (Some(account), None) => Ok(Some((registry::checked_account(account)?, None))),
