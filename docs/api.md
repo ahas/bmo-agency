@@ -3398,12 +3398,13 @@ The facts beside the code:
   words, and never of the item's labels;
 - `waitReason`, the reason an item in the queue with no job of it under way waits, answered beside `waiting`
   alone: one code, each screen having fixed words of its own for it. The code stands on the item under the
-  `wait-reason` label, kept there at the moment a job's end was delivered — `close-wait` where the job ended
-  and the item is not closed, its close ending it, and `job-stopped` where the job ended any other way and
-  the item went back to the queue for a rerun — or at the moment the console took an item off its hold,
-  `hold-released`. Where no label stands, the reason is derived of the item's last ended job, the same reason
-  its end would have kept. The label's words are carried unchanged and never rewritten, and the fact is null
-  at every other place and where nothing of the item holds a reason;
+  `wait-reason` label, kept there at the moment the event that put the item in the queue happened: the job
+  service keeps its own codes at the roads that open an item or end its lease (its docs/api.md, "Its waiting
+  reason"), agency keeps `close-wait` where a job ended and the item is not closed and `job-stopped` where a
+  job ended any other way, and the console keeps `hold-released` at its release. Where no label stands, the
+  reason is derived of the item's last ended job — a reading of the items that stood in the queue before their
+  reason was kept, never the guarantee. The label's words are carried unchanged and never rewritten, and the
+  fact is null at every other place and where nothing of the item holds a reason;
 - `jobWaiting`, what the job of it under way waits on, and null where it waits on nothing or where its row names no
   kind of hold. It is the same object `GET /jobs` answers under the same key (「assignments and jobs」 below): the
   kind under `for`, the moment the wait began under `since`, the kind's own value under the key that names it, and
