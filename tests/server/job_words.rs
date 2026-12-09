@@ -221,17 +221,22 @@ async fn a_word_said_to_a_running_job_goes_into_the_turn_it_works_now_and_waits_
 // orderer's」).
 #[tokio::test]
 async fn a_note_reaching_the_plan_asks_none_of_its_work_now() {
+  // A job id no other test in this process names: the in-process claim an offer holds is keyed by a job and a
+  // word's row id, and each test's store numbers its rows from one, so a shared job id lets two tests contend
+  // for one claim.
+  const JOB: i64 = 6771;
+
   // What a note added at `stage` of a two-stage review goes into the job's next turn behind.
   async fn handed_at(stage: i64) -> String {
     let scratch = Scratch::new().await;
     let db = scratch.db().clone();
 
-    job(&scratch, 64, 11, "running", "worker@run:64", None).await;
+    job(&scratch, JOB, 11, "running", "worker@run:6771", None).await;
     scratch
       .run(
         r#"UPDATE "jobs" SET "review_stage" = $1, "review_stages" = '["settle the plan", "do the work"]'
-           WHERE "id" = 64"#,
-        vec![stage.into()],
+           WHERE "id" = $2"#,
+        vec![stage.into(), JOB.into()],
       )
       .await;
 
@@ -246,10 +251,10 @@ async fn a_note_reaching_the_plan_asks_none_of_its_work_now() {
     until(|| {
       let db = db.clone();
 
-      async move { words::report(&db, 64).await.unwrap().is_some_and(|report| report.contains("kept")) }
+      async move { words::report(&db, JOB).await.unwrap().is_some_and(|report| report.contains("kept")) }
     })
     .await;
-    job_words::carried(&db, &NoGate, 64).await.behind("")
+    job_words::carried(&db, &NoGate, JOB).await.behind("")
   }
 
   let planning = handed_at(1).await;
@@ -417,26 +422,29 @@ async fn a_word_in_another_language_is_kept_as_said_and_goes_into_the_turn_and_t
     (greek, "Check the other branch too."),
     (later, "Update the document too."),
   ]));
+  // A job and run no other test in this process names, so no other store's offer contends for this one's claim.
+  const JOB: i64 = 6772;
+  let run = format!("job-{JOB}");
 
-  job(&scratch, 64, 9, "running", "worker@run:4", Some(0)).await;
+  job(&scratch, JOB, 9, "running", "worker@run:6772", Some(0)).await;
   keep(
     &db,
     &InFlight {
-      session: "worker@run:4".into(),
+      session: "worker@run:6772".into(),
       turn: 1,
-      run: "job-64".into(),
+      run: run.clone(),
       key: None,
       agent: "worker".into(),
       chat_id: Some(5),
       ledger: None,
-      job: Some(64),
+      job: Some(JOB),
       started_at: now_ms(),
     },
   )
   .await;
 
-  let running = job_words::named(&db, 64).await.unwrap().unwrap();
-  let listening = aside::listen("job-64");
+  let running = job_words::named(&db, JOB).await.unwrap().unwrap();
+  let listening = aside::listen(&run);
   let said = tokio::spawn({
     let (db, running, gate) = (db.clone(), running.clone(), gate.clone());
 
@@ -464,13 +472,13 @@ async fn a_word_in_another_language_is_kept_as_said_and_goes_into_the_turn_and_t
     .unwrap()
     .unwrap();
 
-  let carried = job_words::carried(&db, gate.as_ref(), 64).await.behind("stage 2");
+  let carried = job_words::carried(&db, gate.as_ref(), JOB).await.behind("stage 2");
 
   assert!(carried.ends_with("Update the document too."), "{carried}");
   assert!(!carried.contains(later), "{carried}");
 
   let kept: Vec<String> =
-    store::all(&db, r#"SELECT "text" FROM "job_words" WHERE "job_id" = 64 ORDER BY "id""#, vec![])
+    store::all(&db, r#"SELECT "text" FROM "job_words" WHERE "job_id" = 6772 ORDER BY "id""#, vec![])
       .await
       .unwrap()
       .iter()
