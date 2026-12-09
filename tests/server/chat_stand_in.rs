@@ -765,6 +765,43 @@ async fn a_step_hands_its_road_s_thinking_switch_to_its_provider_s_effort_word()
   assert_eq!((named.effort.as_str(), named.thinking), ("high", true));
 }
 
+// A seat on a registered model hands its road's thinking budget to the step the gateway's run is composed
+// from (docs/provider-order.md, 「Effort and thinking」).
+#[tokio::test]
+async fn a_registered_seat_s_step_carries_its_road_s_thinking_budget() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+           "thinking", "walked", "added_at", "keeps_research")
+         VALUES ('example-q4', 'Q4', 'example-q4', 32768, 4096, 1, 0, 1, 0)"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::seats(scratch.db(), "voyager", &[("registered", "example-q4")]).await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "thinking_budget" = 32000 WHERE "role" = 'voyager'"#, vec![])
+    .await;
+
+  let machine = ground.machine();
+  let step = agency_server::stand_in::step_of(
+    &ground,
+    &machine,
+    "voyager",
+    "registered",
+    None,
+    &Reasoning::default(),
+    None,
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(step.thinking_budget, Some(32_000));
+}
+
 // A role's run a supervisor asks on the road that supervisor's research setting chose goes out mapped by the
 // setting, its effort with it, though no agent of the role stands on that road's provider, where the same road asked
 // by no supervisor finds no entry in the role's order; once a seat stands on that road, a run on it keeps the seat's
