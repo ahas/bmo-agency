@@ -35,13 +35,24 @@ const LAUNCH_FIELDS: [&str; 2] = ["assigneeName", "scope"];
 /// and fields its launch read, with the job and the agent it runs on as the job service's reason for a refusal.
 pub fn launch_frozen(job: i64, agent: Option<&str>) -> Value {
   let runs_on =
-    agent.map_or_else(|| "the agent its launch took".to_owned(), |agent| format!("the agent {agent}"));
+    agent.map_or_else(|| "the agent its first stage took".to_owned(), |agent| format!("the agent {agent}"));
+  let mut labels: Vec<String> = [AGENT_LABEL, ROLE_LABEL, MODEL_LABEL, REPOSITORIES_LABEL]
+    .iter()
+    .map(|label| (*label).to_owned())
+    .collect();
+
+  // Every stage's labels are what the launch read, so a change of one reaches the item's next launch
+  // (docs/repositories.md, 「An agent an item names」).
+  for stage in &policy::job_review::JOB_REVIEW.stage {
+    labels.push(crate::repositories::stage_agent_label(&stage.key));
+    labels.push(crate::repositories::stage_model_label(&stage.key));
+  }
 
   json!({
     "fields": LAUNCH_FIELDS,
-    "labels": [AGENT_LABEL, ROLE_LABEL, MODEL_LABEL, REPOSITORIES_LABEL],
+    "labels": labels,
     "reason": format!(
-      "job {job} runs on {runs_on} with what its launch read; stop the job, and the change reaches the item's next launch"
+      "job {job} runs on {runs_on} with what its launch read for every stage; stop the job, and the change reaches the item's next launch"
     ),
   })
 }

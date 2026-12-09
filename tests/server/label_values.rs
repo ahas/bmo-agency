@@ -65,7 +65,22 @@ fn a_label_may_name_every_role_every_agent_on_or_off_every_model_a_road_names_an
     ["auto", "claude-code/opus", "codex/gpt", "gpt", "opus"],
     "by name and by provider, a road that names none adding nothing"
   );
-  assert_eq!(held.len(), 3);
+  // Every stage names its own agent and model under the label its key names.
+  for stage in &policy::job_review::JOB_REVIEW.stage {
+    assert_eq!(
+      held[&agency_server::repositories::stage_agent_label(&stage.key)],
+      held["agent"],
+      "stage {} names the agents `agent` names",
+      stage.key
+    );
+    assert_eq!(
+      held[&agency_server::repositories::stage_model_label(&stage.key)],
+      held["model"],
+      "stage {} names the models `model` names",
+      stage.key
+    );
+  }
+  assert_eq!(held.len(), 3 + 2 * policy::job_review::JOB_REVIEW.stage.len());
 }
 
 #[tokio::test]
@@ -83,22 +98,33 @@ async fn each_key_is_put_to_the_job_service_once_and_again_only_where_it_changed
   );
   let put = peers.lock().unwrap().label_values();
   let expected: Vec<(String, Value)> =
-    held.iter().map(|(key, values)| ((*key).to_owned(), json!(values))).collect();
+    held.iter().map(|(key, values)| (key.clone(), json!(values))).collect();
 
   assert_eq!(put, expected, "each key put with the store's values");
 
   publish(db, &service).await.unwrap();
-  assert_eq!(peers.lock().unwrap().label_values().len(), 3, "nothing changed, nothing put");
+  assert_eq!(peers.lock().unwrap().label_values().len(), held.len(), "nothing changed, nothing put");
 
-  // An agent added: its key alone is put again.
+  // An agent added: the agent keys alone are put again, every stage's among them.
   scratch
     .run(r#"INSERT INTO "role_agents" ("name", "role") VALUES ('extra-01', 'worker')"#, vec![])
     .await;
   publish(db, &service).await.unwrap();
 
   let put = peers.lock().unwrap().label_values();
+  let added = &put[held.len()..];
 
-  assert_eq!(put.len(), 4, "{put:?}");
-  assert_eq!(put[3].0, "agent");
-  assert!(put[3].1.as_array().unwrap().contains(&json!("extra-01")), "{put:?}");
+  assert_eq!(
+    added.len(),
+    1 + policy::job_review::JOB_REVIEW.stage.len(),
+    "the agent keys alone are put again: {put:?}"
+  );
+
+  for (key, values) in added {
+    assert!(key == "agent" || key.starts_with("agent-"), "`{key}` is no agent key: {put:?}");
+    assert!(
+      values.as_array().unwrap().contains(&json!("extra-01")),
+      "`{key}` names the agent added: {put:?}"
+    );
+  }
 }

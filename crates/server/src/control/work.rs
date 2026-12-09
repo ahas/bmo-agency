@@ -13,6 +13,7 @@ use agent_session::{
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use policy::job_handoff::JOB_HANDOFF;
+use policy::job_review::JOB_REVIEW;
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait, Value as DbValue};
 use serde_json::{Value, json};
 
@@ -27,7 +28,7 @@ use crate::order_run::dispatch::{self, Request};
 use crate::places::{AgentRow, Ground};
 use crate::queue::holds::{is_free, release_ended};
 use crate::queue::routes::JOB_WORK_KEY;
-use crate::repositories::{AGENT_LABEL, MODEL_LABEL, Pin, ROLE_LABEL, named_by};
+use crate::repositories::{AGENT_LABEL, MODEL_LABEL, Pin, ROLE_LABEL, StageSeat};
 use crate::road::{self, Closed, Road};
 use crate::role_agents::ItemSeats;
 use crate::run_ledger::{self, Closing, NotClosed, Opening, Spent};
@@ -623,7 +624,7 @@ const JOB_COLUMNS: &str = r#""id", "item_id", "lease_id", "holder_name", "assign
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "instruction",
   "started_at", "ended_at", "prompt", "prompt_english", "roads", "held_for", "chosen_by", "review_stages",
   "review_stage", "review_round", "review_check", "rejections", "review_question", "review_parked",
-  "review_waits", "item_agent", "end_cause""#;
+  "review_waits", "item_agent", "end_cause", "stage_seats""#;
 
 /// What a job's turns spent, apart, each kind none where no turn reported it; none until a turn ends
 /// and where its road reported no figures.
@@ -968,7 +969,12 @@ impl Route for CreateJob {
       Some(supervisor) => supervisor.owner_account,
       None => crate::role_agents::named(db, &holder).await?.and_then(|seat| seat.owner_account),
     };
-    let seat = item_seat(&call.shared_ground(), item_id, &item, &asked_role, account).await?;
+    // What every stage of the plan names for its seat, kept on the job as this launch read the item: the first
+    // stage's seat is taken now, and each later stage's is taken as its turn goes out
+    // (docs/repositories.md, 「An agent an item names」).
+    let stage_seats = StageSeats::of(&item, &asked_role, account);
+    let first_seat = stage_seats.first(&item, &asked_role);
+    let seat = item_seat(&call.shared_ground(), item_id, &item, &first_seat, &asked_role, account).await?;
     // A launch of the item opens where the last session that worked on it left off (docs/sessions.md, 「The
     // handoff a job's session leaves」).
     let prompt = match crate::job_handoff::of_item(&call.shared_ground(), item_id).await {
@@ -1009,8 +1015,9 @@ impl Route for CreateJob {
       &written,
       r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
               "room_id", "state", "token_count", "started_at", "prompt", "instruction", "role", "item_provider",
-              "item_model", "chosen_by", "item_agent", "notes_through", "named_repositories", "ordered_by")
-         VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+              "item_model", "chosen_by", "item_agent", "notes_through", "named_repositories", "ordered_by",
+              "stage_seats")
+         VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          RETURNING "id""#,
       vec![
         item_id.into(),
@@ -1032,6 +1039,7 @@ impl Route for CreateJob {
         // The launch keeps the supervisor the item names as the one that ordered it, which is who the job works
         // for from here: the seat the queue launched it on names itself as the holder and ordered nothing.
         crate::queue::orderer::ordered_by_of(&item).into(),
+        serde_json::to_string(&stage_seats).ok().into(),
       ],
     )
     .await?
@@ -3105,6 +3113,183 @@ pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
   )
 }
 
+/// What every stage of a job's plan names for its seat, and the place and account its launch was for: kept on the
+/// job as its launch read the item, so a stage's turn resolves the same seat after a restart
+/// (docs/repositories.md, 「An agent an item names」).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct StageSeats {
+  /// The place the item stood in, whose seats a candidate taken for a model belongs to.
+  place: String,
+  /// The account the launch was for, none for the deployment's own.
+  account: Option<i64>,
+  /// Each stage's seat by its key.
+  stages: BTreeMap<String, StageSeat>,
+}
+
+impl StageSeats {
+  /// What the item's labels name for every stage of the plan, the stage's own labels over the item's own.
+  fn of(item: &Value, role: &str, account: Option<i64>) -> Self {
+    let labels = &item["labels"];
+    let place = item["queueName"]
+      .as_str()
+      .filter(|place| !place.is_empty())
+      .unwrap_or(crate::queue::take::GLOBAL_PLACE)
+      .to_owned();
+    let stages = JOB_REVIEW
+      .stage
+      .iter()
+      .map(|stage| (stage.key.clone(), crate::repositories::stage_seat(labels, &stage.key, role)))
+      .collect();
+
+    Self {
+      place,
+      account,
+      stages,
+    }
+  }
+
+  /// The seat the plan's first stage names; the item's own where the plan names no stage.
+  fn first(&self, item: &Value, role: &str) -> StageSeat {
+    JOB_REVIEW
+      .stage
+      .first()
+      .and_then(|stage| self.stages.get(&stage.key).cloned())
+      .unwrap_or_else(|| crate::repositories::stage_seat(&item["labels"], "", role))
+  }
+
+  /// What the stage at `stage`, counted from 1, names for its seat.
+  fn at(&self, stage: i64) -> Option<(&str, &StageSeat)> {
+    let held = JOB_REVIEW.stage.get(usize::try_from(stage - 1).ok()?)?;
+
+    self.stages.get(&held.key).map(|seat| (held.key.as_str(), seat))
+  }
+
+  /// What the job's row keeps, none where it keeps none or the text cannot be read.
+  fn read(text: Option<&str>) -> Option<Self> {
+    serde_json::from_str(text?).ok()
+  }
+}
+
+/// The seat the stage under way names, settled before its turn goes out: the row's own where the stage names the
+/// agent or model it already runs on, else the stage's seat resolved as a launch resolves one, and the row written
+/// to it (docs/repositories.md, 「An agent an item names」). The seat of the stage before is given back as the turn
+/// asks for this one. A stage the row keeps no seats for, or one whose seat the row already holds, changes
+/// nothing. False where the job should not go on; the reason it cannot is its error.
+async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
+  let row = one(
+    &ground.db,
+    r#"SELECT "review_stage", "stage_seats", "item_agent", "item_model", "role", "worker_name"
+       FROM "jobs" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  .map_err(|why| why.to_string())?;
+  let Some(row) = row else { return Ok(false) };
+  let stage: Option<i64> = row.try_get("", "review_stage").map_err(|why| why.to_string())?;
+  let Some(stage) = stage else { return Ok(true) };
+  let kept: Option<String> = row.try_get("", "stage_seats").map_err(|why| why.to_string())?;
+  let Some(config) = StageSeats::read(kept.as_deref()) else { return Ok(true) };
+  let Some((key, seat)) = config.at(stage) else { return Ok(true) };
+  let current_agent: Option<String> = row.try_get("", "item_agent").map_err(|why| why.to_string())?;
+  let current_model: Option<String> = row.try_get("", "item_model").map_err(|why| why.to_string())?;
+  let current_role: String = row.try_get("", "role").map_err(|why| why.to_string())?;
+  let same = match (&seat.agent, &seat.model) {
+    (Some(agent), _) => current_agent.as_deref() == Some(agent.as_str()),
+    (None, Some(model)) => {
+      current_model.as_deref() == Some(model.as_str())
+        && seat.role.as_deref().is_none_or(|role| role == current_role)
+    }
+    (None, None) => true,
+  };
+
+  if same {
+    return Ok(true);
+  }
+
+  let role = seat.role.as_deref().unwrap_or(&current_role);
+  let seats = crate::role_agents::item_seats(
+    ground,
+    seat.agent.as_deref(),
+    seat.model.as_deref(),
+    role,
+    config.account,
+    &config.place,
+  )
+  .await
+  .map_err(|why| why.detail)?;
+  let chosen = match seats {
+    Ok(ItemSeats::Named(agent)) => (*agent).into_agent(),
+    Ok(ItemSeats::Model { candidates, .. }) if !candidates.is_empty() => {
+      let carried = crate::agent_capacity::carried(&ground.db, None).await.map_err(|why| why.detail)?;
+      let mut candidates: Vec<crate::role_agents::RoleAgent> =
+        candidates.into_iter().map(|agent| agent.into_agent()).collect();
+      let free = candidates.iter().find(|agent| carried.takes_more(&agent.name)).cloned();
+
+      free.unwrap_or_else(|| candidates.remove(0))
+    }
+    Ok(ItemSeats::Model { model, .. }) => {
+      let agents = crate::role_agents::listing(&ground.db, role).await.map_err(|why| why.detail)?;
+      let called = format!("Item #{id}");
+
+      return Err(policy::fill_marks(
+        &JOB_REVIEW.no_candidate,
+        &[("item", &called), ("model", &model), ("role", role), ("agents", &agents)],
+      ));
+    }
+    Err(unseated) => {
+      let called = format!("Item #{id}");
+
+      return Err(unseated.refusal(&called).map(|(_, sentence)| sentence).unwrap_or_else(|| {
+        format!("the stage {stage} ({key}) names no agent and no model, so the job cannot go on")
+      }));
+    }
+  };
+  let chosen_role = chosen.role.clone();
+  let Some(entry) = chosen.entry() else {
+    return Err(format!(
+      "the agent {} of the {chosen_role} role follows a supervisor's road, and no supervisor asks a job, so the \
+       job cannot go on at stage {stage} ({key})",
+      chosen.name
+    ));
+  };
+  // A run works in the job's checkout on the node the agent's home names, so a stage's agent must stand where
+  // that checkout does (docs/role-agents.md, 「What an agent is」).
+  let worker: String = row.try_get("", "worker_name").map_err(|why| why.to_string())?;
+  let node = crate::queue::workers::worker_row(&ground.db, &worker)
+    .await
+    .map_err(|why| why.detail)?
+    .and_then(|worker| worker.node)
+    .filter(|node| !node.trim().is_empty());
+
+  if let (Some(home), Some(node)) = (chosen.home_node.as_deref(), node.as_deref())
+    && home != node
+  {
+    return Err(format!(
+      "the agent {} stands on node {home}, and the job's checkout stands on {node}, so it cannot carry stage \
+       {stage} ({key}) in this checkout",
+      chosen.name
+    ));
+  }
+
+  run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "item_agent" = $1, "role" = $2, "item_provider" = $3, "item_model" = $4,
+         "standing_road" = NULL WHERE "id" = $5"#,
+    vec![
+      chosen.name.clone().into(),
+      chosen_role.into(),
+      Some(entry.provider.clone()).into(),
+      Some(entry.model.clone()).into(),
+      id.into(),
+    ],
+  )
+  .await
+  .map_err(|why| why.to_string())?;
+  println!("job {id}: stage {stage} ({key}) runs on the agent {}", chosen.name);
+
+  Ok(true)
+}
+
 /// What the item `POST /jobs` is handed names its job's agent by (docs/repositories.md, 「An agent an item
 /// names」), before the launch takes one: the agent its `agent` label names alone, or the candidates of its role
 /// for the model its `model` label names, by name.
@@ -3174,12 +3359,13 @@ async fn item_seat(
   ground: &Arc<Ground>,
   item_id: i64,
   item: &Value,
+  seat: &StageSeat,
   role: &str,
   account: Option<i64>,
 ) -> Result<Seat, Refused> {
   let db = &ground.db;
-  let labels = &item["labels"];
-  let label = named_by(labels, AGENT_LABEL);
+  let label = seat.agent.as_deref();
+  let role = seat.role.as_deref().unwrap_or(role);
   let called = format!("Item #{item_id}");
   // The place the item stands in, whose seats a candidate taken for its model alone belongs to
   // (docs/role-agents.md, 「The place a seat belongs to」).
@@ -3188,8 +3374,7 @@ async fn item_seat(
     .filter(|place| !place.is_empty())
     .unwrap_or(crate::queue::take::GLOBAL_PLACE);
   let seats =
-    crate::role_agents::item_seats(ground, label, named_by(labels, MODEL_LABEL), role, account, place)
-      .await?;
+    crate::role_agents::item_seats(ground, label, seat.model.as_deref(), role, account, place).await?;
 
   let (sentence, code) = match seats {
     Ok(ItemSeats::Model { model, candidates }) if !candidates.is_empty() => {
@@ -3442,7 +3627,23 @@ pub async fn job_seat(
   asked: &dispatch::Asked<'_>,
 ) -> Result<Option<Request>, String> {
   if let Some(kept) = kept_seat(ground, id).await? {
-    return Ok(Some(kept));
+    let held = kept.seat.as_deref().or(kept.agent_wanted.as_deref());
+
+    if asked.wanted.agent.is_none() || held == asked.wanted.agent {
+      return Ok(Some(kept));
+    }
+
+    // The job's next stage runs on another agent: the seat of the stage that passed is given back, and the turn
+    // asks for the stage's own (docs/repositories.md, 「An agent an item names」).
+    println!("job {id}: its seat on {held:?} gives way to the stage's agent");
+    dispatch::finish(
+      &ground.db,
+      &ground.events,
+      &kept.token,
+      "released: its next stage runs on another agent",
+      true,
+    )
+    .await?;
   }
 
   let mut held = match waiting_seat(ground, id, asked).await? {
@@ -4140,6 +4341,12 @@ pub async fn launched<S: Sessions + Send + Sync>(
   id: i64,
   turn: Option<crate::job_review::Turn>,
 ) -> Result<Option<Ended>, String> {
+  // A turn of the review runs on the seat of the stage it works; the stage's agent and road are settled before
+  // the turn is carried (docs/repositories.md, 「An agent an item names」).
+  if turn.is_some() && !stage_seat(ground, id).await? {
+    return Ok(None);
+  }
+
   let (member, prompt) = job(&ground.db, id).await.map_err(|why| why.error)?;
   let worker_name = member["workerName"].as_str().unwrap_or_default().to_owned();
   let holder = member["holderName"].as_str().unwrap_or_default().to_owned();

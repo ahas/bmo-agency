@@ -171,8 +171,14 @@ pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
     .and_then(|text| serde_json::from_str(&text).ok())
     .unwrap_or_default();
 
+  let stage_seats: Value = row
+    .try_get::<Option<String>>("", "stage_seats")?
+    .and_then(|text| serde_json::from_str(&text).ok())
+    .unwrap_or(Value::Null);
+
   Ok(json!({
     "stages": stages,
+    "stageSeats": stage_seats,
     "stage": row.try_get::<Option<i64>>("", "review_stage")?,
     "round": row.try_get::<i64>("", "review_round")?,
     "check": row.try_get::<Option<String>>("", "review_check")?,
@@ -184,8 +190,8 @@ pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
 }
 
 /// The columns `value` reads, for a job's read to name.
-pub const COLUMNS: &str = r#""review_stages", "review_stage", "review_round", "review_check", "rejections",
-  "review_question", "review_parked", "review_waits""#;
+pub const COLUMNS: &str = r#""review_stages", "stage_seats", "review_stage", "review_round", "review_check",
+  "rejections", "review_question", "review_parked", "review_waits""#;
 
 // The reference every entry of a job's review is written under.
 fn reference(id: i64) -> String {
@@ -388,11 +394,14 @@ struct Worked {
 }
 
 // The task of one stage, as the item's work order holds it: none where the service holds no caller, cannot be
-// read, or answers no task for the stage.
+// read, or answers no task for the stage. A stage the policy does not name is examined, as every stage after the
+// first was before the policy held its own.
 async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Option<Worked> {
+  let at = usize::try_from(stage - 1).ok()?;
+
   Some(Worked {
     repository: None,
-    examined: stage != 1,
+    examined: JOB_REVIEW.stage.get(at).map(|held| held.examined).unwrap_or(stage != 1),
   })
 }
 
@@ -796,7 +805,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 
   let stages = fixed_plan().steps;
 
-  // Every review opens on the first of the two stages.
+  // Every review opens on the first stage.
   let seed = 1_i64;
 
   if let Err(why) = run(
@@ -880,11 +889,12 @@ struct Plan {
   finished: bool,
 }
 
-// The plan every job runs in: the investigation, which runs on, then the work, which is examined
-// (docs/job-review.md, 「Stages」). No item carries steps of its own, so nothing is read for it.
+// The plan every job runs in, as the policy names its stages (docs/job-review.md, 「Stages」): the investigation,
+// implementation and verification, each with whether its report is examined. No item carries steps of its own,
+// so nothing is read for it.
 fn fixed_plan() -> Plan {
   Plan {
-    steps: vec![JOB_REVIEW.plan_investigate.clone(), JOB_REVIEW.plan_work.clone()],
+    steps: JOB_REVIEW.stage.iter().map(|stage| stage.plan.clone()).collect(),
     live: None,
     finished: false,
   }
@@ -1900,7 +1910,7 @@ async fn passed(
   // next is read from what stands owed — the job's checkouts against their mains, the item's record of closes,
   // and the plan's own mark (docs/job-review.md, 「The close's turn」).
   match standing.stage {
-    // The investigation passed: the work stage is handed over.
+    // The stage passed: the next is handed over.
     Some(stage) if stage < stages => {
       let next = stage + 1;
 

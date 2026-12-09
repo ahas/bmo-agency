@@ -1440,7 +1440,7 @@ takes them, however the job stands when they arrive.
   (`policy/worker-words.toml`, `[job]`), which says what a note does not do: it widens no step of the plan the job
   runs in, and the stage under way stands as it is. While the job's turn settles the plan, a stage that is not
   examined, the paragraph says the note is no new instruction and that none of the work it asks is done now: it is
-  named in the plan for the work stage. A note the job's own turn wrote — its worker's or its agent's
+  named in the plan for the stages after it. A note the job's own turn wrote — its worker's or its agent's
   name as the note's actor — and the job service's own record are not handed back to it, nor is a note the item
   held before the job launched: a job is launched on its item's goal, and words written on
   the item earlier are its orderer's record, not a word for that work; and nor is a handoff note,
@@ -4220,14 +4220,16 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
 
 ### A label agency does not hold is refused as it is set
 
-- **Agency publishes what an item's `model`, `role` and `agent` labels may name to the job service,** which
-  refuses an item filed, or a label changed, naming anything else, with a sentence naming the value and the
-  values it may take (the job service's API document, 「Label values」). So the supervisor, the owner on the
-  console and every tool that files or changes an item hear of a name agency does not hold as they set it.
-- **The values are agency's own:** for `role` every role the store holds; for `agent` every agent the store
-  holds, switched on or off, by its key and by its label; for `model` every model an agent's road names, by its model's name and as
-  `<provider>/<model>`; and `auto` under each, which names none (`docs/repositories.md`, 「An agent an item
-  names」). An empty label is never refused.
+- **Agency publishes what an item's `model`, `role` and `agent` labels, and each stage's `agent-<stage>` and
+  `model-<stage>`, may name to the job service,** which refuses an item filed, or a label changed, naming
+  anything else, with a sentence naming the value and the values it may take (the job service's API document,
+  「Label values」). So the supervisor, the owner on the console and every tool that files or changes an item
+  hear of a name agency does not hold as they set it.
+- **The values are agency's own:** for `role` every role the store holds; for `agent` and each `agent-<stage>`
+  every agent the store holds, switched on or off, by its key and by its label; for `model` and each
+  `model-<stage>` every model an agent's road names, by its model's name and as `<provider>/<model>`; and `auto`
+  under each, which names none (`docs/repositories.md`, 「An agent an item names」). An empty label is never
+  refused.
 - **They are published as they change.** Agency publishes them at once after the owner adds, changes or removes
   a role or an agent, and in every minute pass, the first a minute after its server starts, where they differ
   from what it last published, so a job service that did not answer is brought up to date at the next pass. A deployment that

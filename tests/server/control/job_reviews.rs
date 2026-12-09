@@ -36,6 +36,7 @@ use crate::support::grounds::{deepseek_balance, let_in_seat, seeded};
 use crate::support::peers::{Peers, item, stand};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
+use crate::support::stand_in::StandIn;
 
 // The pass with no gate deployed, so a word for a job goes as written. The front stands on a home of the pass's
 // own, taken down with it: an ask's answer is carried across the server's own boundary.
@@ -156,14 +157,22 @@ async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value
   (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
 }
 
+// The plan every job runs in, as the policy names its stages' words.
+fn fixed_plan() -> Vec<&'static str> {
+  policy::job_review::JOB_REVIEW.stage.iter().map(|stage| stage.plan.as_str()).collect()
+}
+
 // A repository's checkout with one running job on an item in `stages` stages, its assignment running.
-// A job running on `worker`: given no stages, at the work stage of the two every item runs in, so its next pass is
-// the last; given stages, at the first of them.
+// A job running on `worker`: given no stages, at the last stage of the plan every item runs in, so its next pass
+// is the last; given stages, at the first of them.
 async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &[&str]) {
   let now = now_ms();
-  let review = &policy::job_review::JOB_REVIEW;
-  let fixed = [review.plan_investigate.as_str(), review.plan_work.as_str()];
-  let (stages, stage): (&[&str], i64) = if stages.is_empty() { (&fixed, 2) } else { (stages, 1) };
+  let fixed = fixed_plan();
+  let (stages, stage): (&[&str], i64) = if stages.is_empty() {
+    (&fixed, i64::try_from(fixed.len()).unwrap_or(1))
+  } else {
+    (stages, 1)
+  };
 
   repository(scratch.db(), worker, &format!("/checkouts/{worker}"), &[]).await;
   scratch
@@ -428,7 +437,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   assert_eq!(fields, ["id", "itemId", "review", "state"]);
   assert_eq!(
     member["review"],
-    json!({ "stage": 2, "stages": 2, "round": 1, "check": null, "rejections": 0, "question": null })
+    json!({ "stage": 2, "stages": 3, "round": 1, "check": null, "rejections": 0, "question": null })
   );
 
   let passes: Vec<Value> = peers
@@ -448,8 +457,8 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   until_state(port, 26, "stopped").await;
   turn_marks::ended(agent, "run-c1");
 
-  // The same route read through the agency's own client, which is what the review tool calls: a job of one stage
-  // ends on its one verdict, and the answer holds its position with nothing of its report.
+  // The same route read through the agency's own client, which is what the review tool calls: a job at its last
+  // stage ends on its one verdict, and the answer holds its position with nothing of its report.
   peers.lock().unwrap().items.insert(67, item(67, "leased", json!({ "roomId": -5 })));
   running(&scratch, "worker-c2", 27, 67, &[]).await;
   agency_server::job_review::reported(&ground, 27, "The one stage is whole.", None, true).await;
@@ -471,7 +480,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   assert_eq!((job.id, job.item_id, job.state), (27, 67, JobState::Ended));
   assert_eq!(
     (job.review.check.as_deref(), job.review.round, job.review.stage, job.review.stages),
-    (None, 1, Some(2), 2)
+    (None, 1, Some(3), 3)
   );
   turn_marks::ended(agent, "run-c2");
 }
@@ -570,14 +579,8 @@ async fn a_rejection_is_counted_and_a_stage_passed_hands_the_next_one_over() {
 
   assert_eq!(status, 200, "{member}");
   assert_eq!((&member["review"]["stage"], &member["review"]["round"]), (&json!(2), &json!(1)));
-  assert_eq!(member["review"]["stages"], 2);
-  assert_eq!(
-    read(port, 24).await["review"]["stages"],
-    json!([
-      policy::job_review::JOB_REVIEW.plan_investigate.as_str(),
-      policy::job_review::JOB_REVIEW.plan_work.as_str()
-    ])
-  );
+  assert_eq!(member["review"]["stages"], 3);
+  assert_eq!(read(port, 24).await["review"]["stages"], json!(fixed_plan()));
   // The second stage goes out as a turn the way the rework did; it is waited out, so no turn of it still holds the
   // store when the test's database is dropped.
   until_state(port, 24, "stopped").await;
@@ -953,6 +956,143 @@ async fn a_job_under_review_keeps_its_agent_from_a_waiting_job_and_its_next_stag
     "the next stage asks for no slot of its own"
   );
   assert!(active(&first.token).await, "the first job holds the agent's seat");
+}
+
+// A stage that names its own agent runs on that agent, and the job's row moves to it before its turn goes out
+// (docs/repositories.md, 「An agent an item names」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model")
+         VALUES ('stage-one', 'worker', 'registered', 'example-one'),
+                ('stage-two', 'worker', 'registered', 'example-two')"#,
+      vec![],
+    )
+    .await;
+  running(&scratch, "worker-s", 51, 111, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "todo",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": "stage-one", "model": null, "role": "worker" },
+      "implementation": { "agent": "stage-two", "model": null, "role": "worker" },
+      "verification": { "agent": "stage-one", "model": null, "role": "worker" }
+    }
+  });
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = 'stage-one', "role" = 'worker',
+           "item_provider" = 'registered', "item_model" = 'example-one' WHERE "id" = 51"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground,
+    Some(sessions),
+    51,
+    agency_server::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+    },
+  )
+  .await;
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "item_agent", "role", "item_provider", "item_model" FROM "jobs" WHERE "id" = 51"#,
+    vec![51.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(row.try_get::<Option<String>>("", "item_agent").unwrap().as_deref(), Some("stage-two"));
+  assert_eq!(row.try_get::<String>("", "role").unwrap(), "worker");
+  assert_eq!(
+    row.try_get::<Option<String>>("", "item_provider").unwrap().as_deref(),
+    Some("registered")
+  );
+  assert_eq!(
+    row.try_get::<Option<String>>("", "item_model").unwrap().as_deref(),
+    Some("example-two"),
+    "the stage's agent's road is the job's"
+  );
+}
+
+// A stage that names a model alone takes an agent of its role on that model, as a launch does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model")
+         VALUES ('stage-one', 'worker', 'registered', 'example-one'),
+                ('stage-two', 'worker', 'registered', 'example-two'),
+                ('stage-three', 'worker', 'registered', 'example-two')"#,
+      vec![],
+    )
+    .await;
+  running(&scratch, "worker-t", 52, 112, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "todo",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": "stage-one", "model": null, "role": "worker" },
+      "implementation": { "agent": null, "model": "example-two", "role": "worker" },
+      "verification": { "agent": "stage-one", "model": null, "role": "worker" }
+    }
+  });
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = 'stage-one', "role" = 'worker',
+           "item_provider" = 'registered', "item_model" = 'example-one' WHERE "id" = 52"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground,
+    Some(sessions),
+    52,
+    agency_server::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+    },
+  )
+  .await;
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "item_agent", "item_model" FROM "jobs" WHERE "id" = 52"#,
+    vec![52.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let agent = row.try_get::<Option<String>>("", "item_agent").unwrap();
+
+  assert!(
+    matches!(agent.as_deref(), Some("stage-two") | Some("stage-three")),
+    "the stage takes a candidate of its role on the model, not the stage before's agent: {agent:?}"
+  );
+  assert_eq!(row.try_get::<Option<String>>("", "item_model").unwrap().as_deref(), Some("example-two"));
 }
 
 // The order a check is told in names the language the run writes its results for a person in, read off the road
@@ -1591,13 +1731,10 @@ async fn a_cut_between_a_stage_and_its_turn_leaves_the_job_where_it_stood() {
   let (status, member) = review(port, agent, 35, "pass", None).await;
 
   assert_eq!(status, 200, "{member}");
-  assert_eq!((&member["review"]["stage"], &member["review"]["stages"]), (&json!(2), &json!(2)));
+  assert_eq!((&member["review"]["stage"], &member["review"]["stages"]), (&json!(2), &json!(3)));
   assert_eq!(
     kept(&scratch, 35).await,
-    json!([
-      policy::job_review::JOB_REVIEW.plan_investigate.as_str(),
-      policy::job_review::JOB_REVIEW.plan_work.as_str()
-    ]),
+    json!(fixed_plan()),
     "the plan it runs on is the fixed one, carried with the stage"
   );
 
@@ -1748,7 +1885,7 @@ async fn a_question_goes_out_with_its_check_still_due_and_no_round_moved() {
   );
   assert_eq!(
     stands(&scratch, 49).await,
-    json!({ "stage": 2, "waits": null, "turn": "question" }),
+    json!({ "stage": 3, "waits": null, "turn": "question" }),
     "the question's turn goes out with the round and the stage standing where they were"
   );
 
@@ -1884,7 +2021,7 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
     .expect("the stage ran on to the next one");
   let review = &policy::job_review::JOB_REVIEW;
 
-  assert!(handed.words.contains("stage 2 of 2"), "the next stage is handed over: {}", handed.words);
+  assert!(handed.words.contains("stage 2 of 3"), "the next stage is handed over: {}", handed.words);
   assert!(
     !handed.words.contains(review.run_on_ask.trim()) && handed.words.contains(review.done_ask.trim()),
     "the work stage handed over is examined, so it is asked for the word that the work is done: {}",
@@ -1908,7 +2045,7 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
 
   let kept = owed_turn(&scratch, 61).await[1].as_str().unwrap_or_default().to_owned();
 
-  assert!(kept.contains("stage 2 of 2"), "the next stage's words are what its turn keeps: {kept}");
+  assert!(kept.contains("stage 2 of 3"), "the next stage's words are what its turn keeps: {kept}");
   assert!(
     !kept.contains("The guard is cut to size"),
     "no report of the stage that ran on stands in a turn's words: {kept}"
@@ -1947,7 +2084,7 @@ async fn a_step_running_on_to_examined_work_hands_it_over_asking_for_the_word_th
     .expect("the stage ran on");
   let review = &policy::job_review::JOB_REVIEW;
 
-  assert!(handed.words.contains("stage 2 of 2"), "{}", handed.words);
+  assert!(handed.words.contains("stage 2 of 3"), "{}", handed.words);
   assert!(
     !handed.words.contains(review.run_on_ask.trim()) && handed.words.contains(review.done_ask.trim()),
     "examined work is asked for the word that it is done: {}",

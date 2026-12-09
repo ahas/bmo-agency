@@ -24,7 +24,7 @@ use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peers::gate::Gate;
 use crate::queue::orderer::{JobService, Orderer, ordered_by_of};
 use crate::queue::settings;
-use crate::repositories::{AGENT_LABEL, MODEL_LABEL, ROLE_LABEL, named_by};
+use crate::repositories::{ROLE_LABEL, named_by};
 use crate::role_agents::RoleAgent;
 
 pub use crate::queue::orderer::{RAISED_BY, parent_of, room_of};
@@ -1311,13 +1311,21 @@ pub async fn open_items(service: &JobService) -> Result<Vec<Open>, String> {
 /// gives no lease is told in, since only the minute pass reads the queues.
 pub fn open_of(item: &Value, paused: bool) -> Option<Open> {
   let queue = item["queueName"].as_str().unwrap_or_default().to_owned();
+  // A launch takes the first stage's seat: an item whose investigation names its own agent or model is offered
+  // to that seat, not to the item's own (docs/repositories.md, 「An agent an item names」).
+  let first = policy::job_review::JOB_REVIEW
+    .stage
+    .first()
+    .map(|stage| stage.key.as_str())
+    .unwrap_or_default();
+  let seat = crate::repositories::stage_seat(&item["labels"], first, "");
 
   Some(Open {
     id: item["id"].as_i64()?,
     title: item["title"].as_str().unwrap_or_default().to_owned(),
     assignee: item["assigneeName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned),
-    agent: named_by(&item["labels"], AGENT_LABEL).map(str::to_owned),
-    model: named_by(&item["labels"], MODEL_LABEL).map(str::to_owned),
+    agent: seat.agent,
+    model: seat.model,
     role: named_by(&item["labels"], ROLE_LABEL).map(str::to_owned),
     priority: item["priority"].as_i64().unwrap_or_default(),
     position: item["position"].as_i64().unwrap_or_default(),

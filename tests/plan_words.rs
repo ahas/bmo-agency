@@ -1,15 +1,14 @@
-//! No text of this repository lays a shape over a job's plan or turns `open` the wrong way round.
+//! No text of this repository lays a second shape over a job's plan, or turns `open` the wrong way round.
 //!
-//! The plan is cut to the work: no number of stages is written down anywhere, no stage kind is named as a step of
-//! every plan, and no example sentence is given to copy. `open` says that steps are still to be written behind the
-//! plan's last one; a text saying whether the plan "is finished with" states the opposite of what the field holds.
-//! The words are checked over every file git tracks, prompts included, since the shape used to be taught in the
-//! filing check, the skill, the manual and the field descriptions alike
-//! (`docs/job-review.md`, 「Stages」).
+//! The plan's stages are named once, in `policy/job-review.toml` (`docs/job-review.md`, 「Stages」): no other text
+//! numbers them, names a stage in another place, or hands out an example sentence to copy. `open` says that steps
+//! are still to be written behind the plan's last one; a text saying whether the plan "is finished with" states
+//! the opposite of what the field holds. The words are checked over every file git tracks, prompts included,
+//! since the shape used to be taught in the filing check, the skill, the manual and the field descriptions alike.
 
 use std::process::{Command, Stdio};
 
-/// What no written text may say: the fixed shape of a plan, and `open` read the wrong way round.
+/// What no written text may say: a shape of the plan other than the policy's, and `open` read the wrong way round.
 const SAID_NO_MORE: &[&str] = &[
   "one stage however many",
   "as one stage however",

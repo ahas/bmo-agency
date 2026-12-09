@@ -273,9 +273,11 @@ async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
   scratch
     .run(
       r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = 'question', "review_check" = 'promises',
-           "review_words" = 'Stage two is done.', "review_stages" = $1, "review_stage" = 2, "review_round" = 1
+           "review_words" = 'Stage two is done.', "review_stages" = $1, "review_stage" = 3, "review_round" = 1
          WHERE "id" = 43"#,
-      vec![json!([review.plan_investigate, review.plan_work]).to_string().into()],
+      vec![json!(review.stage.iter().map(|stage| stage.plan.clone()).collect::<Vec<_>>())
+        .to_string()
+        .into()],
     )
     .await;
   agency_server::job_review::say_done(&ground, 43, Vec::new())
@@ -350,10 +352,15 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
   for (turn, answer) in [("work", "Stage two is done."), ("question", "Nothing is left.")] {
     scratch
       .run(
-        r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = $1, "review_stages" = $2, "review_stage" = 2,
+        r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = $1, "review_stages" = $2, "review_stage" = 3,
              "review_round" = 1, "review_check" = 'promises', "review_words" = COALESCE("review_words", '')
            WHERE "id" = 44"#,
-        vec![turn.into(), json!([review.plan_investigate, review.plan_work]).to_string().into()],
+        vec![
+          turn.into(),
+          json!(review.stage.iter().map(|stage| stage.plan.clone()).collect::<Vec<_>>())
+            .to_string()
+            .into(),
+        ],
       )
       .await;
     agency_server::control::work::carry_review_turn(

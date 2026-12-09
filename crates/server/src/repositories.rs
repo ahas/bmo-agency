@@ -69,6 +69,49 @@ pub fn named_by<'a>(labels: &'a serde_json::Value, key: &str) -> Option<&'a str>
   labels[key].as_str().map(str::trim).filter(|named| !named.is_empty() && *named != AUTO)
 }
 
+/// The key of a label naming the agent one stage of a job runs on: `agent-<stage>`, the stage's `key` in the
+/// policy (docs/repositories.md, 「An agent an item names」).
+pub fn stage_agent_label(stage: &str) -> String {
+  format!("{AGENT_LABEL}-{stage}")
+}
+
+/// The key of a label naming the model one stage of a job runs on: `model-<stage>`.
+pub fn stage_model_label(stage: &str) -> String {
+  format!("{MODEL_LABEL}-{stage}")
+}
+
+/// What one stage of a job's plan names for its seat: its own `agent-<stage>` or `model-<stage>` where the item
+/// names one, else the item's own `agent` or `model`, an agent standing over a model; and the role a model is
+/// taken from.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StageSeat {
+  pub agent: Option<String>,
+  pub model: Option<String>,
+  pub role: Option<String>,
+}
+
+/// The seat an item's labels name for stage `stage` of the plan, the stage's own labels over the item's own: an
+/// agent over a model, and a model taken from `role`, the role the job runs as where the item names none.
+pub fn stage_seat(labels: &serde_json::Value, stage: &str, role: &str) -> StageSeat {
+  let stage_agent = named_by(labels, &stage_agent_label(stage));
+  let stage_model = named_by(labels, &stage_model_label(stage));
+  let (agent, model) = if let Some(agent) = stage_agent {
+    (Some(agent), None)
+  } else if let Some(model) = stage_model {
+    (None, Some(model))
+  } else if let Some(agent) = named_by(labels, AGENT_LABEL) {
+    (Some(agent), None)
+  } else {
+    (None, named_by(labels, MODEL_LABEL))
+  };
+
+  StageSeat {
+    agent: agent.map(str::to_owned),
+    model: model.map(str::to_owned),
+    role: (!role.is_empty()).then(|| role.to_owned()),
+  }
+}
+
 /// One repository as its row holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repository {

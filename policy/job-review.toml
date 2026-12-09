@@ -88,9 +88,6 @@ uncommitted_turn = "The review cannot take the work as it stands: files of it st
 # Opens a turn's prompt where the job's session could not be resumed: `{prompt}` the job's own, then the record.
 carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be resumed, so its record stands here, oldest first:\n\n{record}"
 
-# The two stages every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
-# background, and the worker investigates first, then works.
-plan_investigate = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stage, where each is checked as it is done: what the plan leaves open is named in it for that stage, not settled now. What you hand a subagent you do not search again yourself."
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
 # What agency asks the worker about its report where the orderer examines nothing and the turn did not say
@@ -113,19 +110,36 @@ live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600
-plan_work = "Do the work the goal asks, building on the investigation above, until every part of the goal holds and is checked, and commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.
 rewrite_owes = "The goal as the save left it: {goal}. Three judgements follow, and none of them is the save's to make. The stage under way stands and is carried to its end, unless the instruction makes that stage's own step wrong: only then is the job stopped, and a stop on the owner's word is `agency/stop_job`. Work the instruction asks beyond the step under way is written behind the work as steps, or is filed as its own item. Where the goal above cannot hold what was asked without becoming a different work, that work is a new item and not a longer goal. A note tells a running job nothing of this and widens no step it is working."
 # What a supervisor is answered with where an item it files or launches names no agent: the agent is the
 # supervisor's to name, from what it has learned (docs/repositories.md, 「An agent an item names」).
-agent_unnamed = "{item} names no agent and no model, and nothing chooses one for it: name the agent that does it with the label agent=<name>, or the model it runs on with model=<model> beside role=<role>, which takes whichever agent of that role on that model is free at its launch. The agents of the {role} role:\n{agents}\n\nRead your brain for what you learned of which agent does such work well and which falls short, weigh which are free, and name one, or the model; where the owner named either, his word is the label. Then call again with the label set."
+agent_unnamed = "{item} names no agent and no model for its first stage, and nothing chooses one for it: name the agent that does it with the label agent=<name>, or its first stage's own agent-<stage>=<name>, or the model it runs on with model=<model> beside role=<role>, or that stage's model-<stage>=<model> beside role=<role>, which takes whichever agent of that role on that model is free at its launch. The agents of the {role} role:\n{agents}\n\nRead your brain for what you learned of which agent does such work well and which falls short, weigh which are free, and name one, or the model; where the owner named either, his word is the label. Then call again with the label set."
 # What a supervisor filing or launching an item is answered with where its model is one no agent of its role
 # that is switched on runs (docs/repositories.md, 「An agent an item names」).
 no_candidate = "{item} names model={model} for the {role} role, and no agent of that role that is switched on runs that model, so no launch can take it; it is never launched on another agent in its place. The agents of the {role} role:\n{agents}\n\nName a model one of them runs with model=<model>, or one agent with agent=<name>, and call again."
 # What it is answered with where agents of the role run that model and none of them is one this launch may take:
 # `{item}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why it is not taken, and `{agents}`.
 no_candidate_untaken = "{item} names model={model} for the {role} role, and agents of that role run that model, but none of them is one this launch may take, so no launch can take it; it is never launched on another agent in its place. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}\n\nName a model an agent this launch may take runs with model=<model>, or one agent with agent=<name>, and call again; an agent switched off, or filed under an account this launch may not take, is the owner's to switch on or file again."
+
+# The stages every item's job runs in, in order (docs/job-review.md, 「Stages」): the supervisor writes the goal
+# and the background, and the worker investigates first, then works, then verifies. Each stage names its agent
+# and model with the labels `agent-<key>` and `model-<key>` beside the item's own `agent`, `model` and `role`
+# (docs/repositories.md, 「An agent an item names」). `examined` says whether the orderer reads the stage's report
+# before the next is handed over.
+[[stage]]
+key = "investigation"
+examined = false
+plan = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stages, where each is checked as it is done: what the plan leaves open is named in it for those stages, not settled now. What you hand a subagent you do not search again yourself."
+[[stage]]
+key = "implementation"
+examined = true
+plan = "Do the work the goal asks, building on the investigation above, until every part of the goal holds. The verification stage checks it. Commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
+[[stage]]
+key = "verification"
+examined = true
+plan = "Verify every part of the goal against the change the stages above built: run the repository's own checks and tests, read the diff, and confirm each requirement and each check the work named was met. Mend what fails or is missing, commit every change in its checkout before this turn ends, and report what was checked and with what outcome. Add nothing the goal does not ask."
 
 # The check every report is examined by, with what it requires.
 [check]

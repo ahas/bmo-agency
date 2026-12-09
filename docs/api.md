@@ -2669,9 +2669,10 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   a bound or the loss of what ran it. `PATCH /jobs/{jobId}` takes only the two that end a job, `ended` and
   `stopped`, and refuses any other 400.
 
-- **A job names the agent that does its work** as `agentName`, the agent its item's `agent` label named or the
-  one its launch took for its item's `model` label, none for a job launched before items named one; its log's lines stand under that name (`docs/run-records.md`,
-  「Agent log」).
+- **A job names the agent that does its work** as `agentName`, the agent the stage under way runs on: the one
+  the item's `agent-<stage>` or `agent` label names, or the one its launch or stage took for its `model-<stage>`
+  or `model` label; none for a job launched before items named one. Its log's lines stand under the checkout the
+  turn runs in, and each stage's report names the agent it ran on (`docs/run-records.md`, 「Agent log」).
 - **A job and an assignment name where they run twice:** `workerName`, the checkout — the repository's base,
   a support checkout or a checkout on a node — and `repositoryName`, the repository that checkout is of, or
   null for a checkout no repository holds any longer. `GET /assignments` narrows by `repositoryName` and by
@@ -2950,10 +2951,12 @@ service.
     answer, as a launch does, so what that turn brings back, or an end it came to, is told by the next instruction
     or by the job's own end and moves nothing of the answer already given.
   Every job answers `review`: `stages`, the steps it runs in order as its plan last stood, read again as each
-  stage passes, empty for a job of one stage; `stage`, the stage under way counted from 1, or null for the final
-  report; `round`; `check`, the check due now, kept
-  while a question of it is out and null while a work turn runs or its examination has passed; `rejections`; `question`, the owner's question while the work waits on it, else null; and
-  `parked`, whether the job gave its checkout up while that question waited.
+  stage passes, empty for a job of one stage; `stageSeats`, what each stage's labels name for its seat as the
+  launch read them, each with its `agent`, `model` and `role`, or null for a job launched before the job kept
+  them; `stage`, the stage under way counted from 1, or null for the final report; `round`; `check`, the check
+  due now, kept while a question of it is out and null while a work turn runs or its examination has passed;
+  `rejections`; `question`, the owner's question while the work waits on it, else null; and `parked`, whether
+  the job gave its checkout up while that question waited.
 - **A job is stopped by asking its turn to end.** `PATCH /jobs/{jobId}` with `state` `stopped` and
   `POST /job-stops` stop a job alike:
   - the reason, the `report` the stop names, is kept as the job's stop mark, and the job's run is cancelled:

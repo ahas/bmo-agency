@@ -158,7 +158,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 
 ## An agent an item names
 
-- **Every item names the agent its job runs on, or the model and the role it runs on.** The label
+- **Every item names the agent its job's first stage runs on, or the model and the role it runs on.** The label
   `agent=<name>` names an agent of any role as the agency registers it (`docs/role-agents.md`); the labels
   `model=<model>` and `role=<role>` name a model and the role whose agents run it. The supervisor that files the
   item names them, and may change them before it launches it, choosing from what it has learned of the work and
@@ -174,6 +174,14 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   node (`docs/role-agents.md`, 「What an agent is」). Where the named agent leaves the register, moves to
   another role or to an account the ask cannot belong to, the job is ended failed at once with that reason in
   its report, and never left waiting in `starting` on a seat that can never open.
+- **Each stage may name its own agent and model.** The labels `agent-<stage>` and `model-<stage>`, the stage's
+  `key` in `policy/job-review.toml`, stand over the item's own `agent` and `model` for that stage: an agent over
+  a model, and a stage naming neither running on the item's own. A stage naming an agent of another role runs as
+  that agent's role; a stage naming a model alone takes an agent of the item's `role` on it, else of the role the
+  job runs as, the first free by name. The first stage's seat is taken at the launch; each later stage's as its
+  turn goes out, the stage before giving its seat back when the agents differ, and the turn opening a fresh
+  session on the handoff. A stage's agent must stand where the job's checkout does, since the run works in that
+  checkout (`docs/role-agents.md`, 「What an agent is」).
 - **A name agency does not hold is refused as it is set.** The job service refuses an item filed, or an
   `agent`, `role` or `model` label changed, naming an agent, a role or a model agency does not hold, from the
   values agency publishes to it (`docs/agent-control.md`, 「A label agency does not hold is refused as it is
@@ -189,14 +197,14 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
   role or road changes after the launch.
 - **A running job holds fixed what its launch read of its item.** Agency has the job service hold fixed, on the
-  item's lease (bmo-job's `docs/api.md`, "While leased"), the labels `agent`, `role`, `model` and
-  `repositories`, the item's
-  `assigneeName`, the repository its job runs in, and its `scope`, the room the job answers to, with a reason
-  naming the job and the agent it runs on (`docs/api.md`, 「assignments and jobs」). A change of any of them while
-  the job is `starting`, `running` or `reviewing` is refused by the job service with that reason, and the
-  supervisor makes it once the job is stopped, for the item's next launch. The item's words, its title and
-  brief, are the work rather than the conditions it runs under and are not held. Every screen and answer that
-  names a running job's agent names the job's own `agentName`, never the item's label.
+  item's lease (bmo-job's `docs/api.md`, "While leased"), the labels `agent`, `role`, `model`, `repositories`
+  and every stage's `agent-<stage>` and `model-<stage>`, the item's `assigneeName`, the repository its job runs
+  in, and its `scope`, the room the job answers to, with a reason naming the job and the agent its first stage
+  runs on (`docs/api.md`, 「assignments and jobs」). A change of any of them while the job is `starting`,
+  `running` or `reviewing` is refused by the job service with that reason, and the supervisor makes it once the
+  job is stopped, for the item's next launch. The item's words, its title and brief, are the work rather than
+  the conditions it runs under and are not held. Every screen and answer that names a running job's agent names
+  the job's own `agentName`, the agent of the stage under way, never the item's label.
 - **A launch whose agent is busy is refused** 409 `agent-busy` at once, its sentence naming the rule, one run
   at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
   each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing

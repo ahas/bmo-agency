@@ -216,8 +216,8 @@ async fn a_word_said_to_a_running_job_goes_into_the_turn_it_works_now_and_waits_
 }
 
 // A note that reaches a turn settling the plan, a stage that is not examined, is no new instruction there: the
-// paragraph it goes in behind says to do none of its work now and name it in the plan; at the work stage it goes in
-// behind the ordinary paragraph (docs/agent-control.md, 「A note added to the job's item is a word of its
+// paragraph it goes in behind says to do none of its work now and name it in the plan; at a stage after it the note
+// goes in behind the ordinary paragraph (docs/agent-control.md, 「A note added to the job's item is a word of its
 // orderer's」).
 #[tokio::test]
 async fn a_note_reaching_the_plan_asks_none_of_its_work_now() {

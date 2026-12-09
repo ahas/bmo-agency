@@ -296,12 +296,15 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job that moves to another agent, model or session carries its handoff.** The session it leaves writes
   what is done, found, under way and left, and the next session, a relaunch of its item on another agent
   included, opens on it (`docs/sessions.md`, 「The handoff a job's session leaves」).
-- **A job keeps its agent from its first turn to its end.** The seat a job's first turn is let in on stays
-  the job's through every turn after it and every wait between them — its review, a stage passed and the next
-  handed over — and is given back only as the job ends, stopped, failed or done, or as its review pauses it
-  (`docs/job-review.md`, 「The owner's word」). Its next stage, asked by its supervisor's review, runs on that
-  seat at once, waiting for no other run of the role, though another job was let in on the agent while it
-  stood under review (`docs/role-slots.md`, 「The line」).
+- **A job keeps the agent of its stage from that stage's first turn to its pass.** The seat a stage's first
+  turn is let in on stays the job's through every turn of the stage and every wait between them, and is given
+  back only as the job ends, stopped, failed or done, as its review pauses it (`docs/job-review.md`, 「The
+  owner's word」), or as the next stage names another agent. A stage naming no agent of its own runs on the
+  item's own, so the same seat carries it and the next stage runs on it at once, waiting for no other run of
+  the role, though another job was let in on the agent while it stood under review (`docs/role-slots.md`,
+  「The line」). A stage naming another agent gives the stage before it back as its turn asks for that agent,
+  which waits in the line as any ask does; the turn opens a fresh session on the handoff, since the road it
+  leaves is not the one it goes on (`docs/sessions.md`, 「The handoff a job's session leaves」).
 - **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
   candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When

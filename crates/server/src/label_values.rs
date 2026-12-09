@@ -11,16 +11,18 @@ use serde_json::json;
 
 use crate::queue::orderer::JobService;
 use crate::queue::settings;
-use crate::repositories::{AGENT_LABEL, AUTO, MODEL_LABEL, ROLE_LABEL};
+use crate::repositories::{
+  AGENT_LABEL, AUTO, MODEL_LABEL, ROLE_LABEL, stage_agent_label, stage_model_label,
+};
 use crate::role_agents::RoleAgent;
 
 /// The settings rows, one a label key, of the values last published for it, as a JSON list.
 pub const PUBLISHED_PREFIX: &str = "label_values:";
 
 /// The values each label may name: every role the store holds for `role`; every agent, switched on or off, for
-/// `agent`; every model an agent's road names, by its own name and as `<provider>/<model>`, for `model`; and
-/// `auto`, which names none, under each.
-pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<&'static str, Vec<String>> {
+/// `agent` and each stage's `agent-<stage>`; every model an agent's road names, by its own name and as
+/// `<provider>/<model>`, for `model` and each stage's `model-<stage>`; and `auto`, which names none, under each.
+pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<String, Vec<String>> {
   let with_auto = |names: BTreeSet<String>| -> Vec<String> {
     let mut names = names;
 
@@ -32,22 +34,29 @@ pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<&'static str, 
     .filter_map(|agent| Some((agent.provider.as_deref()?, agent.model.as_deref()?)))
     .flat_map(|(provider, model)| [model.to_owned(), format!("{provider}/{model}")])
     .collect();
+  // An agent is named by its key or by its label (docs/role-agents.md, 「What an agent row holds」).
+  let agent_values = with_auto(
+    agents
+      .iter()
+      .flat_map(|agent| [Some(agent.name.clone()), agent.label.clone()])
+      .flatten()
+      .collect(),
+  );
+  let model_values = with_auto(models);
+  let mut held = BTreeMap::from([
+    (ROLE_LABEL.to_owned(), with_auto(roles.iter().cloned().collect())),
+    (AGENT_LABEL.to_owned(), agent_values.clone()),
+    (MODEL_LABEL.to_owned(), model_values.clone()),
+  ]);
 
-  BTreeMap::from([
-    (ROLE_LABEL, with_auto(roles.iter().cloned().collect())),
-    // An agent is named by its key or by its label (docs/role-agents.md, 「What an agent row holds」).
-    (
-      AGENT_LABEL,
-      with_auto(
-        agents
-          .iter()
-          .flat_map(|agent| [Some(agent.name.clone()), agent.label.clone()])
-          .flatten()
-          .collect(),
-      ),
-    ),
-    (MODEL_LABEL, with_auto(models)),
-  ])
+  // Every stage names its own agent and model: the same values, under the label its key names
+  // (docs/repositories.md, 「An agent an item names」).
+  for stage in &policy::job_review::JOB_REVIEW.stage {
+    held.insert(stage_agent_label(&stage.key), agent_values.clone());
+    held.insert(stage_model_label(&stage.key), model_values.clone());
+  }
+
+  held
 }
 
 /// Each label's values published to the job service where they differ from what was last published; what could
@@ -65,7 +74,7 @@ pub async fn publish(db: &DatabaseConnection, service: &JobService) -> Result<()
       continue;
     }
 
-    put(service, key, &values).await?;
+    put(service, &key, &values).await?;
     settings::set(db, &kept, &listed).await.map_err(fault)?;
     println!("label values: {key} published, {} values", values.len());
   }

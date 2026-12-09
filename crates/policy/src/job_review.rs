@@ -2,6 +2,16 @@
 
 use serde::Deserialize;
 
+/// One stage of the plan every job runs in: the key its labels name it by, the words its turn works by, and
+/// whether the orderer examines its report as it ends (docs/job-review.md, 「Stages」).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stage {
+  pub key: String,
+  pub plan: String,
+  pub examined: bool,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobReview {
@@ -101,10 +111,9 @@ pub struct JobReview {
   pub uncommitted_turn: String,
   /// A turn's prompt where the job's session could not be resumed.
   pub carried: String,
-  /// The first of the two stages every item's job runs in: the investigation, which runs on to the work.
-  pub plan_investigate: String,
-  /// The second stage: the work, built on the investigation and examined as it ends.
-  pub plan_work: String,
+  /// The stages every job runs in, in order: each its key, the words its turn works by, and whether the orderer
+  /// examines its report (docs/job-review.md, 「Stages」).
+  pub stage: Vec<Stage>,
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
   /// is left and passes the work once the worker says nothing is.
   pub orderer_examines: bool,

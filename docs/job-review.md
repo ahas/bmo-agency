@@ -74,11 +74,15 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
-- **Every job runs in the same two stages,** whose words stand in `policy/job-review.toml`: the investigation,
-  which settles briefly what the goal needs done, where and how, and the work. No item carries steps of its own,
-  and nothing of a work order is read or written.
-- **The investigation is not examined:** its turn saying with `bmo job done` that it is done whole hands the work
-  stage over. The work is examined, and its pass hands the close over; the job ends once the close's report passed.
+- **Every job runs in the same three stages,** whose words stand in `policy/job-review.toml`: the investigation,
+  which settles briefly what the goal needs done, where and how; the implementation, which does the work; and the
+  verification, which checks the work against the goal and mends what fails. No item carries steps of its own,
+  and nothing of a work order is read or written. Each stage names its own agent and model with the item's
+  `agent-<stage>` and `model-<stage>` labels beside its own `agent`, `model` and `role`
+  (`docs/repositories.md`, 「An agent an item names」).
+- **The investigation is not examined:** its turn saying with `bmo job done` that it is done whole hands the
+  implementation over. The implementation and the verification are examined, each stage's pass handing the next
+  over, and the verification's pass hands the close over; the job ends once the close's report passed.
 - **A review opens on the investigation,** and a rejection sends the stage under way back whole.
 
 ## A stage that is not examined runs on
