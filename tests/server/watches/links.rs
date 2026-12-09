@@ -366,6 +366,12 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
 
   let spec = Spec::read(&roots.spec_path("n1")).unwrap();
 
+  // A Claude Code run's thinking switch reaches the node as the launch composed it: the road's budget,
+  // thinking off's zero, or the launcher's own value where the road names none.
+  assert!(
+    spec.env_keep.iter().any(|kept| kept == agency_server::lines::claude::THINKING_TOKENS),
+    "the run's thinking switch goes to the node"
+  );
   assert_eq!(spec.bridge_verbs, None, "a node of the deployment's own asks for any verb");
 
   assert_eq!(spec.ssh, LOGIN);

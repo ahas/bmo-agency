@@ -187,8 +187,9 @@ side of a remote agent, the rotation, and what a dropped node does.
     the program names under the data root or the prompt tree sent along — never one under the data
     root's credential directory but the call key of the gateway its programs go out on (「The model gateway on a node」 below) — and of
     the program's environment only the run's own variables, the CLI's (the account's token for the nodes
-    among them), its place, its tool token, the console's public address, a supervisor's owner account or unit
-    and the mark of a deployment's own run (`docs/agent-ownership.md`, 「What the supervisor's row carries」), and
+    among them), its place, its tool token, the road's thinking switch, the console's public address, a
+    supervisor's owner account or unit and the mark of a deployment's own run
+    (`docs/agent-ownership.md`, 「What the supervisor's row carries」), and
     a gateway road's own variables: no other token of the bot's leaves this machine. The node's own search
     path and the bridge's socket are laid over it. A command whose program is `claude` runs the workplace's own
     Claude Code there, `<root>/bin/claude-code/claude` in its place, with Claude Code's updater off, once the node's setup

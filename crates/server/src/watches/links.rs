@@ -37,11 +37,12 @@ const PULLED_PLACE_FILES: [&str; 2] = [node_link::serve::PLACE_RECORD, "start-fa
 /// The variables a program on a node is started with, of those this machine's launch gave it: among them the
 /// deploy tree and the code root, each read as the node's copy of it, the console's public address and the account
 /// a supervisor acts for with the mark of a deployment's own run beside it, which its key and its documents are
-/// chosen by, and a gateway road's own, its address, model names, headers, waits and tool search, so the program reaches the
-/// gateway the link carries (docs/work-nodes.md, 「The model gateway on a node」). An auth token is never among them,
+/// chosen by, the thinking switch a Claude Code run's road sets, and a gateway road's own, its address, model
+/// names, headers, waits and tool search, so the program reaches the gateway the link carries
+/// (docs/work-nodes.md, 「The model gateway on a node」). An auth token is never among them,
 /// and an API key only as a person's own `api-key` account hands it to a run of that person, whose node alone it
 /// goes to (docs/supply.md, 「What a person brings」).
-const NODE_ENV_KEEP: [&str; 27] = [
+const NODE_ENV_KEEP: [&str; 28] = [
   "BMO_AGENT_PLACE",
   "BMO_CONSOLE_ADDRESS",
   "BMO_DEPLOY_DIR",
@@ -61,6 +62,7 @@ const NODE_ENV_KEEP: [&str; 27] = [
   "ANTHROPIC_MODEL",
   "ANTHROPIC_DEFAULT_*",
   "ANTHROPIC_CUSTOM_HEADERS",
+  crate::lines::claude::THINKING_TOKENS,
   "API_TIMEOUT_MS",
   "BUN_CONFIG_HTTP_IDLE_TIMEOUT",
   "ENABLE_TOOL_SEARCH",
