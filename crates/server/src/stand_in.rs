@@ -86,7 +86,7 @@ pub async fn step_of(
     answer_tokens: mapping.answer_tokens,
   };
 
-  registered_step(db, key, &asked).await
+  registered_step(db, key, &asked, mapping.thinking_budget).await
 }
 
 /// Whether a provider holds the model a run in a place of its own goes out on (docs/provider-order.md, 「Models
@@ -121,13 +121,14 @@ pub async fn held_thinking(
 }
 
 /// A step on the registration a caller names rather than the one the key maps to: the registration's own
-/// run settings, with the effort the key's agent's own reasoning makes of it, and the answer room the key's
-/// work is given, as the key's mapped step is.
+/// run settings, with the effort the key's agent's own reasoning makes of it, the answer room the key's work
+/// is given, and the most its thinking may spend where the road names a budget, as the key's mapped step is.
 pub async fn registration_step(
   ground: &Ground,
   key: &str,
   registration: &str,
   reasoning: &Reasoning,
+  thinking_budget: Option<i64>,
 ) -> Result<Step, String> {
   let effort =
     effort_of(ground, &ground.machine(), registry::PROVIDER, registration, None, Some(reasoning))
@@ -140,11 +141,17 @@ pub async fn registration_step(
     answer_tokens: None,
   };
 
-  registered_step(&ground.db, key, &asked).await
+  registered_step(&ground.db, key, &asked, thinking_budget).await
 }
 
-// A step on a registered model: its run settings, never below the answer floor the key's work declares.
-async fn registered_step(db: &DatabaseConnection, key: &str, asked: &Mapping) -> Result<Step, String> {
+// A step on a registered model: its run settings, never below the answer floor the key's work declares, and
+// the most its thinking may spend where its road names a budget.
+async fn registered_step(
+  db: &DatabaseConnection,
+  key: &str,
+  asked: &Mapping,
+  thinking_budget: Option<i64>,
+) -> Result<Step, String> {
   let settings = registry::run_settings(db, Some(asked)).await.map_err(|why| why.error)?;
   let profile = WORK_KEYS.profile(key);
   let thinking_floor = match (
@@ -163,7 +170,7 @@ async fn registered_step(db: &DatabaseConnection, key: &str, asked: &Mapping) ->
     model: settings.model.clone(),
     effort: settings.effort.clone().unwrap_or_default(),
     thinking: settings.thinking,
-    thinking_budget: None,
+    thinking_budget,
     answer_tokens: Some(settings.answer_tokens.max(floor)),
   })
 }

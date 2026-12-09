@@ -114,6 +114,12 @@ impl Provider for Registered {
     }
   }
 
+  // A registration's program is Claude Code on the gateway, which reads a cap on a run's thinking, and the
+  // gateway writes that cap into the model request (docs/provider-order.md, 「Effort and thinking」).
+  fn takes_thinking_budget(&self) -> bool {
+    true
+  }
+
   // A registration's words say whether it thinks, which Claude Code says as `medium` for thinking and `low`
   // for none (docs/own-llm.md, 「How requests go」).
   fn claude_effort(&self, word: &str) -> Option<&'static str> {

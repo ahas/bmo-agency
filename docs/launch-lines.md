@@ -38,10 +38,12 @@
   program stands in beside the line's own variables, so no flag moves that is not already the line's. Where the entry names nothing, each line below is as written: a road naming no
   effort hands the program no `--effort` word at all, and it stands at its own level. A pieces-shaped turn reads
   its road the same way as a window-shaped one, its effort and its thinking taken from the road it goes out on.
-- **A road's thinking budget is the environment's, too.** A road naming one hands the program
-  `MAX_THINKING_TOKENS=<budget>` where the run thinks; a road naming none leaves the process environment's
-  value standing, and one that turns thinking off sends `0` over any budget it names. No other word of the line
-  moves, so the budget never changes the prefix the program is given.
+- **A road's thinking budget is the environment's on Claude Code's own road.** A road naming one hands the
+  program `MAX_THINKING_TOKENS=<budget>` where the run thinks; a road naming none leaves the process
+  environment's value standing, and one that turns thinking off sends `0` over any budget it names. On a road
+  the gateway serves the budget is the request's instead: the run sends it in the `x-bmo-thinking-budget`
+  header, and the gateway writes it into the model request (`docs/own-llm.md`, 「How requests go」). No other
+  word of the line moves, so the budget never changes the prefix the program is given.
 - **The advisor is the road's too, on Claude Code's own road alone.** A road naming one puts `--advisor` and
   its model right after the effort word, or after the model where the road names no effort, on the chat line,
   the worker line and the runner lines, as the server's lines

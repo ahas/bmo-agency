@@ -857,6 +857,12 @@ never the model's name.
     request's template words in place of its entry's whole; which settings are sent and their bounds are
     the caller's (`docs/supervisors.md`, 「Its generation settings」), and the hook keeps no list. A request with no such header is
     asked with the program's own values.
+  - **A run's thinking budget is carried from its header into the request.** A run whose road names a
+    thinking budget sends it in `x-bmo-thinking-budget` on every request, and the thinking hook writes it
+    into the chat request as `reasoning_budget_tokens`, the field an engine reads, where the request thinks;
+    an Anthropic-compatible address has it written into its `thinking` choice as `enabled` with
+    `budget_tokens` instead. A request naming no budget carries neither field, so a road naming none runs as
+    it did.
   - **Past thinking goes where the template is told it goes.** A request whose template words name
     `preserve_thinking` off has the thinking of every answer before its last question taken out before
     routing, so the program's history carries no more of it than the template renders; a request naming
@@ -1244,7 +1250,8 @@ never the model's name.
   - **Thinking is an effort word:** a run with thinking on is sent `medium`, which Claude Code sends as
     `thinking` of type `adaptive`; one with it off is sent `low` with its thinking tokens at zero, so it
     names no thinking at all. The gateway carries either to the backend. Whether a run thinks is its
-    order's entry's thinking where that names one, and the registration's thinking default otherwise.
+    order's entry's thinking where that names one, and the registration's thinking default otherwise. A
+    road's `thinkingBudget` rides beside the word, in the `x-bmo-thinking-budget` header above.
   - **Sampling is the run's own:** a run that names sampling settings — a supervisor's pieces-shaped turn, from
     its generation settings, and a job on a repository's pinned registration, from the repository's
     sampling — sends them in the Anthropic custom

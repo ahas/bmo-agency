@@ -26,3 +26,9 @@ export function gatewaySamplingHeaders(sampling: Sampling | undefined): Record<s
 export function gatewayLongToolHeaders(names: readonly string[] | undefined): Record<string, string> {
   return names === undefined || names.length === 0 ? {} : { "x-bmo-long-tools": names.join(",") };
 }
+
+// The header a run names its thinking budget in, which the gateway's thinking hook writes into the model
+// request (docs/provider-order.md, 「Effort and thinking」); none where its road names no budget.
+export function gatewayThinkingBudgetHeaders(budget: number | undefined): Record<string, string> {
+  return budget === undefined ? {} : { "x-bmo-thinking-budget": String(budget) };
+}

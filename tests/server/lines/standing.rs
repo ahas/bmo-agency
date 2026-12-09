@@ -9,15 +9,20 @@ fn a_run_on_the_gateway_names_its_sampling_and_its_programs_long_tools_and_no_wa
 
   assert_eq!(tools, ["Bash", "Agent", "Task", "WebFetch", "WebSearch"]);
   assert_eq!(
-    gateway_headers(Some(r#"{"top_k":20}"#), tools, None),
+    gateway_headers(Some(r#"{"top_k":20}"#), tools, None, None),
     [
       r#"x-bmo-sampling: {"top_k":20}"#,
       "x-bmo-long-tools: Bash,Agent,Task,WebFetch,WebSearch",
     ]
   );
-  assert!(gateway_headers(None, &[], None).is_empty(), "a request names no wait");
   assert_eq!(
-    gateway_headers(None, &[], Some("chat")),
+    gateway_headers(None, &[], None, Some(32_000)),
+    ["x-bmo-thinking-budget: 32000"],
+    "a road's thinking budget goes to the gateway on every request"
+  );
+  assert!(gateway_headers(None, &[], None, None).is_empty(), "a request names no wait");
+  assert_eq!(
+    gateway_headers(None, &[], Some("chat"), None),
     ["x-bmo-role: chat"],
     "a run whose work key names a role says it on every request"
   );

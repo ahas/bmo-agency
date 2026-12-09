@@ -178,6 +178,9 @@ pub struct OnGateway<'a> {
   pub card_terms: harness_machine::card_master::CardTerms,
   /// Whether the run thinks, where its caller knows it otherwise than by the effort word.
   pub thinking: Option<bool>,
+  /// The most tokens the run's thinking may spend, where its road names a budget; the gateway writes it into
+  /// the model request (docs/provider-order.md, 「Effort and thinking」).
+  pub thinking_budget: Option<i64>,
   /// The Claude Code effort word the run goes out with, where the provider's words differ from Claude
   /// Code's.
   pub claude_effort: Option<&'a str>,
@@ -288,7 +291,10 @@ pub async fn gateway_command(
     args[at + 1] = keyed_settings_at(&home, Some(&given), &key_file)?.to_string_lossy().into_owned();
   }
 
-  let mut headers = gateway_headers(on.sampling.as_deref(), ClaudeCode.long_tools(), on.role);
+  // A budget belongs to a run that thinks: the switch stands over it where the run thinks not.
+  let thinking_budget = on.thinking_budget.filter(|_| thinking);
+  let mut headers =
+    gateway_headers(on.sampling.as_deref(), ClaudeCode.long_tools(), on.role, thinking_budget);
 
   headers.push(format!("x-bmo-run: {run_agent}"));
 
@@ -458,9 +464,15 @@ pub(crate) fn keyed_settings_at(
 }
 
 /// The headers a request of a run on the gateway carries: the run's own sampling where it names any, the
-/// tools of its program whose calls wait long where it names any, and the role its prompt is where its work
-/// key names one (docs/own-llm.md, 「Role files」).
-pub fn gateway_headers(sampling: Option<&str>, long_tools: &[String], role: Option<&str>) -> Vec<String> {
+/// tools of its program whose calls wait long where it names any, the role its prompt is where its work
+/// key names one (docs/own-llm.md, 「Role files」), and the most its thinking may spend where its road names
+/// a budget (docs/provider-order.md, 「Effort and thinking」).
+pub fn gateway_headers(
+  sampling: Option<&str>,
+  long_tools: &[String],
+  role: Option<&str>,
+  thinking_budget: Option<i64>,
+) -> Vec<String> {
   let mut headers = Vec::new();
 
   if let Some(sampling) = sampling {
@@ -473,6 +485,10 @@ pub fn gateway_headers(sampling: Option<&str>, long_tools: &[String], role: Opti
 
   if let Some(role) = role {
     headers.push(format!("x-bmo-role: {role}"));
+  }
+
+  if let Some(budget) = thinking_budget {
+    headers.push(format!("x-bmo-thinking-budget: {budget}"));
   }
 
   headers

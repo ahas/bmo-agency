@@ -1233,6 +1233,44 @@ async fn through_litellm_a_runs_long_tools_reach_the_backend_and_each_requests_c
   );
 }
 
+// A run's thinking budget is carried from its header into the request the backend reads, and a run naming
+// none sends no such field (docs/provider-order.md, 「Effort and thinking」).
+#[tokio::test(flavor = "multi_thread")]
+async fn through_litellm_a_runs_thinking_budget_reaches_the_backend() {
+  let (port, seen) = echo_backend().await;
+  let echo = format!(
+    "INSERT INTO registered_models VALUES ('echo', 'Echo', 'echo-model', 32768, 4096, 0, 0, 3, 0);
+     INSERT INTO registered_model_addresses VALUES ('echo', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);"
+  );
+  let world = World::new(&echo).await.on_litellm().start().await;
+  world.serving_within(None, wait_bound()).await;
+
+  let turn = json!({
+    "model": "echo",
+    "max_tokens": 64,
+    "thinking": { "type": "adaptive" },
+    "messages": [{ "role": "user", "content": "hi" }],
+  })
+  .to_string();
+  let key = format!("Bearer {GATEWAY_KEY}");
+  let asked = |budget: Option<&'static str>| {
+    let mut headers = vec![("authorization", key.as_str()), ("content-type", "application/json")];
+    headers.extend(budget.map(|value| ("x-bmo-thinking-budget", value)));
+    headers
+  };
+
+  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(Some("32000")), &turn).await;
+  assert_eq!(status, 200, "{body}\n{}", world.said());
+  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(None), &turn).await;
+  assert_eq!(status, 200, "{body}");
+
+  let seen = seen.lock().unwrap().clone();
+  assert_eq!(seen.len(), 2, "{seen:?}");
+  assert_eq!(seen[0]["reasoning_budget_tokens"], 32_000, "{}", seen[0]);
+  assert_eq!(seen[0]["chat_template_kwargs"]["enable_thinking"], true, "{}", seen[0]);
+  assert!(seen[1].get("reasoning_budget_tokens").is_none(), "{}", seen[1]);
+}
+
 // A registration naming a card service, whose engine the master stands, beside the pair.
 const CARDED: &str = "
   INSERT INTO registered_models (name, label, model, context_tokens, answer_tokens, thinking, walked, added_at, card_service)

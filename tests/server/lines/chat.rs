@@ -1244,6 +1244,64 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
   }
 }
 
+// A run on a registered model names its road's thinking budget to the gateway, in the header its thinking
+// hook writes into the model request, and a road naming none names none (docs/provider-order.md, 「Effort and
+// thinking」).
+#[tokio::test]
+async fn a_registered_run_carries_its_road_s_thinking_budget_to_the_gateway() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  home_chat_agent(&scratch).await;
+
+  let machine = launch_machine(home.path());
+  let variables: HashMap<String, String> = HashMap::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let ground = Ground::new(&service, &machine, None);
+  let cwd = home.path().to_string_lossy().into_owned();
+  let run = chat_run(&ground, &machine, &chat_launch(&cwd), "hello", false).await.unwrap();
+  let door = Door::Gateway {
+    held: Box::new(agency_server::lines::standing::GatewayModel {
+      name: "example-q4".into(),
+      label: "Q4".into(),
+      home: ground.roots.data.join("claude-roads/registered/example-q4"),
+      context_tokens: 1_048_576,
+      answer_tokens: 65_536,
+      thinking: true,
+      registration: None,
+      road: None,
+    }),
+    placement: None,
+  };
+  let step = |budget| agency_server::stand_in::Step {
+    provider: "registered".into(),
+    model: "example-q4".into(),
+    effort: "thinking".into(),
+    thinking: true,
+    thinking_budget: budget,
+    answer_tokens: None,
+  };
+  let budgeted_step = step(Some(32_000));
+  let plain_step = step(None);
+  let budgeted = compose_stand_in(&ground, &machine, &run, &budgeted_step, &door, &[], 1)
+    .await
+    .unwrap()
+    .command
+    .env;
+  let plain = compose_stand_in(&ground, &machine, &run, &plain_step, &door, &[], 1)
+    .await
+    .unwrap()
+    .command
+    .env;
+
+  assert!(
+    budgeted["ANTHROPIC_CUSTOM_HEADERS"].contains("x-bmo-thinking-budget: 32000"),
+    "{budgeted:?}"
+  );
+  assert!(!plain["ANTHROPIC_CUSTOM_HEADERS"].contains("x-bmo-thinking-budget"), "{plain:?}");
+}
+
 /// The items of the list a flag names, none where the words name no such flag.
 fn listed<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
   after(args, flag).map(|list| list.split(',').collect()).unwrap_or_default()

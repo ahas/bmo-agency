@@ -9,6 +9,13 @@ do not serve. So the choice is written where the template reads it and the Anthr
 taken out before the request is routed, and the request goes to chat completions like any other
 (docs/own-llm.md, 「The gateway」).
 
+A run whose road names a thinking budget says it in `x-bmo-thinking-budget`, on every request of
+the run. The template has no word for how many tokens thinking may spend, so the budget is written
+where the engine reads it: `reasoning_budget_tokens` in the chat request. An Anthropic-compatible
+address reads the Messages request itself, so there the budget is written into its `thinking`
+choice, `enabled` with `budget_tokens`, where the request thinks. A request naming no budget gets
+neither field, as before, and a run that thinks not keeps no budget.
+
 The answer needs nothing from here: the gateway already turns the `reasoning_content` a backend
 answers with into the Messages answer's thinking block, streamed or not.
 """
@@ -19,6 +26,35 @@ from litellm.integrations.custom_logger import CustomLogger
 # value names nothing, and the table's default stands.
 THINKING_ON = frozenset({"enabled", "adaptive"})
 THINKING_OFF = "disabled"
+
+# The header a run names its thinking budget in, as the program's custom headers send it.
+THINKING_BUDGET_HEADER = "x-bmo-thinking-budget"
+# The body field an OpenAI-compatible engine reads its thinking budget from.
+BUDGET_FIELD = "reasoning_budget_tokens"
+
+
+def header_value(data: dict, name: str):
+    """The request's header of that name, whatever its case, or None."""
+    request = data.get("proxy_server_request")
+    headers = request.get("headers") if isinstance(request, dict) else None
+    if not isinstance(headers, dict):
+        return None
+    for key, value in headers.items():
+        if isinstance(key, str) and key.lower() == name:
+            return value
+    return None
+
+
+def named_budget(data: dict):
+    """The positive whole number of tokens the request's header names, or None."""
+    value = header_value(data, THINKING_BUDGET_HEADER)
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value.isdigit():
+        return None
+    budget = int(value)
+    return budget if budget > 0 else None
 
 
 def asks_messages(model) -> bool:
@@ -38,7 +74,8 @@ def asks_messages(model) -> bool:
 
 
 def carry_thinking(data: dict) -> dict:
-    """The Messages request body with its thinking choice moved into `chat_template_kwargs`.
+    """The Messages request body with its thinking choice moved into `chat_template_kwargs`, and its budget
+    into the field the engine reads, where the request thinks.
 
     A request that names `enable_thinking` itself is asked as it named it; the Anthropic fields are
     taken out all the same, so that nothing sends it to the Responses API.
@@ -56,24 +93,43 @@ def carry_thinking(data: dict) -> dict:
             del data["output_config"]
 
     kind = thinking.get("type") if isinstance(thinking, dict) else None
+    template = data.get("chat_template_kwargs")
+    template = dict(template) if isinstance(template, dict) else {}
+
     if kind in THINKING_ON:
         enable = True
     elif kind == THINKING_OFF:
         enable = False
     else:
-        return data
+        enable = None
 
-    template = data.get("chat_template_kwargs")
-    template = dict(template) if isinstance(template, dict) else {}
-    template.setdefault("enable_thinking", enable)
-    data["chat_template_kwargs"] = template
+    if enable is not None:
+        template.setdefault("enable_thinking", enable)
+        data["chat_template_kwargs"] = template
+
+    budget = named_budget(data)
+    if budget is not None and template.get("enable_thinking") is True:
+        data[BUDGET_FIELD] = budget
+    return data
+
+
+def carry_budget_in_messages(data: dict) -> dict:
+    """The Messages request of an Anthropic-compatible address with a named budget in its thinking choice,
+    where the request thinks."""
+    budget = named_budget(data)
+    thinking = data.get("thinking")
+    if budget is None or not isinstance(thinking, dict) or thinking.get("type") not in THINKING_ON:
+        return data
+    data["thinking"] = {"type": "enabled", "budget_tokens": budget}
     return data
 
 
 class ThinkingCarrier(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
-        if call_type != "anthropic_messages" or asks_messages(data.get("model")):
+        if call_type != "anthropic_messages":
             return data
+        if asks_messages(data.get("model")):
+            return carry_budget_in_messages(data)
         return carry_thinking(data)
 
 

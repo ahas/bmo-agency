@@ -594,6 +594,7 @@ pub async fn compose(
       pool: None,
     },
     thinking: model.road.map(|_| member_thinking),
+    thinking_budget: road.as_ref().and_then(|road| road.thinking_budget),
     claude_effort,
     backend_effort: model.road.map(|_| effort.as_str()),
     compact_at: None,

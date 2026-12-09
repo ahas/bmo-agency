@@ -189,7 +189,14 @@ pub async fn road_step(
 
   if step.model != taken.model {
     if taken.provider == registry::PROVIDER {
-      return crate::stand_in::registration_step(ground, key, &taken.model, reasoning).await;
+      return crate::stand_in::registration_step(
+        ground,
+        key,
+        &taken.model,
+        reasoning,
+        step.thinking_budget,
+      )
+      .await;
     }
 
     step.model.clone_from(&taken.model);
@@ -386,7 +393,7 @@ async fn step_on(
     });
   }
 
-  crate::stand_in::registration_step(ground, key, model, reasoning)
+  crate::stand_in::registration_step(ground, key, model, reasoning, None)
     .await
     .map_err(NoAnswer::Failed)
 }

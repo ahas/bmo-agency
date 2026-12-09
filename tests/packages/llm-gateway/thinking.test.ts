@@ -48,6 +48,7 @@ async function hook(cases: { data: Body; call_type?: string }[]): Promise<Body[]
 }
 
 const message = { model: "pair-0-1", max_tokens: 1024, messages: [{ role: "user", content: "hi" }] };
+const sent = (headers: Record<string, string>, data: Body = message): Body => ({ ...data, proxy_server_request: { headers } });
 
 describe("the gateway's thinking hook", () => {
   test("carries the caller's choice into the chat template and leaves the rest to the table", async () => {
@@ -75,10 +76,57 @@ describe("the gateway's thinking hook", () => {
     expect(chat).toEqual({ model: "pair-0-1", messages: [], thinking: { type: "enabled" } });
   });
 
+  test("carries a run's thinking budget where the engine reads it, and only where the request thinks", async () => {
+    const headers = { "x-bmo-thinking-budget": "32000" };
+    const [carried, off, absent, noBudget, zero, upper] = await hook([
+      { data: sent(headers, { ...message, thinking: { type: "adaptive" } }) },
+      { data: sent(headers, { ...message, thinking: { type: "disabled" } }) },
+      { data: sent(headers) },
+      { data: { ...message, thinking: { type: "adaptive" } } },
+      { data: sent({ "x-bmo-thinking-budget": "0" }, { ...message, thinking: { type: "adaptive" } }) },
+      { data: sent({ "X-BMO-Thinking-Budget": "32000" }, { ...message, thinking: { type: "adaptive" } }) },
+    ]);
+
+    expect(carried).toEqual({
+      ...message,
+      proxy_server_request: { headers },
+      chat_template_kwargs: { enable_thinking: true },
+      reasoning_budget_tokens: 32000,
+    });
+    // Thinking off keeps no budget, and a request naming none keeps the table's off.
+    expect(off).toEqual({ ...message, proxy_server_request: { headers }, chat_template_kwargs: { enable_thinking: false } });
+    expect(absent).toEqual({ ...message, proxy_server_request: { headers } });
+    expect(noBudget).toEqual({ ...message, chat_template_kwargs: { enable_thinking: true } });
+    // A budget that is no positive whole number names none.
+    expect(zero).toEqual({ ...message, proxy_server_request: { headers: { "x-bmo-thinking-budget": "0" } }, chat_template_kwargs: { enable_thinking: true } });
+    expect(upper).toEqual({
+      ...message,
+      proxy_server_request: { headers: { "X-BMO-Thinking-Budget": "32000" } },
+      chat_template_kwargs: { enable_thinking: true },
+      reasoning_budget_tokens: 32000,
+    });
+  });
+
   test("leaves an Anthropic-compatible address's thinking in the Messages request", async () => {
     const asked = { ...message, model: "messages-model", thinking: { type: "enabled", budget_tokens: 2048 }, output_config: { effort: "high" } };
     const [kept] = await hook([{ data: asked }]);
 
     expect(kept).toEqual(asked);
+  });
+
+  test("writes a named budget into an Anthropic-compatible address's thinking choice where it thinks", async () => {
+    const headers = { "x-bmo-thinking-budget": "32000" };
+    const [budgeted, off] = await hook([
+      { data: sent(headers, { ...message, model: "messages-model", thinking: { type: "adaptive" } }) },
+      { data: sent(headers, { ...message, model: "messages-model", thinking: { type: "disabled" } }) },
+    ]);
+
+    expect(budgeted).toEqual({
+      ...message,
+      model: "messages-model",
+      proxy_server_request: { headers },
+      thinking: { type: "enabled", budget_tokens: 32000 },
+    });
+    expect(off).toEqual({ ...message, model: "messages-model", proxy_server_request: { headers }, thinking: { type: "disabled" } });
   });
 });

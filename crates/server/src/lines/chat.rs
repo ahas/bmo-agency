@@ -1593,6 +1593,7 @@ pub async fn compose_stand_in(
           .and_then(|profile| profile.prefix_role.as_deref()),
         card_terms: sent_run.cards.terms.clone(),
         thinking,
+        thinking_budget: step.thinking_budget,
         claude_effort,
         backend_effort,
         compact_at: worker.and_then(|worker| worker.compact_at),

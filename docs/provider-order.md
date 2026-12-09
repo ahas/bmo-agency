@@ -286,11 +286,14 @@ person's run goes out inside its road is `docs/supply.md`.
   turns it on at `thinking`; on Claude Code the switch is the program's environment, whatever the word.
 - **A road may cap the tokens its thinking spends** with `thinkingBudget`, a whole number above zero; none
   leaves the program's own. Each provider answers for itself whether its program reads such a cap
-  (`takes_thinking_budget`), and only Claude Code does: its cap is `MAX_THINKING_TOKENS`, a road naming none
-  leaves the process environment's value standing, and a road that turns thinking off sends `0` however its
-  budget reads. A budget on any other provider is refused as the road is written, since the gateway's hook
-  carries only whether a run thinks, never how many tokens that may take. A budget names a run's thinking on
-  where its road names no switch, as an effort does.
+  (`takes_thinking_budget`). On Claude Code its cap is `MAX_THINKING_TOKENS`: a road naming none leaves the
+  process environment's value standing, and a road that turns thinking off sends `0` however its budget
+  reads. A run on a registered model sends its budget to the gateway in the `x-bmo-thinking-budget` header,
+  and the gateway's thinking hook writes it into the model request as `reasoning_budget_tokens`, or into an
+  Anthropic-compatible address's thinking choice (`docs/own-llm.md`, 「The gateway」). A budget on any other
+  provider is refused as the road is written: its own transport names no cap, and the gateway writes one only
+  for the registry's provider. A budget names a run's thinking on where its road names no switch, as an effort
+  does.
 - **A level the road's model does not take is refused as the road is written,** and a road written before
   the model's catalogue named its levels runs at the provider's default for that run.
 - **What a run went out with is what its record, its session's key and its prefix digest carry,** so a

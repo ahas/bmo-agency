@@ -50,6 +50,20 @@ fn a_thinking_budget_is_named_only_on_a_program_that_reads_one() {
   assert_eq!(agency_server::order::thinking_budget_refusal(claude, &budgeted), None);
   assert_eq!(budgeted.thinks(), Some(true), "a run whose thinking is capped thinks");
 
+  // A registered model's run is Claude Code on the gateway, whose hook writes the budget into the model request.
+  let mut registered = entry("registered", "example-q4");
+  registered.thinking_budget = Some(32_000);
+
+  assert_eq!(
+    agency_server::order::thinking_budget_refusal(
+      harness_providers::provider("registered").expect("the registry stands"),
+      &registered
+    ),
+    None,
+    "the gateway carries a registered run's thinking budget"
+  );
+  assert_eq!(registered.thinks(), Some(true));
+
   let mut codex = entry("codex", "gpt-5.6-sol");
   codex.thinking_budget = Some(32_000);
 

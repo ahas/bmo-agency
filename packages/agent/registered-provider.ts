@@ -6,7 +6,7 @@ import { claudeCodeAt, claudeResidentAt } from "./claude-code";
 import { defaultOwnLlmAnswerTokens } from "./own-llm";
 import { providerSettingsArchive } from "./provider-order";
 import { dataPath } from "@agency/support/roots";
-import { gatewayLongToolHeaders, gatewaySamplingHeaders, gatewayUrl } from "./gateway/address";
+import { gatewayLongToolHeaders, gatewaySamplingHeaders, gatewayThinkingBudgetHeaders, gatewayUrl } from "./gateway/address";
 import { missingOnMachine } from "./provider-facts";
 import { providerDeclaration } from "./provider-declaration";
 import declaredRegistered from "@agency/policy/providers/registered.toml";
@@ -97,7 +97,7 @@ export const registeredEndpoint: ClaudeEndpoint = {
   ownWords: (declaredRegistered as { gateway: { own_words: string[] } }).gateway.own_words,
   // A run on a registration of several nodes names the one its session stands on, so every request
   // of the session is asked of that node alone.
-  async model(run: Pick<HarnessRun, "model" | "effort" | "placement" | "sampling">, longTools?: readonly string[]): Promise<EndpointModel> {
+  async model(run: Pick<HarnessRun, "model" | "effort" | "placement" | "sampling" | "thinkingBudget">, longTools?: readonly string[]): Promise<EndpointModel> {
     const registration = await registrationNamed(run.model);
 
     if (run.placement !== undefined && !registration.addresses.some((one) => one.node === run.placement)) {
@@ -112,6 +112,7 @@ export const registeredEndpoint: ClaudeEndpoint = {
       headers: {
         ...gatewaySamplingHeaders(run.sampling),
         ...gatewayLongToolHeaders(longTools),
+        ...gatewayThinkingBudgetHeaders(run.thinkingBudget),
       },
       thinking: thinks(registration, run.effort),
       home: join(homes(), registration.name),
