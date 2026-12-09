@@ -1,4 +1,4 @@
-//! The roles policy (docs/agent-roles.md, 「The roles the policy seeds」): the twelve seeded roles with their
+//! The roles policy (docs/agent-roles.md, 「The roles the policy seeds」): the ten seeded roles with their
 //! lines, caps, sessions, descriptions, provider prompts and orders, the defaults nothing names, the
 //! supervisor bundles and the shape of a role's name.
 
@@ -8,7 +8,7 @@ use policy::roles::*;
 use regex::Regex;
 
 #[test]
-fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
+fn the_policy_seeds_the_ten_roles_in_the_order_a_screen_lists_them() {
   let names: Vec<&str> = ROLES.roles.iter().map(|role| role.name.as_str()).collect();
 
   assert_eq!(
@@ -16,6 +16,8 @@ fn the_policy_seeds_the_eleven_roles_in_the_order_a_screen_lists_them() {
     [
       "worker",
       "coder",
+      "scout",
+      "verifier",
       "producer",
       "voyager",
       "seeker",
@@ -33,6 +35,8 @@ fn each_role_starts_with_the_agents_the_owner_decided() {
   for (name, cap) in [
     ("worker", 3),
     ("coder", 3),
+    ("scout", 1),
+    ("verifier", 1),
     ("producer", 2),
     ("translator", 1),
     ("transliterator", 1),
@@ -61,7 +65,11 @@ fn every_order_names_a_provider_once_and_every_role_names_its_line() {
     .map(|role| role.name.as_str())
     .collect();
 
-  assert_eq!(follows, ["coder"], "the roles whose road follows the supervisor that asks them");
+  assert_eq!(
+    follows,
+    ["coder", "scout", "verifier"],
+    "the roles whose road follows the supervisor that asks them"
+  );
 
   for role in &ROLES.roles {
     let providers: BTreeSet<&str> = role.order.iter().map(|entry| entry.provider.as_str()).collect();
@@ -144,6 +152,19 @@ fn every_role_declares_its_description() {
     let description = role.description.as_deref().unwrap_or_default();
 
     assert!(!description.trim().is_empty(), "{} states no description", role.name);
+  }
+}
+
+#[test]
+fn the_scout_and_the_verifier_are_worker_line_roles_with_one_agent_each() {
+  for (name, prompt) in [("scout", "scout.md"), ("verifier", "verifier.md")] {
+    let role = ROLES.role(name).unwrap();
+
+    assert_eq!(role.line, "worker", "{name}");
+    assert_eq!(role.agents, 1, "{name} is seeded with one agent");
+    assert_eq!(role.prompt.as_deref(), Some(prompt), "{name}");
+    assert_eq!(role.bundles, ["queue.read", "web.read", "brain.lessons"], "{name}");
+    assert!(role.order.is_empty(), "{name}'s one agent follows the supervisor that asks it");
   }
 }
 

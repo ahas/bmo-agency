@@ -16,7 +16,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   change anywhere else.
 - **A bundle is a capability of the tool host** (`mcp-host.md`, 「Namespaces and capabilities」): a named set
   of tools a session is shown once its record holds it, and the right the tools' own refusals read.
-- **The workers, the coder, the producer, the voyager, the seeker, the translator,
+- **The workers, the coder, the scout, the verifier, the producer, the voyager, the seeker, the translator,
   the transliterator and the note assistant are roles alike.** Nothing tells one role from another
   but what its row says.
 
@@ -133,6 +133,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   |---|---|---|---|---|---|---|---|---|
   | `worker` | Worker | worker | `queue.read`, `web.read`, `brain.lessons` | 3 | none | none | policy | keep |
   | `coder` | Coder | worker | `queue.read`, `web.read`, `brain.lessons` | 3 | `coder.md` | `claude-code`: `coder-claude-code.md` | policy | keep |
+  | `scout` | Scout | worker | `queue.read`, `web.read`, `brain.lessons` | 1 | `scout.md` | none | policy | keep |
+  | `verifier` | Verifier | worker | `queue.read`, `web.read`, `brain.lessons` | 1 | `verifier.md` | none | policy | keep |
   | `producer` | Producer | worker | `queue.read`, `web.read`, `room.send`, `brain.lessons` | 2 | `producer.md` | none | policy | keep |
   | `voyager` | Voyager | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
@@ -198,6 +200,21 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **Which jobs name it:** an item whose work changes a repository's code names `coder`; one whose work is
   not code names `worker`, and an item naming no role stays `worker` (`docs/repositories.md`, 「A job」).
   An item already raised keeps the role it named, so every existing job runs as it did.
+
+## The scout and verifier roles
+
+- **The scout investigates and reports.** Seeded from `prompts/roles/scout.md`, it reads a repository's code and
+  documents for the question or item it is given and leaves a report whose every finding names its ground — the
+  file and line, the document and its section, or the page it read — and which keeps what it read apart from what
+  it infers. Its line is the worker line, and its bundles are the worker's: `queue.read`, `web.read` and
+  `brain.lessons`.
+- **The verifier checks another agent's result and rules on it.** Seeded from `prompts/roles/verifier.md`, it
+  checks the result against the goal, the requirements and the checks the work named, reaching each ground
+  itself rather than taking a report's word, and leaves whether the result passes and, where it fails, each
+  thing that does not hold with how it was checked. Its line and bundles are the scout's.
+- **Each is seeded with one agent, on no road,** so a run of it a supervisor asks goes out on that supervisor's
+  own provider, model and effort until the owner sets the agent a road (「A role whose agents name no road
+  follows the supervisor that asks it」). The owner may add further agents to either.
 
 ## The producer role
 

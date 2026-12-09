@@ -103,6 +103,32 @@ agents = 3
 bundles = ["queue.read", "web.read", "brain.lessons"]
 order = []
 
+# The scout: the investigation role a job or a supervisor names to read a repository's code and documents and
+# leave a report whose every finding names its ground (docs/agent-roles.md, 「The scout and verifier roles」).
+# Its one agent names no road, so a run of it follows the supervisor that asks it.
+[[roles]]
+name = "scout"
+label = "Scout"
+description = "Investigates the code and documents of a repository and leaves a report that grounds every finding in what it read."
+line = "worker"
+prompt = "scout.md"
+agents = 1
+bundles = ["queue.read", "web.read", "brain.lessons"]
+order = []
+
+# The verifier: the validation role a job or a supervisor names to check another agent's result against what
+# it was asked to do, leaving whether it passes and the grounds for that verdict. Its one agent names no road,
+# so a run of it follows the supervisor that asks it.
+[[roles]]
+name = "verifier"
+label = "Verifier"
+description = "Checks another agent's result against what it was asked to do and leaves whether it passes, with the grounds."
+line = "worker"
+prompt = "verifier.md"
+agents = 1
+bundles = ["queue.read", "web.read", "brain.lessons"]
+order = []
+
 # The producer: a role whose items make videos with the video-shotcraft studio, which reads its items, the
 # web and sends the finished file into a room (docs/agent-roles.md, 「The producer role」).
 [[roles]]
