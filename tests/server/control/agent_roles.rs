@@ -59,6 +59,18 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
       ("worker-03", "deepseek-flash")
     ]
   );
+  // The scout and the verifier stand seeded with one agent each, on no road, and with the text of their prompt
+  // files (docs/agent-roles.md, 「The scout and verifier roles」).
+  for name in ["scout", "verifier"] {
+    let seeded = role(&listing, name).unwrap_or_else(|| panic!("{name} is not seeded: {listing}"));
+    let prompt =
+      std::fs::read_to_string(format!("{}/prompts/roles/{name}.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
+
+    assert_eq!(seeded["maxConcurrent"], 1, "{seeded}");
+    assert_eq!(seeded["agents"].as_array().unwrap().len(), 1, "{seeded}");
+    assert_eq!(seeded["followsSupervisor"], true, "{seeded}");
+    assert_eq!(seeded["prompt"], prompt, "{name}");
+  }
   // Whether a run keeps its session and the share its session is folded at are each agent's own, given by its
   // role's declaration and answered on no role.
   let settings = |name: &str, field: &str| -> Vec<Value> {
