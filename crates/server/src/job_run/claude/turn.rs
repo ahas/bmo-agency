@@ -134,8 +134,10 @@ pub async fn runner_command(
   let (Some(line), Some(instructions)) = (&apart.line, &apart.system_prompt) else {
     return Err(crate::lines::fault("a session on the worker line names no runner line"));
   };
-  let run = given_run(ground, &trees, line, instructions, (apart.model.as_str(), effort, tier)).await?;
-  let mut env = command_env(ground.env(), account, &Runs::here(ground), run.thinking)?;
+  let mut run = given_run(ground, &trees, line, instructions, (apart.model.as_str(), effort, tier)).await?;
+  run.thinking = work.mapping.thinking.unwrap_or(run.thinking);
+  run.thinking_budget = work.mapping.thinking_budget;
+  let mut env = command_env(ground.env(), account, &Runs::here(ground), run.thinking, run.thinking_budget)?;
 
   for (name, value) in
     work.variables.clone().into_iter().chain(crate::lines::token::record_variables(apart))
@@ -192,8 +194,11 @@ pub async fn role_command(
   .unwrap_or_default();
   line.model.clone_from(&apart.model);
   line.tier.clone_from(&work.mapping.tier);
+  line.thinking = work.mapping.thinking.unwrap_or(line.thinking);
+  line.thinking_budget = work.mapping.thinking_budget;
 
-  let mut env = command_env(ground.env(), account, &Runs::here(ground), line.thinking)?;
+  let mut env =
+    command_env(ground.env(), account, &Runs::here(ground), line.thinking, line.thinking_budget)?;
 
   for (name, value) in
     work.variables.clone().into_iter().chain(crate::lines::token::record_variables(apart))

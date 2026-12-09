@@ -59,6 +59,8 @@ pub struct RunnerRun {
   pub tools_allowed: &'static str,
   pub host_commands: bool,
   pub thinking: bool,
+  /// The most its thinking may spend, where its road names a budget; none for the program's own.
+  pub thinking_budget: Option<i64>,
   pub cwd: PathBuf,
   /// The model the program may consult, its seat's road's where that names one (docs/provider-order.md, 「The
   /// advisor」).
@@ -321,6 +323,7 @@ pub async fn given_run(
     tools_allowed: runner.tools_allowed(),
     host_commands: carries.slash_commands,
     thinking: reasoning_of(ground, name).await?.thinking.unwrap_or(true),
+    thinking_budget: None,
     cwd: trees.agents.join(name),
     advisor,
   })

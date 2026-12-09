@@ -59,6 +59,8 @@ fn work(resume: Resume) -> WorkParts {
       effort: Some("high".into()),
       tier: None,
       answer_tokens: None,
+      thinking: None,
+      thinking_budget: None,
     },
     resume,
     cwd: String::new(),
@@ -393,6 +395,8 @@ async fn the_place_road_judges_the_turns_word_about_its_session() {
     effort: Some("high".into()),
     tier: None,
     answer_tokens: None,
+    thinking: None,
+    thinking_budget: None,
   };
   let composed = agency_server::lines::role::compose(&ground, &trees, &apart, RUN_ROLE, &mapping)
     .await

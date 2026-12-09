@@ -372,8 +372,6 @@ pub fn account_env(
   }
 }
 
-/// The program's environment: the launching process's with the line's own variables, the login's over
-/// it as handed where the program runs, and thinking turned off where the run thinks not.
 /// The launch line for an Endpoint account and an agent's configured model: Claude Code on the
 /// account's endpoint, the model id mapped to the family word the account's model map names, and the
 /// environment that carries the endpoint, its key and its family defaults. An id the map does not name
@@ -432,11 +430,15 @@ pub fn endpoint_launch(account: &Account, model: &str, effort: &str) -> Result<C
 /// 「The model, the effort and the thinking are the road's」).
 pub const THINKING_TOKENS: &str = "MAX_THINKING_TOKENS";
 
+/// The program's environment: the process's own, the line's variables over it, the login's, its thinking
+/// off where the run thinks not, and the most its thinking may spend where its road names a budget
+/// (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
 pub fn command_env(
   process: &BTreeMap<String, String>,
   account: Option<&Account>,
   runs: &Runs,
   thinking: bool,
+  thinking_budget: Option<i64>,
 ) -> Result<BTreeMap<String, Option<String>>, Refusal> {
   let mut env: BTreeMap<String, Option<String>> =
     process.iter().map(|(name, value)| (name.clone(), Some(value.clone()))).collect();
@@ -449,6 +451,8 @@ pub fn command_env(
 
   if !thinking {
     env.insert(THINKING_TOKENS.to_owned(), Some("0".to_owned()));
+  } else if let Some(budget) = thinking_budget {
+    env.insert(THINKING_TOKENS.to_owned(), Some(budget.to_string()));
   }
 
   Ok(env)

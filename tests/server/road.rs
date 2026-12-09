@@ -26,6 +26,7 @@ fn entry(provider: &str, model: &str) -> Entry {
     model: model.into(),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
   }
@@ -36,6 +37,47 @@ fn order(entries: &[(&str, &str)]) -> Order {
     entries: entries.iter().map(|(provider, model)| entry(provider, model)).collect(),
     forced: None,
   }
+}
+
+// A thinking budget belongs to a provider whose program reads a cap on it, and a road that turns thinking
+// off keeps its budget while the switch stands over it (docs/provider-order.md, 「Effort and thinking」).
+#[test]
+fn a_thinking_budget_is_named_only_on_a_program_that_reads_one() {
+  let claude = harness_providers::provider("claude-code").expect("Claude Code stands");
+  let mut budgeted = entry("claude-code", "claude-opus-5");
+  budgeted.thinking_budget = Some(32_000);
+
+  assert_eq!(agency_server::order::thinking_budget_refusal(claude, &budgeted), None);
+  assert_eq!(budgeted.thinks(), Some(true), "a run whose thinking is capped thinks");
+
+  let mut codex = entry("codex", "gpt-5.6-sol");
+  codex.thinking_budget = Some(32_000);
+
+  assert!(
+    agency_server::order::thinking_budget_refusal(
+      harness_providers::provider("codex").expect("Codex stands"),
+      &codex
+    )
+    .is_some_and(|why| why.contains("takes no thinking budget"))
+  );
+
+  let off = Entry {
+    thinking: Some("off".into()),
+    ..budgeted.clone()
+  };
+
+  assert_eq!(agency_server::order::thinking_budget_refusal(claude, &off), None);
+  assert_eq!(off.thinks(), Some(false), "the switch stands over the budget");
+
+  let zero = Entry {
+    thinking_budget: Some(0),
+    ..budgeted
+  };
+
+  assert!(
+    agency_server::order::thinking_budget_refusal(claude, &zero)
+      .is_some_and(|why| why.contains("above zero"))
+  );
 }
 
 fn step(provider: &str, answer: Answer) -> Step {

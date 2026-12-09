@@ -54,6 +54,8 @@ fn asked(name: &str, unit: Option<&str>) -> WorkParts {
       effort: None,
       tier: None,
       answer_tokens: None,
+      thinking: None,
+      thinking_budget: None,
     },
     resume: Resume::Auto,
     cwd: String::new(),

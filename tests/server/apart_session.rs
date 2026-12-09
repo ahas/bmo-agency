@@ -271,6 +271,8 @@ fn work(variables: &[(&str, &str)]) -> WorkParts {
       effort: Some("medium".into()),
       tier: Some("standard".into()),
       answer_tokens: None,
+      thinking: None,
+      thinking_budget: None,
     },
     resume: Resume::Fresh,
     cwd: String::new(),
@@ -1115,6 +1117,8 @@ async fn stood_on(
     effort: Some("high".into()),
     tier: None,
     answer_tokens: None,
+    thinking: None,
+    thinking_budget: None,
   };
   let role = apart.role.clone().unwrap();
   let composed = agency_server::lines::role::compose(ground, &trees, apart, &role, &mapping)
@@ -1134,6 +1138,7 @@ async fn stood_on(
     model: apart.model.clone(),
     effort: "high".into(),
     thinking: true,
+    thinking_budget: None,
     answer_tokens: None,
   };
 

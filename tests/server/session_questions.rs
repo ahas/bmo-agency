@@ -184,6 +184,8 @@ fn work(hears: bool) -> WorkParts {
       effort: None,
       tier: None,
       answer_tokens: None,
+      thinking: None,
+      thinking_budget: None,
     },
     resume: Resume::Fresh,
     cwd: "/tmp/run".into(),

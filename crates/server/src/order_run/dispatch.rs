@@ -324,6 +324,7 @@ pub async fn named_road<C: ConnectionTrait>(
     model: model.to_owned(),
     effort: own.and_then(|entry| entry.effort.clone()),
     thinking: own.and_then(|entry| entry.thinking.clone()),
+    thinking_budget: own.and_then(|entry| entry.thinking_budget),
     answer_tokens: own.and_then(|entry| entry.answer_tokens),
     advisor: own.and_then(|entry| entry.advisor.clone()),
   })
@@ -601,6 +602,10 @@ pub async fn judged_road(
       .order
       .entry_of(&held.provider, &held.model)
       .and_then(|entry| entry.thinking.clone()),
+    thinking_budget: role
+      .order
+      .entry_of(&held.provider, &held.model)
+      .and_then(|entry| entry.thinking_budget),
     answer_tokens: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.answer_tokens),
     advisor: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.advisor.clone()),
   });

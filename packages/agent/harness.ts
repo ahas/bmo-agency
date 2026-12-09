@@ -163,6 +163,9 @@ export interface HarnessRun {
   // Whether the model thinks before it answers. Off for a judgement that needs none, where the
   // thinking is what pushed the run past its timeout.
   thinking: boolean;
+  // The most tokens this run's thinking may spend, where its road names a budget and its program
+  // reads a cap on it. Absent for the program's own, the process environment's standing.
+  thinkingBudget?: number;
   // The agent's own thinking and effort, as its row names them, where the run is an agent's: what each
   // provider makes of it as a tier mapping is laid on the run. Absent on a run no agent's choice
   // reaches — a gate, a co-worker, a keepalive of a place no agent owns.

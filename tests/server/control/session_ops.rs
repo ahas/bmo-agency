@@ -151,6 +151,8 @@ async fn a_role_sessions_turn_goes_out_on_the_sessions_road_with_the_parts_it_na
         effort: Some("high".into()),
         tier: None,
         answer_tokens: work.mapping.answer_tokens,
+        thinking: None,
+        thinking_budget: None,
       },
       resume: Resume::Session {
         id: "harness-1".into()

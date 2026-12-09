@@ -75,11 +75,13 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     (「Which agent a run takes」); a label two of them read alike names neither and is refused;
   - **its role,** one the store holds;
   - **its roads,** `roads`, an ordered list, each a road: `provider`, `account` where the provider holds logins,
-    `model`, `effort`, `thinking` (`on`, `off` or the provider's own), `answerTokens` and `advisor` (the model
+    `model`, `effort`, `thinking` (`on`, `off` or the provider's own), `thinkingBudget` (the most tokens its
+    thinking may spend where the provider's program reads a cap; `docs/provider-order.md`, 「Effort and
+    thinking」), `answerTokens` and `advisor` (the model
     its program may consult, or none; `docs/provider-order.md`, 「The advisor」), each where it is set; none where
     it follows its asker alone (「An agent's roads」 below). The first road's fields stand on the agent as
-    `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens` and `advisor` for a reader that reads
-    one road;
+    `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor` for a
+    reader that reads one road;
   - **whether it follows its asker,** `followsAsker`: true or false, or none where its role's setting stands
     (「An agent that follows its asker」 below);
   - **whether it is switched on,** `enabled`; an agent switched off takes no run and counts for nothing;
@@ -174,7 +176,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   「role-agents」). A member's change of the roads of an agent given of a fixed declaration is refused 403
   `declared-fixed`, and a person's change of their own agent's roads needs the chain's `agency.road-choice`,
   refused 403 `road-choice-withheld` without it. A write of the agent's own `provider`, `account`, `model`, `effort`, `thinking`,
-  `answerTokens` or `advisor` changes the first road, and adds it where the list is empty. Each answers the agent
+  `thinkingBudget`, `answerTokens` or `advisor` changes the first road, and adds it where the list is empty. Each answers the agent
   as it stands, with `runningWork` `run-to-end`: a run already let in keeps the road it went out on, and the list
   holds from the next (`docs/change-branches.md`).
 

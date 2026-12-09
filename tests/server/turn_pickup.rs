@@ -1402,6 +1402,8 @@ fn job_work(cwd: &str, run: &str) -> agent_session::WorkParts {
       effort: None,
       tier: None,
       answer_tokens: None,
+      thinking: None,
+      thinking_budget: None,
     },
     resume: agent_session::Resume::Fresh,
     cwd: cwd.into(),

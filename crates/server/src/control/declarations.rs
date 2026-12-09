@@ -199,6 +199,7 @@ fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
         agent.model = declaration.model.clone();
         agent.effort = declaration.effort.clone();
         agent.thinking = declaration.thinking.clone();
+        agent.thinking_budget = declaration.thinking_budget;
         agent.answer_tokens = declaration.answer_tokens;
         agent.advisor = declaration.advisor.clone();
         agent.fallbacks = declaration.fallbacks.clone();

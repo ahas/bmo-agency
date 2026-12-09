@@ -231,7 +231,7 @@ pub struct WorkParts {
 }
 
 /// The line a work turn is laid on: its model, and the effort, the tier and the answer ceiling it names
-/// where it names them.
+/// where it names them, and the most tokens its thinking may spend where the road names one.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Mapping {
   pub model: String,
@@ -241,6 +241,11 @@ pub struct Mapping {
   pub tier: Option<String>,
   #[serde(default)]
   pub answer_tokens: Option<u64>,
+  /// Whether the run thinks, where its road names a switch; none for the provider's own.
+  #[serde(default)]
+  pub thinking: Option<bool>,
+  #[serde(default, alias = "thinkingBudget")]
+  pub thinking_budget: Option<i64>,
 }
 
 /// Which session a work turn goes on: the one kept for its model and login, a fresh one, or the one named.

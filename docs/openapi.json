@@ -22784,6 +22784,15 @@
             "description": "`on`, `off`, or null for the provider's own",
             "default": null
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the\nprogram's own",
+            "default": null
+          },
           "answerTokens": {
             "type": [
               "integer",
@@ -22883,6 +22892,7 @@
           "model",
           "effort",
           "thinking",
+          "thinkingBudget",
           "answerTokens",
           "advisor",
           "roads",
@@ -22950,6 +22960,15 @@
             ],
             "default": null
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the\nprogram's own",
+            "default": null
+          },
           "answerTokens": {
             "type": [
               "integer",
@@ -22972,6 +22991,7 @@
           "model",
           "effort",
           "thinking",
+          "thinkingBudget",
           "answerTokens",
           "advisor"
         ],
@@ -23089,6 +23109,13 @@
               "string",
               "null"
             ]
+          },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "answerTokens": {
             "type": [
@@ -23260,6 +23287,15 @@
             "description": "`on`, `off`, or null for the provider's own",
             "default": null
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the\nprogram's own",
+            "default": null
+          },
           "roads": {
             "type": "array",
             "items": {
@@ -23288,6 +23324,7 @@
           "model",
           "effort",
           "thinking",
+          "thinkingBudget",
           "roads",
           "answers",
           "reason"
@@ -23325,6 +23362,15 @@
             ],
             "default": null
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the\nprogram's own",
+            "default": null
+          },
           "answerTokens": {
             "type": [
               "integer",
@@ -23355,6 +23401,7 @@
           "model",
           "effort",
           "thinking",
+          "thinkingBudget",
           "answerTokens",
           "advisor",
           "position"
@@ -23393,6 +23440,13 @@
               "string",
               "null"
             ]
+          },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "answerTokens": {
             "type": [
@@ -24385,6 +24439,15 @@
             ],
             "description": "`on`, `off`, or null for the provider's own"
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens its runs' thinking may spend, where the provider's program reads a cap; null for the\nprogram's own",
+            "default": null
+          },
           "answerTokens": {
             "type": [
               "integer",
@@ -24555,6 +24618,7 @@
           "model",
           "effort",
           "thinking",
+          "thinkingBudget",
           "answerTokens",
           "advisor",
           "enabled",
@@ -25393,6 +25457,14 @@
               "null"
             ]
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens its runs' thinking may spend; null for the program's own"
+          },
           "answerTokens": {
             "type": [
               "integer",
@@ -25566,6 +25638,14 @@
               "string",
               "null"
             ]
+          },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens its runs' thinking may spend; null for the program's own"
           },
           "answerTokens": {
             "type": [
@@ -25837,6 +25917,14 @@
               "string",
               "null"
             ]
+          },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens its runs' thinking may spend; null for the program's own"
           },
           "answerTokens": {
             "type": [
@@ -29384,6 +29472,15 @@
             ],
             "default": null
           },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the\nprogram's own",
+            "default": null
+          },
           "answerTokens": {
             "type": [
               "integer",
@@ -29416,6 +29513,7 @@
           "model",
           "effort",
           "thinking",
+          "thinkingBudget",
           "answerTokens",
           "advisor",
           "position"
@@ -29463,6 +29561,13 @@
               "string",
               "null"
             ]
+          },
+          "thinkingBudget": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "answerTokens": {
             "type": [
@@ -30918,7 +31023,7 @@
     },
     {
       "name": "agent_road_add",
-      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
+      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
       "input": {
         "$ref": "#/components/schemas/AddRoad"
       },
@@ -30929,7 +31034,7 @@
     },
     {
       "name": "agent_road_set",
-      "description": "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, answerTokens or advisor, a field given as null cleared; the agent is answered with its roads as they then stand.",
+      "description": "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, thinkingBudget, answerTokens or advisor, a field given as null cleared; the agent is answered with its roads as they then stand.",
       "input": {
         "$ref": "#/components/schemas/SetRoad"
       },

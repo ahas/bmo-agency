@@ -232,7 +232,7 @@ fn turn_on(
   let command = Command {
     args: claude::worker_args(line, settings, Some(session))?,
     cwd: line.cwd.clone(),
-    env: claude::command_env(ground.env(), account, &runs, line.thinking)?,
+    env: claude::command_env(ground.env(), account, &runs, line.thinking, line.thinking_budget)?,
   };
   let env: BTreeMap<String, String> = claude::line_environment(&command, &turn.name, account);
   let resident = harness_providers::provider(PROVIDER)

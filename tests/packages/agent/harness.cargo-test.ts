@@ -93,6 +93,13 @@ describe("the commands are the commands they were", () => {
     expect(command.env.MAX_THINKING_TOKENS).toBeUndefined();
     expect((await claudeCode.command(chatRunFor(false))).args).toEqual(command.args);
     expect((await claudeCode.command(chatRunFor(false))).env.MAX_THINKING_TOKENS).toBe("0");
+
+    // A road's own budget caps the run there, over the process environment's value; a road naming none
+    // leaves that value standing, as before.
+    const carried = { ...chatRunFor(true), env: { MAX_THINKING_TOKENS: "64000" } };
+
+    expect((await claudeCode.command({ ...carried, thinkingBudget: 32_000 })).env.MAX_THINKING_TOKENS).toBe("32000");
+    expect((await claudeCode.command(carried)).env.MAX_THINKING_TOKENS).toBe("64000");
   });
 
   // A supervisor's program names what it is denied and nothing else: every tool of its own but those, each

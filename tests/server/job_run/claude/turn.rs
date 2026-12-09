@@ -47,6 +47,8 @@ fn work(resume: Resume) -> WorkParts {
       effort: Some("high".into()),
       tier: Some("frontier".into()),
       answer_tokens: None,
+      thinking: None,
+      thinking_budget: None,
     },
     resume,
     cwd: "/checkouts/a".into(),

@@ -505,8 +505,13 @@ pub async fn compose(
     let place = Place::of(&trees.data, turn.place);
     let settings =
       write_place_settings(&place.path, serde_json::Map::new(), &status_root(ground), holds())?;
-    let mut env =
-      command_env(ground.env(), login.as_ref(), &Runs::of_place(&trees.data, &place.path), thinking)?;
+    let mut env = command_env(
+      ground.env(),
+      login.as_ref(),
+      &Runs::of_place(&trees.data, &place.path),
+      thinking,
+      road.as_ref().and_then(|road| road.thinking_budget),
+    )?;
 
     env.extend(own.into_iter().map(|(name, value)| (name, Some(value))));
     env.extend(variables.map(|(name, value)| (name.to_owned(), Some(value))));

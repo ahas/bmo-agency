@@ -94,6 +94,7 @@ fn a_worker_lines_run_names_its_advisor_right_after_its_effort() {
     effort: "high".to_owned(),
     tier: None,
     thinking: true,
+    thinking_budget: None,
     reasoning: None,
     system_prompt: None,
     harnessed: file("harnessed.md"),

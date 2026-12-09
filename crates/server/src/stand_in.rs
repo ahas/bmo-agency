@@ -23,6 +23,8 @@ pub struct Step {
   pub model: String,
   pub effort: String,
   pub thinking: bool,
+  /// The most its thinking may spend where its road names a budget, on a program that reads a cap.
+  pub thinking_budget: Option<i64>,
   pub answer_tokens: Option<i64>,
 }
 
@@ -71,6 +73,7 @@ pub async fn step_of(
       provider: provider.to_owned(),
       model: mapping.model,
       thinking,
+      thinking_budget: mapping.thinking_budget,
       effort,
       answer_tokens: mapping.answer_tokens,
     });
@@ -160,6 +163,7 @@ async fn registered_step(db: &DatabaseConnection, key: &str, asked: &Mapping) ->
     model: settings.model.clone(),
     effort: settings.effort.clone().unwrap_or_default(),
     thinking: settings.thinking,
+    thinking_budget: None,
     answer_tokens: Some(settings.answer_tokens.max(floor)),
   })
 }

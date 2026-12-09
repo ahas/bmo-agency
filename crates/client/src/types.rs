@@ -2164,6 +2164,10 @@ pub struct SupervisorRoad {
   /// `on`, `off`, or null for the provider's own
   #[serde(default)]
   pub thinking: Option<String>,
+  /// the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+  /// program's own
+  #[serde(default)]
+  pub thinking_budget: Option<i64>,
   /// its roads in order (docs/supervisors.md, 「What a supervisor row holds」)
   #[serde(default)]
   pub roads: Vec<AgentRoad>,
@@ -4411,6 +4415,10 @@ pub struct Supervisor {
   /// `on`, `off`, or null for the provider's own
   #[serde(default)]
   pub thinking: Option<String>,
+  /// the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+  /// program's own
+  #[serde(default)]
+  pub thinking_budget: Option<i64>,
   /// on the registry's provider, the answer ceiling; null for the registration's own
   #[serde(default)]
   pub answer_tokens: Option<i64>,
@@ -4499,6 +4507,8 @@ pub struct SupervisorAsk {
   pub effort: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub thinking: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub thinking_budget: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub answer_tokens: Option<i64>,
   /// the model its program may consult, on a provider that takes an advisor
@@ -4812,6 +4822,10 @@ pub struct RoleAgent {
   pub effort: Option<String>,
   /// `on`, `off`, or null for the provider's own
   pub thinking: Option<String>,
+  /// the most tokens its runs' thinking may spend, where the provider's program reads a cap; null for the
+  /// program's own
+  #[serde(default)]
+  pub thinking_budget: Option<i64>,
   pub answer_tokens: Option<i64>,
   /// the model its program may consult, or null for none
   #[serde(default)]
@@ -4914,6 +4928,10 @@ pub struct AgentRoad {
   pub effort: Option<String>,
   #[serde(default)]
   pub thinking: Option<String>,
+  /// the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+  /// program's own
+  #[serde(default)]
+  pub thinking_budget: Option<i64>,
   #[serde(default)]
   pub answer_tokens: Option<i64>,
   #[serde(default)]
@@ -4946,6 +4964,8 @@ pub struct RoadChange {
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub thinking: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub thinking_budget: Option<Option<i64>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub answer_tokens: Option<Option<i64>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub advisor: Option<Option<String>>,
@@ -4977,6 +4997,9 @@ pub struct RoleAgentChange {
   pub effort: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub thinking: Option<Option<String>>,
+  /// the most tokens its runs' thinking may spend; null for the program's own
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub thinking_budget: Option<Option<i64>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub answer_tokens: Option<Option<i64>>,
   /// the model its program may consult, a model of the provider or a family word; null for none

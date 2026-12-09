@@ -306,6 +306,7 @@ pub async fn gate_turn_on(
     model: run.model.clone(),
     effort: run.effort.clone(),
     thinking: run.thinking,
+    thinking_budget: run.thinking_budget,
     answer_tokens: gate.answer_tokens,
   };
 
@@ -380,6 +381,7 @@ async fn step_on(
       model: model.to_owned(),
       effort,
       thinking,
+      thinking_budget: None,
       answer_tokens: None,
     });
   }

@@ -683,6 +683,7 @@ async fn write(
       model: registration.clone(),
       effort: None,
       thinking: None,
+      thinking_budget: None,
       answer_tokens: None,
       advisor: None,
     });
@@ -699,7 +700,7 @@ async fn write(
   run(
     db,
     r#"UPDATE "supervisors" SET "provider" = $1, "model" = $2, "effort" = $3, "thinking" = $4,
-         "answer_tokens" = $5, "advisor" = $7, "account" = $8
+         "thinking_budget" = $9, "answer_tokens" = $5, "advisor" = $7, "account" = $8
        WHERE "name" = $6"#,
     vec![
       road.as_ref().map(|road| road.provider.clone()).into(),
@@ -710,6 +711,7 @@ async fn write(
       row.try_get::<String>("", "name")?.into(),
       road.as_ref().and_then(|road| road.advisor.clone()).into(),
       road.as_ref().and_then(|road| road.account.clone()).into(),
+      road.as_ref().and_then(|road| road.thinking_budget).into(),
     ],
   )
   .await?;

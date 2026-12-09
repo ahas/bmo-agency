@@ -482,7 +482,11 @@ export function recordsDirIn(env: Record<string, string | undefined>): string {
 function envFor(run: HarnessRun): Record<string, string | undefined> {
   const env = { ...run.env, ...accountEnv(run.account) };
 
-  return run.thinking ? env : { ...env, MAX_THINKING_TOKENS: "0" };
+  if (!run.thinking) {
+    return { ...env, MAX_THINKING_TOKENS: "0" };
+  }
+
+  return run.thinkingBudget === undefined ? env : { ...env, MAX_THINKING_TOKENS: String(run.thinkingBudget) };
 }
 
 export const claudeCode: AgentAdapter = {

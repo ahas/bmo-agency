@@ -157,6 +157,7 @@ impl Supervisor {
           .ok()
           .flatten()
           .filter(|thinking| !thinking.is_empty()),
+        thinking_budget: row.try_get("", "thinking_budget").ok().flatten(),
         answer_tokens: row.try_get("", "answer_tokens").ok().flatten(),
         advisor: row
           .try_get::<Option<String>>("", "advisor")

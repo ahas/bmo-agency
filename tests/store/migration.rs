@@ -14,7 +14,7 @@ use store::migration::{
   OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE,
   QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
   RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
-  SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH,
+  SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
   TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
 };
 
@@ -83,6 +83,7 @@ const BUILTIN_HOLDS_SQL: &str = include_str!("../../crates/store/src/migration/b
 const CUSTOM_PROVIDER_HEADERS_SQL: &str =
   include_str!("../../crates/store/src/migration/custom_provider_headers.sql");
 const JOB_STAGE_SEATS_SQL: &str = include_str!("../../crates/store/src/migration/job_stage_seats.sql");
+const THINKING_BUDGET_SQL: &str = include_str!("../../crates/store/src/migration/thinking_budget.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -339,6 +340,7 @@ fn every_run() -> Vec<String> {
       CUSTOM_PROVIDER_OWNERS.to_owned(),
       CUSTOM_PROVIDER_HEADERS.to_owned(),
       JOB_STAGE_SEATS.to_owned(),
+      THINKING_BUDGET.to_owned(),
     ])
     .collect()
 }
@@ -423,6 +425,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(CUSTOM_PROVIDER_OWNERS_SQL).await.unwrap();
   laid.db().execute_unprepared(CUSTOM_PROVIDER_HEADERS_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_STAGE_SEATS_SQL).await.unwrap();
+  laid.db().execute_unprepared(THINKING_BUDGET_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

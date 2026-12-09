@@ -118,7 +118,7 @@ fn file(path: Option<&std::path::Path>) -> Value {
 /// handed, with the worker line's own prefix digest after them.
 pub async fn prefix(ground: &Ground, line: &WorkerRun, mode: &str) -> Result<String, Refusal> {
   // The fields in the order the TypeScript side writes them, since the digest is of the text.
-  let fields: [(&str, Value); 13] = [
+  let mut fields: Vec<(&str, Value)> = vec![
     ("mode", json!(mode)),
     ("line", json!("worker")),
     ("model", json!(line.model)),
@@ -133,6 +133,11 @@ pub async fn prefix(ground: &Ground, line: &WorkerRun, mode: &str) -> Result<Str
     ("mcpTools", Value::Null),
     ("cwd", json!(line.cwd)),
   ];
+
+  // A road that names no budget keeps the key it had (docs/sessions.md, 「A role's session」).
+  if let Some(budget) = line.thinking_budget {
+    fields.insert(5, ("thinkingBudget", json!(budget)));
+  }
   let text = format!(
     "{{{}}}",
     fields

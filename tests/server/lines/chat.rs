@@ -1198,6 +1198,7 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
     model: "deepseek-flash".into(),
     effort: "high".into(),
     thinking: true,
+    thinking_budget: None,
     answer_tokens: None,
   };
   let on_deepseek = compose_stand_in(&ground, &machine, &run, &step, &door, &[], 1)

@@ -102,6 +102,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "model": road.map(|road| &road.model),
     "effort": road.and_then(|road| road.effort.as_ref()),
     "thinking": road.and_then(|road| road.thinking.as_ref()),
+    "thinkingBudget": road.and_then(|road| road.thinking_budget),
     "answerTokens": road.and_then(|road| road.answer_tokens),
     "advisor": road.and_then(|road| road.advisor.as_ref()),
     "roads": supervisor.roads(),
@@ -270,6 +271,7 @@ impl Route for SupervisorRoad {
         "model": road.map(|road| &road.model),
         "effort": road.and_then(|road| road.effort.as_ref()),
         "thinking": road.and_then(|road| road.thinking.as_ref()),
+        "thinkingBudget": road.and_then(|road| road.thinking_budget),
         "roads": supervisor.roads(),
         "answers": answers,
         "reason": reason,
@@ -342,8 +344,16 @@ fn retired(body: &Value) -> Result<(), Refused> {
 // where the body names it not, and its effort, thinking, answer ceiling and advisor, kept only while the provider
 // and model stay; none where the body names no field of a road. An advisor refused is refused under its own field.
 async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<Option<Entry>, Refused> {
-  const FIELDS: [&str; 7] =
-    ["provider", "account", "model", "effort", "thinking", "answerTokens", "advisor"];
+  const FIELDS: [&str; 8] = [
+    "provider",
+    "account",
+    "model",
+    "effort",
+    "thinking",
+    "thinkingBudget",
+    "answerTokens",
+    "advisor",
+  ];
 
   if !FIELDS.iter().any(|field| body.get(*field).is_some()) {
     return Ok(None);
@@ -366,13 +376,18 @@ async fn road_of(ground: &Ground, body: &Value, held: Option<&Entry>) -> Result<
     "model": model,
     "effort": named("effort").unwrap_or_else(|| json!(kept.and_then(|road| road.effort.clone()))),
     "thinking": named("thinking").unwrap_or_else(|| json!(kept.and_then(|road| road.thinking.clone()))),
+    "thinkingBudget": named("thinkingBudget").unwrap_or_else(|| json!(kept.and_then(|road| road.thinking_budget))),
     "answerTokens": named("answerTokens").unwrap_or_else(|| json!(kept.and_then(|road| road.answer_tokens))),
     "advisor": advisor_of(body, kept),
   }]);
   let judged = order::judge(Judging::of(ground), &ground.machine(), &entry, order::Empty::Refused)
     .await
     .map_err(|refusal| {
-      let field = if refusal.field == order::ADVISOR { order::ADVISOR } else { "provider" };
+      let field = match refusal.field.as_str() {
+        order::ADVISOR => order::ADVISOR,
+        order::THINKING_BUDGET => order::THINKING_BUDGET,
+        _ => "provider",
+      };
 
       bad(field, refusal.error)
     })?;
@@ -561,8 +576,8 @@ impl Route for SupervisorCreate {
       call.store(),
       r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "icon", "brain_folder", "session_scope",
            "turn_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
-           "fold_ratio", "created_at", "updated_at", "advisor")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17)"#,
+           "fold_ratio", "created_at", "updated_at", "advisor", "thinking_budget")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18)"#,
       vec![
         name.clone().into(),
         label.clone().into(),
@@ -581,6 +596,7 @@ impl Route for SupervisorCreate {
         fold_ratio.into(),
         now.into(),
         road.advisor.clone().into(),
+        road.thinking_budget.into(),
       ],
     )
     .await?;
@@ -782,7 +798,7 @@ impl Route for SupervisorChange {
       r#"UPDATE "supervisors" SET "label" = $2, "provider" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
            "answer_tokens" = $7, "warming" = $8, "fold_ratio" = $9, "repository" = $10, "voice" = $11,
            "updated_at" = $12, "card_rank" = $13, "aliases" = $14, "advisor" = $15, "name_tag" = $16, "icon" = $17,
-           "account" = $18, "research_road" = $19
+           "account" = $18, "research_road" = $19, "thinking_budget" = $20
          WHERE "name" = $1"#,
       vec![
         name.clone().into(),
@@ -808,6 +824,7 @@ impl Route for SupervisorChange {
           kept => Some(serde_json::to_string(&kept).map_err(Refused::failed)?),
         }
         .into(),
+        road.as_ref().and_then(|road| road.thinking_budget).into(),
       ],
     )
     .await?;
@@ -875,7 +892,7 @@ async fn supervisor_roads_written(
   run(
     &ground.db,
     r#"UPDATE "supervisors" SET "provider" = $2, "account" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
-         "answer_tokens" = $7, "advisor" = $8, "fallbacks" = $9, "updated_at" = $10
+         "thinking_budget" = $11, "answer_tokens" = $7, "advisor" = $8, "fallbacks" = $9, "updated_at" = $10
        WHERE "name" = $1"#,
     vec![
       held.name.clone().into(),
@@ -888,6 +905,7 @@ async fn supervisor_roads_written(
       first.advisor.clone().into(),
       serde_json::to_string(&roads[1..]).map_err(Refused::failed)?.into(),
       now_ms().into(),
+      first.thinking_budget.into(),
     ],
   )
   .await?;

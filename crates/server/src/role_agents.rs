@@ -37,6 +37,9 @@ pub struct RoleAgent {
   pub effort: Option<String>,
   /// `on`, `off`, or none for the provider's own.
   pub thinking: Option<String>,
+  /// The most tokens its runs may spend thinking, where the provider's program reads a cap; none for the
+  /// program's own (docs/provider-order.md, 「Effort and thinking」).
+  pub thinking_budget: Option<i64>,
   pub answer_tokens: Option<i64>,
   /// The model its program may consult, none for none (docs/provider-order.md, 「The advisor」).
   pub advisor: Option<String>,
@@ -130,8 +133,8 @@ impl Group {
   /// place, whether it rests and its home.
   pub fn of_field(field: &str) -> Option<Self> {
     match field {
-      "provider" | "account" | "model" | "effort" | "thinking" | "answerTokens" | "advisor"
-      | "followsAsker" | "roads" => Some(Self::Roads),
+      "provider" | "account" | "model" | "effort" | "thinking" | "thinkingBudget" | "answerTokens"
+      | "advisor" | "followsAsker" | "roads" => Some(Self::Roads),
       "enabled" => Some(Self::Switch),
       "prompt" => Some(Self::Instructions),
       "bundles" | "skills" | "mcpOff" => Some(Self::Extensions),
@@ -174,6 +177,7 @@ impl RoleAgent {
       model: text("model")?,
       effort: text("effort")?,
       thinking: text("thinking")?,
+      thinking_budget: row.try_get("", "thinking_budget")?,
       answer_tokens: row.try_get("", "answer_tokens")?,
       advisor: text("advisor")?,
       enabled: row.try_get::<i64>("", "enabled")? != 0,
@@ -247,6 +251,7 @@ impl RoleAgent {
       model: self.model.clone()?,
       effort: self.effort.clone(),
       thinking: self.thinking.clone(),
+      thinking_budget: self.thinking_budget,
       answer_tokens: self.answer_tokens,
       advisor: self.advisor.clone(),
     })
@@ -820,12 +825,13 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "declared", "editable", "declared_from", "fixed", "locked",
-          "withdrawn", "mcp_off")
+          "withdrawn", "mcp_off", "thinking_budget")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
+         "thinking_budget" = excluded."thinking_budget",
          "answer_tokens" = excluded."answer_tokens", "enabled" = excluded."enabled",
          "keeps_cache" = excluded."keeps_cache",
          "fold_ratio" = excluded."fold_ratio", "prompt" = excluded."prompt", "bundles" = excluded."bundles",
@@ -871,6 +877,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       i64::from(agent.locked).into(),
       i64::from(agent.withdrawn).into(),
       (!agent.mcp_off.is_empty()).then(|| serde_json::to_string(&agent.mcp_off).unwrap_or_default()).into(),
+      agent.thinking_budget.into(),
     ],
   )
   .await?;

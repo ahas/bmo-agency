@@ -32,6 +32,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     model: None,
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
     enabled: true,

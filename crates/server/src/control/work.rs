@@ -1225,6 +1225,7 @@ async fn first_wait(
         model: taken.model.clone(),
         effort: entry.effort.clone(),
         thinking: None,
+        thinking_budget: None,
         answer_tokens: None,
         advisor: None,
       }),
@@ -1301,6 +1302,8 @@ pub(crate) async fn role_work_parts(
       effort,
       tier: None,
       answer_tokens: answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
+      thinking: entry.thinks(),
+      thinking_budget: entry.thinking_budget,
     },
     resume: Resume::Auto,
     cwd,
@@ -3584,6 +3587,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       model: taken.model.clone(),
       effort: parts.mapping.effort.clone(),
       thinking: None,
+      thinking_budget: None,
       answer_tokens: parts.mapping.answer_tokens.and_then(|tokens| i64::try_from(tokens).ok()),
       advisor: None,
     };
@@ -4224,6 +4228,7 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     model: left.model.clone(),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
   };

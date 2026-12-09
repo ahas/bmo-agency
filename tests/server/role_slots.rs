@@ -233,6 +233,7 @@ async fn a_run_of_a_role_that_follows_its_supervisor_waits_on_that_road_and_neve
         model: "deepseek-flash".into(),
         effort: None,
         thinking: None,
+        thinking_budget: None,
         answer_tokens: None,
         advisor: None,
       }),
@@ -927,6 +928,7 @@ async fn a_role_of_both_kinds_of_agent_seats_a_supervisors_run_in_one_order() {
     model: "claude-opus-5".to_owned(),
     effort: Some("high".to_owned()),
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
   };

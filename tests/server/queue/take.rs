@@ -45,6 +45,7 @@ fn seat(name: &str, place: Option<&str>) -> RoleAgent {
     model: Some("claude-opus-5".to_owned()),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
     enabled: true,

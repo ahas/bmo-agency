@@ -288,6 +288,17 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     };
   }
 
+  if let Some(tokens) = body.get("thinkingBudget") {
+    agent.thinking_budget = match tokens {
+      Value::Null => None,
+      tokens => Some(
+        whole(tokens)
+          .filter(|tokens| *tokens > 0)
+          .ok_or_else(|| unprocessable("thinkingBudget: a whole number above zero, or null for none."))?,
+      ),
+    };
+  }
+
   if let Some(enabled) = body.get("enabled") {
     agent.enabled = enabled.as_bool().ok_or_else(|| unprocessable("enabled: true or false."))?;
     agent.withdrawn = false;
@@ -381,6 +392,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     (None, None) => {
       agent.effort = None;
       agent.thinking = None;
+      agent.thinking_budget = None;
       agent.answer_tokens = None;
 
       if agent.advisor.is_some() {
@@ -395,6 +407,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
         "model": model,
         "effort": agent.effort,
         "thinking": agent.thinking,
+        "thinkingBudget": agent.thinking_budget,
         "answerTokens": agent.answer_tokens,
         "advisor": agent.advisor,
       }]);
@@ -404,6 +417,8 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
         .map_err(|refusal| {
           let error = if refusal.field == order::ADVISOR {
             format!("advisor: {}", refusal.error)
+          } else if refusal.field == order::THINKING_BUDGET {
+            format!("thinkingBudget: {}", refusal.error)
           } else {
             refusal.error
           };
@@ -634,6 +649,7 @@ impl Route for RoleAgentCreate {
       model: None,
       effort: None,
       thinking: None,
+      thinking_budget: None,
       answer_tokens: None,
       advisor: None,
       enabled: true,
@@ -798,12 +814,21 @@ async fn road_judged(ground: &Ground, agent: &RoleAgent, body: &Value) -> Result
         .ok_or_else(|| unprocessable("answerTokens: a whole number above zero, or null for none."))?,
     ),
   };
+  let thinking_budget = match body.get("thinkingBudget") {
+    None | Some(Value::Null) => None,
+    Some(tokens) => Some(
+      whole(tokens)
+        .filter(|tokens| *tokens > 0)
+        .ok_or_else(|| unprocessable("thinkingBudget: a whole number above zero, or null for none."))?,
+    ),
+  };
   let entry = order::Entry {
     provider,
     account: field("account")?,
     model,
     effort: field("effort")?,
     thinking: field("thinking")?,
+    thinking_budget,
     answer_tokens,
     advisor: field("advisor")?,
   };
@@ -823,6 +848,8 @@ async fn entry_judged(ground: &Ground, agent: &RoleAgent, entry: &order::Entry) 
     .map_err(|refusal| {
       unprocessable(if refusal.field == order::ADVISOR {
         format!("advisor: {}", refusal.error)
+      } else if refusal.field == order::THINKING_BUDGET {
+        format!("thinkingBudget: {}", refusal.error)
       } else {
         refusal.error
       })
@@ -931,6 +958,7 @@ pub fn roads_set(agent: &mut RoleAgent, roads: Vec<order::Entry>) {
   agent.model = first.as_ref().map(|road| road.model.clone());
   agent.effort = first.as_ref().and_then(|road| road.effort.clone());
   agent.thinking = first.as_ref().and_then(|road| road.thinking.clone());
+  agent.thinking_budget = first.as_ref().and_then(|road| road.thinking_budget);
   agent.answer_tokens = first.as_ref().and_then(|road| road.answer_tokens);
   agent.advisor = first.as_ref().and_then(|road| road.advisor.clone());
   agent.fallbacks = roads.collect();

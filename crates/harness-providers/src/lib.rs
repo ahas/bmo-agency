@@ -395,6 +395,12 @@ pub trait Provider: Sync {
     true
   }
 
+  /// Whether its program reads a cap on the tokens a run's thinking may spend (docs/provider-order.md,
+  /// 「Effort and thinking」): off for every provider whose program has no such cap.
+  fn takes_thinking_budget(&self) -> bool {
+    false
+  }
+
   /// The effort word a run of it goes out with, given the word its tier mapping named, the agent's own
   /// choice of thinking and level, and the levels the run's model takes: the agent's level where the
   /// model takes it, the mapping's word otherwise.

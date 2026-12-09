@@ -57,6 +57,9 @@ pub struct WorkerRun {
   pub effort: String,
   pub tier: Option<String>,
   pub thinking: bool,
+  /// The most its thinking may spend, where its road names a budget (docs/provider-order.md, 「Effort and
+  /// thinking」); none for the program's own.
+  pub thinking_budget: Option<i64>,
   /// The worker's own choice, which a mapping laid on the run reads; none for a run that is no
   /// worker's.
   pub reasoning: Option<Reasoning>,
@@ -665,6 +668,7 @@ async fn run_on_line(
     effort: "high".to_owned(),
     tier: None,
     thinking: reasoning.as_ref().and_then(|reasoning| reasoning.thinking).unwrap_or(true),
+    thinking_budget: None,
     reasoning,
     system_prompt,
     harnessed,
@@ -786,6 +790,7 @@ async fn lay(
   if let Some(found) = harness_providers::provider(provider) {
     run.thinking = found.run_thinks(chosen.thinking, &run.effort, None);
   }
+  run.thinking_budget = entry.thinking_budget;
   run.model = model;
   run.tier = None;
 

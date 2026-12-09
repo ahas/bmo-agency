@@ -60,6 +60,9 @@ pub struct StandInRun {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub reasoning: Option<RunReasoning>,
   pub thinking: bool,
+  /// The most its thinking may spend, where its road names a budget; absent for the program's own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub thinking_budget: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub sampling: Option<IndexMap<String, Value>>,
   pub answer_shape: String,
@@ -101,6 +104,7 @@ impl StandInRun {
         effort: reasoning.level.clone(),
       }),
       thinking: line.thinking,
+      thinking_budget: line.thinking_budget,
       sampling,
       answer_shape: "text".to_owned(),
       open_session_id: None,
@@ -131,6 +135,7 @@ impl StandInRun {
       effort: self.effort.clone(),
       tier: self.tier.clone(),
       thinking: self.thinking,
+      thinking_budget: self.thinking_budget,
       reasoning: self.reasoning.as_ref().map(|reasoning| Reasoning {
         thinking: reasoning.thinking,
         level: reasoning.effort.clone(),

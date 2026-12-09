@@ -228,7 +228,7 @@ pub async fn run(ground: &Ground, account: &Account) -> Result<(), Failure> {
     &session,
   )
   .map_err(|why| Failure::error(why.detail))?;
-  let env = command_env(ground.env(), Some(account), &Runs::OwnLogin, false)
+  let env = command_env(ground.env(), Some(account), &Runs::OwnLogin, false, None)
     .map_err(|why| Failure::error(why.detail))?;
   let cwd = Trees::of(ground).agents.join(RENEWAL);
 

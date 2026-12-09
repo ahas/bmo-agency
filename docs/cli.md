@@ -30,7 +30,7 @@ machine.
   and it works on the store as the deployment's own call rather than through the routes.
 - **An agent's roads are changed one at a time,** and `role-agent set` changes the first road alone
   (docs/role-agents.md, 「An agent's roads」): `role-agent road add <agent> --set provider=… --set account=… --set
-  model=… [--position N]` adds one road, its `effort`, `thinking`, `answerTokens` and `advisor` set the same way, at
+  model=… [--position N]` adds one road, its `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor` set the same way, at
   a position counted from 0 or last; `role-agent road set <agent> <position> --set field=value` changes one;
   `role-agent road remove <agent> <position>` removes one; `role-agent road move <agent> <position> <to>` moves
   one. Each prints the agent as it then stands, its `roads` in order, through the routes under

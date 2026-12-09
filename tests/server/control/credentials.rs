@@ -137,6 +137,7 @@ fn road(provider: &str, account: &str) -> agency_server::order::Entry {
     model: "a-model".to_owned(),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
   }

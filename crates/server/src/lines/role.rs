@@ -26,6 +26,8 @@ pub struct RoleLine {
   pub tier: Option<String>,
   pub reasoning: Reasoning,
   pub thinking: bool,
+  /// The most its thinking may spend, where its road names a budget.
+  pub thinking_budget: Option<i64>,
   pub system_path: PathBuf,
   pub tools_shown: String,
   pub tools_allowed: String,
@@ -60,7 +62,8 @@ pub async fn compose(
         thinking,
         level: None,
       },
-      thinking: run.thinking,
+      thinking: mapping.thinking.unwrap_or(run.thinking),
+      thinking_budget: mapping.thinking_budget,
       system_path: run.system_prompt.clone(),
       tools_shown: String::new(),
       tools_allowed: run.tools_allowed.to_owned(),
@@ -84,6 +87,8 @@ pub async fn compose(
   .await?;
   line.effort = mapping.effort.clone().unwrap_or(line.effort);
   line.tier.clone_from(&mapping.tier);
+  line.thinking = mapping.thinking.unwrap_or(line.thinking);
+  line.thinking_budget = mapping.thinking_budget;
 
   Ok(RoleLine {
     line: super::worker::LINE,
@@ -91,6 +96,7 @@ pub async fn compose(
     tier: line.tier.clone(),
     reasoning: line.reasoning.clone().unwrap_or_default(),
     thinking: line.thinking,
+    thinking_budget: line.thinking_budget,
     // The role's whole system prompt: the harness opening and the role's prompt before the rules.
     system_path: line.system_prompt.clone().unwrap_or_else(|| line.harnessed.clone()),
     tools_shown: String::new(),
@@ -135,6 +141,7 @@ impl RoleLine {
       tier: self.tier,
       reasoning: self.reasoning,
       thinking: self.thinking,
+      thinking_budget: self.thinking_budget,
       system_path: self.system_path,
       system_hash,
       system_parts: None,

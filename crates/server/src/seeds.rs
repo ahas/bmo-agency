@@ -89,6 +89,7 @@ fn role_seed(role: &Role, texts: RoleTexts) -> RoleSeed {
         model: entry.model.clone(),
         effort: entry.effort.clone(),
         thinking: entry.thinking.map(|on| if on { "on" } else { "off" }.to_owned()),
+        thinking_budget: entry.thinking_budget,
         answer_tokens: None,
         advisor: None,
       })

@@ -31,6 +31,10 @@ pub struct Entry {
   /// `on`, `off`, or none for the provider's own.
   #[serde(default)]
   pub thinking: Option<String>,
+  /// The most tokens a run's thinking may spend, where its provider's program reads a cap; none for the
+  /// program's own (docs/provider-order.md, 「Effort and thinking」).
+  #[serde(default)]
+  pub thinking_budget: Option<i64>,
   #[serde(default)]
   pub answer_tokens: Option<i64>,
   /// The model the run's program may consult, a model of the provider or a family word its program takes;
@@ -73,11 +77,13 @@ impl Entry {
     }
   }
 
+  /// Whether the entry asks the run to think, where it names it: its switch, and on where it names a budget,
+  /// since a run whose thinking is capped thinks (docs/provider-order.md, 「Effort and thinking」).
   pub fn thinks(&self) -> Option<bool> {
     match self.thinking.as_deref() {
       Some("on") => Some(true),
       Some("off") => Some(false),
-      _ => None,
+      _ => self.thinking_budget.map(|_| true),
     }
   }
 }
@@ -143,6 +149,7 @@ impl Order {
       model: fixed.model.clone(),
       effort: own.and_then(|entry| entry.effort.clone()),
       thinking: own.and_then(|entry| entry.thinking.clone()),
+      thinking_budget: own.and_then(|entry| entry.thinking_budget),
       answer_tokens: own.and_then(|entry| entry.answer_tokens),
       advisor: own.and_then(|entry| entry.advisor.clone()),
     }
@@ -195,6 +202,9 @@ pub const DEFAULT_FOLD_RATIO: f64 = 0.85;
 
 /// The field an advisor a road may not name is refused under.
 pub const ADVISOR: &str = "advisor";
+
+/// The field a thinking budget a road may not name is refused under.
+pub const THINKING_BUDGET: &str = "thinkingBudget";
 
 /// Why an order a write hands in is refused: the field it names and one English sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -283,6 +293,10 @@ pub async fn judge(
       return Err(refused(field, "Thinking is on, off or left to the provider."));
     }
 
+    if let Some(why) = thinking_budget_refusal(provider, entry) {
+      return Err(refused(THINKING_BUDGET, why));
+    }
+
     if let Some(advisor) = &entry.advisor
       && let Some(why) = harness::advisor_refusal(judging, machine, provider, &entry.model, advisor).await
     {
@@ -294,6 +308,26 @@ pub async fn judge(
     entries: read,
     forced: None,
   })
+}
+
+/// Why a road's thinking budget cannot be named, or nothing where it can (docs/provider-order.md, 「Effort and
+/// thinking」): a whole number of tokens above zero, on a provider whose program reads a cap on its thinking.
+/// A road that turns thinking off keeps its budget and applies none of it, since the switch stands over it.
+pub fn thinking_budget_refusal(provider: &dyn Provider, entry: &Entry) -> Option<String> {
+  let budget = entry.thinking_budget?;
+
+  if budget <= 0 {
+    return Some("A thinking budget is a whole number of tokens above zero.".to_owned());
+  }
+
+  if !provider.takes_thinking_budget() {
+    return Some(format!(
+      "{} takes no thinking budget: only a provider whose program reads a cap on its thinking does.",
+      entry.provider
+    ));
+  }
+
+  None
 }
 
 /// A provider and one model of it a write names — a repository's pin — judged as one entry of an order is: a

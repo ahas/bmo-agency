@@ -541,6 +541,7 @@ fn apart_run(
     tier: None,
     reasoning: Reasoning::default(),
     thinking: true,
+    thinking_budget: None,
     system_path: home.join("system.md"),
     system_hash: format!("{:x}", Sha256::digest(system.as_bytes())),
     system_parts: None,
@@ -604,6 +605,7 @@ async fn a_gone_named_session_on_a_gateway_road_opens_the_fresh_one_on_the_words
     model: TAKEN.into(),
     effort: "high".into(),
     thinking: true,
+    thinking_budget: None,
     answer_tokens: None,
   };
   let words = "Do stage two now.";
@@ -672,6 +674,7 @@ async fn a_gone_named_session_on_a_claude_code_road_opens_the_fresh_one_on_the_w
       model: "claude-sonnet-5".into(),
       effort: "high".into(),
       thinking: true,
+      thinking_budget: None,
       answer_tokens: None,
     },
     &Door::Claude { login: None },

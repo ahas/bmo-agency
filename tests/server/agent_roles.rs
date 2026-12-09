@@ -60,6 +60,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     model: Some(model.to_owned()),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: Some(advisor.to_owned()),
     enabled: true,

@@ -371,6 +371,12 @@ impl Provider for ClaudeCode {
     true
   }
 
+  // Its program reads the most a run's thinking may spend from `MAX_THINKING_TOKENS` (docs/launch-lines.md,
+  // 「The model, the effort and the thinking are the road's」).
+  fn takes_thinking_budget(&self) -> bool {
+    true
+  }
+
   fn advisor_words(&self) -> &'static [String] {
     &CLAUDE_CODE.advisor.aliases
   }

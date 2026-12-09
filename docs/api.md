@@ -317,7 +317,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   tag」); `icon`, its own icon, the role's where it holds none; `accounts`, its accounts on chat services, each `service`, `number` and `secret` (「Its accounts on chat
   services」); `sessionScope`,
   `turnShape`, `brainFolder`, `repository`, the repository its TODO items go to; its road, `provider`, `model`, `effort`,
-  `thinking`, `answerTokens` and `advisor` (below), every turn of it going out there; `cardRank`, the rank of the demands of
+  `thinking`, `thinkingBudget`, `answerTokens` and `advisor` (below), every turn of it going out there; `cardRank`, the rank of the demands of
   the runs for it, or null; `researchRoad`, the road the researches it asks go out on (`docs/supervisors.md`,
   「The road its researches take」); `warming`, for each provider whether its prefix is kept warm there; `foldRatio`, its
   compaction threshold; `gates`, `voice` and `sampling`; `seeded`, true for a supervisor the deployment seeds,
@@ -352,7 +352,9 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   never spoke in is not listed, and a room forgotten takes its runs with it. 404 `not-found` for no supervisor of
   the name.
 - **A road** is `provider`, a provider agency carries, `model`, `effort` (a level of the reasoning policy or
-  null), `thinking` (`on`, `off` or null for the provider's own), `advisor` (a model of the provider's catalogue
+  null), `thinking` (`on`, `off` or null for the provider's own), `thinkingBudget` (a whole number above zero,
+  on a provider whose program reads a cap on its thinking, or null for none; `docs/provider-order.md`,
+  「Effort and thinking」), `advisor` (a model of the provider's catalogue
   or a family word its program takes, on a provider whose `takesAdvisor` is true, or null for none) and, on the
   registry's provider, `answerTokens` or null (`docs/provider-order.md`, 「What a road is」, 「The advisor」). The
   same shape is an agent's.
@@ -395,16 +397,17 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   line of at most forty characters, an emoji in it as written, or null or blank for the default, else refused 400
   with `field` `nameTag`), `icon` (one icon name of the console's set, at most eighty characters with no space, or
   null or blank for the role's, else refused 400 with `field` `icon`), the road —
-  `provider` and `model`, both or neither, `effort`, `thinking`, `answerTokens` and `advisor` —, `warming`, `foldRatio`,
+  `provider` and `model`, both or neither, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor` —, `warming`, `foldRatio`,
   `cardRank` (a whole number of zero or more, or null for none), `researchRoad` (`{"kind": "agent"}` or null
   for the research agents' own, `{"kind": "supervisor"}`, or `{"kind": "chosen"}` with `provider` and `model`
   judged as a supervisor's road is, else refused 400 with `field` `researchRoad`), `repository`, `gates`,
   `sampling` and `voice`, each judged as the registration judges it; a road's fields it does not name keep what the road
-  holds, except that a changed provider or model drops the effort, thinking, answer ceiling and advisor the body
-  does not name, since they were the old model's. `aliases` is the whole list of the supervisor's call names, or
+  holds, except that a changed provider or model drops the effort, thinking, thinking budget, answer ceiling
+  and advisor the body does not name, since they were the old model's. `aliases` is the whole list of the supervisor's call names, or
   null or an empty list for none: at most ten, each one to forty characters once trimmed and holding no comma,
   else refused 400 `bad-request` with `field` `aliases`. A body naming `order`, `quotaShare` or `active` is
-  refused 400 with that field. A changed road — its provider, model, effort, thinking or answer ceiling —
+  refused 400 with that field. A changed road — its provider, model, effort, thinking or the budget on it, or its
+  answer ceiling —
   reaches the supervisor's next turn, and what its sessions held is replaced on it through their handoff: the
   one session across rooms is asked for its handoff through the receiver and let go, each room's own session
   writes its note in one more turn on the road it was opened on and its next generation opens on it, and the
@@ -611,7 +614,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **Role agents.** `GET /role-agents` answers `items`, every agent the caller reaches by role and by name,
   narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
   caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
-  `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
+  `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
   asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
@@ -619,7 +622,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a
   job of it standing in the machine's turn leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
-  (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `answerTokens` and `advisor`, an empty
+  (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor`, an empty
   list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
   the same way. `POST /role-agents` takes `role` and
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
@@ -642,7 +645,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 - **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
   by `PATCH /role-agents/{agentName}`, which refuses `roads` 422. `POST /role-agents/{agentName}/roads` takes a
   road — `provider`, `account` where the provider holds logins and `model`, and `effort`, `thinking`,
-  `answerTokens` and `advisor` where given — and `position`, counted from 0, the end where none is named; `PATCH
+  `thinkingBudget`, `answerTokens` and `advisor` where given — and `position`, counted from 0, the end where none is named; `PATCH
   /role-agents/{agentName}/roads/{position}` takes the fields it changes; `DELETE
   /role-agents/{agentName}/roads/{position}` takes none; `POST .../roads/{position}/move` takes `to`, the position
   it moves to. Each answers 200 with the agent, `runningWork` `run-to-end` where it carries a run, and refuses 404

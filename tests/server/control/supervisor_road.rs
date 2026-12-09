@@ -146,6 +146,48 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   assert_eq!((status, &refused["field"]), (400, &json!("advisor")), "{refused}");
   assert_eq!(get(port, token, "/supervisors/chat-agent").await.1["advisor"], json!("fable"));
 
+  // Its road's thinking budget is kept and read back; a budget of zero is refused by its own field and leaves
+  // the road as it stood, and thinking off keeps the budget while the switch stands over it
+  // (docs/provider-order.md, 「Effort and thinking」).
+  let (status, budgeted) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/chat-agent",
+    json!({ "thinkingBudget": 32_000 }),
+  )
+  .await;
+
+  assert_eq!((status, &budgeted["thinkingBudget"]), (200, &json!(32_000)), "{budgeted}");
+  assert_eq!(get(port, token, "/supervisors/chat-agent").await.1["thinkingBudget"], json!(32_000));
+
+  let (status, refused) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/chat-agent",
+    json!({ "thinkingBudget": 0 }),
+  )
+  .await;
+
+  assert_eq!((status, &refused["field"]), (400, &json!("thinkingBudget")), "{refused}");
+  assert_eq!(get(port, token, "/supervisors/chat-agent").await.1["thinkingBudget"], json!(32_000));
+
+  let (status, off) = send(
+    reqwest::Method::PATCH,
+    port,
+    token,
+    "/supervisors/chat-agent",
+    json!({ "thinking": "off" }),
+  )
+  .await;
+
+  assert_eq!(
+    (status, &off["thinking"], &off["thinkingBudget"]),
+    (200, &json!("off"), &json!(32_000)),
+    "{off}"
+  );
+
   // Call names are written as a whole list and read back on both reads as the one line the receiver wakes it on;
   // a list out of the policy's bounds is refused by its field and leaves the names standing.
   let (status, named) = send(

@@ -56,6 +56,7 @@ mod m20271216_000001_owner_relations;
 mod m20271217_000001_custom_provider_owners;
 mod m20271218_000001_custom_provider_headers;
 mod m20271219_000001_job_stage_seats;
+mod m20271220_000001_thinking_budget;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -199,6 +200,8 @@ pub const CUSTOM_PROVIDER_OWNERS: &str = m20271217_000001_custom_provider_owners
 pub const CUSTOM_PROVIDER_HEADERS: &str = m20271218_000001_custom_provider_headers::NAME;
 /// The migration that keeps what each stage of a job's plan names for its seat.
 pub const JOB_STAGE_SEATS: &str = m20271219_000001_job_stage_seats::NAME;
+/// The migration that keeps the most tokens a road's thinking may spend.
+pub const THINKING_BUDGET: &str = m20271220_000001_thinking_budget::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -461,6 +464,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271217_000001_custom_provider_owners::Migration),
       Box::new(m20271218_000001_custom_provider_headers::Migration),
       Box::new(m20271219_000001_job_stage_seats::Migration),
+      Box::new(m20271220_000001_thinking_budget::Migration),
     ]
   }
 

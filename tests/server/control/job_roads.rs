@@ -1796,6 +1796,7 @@ async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next
     model: ITEM_MODEL.to_owned(),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
   };

@@ -113,6 +113,8 @@ pub struct ChatRun {
   pub reasoning: Reasoning,
   /// Whether the run thinks: the deployment's own choice, or yes.
   pub thinking: bool,
+  /// The most its thinking may spend, where its road names a budget; none for the program's own.
+  pub thinking_budget: Option<i64>,
   /// The model the program may consult, where the supervisor's road on Claude Code names one
   /// (docs/provider-order.md, 「The advisor」).
   pub advisor: Option<String>,
@@ -768,6 +770,7 @@ pub async fn chat_run(
   let reasoning = reasoning_of(ground, agent).await?;
   let named = launch.model.map(str::trim).filter(|model| !model.is_empty());
   let mut held_thinking = None;
+  let mut held_budget = None;
   let mut advisor = None;
   let (model, effort, tier) = match named {
     // A model the caller named belongs to the provider it named beside it, which this line does not
@@ -790,6 +793,7 @@ pub async fn chat_run(
       };
 
       held_thinking = road.thinks();
+      held_budget = road.thinking_budget;
       advisor = road.advisor_taken();
 
       (road.model, effort, None)
@@ -825,6 +829,8 @@ pub async fn chat_run(
 
   if !thinking {
     env.insert("MAX_THINKING_TOKENS".to_owned(), "0".to_owned());
+  } else if let Some(budget) = held_budget {
+    env.insert("MAX_THINKING_TOKENS".to_owned(), budget.to_string());
   }
 
   Ok(ChatRun {
@@ -836,6 +842,7 @@ pub async fn chat_run(
     tier,
     reasoning,
     thinking,
+    thinking_budget: held_budget,
     advisor,
     system_path,
     system_hash,
@@ -970,8 +977,13 @@ pub async fn compose_prepared(
     ..Holds::of_line(LINE)
   };
   let settings = write_place_settings(&place.path, serde_json::Map::new(), &status_root(ground), holds)?;
-  let mut env =
-    command_env(&run.env, login.as_ref(), &Runs::of_place(&trees.data, &place.path), run.thinking)?;
+  let mut env = command_env(
+    &run.env,
+    login.as_ref(),
+    &Runs::of_place(&trees.data, &place.path),
+    run.thinking,
+    run.thinking_budget,
+  )?;
 
   env.insert(
     "BMO_TURN_MESSAGES".to_owned(),
@@ -1053,6 +1065,7 @@ pub fn gate_run(
       level: Some(effort),
     },
     thinking,
+    thinking_budget: None,
     system_path,
     system_hash: digest,
     system_parts: None,
@@ -1283,6 +1296,8 @@ pub struct StandIn<'a> {
   pub host_commands: bool,
   pub reasoning: RunReasoning<'a>,
   pub thinking: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub thinking_budget: Option<i64>,
   pub answer_shape: &'a str,
   pub cwd: &'a str,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -1328,6 +1343,7 @@ impl ChatRun {
         effort: self.reasoning.level.as_deref(),
       },
       thinking: self.thinking,
+      thinking_budget: self.thinking_budget,
       answer_shape: "text",
       cwd: &self.cwd,
       env: None,
@@ -1351,6 +1367,8 @@ struct Prefix<'a> {
   model: &'a str,
   effort: &'a str,
   thinking: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  thinking_budget: Option<i64>,
   host_commands: bool,
   system: Option<String>,
   tools_shown: &'a str,
@@ -1373,6 +1391,7 @@ pub fn prefix(run: &ChatRun, mode: &str) -> String {
     model: &run.model,
     effort: &run.effort,
     thinking: run.thinking,
+    thinking_budget: run.thinking_budget,
     host_commands: run.fold,
     system: file(&run.system_path),
     tools_shown: &run.tools_shown,
@@ -1591,6 +1610,7 @@ pub async fn compose_stand_in(
               model: name.to_owned(),
               effort: effort.to_owned(),
               thinking,
+              thinking_budget: step.thinking_budget,
               advisor: None,
               ..worker.clone()
             };
@@ -1686,6 +1706,7 @@ pub async fn compose_stand_in(
             model: step.model.clone(),
             effort: step.effort.clone(),
             thinking: step.thinking,
+            thinking_budget: step.thinking_budget,
             resume: resume.clone(),
             ..run.clone()
           };
@@ -1694,7 +1715,7 @@ pub async fn compose_stand_in(
         }
       };
       let runs = Runs::of_place(&ground.roots.data, &place.path);
-      let mut handed = command_env(&run.env, login, &runs, step.thinking)?;
+      let mut handed = command_env(&run.env, login, &runs, step.thinking, step.thinking_budget)?;
 
       // A role's run compacts inside a turn at its seat's threshold (docs/sessions.md, 「Session compaction」).
       if let Some(threshold) = worker.and_then(|worker| worker.compact_at) {

@@ -186,13 +186,15 @@ pub async fn work_of(
   asked: WorkAsk,
 ) -> WorkParts {
   let role = apart.role.clone().unwrap_or_else(|| crate::agent_roles::job_role().to_owned());
-  let answer_tokens = match apart.provider.as_str() {
+  let road = match apart.provider.as_str() {
     "" => None,
     provider => crate::order::road_entry(db, &role, provider, &apart.model, apart.asked_by.as_deref())
       .await
-      .ok()
-      .and_then(|entry| entry.answer_tokens),
+      .ok(),
   };
+  let answer_tokens = road.as_ref().and_then(|entry| entry.answer_tokens);
+  let thinking = road.as_ref().and_then(|entry| entry.thinks());
+  let thinking_budget = road.as_ref().and_then(|entry| entry.thinking_budget);
 
   WorkParts {
     provider: apart.provider.clone(),
@@ -202,6 +204,8 @@ pub async fn work_of(
       effort: apart.effort.clone(),
       tier: None,
       answer_tokens: answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
+      thinking,
+      thinking_budget,
     },
     resume: asked.resume.unwrap_or(agent_session::Resume::Auto),
     cwd: apart.cwd.clone(),
@@ -966,6 +970,7 @@ pub async fn on_seat(
     model: apart.model.clone(),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
   });

@@ -19,6 +19,7 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     model: None,
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
     enabled: true,

@@ -97,6 +97,7 @@ fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
     model: Some(model.to_owned()),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
     enabled: true,

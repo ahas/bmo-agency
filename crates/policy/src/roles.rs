@@ -61,6 +61,9 @@ pub struct OrderEntry {
   pub effort: Option<String>,
   #[serde(default)]
   pub thinking: Option<bool>,
+  /// The most tokens a run of it on this road may spend thinking, where the provider's program reads a cap.
+  #[serde(default)]
+  pub thinking_budget: Option<i64>,
 }
 
 /// One role a store is seeded with: its name, its label as a screen writes it, its line, the file under

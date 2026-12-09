@@ -274,7 +274,7 @@ person's run goes out inside its road is `docs/supply.md`.
 
   | Provider | Levels | Thinking off | Thinking on |
   |---|---|---|---|
-  | Claude Code | those the model's catalogue entry names, every level where it names none | `MAX_THINKING_TOKENS=0` | the line's own |
+  | Claude Code | those the model's catalogue entry names, every level where it names none | `MAX_THINKING_TOKENS=0` | the line's own, or the road's `thinkingBudget` |
   | Codex | `low` to `max`, as the backend's effort through Claude Code's effort word | effort `low` | the line's own |
   | OpenRouter | `low` to `xhigh`, as the backend's effort through Claude Code's effort word | reasoning off | the line's own |
   | DeepSeek | `low` to `max`, as the backend's effort through Claude Code's effort word | effort `none`, reasoning off | the model's own |
@@ -284,6 +284,13 @@ person's run goes out inside its road is `docs/supply.md`.
   pieces-shaped turn and a role's run alike, so the row above is the word the run goes out with: a DeepSeek road
   that turns thinking off goes out at `none`, a Codex one at `low`, a registered one at `no-thinking` and one that
   turns it on at `thinking`; on Claude Code the switch is the program's environment, whatever the word.
+- **A road may cap the tokens its thinking spends** with `thinkingBudget`, a whole number above zero; none
+  leaves the program's own. Each provider answers for itself whether its program reads such a cap
+  (`takes_thinking_budget`), and only Claude Code does: its cap is `MAX_THINKING_TOKENS`, a road naming none
+  leaves the process environment's value standing, and a road that turns thinking off sends `0` however its
+  budget reads. A budget on any other provider is refused as the road is written, since the gateway's hook
+  carries only whether a run thinks, never how many tokens that may take. A budget names a run's thinking on
+  where its road names no switch, as an effort does.
 - **A level the road's model does not take is refused as the road is written,** and a road written before
   the model's catalogue named its levels runs at the provider's default for that run.
 - **What a run went out with is what its record, its session's key and its prefix digest carry,** so a

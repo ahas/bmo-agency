@@ -30,6 +30,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     model: Some("claude-opus-5".to_owned()),
     effort: None,
     thinking: None,
+    thinking_budget: None,
     answer_tokens: None,
     advisor: None,
     enabled,

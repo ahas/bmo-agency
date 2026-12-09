@@ -89,7 +89,7 @@ fn an_endpoint_login_hands_its_home_its_url_its_key_and_its_models_and_clears_ev
     ("ANTHROPIC_API_KEY".to_owned(), "sk-process".to_owned()),
     ("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), "sk-ant-oat01-process".to_owned()),
   ]);
-  let program = command_env(&process, Some(&endpoint(&key)), &Runs::OwnLogin, true).unwrap();
+  let program = command_env(&process, Some(&endpoint(&key)), &Runs::OwnLogin, true, None).unwrap();
 
   assert_eq!(program["ANTHROPIC_API_KEY"], None);
   assert_eq!(program["CLAUDE_CODE_OAUTH_TOKEN"], None);
@@ -120,7 +120,7 @@ fn a_pane_on_an_endpoint_account_is_handed_its_url_its_key_and_its_models_by_nam
   let command = Command {
     args: vec![],
     cwd: "/w".into(),
-    env: command_env(&process, Some(&endpoint), &Runs::OwnLogin, true).unwrap(),
+    env: command_env(&process, Some(&endpoint), &Runs::OwnLogin, true, None).unwrap(),
   };
   let env = line_environment(&command, "bmo-job-41", Some(&endpoint));
 
@@ -193,7 +193,7 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
   let command = Command {
     args: vec![],
     cwd: "/w".into(),
-    env: command_env(&process, None, &Runs::OwnLogin, false).unwrap(),
+    env: command_env(&process, None, &Runs::OwnLogin, false, None).unwrap(),
   };
   let env = line_environment(&command, "bmo-job-41", None);
 
@@ -222,10 +222,30 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
   let thinking = Command {
     args: vec![],
     cwd: "/w".into(),
-    env: command_env(&process, None, &Runs::OwnLogin, true).unwrap(),
+    env: command_env(&process, None, &Runs::OwnLogin, true, None).unwrap(),
   };
 
   assert!(!line_environment(&thinking, "bmo-job-41", None).contains_key("MAX_THINKING_TOKENS"));
+
+  // A road that names a budget caps the run's thinking there, over the process's own value.
+  let mut carrying = process.clone();
+  carrying.insert("MAX_THINKING_TOKENS".to_owned(), "64000".to_owned());
+  let capped = Command {
+    args: vec![],
+    cwd: "/w".into(),
+    env: command_env(&carrying, None, &Runs::OwnLogin, true, Some(32_000)).unwrap(),
+  };
+
+  assert_eq!(line_environment(&capped, "bmo-job-41", None)["MAX_THINKING_TOKENS"], "32000");
+
+  // A road that names none keeps the process's own value, as before.
+  let uncapped = Command {
+    args: vec![],
+    cwd: "/w".into(),
+    env: command_env(&carrying, None, &Runs::OwnLogin, true, None).unwrap(),
+  };
+
+  assert_eq!(line_environment(&uncapped, "bmo-job-41", None)["MAX_THINKING_TOKENS"], "64000");
 }
 
 #[test]
@@ -416,7 +436,7 @@ fn an_api_key_login_hands_its_home_and_its_key_and_clears_every_other_credential
     ("ANTHROPIC_AUTH_TOKEN".to_owned(), "sk-process".to_owned()),
     ("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), "sk-ant-oat01-process".to_owned()),
   ]);
-  let env = command_env(&process, Some(&platform), &Runs::OwnLogin, true).unwrap();
+  let env = command_env(&process, Some(&platform), &Runs::OwnLogin, true, None).unwrap();
 
   assert_eq!(env["CLAUDE_CONFIG_DIR"].as_deref(), dir.path().join("home").to_str());
   assert_eq!(env["ANTHROPIC_API_KEY"].as_deref(), Some("sk-ant-api-test"));

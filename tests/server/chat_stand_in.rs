@@ -74,6 +74,7 @@ fn chat_run(home: &std::path::Path) -> ChatRun {
     tier: None,
     reasoning: Reasoning::default(),
     thinking: true,
+    thinking_budget: None,
     system_path: home.join("system.md"),
     system_hash,
     system_parts: None,
@@ -114,6 +115,7 @@ fn step(provider: &str, model: &str) -> Step {
     model: model.into(),
     effort: "medium".into(),
     thinking: true,
+    thinking_budget: None,
     answer_tokens: None,
   }
 }
