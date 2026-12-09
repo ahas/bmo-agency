@@ -6719,6 +6719,13 @@ export interface components {
             thinking: string | null;
             /**
              * Format: int64
+             * @description the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+             *     program's own
+             * @default null
+             */
+            thinkingBudget: number | null;
+            /**
+             * Format: int64
              * @description on the registry's provider, the answer ceiling; null for the registration's own
              * @default null
              */
@@ -6802,6 +6809,13 @@ export interface components {
             thinking: string | null;
             /**
              * Format: int64
+             * @description the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+             *     program's own
+             * @default null
+             */
+            thinkingBudget: number | null;
+            /**
+             * Format: int64
              * @default null
              */
             answerTokens: number | null;
@@ -6843,6 +6857,8 @@ export interface components {
             model: string;
             effort?: string | null;
             thinking?: string | null;
+            /** Format: int64 */
+            thinkingBudget?: number | null;
             /** Format: int64 */
             answerTokens?: number | null;
             /** @description the model its program may consult, on a provider that takes an advisor */
@@ -6914,6 +6930,13 @@ export interface components {
              */
             thinking: string | null;
             /**
+             * Format: int64
+             * @description the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+             *     program's own
+             * @default null
+             */
+            thinkingBudget: number | null;
+            /**
              * @description its roads in order (docs/supervisors.md, 「What a supervisor row holds」)
              * @default []
              */
@@ -6945,6 +6968,13 @@ export interface components {
             thinking: string | null;
             /**
              * Format: int64
+             * @description the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+             *     program's own
+             * @default null
+             */
+            thinkingBudget: number | null;
+            /**
+             * Format: int64
              * @default null
              */
             answerTokens: number | null;
@@ -6963,6 +6993,8 @@ export interface components {
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
+            /** Format: int64 */
+            thinkingBudget?: number | null;
             /** Format: int64 */
             answerTokens?: number | null;
             advisor?: string | null;
@@ -7339,6 +7371,13 @@ export interface components {
             effort: string | null;
             /** @description `on`, `off`, or null for the provider's own */
             thinking: string | null;
+            /**
+             * Format: int64
+             * @description the most tokens its runs' thinking may spend, where the provider's program reads a cap; null for the
+             *     program's own
+             * @default null
+             */
+            thinkingBudget: number | null;
             /** Format: int64 */
             answerTokens: number | null;
             /**
@@ -7714,6 +7753,11 @@ export interface components {
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
+            /**
+             * Format: int64
+             * @description the most tokens its runs' thinking may spend; null for the program's own
+             */
+            thinkingBudget?: number | null;
             /** Format: int64 */
             answerTokens?: number | null;
             /** @description the model its program may consult, a model of the provider or a family word; null for none */
@@ -7760,6 +7804,11 @@ export interface components {
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
+            /**
+             * Format: int64
+             * @description the most tokens its runs' thinking may spend; null for the program's own
+             */
+            thinkingBudget?: number | null;
             /** Format: int64 */
             answerTokens?: number | null;
             /** @description the model its program may consult, a model of the provider or a family word; null for none */
@@ -7836,6 +7885,11 @@ export interface components {
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
+            /**
+             * Format: int64
+             * @description the most tokens its runs' thinking may spend; null for the program's own
+             */
+            thinkingBudget?: number | null;
             /** Format: int64 */
             answerTokens?: number | null;
             /** @description the model its program may consult, a model of the provider or a family word; null for none */
@@ -9154,6 +9208,13 @@ export interface components {
             thinking: string | null;
             /**
              * Format: int64
+             * @description the most tokens a run's thinking may spend, where its provider's program reads a cap; null for the
+             *     program's own
+             * @default null
+             */
+            thinkingBudget: number | null;
+            /**
+             * Format: int64
              * @default null
              */
             answerTokens: number | null;
@@ -9180,6 +9241,8 @@ export interface components {
             model?: string | null;
             effort?: string | null;
             thinking?: string | null;
+            /** Format: int64 */
+            thinkingBudget?: number | null;
             /** Format: int64 */
             answerTokens?: number | null;
             advisor?: string | null;
