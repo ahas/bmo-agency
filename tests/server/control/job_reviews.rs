@@ -3008,6 +3008,42 @@ async fn the_last_part_s_passed_verification_owes_the_close() {
   );
 }
 
+// A part may commit in a checkout lent to the job, and its verification passes on that commit: every checkout
+// the job holds is its own work (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_part_that_committed_in_a_lent_checkout_passes_its_verification() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(136, item(136, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt7", 96, 136, &part_plan(), 3).await;
+  checkout_of(&scratch, home.path(), "worker-pt7", false, false).await;
+
+  // A checkout of another repository, lent to the job and committed there.
+  let lent = checkout_of(&scratch, home.path(), "lent-pt7", true, false).await;
+
+  repository(scratch.db(), "lent-pt7", &lent, &[]).await;
+  let now = now_ms();
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+           "changed_at")
+         VALUES (4001, $1, 'job:96', 'lent-pt7', 'held', $2, $2)"#,
+      vec![136.into(), now.into()],
+    )
+    .await;
+
+  said_done(&ground, 96, &[]).await;
+  agency_server::job_review::reported(&ground, 96, "Part one is in both repositories.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 96).await,
+    json!({ "stage": 4, "waits": null, "turn": "work" }),
+    "a committed lent checkout is the job's own work, so the verification passes"
+  );
+}
+
 // The orderer's pass over one part keeps the whole plan and hands that part's verification
 // (docs/job-review.md, 「Parts」).
 #[tokio::test(flavor = "multi_thread")]

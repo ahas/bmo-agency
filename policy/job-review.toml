@@ -77,9 +77,9 @@ verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it
 # What the investigation is told of naming the parts its work divides into, closed after its own step: `{parts_most}`.
 part_ask = "\n\nWhere the work divides into parts that can be built and checked apart from one another, in one repository or several, name each with `bmo job done --part '<what the part covers>'` when you end this turn, once for each part, at most {parts_most}. Name two or more: one part runs the work as one line, and the job ends only when every part passes."
 # The step of one part's implementation, in the head and the plan: `{index}`, `{count}` and `{part}`.
-part_work = "Implementation, part {index} of {count}: {part}"
+part_work = "Implementation, part {index} of {count}: {part}. Do this part alone, commit every change it makes in its checkout, and end with its report."
 # The step of one part's verification: `{index}`, `{count}` and `{part}`.
-part_check = "Verification, part {index} of {count}: {part}"
+part_check = "Verification, part {index} of {count}: {part}. Check this part against the goal, change nothing and commit nothing, and report whether it passes; add nothing the goal does not ask."
 # The record entry written where the investigation divided the work: `{count}` and `{parts}`, a line each.
 parts_planned = "The investigation divided the work into {count} parts, each in its own implementation and verification:\n{parts}"
 # One line of that entry: `{part}`.
