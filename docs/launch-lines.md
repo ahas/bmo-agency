@@ -423,8 +423,9 @@
   opened by any run on it.
   - **Its system prompt is the platform's harness opening and then the instructions handed in**, as one
     file replacing the CLI's own, written under a name its text gives, so two sessions handed the same
-    instructions read one prefix. What differs per run is the prompt. So nothing of Claude Code's coding
-    conventions reaches a search.
+    instructions read one prefix. What differs per run is the prompt. The program's own prompt is not sent
+    as itself: the opening carries its general working habits, and the caller's instructions stand over
+    them.
   - **What a run establishes is written into the shared brain.** The search line holds
     `brain_learn` and `brain_similar` on the supervisor's brain: a fact or a piece of knowledge
     a run establishes is written there with the source it was read from, after the brain's similar rows
