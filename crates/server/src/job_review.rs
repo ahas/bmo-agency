@@ -2459,13 +2459,44 @@ async fn plan_for(_ground: &Ground, _id: i64, standing: &mut Standing) -> Result
 
 // The report of the last turn taken whole, and the job's end following.
 async fn ending(ground: Arc<Ground>, id: i64, standing: &mut Standing, agent: &str) -> Result<(), Refused> {
-  let words = standing.words.clone().unwrap_or_default();
+  // Only the pass that moves the row off `reviewing` ends the job: a pass reading the same wait again before its
+  // end is seen writes no second record of it (docs/job-review.md, 「The close's turn」).
+  let claimed = run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "state" = 'ended', "review_waits" = NULL, "review_turn" = NULL
+         WHERE "id" = $1 AND "state" = 'reviewing'"#,
+    vec![id.into()],
+  )
+  .await?;
 
   standing.state = "ended".to_owned();
 
-  entry(ground.vars(), id, standing, "accepted", &words, agent, json!({})).await;
+  if claimed == 0 {
+    return Ok(());
+  }
+
+  // A pass that reads the close's wait off the row keeps no words for the end there: the report the last turn left
+  // is the one the end carries, as a supervisor's pass carries the report it read.
+  let words = match standing.words.as_deref() {
+    Some(words) if !words.trim().is_empty() => standing.words.clone(),
+    _ => one(&ground.db, r#"SELECT "report" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+      .await?
+      .and_then(|row| row.try_get::<Option<String>>("", "report").ok().flatten())
+      .or_else(|| standing.words.clone()),
+  };
+
+  entry(
+    ground.vars(),
+    id,
+    standing,
+    "accepted",
+    words.as_deref().unwrap_or_default(),
+    agent,
+    json!({}),
+  )
+  .await;
   println!("job {id}: its review took the work after {} rejections", standing.rejections);
-  written_end(&ground, id, "ended", None, Some(words), None).await;
+  written_end(&ground, id, "ended", None, words, None).await;
 
   Ok(())
 }
@@ -2571,10 +2602,19 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
       _ => continue,
     };
 
-    if standing.waits.as_deref() == Some(WAIT_CLOSE)
-      && let Err(why) = close_turned(ground.clone(), sessions.clone(), id, &mut standing).await
-    {
-      eprintln!("job {id}: its close turn was not handed over: {}", why.error);
+    if standing.waits.as_deref() == Some(WAIT_CLOSE) {
+      match close_turned(ground.clone(), sessions.clone(), id, &mut standing).await {
+        // Nothing stands outside its main branch: no close is owed and no close turn can be handed, so the job
+        // ends as a pass would end it rather than holding its seat in a wait nothing will answer
+        // (docs/job-review.md, 「The close's turn」).
+        Ok(false) => {
+          if let Err(why) = ending(ground.clone(), id, &mut standing, &JOB_REVIEW.actor).await {
+            eprintln!("job {id}: its review was not ended with nothing to merge: {}", why.error);
+          }
+        }
+        Ok(true) => {}
+        Err(why) => eprintln!("job {id}: its close turn was not handed over: {}", why.error),
+      }
     }
   }
 }

@@ -2945,6 +2945,53 @@ async fn the_verifier_passes_the_change_and_the_close_is_owed() {
   assert_eq!(entries.last().unwrap()["kind"], "report", "{entries:?}");
 }
 
+// A verifier's pass over a checkout holding nothing its main does not leaves nothing to merge: the automatic pass
+// ends the job at once with the report the last turn left and gives its seat back, rather than standing in the
+// close's wait for a turn that can never be handed (docs/job-review.md, 「The close's turn」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_automatic_pass_ends_a_job_with_nothing_to_merge_and_gives_its_seat_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  peers.lock().unwrap().items.insert(123, item(123, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-nm", 83, 123, &fixed_plan(), 3).await;
+  seated(&scratch, 83).await;
+  checkout_of(&scratch, home.path(), "worker-nm", false, false).await;
+  said_done(&ground, 83, &[]).await;
+
+  agency_server::job_review::reported(&ground, 83, "The change passes every check.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 83).await,
+    json!({ "stage": null, "waits": "close", "turn": null }),
+    "the verifier passed, so the close is owed"
+  );
+  assert_eq!(seat_state(&scratch, 83).await, 1, "the job still holds its seat while it waits");
+
+  agency_server::job_review::owed_turns(ground.clone(), None).await;
+  // A second read of the same wait records nothing again: the end is written once.
+  agency_server::job_review::owed_turns(ground.clone(), None).await;
+
+  let member = read(port, 83).await;
+
+  assert_eq!(member["state"], "ended", "nothing was left to merge: {member}");
+  assert_eq!(member["report"], "The change passes every check.", "the end keeps the report: {member}");
+  assert_eq!(member["review"]["waits"], Value::Null, "{member}");
+  assert_eq!(seat_state(&scratch, 83).await, 0, "the seat is given back with the end");
+  assert_eq!(
+    call(port, reqwest::Method::GET, "/assignments/83", None).await.1["state"],
+    "released",
+    "the assignment is released with the end"
+  );
+
+  let entries = peers.lock().unwrap().reviews[&123].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert_eq!(kinds, vec!["report", "accepted"], "the end is recorded once: {entries:?}");
+}
+
 // The verifier's fail is the stage's ruling too: the implementation is handed the work again with the verifier's
 // grounds (docs/job-review.md, 「Stages」).
 #[tokio::test(flavor = "multi_thread")]

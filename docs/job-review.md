@@ -33,7 +33,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   agent's seat: the agent answers for the job until it ends, so no other job is let in on it meanwhile, however
   long that job has waited for the agent (`docs/role-agents.md`, 「Which agent a run takes」). A job under review
   runs no turn, yet holds its agent until it ends, unless its review is parked or its commit merged
-  (`docs/role-agents.md`, 「When an agent is busy」). The seat is the
+  (`docs/role-agents.md`, 「When an agent is busy」). A job the examination reaches the close with nothing left
+  to merge does not stand here: it ends at once and gives the seat back with its end (「The close's turn」). The
+  seat is the
   job's slot lease, bound to none of its turns, so the end of the turn that reported does not give it back,
   and neither does a restart of agency while the job stands under review (`docs/role-slots.md`, 「The line」).
   The job's assignment keeps its checkout, every checkout lent to it stays lent (`docs/worker-slots.md`,
@@ -162,6 +164,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `open` phase of the item's record of closes, and only the caller the settings mark as supervising writes it:
   a job's own close merges nothing that no examination passed, whatever the job's own plan or its worker says
   (the job service's `docs/api.md`, 「Where its closes stand」).
+- **Where the job holds nothing its mains do not, no close is owed and the job ends at once.** A pass reaching
+  the close over checkouts that hold no commit their main branch does not — a job that only verified or read the
+  live system, or that changed nothing — ends the job there with the report its last turn left, recorded once.
+  The job's seat and its checkout are given back with its end, and no close turn is waited for, so no job stands
+  in the close's wait holding the seat of an agent another job waits on.
 - **Only a commit merges, so a work turn commits what it changed.** The work's turns are told to commit before
   they end, and an examined report is told to its examiner with the files its checkouts hold outside any commit.
   A pass that would carry the work past its last stage — to the close or to the job's end — over such files sends
