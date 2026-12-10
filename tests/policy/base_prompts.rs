@@ -31,9 +31,10 @@ fn every_seed_is_named_once_and_its_file_stands() {
   }
 }
 
-// A base prompt is for a harness whose own prompt is the opening its model runs on; a line on Claude Code that
-// chooses none opens on the platform's harness opening, so no seed reproduces Claude Code's own prompt
-// (docs/base-prompts.md, 「The seeds」).
+// A base prompt is for a harness whose own prompt is the opening its model runs on; a line on Claude
+// Code that chooses none opens on the platform's harness opening, which already carries the general
+// working habits of Claude Code's own prompt, so no seed is made for that prompt (docs/base-prompts.md,
+// 「The seeds」).
 #[test]
 fn dsh_alone_is_seeded() {
   let names: Vec<&str> = BASE_PROMPTS.seed.iter().map(|seed| seed.name.as_str()).collect();

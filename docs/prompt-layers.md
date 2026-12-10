@@ -75,13 +75,17 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
 - **Every text an agent of any organisation is given names nothing of the platform's own:** the harness
   opening, the rule against destroying the system and the pieces role name no unit, path, token, store, port,
   repository or machine of the platform's. The harness opening says what any agent's harness is, how words
-  reach it, where its memory is and how a hosted tool is found; the platform around it is `environment.md`.
+  reach it, where its memory is and how a hosted tool is found; on Claude Code it also carries that
+  program's own general working habits, which a persona, a role prompt, a room block or a rulebook that
+  speaks overrides; the platform around it is `environment.md`.
 - **A supervisor's own folder** stands under the platform's data root, so its path is told to a supervisor the
   platform's rules reach alone; any other is told it as the folder its shell starts in, in the words of
   `policy/prompt-layers.toml`.
 - **The owner still stands in the role** as the authority the rooms mark (the absolute rules and the pieces
   role read his lines by his recorded sender), which every supervisor answering the platform's rooms needs.
-- **The base prompt seeded for dsh** follows the harness opening: the platform's environment is not part of it.
+- **The base prompt seeded for dsh** follows the platform-neutral core of the harness opening — what the
+  harness is, how words reach a session, memory and the environment — without the general working habits
+  Claude Code's own prompt adds: neither they nor the platform's environment are part of it.
 
 ## The organisation's instructions
 

@@ -71,7 +71,8 @@ flowchart TD
 - **The prompt is the row's, never the line's.** A supervisor's system prompt is composed from its own
   documents; a role's run opens on the platform's harness opening, `prompts/harness.md`, then the role's
   prompt, then what the work hands in — a repository's prompt and rules for a job (`docs/repositories.md`).
-  Claude Code's own default prompt reaches no agent.
+  Claude Code's own default prompt is sent to no agent: the opening takes its place and carries its general
+  working habits, which yield to a persona, a role prompt, a room block or a rulebook that speaks.
 - **What a provider changes is the program and its endpoint,** read from its own declaration as the
   command is composed: Claude Code on an account agency chose, or Claude Code on the gateway under a
   member's or a registration's name.

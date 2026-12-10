@@ -42,9 +42,11 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   `prompts/agents/chat` (the `chat-documents` after-step), so the documents a room's private chat is built with
   are the ones the live agency release carries, and a later release moves them. A folder of the person's own
   that already holds both is left standing; one that holds neither is named rather than written over.
-- **`prompts/harness.md` is the platform's harness opening,** agency's own and no program's: what the
-  harness around the agent is, how words reach it, where its memory is and how a hosted tool is found, naming
-  nothing of the platform's own (`docs/prompt-layers.md`, 「What every agent is told」). Every line on Claude Code opens its whole system prompt with it — every supervisor's
+- **`prompts/harness.md` is the platform's harness opening,** agency's own document: what the
+  harness around the agent is, how words reach it, where its memory is and how a hosted tool is found,
+  naming nothing of the platform's own, then the general working habits of Claude Code's own prompt joined
+  to them — its working style, its text output and the points where the two differ — which yield wherever
+  a persona, a role prompt, a room block or a rulebook speaks (`docs/prompt-layers.md`, 「What every agent is told」). Every line on Claude Code opens its whole system prompt with it — every supervisor's
   session, every run of the worker line, and every session on the search and
   browse lines, before the instructions its caller hands in — but a run of the worker line on an account
   that names a base prompt, which opens on that base instead (`docs/base-prompts.md`, 「The harness
@@ -110,7 +112,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - **The owner's text of three of the role's documents stands in the store:** the opening, the
     absolute rules and the manual are read from `chat_documents` where the owner saved one and from
     the files named here otherwise (`docs/api.md`, 「chat-documents」); the rulebooks are files alone.
-  - **The harness** on Claude Code is agency's own `prompts/harness.md`, not the program's prompt: the
+  - **The harness** on Claude Code is agency's own `prompts/harness.md`, carrying that program's general
+    working habits joined to the platform's, and not the program's prompt: the
     layers go to the program as one whole system prompt in the place of its own. On dsh the
     harness is dsh's own prompt for the headless profile, with the persona and the role as its persona
     suffix after dsh's own guidance, and agency's opening is not sent.
@@ -269,7 +272,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   (`docs/sessions.md`, 「Document reload」), left out where the delegation chain chose none for the person
   the supervisor serves (`docs/prompt-layers.md`, 「The persona's choice」).
 - **The layers after the harness follow it, never replace it:** the harness opening stands
-  first and whole — agency's own on Claude Code, dsh's on dsh — while this machine's settings,
+  first and whole — agency's own with Claude Code's general working habits joined to it on Claude Code,
+  dsh's on dsh — while this machine's settings,
   instruction files, MCP servers and skills reach no chat session.
 - **The session stands as the supervisor's resident program in its pane,** on the login that session was opened
   under, and that program keeps its slash commands, so compaction is `/compact` typed into it.

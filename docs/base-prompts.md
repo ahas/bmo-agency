@@ -4,14 +4,17 @@
 
 - **Every line that runs on Claude Code is handed one whole system prompt,** given with
   `--system-prompt-file` in the place of the program's own, and it opens with a harness layer: what
-  the program around the model is, how words reach the agent, where its memory is and how a hosted tool is
-  found, true of an agent of any organisation; the platform around it is the platform's rules'
-  `environment.md`, which only the lines the platform's rules reach carry (`docs/prompt-layers.md`). Claude
-  Code's own prompt reaches no line.
+  the program around the model is, how words reach the agent, where its memory is, how a hosted tool is
+  found and how general work is done, true of an agent of any organisation; the platform around it is the
+  platform's rules' `environment.md`, which only the lines the platform's rules reach carry
+  (`docs/prompt-layers.md`). Claude Code's own prompt is not sent as itself to any line: its general
+  working habits are joined to this layer, and yield wherever a persona, a role prompt, a room block or a
+  rulebook speaks.
 - **The platform's harness opening is agency's own document, `prompts/harness.md`,** read out of the
   deploy tree as each line is composed, like the other agent documents (`docs/agent-documents.md`).
   It is the harness layer of every line on Claude Code whose run goes out on no account naming a base
-  prompt.
+  prompt. After what the harness, words, memory and the environment are, it carries Claude Code's general
+  working habits — its working style and its text output — with the points where the two differ.
 - **A program that is a harness of its own keeps its own prompt:** on dsh the role and the persona,
   or the worker line's rules, go as the persona suffix after dsh's own prompt, and the platform's
   opening is not sent there (`docs/launch-lines.md`).
@@ -95,18 +98,19 @@ flowchart TD
 
 ## The seeds
 
-- **One prompt is seeded, `dsh`,** from its seed file under `prompts/base/`. No seed reproduces Claude
+- **One prompt is seeded, `dsh`,** from its seed file under `prompts/base/`. No seed is made for Claude
   Code's own prompt: a run on Claude Code whose account names no base opens on the platform's harness
-  opening (「The harness layer」). A prompt a store already keeps under another name is the owner's and
-  stands as it is.
+  opening, which already carries that prompt's general working habits (「The harness layer」). A prompt a
+  store already keeps under another name is the owner's and stands as it is.
 
 ### `dsh`
 
-- **`dsh`, labelled DeepSeek Harness based:** the platform's harness opening in dsh's terms — what
-  the harness is, how words reach a session, memory and the environment, as `prompts/harness.md` says
-  them — then the rules for dsh's own tools from the system prompt dsh sends for a headless coding job
-  at the version agency runs it at (`docs/launch-lines.md`), with the values a run differs by written
-  as the `{{name}}` values below.
+- **`dsh`, labelled DeepSeek Harness based:** the platform-neutral core of the harness opening in dsh's
+  terms — what the harness is, how words reach a session, memory and the environment, as
+  `prompts/harness.md` says them — then the rules for dsh's own tools from the system prompt dsh sends
+  for a headless coding job at the version agency runs it at (`docs/launch-lines.md`), with the values a
+  run differs by written as the `{{name}}` values below. The general working habits of Claude Code's
+  prompt are left out, since they belong to a line that runs on Claude Code.
 - **What is left out** is the runtime context dsh adds to each request on its own — its sandbox and
   approval policies and the like — since a run on Claude Code is told its environment by the program
   (「What the harness still adds around it」), the model's name, which the harness opening leaves
