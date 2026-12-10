@@ -710,6 +710,18 @@ pub async fn spec(
   let to_node = |path: &str| {
     node_link::spec::rewrite(path, rewrite.iter().map(|(from, to)| (from.as_str(), to.as_str())))
   };
+  // One working directory's records under one configuration directory, pulled from the node to the folder this
+  // machine reads them in.
+  let landing = |remote_cwd: &str, local_cwd: &str, records: &str| Landing {
+    pull: Pull {
+      remote: project_dir(remote_cwd, &join(&to_node(records), "projects")),
+      files: vec![],
+      tree: true,
+      append: true,
+      alive: false,
+    },
+    local: project_dir(local_cwd, &join(records, "projects")).into(),
+  };
   let mut pull = Vec::new();
 
   for placed in &agents {
@@ -729,18 +741,19 @@ pub async fn spec(
     });
 
     let own = program_records(&roots.place(&placed.agent)).filter(|own| !records.contains(own));
+    // A supervisor that stands on the node sleeps in a folder beneath its own, apart from its sessions, so
+    // that folder's records are pulled beside the ones its work goes out in: the sleep's turn reads its end
+    // off them (docs/sleep.md, 「The run」).
+    let sleep = sleeping
+      .contains(&placed.agent)
+      .then(|| shown(&crate::sleep::folder(&roots.data, &placed.agent)));
 
     for records in records.iter().chain(own.iter()) {
-      pull.push(Landing {
-        pull: Pull {
-          remote: project_dir(&cwd, &join(&to_node(records), "projects")),
-          files: vec![],
-          tree: true,
-          append: true,
-          alive: false,
-        },
-        local: project_dir(&placed.cwd, &join(records, "projects")).into(),
-      });
+      pull.push(landing(&cwd, &placed.cwd, records));
+
+      if let Some(sleep) = &sleep {
+        pull.push(landing(&to_node(sleep), sleep, records));
+      }
     }
   }
 

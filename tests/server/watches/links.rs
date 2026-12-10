@@ -10,6 +10,7 @@ use agency_server::watches::links::{
   LinkUnits, Roots, Skipped, deployed_commit, link_unit, loopback_port, mark_place_node, node_path,
   place_node, program_records, project_dir, settle,
 };
+use harness_providers::claude_code::ClaudeCode;
 use node_link::spec::{Spec, rewrite};
 
 use crate::support::scratch::Scratch;
@@ -480,6 +481,21 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   )
   .unwrap();
 
+  // A Claude login the node's records are read under, and the folder the supervisor sleeps in, made here as
+  // the sleep pass makes it (docs/sleep.md, 「The run」).
+  let login = trees.path().join("login-a");
+  std::fs::create_dir_all(&login).unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at")
+         VALUES ('login-a', 'claude-01', 1, 1, 'directory', $1, 0)"#,
+      vec![login.display().to_string().into()],
+    )
+    .await;
+  let sleep = agency_server::sleep::folder(&roots.data, "u8-bmo");
+  std::fs::create_dir_all(&sleep).unwrap();
+
   let units = Units::default();
   let settled = settle(db, &LogsInToOne, &units, &roots).await.unwrap();
 
@@ -515,8 +531,37 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   let made = |path: &Path| spec.to_node(&path.display().to_string());
   let own = harness_machine::supervisor_prompt::homes(&roots.data).join("u8-bmo");
 
-  assert_eq!(spec.folders, [made(&own), made(&agency_server::sleep::folder(&roots.data, "u8-bmo"))]);
+  assert_eq!(spec.folders, [made(&own), made(&sleep)]);
   assert!(spec.folders[1].ends_with("supervisor-homes/u8-bmo/sleep"), "{:?}", spec.folders);
+
+  // The sleep's records are kept apart from the supervisor's sessions' in that folder, so the link pulls
+  // that folder's project records beside the supervisor's own: its turn reads the record's end off them
+  // (docs/sleep.md, 「The run」).
+  let projects = login.join("projects").display().to_string();
+  let pulled = spec
+    .pull
+    .iter()
+    .find(|landing| {
+      landing.local.as_path() == Path::new(&project_dir(&sleep.display().to_string(), &projects))
+    })
+    .expect("the sleep folder's records are pulled");
+
+  assert_eq!(
+    pulled.pull.remote,
+    project_dir(
+      &spec.to_node(&sleep.display().to_string()),
+      &Path::new(&spec.to_node(&login.display().to_string()))
+        .join("projects")
+        .display()
+        .to_string()
+    ),
+    "the sleep's records are pulled from the node"
+  );
+  assert_eq!(
+    pulled.local,
+    ClaudeCode::project_folder(&login, &sleep),
+    "the pull lands where the door reads the sleep's record"
+  );
 
   // Those folders are opened to this machine's user, as the node's home is (docs/account-isolation.md, 「The
   // isolation node」).

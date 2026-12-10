@@ -32,7 +32,9 @@ clock is what starts a sleep, and agency writes its summary and tells the owner.
   supervisor stands on makes beside that folder (`docs/person-nodes.md`, 「Which node is a person's」), one turn,
   and ended once that turn answers. It is the supervisor's own
   program on the chat line, with its persona and its brain's tools, so what it writes is the supervisor's; it
-  answers no room, resumes none of the supervisor's sessions, and leaves none of them changed.
+  answers no room, resumes none of the supervisor's sessions, and leaves none of them changed. Its record is
+  pulled back here off the node as the supervisor's other turn records are, so its turn reads its end off it
+  (`docs/work-nodes.md`, 「The link」).
 - **What it is asked** is the policy's sleep instruction, with the date and the token budget in it: read every
   unconsolidated episode, as many readings as it takes and within the budget, write what each comes to through the
   write judgement and mark each consolidated; read the duplicate candidates and merge the rows that say one thing,

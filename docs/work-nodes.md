@@ -350,7 +350,9 @@ side of a remote agent, the rotation, and what a dropped node does.
   activity, the session collection, the run log, the token usage, a job's quiet and stalled watch.
   The link pulls them from every account's records directory and, for a place whose program keeps its
   records under a home of its own — a gateway road's — from that home as well, so a turn on a registered or
-  member model is read off a node as one on a Claude account is.
+  member model is read off a node as one on a Claude account is. A supervisor's sleep works in a folder of
+  its own beneath the supervisor's, so the link pulls that folder's records too, and the sleep's turn reads
+  its end off them (`docs/sleep.md`, 「The run」).
 
 ## The rotation
 
