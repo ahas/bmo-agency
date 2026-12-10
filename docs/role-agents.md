@@ -292,21 +292,25 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   unit the launch may not take (`docs/repositories.md`, 「An agent an item names」).
 - **A run that names an agent takes that agent alone.** An ask naming an agent of the role by name is let in
   only on it, on one road of its list (「An agent's roads」), and waits for it however
-  long it is busy or none of its roads can answer; it is never let in on another agent of the role. Every job asks so, the agent its launch took for a model as
-  much as one its item names, and a job's launch is refused while its agent is busy (「Agency starts no job by
-  itself」 below).
+  long it is busy or none of its roads can answer; it is never let in on another agent of the role. Every job's
+  launch asks so, and so does every stage that names an agent or a model, the agent its launch took for a model
+  as much as one its item names; a job's launch is refused while its agent is busy (「Agency starts no job by
+  itself」 below). A stage that names neither asks for a free seat of its role instead, and is let in on the first
+  of them that is free and whose road answers now at its turn's start.
 - **A job that moves to another agent, model or session carries its handoff.** The session it leaves writes
   what is done, found, under way and left, and the next session, a relaunch of its item on another agent
   included, opens on it (`docs/sessions.md`, 「The handoff a job's session leaves」).
 - **A job keeps the agent of its stage from that stage's first turn to its pass.** The seat a stage's first
   turn is let in on stays the job's through every turn of the stage and every wait between them, and is given
   back only as the job ends, stopped, failed or done, as its review pauses it (`docs/job-review.md`, 「The
-  owner's word」), or as the next stage runs as another role or agent. A stage naming no agent of its own runs
-  as its role's free agent: the investigation as the scout, the implementation as the coder, the verification
-  as the verifier. The stage before gives its seat back where the role differs, and the turn opens a fresh
-  session on the handoff, since the road it leaves is not the one it goes on (`docs/sessions.md`, 「The handoff a
-  job's session leaves」). An agent that names no road follows the road of the supervisor that ordered the job,
-  which asks the stage (`docs/repositories.md`, 「An agent an item names」).
+  owner's word」), or as the next stage runs as another role or on another road. A stage naming no agent of its
+  own names none on the job either: as its turn begins the job asks the line for a free seat of the stage's role,
+  and the seat it is let in on, with the provider and model it goes out on, is written on the job for that stage.
+  The first of the role's seats that is free and whose road answers is given, so a stage is never held to one
+  seat while another of its role stands empty. The stage before gives its seat back where the role or the road
+  differs, and the turn opens a fresh session on the handoff, since the road it leaves is not the one it goes on
+  (`docs/sessions.md`, 「The handoff a job's session leaves」). An agent that names no road follows the road of
+  the supervisor that ordered the job, which asks the stage (`docs/repositories.md`, 「An agent an item names」).
 - **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
   candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When
@@ -353,7 +357,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   (`docs/role-slots.md`, 「The line」). Where the only agents free are ones whose provider cannot answer, the
   request says why it waits, with the provider's own sentence.
 - **The slot request names its agent,** as its `seat`, from the moment it is let in, with the provider, model
-  and effort it goes out on, and keeps them to its end.
+  and effort it goes out on, and keeps them to its end; a job's stage writes that seat on the job's row.
 - **A reservation holds seats of a role by count,** not agents by name: a reserved seat is one fewer agent a
   run may be let in on, and the request that takes the reservation's place is let in on any agent then
   free.

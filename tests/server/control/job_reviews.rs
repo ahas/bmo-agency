@@ -31,7 +31,7 @@ use harness_providers::Machine;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::support::grounds::{deepseek_balance, let_in_seat, seeded};
+use crate::support::grounds::{deepseek_balance, let_in_seat, seeded, seeded_with};
 use crate::support::peers::{Peers, item, stand};
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
@@ -1119,38 +1119,32 @@ async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
   );
 }
 
-// A stage that names a model alone takes an agent of its role on that model, as a launch does.
+// A stage that names a model alone takes an agent of its role on that model, as a launch does, and writes the
+// seat it is let in on on the job (docs/repositories.md, 「An agent an item names」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
 
-  scratch
-    .run(
-      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model")
-         VALUES ('stage-one', 'worker', 'registered', 'example-one'),
-                ('stage-two', 'worker', 'registered', 'example-two'),
-                ('stage-three', 'worker', 'registered', 'example-two')"#,
-      vec![],
-    )
-    .await;
-  running(&scratch, "worker-t", 52, 112, &["one", "two", "three"]).await;
+  deepseek_balance(&ground, 5.0).await;
+  running(&scratch, "worker-m", 52, 112, &["one", "two", "three"]).await;
   let seats = json!({
     "place": "todo",
     "account": null,
     "stages": {
-      "investigation": { "agent": "stage-one", "model": null, "role": "worker" },
-      "implementation": { "agent": null, "model": "example-two", "role": "worker" },
-      "verification": { "agent": "stage-one", "model": null, "role": "worker" }
+      "investigation": { "agent": null, "model": null, "role": "worker" },
+      "implementation": { "agent": null, "model": "deepseek-flash", "role": "worker" },
+      "verification": { "agent": null, "model": null, "role": "worker" }
     }
   });
 
   scratch
     .run(
       r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
-           "stage_seats" = $2, "item_agent" = 'stage-one', "role" = 'worker',
-           "item_provider" = 'registered', "item_model" = 'example-one' WHERE "id" = 52"#,
+           "stage_seats" = $2, "item_agent" = 'scout-01', "role" = 'worker',
+           "item_provider" = 'deepseek', "item_model" = 'example-one' WHERE "id" = 52"#,
       vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
     )
     .await;
@@ -1180,10 +1174,188 @@ async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
   let agent = row.try_get::<Option<String>>("", "item_agent").unwrap();
 
   assert!(
-    matches!(agent.as_deref(), Some("stage-two") | Some("stage-three")),
-    "the stage takes a candidate of its role on the model, not the stage before's agent: {agent:?}"
+    agent.as_deref().is_some_and(|agent| agent.starts_with("worker-")),
+    "the stage takes a free agent of its role on the model, not the stage before's agent: {agent:?}"
   );
-  assert_eq!(row.try_get::<Option<String>>("", "item_model").unwrap().as_deref(), Some("example-two"));
+  assert_eq!(
+    row.try_get::<Option<String>>("", "item_model").unwrap().as_deref(),
+    Some("deepseek-flash"),
+    "the stage's road is the model's"
+  );
+}
+
+// A job's turn asking for a seat of its role, on the road its turn goes out on; `agent` names the one seat it
+// asks for alone where it names one (docs/role-agents.md, 「Which agent a run takes」).
+fn stage_ask<'a>(job: i64, agent: Option<&'a str>) -> Asked<'a> {
+  Asked {
+    request_key: format!("job-{job}-stage"),
+    owner: format!("{}{job}", dispatch::JOB_OWNER),
+    wanted: Wanted {
+      role: "worker",
+      path: Some("/checkouts/seated"),
+      fixed: Some(agency_server::order::Entry {
+        provider: "deepseek".into(),
+        account: None,
+        model: "deepseek-flash".into(),
+        effort: None,
+        thinking: None,
+        thinking_budget: None,
+        answer_tokens: None,
+        advisor: None,
+      }),
+      agent,
+    },
+    place_key: Some("seated"),
+    seat_place: Some("todo"),
+    account: None,
+    ..Asked::default()
+  }
+}
+
+// One seat of the worker role kept busy by another job's active seat, so a stage's line passes it over.
+async fn kept_busy(scratch: &Scratch, token: &str, seat: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",
+           "model", "effort", "capacity", "state", "enqueued_at", "class", "seat")
+         VALUES ($1, $1, 'job-999999', 'job', 'worker', '/checkouts/busy', 'deepseek', 'deepseek-flash', '', 1,
+           'active', 0, 'foreground', $2)"#,
+      vec![token.into(), seat.into()],
+    )
+    .await;
+}
+
+// A stage that names no agent takes the first seat of its role standing free at its turn's start, never the seat
+// the row carried from the stage before, and the seat it is let in on is written on the job
+// (docs/role-agents.md, 「Which agent a run takes」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_naming_no_agent_takes_the_first_free_seat_of_its_role() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+
+  deepseek_balance(&ground, 5.0).await;
+  let agents = agency_server::role_agents::of_role(&ground.db, "worker").await.unwrap();
+  let busy = agents[0].name.clone();
+  let free = agents[1].name.clone();
+
+  kept_busy(&scratch, "busy-seat", &busy).await;
+  running(&scratch, "worker-a", 53, 113, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "todo",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": null, "model": null, "role": "worker" },
+      "implementation": { "agent": null, "model": null, "role": "worker" },
+      "verification": { "agent": null, "model": null, "role": "worker" }
+    }
+  });
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = $3, "role" = 'worker', "item_provider" = 'deepseek',
+           "item_model" = 'deepseek-flash' WHERE "id" = 53"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into(), busy.clone().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground,
+    Some(sessions),
+    53,
+    agency_server::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+      fresh: false,
+    },
+  )
+  .await;
+
+  let row = store::one(scratch.db(), r#"SELECT "item_agent" FROM "jobs" WHERE "id" = 53"#, vec![53.into()])
+    .await
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(
+    row.try_get::<Option<String>>("", "item_agent").unwrap().as_deref(),
+    Some(free.as_str()),
+    "the stage takes the free seat of its role, not the busy one its row carried"
+  );
+}
+
+// A stage that names no agent waits while every seat of its role is busy, and is let in on the first seat to
+// free: no seat of its role is pinned while another stands empty (docs/role-slots.md, 「The line」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_naming_no_agent_is_let_in_on_the_first_seat_of_its_role_to_free() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  deepseek_balance(&ground, 5.0).await;
+  let agents = agency_server::role_agents::of_role(&ground.db, "worker").await.unwrap();
+
+  for (at, agent) in agents.iter().enumerate() {
+    kept_busy(&scratch, &format!("busy-{at}"), &agent.name).await;
+  }
+
+  let asked = stage_ask(61, None);
+  let request = dispatch::enqueue(&ground, &asked, dispatch::JOB, async |_, _| Ok(())).await.unwrap();
+
+  assert!(
+    dispatch::acquire(&ground, &request).await.unwrap().is_none(),
+    "every seat of its role is busy, so it waits"
+  );
+
+  // The first seat frees, and the waiting ask is let in on it.
+  scratch
+    .run(
+      r#"UPDATE "role_slot_requests" SET "state" = 'released' WHERE "token" = 'busy-0'"#,
+      vec![],
+    )
+    .await;
+
+  let waiting = dispatch::request(&ground.db, &request.token).await.unwrap().unwrap();
+  let let_in = dispatch::acquire(&ground, &waiting).await.unwrap().unwrap();
+
+  assert_eq!(let_in.seat.as_deref(), Some(agents[0].name.as_str()));
+}
+
+// A stage that names its agent waits for that agent alone, however many other seats of its role stand free
+// (docs/role-agents.md, 「Which agent a run takes」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_naming_a_seat_waits_for_that_seat_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  deepseek_balance(&ground, 5.0).await;
+  let agents = agency_server::role_agents::of_role(&ground.db, "worker").await.unwrap();
+  let named = agents[0].name.clone();
+
+  kept_busy(&scratch, "busy-named", &named).await;
+
+  let asked = stage_ask(62, Some(named.as_str()));
+  let request = dispatch::enqueue(&ground, &asked, dispatch::JOB, async |_, _| Ok(())).await.unwrap();
+
+  assert!(
+    dispatch::acquire(&ground, &request).await.unwrap().is_none(),
+    "it waits for the seat it names alone though another seat of its role is free"
+  );
+
+  scratch
+    .run(
+      r#"UPDATE "role_slot_requests" SET "state" = 'released' WHERE "token" = 'busy-named'"#,
+      vec![],
+    )
+    .await;
+
+  let waiting = dispatch::request(&ground.db, &request.token).await.unwrap().unwrap();
+  let let_in = dispatch::acquire(&ground, &waiting).await.unwrap().unwrap();
+
+  assert_eq!(let_in.seat.as_deref(), Some(named.as_str()));
 }
 
 // The order a check is told in names the language the run writes its results for a person in, read off the road

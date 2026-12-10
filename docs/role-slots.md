@@ -147,9 +147,10 @@ is and which one a run takes is `docs/role-agents.md`.
   for no other run (`docs/role-agents.md`, 「Which agent a run takes」). While the job waits — under review,
   resting on its own background work or in a shell command of its turn — another job is let in on its agent
   beside it, the job keeping its lease all the same, and its next turn goes out on that lease beside the other
-  job's (`docs/role-agents.md`, 「When an agent is busy」). Where the next stage names another agent, the stage
-  that passed gives this lease back as the next stage's turn asks for its own agent, which waits in the line
-  as any ask does (`docs/job-review.md`, 「Stages」).
+  job's (`docs/role-agents.md`, 「When an agent is busy」). Where the next stage runs as another role or on
+  another road, or is a stage that names no agent, the stage that passed gives this lease back as the next
+  stage's turn asks the line for its own seat, which waits in the line as any ask does (`docs/job-review.md`,
+  「Stages」).
 - **A job's lease is given back when that job ends,** however it ended: its turn's end, its stop
   (`docs/api.md`, 「assignments and jobs」) or its reap as a job whose process went away. Every write of a
   job's end gives back every request asked under the job's owner, as that owner's release gives it back

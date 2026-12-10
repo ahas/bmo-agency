@@ -81,7 +81,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   implementation and a verification for each part, in order (「Parts」 below). No item carries steps of its own,
   and nothing of a work order is read or written. The item's `agent-<stage>` and `model-<stage>` labels name
   that stage's seat, and its own `agent` and `model` name the first stage's alone (`docs/repositories.md`,
-  「An agent an item names」).
+  「An agent an item names」). A stage that names neither names no agent on the job: as its turn begins the job
+  asks the line for a free seat of the stage's role, and the seat it is let in on is written on the job, kept to
+  that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
 - **Each stage is given only what it needs of the work before it:** the investigation its item's goal, background
   and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the implementation's report and the diff of the job's branch against its main. The
@@ -405,10 +407,12 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   (`docs/sessions.md`, 「The handoff a job's session leaves」), a new session opens, and the turn's prompt opens
   with the item's prompt, the handoff and the stage's own record, read from the job service, before the turn's own
   words.
-- **Each goes out on the seat the job holds,** asking for no slot of its own, so the job's next stage, question
-  or rework runs on its agent before any other job waiting for that agent starts; it goes out on the job's road
-  as `docs/cache-fallback.md` resolves it. Only a job its review paused, its seat given back
-  (「The owner's word」 above), asks for a slot of its role again, as its first turn asked it.
+- **A stage naming no agent asks for a free seat of its role as its turn begins,** and is let in on the first
+  seat that is free and whose road answers then, which the job writes on its row for that stage. The rest go out
+  on the seat the job holds, asking for no slot of its own, so the job's next stage, question or rework runs on
+  its agent before any other job waiting for that agent starts; each goes out on the job's road as
+  `docs/cache-fallback.md` resolves it. A job its review paused, its seat given back (「The owner's word」 above),
+  asks for a slot of its role again, as its first turn asked it.
 - **What each turn is told is the policy's** (`policy/job-review.toml`): the words the review hands over, said
   to be the review's, and what the turn ends with — the answer to the question, or the report of the rework or
   of the stage.

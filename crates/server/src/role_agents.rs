@@ -269,6 +269,16 @@ impl RoleAgent {
     self.provider.as_deref() == Some(provider) && self.model.as_deref() == Some(model)
   }
 
+  /// Whether it may carry a run whose checkout stands on `node`, none for a checkout on this machine: an agent
+  /// that names a home of another node may not, and one that names none may stand wherever its run is placed
+  /// (docs/role-agents.md, 「What an agent is」).
+  pub fn stands_on(&self, node: Option<&str>) -> bool {
+    match (node, self.home_node.as_deref()) {
+      (Some(node), Some(home)) => home == node,
+      _ => true,
+    }
+  }
+
   /// Whether its road runs the model an item's `model` label names (docs/repositories.md, 「An agent an item
   /// names」): the label is its model as the road names it, or its provider and model as `<provider>/<model>`.
   /// A model's own name may hold a `/`, so the whole label is matched as a model before it is split.

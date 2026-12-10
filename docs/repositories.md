@@ -180,10 +180,13 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   `agent-verification` and `model-verification` every part's verification (`docs/job-review.md`, 「Parts」). A stage naming an agent of another role runs as
   that agent's role; a stage naming a model alone takes an agent of that stage's role on it, the first free by
   name. The first stage's seat is taken at the launch; each later stage's as its turn goes out, the stage before
-  giving its seat back when the role or agent differs, and the turn opening a fresh session on the handoff. A
-  stage's agent must stand where the job's checkout does, since the run works in that checkout
-  (`docs/role-agents.md`, 「What an agent is」). An agent that names no road follows the road of the supervisor
-  that ordered the job, which asks it (`docs/role-agents.md`, 「An agent that follows its asker」).
+  giving its seat back when the role or road differs, and the turn opening a fresh session on the handoff. A
+  stage naming neither agent nor model writes no agent on the job: its turn asks the line for a free seat of the
+  stage's role at its start, and the seat it is let in on, with the provider and model it goes out on, is written
+  on the job as its agent for that stage (`docs/role-agents.md`, 「Which agent a run takes」). A stage's agent
+  must stand where the job's checkout does, since the run works in that checkout (`docs/role-agents.md`,
+  「What an agent is」). An agent that names no road follows the road of the supervisor that ordered the job,
+  which asks it (`docs/role-agents.md`, 「An agent that follows its asker」).
 - **A name agency does not hold is refused as it is set.** The job service refuses an item filed, or an
   `agent`, `role` or `model` label changed, naming an agent, a role or a model agency does not hold, from the
   values agency publishes to it (`docs/agent-control.md`, 「A label agency does not hold is refused as it is

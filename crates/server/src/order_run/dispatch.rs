@@ -683,18 +683,42 @@ pub async fn seats_for(ground: &Ground, held: &Request, role: &AgentRole) -> Res
   seats_on(ground, held, role, true).await
 }
 
+// The node the checkout a job's ask names stands on, where that ask is a stage's naming no agent: the run works in
+// that checkout, so the seat it is let in on must stand there too. None for another ask, or a checkout on this
+// machine, which holds no node (docs/role-agents.md, 「What an agent is」).
+async fn asked_node(ground: &Ground, held: &Request) -> Result<Option<String>, Fault> {
+  if held.source != JOB || held.agent_wanted.is_some() {
+    return Ok(None);
+  }
+  let Some(place) = held.place_key.as_deref().filter(|place| !place.is_empty()) else {
+    return Ok(None);
+  };
+
+  Ok(
+    crate::queue::workers::worker_row(&ground.db, place)
+      .await
+      .map_err(|why| why.detail)?
+      .and_then(|worker| worker.node)
+      .filter(|node| !node.trim().is_empty()),
+  )
+}
+
 async fn seats_on(
   ground: &Ground,
   held: &Request,
   role: &AgentRole,
   fallbacks: bool,
 ) -> Result<Vec<Seat>, Fault> {
+  // A job's stage that names no agent is let in only on a seat of its role that stands where the job's checkout
+  // does, since its run works in that checkout (docs/repositories.md, 「An agent an item names」).
+  let node = asked_node(ground, held).await?;
   // A request that names an agent is let in on that agent alone (docs/role-agents.md, 「Which agent a run
   // takes」).
   // A request is let in only on the agents its account may take: its own (docs/role-slots.md, 「Accounts」).
   let on = role.agents.iter().filter(|agent| {
     agent.enabled
       && agent.may_take(held.account.as_deref())
+      && agent.stands_on(node.as_deref())
       && held
         .agent_wanted
         .as_deref()
