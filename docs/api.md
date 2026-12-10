@@ -2995,6 +2995,8 @@ service.
   and what its checkouts hold is that step's own committed work, no check comes due: the report stands on the
   record with no verdict beside it, the stage's task is `done`, and the next stage's turn goes out in the same
   session, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
+  investigation and the implementation name no examiner, so a coder's report runs on to the verification with its
+  own words and the change's diff beside it, and the orderer reads no report of the work's stages. The
   verification stage is ruled on by the verifier itself: a pass hands the close over, and a fail sends the
   implementation the work again, so no check on it reaches the orderer except at the review's ceiling. The call
   takes the `agentName` its harness plugin was started for, never one the model names; `jobId`; `action`, one of

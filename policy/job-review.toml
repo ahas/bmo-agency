@@ -183,7 +183,7 @@ plan = "Settle where and how the goal is reached, deciding what shapes the chang
 [[stage]]
 key = "implementation"
 role = "coder"
-examiner = "orderer"
+examiner = "none"
 plan = "Do the work the goal asks, building on the investigation above, until every part of the goal holds. The verification stage checks it. Commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
 [[stage]]
 key = "verification"

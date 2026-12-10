@@ -1,5 +1,8 @@
 //! A job's review (docs/job-review.md): an answered turn puts the job under review rather than ending it, its
-//! checkout and lease kept; the orderer's moves refused where they do not fit — no turn, a job not under review,
+//! checkout and lease kept; the investigation and the implementation, which name no examiner, running on to the
+//! stage behind them with their reports — the verification given the change's diff beside the implementation's —
+//! and nothing told to the orderer; the orderer's moves refused where they do not fit — no turn, a job not
+//! under review,
 //! the owner asked before the ceiling; a report examined by its one check and ended on its verdict, a job of one
 //! stage ending once that check passes, a job of several going on to its next stage, even once its close merged
 //! its commit, and the stage a plan marks for the live system held while its item still waits to go live and
@@ -578,8 +581,9 @@ async fn a_rejection_is_counted_and_a_stage_passed_hands_the_next_one_over() {
   turn_marks::ended(agent, "run-s1");
 }
 
-// The verification stage is given the implementation's report and the diff of the job's branch against its main,
-// and neither the investigation's report nor the item's background or conversation
+// The verification handed over by the orderer's pass — the road an implementation whose turn did not say its step
+// is done takes — is given that implementation's report and the diff of the job's branch against its main, and
+// neither the investigation's report nor the item's background or conversation
 // (docs/job-review.md, 「The turns the review asks for」).
 #[tokio::test(flavor = "multi_thread")]
 async fn the_verification_stage_is_given_the_implementation_report_and_the_diff() {
@@ -2888,8 +2892,13 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
 
   assert!(handed.words.contains("stage 2 of 3"), "the next stage is handed over: {}", handed.words);
   assert!(
-    !handed.words.contains(review.run_on_ask.trim()) && handed.words.contains(review.done_ask.trim()),
-    "the work stage handed over is examined, so it is asked for the word that the work is done: {}",
+    handed.words.contains(review.run_on_ask.trim()) && !handed.words.contains(review.done_ask.trim()),
+    "the implementation handed over is not examined either, so it is asked for the word that its step is done: {}",
+    handed.words
+  );
+  assert!(
+    !handed.words.contains(review.part_ask.trim()),
+    "the parts are the investigation's alone, so no later stage is asked to name them: {}",
     handed.words
   );
 
@@ -2940,34 +2949,99 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
   turn_marks::ended(agent, "run-r1");
 }
 
-// A stage handed over by a run-on whose own work is examined is asked for the word that the work is done, and told
-// nothing of running on.
+// The implementation is not examined either: its turn saying with `bmo job done` that the step is done hands the
+// verification over with its report and the diff of the job's branch against its main, asked to rule on the change,
+// with no check due and nothing told to the orderer (docs/job-review.md, 「Stages」 and 「The turns the review asks
+// for」).
 #[tokio::test]
-async fn a_step_running_on_to_examined_work_hands_it_over_asking_for_the_word_that_it_is_done() {
+async fn the_implementation_runs_on_to_the_verification_with_its_report_and_the_diff() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
-  let _port = front(ground.clone()).await;
-  let agent = "running-onward-chat-agent";
-
-  carrying(agent, "run-r2");
-  running_on(&peers, 102, "worker-n", &[("Cut the guard", false), ("Verify the guard", true)]);
-  running(&scratch, "worker-n", 62, 102, &["Cut the guard", "Verify the guard"]).await;
-  said_done(&ground, 62, &[]).await;
-
-  let handed = agency_server::job_review::reported(&ground, 62, "Cut.", None, true)
-    .await
-    .expect("the stage ran on");
+  let port = front(ground.clone()).await;
   let review = &policy::job_review::JOB_REVIEW;
 
-  assert!(handed.words.contains("stage 2 of 3"), "{}", handed.words);
+  running(&scratch, "worker-rn", 62, 102, &["Investigate", "Implement", "Verify"]).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 62"#, vec![]).await;
+
+  // A checkout standing on the item's branch, one commit ahead of its main.
+  let base = checkout_of(&scratch, home.path(), "worker-rn", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  crate::support::git::git(&["-C", &at, "checkout", "-q", "-b", "work/102"]);
+  std::fs::write(std::path::Path::new(&base).join("guard.txt"), "cut\n").unwrap();
+  crate::support::git::git(&["-C", &at, "add", "guard.txt"]);
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
+
+  said_done(&ground, 62, &[]).await;
+
+  let handed = agency_server::job_review::reported(&ground, 62, "The guard is cut to size.", None, true)
+    .await
+    .expect("the implementation ran on to the verification");
+
   assert!(
-    !handed.words.contains(review.run_on_ask.trim()) && handed.words.contains(review.done_ask.trim()),
-    "examined work is asked for the word that it is done: {}",
+    handed.words.contains("stage 3 of 3"),
+    "the verification is handed over: {}",
+    handed.words
+  );
+  assert!(
+    handed.words.contains(review.verifier_ask.trim()),
+    "the verifier is asked to rule on the change: {}",
+    handed.words
+  );
+  assert!(
+    handed.words.contains("The guard is cut to size."),
+    "the implementation's own report goes with it: {}",
+    handed.words
+  );
+  assert!(handed.words.contains("guard.txt"), "the change's diff goes with it: {}", handed.words);
+  let heading = review.stage_diff.trim_start().split('{').next().unwrap_or_default().trim();
+
+  assert!(
+    handed.words.contains(heading),
+    "the diff stands under its own heading: {}",
     handed.words
   );
 
-  turn_marks::ended(agent, "run-r2");
+  let stood = read(port, 62).await;
+
+  assert_eq!(
+    (&stood["state"], &stood["review"]["stage"], &stood["review"]["check"]),
+    (&json!("running"), &json!(3), &Value::Null),
+    "the stage ran on with nothing owed on it: {stood}"
+  );
+  assert_eq!(waits(&scratch, 62).await, Value::Null, "no wait is written where a stage ran on");
+  assert_eq!(owed_turn(&scratch, 62).await[0], json!("work"), "the turn that went out is a work turn");
+
+  let held = peers.lock().unwrap();
+  let kinds: Vec<&str> = held.reviews[&102].iter().filter_map(|one| one["kind"].as_str()).collect();
+
+  assert_eq!(kinds, ["report"], "the report stands with no verdict beside it: {kinds:?}");
+  assert!(held.instructed().is_empty(), "nothing was told to the orderer: {:?}", held.instructed());
+}
+
+// A job taken up again at its implementation is told the words of a step that runs on and asked for no parts: the
+// parts are the investigation's alone, and its route refuses a part named at any later stage
+// (docs/job-review.md, 「Parts」).
+#[tokio::test]
+async fn a_job_taken_up_at_the_implementation_is_asked_for_no_parts() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let review = &policy::job_review::JOB_REVIEW;
+
+  running_at(&scratch, "worker-rp", 71, 111, &fixed_plan(), 2).await;
+
+  let opening = agency_server::job_review::opened(&ground, 71)
+    .await
+    .expect("the review keeps the stage the job stands at");
+
+  assert!(
+    opening.contains(review.run_on_ask.trim()),
+    "the step runs on on the worker's word: {opening}"
+  );
+  assert!(!opening.contains(review.part_ask.trim()), "no parts are asked of it: {opening}");
+  assert!(!opening.contains(review.done_ask.trim()), "no supervisor reads its report: {opening}");
 }
 
 // Where the turn did not say the step is done the orderer is told at once, with what was found, and the report keeps
@@ -3431,7 +3505,8 @@ async fn the_owner_s_pass_from_the_console_ends_a_job_at_its_last_stage_with_no_
   assert_eq!((status, refused["code"].as_str()), (409, Some("not-reviewing")), "{refused}");
 }
 
-// The plan's three stages run as the scout, the coder and the verifier, and the verifier rules on the change
+// The plan's three stages run as the scout, the coder and the verifier: the investigation and the implementation
+// name no examiner and run on, and the verifier alone rules on the change the coder made
 // (docs/job-review.md, 「Stages」).
 #[test]
 fn the_policy_runs_its_three_stages_as_scout_coder_and_verifier() {
@@ -3446,7 +3521,7 @@ fn the_policy_runs_its_three_stages_as_scout_coder_and_verifier() {
       .collect::<Vec<_>>(),
     vec![
       ("investigation", "scout", Examiner::None),
-      ("implementation", "coder", Examiner::Orderer),
+      ("implementation", "coder", Examiner::None),
       ("verification", "verifier", Examiner::Verifier),
     ]
   );

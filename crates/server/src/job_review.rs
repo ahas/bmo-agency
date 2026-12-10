@@ -1,6 +1,7 @@
-//! A job's review (docs/job-review.md): every answered turn of a job is a report its orderer examines, one check
-//! at a time, before the job goes on to its next stage or ends; every move written onto the item's review in the
-//! job service.
+//! A job's review (docs/job-review.md): every answered turn of a job is a report. Where its stage is examined the
+//! orderer examines it, one check at a time, before the job goes on to its next stage or ends; where it is not, the
+//! stage runs on to the next on its turn's word that it is done, or the verifier rules on the change itself; every
+//! move written onto the item's review in the job service.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -607,8 +608,9 @@ async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64, count:
   })
 }
 
-/// Whether the job's turn works now a step whose work is not examined, the plan settled before any work, read from
-/// where its review stands; not where the job's standing cannot be read.
+/// Whether the job's turn works now the step that settles the plan, the plan settled before any work, read from
+/// where its review stands; not where the job's standing cannot be read. The investigation alone settles a plan: a
+/// later stage that is not examined works a step already written, so a note carried to it asks work of it.
 pub async fn plans_now(
   vars: &BTreeMap<String, String>,
   db: &DatabaseConnection,
@@ -621,7 +623,9 @@ pub async fn plans_now(
       stage: Some(stage),
       stages,
       ..
-    }) => asks_mark(vars, item.max(held), stage, stages.len()).await,
+    }) if stage_key(stage, stages.len()) == Some("investigation") => {
+      asks_mark(vars, item.max(held), stage, stages.len()).await
+    }
     _ => false,
   }
 }
@@ -894,7 +898,8 @@ async fn ran_out(
   };
   // The next stage opens a new session on the job's prompt, its content and its step, never on the session of the
   // stage that ran on: an implementation is given the investigation's report and its part's step, and a
-  // verification the report of the implementation it checks (docs/job-review.md, 「The turns the review asks for」).
+  // verification the report of the implementation it checks and the change's diff
+  // (docs/job-review.md, 「The turns the review asks for」).
   let turned = stage_words(ground, &moved, next, content).await;
 
   let written = run(
@@ -1421,9 +1426,18 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
 
   match examiner {
     Some(Examiner::None) => {
-      let parts = fill_marks(&JOB_REVIEW.part_ask, &[("parts_most", &JOB_REVIEW.parts_most.to_string())]);
+      // The parts are the investigation's alone, so only its turn is asked to name them: a later stage that is not
+      // examined works a step already written, and the route refuses a part named anywhere else
+      // (docs/job-review.md, 「Parts」).
+      let with_parts = match stage_key(stage, standing.stages.len()) {
+        Some("investigation") => format!(
+          "{words}{}",
+          fill_marks(&JOB_REVIEW.part_ask, &[("parts_most", &JOB_REVIEW.parts_most.to_string())])
+        ),
+        _ => words,
+      };
 
-      format!("{words}{parts}{}", JOB_REVIEW.run_on_ask)
+      format!("{with_parts}{}", JOB_REVIEW.run_on_ask)
     }
     Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
     _ => format!("{words}{}", JOB_REVIEW.done_ask),
@@ -1509,6 +1523,46 @@ async fn stage_words(ground: &Ground, standing: &Standing, stage: i64, content: 
   match standing.prompt.as_deref().map(str::trim).filter(|base| !base.is_empty()) {
     Some(base) => format!("{base}\n\n{said}"),
     None => said,
+  }
+}
+
+// What a stage handed over is given of the work before it: an implementation the investigation's report, and a
+// verification the report of the implementation it checks together with the change so far
+// (docs/job-review.md, 「The turns the review asks for」). Where the stage before the one handed over is the
+// investigation, its report is kept as the finding, since every part's implementation is handed it.
+async fn handover_content(
+  ground: &Ground,
+  id: i64,
+  standing: &mut Standing,
+  next: i64,
+  count: usize,
+  report: &str,
+) -> String {
+  match stage_key(next, count) {
+    Some("implementation") => {
+      if stage_key(next - 1, count) == Some("investigation") {
+        standing.finding = Some(report.to_owned());
+      }
+
+      let finding = standing.finding.clone().unwrap_or_default();
+
+      fill_marks(&JOB_REVIEW.stage_report, &[("report", &finding)])
+    }
+    Some("verification") => {
+      let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", report)]);
+
+      content.push_str(&plan_told(standing));
+      content.push_str(&orderer_said(ground, id, standing.item).await);
+
+      let diff = changed_diff(ground, standing.item).await;
+
+      if !diff.is_empty() {
+        content.push_str(&diff);
+      }
+
+      content
+    }
+    _ => fill_marks(&JOB_REVIEW.stage_report, &[("report", report)]),
   }
 }
 
@@ -2239,27 +2293,7 @@ pub async fn reported(
       }
       Ran::On { next, stages } => {
         let left = standing.stage.unwrap_or_default();
-
-        // The investigation's report is the finding every part's implementation and the verification are handed.
-        if left == 1 {
-          standing.finding = Some(words.to_owned());
-        }
-
-        // A part's implementation after another is handed the plan again rather than the report of the part before
-        // it, and the verification is handed the plan the work was to follow with the report before it.
-        let content = match stage_key(next, stages.len()) {
-          Some("implementation") if left > 1 => fill_marks(
-            &JOB_REVIEW.stage_report,
-            &[("report", standing.finding.as_deref().unwrap_or_default())],
-          ),
-          Some("verification") => format!(
-            "{}{}{}",
-            fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
-            plan_told(&standing),
-            orderer_said(ground, id, standing.item).await
-          ),
-          _ => fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
-        };
+        let content = handover_content(ground, id, &mut standing, next, stages.len(), words).await;
 
         match ran_out(
           ground,
@@ -2715,38 +2749,8 @@ async fn passed(
       standing.stage = Some(next);
       standing.round = 1;
       standing.waits = None;
-      // An implementation is given the investigation's report and its part's step; the verification the report of
-      // the implementation before it, the plan the work was to follow and the change so far (docs/job-review.md,
-      // 「The turns the review asks for」). The investigation's report is kept as the finding, since every part's
-      // implementation and the verification are handed it.
       let report = standing.words.clone().unwrap_or_default();
-
-      if stage == 1 {
-        standing.finding = Some(report.clone());
-      }
-
-      let content = match stage_key(next, plan.steps.len()) {
-        Some("implementation") => {
-          let finding = standing.finding.clone().unwrap_or_default();
-
-          fill_marks(&JOB_REVIEW.stage_report, &[("report", &finding)])
-        }
-        _ => {
-          let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
-
-          content.push_str(&plan_told(&standing));
-          content.push_str(&orderer_said(&ground, id, standing.item).await);
-
-          let diff = changed_diff(&ground, standing.item).await;
-
-          if !diff.is_empty() {
-            content.push_str(&diff);
-          }
-
-          content
-        }
-      };
-
+      let content = handover_content(&ground, id, &mut standing, next, plan.steps.len(), &report).await;
       let words = stage_words(&ground, &standing, next, &content).await;
 
       carried_on_new(ground.clone(), sessions, id, &standing, words).await?;

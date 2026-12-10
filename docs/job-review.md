@@ -4,10 +4,11 @@ A job does not end on its worker's word. Every turn of a job that answers is a r
 examined the report is examined by the supervisor that ordered the work before the job goes on or ends: the
 supervisor questions the worker, sends the work back, or passes it, one report at a time, as often as it takes.
 A job runs its stages one at a time: a stage whose work is examined is examined before the next is handed over,
-and the investigation, which is not examined, runs on of itself on its word that it is done («A stage that is not
-examined runs on»). Where the investigation divides the work into parts, an implementation and a verification
-run for each part, and every part must pass before the close («Parts»). Every move of the examination, and every
-report that ran on, is written onto the item's review in the job service, in order.
+the investigation and the implementation, which are not examined, run on of themselves on their turn's word that
+the step is done («A stage that is not examined runs on»), and the verifier alone rules on the change the
+implementation left («Stages»). Where the investigation divides the work into parts, an implementation runs for each part and the
+verification rules once on the whole («Parts»). Every move of the
+examination, and every report that ran on, is written onto the item's review in the job service, in order.
 
 This document states how a job goes through its review: its stages, the checks, what the supervisor may do at
 each, the ceiling past which the work may be put to the owner, the owner's word, and the record. How a job is
@@ -86,7 +87,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   investigation, run by the scout, which settles briefly what the goal needs done, where and how; the
   implementation, run by the coder, which does the work; and the verification, run by the verifier, which checks
   the work against the goal and rules on it. An investigation whose report divides the work into parts runs an
-  implementation and a verification for each part, in order (「Parts」 below). No item carries steps of its own,
+  implementation for each part, in order, and one verification of the whole (「Parts」 below). No item carries steps of its own,
   and nothing of a work order is read or written. The item's `agent-<stage>` and `model-<stage>` labels name
   that stage's seat, and its own `agent` and `model` name the first stage's alone (`docs/repositories.md`,
   「An agent an item names」). A stage that names neither names no agent on the job: as its turn begins the job
@@ -103,14 +104,17 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   verification its goal, the implementation's report and the diff of the job's branch against its main. The
   item's conversation is given to the investigation alone, and no stage's session is carried into the next
   (「The turns the review asks for」 below).
-- **The investigation is not examined:** its turn saying with `bmo job done` that it is done whole hands the
-  implementation over, or the first part's implementation where the report divided the work. The implementation
-  is examined by the orderer, and its pass hands the verification over.
+- **The investigation and the implementation are not examined:** each turn saying with `bmo job done` that its step
+  is done whole hands the next stage over — the investigation the implementation, or the first part's
+  implementation where its report divided the work, and the implementation the verification, carrying its own
+  report and the diff of the change. Neither report is read by the orderer where it ran on: the verifier is the
+  one that judges what the coder did («The turns the review asks for»). Where a step cannot run on, what was found
+  is told with its report all the same («A stage that is not examined runs on»).
 - **The verification is ruled on by the verifier itself.** Its turn saying with `bmo job done` that the result
   passes passes the stage, and its report leaving the word unsaid fails it. A failed verification hands the
-  implementation of its own part the work again, with the verifier's grounds, counted as a sending back; the
-  implementation's next pass hands the verification the change again. The last part's pass hands the close over,
-  and the job ends once the close's report passed. Every part must pass before the close is reached.
+  last part's implementation the work again, with the verifier's grounds, counted as a sending back; the
+  implementation's next run-on hands the verification the change again. The verification passing hands the close
+  over, and the job ends once the close's report passed.
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.
@@ -127,10 +131,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   are the investigation's alone; no later stage names or changes one. The report the parts were named with is kept
   on the job as its finding.
 - **The plan then runs the investigation, one implementation for each part in the order they were named, and one
-  verification of the whole work.** A job of n parts runs n + 2 stages. Each part's implementation is examined as
-  every implementation is, and its pass hands the next part's implementation over. The verifier rules once, after
-  the last part: its fail sends the last part's implementation the work again with its grounds, and its pass
-  hands over the close.
+  verification of the whole work.** A job of n parts runs n + 2 stages. Each part's implementation runs on as
+  every implementation does, and its word that the part is done hands the next part's implementation over, or
+  the verification after the last. The verifier rules once, after the last part, on the implementation's report
+  and the diff of the whole change: its fail sends the last part's
+  implementation the work again with its grounds, and its pass hands over the close.
 - **What a part's turns are given:** each implementation the investigation's report and its part's step; the
   verification the report of the last implementation, the investigation's report as the plan, and the diff of the
   job's checkouts against their mains. A part may change any repository the job holds, its own and those lent to
@@ -167,8 +172,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   hears a turn's end with no places of its own to carry the next stage's turn on, it tells the orderer at once,
   with that finding, rather than leaving a stage handed to nobody.
 - **What ran on is still looked at, upstream.** Nothing a stage committed reaches a main branch but through the
-  examination's permission, which no run-on gives: the close is reached only by a pass, and the stage before it is
-  examined, so the investigation's report is read with the work's.
+  examination's permission, which no run-on gives: the close is reached only by a pass, and the verifier rules on
+  the change with the implementation's report and its diff before it, so no work runs on to the close unjudged.
 
 ## The close's turn
 
