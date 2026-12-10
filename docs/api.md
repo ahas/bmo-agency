@@ -3066,15 +3066,15 @@ service.
 - **A job's prompt names its item under its title,** the item's number in one line that says to name it wherever a
   verb asks for the item, the close's `--item` and `bmo job stop-here` among them, so a job launched with no instruction
   still closes onto its item.
-- **A job's prompt carries two words of its item,** each under a heading of its own (`policy/job-prompt.toml`,
-  `[texts]`), and nothing else of what the item says of itself: what its work is to reach, which is the item's
-  goal, or the one text of an item raised before a goal was one of its fields, and the step of its plan the work
-  stands on — the plan's first step whose task is neither done nor skipped, nothing where the item holds no plan or
-  has worked every step of it (`docs/job-review.md`, 「Stages」). No work order is written into a prompt, and the
-  words an item was asked in, what stands around its work, its rewrites and its notes reach no launch. A note the
-  item gains while its job runs is carried to the job by the road below, never by its prompt; the report trailer
-  every job is held to is no part of the prompt and stands in the run's cached prefix
-  (`docs/launch-lines.md`).
+- **A job's prompt carries the item's goal,** under a heading of its own (`policy/job-prompt.toml`, `[texts]`):
+  what its work is to reach, or the one text of an item raised before a goal was one of its fields. The
+  investigation stage's turn carries two words more of the item, each under its own heading: what stands around
+  its work, and the words it was asked in. The stages after it are given the goal and the report of the stage
+  before, and the verification the change's diff as well; the item's background and conversation reach no other
+  stage (`docs/job-review.md`, 「The turns the review asks for」). No work order is written into a prompt, and the
+  item's rewrites and notes reach no launch. A note the item gains while its job runs is carried to the job by the
+  road below, never by its prompt; the report trailer every job is held to is no part of the prompt and stands in
+  the run's cached prefix (`docs/launch-lines.md`).
 - **Words and notes for a running job.** A job that is `starting`, `running` or `reviewing` takes words from
   outside it, and no word for it is lost (`docs/agent-control.md`, 「Words for a running job」):
   - **They are said to the job,** `POST /jobs/{jobId}/words`, or to any session one of its turns ran in,

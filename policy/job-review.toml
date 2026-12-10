@@ -53,6 +53,13 @@ opened = "The work runs in {stages} stage(s), each examined before the next:\n{p
 first_stage = "Do this stage alone."
 # What every turn of a job of one stage is told after its prompt.
 one_stage = "## Review\n\nEnd this turn with your report. The supervisor that ordered the work examines it, and may question you, send the work back or pass it, each as a new turn in this same session."
+# What a stage handed over is told of the stage before it: that stage's report, `{report}`.
+stage_report = "\n\n## The stage before\n\n{report}"
+# What the verification stage is told of the change so far: the diff of the job's branch against its main, one
+# section per repository, with `{repository}` and `{diff}`.
+stage_diff = "\n\n## The change so far in {repository}\n\n{diff}"
+# What stands after a diff the workspace's bound cut.
+stage_diff_cut = "\n\n… the diff stands cut at its bound."
 # A stage handed over once the one before passed, under the head that already names its number of how many and its
 # step: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}` may be named.
 next_stage = "The review passed the stage before this one. Do this stage now."

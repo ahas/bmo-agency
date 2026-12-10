@@ -13,9 +13,13 @@ scratch = "items"
 item_database = "bmo_item_"
 
 # The heading each of an item's own words stands under in a job's prompt (docs/api.md, 「assignments and jobs」):
-# what its work is to reach, written only where the item has the words to fill it.
+# what its work is to reach, what stands around it and the words it was asked in, each written only where the item
+# has the words to fill it. Only the investigation stage is given the background and the conversation.
 [texts]
 goal = "## Goal"
+background = "## Background"
+conversation = "## Conversation"
+conversation_line = "- {speaker}: {text}"
 
 # What opens a job's prompt under its title where checkouts of other repositories are lent to it
 # (docs/worker-slots.md, 「A checkout lent to a job」): the heading, the line before the list, and one line a

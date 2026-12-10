@@ -845,10 +845,10 @@ pub async fn referenced(
   }
 }
 
-/// The prompt a job's worker is given: the item as the launch read it — its title, what its work is to reach and
-/// the step of its plan the work stands on — its instruction first where it carries one. The words the item was
-/// asked in, what stands around its work, its notes and the rewrites a further instruction left behind are no part
-/// of a launch (docs/api.md, 「assignments and jobs」).
+/// The prompt every stage of a job opens on: the item as the launch read it — its title and what its work is to
+/// reach — with its instruction first where it carries one. The item's background and the words it was asked in
+/// are added to the investigation's turn alone, and its notes and the rewrites a further instruction left behind
+/// are no part of a launch (docs/api.md, 「assignments and jobs」).
 pub fn prompt_of(item: &Value, instruction: Option<&Value>) -> String {
   let title = item.get("title").and_then(Value::as_str).unwrap_or("the item");
   let mut prompt = format!("# {title}\n\n");
@@ -4421,9 +4421,18 @@ pub async fn launched<S: Sessions + Send + Sync>(
         true => format!("{lent_section}\n{}", turn.words),
         false => turn.words,
       };
-      let carried = crate::job_review::carried(ground, &member, &prompt, &words).await;
 
-      (words, turn.resume, Some(carried))
+      // A stage handed over opens a fresh session on its words alone: they already carry the job's prompt, the
+      // stage's content and its step, so neither the session of the stage before nor the review's record is
+      // added (docs/job-review.md, 「The turns the review asks for」). Every other turn continues its stage's
+      // session, and opens on the record where that session cannot be resumed.
+      if turn.fresh {
+        (words.clone(), None, Some(words))
+      } else {
+        let carried = crate::job_review::carried(ground, &member, &prompt, &words).await;
+
+        (words, turn.resume, Some(carried))
+      }
     }
   };
   let item_agent = item_agent_of_job(ground, id).await;

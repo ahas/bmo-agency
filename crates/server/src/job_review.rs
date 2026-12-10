@@ -104,10 +104,13 @@ impl Resumed {
   }
 }
 
-/// A turn the review asks for: its words, and the session it continues.
+/// A turn the review asks for: its words, and the session it continues. `fresh` is a turn that opens a new session
+/// on words already carrying the job's prompt, the stage's content and its step, as a stage handed over is; no
+/// record of the review and no earlier stage's words are added to it.
 pub struct Turn {
   pub words: String,
   pub resume: Option<Resumed>,
+  pub fresh: bool,
 }
 
 /// Where a job's review stands, as its row keeps it.
@@ -128,13 +131,15 @@ struct Standing {
   turn: Option<String>,
   waits: Option<String>,
   assignment: i64,
+  /// The job's own prompt: the title, its item's number and the words of its item that every stage opens on.
+  prompt: Option<String>,
   /// What was found where a stage that was to run on came short, told with the check its report owes.
   found: Vec<String>,
 }
 
 const STANDING: &str = r#"SELECT "item_id", "worker_name", "state", "review_stages", "review_stage", "review_round",
   "review_check", "rejections", "review_question", "review_parked", "review_words", "review_session",
-  "review_turn", "review_waits", "assignment_id" FROM "jobs" WHERE "id" = $1"#;
+  "review_turn", "review_waits", "assignment_id", "prompt" FROM "jobs" WHERE "id" = $1"#;
 
 async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused> {
   let Some(row) = one(db, STANDING, vec![id.into()]).await? else {
@@ -160,6 +165,7 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     turn: text("review_turn"),
     waits: text("review_waits"),
     assignment: row.try_get::<Option<i64>>("", "assignment_id")?.unwrap_or_default(),
+    prompt: text("prompt"),
     found: Vec::new(),
   })
 }
@@ -658,6 +664,8 @@ pub struct Handover {
   pub words: String,
   /// The session the job's last turn worked in, where its row keeps one.
   pub session: Option<Resumed>,
+  /// Whether the words open a new session on their own, with no record of the review added to them.
+  pub fresh: bool,
 }
 
 /// Where the writing that runs a stage on came to.
@@ -691,16 +699,18 @@ async fn ran_out(
     check: None,
     ..standing.clone()
   };
-  let handed = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(&moved, next))]);
-  let turned = asked_on(ground.vars(), standing.item, next, handed).await;
-  let turned = under(head(ground.vars(), standing.item, Some(next), stages).await, turned);
+  // The next stage opens a new session on the job's prompt, its content and its step, never on the session of the
+  // stage that ran on: the implementation is given the investigation's report, and nothing else of it
+  // (docs/job-review.md, 「The turns the review asks for」).
+  let content = fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]);
+  let turned = stage_words(ground, &moved, next, &content).await;
 
   let written = run(
     &ground.db,
     &format!(
       r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = 1, "review_waits" = NULL,
            "review_turn" = 'work', "review_check" = NULL, "review_words" = NULL, "review_told" = NULL,
-           "turn_words" = $3, "report" = $5, "state" = 'running', {SPENT_ADDED}
+           "turn_words" = $3, "report" = $5, "state" = 'running', "review_session" = NULL, {SPENT_ADDED}
          WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
     ),
     vec![
@@ -751,7 +761,8 @@ async fn ran_out(
 
   RanOut::Handed(Handover {
     words: turned,
-    session: moved.session,
+    session: None,
+    fresh: true,
   })
 }
 
@@ -778,6 +789,7 @@ pub fn carried_on<S: agent_session::Sessions + Send + Sync + 'static>(
   let turn = Turn {
     words: handed.words,
     resume: handed.session,
+    fresh: handed.fresh,
   };
 
   Box::pin(async move {
@@ -861,24 +873,117 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool) -> String {
   let stage = standing.stage.unwrap_or(1);
   let head = head(vars, standing.item, Some(stage), &standing.stages).await;
+  // The investigation is the job's first stage, and the only one given its item's background and conversation
+  // (docs/job-review.md, 「Stages」).
+  let content = match stage {
+    1 => first_stage_content(vars, standing.item).await,
+    _ => String::new(),
+  };
 
   if standing.stages.len() < 2 {
-    return under(head, JOB_REVIEW.one_stage.clone());
+    let words = match content.is_empty() {
+      true => JOB_REVIEW.one_stage.clone(),
+      false => format!("{content}\n\n{}", JOB_REVIEW.one_stage),
+    };
+
+    return under(head, words);
   }
 
-  let words = under(
-    head,
-    fill_marks(
-      &JOB_REVIEW.first_stage,
-      &[("plan", &plan_of(&standing.stages)), ("step", step_of(standing, stage))],
-    ),
+  let step = fill_marks(
+    &JOB_REVIEW.first_stage,
+    &[("plan", &plan_of(&standing.stages)), ("step", step_of(standing, stage))],
   );
+  let words = match content.is_empty() {
+    true => step,
+    false => format!("{content}\n\n{step}"),
+  };
+  let words = under(head, words);
 
   if ask {
     return format!("{words}{}", JOB_REVIEW.run_on_ask);
   }
 
   format!("{words}{}", JOB_REVIEW.done_ask)
+}
+
+// What stands around the work and the words it was asked in, read from the item's record: the investigation's own
+// content, said under its own headings and nowhere else (docs/job-review.md, 「Stages」). A record that cannot be
+// read, or one carrying neither, says nothing.
+async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> String {
+  let Some(service) = service_of(vars) else {
+    return String::new();
+  };
+  let Ok(body) = call(&service, reqwest::Method::GET, &format!("/items/{item}"), None).await else {
+    return String::new();
+  };
+  let texts = &policy::job_prompt::JOB_PROMPT.texts;
+  let mut said = Vec::new();
+
+  if let Some(background) = crate::item_words::background(&body) {
+    said.push(format!("{}\n\n{background}", texts.background));
+  }
+
+  let pieces = crate::item_words::conversation(&body);
+
+  if !pieces.is_empty() {
+    let lines = pieces
+      .iter()
+      .map(|&(speaker, text)| fill_marks(&texts.conversation_line, &[("speaker", speaker), ("text", text)]))
+      .collect::<Vec<_>>()
+      .join("\n");
+
+    said.push(format!("{}\n\n{lines}", texts.conversation));
+  }
+
+  said.join("\n\n")
+}
+
+// The words a stage handed over opens its new session on: the job's own prompt, the head naming where the work
+// stands, the content that stage is given of the stage before it, and the step it works
+// (docs/job-review.md, 「The turns the review asks for」).
+async fn stage_words(ground: &Ground, standing: &Standing, stage: i64, content: &str) -> String {
+  let head = head(ground.vars(), standing.item, Some(stage), &standing.stages).await;
+  let step = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(standing, stage))]);
+  let step = asked_on(ground.vars(), standing.item, stage, step).await;
+  let body = match content.trim().is_empty() {
+    true => step,
+    false => format!("{content}\n\n{step}"),
+  };
+  let said = under(head, body);
+
+  match standing.prompt.as_deref().map(str::trim).filter(|base| !base.is_empty()) {
+    Some(base) => format!("{base}\n\n{said}"),
+    None => said,
+  }
+}
+
+// The diff of the job's branch against its main, one section per repository: what the verification stage is given
+// of the change the stages before it built (docs/job-review.md, 「The turns the review asks for」). A reading that
+// cannot be made says nothing.
+async fn changed_diff(ground: &Ground, item: i64) -> String {
+  let Ok(readings) = crate::places::workspace::branches(ground, item).await else {
+    return String::new();
+  };
+  let mut parts = Vec::new();
+
+  for reading in readings {
+    if reading.patch.trim().is_empty() {
+      continue;
+    }
+
+    let mut diff = reading.patch.clone();
+
+    if reading.patch_cut {
+      diff.push_str(&JOB_REVIEW.stage_diff_cut);
+    }
+
+    parts.push(fill_marks(
+      &JOB_REVIEW.stage_diff,
+      &[("repository", reading.repository.as_str()), ("diff", diff.as_str())],
+    ));
+  }
+
+  parts.join("\n")
 }
 
 /// The plan every job runs in: its steps in order, the stage that first works on the live system, and whether it has
@@ -1006,10 +1111,13 @@ pub async fn keep_resumption(db: &DatabaseConnection, id: i64, written: &Resumed
 }
 
 /// The prompt a turn of the review goes out with where the job's session cannot be continued: the job's own
-/// prompt, its review so far read from the job service, and the turn's words.
+/// prompt, the stage's review so far read from the job service, and the turn's words. Entries of the stages before
+/// are left out, so a stage is given nothing of the work before it but what its own turn carries
+/// (docs/job-review.md, 「The turns the review asks for」).
 pub async fn carried(ground: &Ground, member: &Value, prompt: &str, words: &str) -> String {
   let id = member["id"].as_i64().unwrap_or_default();
   let item = member["itemId"].as_i64().unwrap_or_default();
+  let stage = member["review"]["stage"].as_i64();
   let record = match service_of(ground.vars()) {
     Some(service) => call(
       &service,
@@ -1023,6 +1131,7 @@ pub async fn carried(ground: &Ground, member: &Value, prompt: &str, words: &str)
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|entry| entry["stage"].as_i64() == stage)
         .map(|entry| {
           format!(
             "### {} (round {}, by {})\n\n{}",
@@ -1917,12 +2026,23 @@ async fn passed(
       standing.stage = Some(next);
       standing.round = 1;
       standing.waits = None;
-      let words = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(&standing, next))]);
-      let words = asked_on(ground.vars(), standing.item, next, words).await;
+      // The next stage is given the report of the stage that passed, and nothing else of it. The verification
+      // stage, which stands last, is given the change so far as well (docs/job-review.md,
+      // 「The turns the review asks for」).
+      let report = standing.words.clone().unwrap_or_default();
+      let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
 
-      carried_out(ground.clone(), sessions, id, &standing, WORK, words)
-        .await
-        .map(|()| standing)
+      if next == stages {
+        let diff = changed_diff(&ground, standing.item).await;
+
+        if !diff.is_empty() {
+          content.push_str(&diff);
+        }
+      }
+
+      let words = stage_words(&ground, &standing, next, &content).await;
+
+      carried_on_new(ground.clone(), sessions, id, &standing, words).await.map(|()| standing)
     }
     // The work passed: the close is handed over where the change still waits on it, and the job ends once that
     // close's report passed (docs/job-review.md, 「The close's turn」).
@@ -2408,7 +2528,46 @@ async fn carried_out(
   )
   .await?;
 
-  carry(ground, sessions, id, standing, words).await;
+  carry(ground, sessions, id, standing, words, false).await;
+
+  Ok(())
+}
+
+// A stage handed over, carried as a turn of its own: a new session opens on its words, which already carry the job's
+// prompt, the content the stage is given and its step, so neither the session of the stage before nor any record of
+// the review goes with it (docs/job-review.md, 「The turns the review asks for」).
+async fn carried_on_new(
+  ground: Arc<Ground>,
+  sessions: Option<crate::herdr_backend::Shared>,
+  id: i64,
+  standing: &Standing,
+  words: String,
+) -> Result<(), Refused> {
+  // A turn going out has said nothing yet of its work being done: a word a turn left whose end was never heard goes.
+  if let Err(why) = crate::queue::settings::forget(&ground.db, &said_done_key(id)).await {
+    eprintln!("job {id}: a word that its work is done was not let go: {}", why.detail);
+  }
+
+  run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = $3, "rejections" = $4,
+         "review_waits" = $5, "review_turn" = $6, "review_check" = NULL, "review_words" = NULL,
+         "review_told" = NULL, "turn_words" = $7, "review_session" = NULL
+       WHERE "id" = $8"#,
+    vec![
+      serde_json::to_string(&standing.stages).unwrap_or_default().into(),
+      standing.stage.into(),
+      standing.round.into(),
+      standing.rejections.into(),
+      standing.waits.clone().into(),
+      WORK.into(),
+      words.clone().into(),
+      id.into(),
+    ],
+  )
+  .await?;
+
+  carry(ground, sessions, id, standing, words, true).await;
 
   Ok(())
 }
@@ -2420,10 +2579,15 @@ async fn carry(
   id: i64,
   standing: &Standing,
   words: String,
+  fresh: bool,
 ) {
   let turn = Turn {
     words,
-    resume: standing.session.clone(),
+    resume: match fresh {
+      true => None,
+      false => standing.session.clone(),
+    },
+    fresh,
   };
   let standing = standing.clone();
 
@@ -2474,9 +2638,13 @@ pub async fn resumed_turn<S: agent_session::Sessions + 'static>(
     eprintln!("job {id}: the turn its review asked for could not be read again");
     return;
   };
+  // A job standing at a stage handed over keeps no session to continue: its kept words are the whole fresh
+  // session's prompt (docs/job-review.md, 「The turns the review asks for」).
+  let fresh = standing.session.is_none();
   let turn = Turn {
     words,
     resume: standing.session.clone(),
+    fresh,
   };
 
   gone_out(ground, sessions, id, &standing, turn).await;

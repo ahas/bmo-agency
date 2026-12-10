@@ -345,6 +345,7 @@ async fn a_running_job_whose_model_changed_opens_its_next_session_on_the_handoff
     Some(ReviewTurn {
       words: "Do stage two now.".to_owned(),
       resume: Some(left),
+      fresh: false,
     }),
   )
   .await
@@ -550,6 +551,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
     Some(ReviewTurn {
       words: "Do stage two now.".to_owned(),
       resume: Some(left),
+      fresh: false,
     }),
   )
   .await
@@ -664,6 +666,7 @@ async fn a_review_turn_whose_prefix_moved_mid_job_asks_its_session_for_the_hando
     Some(ReviewTurn {
       words: "Do stage two now.".to_owned(),
       resume: Some(left),
+      fresh: false,
     }),
   )
   .await

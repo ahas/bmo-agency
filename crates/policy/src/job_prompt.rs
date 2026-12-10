@@ -92,6 +92,12 @@ pub struct Lent {
 pub struct Texts {
   /// What the work is to reach.
   pub goal: String,
+  /// What stands around the work.
+  pub background: String,
+  /// The words the work was asked in.
+  pub conversation: String,
+  /// One piece of that conversation, with `{speaker}` and `{text}`.
+  pub conversation_line: String,
 }
 
 /// The names under a worker's workbench.

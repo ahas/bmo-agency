@@ -474,6 +474,7 @@ async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while
     Some(agency_server::job_review::Turn {
       words: "Do stage two now.".to_owned(),
       resume: Some(left),
+      fresh: false,
     }),
   )
   .await

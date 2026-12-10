@@ -587,6 +587,118 @@ async fn a_rejection_is_counted_and_a_stage_passed_hands_the_next_one_over() {
   turn_marks::ended(agent, "run-s1");
 }
 
+// The verification stage is given the implementation's report and the diff of the job's branch against its main,
+// and neither the investigation's report nor the item's background or conversation
+// (docs/job-review.md, 「The turns the review asks for」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_verification_stage_is_given_the_implementation_report_and_the_diff() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, home.path());
+  let port = front(ground.clone()).await;
+  let agent = "verifying-chat-agent";
+
+  running(&scratch, "worker-v", 25, 65, &["Investigate", "Implement", "Verify"]).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 25"#, vec![]).await;
+
+  // A checkout standing on the item's branch, one commit ahead of its main.
+  let base = checkout_of(&scratch, home.path(), "worker-v", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  crate::support::git::git(&["-C", &at, "checkout", "-q", "-b", "work/65"]);
+  std::fs::write(std::path::Path::new(&base).join("work.txt"), "done\n").unwrap();
+  crate::support::git::git(&["-C", &at, "add", "work.txt"]);
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "work"]);
+
+  carrying(agent, "run-v1");
+  agency_server::job_review::reported(&ground, 25, "The guard is mended.", None, true).await;
+
+  let (status, member) = review(port, agent, 25, "pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(member["review"]["stage"], json!(3), "the verification stage is handed over: {member}");
+
+  let kept = owed_turn(&scratch, 25).await[1].as_str().unwrap_or_default().to_owned();
+
+  assert!(
+    kept.contains("The guard is mended."),
+    "the implementation's report is handed over: {kept}"
+  );
+  assert!(kept.contains("work.txt"), "the change's diff is handed over: {kept}");
+
+  let heading = policy::job_review::JOB_REVIEW
+    .stage_diff
+    .trim_start()
+    .split('{')
+    .next()
+    .unwrap_or_default()
+    .trim();
+
+  assert!(kept.contains(heading), "the diff stands under its own heading: {kept}");
+
+  let session: Option<String> =
+    store::one(scratch.db(), r#"SELECT "review_session" AS "s" FROM "jobs" WHERE "id" = 25"#, vec![])
+      .await
+      .unwrap()
+      .and_then(|row| row.try_get::<Option<String>>("", "s").ok().flatten());
+
+  assert_eq!(session, None, "the verification opens a fresh session");
+
+  until_state(port, 25, "stopped").await;
+  turn_marks::ended(agent, "run-v1");
+}
+
+// The investigation is the one stage given the item's background and the words it was asked in
+// (docs/job-review.md, 「The turns the review asks for」).
+#[tokio::test]
+async fn the_investigation_is_given_the_item_s_background_and_conversation() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+  let now = now_ms();
+
+  peers.lock().unwrap().items.insert(
+    108,
+    item(
+      108,
+      "leased",
+      json!({
+        "goal": "The guard refuses a good command.",
+        "background": "The guard was written before the reader stood.",
+        "conversation": [
+          { "speakerName": "the owner", "text": "The guard turns a good command away." },
+          { "speakerName": "the supervisor", "text": "Mend it in the reader." }
+        ],
+      }),
+    ),
+  );
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent")
+         VALUES (63, 108, 0, 'harness', 63, 'worker-b', 'starting', $1, '# Mend the guard', 'worker-01')"#,
+      vec![now.into()],
+    )
+    .await;
+
+  let opening = agency_server::job_review::opened(&ground, 63)
+    .await
+    .expect("the review opens on the investigation");
+
+  assert!(
+    opening.contains(policy::job_prompt::JOB_PROMPT.texts.background.as_str()),
+    "the background stands under its heading: {opening}"
+  );
+  assert!(opening.contains("The guard was written before the reader stood."), "{opening}");
+  assert!(
+    opening.contains(policy::job_prompt::JOB_PROMPT.texts.conversation.as_str()),
+    "the conversation stands under its heading: {opening}"
+  );
+  assert!(opening.contains("The guard turns a good command away."), "{opening}");
+  assert!(opening.contains("Mend it in the reader."), "{opening}");
+}
+
 // The writing that carries a job on is what lets go of its report's check (docs/job-review.md, 「The checks」):
 // refused, the check stays due and owed as it was, and the next verdict carries the job on. A row left standing
 // under review with no check, no turn, no wait and no question would be told to nobody and passed by nobody.
@@ -1003,6 +1115,7 @@ async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
     agency_server::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
+      fresh: false,
     },
   )
   .await;
@@ -1074,6 +1187,7 @@ async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
     agency_server::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
+      fresh: false,
     },
   )
   .await;
@@ -1996,8 +2110,9 @@ async fn said_done(ground: &Arc<Ground>, job: i64, live_checks: &[&str]) {
 }
 
 // A stage whose work is not examined runs on once its turn said it is done: its report stands on the item's review
-// with no verdict beside it, its task is done, and the next stage goes out in the same session with nothing told to
-// the orderer (docs/job-review.md, 「A stage that is not examined runs on」).
+// with no verdict beside it, its task is done, and the next stage goes out in a fresh session carrying that report
+// and nothing else of the stage before, with nothing told to the orderer (docs/job-review.md, 「A stage that is not
+// examined runs on」).
 #[tokio::test]
 async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the_orderer() {
   let scratch = Scratch::new().await;
@@ -2014,6 +2129,13 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
     &[("Cut the guard", false), ("Mend its test", false), ("Verify the guard", true)],
   );
   running(&scratch, "worker-r", 61, 101, &["Cut the guard", "Mend its test", "Verify the guard"]).await;
+  // The stage ran on a session of its own: the next stage lets it go rather than continuing it.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_session" = $1 WHERE "id" = 61"#,
+      vec![json!({ "provider": "p", "model": "m", "session": "s-old" }).to_string().into()],
+    )
+    .await;
   said_done(&ground, 61, &[]).await;
 
   let handed = agency_server::job_review::reported(&ground, 61, "The guard is cut to size.", None, true)
@@ -2047,9 +2169,20 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
 
   assert!(kept.contains("stage 2 of 3"), "the next stage's words are what its turn keeps: {kept}");
   assert!(
-    !kept.contains("The guard is cut to size"),
-    "no report of the stage that ran on stands in a turn's words: {kept}"
+    kept.contains("The guard is cut to size."),
+    "the stage that ran on is handed its report: {kept}"
   );
+  let heading = review.stage_report.trim_start().split('{').next().unwrap_or_default().trim();
+
+  assert!(kept.contains(heading), "the report stands under its own heading: {kept}");
+
+  let session: Option<String> =
+    store::one(scratch.db(), r#"SELECT "review_session" AS "s" FROM "jobs" WHERE "id" = 61"#, vec![])
+      .await
+      .unwrap()
+      .and_then(|row| row.try_get::<Option<String>>("", "s").ok().flatten());
+
+  assert_eq!(session, None, "the next stage opens a fresh session");
 
   let held = peers.lock().unwrap();
   let kinds: Vec<&str> = held.reviews[&101].iter().filter_map(|one| one["kind"].as_str()).collect();

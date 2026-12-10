@@ -1,5 +1,6 @@
-//! A job's prompt carries one text of its item — what its work is to reach — and nothing else of what the item says
-//! of itself (docs/api.md, 「assignments and jobs」).
+//! The prompt every stage of a job opens on carries one text of its item — what its work is to reach. The item's
+//! background and conversation are added to the investigation's turn alone, never to this base prompt
+//! (docs/api.md, 「assignments and jobs」; `docs/job-review.md`, 「The turns the review asks for」).
 
 use agency_server::control::work::prompt_of;
 use serde_json::json;
@@ -26,7 +27,8 @@ fn an_item_with_no_goal_is_carried_with_the_one_text_it_has() {
   assert!(prompt.contains("The text it was raised with."), "{prompt}");
 }
 
-/// The words the item was asked in, what stands around its work, its notes and any step it held reach no work.
+/// The words the item was asked in, what stands around its work, its notes and any step it held reach no base
+/// prompt: the investigation's turn adds the first two of those itself, and no stage takes them from here.
 #[test]
 fn nothing_else_the_item_says_of_itself_reaches_a_prompt() {
   let prompt = prompt_of(

@@ -52,6 +52,13 @@ pub struct JobReview {
   pub stage_of: String,
   /// The final report of a job of several stages.
   pub stage_final: String,
+  /// What a stage handed over is told of the stage before it: `{report}`.
+  pub stage_report: String,
+  /// What the verification stage is told of the change so far, one section per repository: `{repository}` and
+  /// `{diff}`.
+  pub stage_diff: String,
+  /// What stands after a diff the workspace's bound cut.
+  pub stage_diff_cut: String,
   /// The head every word agency hands out opens with, the item's goal read.
   pub turn_head: String,
   /// The head every word agency hands out opens with, where the item's goal could not be read.

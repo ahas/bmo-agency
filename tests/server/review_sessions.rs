@@ -179,6 +179,7 @@ async fn a_job_on_a_registered_road_keeps_its_session_and_the_review_resumes_it(
     Some(ReviewTurn {
       words: "Do stage two now.".into(),
       resume: Some(left),
+      fresh: false,
     }),
   )
   .await
@@ -238,6 +239,7 @@ async fn a_registered_job_resumed_after_a_restart_goes_on_in_its_session() {
     Some(ReviewTurn {
       words: "Carry on with the stage.".into(),
       resume: Some(left),
+      fresh: false,
     }),
   )
   .await
@@ -293,6 +295,7 @@ async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
     ReviewTurn {
       words: review.self_question.clone(),
       resume: None,
+      fresh: false,
     },
   )
   .await;
@@ -370,6 +373,7 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
       ReviewTurn {
         words: "Go on.".into(),
         resume: None,
+        fresh: false,
       },
     )
     .await;

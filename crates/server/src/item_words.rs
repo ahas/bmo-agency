@@ -5,9 +5,9 @@
 //!
 //! An item raised before the three were fields holds the one text it was written with, its `brief`, and is answered
 //! as it was written: every reader of a goal takes that text in its place, so no item is given words it was never
-//! asked for and no text of an item is written again by the service that reads it. Of the three, only the goal is
-//! ever handed to the work; the conversation and the background, and the rewrites a further instruction left
-//! behind, stand where the job service keeps them and reach no worker.
+//! asked for and no text of an item is written again by the service that reads it. The goal opens every stage of the
+//! work; the background and the conversation are handed to the investigation alone, and the rewrites a further
+//! instruction left behind reach no worker.
 
 use serde_json::Value;
 
@@ -25,6 +25,31 @@ pub fn goal(item: &Value) -> &str {
 /// What the item says stands around its work; none where it says nothing.
 pub fn background(item: &Value) -> Option<&str> {
   filled(item, "background")
+}
+
+/// The words the item was asked in: each piece's speaker and text, in the order it was said. Empty where the item
+/// carries no conversation, and pieces with nothing said are left out.
+pub fn conversation(item: &Value) -> Vec<(&str, &str)> {
+  item
+    .get("conversation")
+    .and_then(Value::as_array)
+    .into_iter()
+    .flatten()
+    .filter_map(|piece| {
+      let text = piece
+        .get("text")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())?;
+      let speaker = piece
+        .get("speakerName")
+        .or_else(|| piece.get("speaker_name"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+      Some((speaker, text))
+    })
+    .collect()
 }
 
 /// `words` as one line: its runs of whitespace joined by one space, so a text of its own is said in a sentence

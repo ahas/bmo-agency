@@ -70,7 +70,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The head is composed as the words go out,** from the same reading of the job's row its other words are composed
   from, and it stands in the words kept for a turn: a job launched again after a restart opens with the head of the
   stage it was carried on to, and a turn whose session could not be resumed carries the head with its own words
-  above the record of the review so far.
+  above the stage's own record, never the record of the stages before it.
 
 ## Stages
 
@@ -80,6 +80,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   and nothing of a work order is read or written. Each stage names its own agent and model with the item's
   `agent-<stage>` and `model-<stage>` labels beside its own `agent`, `model` and `role`
   (`docs/repositories.md`, 「An agent an item names」).
+- **Each stage is given only what it needs of the work before it:** the investigation its item's goal, background
+  and conversation; the implementation its goal and the investigation's report; the verification its goal, the
+  implementation's report and the diff of the job's branch against its main. The item's conversation is given to
+  the investigation alone, and no stage's session is carried into the next
+  (「The turns the review asks for」 below).
 - **The investigation is not examined:** its turn saying with `bmo job done` that it is done whole hands the
   implementation over. The implementation and the verification are examined, each stage's pass handing the next
   over, and the verification's pass hands the close over; the job ends once the close's report passed.
@@ -349,13 +354,21 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## The turns the review asks for
 
-- **Each goes on in the job's own session:** the harness session the job's last turn answered on, named by the
-  job, resumed whatever the role's own setting for keeping sessions and however long the review took, since
-  the conversation is the job's work. Where it cannot be resumed — the road moved to another provider, model
-  or effort, the prefix it was opened on moved, or, on a program whose session record agency reads, that
-  record is gone — the session is asked for its handoff first and noted on the item (`docs/sessions.md`, 「The
-  handoff a job's session leaves」), a new session opens, and the turn's prompt opens with the item's prompt, the
-  handoff and the job's review so far, read from the job service, before the turn's own words.
+- **A stage handed over opens a new session of its own,** on the job's prompt, the head naming where the work
+  stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
+  `stage_diff`). The session of the stage before is never continued: what a stage is to know of the stage before it
+  is that stage's report, and nothing else of it. The investigation is given its item's goal, background and
+  conversation; the implementation its goal and the investigation's report; the verification its goal, the
+  implementation's report and the diff of the job's branch against its main, one section per repository. The
+  item's conversation is given to the investigation alone.
+- **A question, a correction, a rejection and the close go on in their stage's session:** the harness session the
+  job's last turn answered on, named by the job, resumed whatever the role's own setting for keeping sessions and
+  however long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road
+  moved to another provider, model or effort, the prefix it was opened on moved, or, on a program whose session
+  record agency reads, that record is gone — the session is asked for its handoff first and noted on the item
+  (`docs/sessions.md`, 「The handoff a job's session leaves」), a new session opens, and the turn's prompt opens
+  with the item's prompt, the handoff and the stage's own record, read from the job service, before the turn's own
+  words.
 - **Each goes out on the seat the job holds,** asking for no slot of its own, so the job's next stage, question
   or rework runs on its agent before any other job waiting for that agent starts; it goes out on the job's road
   as `docs/cache-fallback.md` resolves it. Only a job its review paused, its seat given back
