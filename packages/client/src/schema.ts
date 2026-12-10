@@ -5093,7 +5093,8 @@ export interface components {
         };
         /**
          * @description One piece of an item's conversation: a word the item was asked in, with who said it and when. An item's own
-         *     words are three — this conversation, its background and its goal — and only the goal is ever handed to the work
+         *     words are three — this conversation, its background and its goal. The goal opens every stage of the work, and
+         *     this conversation and the background are handed to the investigation alone
          *     (bmo-job's `docs/api.md`, Items, 「Its three texts」).
          */
         ConversationPiece: {
@@ -6468,8 +6469,8 @@ export interface components {
         /**
          * @description JobItem: the item as the harness read it from the job service: its name, what its work is to reach and the
          *     stage of the plan it stands on, with the labels, the room and the repository a launch reads. Of the words an
-         *     item holds of itself only the goal is handed: its conversation, its background and the rewrites a further
-         *     instruction left behind stand where the job service keeps them and reach no launch.
+         *     item holds of itself the goal opens every stage; its background and conversation are read from the job service
+         *     for the investigation alone, and the rewrites a further instruction left behind reach no launch.
          */
         JobItem: {
             title: string;
