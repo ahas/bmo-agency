@@ -232,8 +232,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A role an item names** with its label `role=<name>` must be a role the store holds, and one it does not
   hold refuses the launch 422 `unknown-role` with the label's text. The label no longer chooses a stage's role,
   which the plan's stages give; it is checked alone.
-- **What chose a job's provider and model is its agent,** named by its item or taken for its item's model,
-  which the job says (`chosenBy` `item`, `docs/api.md`, 「assignments and jobs」).
+- **What chose a job's provider and model is its agent,** named by its item, taken for its item's model, or taken
+  by the stage's role, which the job says (`chosenBy`, `docs/api.md`, 「assignments and jobs」).
 
 ## A pinned model
 

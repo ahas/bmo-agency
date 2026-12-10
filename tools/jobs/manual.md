@@ -10,8 +10,9 @@ approver approves it.
 
 - `title` (required): the item's name in the queue, a short line in the asker's language.
 - `goal` (required): what the work is to reach, in the language the person who asked wrote in, with no file name and
-  no repository. Every job runs the same two stages, an investigation and then the work, and the goal is what both
-  are handed, so every condition of the work stands in it, never in `background` alone. An item the owner asked for in his own words
+  no repository. Every job runs the same three stages — an investigation, an implementation and a verification,
+  run by the scout, the coder and the verifier — and the goal is what all three are handed, so every condition of
+  the work stands in it, never in `background` alone. An item the owner asked for in his own words
   carries them as his words read, not as you would have written them. A person the goal or the background names is
   named by their part in the work, such as the person who asked or the supervisor, never by a name only the room
   knows, and words quoted from them stand under that part: the job that reads them knows no one by name.
@@ -25,12 +26,15 @@ approver approves it.
   repository's worker takes it. Leave it out for host work. One change that reaches two or more repositories is
   one item: `repository` the one it runs in (the umbrella repository where it has no home of its own), and the
   label `repositories` naming every repository it reaches, comma-separated.
-- `labels`: strings. Name who does the work with `agent=<name>`, or `model=<model>` beside `role=<role>` for the
-  first free agent of that role on that model.
+- `labels`: strings. Name the first stage's agent or model with `agent=<name>` or `model=<model>`; name a later
+  stage's seat with `agent-<stage>=<name>` or `model-<stage>=<model>`, its stage key under
+  `policy/job-review.toml` (`investigation`, `implementation`, `verification`). The plan's stages run as the scout,
+  the coder and the verifier; a stage's own label stands over its role, and the `role` label is checked but no
+  longer chooses a stage's role.
 - `priority`, `assigneeName` (the worker, the repository's name where `repository` names one), `requesterName`.
 
 ```
-bmo use agency/file_item --json '{"queueName": "<queue>", "title": "<title>", "goal": "<what the work is to reach>", "background": "<what stands around it>", "repository": "<repository>", "labels": {"role": "coder", "model": "<model>"}}'
+bmo use agency/file_item --json '{"queueName": "<queue>", "title": "<title>", "goal": "<what the work is to reach>", "background": "<what stands around it>", "repository": "<repository>", "labels": {"model": "<model>"}}'
 ```
 
 Answer: `{"id", "state" ("open" or "draft"), "scope", "labels", "conversation", "raisedFrom", "wordsRefused"}`. `conversation` is the pieces the item now holds, as they were written; `raisedFrom` is null

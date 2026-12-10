@@ -2637,7 +2637,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/borrowings` | Lend a running job a checkout of another repository on its own machine, put on the job's branch and held in the job's name until the job gives its checkout up; with `wait`, wait for one to come free. |
 | POST | `/work-done` | Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands for the turn's end to take, and refused while a checkout holds files no commit took. |
 | GET | `/jobs` | Jobs newest first: by state or running, by item, room, repository, role or holder. |
-| POST | `/jobs` | Run an item as its assignment's role in its repository: the harness hands over the item's content and the lease it holds, and agency launches the run once a slot of the role, a checkout and a checkout of every other repository its `repositories` label names are free; never refused for quota, it waits. |
+| POST | `/jobs` | Run an item in its repository: the harness hands over the item's content and the lease it holds, and agency launches the first stage, as the scout, once a seat of that role, a checkout and a checkout of every other repository its `repositories` label names are free; each later stage takes its own role's seat as its turn goes out, and the job is never refused for quota, it waits. |
 | GET | `/jobs/{jobId}` | One job and what its turn spent, `usage`. |
 | PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
@@ -2777,11 +2777,12 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     commit, and `liveChecks`. On the verification stage the word is the verifier's ruling that the result passes;
     leaving it unsaid fails the stage and hands the implementation the work again (`docs/job-review.md`,
     「Stages」).
-- **The role a job runs as is its assignment's.** `POST /assignments` takes `roleName`, a role the store
-  holds, `worker` where it names none, and refuses another 422 `unknown-role`; an assignment and its job
-  answer it as `roleName`. The job's run is a run of that role at the checkout: it holds a slot of the role
-  keyed by the checkout, goes out on its item's model, the repository's pin or the road of an agent of the role
-  (「A job goes out on the road of an agent of its role」 below), in a session of the role's
+- **An assignment's role names the seat that offers its item.** `POST /assignments` takes `roleName`, a role the
+  store holds, `worker` where it names none, and refuses another 422 `unknown-role`; an assignment answers it as
+  `roleName`. A job's stages run as the plan's roles, the scout, the coder and the verifier
+  (`policy/job-review.toml`), and its own `roleName` is the role of the stage under way. Each stage's run holds a
+  slot of that role keyed by the checkout, goes out on the stage's model, the repository's pin or the road of an
+  agent of that role (「A job goes out on the road of an agent of its role」 below), in a session of that role's
   started for each turn and ended with it, and resumes the session the role keeps at that checkout on that
   provider and model where it keeps one (「sessions」 above; `docs/role-slots.md`, 「The line」).
 

@@ -53,19 +53,21 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
      terms, a word handed you outside the room. Where the answer says the words could not be read, file again
      naming them.
    Nothing files a `brief` any more. The title is a short line in the console's language.
-4. Name who does it: `agent=<name>` for one agent, or `model=<model>` beside `role=<role>` for any agent of that
-   role on that model, which takes the first one free. The owner's word on agent, model or role is the label;
-   otherwise choose from what your memories say of which agents and models do such work well, naming a model
-   where any agent on it will do. Code work in a repository runs as `coder`. A filing that names neither is
-   answered `agent-unnamed` with the role's agents; a model no agent runs, `no-candidate`.
+4. Name who does it: `agent=<name>` or `model=<model>` for the first stage, or a stage's own
+   `agent-<stage>`/`model-<stage>` to stand over its role. The plan's stages run as the scout, the coder and the
+   verifier; the `role` label is checked but no longer chooses a stage's role. The owner's word on agent or model
+   is the label; otherwise choose from what your memories say of which agents and models do such work well,
+   naming a model where any agent on it will do. A filing naming nothing starts on the first stage's role; it is
+   answered `agent-unnamed` only where that role has no free seat, and a model no agent of the stage's role runs,
+   `no-candidate`.
 5. Before you file, settle with the owner the design decisions that are his: where the work turns on a choice
    only he can make, ask him in the room, with the options and your recommendation, and file once he has
    answered, his answer in the goal. A decision that comes up while the work runs goes the usual way: the worker
    asks you, and what you cannot settle goes to him.
-6. Write no steps. Every item runs in the same two stages, which agency writes as it files the item: the worker
-   investigates first, its findings reported onto the item, then works from them. What you write is the goal and
-   the background, refined from the owner's words: what is to be reached and the situation around it, never how,
-   which the worker's own prompt and skills hold.
+6. Write no steps. Every item runs in the same three stages, which the policy names: the investigation by the
+   scout, the implementation by the coder, and the verification by the verifier, which rules on the change. What
+   you write is the goal and the background, refined from the owner's words: what is to be reached and the
+   situation around it, never how, which the roles' own prompts and skills hold.
 7. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
    way with its whole context in its goal and its background, naming a stronger model where it needs one. One more
    condition on work already filed is put to `agency/rewrite_item`, never to a note and never as a second item: in
@@ -281,7 +283,7 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | Refusal | What to do |
 |---|---|
 | `unknown-repository` | Run `bmo repository list` and name the repository exactly as printed. |
-| `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>` with `role=<role>`, from the agents the sentence lists. |
+| `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>`, or a stage's `agent-<stage>`/`model-<stage>`, from the agents the sentence lists. |
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
 | `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
 | `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back and launch the item when one frees. |
