@@ -311,10 +311,11 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
   assert_eq!((unread.browser_jobs, unread.browsers), (0, 0));
 }
 
-/// the job-count limit counts only the jobs going on now: one waiting for a road, one under review, one on its
-/// close turn and one whose close merged hold no room, and the reason names the count of those going on
+/// the job-count limit counts only the jobs going on now: one waiting for a road, one waiting for a seat, one
+/// under review, one on its close turn and one whose close merged hold no room, and the reason names the count of
+/// those going on
 #[tokio::test]
-async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_review_or_their_close() {
+async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_their_close() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let roomy = Machine {
@@ -377,6 +378,37 @@ async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_review_or_their_c
   scratch.run(r#"UPDATE "jobs" SET "held_kind" = 'card' WHERE "id" = 55"#, vec![]).await;
 
   assert_eq!(room(db, &roomy).await.unwrap().jobs, 1, "a wait of another kind still counts the job");
+
+  // A job waiting for a seat of its stage's role rests too: a checkout whose only open job waits for a seat holds
+  // no room, whether its first turn or a later stage waits for it.
+  repository(db, "w6", "/checkouts/w6", &[]).await;
+  repository(db, "w7", "/checkouts/w7", &[]).await;
+  job_at(&scratch, 56, 1906, "w6", "starting").await;
+  job_at(&scratch, 57, 1907, "w7", "running").await;
+
+  for id in [56_i64, 57] {
+    scratch
+      .run(
+        r#"UPDATE "jobs" SET "held_kind" = 'seat', "held_for" = 'it waits for the seat' WHERE "id" = $1"#,
+        vec![id.into()],
+      )
+      .await;
+  }
+
+  assert_eq!(
+    room(db, &roomy).await.unwrap().jobs,
+    1,
+    "a wait for a stage seat holds no room, at the first turn or a later stage"
+  );
+
+  // A checkout with any job going on counts again: the one waiting for a seat in it is counted with it.
+  job_at(&scratch, 58, 1908, "w6", "running").await;
+
+  assert_eq!(
+    room(db, &roomy).await.unwrap().jobs,
+    2,
+    "a checkout with a job going on counts, though a job in it waits for a seat"
+  );
 }
 
 #[tokio::test]

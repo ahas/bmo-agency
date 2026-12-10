@@ -3820,8 +3820,9 @@ them run a browser, and whose a place is.
   here.
 - **The jobs in progress, by agency:** of the jobs at work, those going on now. A checkout whose open jobs all rest
   is left out: a job held waiting for a road (its hold of kind `road`, as a provider answering 502 leaves it),
-  one standing under review, one whose turn is its close, and one whose item's close merged its commit. A wait of
-  any other kind still counts the job. The job-count limit is judged on this count alone.
+  one held waiting for a seat of its stage's role before that turn goes out (its hold of kind `seat`), one
+  standing under review, one whose turn is its close, and one whose item's close merged its commit. A wait of any
+  other kind still counts the job. The job-count limit is judged on this count alone.
 - **The jobs with a browser:** those whose place holds a browser in the node service's standing.
 - **Whose a place is:** a place a job's run stands in is that run's, and its job and item are the ones
   the run's turn named (`docs/api.md`, 「sessions」, a turn's context); any other place is that agent's
