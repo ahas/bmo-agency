@@ -88,6 +88,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   「An agent an item names」). A stage that names neither names no agent on the job: as its turn begins the job
   asks the line for a free seat of the stage's role, and the seat it is let in on is written on the job, kept to
   that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
+- **Each stage keeps the seat its own turn ran on:** the agent, the role it ran as and the road its turns went
+  out on, written on the job under the stage's number as that stage settles its seat — the launch settles the
+  first stage's, and the turn going out settles every one after it. A read of the job answers the plan's stages
+  in their own order, each with its own seat and whether its turn has settled one yet, so two parts'
+  implementations are told apart by the agents each took rather than by the one the job last took
+  (`docs/api.md`, 「assignments and jobs」).
 - **Each stage is given only what it needs of the work before it:** the investigation its item's goal, background
   and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the implementation's report and the diff of the job's branch against its main. The

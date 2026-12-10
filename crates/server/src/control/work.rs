@@ -623,8 +623,8 @@ const JOB_COLUMNS: &str = r#""id", "item_id", "lease_id", "holder_name", "assign
   "session_id", "run_id", "run_name", "room_id", "state", "outcome", "report", "token_count",
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "instruction",
   "started_at", "ended_at", "prompt", "prompt_english", "roads", "held_for", "chosen_by", "review_stages",
-  "review_stage", "review_round", "review_check", "rejections", "review_question", "review_parked",
-  "review_waits", "item_agent", "end_cause", "stage_seats""#;
+  "review_parts", "review_stage", "review_round", "review_check", "rejections", "review_question",
+  "review_parked", "review_waits", "item_agent", "item_provider", "item_model", "stage_taken", "end_cause""#;
 
 /// What a job's turns spent, apart, each kind none where no turn reported it; none until a turn ends
 /// and where its road reported no figures.
@@ -999,6 +999,18 @@ impl Route for CreateJob {
       provider: entry.provider,
       model: entry.model,
     });
+    // The first stage runs on the seat this launch took, so its number is kept with it from the first read of
+    // the job; each later stage's seat is kept as its turn settles it (`stage_taken_of`).
+    let taken = crate::job_review::TakenSeats::from([(
+      1,
+      crate::job_review::TakenSeat {
+        role: Some(role.clone()),
+        agent: Some(item_agent.name.clone()),
+        provider: item_model.as_ref().map(|named| named.provider.clone()),
+        model: item_model.as_ref().map(|named| named.model.clone()),
+      },
+    )]);
+    let taken = serde_json::to_string(&taken).ok();
     // A job is never refused for quota (docs/api.md, 「assignments and jobs」): where nothing in its walk can
     // answer now, it is taken and waits `starting`, held with the reason, until a road can. The walk read
     // here only says which chose the job's road: its agent's road is always one to follow.
@@ -1019,8 +1031,9 @@ impl Route for CreateJob {
       r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
               "room_id", "state", "token_count", "started_at", "prompt", "instruction", "role", "item_provider",
               "item_model", "chosen_by", "item_agent", "notes_through", "named_repositories", "ordered_by",
-              "stage_seats")
-         VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+              "stage_seats", "stage_taken")
+         VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+                 $19)
          RETURNING "id""#,
       vec![
         item_id.into(),
@@ -1043,6 +1056,7 @@ impl Route for CreateJob {
         // for from here: the seat the queue launched it on names itself as the holder and ordered nothing.
         orderer.into(),
         serde_json::to_string(&stage_seats).ok().into(),
+        taken.into(),
       ],
     )
     .await?
@@ -3395,6 +3409,51 @@ fn no_one_standing(role: &str, node: Option<&str>, stage: i64, key: &str) -> Str
   }
 }
 
+/// The seat the stage under way runs on, kept on the job under its own number as its turn goes out, so a read of
+/// the job answers each stage with the seat it ran on rather than with the last seat the job took
+/// (docs/job-review.md, 「Stages」). The row already holds that seat: `stage_seat` wrote it, or the launch wrote
+/// the first stage's. A job standing at no stage — its final report — keeps nothing new.
+async fn stage_taken_of(ground: &Ground, id: i64) -> Result<(), String> {
+  let Some(row) = one(
+    &ground.db,
+    r#"SELECT "review_stage", "stage_taken", "role", "item_agent", "item_provider", "item_model"
+       FROM "jobs" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  .map_err(|why| why.to_string())?
+  else {
+    return Ok(());
+  };
+  let Some(stage) = row.try_get::<Option<i64>>("", "review_stage").map_err(|why| why.to_string())? else {
+    return Ok(());
+  };
+  let kept: Option<String> = row.try_get("", "stage_taken").map_err(|why| why.to_string())?;
+  let mut taken: crate::job_review::TakenSeats =
+    kept.as_deref().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+
+  taken.insert(
+    stage,
+    crate::job_review::TakenSeat {
+      role: row.try_get("", "role").map_err(|why| why.to_string())?,
+      agent: row.try_get("", "item_agent").map_err(|why| why.to_string())?,
+      provider: row.try_get("", "item_provider").map_err(|why| why.to_string())?,
+      model: row.try_get("", "item_model").map_err(|why| why.to_string())?,
+    },
+  );
+
+  let text = serde_json::to_string(&taken).map_err(|why| why.to_string())?;
+
+  run(
+    &ground.db,
+    r#"UPDATE "jobs" SET "stage_taken" = $1 WHERE "id" = $2"#,
+    vec![text.into(), id.into()],
+  )
+  .await
+  .map(|_| ())
+  .map_err(|why| why.to_string())
+}
+
 /// The first candidate free to take the run, in name order; the first candidate where every one is busy, which
 /// the seat's line waits on (docs/role-agents.md, 「When an agent is busy」). None where no candidate is left.
 async fn first_free(
@@ -4566,8 +4625,17 @@ pub async fn launched<S: Sessions + Send + Sync>(
 ) -> Result<Option<Ended>, String> {
   // A turn of the review runs on the seat of the stage it works; the stage's agent and road are settled before
   // the turn is carried (docs/repositories.md, 「An agent an item names」).
-  if turn.is_some() && !stage_seat(ground, id).await? {
-    return Ok(None);
+  if turn.is_some() {
+    if !stage_seat(ground, id).await? {
+      return Ok(None);
+    }
+
+    // What the stage settled on is kept under its own number before its turn goes out, so the read the turn's
+    // words are made from answers this stage with this seat. A record that would not write costs the job
+    // nothing it can see: the read falls back to the seat the row holds, which is this stage's own.
+    if let Err(why) = stage_taken_of(ground, id).await {
+      eprintln!("job {id}: the seat of its stage was not kept: {why}");
+    }
   }
 
   let (member, prompt) = job(&ground.db, id).await.map_err(|why| why.error)?;

@@ -19711,6 +19711,14 @@
             },
             "description": "The steps the job runs in order, empty for a job of one stage."
           },
+          "stageSeats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobStageSeat"
+            },
+            "description": "Every stage of the plan in its order, each with the role it runs as and the seat its turn took; empty for\na job of one stage, which runs no plan of stages (docs/job-review.md, 「Stages」).",
+            "default": []
+          },
           "stage": {
             "type": [
               "integer",
@@ -19749,6 +19757,7 @@
         },
         "required": [
           "stages",
+          "stageSeats",
           "stage",
           "round",
           "check",
@@ -19757,6 +19766,82 @@
           "parked"
         ],
         "description": "JobReview: where a job's review stands."
+      },
+      "JobStageSeat": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The kind of stage it is: `investigation`, `implementation` or `verification`."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The role it runs as: the one its seat names, else the one the plan's stage names."
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent its turn went out on; none until its turn settled a seat."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider of the road its turns went out on; none until its turn settled a seat."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model its turns went out on; none until its turn settled a seat."
+          },
+          "taken": {
+            "type": "boolean",
+            "description": "Whether its turn has settled a seat. False for a stage the job has not reached."
+          },
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part it works, where the investigation divided the work; none otherwise."
+          },
+          "partIndex": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its part's place among the parts, counted from 1; none where it works no part."
+          },
+          "parts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many parts the work was divided into; none where it was divided into none."
+          }
+        },
+        "required": [
+          "key",
+          "role",
+          "agent",
+          "provider",
+          "model",
+          "taken",
+          "part",
+          "partIndex",
+          "parts"
+        ],
+        "description": "JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its turn runs as, and what it\ntook as its seat once its turn opened (docs/job-review.md, 「Stages」)."
       },
       "JobStopAsk": {
         "type": "object",

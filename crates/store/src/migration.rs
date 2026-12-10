@@ -59,6 +59,7 @@ mod m20271219_000001_job_stage_seats;
 mod m20271220_000001_thinking_budget;
 mod m20271221_000001_job_review_parts;
 mod m20271222_000001_review_wait_clock;
+mod m20271223_000001_job_stage_taken;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -209,6 +210,8 @@ pub const JOB_REVIEW_PARTS: &str = m20271221_000001_job_review_parts::NAME;
 /// The migration that keeps when a job's review wait began with no turn running, when its orderer was last told
 /// of it, and when it was raised to the owner's room.
 pub const REVIEW_WAIT_CLOCK: &str = m20271222_000001_review_wait_clock::NAME;
+/// The migration that keeps what each stage of a job's plan actually ran on.
+pub const JOB_STAGE_TAKEN: &str = m20271223_000001_job_stage_taken::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -474,6 +477,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271220_000001_thinking_budget::Migration),
       Box::new(m20271221_000001_job_review_parts::Migration),
       Box::new(m20271222_000001_review_wait_clock::Migration),
+      Box::new(m20271223_000001_job_stage_taken::Migration),
     ]
   }
 

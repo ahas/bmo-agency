@@ -245,6 +245,20 @@ async fn stands(scratch: &Scratch, job: i64) -> Value {
   .unwrap_or(Value::Null)
 }
 
+// What the job's row keeps as each stage's own seat, by the stage's number, or null where it keeps none.
+async fn taken(scratch: &Scratch, job: i64) -> Value {
+  store::one(
+    scratch.db(),
+    r#"SELECT "stage_taken" AS "t" FROM "jobs" WHERE "id" = $1"#,
+    vec![job.into()],
+  )
+  .await
+  .unwrap()
+  .and_then(|row| row.try_get::<Option<String>>("", "t").ok().flatten())
+  .and_then(|text| serde_json::from_str(&text).ok())
+  .unwrap_or(Value::Null)
+}
+
 async fn review(port: u16, agent: &str, job: i64, action: &str, text: Option<&str>) -> (u16, Value) {
   call(
     port,
@@ -1129,9 +1143,17 @@ async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
   scratch
     .run(
       r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
-           "stage_seats" = $2, "item_agent" = 'stage-one', "role" = 'worker',
+           "stage_seats" = $2, "stage_taken" = $3, "item_agent" = 'stage-one', "role" = 'worker',
            "item_provider" = 'registered', "item_model" = 'example-one' WHERE "id" = 51"#,
-      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+      vec![
+        json!(fixed_plan()).to_string().into(),
+        seats.to_string().into(),
+        json!({
+          "1": { "role": "worker", "agent": "stage-one", "provider": "registered", "model": "example-one" }
+        })
+        .to_string()
+        .into(),
+      ],
     )
     .await;
 
@@ -1168,6 +1190,14 @@ async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
     row.try_get::<Option<String>>("", "item_model").unwrap().as_deref(),
     Some("example-two"),
     "the stage's agent's road is the job's"
+  );
+  assert_eq!(
+    taken(&scratch, 51).await,
+    json!({
+      "1": { "role": "worker", "agent": "stage-one", "provider": "registered", "model": "example-one" },
+      "2": { "role": "worker", "agent": "stage-two", "provider": "registered", "model": "example-two" },
+    }),
+    "the stage keeps its own seat beside the first stage's, rather than over it"
   );
 }
 
@@ -1408,6 +1438,208 @@ async fn a_stage_naming_a_seat_waits_for_that_seat_alone() {
   let let_in = dispatch::acquire(&ground, &waiting).await.unwrap().unwrap();
 
   assert_eq!(let_in.seat.as_deref(), Some(named.as_str()));
+}
+
+// A stage that settles on the seat the job already holds is kept under its own number all the same, so a plan
+// whose stages run on one agent still answers each stage with its own seat (docs/job-review.md, 「Stages」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_that_keeps_the_seat_it_holds_records_it_as_its_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model")
+         VALUES ('stage-one', 'worker', 'registered', 'example-one')"#,
+      vec![],
+    )
+    .await;
+  running(&scratch, "worker-k", 53, 113, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "todo",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": "stage-one", "model": null, "role": "worker" },
+      "implementation": { "agent": "stage-one", "model": null, "role": "worker" },
+      "verification": { "agent": "stage-one", "model": null, "role": "worker" }
+    }
+  });
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = 'stage-one', "role" = 'worker',
+           "item_provider" = 'registered', "item_model" = 'example-one' WHERE "id" = 53"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground,
+    Some(sessions),
+    53,
+    agency_server::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+      fresh: false,
+    },
+  )
+  .await;
+
+  assert_eq!(
+    taken(&scratch, 53).await,
+    json!({
+      "2": { "role": "worker", "agent": "stage-one", "provider": "registered", "model": "example-one" }
+    }),
+    "the stage moved onto no new agent, yet its own seat stands kept under its own number"
+  );
+}
+
+// A read of the job answers each stage of the plan, in its order, with the seat its own turn took; the stage
+// under way, which settled its seat before the job kept them one by one, is answered from the seat its row
+// still holds (docs/job-review.md, 「Stages」, `docs/api.md`, 「assignments and jobs」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_read_answers_each_stage_with_the_seat_its_own_turn_took() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  running_at(&scratch, "worker-r", 54, 114, &fixed_plan(), 3).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "item_agent" = 'verifier-a', "role" = 'verifier', "item_provider" = 'registered',
+           "item_model" = 'check-model', "stage_taken" = $1 WHERE "id" = 54"#,
+      vec![
+        json!({
+          "1": { "role": "scout", "agent": "scout-a", "provider": "registered", "model": "find-model" },
+          "2": { "role": "coder", "agent": "coder-a", "provider": "registered", "model": "work-model" },
+        })
+        .to_string()
+        .into(),
+      ],
+    )
+    .await;
+
+  assert_eq!(
+    read(port, 54).await["review"]["stageSeats"],
+    json!([
+      {
+        "key": "investigation", "role": "scout", "agent": "scout-a", "provider": "registered",
+        "model": "find-model", "taken": true, "part": null, "partIndex": null, "parts": null
+      },
+      {
+        "key": "implementation", "role": "coder", "agent": "coder-a", "provider": "registered",
+        "model": "work-model", "taken": true, "part": null, "partIndex": null, "parts": null
+      },
+      {
+        "key": "verification", "role": "verifier", "agent": "verifier-a", "provider": "registered",
+        "model": "check-model", "taken": true, "part": null, "partIndex": null, "parts": null
+      },
+    ]),
+    "each stage answers with the seat its own turn took, and the stage under way with the seat its row holds"
+  );
+}
+
+// A stage the job has not reached is answered too: the role its plan names, no seat, and `taken` false
+// (`docs/api.md`, 「assignments and jobs」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_the_job_has_not_reached_answers_with_its_role_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  running_at(&scratch, "worker-u", 55, 115, &fixed_plan(), 1).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "item_agent" = 'scout-a', "role" = 'scout', "item_provider" = 'registered',
+           "item_model" = 'find-model' WHERE "id" = 55"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    read(port, 55).await["review"]["stageSeats"],
+    json!([
+      {
+        "key": "investigation", "role": "scout", "agent": "scout-a", "provider": "registered",
+        "model": "find-model", "taken": true, "part": null, "partIndex": null, "parts": null
+      },
+      {
+        "key": "implementation", "role": "coder", "agent": null, "provider": null, "model": null,
+        "taken": false, "part": null, "partIndex": null, "parts": null
+      },
+      {
+        "key": "verification", "role": "verifier", "agent": null, "provider": null, "model": null,
+        "taken": false, "part": null, "partIndex": null, "parts": null
+      },
+    ]),
+    "the stages behind the one under way name no seat yet"
+  );
+}
+
+// Where the investigation divided the work, every stage of the plan says how many parts there are, and each
+// stage that works one names the part and its place among them; the investigation divided the work and works no
+// part of it (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_read_names_the_part_each_stage_works() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let parts = ["The road in", "The road out"];
+  let review = &policy::job_review::JOB_REVIEW;
+  let mut stages: Vec<String> = vec![review.stage[0].plan.clone()];
+
+  for (at, part) in parts.iter().enumerate() {
+    let index = (at + 1).to_string();
+    let count = parts.len().to_string();
+    let fills = [("index", index.as_str()), ("count", count.as_str()), ("part", part)];
+
+    stages.push(policy::fill_marks(&review.part_work, &fills));
+    stages.push(policy::fill_marks(&review.part_check, &fills));
+  }
+
+  running_at(&scratch, "worker-p", 56, 116, &stages.iter().map(String::as_str).collect::<Vec<_>>(), 2)
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_parts" = $1, "item_agent" = 'coder-a', "role" = 'coder',
+           "item_provider" = 'registered', "item_model" = 'work-model' WHERE "id" = 56"#,
+      vec![json!(parts).to_string().into()],
+    )
+    .await;
+
+  assert_eq!(
+    read(port, 56).await["review"]["stageSeats"],
+    json!([
+      {
+        "key": "investigation", "role": "scout", "agent": null, "provider": null, "model": null,
+        "taken": false, "part": null, "partIndex": null, "parts": 2
+      },
+      {
+        "key": "implementation", "role": "coder", "agent": "coder-a", "provider": "registered",
+        "model": "work-model", "taken": true, "part": "The road in", "partIndex": 1, "parts": 2
+      },
+      {
+        "key": "verification", "role": "verifier", "agent": null, "provider": null, "model": null,
+        "taken": false, "part": "The road in", "partIndex": 1, "parts": 2
+      },
+      {
+        "key": "implementation", "role": "coder", "agent": null, "provider": null, "model": null,
+        "taken": false, "part": "The road out", "partIndex": 2, "parts": 2
+      },
+      {
+        "key": "verification", "role": "verifier", "agent": null, "provider": null, "model": null,
+        "taken": false, "part": "The road out", "partIndex": 2, "parts": 2
+      },
+    ]),
+    "each stage names the part it works, and the stage under way the seat its row holds"
+  );
 }
 
 // The order a check is told in names the language the run writes its results for a person in, read off the road

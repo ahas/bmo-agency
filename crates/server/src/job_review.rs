@@ -180,22 +180,103 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
   })
 }
 
+/// What one stage of a job's plan actually ran on: the agent its turn went out on, the role it ran as, and the
+/// road its turns went out on. Kept on the job under the stage's number as that stage settles its seat, so each
+/// stage answers with its own seat and not with the one the job last took
+/// (docs/job-review.md, 「Stages」, `docs/api.md`, 「assignments and jobs」).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakenSeat {
+  /// The role the stage ran as.
+  pub role: Option<String>,
+  /// The agent the stage's turn went out on.
+  pub agent: Option<String>,
+  /// The provider of the road the stage's turns went out on.
+  pub provider: Option<String>,
+  /// The model the stage's turns went out on.
+  pub model: Option<String>,
+}
+
+/// Every stage's taken seat by its number, counted from 1; a stage the job never reached holds no row.
+pub type TakenSeats = BTreeMap<i64, TakenSeat>;
+
+// The role the policy names for a stage of the plan, which the stage runs as where nothing names it another.
+fn role_of(key: &str) -> Option<String> {
+  JOB_REVIEW.stage.iter().find(|stage| stage.key == key).map(|stage| stage.role.clone())
+}
+
+// Each stage of the plan as a read of the job answers it, in the plan's own order: what its turn runs as, and
+// what it took as its seat once its turn opened. The array is as long as the plan, so a stage the job has not
+// reached is answered too, with its role alone and `taken` false (docs/api.md, 「assignments and jobs」).
+fn stage_seats(stages: &[String], parts: &[String], taken: &TakenSeats) -> Vec<Value> {
+  // The parts are named only where the plan runs them: a job of n parts runs the investigation and a pair of an
+  // implementation and a verification for each, and the fixed plan of three stages where it runs none
+  // (docs/job-review.md, 「Parts」).
+  let divided = parts.len() > 1 && stages.len() == 1 + parts.len() * 2;
+  // Every part's implementation and verification stand after the investigation, a pair per part in the order
+  // the parts were named, so the part a stage works is the number of the pair it belongs to.
+  let part_of = |number: i64| {
+    let index = number / 2;
+
+    divided.then_some(index).filter(|index| *index > 0).and_then(|index| {
+      usize::try_from(index - 1).ok().and_then(|at| parts.get(at).map(|part| (index, part)))
+    })
+  };
+
+  (1..=i64::try_from(stages.len()).unwrap_or_default())
+    .map(|number| {
+      let seat = taken.get(&number);
+      let key = stage_key(number).unwrap_or_default();
+      let part = part_of(number);
+
+      json!({
+        "key": key,
+        "role": seat.and_then(|seat| seat.role.clone()).or_else(|| role_of(key)),
+        "agent": seat.and_then(|seat| seat.agent.clone()),
+        "provider": seat.and_then(|seat| seat.provider.clone()),
+        "model": seat.and_then(|seat| seat.model.clone()),
+        "taken": seat.is_some(),
+        "part": part.map(|(_, part)| part.clone()),
+        "partIndex": part.map(|(index, _)| index),
+        "parts": divided.then_some(i64::try_from(parts.len()).unwrap_or_default()),
+      })
+    })
+    .collect()
+}
+
 /// Where a job's review stands, as every read of the job answers it (docs/api.md, 「assignments and jobs」).
 pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
   let stages: Vec<String> = row
     .try_get::<Option<String>>("", "review_stages")?
     .and_then(|text| serde_json::from_str(&text).ok())
     .unwrap_or_default();
-
-  let stage_seats: Value = row
-    .try_get::<Option<String>>("", "stage_seats")?
+  let parts: Vec<String> = row
+    .try_get::<Option<String>>("", "review_parts")?
     .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or(Value::Null);
+    .unwrap_or_default();
+  let stage = row.try_get::<Option<i64>>("", "review_stage")?;
+  let mut taken: TakenSeats = row
+    .try_get::<Option<String>>("", "stage_taken")?
+    .and_then(|text| serde_json::from_str(&text).ok())
+    .unwrap_or_default();
+
+  // The row holds the seat of the stage under way, written as that stage settled it and never written back, so
+  // a stage that settled its seat before the job kept them one by one is answered from the row.
+  if let Some(stage) = stage.filter(|stage| !taken.contains_key(stage)) {
+    taken.insert(
+      stage,
+      TakenSeat {
+        role: row.try_get::<Option<String>>("", "role")?,
+        agent: row.try_get::<Option<String>>("", "item_agent")?,
+        provider: row.try_get::<Option<String>>("", "item_provider")?,
+        model: row.try_get::<Option<String>>("", "item_model")?,
+      },
+    );
+  }
 
   Ok(json!({
     "stages": stages,
-    "stageSeats": stage_seats,
-    "stage": row.try_get::<Option<i64>>("", "review_stage")?,
+    "stageSeats": stage_seats(&stages, &parts, &taken),
+    "stage": stage,
     "round": row.try_get::<i64>("", "review_round")?,
     "check": row.try_get::<Option<String>>("", "review_check")?,
     "rejections": row.try_get::<i64>("", "rejections")?,
@@ -206,8 +287,9 @@ pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
 }
 
 /// The columns `value` reads, for a job's read to name.
-pub const COLUMNS: &str = r#""review_stages", "stage_seats", "review_stage", "review_round", "review_check",
-  "rejections", "review_question", "review_parked", "review_waits""#;
+pub const COLUMNS: &str = r#""review_stages", "review_parts", "stage_taken", "review_stage", "review_round",
+  "review_check", "rejections", "review_question", "review_parked", "review_waits", "role", "item_agent",
+  "item_provider", "item_model""#;
 
 // The reference every entry of a job's review is written under.
 fn reference(id: i64) -> String {

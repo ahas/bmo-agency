@@ -292,6 +292,31 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   let mut held = get(port, token, &format!("/jobs/{id}")).await.1;
 
   assert_eq!(held["state"], "starting", "{held}");
+  // The launch keeps the seat it took under the first stage's number, so a read of the job answers each stage
+  // with its own seat rather than with the last seat the job took (docs/job-review.md, 「Stages」).
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "stage_taken" AS "t", "role", "item_agent", "item_provider", "item_model"
+       FROM "jobs" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let kept: Value = serde_json::from_str(&row.try_get::<String>("", "t").unwrap()).unwrap();
+
+  assert_eq!(
+    kept,
+    json!({
+      "1": {
+        "role": row.try_get::<String>("", "role").unwrap(),
+        "agent": row.try_get::<Option<String>>("", "item_agent").unwrap(),
+        "provider": row.try_get::<Option<String>>("", "item_provider").unwrap(),
+        "model": row.try_get::<Option<String>>("", "item_model").unwrap(),
+      }
+    }),
+    "the first stage's seat is the one this launch took, road and all"
+  );
   assert_eq!(get(port, token, &format!("/assignments/{assignment}")).await.1["state"], "running");
   assert_eq!(
     scratch

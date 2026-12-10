@@ -2969,10 +2969,15 @@ service.
     answer, as a launch does, so what that turn brings back, or an end it came to, is told by the next instruction
     or by the job's own end and moves nothing of the answer already given.
   Every job answers `review`: `stages`, the steps it runs in order as its plan last stood, read again as each
-  stage passes, a part's implementation and verification among them, empty for a job of one stage; `stageSeats`, what each stage's labels name for its seat as the
-  launch read them, each with its `agent`, `model` and `role`, or null for a job launched before the job kept
-  them; `stage`, the stage under way counted from 1, or null for the final report; `round`; `check`, the check
-  due now, kept while a question of it is out and null while a work turn runs or its examination has passed;
+  stage passes, a part's implementation and verification among them, empty for a job of one stage; `stageSeats`,
+  each of those steps in the same order, each with the `role` it runs as and the `agent`, `provider` and `model`
+  its own turn went out on — `taken` says whether that turn has settled its seat, and where the investigation
+  divided the work `parts` says how many parts there are, `part` names the one the stage works and `partIndex`
+  its place among them (`docs/job-review.md`, 「Stages」); a
+  stage the job has not reached answers with the role its plan names and `taken` false, and the array is empty
+  for a job of one stage; `stage`, the stage under way counted from 1, or null for the final report; `round`;
+  `check`, the check due now, kept while a question of it is out and null while a work turn runs or its
+  examination has passed;
   `rejections`; `question`, the owner's question while the work waits on it, else null; and `parked`, whether
   the job gave its checkout up while that question waited.
 - **A job is stopped by asking its turn to end.** `PATCH /jobs/{jobId}` with `state` `stopped` and

@@ -2948,12 +2948,41 @@ pub struct Job {
   pub ended_at: Option<i64>,
 }
 
+/// JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its turn runs as, and what it
+/// took as its seat once its turn opened (docs/job-review.md, 「Stages」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobStageSeat {
+  /// The kind of stage it is: `investigation`, `implementation` or `verification`.
+  pub key: String,
+  /// The role it runs as: the one its seat names, else the one the plan's stage names.
+  pub role: Option<String>,
+  /// The agent its turn went out on; none until its turn settled a seat.
+  pub agent: Option<String>,
+  /// The provider of the road its turns went out on; none until its turn settled a seat.
+  pub provider: Option<String>,
+  /// The model its turns went out on; none until its turn settled a seat.
+  pub model: Option<String>,
+  /// Whether its turn has settled a seat. False for a stage the job has not reached.
+  pub taken: bool,
+  /// The part it works, where the investigation divided the work; none otherwise.
+  pub part: Option<String>,
+  /// Its part's place among the parts, counted from 1; none where it works no part.
+  pub part_index: Option<i64>,
+  /// How many parts the work was divided into; none where it was divided into none.
+  pub parts: Option<i64>,
+}
+
 /// JobReview: where a job's review stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobReview {
   /// The steps the job runs in order, empty for a job of one stage.
   pub stages: Vec<String>,
+  /// Every stage of the plan in its order, each with the role it runs as and the seat its turn took; empty for
+  /// a job of one stage, which runs no plan of stages (docs/job-review.md, 「Stages」).
+  #[serde(default)]
+  pub stage_seats: Vec<JobStageSeat>,
   /// The stage under way counted from 1, or none for the final report.
   pub stage: Option<i64>,
   pub round: i64,
