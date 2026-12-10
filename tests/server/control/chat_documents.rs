@@ -48,7 +48,7 @@ async fn a_chat_document_stands_as_its_file_until_a_text_is_saved_and_again_afte
 
   assert_eq!(
     items.iter().map(|item| item["name"].as_str().unwrap()).collect::<Vec<_>>(),
-    ["opening", "absolute-rules", "manual"]
+    ["page", "absolute-rules"]
   );
   assert!(items.iter().all(|item| item["source"] == "file"));
 
@@ -56,7 +56,7 @@ async fn a_chat_document_stands_as_its_file_until_a_text_is_saved_and_again_afte
   let (status, saved) = patch(
     port,
     token,
-    "/chat-documents/manual",
+    "/chat-documents/page",
     json!({ "action": "save", "text": "Say it plainly.", "by": "the owner" }),
   )
   .await;
@@ -66,10 +66,10 @@ async fn a_chat_document_stands_as_its_file_until_a_text_is_saved_and_again_afte
   assert!(saved["version"].is_i64());
 
   let (_, listed) = get(port, token, "/chat-documents").await;
-  assert_eq!(listed["items"][2]["source"], "stored");
+  assert_eq!(listed["items"][0]["source"], "stored");
 
   // A reset lets the file stand again.
-  let (status, reset) = patch(port, token, "/chat-documents/manual", json!({ "action": "reset" })).await;
+  let (status, reset) = patch(port, token, "/chat-documents/page", json!({ "action": "reset" })).await;
   assert_eq!(status, 200);
   assert_eq!(reset["source"], "file");
 
@@ -79,6 +79,6 @@ async fn a_chat_document_stands_as_its_file_until_a_text_is_saved_and_again_afte
   assert_eq!(status, 404);
 
   let (status, _) =
-    patch(port, token, "/chat-documents/manual", json!({ "action": "save", "text": "  " })).await;
+    patch(port, token, "/chat-documents/page", json!({ "action": "save", "text": "  " })).await;
   assert_eq!(status, 400);
 }

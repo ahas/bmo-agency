@@ -1,8 +1,7 @@
 //! The supervisor's own documents as the owner keeps them (docs/agent-documents.md, 「A supervisor of the window shape」): the
-//! opening, the absolute rules and the manual, each read from the store's `chat_documents` where a text is
-//! kept and from its file otherwise, with a save that overwrites it and a reset that lets the file stand
-//! again. The chat line composes every launch with what this route answers (docs/api.md, 「The chat's
-//! documents」).
+//! one page and the absolute rules, each read from the store's `chat_documents` where a text is kept and from
+//! its file otherwise, with a save that overwrites it and a reset that lets the file stand again. The chat line
+//! composes every launch with what this route answers (docs/api.md, 「The chat's documents」).
 
 use std::path::Path;
 
@@ -19,13 +18,12 @@ use crate::now_ms;
 
 /// Each document the owner may keep a text of: the name the store and this route use, and where its file
 /// stands under the code tree.
-const DOCUMENTS: [(&str, &str); 3] = [
-  ("opening", "prompts/agents/chat/context.md"),
+const DOCUMENTS: [(&str, &str); 2] = [
+  ("page", "prompts/agents/chat/system.md"),
   ("absolute-rules", "prompts/rules/absolute-rules.md"),
-  ("manual", "prompts/agents/chat/manual.md"),
 ];
 
-// The document a name picks, where it names one of the three.
+// The document a name picks, where it names one of the two.
 fn document(name: &str) -> Option<&'static (&'static str, &'static str)> {
   DOCUMENTS.iter().find(|(key, _)| *key == name)
 }

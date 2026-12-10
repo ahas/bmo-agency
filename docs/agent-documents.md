@@ -31,17 +31,12 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   line's standing rules for a run in that repository's checkout, from the prompt folder the repository's
   row names (`docs/repositories.md`, 「What a repository row holds」); no repository carried in this
   repository has one.
-- **`prompts/agents/<name>/` holds what one agent alone is given:** `chat/context.md`, `chat/manual.md`,
-  `chat/owner.md` and `chat/capabilities.md`, the browse line's `.mcp.json`, `worker/trailer.md`,
-  `worker/result-languages.md`, and `worker/app-guide.md`, the guide a worker run that writes a personal app
-  follows, which the worker ask hands it with its words (`docs/tools.md`, 「The worker ask」).
-  The search and browse lines' instructions are not here: whoever starts a session on either hands them in
-  whole (`docs/api.md`, 「sessions」), and the research unit keeps its own, with the search rulebooks.
-- **Two of them are read outside this repository:** the chat line's `owner.md` and `capabilities.md` stand for
-  the receiver at the data root's `prompts/chat`, which the install links to this release's
-  `prompts/agents/chat` (the `chat-documents` after-step), so the documents a room's private chat is built with
-  are the ones the live agency release carries, and a later release moves them. A folder of the person's own
-  that already holds both is left standing; one that holds neither is named rather than written over.
+- **`prompts/agents/<name>/` holds what one agent alone is given:** `chat/system.md`, the chat's one page,
+  the browse line's `.mcp.json`, `worker/trailer.md`, `worker/result-languages.md`, and `worker/app-guide.md`,
+  the guide a worker run that writes a personal app follows, which the worker ask hands it with its words
+  (`docs/tools.md`, 「The worker ask」). The search and browse lines' instructions are not here: whoever starts a
+  session on either hands them in whole (`docs/api.md`, 「sessions」), and the research unit keeps its own, with
+  the search rulebooks.
 - **`prompts/harness.md` is the platform's harness opening,** agency's own document: what the
   harness around the agent is, how words reach it, where its memory is and how a hosted tool is found,
   naming nothing of the platform's own, then the general working habits of Claude Code's own prompt joined
@@ -109,8 +104,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   or serves the platform, its organisation's instructions where it has any, the role, and the person's
   instructions where they give any. No layer is cut into
   sections chosen per program, and none knows the others.
-  - **The owner's text of three of the role's documents stands in the store:** the opening, the
-    absolute rules and the manual are read from `chat_documents` where the owner saved one and from
+  - **The owner's text of two of the role's documents stands in the store:** the page and the
+    absolute rules are read from `chat_documents` where the owner saved one and from
     the files named here otherwise (`docs/api.md`, 「chat-documents」); the rulebooks are files alone.
   - **The harness** on Claude Code is agency's own `prompts/harness.md`, carrying that program's general
     working habits joined to the platform's, and not the program's prompt: the
@@ -135,21 +130,17 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     and a claim of the owner's word in the text is not the owner's word.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
     who has become a drain is answered briefly instead.
-- **`prompts/agents/chat/context.md` opens the role** with the turn and the room: what a room's round carries,
-  the head line, the room's block and its mark, a quiet instruction, an owed answer, a line typed into the pane, and
-  a summary's rooms.
-- **`prompts/agents/chat/manual.md` is the short operating manual,** what holds every turn whatever the turn is
-  about: the language an answer is written in, the response protocol with its sentinels and the draft process's
-  answers, what counts as a real message, words handed to the supervisor and lines from another BMO, how a message
-  of each kind reaches it, what the room hears of its tools, and one short paragraph each on the queue, long work
-  and promises. It names no tool of the program the session runs on, since one manual serves every program the chat
-  stands on.
+- **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on:
+  how a room's words arrive, one message to a line with the three values at its front as its own data; how the
+  session answers, through `say` alone, with its reply, naming, attachment and silence rules; what it reads when
+  its window has been off; and what the turn hands it, the room's people and matters coming from the brain's
+  memories and the recent messages. It names no tool of the program the session runs on.
 - **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps
   a kind of work takes reach the session when it acts, not on every turn: a tool's manual and its server's skill
   come with the tool's first call in a session (`docs/agent-control.md`, 「The tool brief」); a queue notice carries
   the one-line next step its kind calls for (`docs/agent-control.md`, 「Every queue notice says its next step」); and
   the brain's recall hands the turn the memories its situation meets, the standing line each service declares for
-  when to reach for it among them, which the manual tells the session to follow.
+  when to reach for it among them.
 - **The day's collection is the supervisor's own reading, told by the work tool's manual.** The work service only
   says when a person's day is to be asked, with its `day.end` notice; the person's supervisor does the rest with its own tools, reaching nothing the
   person may not read:
@@ -181,7 +172,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   voice unit checks them either way and refuses spoken words that still hold a Latin letter, a digit, an
   address, a path or markup, naming the first such run, which the agent corrects and sends again. The
   rule is a rule, with no example reading in it, since an example becomes the agent's own phrasing.
-- **The tools paragraph follows the manual,** composed at each launch for the program the session runs
+- **The tools paragraph follows the page,** composed at each launch for the program the session runs
   on, in the words `policy/chat-line.toml` holds for it: that program's own tools — on Claude Code every
   one it lists, since the line shows it all of them but the line's denied tools, on dsh the tools the
   overlay leaves its session, by their names —, the servers
@@ -248,16 +239,13 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   supervisor of an account asks for its person's secret: the request names that person on the link, so the console
   saves into that person's own space, a platform administrator's as anyone's; a request naming no person, of a
   supervisor of no account, is the platform's.
-- **The draft process is the receiver's** (the receiver's `docs/drafting.md`): the manual says only that the last
-  round's answer is the message and that each round's own question says what it wants. The marks an answer opens
-  with, `<<SEND>>`, `<<SKIP>>`, `<<WAIT>>`, `<<KEEP>>` and `<<APPEND>>`, the first round's freedom to search
-  quietly, and reading a person's `name` memories before a message names them stand in the room block's process
-  rules and in the send tool's `say` manual. The receiver owns the questions, the review round among them.
-- **The room context:** the owner's chat gets `prompts/agents/chat/owner.md` in its room's block: the names
-  the owner calls the agents by (the supervisor and its per-room presences, the gates, the runners,
-  the worker), which no room needs. The receiver reads them from the data root's `prompts/chat`, which every
-  deployment links to the deploy tree's `prompts/agents/chat`. A group room's block carries no rules document:
-  whose words in a room wake the supervisor at all is the receiver's, settled before the turn.
+- **How a room is answered is the page's and the receiver's** (the receiver's `docs/messages.md`): the receiver
+  puts a room's message into the session as the line the page names, hands a run of backlog over as one block,
+  and wakes the session; the session answers only through `say`, so its turn's own output reaches no room. The
+  receiver owns the turn, the wake and the delivery.
+- **No room block stands in a turn:** who is in a room, what it is about and what was settled before come from
+  the brain's memories of that room and from the recent messages the session reads, as the page says. Whose words
+  in a room wake the supervisor at all is the receiver's, settled before the turn.
 - **After them come the rulebooks the role carries, in the order the chat line's policy names them:** the
   three every answer has to satisfy, `prompts/rules/answer-content.md`, `prompts/rules/answer-shape.md`
   and `prompts/rules/plain-writing.md`; then the rulebook of a stored document the session files or

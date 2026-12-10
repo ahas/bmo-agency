@@ -423,20 +423,6 @@ if [ ! -e "$HOME/.local/bin/herdr" ] && [ -x bin/herdr ]; then
 fi
 '''
 
-# The chat line's documents linked into the data root's prompts folder, where the receiver reads the room block's
-# owner document, from the deploy tree, so each release's documents are the ones read. A folder standing there is
-# left as it stands.
-[[deploy.step]]
-id = "link-chat-documents"
-phase = "before-flip"
-command = '''
-data="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}"
-mkdir -p "$data/prompts"
-if [ ! -e "$data/prompts/chat" ] || [ -L "$data/prompts/chat" ]; then
-  ln -sfn "$HOME/.local/share/bmo-agency/deploy/prompts/agents/chat" "$data/prompts/chat"
-fi
-'''
-
 # The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries with
 # herdr, the crates' folder the gateway reads its hooks from, the agent packages with their dependencies, the placed
 # skills and prompts, with Bun to run the packages.

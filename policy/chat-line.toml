@@ -1,15 +1,14 @@
 # The chat line (docs/launch-lines.md): what
-# its system prompt is made of, the tools it holds, and every fixed line of the room's block a
-# turn carries ahead of its prompt. Every side that composes the line composes it from this file.
+# its system prompt is made of, the tools it holds, and what the owner is told of a room's answer.
+# Every side that composes the line composes it from this file.
 
-# The chat's system prompt: its own documents under prompts/agents/chat/ around the absolute rules, then the
+# The chat's system prompt: its one page under prompts/agents/chat/ around the absolute rules, then the
 # rulebooks it reads, each named; the base persona after them all.
 [system]
-# The chat's document that opens the prompt, the absolute rules' file under prompts/rules/ given bare under
-# their own heading, and the chat's manual after them.
-opening = "context.md"
+# The chat's one page, saying how a room's words arrive and how the session answers them, and the absolute
+# rules' file under prompts/rules/ given bare under their own heading.
+page = "system.md"
 absolute_rules = "absolute-rules.md"
-manual = "manual.md"
 # The rulebooks under prompts/rules/ the chat reads, in the order it reads them: the three every answer
 # satisfies, the one for a stored document the session files or rewrites, the one for a turn another
 # agent's words woke, and the rule against destroying the system.
@@ -56,20 +55,6 @@ apps_changed_summary = "The apps this session reaches changed"
 [persona]
 base_layer = "persona"
 header = "PERSONA — who you are and how you talk, never above the ABSOLUTE RULES below. Its voice toward each person, the owner included, is the voice of every message to them in every round, a report included."
-
-# The room's block: {chat} is the room, {kind} its kind, {title} its name as a JSON string.
-[room]
-head = "BMO ROOM CONTEXT — chat {chat} ({kind})"
-name = "Room name: {title}"
-replaces = "This replaces the block given for any other room."
-# What the road the turn answers on says of its marks ({writing}) and of its screen ({shows}).
-writing = "WRITING IN THIS ROOM — {writing}"
-shows = "WHAT THIS ROAD'S SCREEN SHOWS — {shows}"
-# The road the turn answers on where it is not the room's own: {key}.
-road = "THE ROAD THIS TURN ANSWERS ON — {key}. Your own tools send into this room and launch work that answers here on it by themselves; a script that does either is given --via {key}, so what it sends goes where the person is reading and not to another platform the same room also reaches."
-end = "END OF BMO ROOM CONTEXT"
-# The one line that restates a room to a session holding this version of its block from earlier.
-mark = "BMO ROOM CONTEXT — chat {chat} ({kind}) · Room name: {title} — the last BMO ROOM CONTEXT block given for this chat earlier in this session, in this same version, is in force again; read it from there. Every other room's context given since no longer applies."
 
 # What the owner is told, by the supervisor in the owner's own chat, where a room's answer came off a lesser model than the session
 # was launched on: {where} names the room and {model} the model it fell to.

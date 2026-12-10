@@ -161,29 +161,6 @@ systemctl --user restart bmo-agency.service
 '''
 done = "systemctl --user is-enabled --quiet herdr.service && systemctl --user is-active --quiet herdr.service"
 
-# The chat line's documents where the room's block reads them: the data root's `prompts/chat`, a link into this
-# release's own prompt tree, so a fresh install answers in the owner's room and every later release moves the
-# documents with it (docs/agent-documents.md, 「Agents and their documents」). A folder of the person's own that
-# already holds them is left standing; one that holds nothing is named, never overwritten.
-[[after]]
-id = "chat-documents"
-run = '''
-set -eu
-prompts="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/prompts"
-
-if [ -d "$prompts/chat" ] && [ ! -L "$prompts/chat" ]; then
-  echo "$prompts/chat is a folder of its own holding no owner.md: leave it there or take it away, then run the install again" >&2
-  exit 1
-fi
-
-mkdir -p "$prompts"
-ln -sfn "$BMO_INSTALL_PREFIX/bmo-agency/deploy/prompts/agents/chat" "$prompts/chat"
-'''
-done = '''
-root="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}"
-test -f "$root/prompts/chat/owner.md" && test -f "$root/prompts/chat/capabilities.md"
-'''
-
 # The first chat agent registered as a supervisor (docs/api.md, 「supervisors」), on Claude Code with the
 # machine's own login; its brain is made with it. The name and label are read from the server's settings.
 [[after]]

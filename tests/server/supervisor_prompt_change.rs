@@ -38,8 +38,7 @@ fn trees(dir: &std::path::Path) -> Trees {
     std::fs::write(at, format!("{text}\n")).unwrap();
   };
 
-  write("prompts/agents/chat/context.md", "the supervisor's opening");
-  write("prompts/agents/chat/manual.md", "the supervisor's manual");
+  write("prompts/agents/chat/system.md", "the supervisor's page");
   write("prompts/agents/pieces/frame.md", "the frame\n\n{{tools}}");
   write("prompts/agents/pieces/turn.md", "the turn");
   write("prompts/agents/pieces/tools.md", "tools for the turn");
@@ -72,11 +71,11 @@ fn the_next_turn_is_composed_from_the_document_that_moved() {
   let compose = || chat_system(&trees, &ChatDocuments::default(), None, None, None, None).unwrap();
   let before = compose();
 
-  assert!(before.contains("the supervisor's opening"), "{before}");
+  assert!(before.contains("the supervisor's page"), "{before}");
 
   std::fs::write(
-    dir.path().join("prompts/agents/chat/context.md"),
-    "the supervisor's opening, with the moved line\n",
+    dir.path().join("prompts/agents/chat/system.md"),
+    "the supervisor's page, with the moved line\n",
   )
   .unwrap();
 
@@ -116,8 +115,8 @@ fn a_supervisor_whose_documents_did_not_move_keeps_its_prompt() {
   let before = compose();
 
   std::fs::write(
-    dir.path().join("prompts/agents/chat/context.md"),
-    "the chat's opening, moved, which the pieces role never reads\n",
+    dir.path().join("prompts/agents/chat/system.md"),
+    "the chat's page, moved, which the pieces role never reads\n",
   )
   .unwrap();
 

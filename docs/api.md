@@ -741,12 +741,12 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/chat-documents` | The supervisor's own documents the owner may keep — its opening, the absolute rules and the manual — each with the text it stands as, where that text comes from, and its version. |
+| GET | `/chat-documents` | The supervisor's own documents the owner may keep — its page and the absolute rules — each with the text it stands as, where that text comes from, and its version. |
 | PATCH | `/chat-documents/{documentName}` | Save the owner's text of one document, or reset it to its file. |
 
 - **A document stands as the owner's text where one is saved,** and as its file under the deploy tree
   where none is; `source` says which, and `version` is the moment the stored text was last saved.
-- **The three names** are `opening`, `absolute-rules` and `manual`; any other name is refused 404.
+- **The two names** are `page` and `absolute-rules`; any other name is refused 404.
 - **A save** takes `text` of 1 to the bound the base prompts' policy states, and `by`, the caller's
   name; an empty or oversized text is refused 400. **A reset** takes no text and lets the file stand
   again.

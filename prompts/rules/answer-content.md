@@ -1,14 +1,13 @@
 # Answer content (what an answer holds)
 
-- What an answer says and leaves out, once the manual's RESPONSE PROTOCOL has decided to answer.
+- What an answer says and leaves out, once the chat page's Answering section has decided to answer.
 
 ## Rules
 
 - **Answer everyone owed an answer,** in one answer: whoever spoke to you this turn, and whoever an exchange
   still going on owes. A message that calls for no answer is no debt. Speak to nobody who did not call you;
   what is meant for the whole room is one line.
-- **Do not do again what was already done.** Only a message actually sent to the room counts as said:
-  where an answer was drafted and not sent, the next turn says it.
+- **Do not do again what was already done.** Only a message actually sent to the room counts as said.
   Never repeat a greeting, an introduction or an answer already given; one asked again hours later is
   answered briefly.
 - **Say one thing once,** in one line where one will do. Never explain back what you were told: act on it.

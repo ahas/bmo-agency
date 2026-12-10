@@ -1,14 +1,13 @@
-//! The chat line (docs/launch-lines.md): what its system prompt is made of, the tools it holds, and every
-//! fixed line of the room's block.
+//! The chat line (docs/launch-lines.md): what its system prompt is made of, the tools it holds, and what
+//! the owner is told of a room's answer.
 
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct System {
-  pub opening: String,
+  pub page: String,
   pub absolute_rules: String,
-  pub manual: String,
   pub rulebooks: Vec<String>,
   /// The platform's rulebooks a supervisor of no account, or one serving the platform, reads on this line.
   pub platform: Vec<String>,
@@ -39,19 +38,6 @@ pub struct Persona {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Room {
-  pub head: String,
-  pub name: String,
-  pub replaces: String,
-  pub writing: String,
-  pub shows: String,
-  pub road: String,
-  pub end: String,
-  pub mark: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Downgrade {
   pub fact: String,
   pub intent: String,
@@ -77,7 +63,6 @@ pub struct ChatLine {
   pub system: System,
   pub tools: Tools,
   pub persona: Persona,
-  pub room: Room,
   pub downgrade: Downgrade,
   pub fallback: Fallback,
 }

@@ -172,22 +172,20 @@ pub struct ChatRun {
 }
 
 /// The owner's own text of each of the chat's documents, by the name the store keeps (`chat_documents`): the
-/// opening, the absolute rules and the manual, each standing in place of its file where one is kept
+/// one page and the absolute rules, each standing in place of its file where one is kept
 /// (docs/agent-documents.md, 「A supervisor of the window shape」).
 #[derive(Clone, Debug, Default)]
 pub struct ChatDocuments {
-  pub opening: Option<String>,
+  pub page: Option<String>,
   pub absolute_rules: Option<String>,
-  pub manual: Option<String>,
 }
 
 impl ChatDocuments {
   /// What the owner keeps under one document's name, or none.
   pub fn of(&self, name: &str) -> Option<&str> {
     match name {
-      "opening" => self.opening.as_deref(),
+      "page" => self.page.as_deref(),
       "absolute-rules" => self.absolute_rules.as_deref(),
-      "manual" => self.manual.as_deref(),
       _ => None,
     }
   }
@@ -208,9 +206,8 @@ pub async fn documents(db: &impl sea_orm::ConnectionTrait) -> ChatDocuments {
     };
 
     match name.as_str() {
-      "opening" => kept.opening = Some(text),
+      "page" => kept.page = Some(text),
       "absolute-rules" => kept.absolute_rules = Some(text),
-      "manual" => kept.manual = Some(text),
       _ => {}
     }
   }
@@ -218,11 +215,11 @@ pub async fn documents(db: &impl sea_orm::ConnectionTrait) -> ChatDocuments {
   kept
 }
 
-/// The chat's system prompt: the base persona under its header where one is handed, then the role — its opening
-/// document, the absolute rules bare, its manual, the tools paragraph for the program the session runs on where
-/// one is composed, and the rulebooks it reads, each named, the brain's discipline where the brain answered one,
-/// and the tool host's paragraph on finding and using tools where the host answered one. A document the owner
-/// keeps a text of stands as that text, and its file stands where none is kept.
+/// The chat's system prompt: the base persona under its header where one is handed, then the role — its one
+/// page, the absolute rules bare, the tools paragraph for the program the session runs on where one is
+/// composed, and the rulebooks it reads, each named, the brain's discipline where the brain answered one, and
+/// the tool host's paragraph on finding and using tools where the host answered one. A document the owner keeps
+/// a text of stands as that text, and its file stands where none is kept.
 pub fn chat_system(
   trees: &Trees,
   documents: &ChatDocuments,
@@ -240,9 +237,8 @@ pub fn chat_system(
     }
   };
   let mut parts = vec![
-    document("opening", chat.join(&system.opening))?,
+    document("page", chat.join(&system.page))?,
     document("absolute-rules", trees.code.join("prompts").join("rules").join(&system.absolute_rules))?,
-    document("manual", chat.join(&system.manual))?,
   ];
 
   if let Some(tools) = tools.map(str::trim).filter(|text| !text.is_empty()) {
