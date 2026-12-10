@@ -1883,6 +1883,10 @@ pub async fn pass(
     eprintln!("queue: a job that waits long was not told again: {why}");
   }
 
+  if let Err(why) = crate::job_notices::long_reviews(db, vars).await {
+    eprintln!("queue: a job under review that waits long was not told again: {why}");
+  }
+
   if let Err(why) = crate::watches::job_events::pass(db, vars, gate, front).await {
     eprintln!("queue: the job service's events were not told: {why}");
   }

@@ -210,6 +210,16 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
     question to the worker, whether anything is left and every check done;
   - an answer whose turn did not say it goes to the orderer, told why above it, who settles what it can and puts
     only the rest to the owner. No turn goes out of agency's own on it, and the round stands.
+- **A review left standing with no turn running is told again and raised.** The minute pass marks when each job's
+  present review wait began, the job's `review_since`, where its row stands `reviewing` with no review turn
+  running, no owner's question out and its review not parked, and the review owes a turn agency itself: the
+  close's, the stage on the live system's, or the check due to its orderer. A job still so waiting
+  `reviewRetellSeconds` (agency's setting, ten minutes unless the owner sets another) after it was last told is
+  told to its orderer again as `job-review-waiting`, with how long it has waited and the turn it waits on; one
+  that has waited `reviewRaiseSeconds` (thirty minutes unless the owner sets another) is told once to the owner's
+  private room as well, `job-review-waiting-long`. The time it was last told and whether it was raised are kept on
+  the job, so a restart tells neither again early, and both are cleared once a turn goes out, an owner's question
+  is put, the review is parked or the job ends.
 
 ## The worker's word that the work is done
 

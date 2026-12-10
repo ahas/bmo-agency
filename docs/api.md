@@ -2116,6 +2116,9 @@ new login the same way where it names neither, a name another account here holds
     receiver's answer wait.
   - `waitRetellSeconds` and `waitRaiseSeconds`: how long a waiting job waits before it is told again, fifteen
     minutes by default, and before the owner is told as well, an hour by default.
+  - `reviewRetellSeconds` and `reviewRaiseSeconds`: how long a job stands under review with no turn running before
+    its orderer is told again, ten minutes by default, and before the owner's room is told as well, thirty
+    minutes by default.
   - `startingSeconds`: how long a job stands starting before it is told once more, fifteen minutes by default.
   - `deployStaleMinutes`: how long a commit waits for its batch deployment before it is told as not going live,
     six hours by default.

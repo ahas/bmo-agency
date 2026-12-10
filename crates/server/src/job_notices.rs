@@ -1058,6 +1058,142 @@ pub async fn long_waits(
   Ok(told)
 }
 
+/// Every job's review long waited told again and raised (docs/job-review.md, 「The checks」): the moment each present
+/// review wait began with no turn running marked and cleared once the review moves, each job still so waiting
+/// `review_retell_seconds` after its wait was last told told to its orderer again, and each that has waited
+/// `review_raise_seconds` told once to the owner's private room as well. Answers how many were told.
+pub async fn long_reviews(
+  db: &sea_orm::DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+) -> Result<usize, String> {
+  if JobService::of(vars).is_none() || outbox::Receiver::of(vars).is_none() {
+    eprintln!("queue: a review's long wait is not told: no job service or no receiver is named");
+
+    return Ok(0);
+  }
+
+  let now = crate::now_ms();
+  let fault = |why: store::Fault| why.detail;
+  // The review waits for a turn agency itself owes: the close's, the stage on the live system's, or the check due
+  // to its orderer. A turn going out, an owner's question and a review parked on it are not waits of this clock.
+  const WAITING: &str = r#""state" = 'reviewing' AND "review_turn" IS NULL AND "review_question" IS NULL
+         AND "review_parked" = false
+         AND ("review_check" IS NOT NULL OR COALESCE("review_waits" IN ('close', 'live'), false))"#;
+
+  store::run(
+    db,
+    &format!(r#"UPDATE "jobs" SET "review_since" = $1 WHERE {WAITING} AND "review_since" IS NULL"#),
+    vec![now.into()],
+  )
+  .await
+  .map_err(fault)?;
+  store::run(
+    db,
+    &format!(
+      r#"UPDATE "jobs" SET "review_since" = NULL, "review_told_at" = NULL, "review_wait_raised_at" = NULL
+         WHERE "review_since" IS NOT NULL AND NOT ({WAITING})"#
+    ),
+    vec![],
+  )
+  .await
+  .map_err(fault)?;
+
+  let retell = now - crate::notice_settings::REVIEW_RETELL_SECONDS.millis(db).await;
+  let raise = now - crate::notice_settings::REVIEW_RAISE_SECONDS.millis(db).await;
+  let rows = store::all(
+    db,
+    r#"SELECT "id", "review_since", "review_told_at", "review_wait_raised_at", "review_check", "review_waits"
+       FROM "jobs"
+       WHERE "review_since" IS NOT NULL AND "item_id" > 0
+         AND (COALESCE("review_told_at", "review_since") <= $1
+              OR ("review_wait_raised_at" IS NULL AND "review_since" <= $2))
+       ORDER BY "id""#,
+    vec![retell.into(), raise.into()],
+  )
+  .await
+  .map_err(fault)?;
+  let mut told = 0;
+
+  for row in rows {
+    let read = |why: sea_orm::DbErr| why.to_string();
+    let id: i64 = row.try_get("", "id").map_err(read)?;
+    let since: i64 = row.try_get("", "review_since").map_err(read)?;
+    let last: Option<i64> = row.try_get("", "review_told_at").map_err(read)?;
+    let raised: Option<i64> = row.try_get("", "review_wait_raised_at").map_err(read)?;
+    let check: Option<String> = row.try_get("", "review_check").map_err(read)?;
+    let waits: Option<String> = row.try_get("", "review_waits").map_err(read)?;
+    let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
+    let item = member["itemId"].as_i64().unwrap_or_default();
+    let worker = member["workerName"].as_str().unwrap_or_default();
+    let why = match waits.as_deref() {
+      Some("close") => JOB_NOTICES.review_why_close.clone(),
+      Some("live") => JOB_NOTICES.review_why_live.clone(),
+      _ if check.is_some() => JOB_NOTICES.review_why_check.clone(),
+      _ => JOB_NOTICES.review_why_unsaid.clone(),
+    };
+    let minutes = (now - since) / 60_000;
+    let marks = [
+      ("job", id.to_string()),
+      ("item", item.to_string()),
+      ("worker", worker.to_owned()),
+      ("minutes", minutes.to_string()),
+      ("why", why),
+    ];
+    let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
+
+    if last.unwrap_or(since) <= retell {
+      let orderer = crate::job_end::orderer(vars, &member).await;
+      let order = fill_marks(&JOB_NOTICES.review_waiting_order, &marks);
+      let notice = instruction(
+        "job-review-waiting",
+        item,
+        &orderer,
+        format!("The job of item #{item} stands under review with no turn running"),
+        order,
+      );
+
+      match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
+        Ok(()) => {
+          store::run(
+            db,
+            r#"UPDATE "jobs" SET "review_told_at" = $1 WHERE "id" = $2"#,
+            vec![now.into(), id.into()],
+          )
+          .await
+          .map_err(fault)?;
+          println!("job of item #{item}: its long review owed to its orderer again");
+          told += 1;
+        }
+        Err(why) => eprintln!("job of item #{item}: its long review was not owed: {why}"),
+      }
+    }
+
+    if raised.is_none() && since <= raise {
+      let order = fill_marks(&JOB_NOTICES.review_waiting_long_order, &marks);
+      let notice = instruction(
+        "job-review-waiting-long",
+        item,
+        &Orderer::default(),
+        format!("The job of item #{item} has stood under review long"),
+        order,
+      );
+
+      outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
+      store::run(
+        db,
+        r#"UPDATE "jobs" SET "review_wait_raised_at" = $1 WHERE "id" = $2"#,
+        vec![now.into(), id.into()],
+      )
+      .await
+      .map_err(fault)?;
+      println!("job of item #{item}: its long review raised to the owner");
+      told += 1;
+    }
+  }
+
+  Ok(told)
+}
+
 /// A job whose first turn went out on `road` told to its orderer (docs/agent-control.md, 「A job's start is told to
 /// its orderer」); a deployment naming no job service or no receiver tells nothing, and a notice the store would not
 /// take is said and fails nothing.

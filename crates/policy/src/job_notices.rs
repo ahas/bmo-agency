@@ -154,6 +154,18 @@ pub struct JobNotices {
   pub waiting_again_order: String,
   /// A wait raised to the owner: the same marks.
   pub waiting_long_order: String,
+  /// A review standing with no turn running, told again: `{job}`, `{item}`, `{worker}`, `{minutes}` and `{why}`.
+  pub review_waiting_order: String,
+  /// A review raised to the owner: the same marks.
+  pub review_waiting_long_order: String,
+  /// What `{why}` says where the review owes its close turn.
+  pub review_why_close: String,
+  /// What `{why}` says where the stage on the live system is owed its turn.
+  pub review_why_live: String,
+  /// What `{why}` says where the check its orderer owes came due.
+  pub review_why_check: String,
+  /// What `{why}` says where no turn of the review stands and none is running.
+  pub review_why_unsaid: String,
   /// A job whose first turn went out: `{item}`, `{worker}`, `{agent}`, `{road}` and `{minutes}`.
   pub started_order: String,
   /// A job standing `starting` past `starting_seconds`: `{item}`, `{worker}`, `{minutes}` and `{why}`.

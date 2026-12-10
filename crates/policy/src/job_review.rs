@@ -30,6 +30,10 @@ pub struct JobReview {
   pub escalate_after: i64,
   /// How long the owner's question waits before the job gives its checkout up.
   pub owner_wait_seconds: i64,
+  /// How long a job may stand under review with no turn running before its orderer is told again.
+  pub review_retell_seconds: i64,
+  /// How long a job may stand under review with no turn running before the owner's room is told as well.
+  pub review_raise_seconds: i64,
   /// The name the record's own entries are written under.
   pub actor: String,
   /// The name the owner's own pass from the console is written under.

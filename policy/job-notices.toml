@@ -123,6 +123,15 @@ wait_retell_seconds = 900
 wait_raise_seconds = 3600
 waiting_again_order = "The job of item #{item} on {worker} has waited {minutes} minutes: {why}"
 waiting_long_order = "The job of item #{item} on {worker} has waited {minutes} minutes and still waits: {why}"
+# A job standing under review with no turn running, told again and raised (docs/job-review.md, 「The checks」): what
+# each notice says, `{job}`, `{item}`, `{worker}`, `{minutes}` and `{why}`, and what `{why}` says of the turn the
+# review waits on. The spans are the job review's own, `review_retell_seconds` and `review_raise_seconds`.
+review_waiting_order = "The job {job} of item #{item} on {worker} has stood under review for {minutes} minutes with no turn running: {why}\n\nIt goes on by itself once the turn it waits on is handed."
+review_waiting_long_order = "The job {job} of item #{item} on {worker} has stood under review for {minutes} minutes and still waits: {why}"
+review_why_close = "the close turn it owes was not handed over"
+review_why_live = "the stage that works on the live system is owed its turn"
+review_why_check = "the check its orderer owes came due and no turn of it went out"
+review_why_unsaid = "no turn of its review stands and none is running"
 # A job whose first turn went out: `{item}`, `{worker}`, `{agent}`, `{road}` and `{minutes}`, how long it stood
 # starting.
 started_order = "The job of item #{item} started on {worker} as {agent} ({road}), after {minutes} minutes starting."
@@ -327,6 +336,8 @@ job-woken = "Next: see whether what the job runs in the background really reache
 job-stalled = "Next: read for yourself what each thing it waits on says, rather than noting that work is going. Where the notice names a log, open that log: whether results still come and how many fail, whether the failures share one cause, and whether what the run waits for can still come at all (the process writing it lives, and the line it waits for is one that is printed). Where it names a tool call with no log of its own, read its last lines and what it waits on. Then choose one: let it go on, tell the job what is wrong, or stop the run and launch its repair. The run being alive is never an answer by itself."
 job-run-failing = "Next: open that log and read the failures themselves, not the counts alone: whether they share one cause, whether what the run waits for can still come, and whether the run can still tell the job anything. Then let it go on, tell the job what is wrong, or stop the run with the reason. The run being alive is never an answer by itself."
 job-waiting = "Next: say in one line where the asker waits that it waits and why; it goes on by itself once a road or a slot frees."
+job-review-waiting = "Next: hand the review the turn it waits on — run the check due, or give it its close or live turn — or stop the job and give its seat back."
+job-review-waiting-long = "Next: hand the turn the review waits on, or stop the job and free its seat; tell the owner in one line where it can only wait."
 job-starting-long = "Next: free what the job waits for, stop it and launch it on another agent, or hold the item with the reason."
 job-question-due = "Next: put it to the owner again in his own chat, and never answer it for him."
 job-question-due-supervisor = "Next: settle it now, or put it to the owner in his language and your own words if it is his to decide; past one more wait the job's recommendation settles it."

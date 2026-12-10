@@ -162,8 +162,9 @@ seeds. The other crates and the server reach the store only through it.
     item and the holder that launched the job, the agent its item named where it named one, the other repositories its item named to be lent, the checkout, the session and run it opened, the model its turn went out on, every road its turns went out on and why each was left, the
     reason it waits where no road can answer, its state, outcome and report, where its review stands — its
     stages, the stage, round and check under way, its rejections, the owner's question its work waits on and
-    whether it gave its checkout up meanwhile, and the words its due check is told with and when it came due
-    (`docs/job-review.md`) —, when the wait it has not yet told its orderer of began, when its present wait began,
+    whether it gave its checkout up meanwhile, the words its due check is told with and when it came due, and when
+    its present review wait began, was last told and was raised to the owner (`docs/job-review.md`) —, when the
+    wait it has not yet told its orderer of began, when its present wait began,
     was last told and was raised to the owner (`wait_since`, `wait_told_at`, `wait_raised_at`,
     `docs/agent-control.md`, 「A long wait is told again and raised」), whether the notice of its
     end is owed yet, whether its ended job's

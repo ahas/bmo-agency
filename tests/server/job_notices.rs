@@ -5,8 +5,8 @@
 
 use agency_server::job_end::delivered_with;
 use agency_server::job_notices::{
-  agent_refused, awaits_close, closed, failed, long_starts, moved, owner_hears_failure, paused, question,
-  question_due, question_settled, role_unknown, tell_waiting, unlaunchable, waiting,
+  agent_refused, awaits_close, closed, failed, long_reviews, long_starts, moved, owner_hears_failure,
+  paused, question, question_due, question_settled, role_unknown, tell_waiting, unlaunchable, waiting,
 };
 use agency_server::queue::orderer::Orderer;
 use serde_json::{Value, json};
@@ -407,5 +407,176 @@ async fn a_queue_notice_is_spoken_by_the_supervisor_that_ordered_the_item_its_ro
     spoken,
     [(json!(-600), json!("supervisor-a")), (json!(-601), Value::Null)],
     "the supervisor that ordered the item speaks its notice, and an item naming none the room's own voice"
+  );
+}
+
+const MINUTE: i64 = 60_000;
+
+// A job standing under review with no turn running: its row says where its review stands.
+async fn reviewing(
+  scratch: &Scratch,
+  id: i64,
+  item: i64,
+  since: i64,
+  check: Option<&str>,
+  waits: Option<&str>,
+) {
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "review_check", "review_waits", "review_since")
+         VALUES ($1, $2, $3, 'runner', 1, 'w1', 'reviewing', 1000, 'the work', $4, $5, $6)"#,
+      vec![
+        id.into(),
+        item.into(),
+        id.into(),
+        check.map(str::to_owned).into(),
+        waits.map(str::to_owned).into(),
+        since.into(),
+      ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_review_standing_with_no_turn_is_told_again_then_raised_to_the_owner() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+
+  peers.lock().unwrap().items.insert(70, item(70, "leased", json!({ "scope": "-700" })));
+  reviewing(
+    &scratch,
+    70,
+    70,
+    agency_server::now_ms() - 20 * MINUTE,
+    Some("the goal's language"),
+    None,
+  )
+  .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 1);
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(told.len(), 1, "{told:?}");
+  assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-review-waiting:70"), &json!(-700)));
+  assert!(
+    told[0]["said"]["order"].as_str().unwrap().contains("stood under review for 20 minutes"),
+    "{told:?}"
+  );
+  assert!(
+    told[0]["said"]["order"].as_str().unwrap().contains("the check its orderer owes"),
+    "{told:?}"
+  );
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 70 AND "review_told_at" IS NOT NULL
+             AND "review_wait_raised_at" IS NULL"#,
+        vec![]
+      )
+      .await,
+    1,
+    "the time it was told is kept, and nothing was raised yet"
+  );
+
+  // Past the raise span, told once to the owner's room as well; the retell is not due again, so only that one goes.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_since" = $1 WHERE "id" = 70"#,
+      vec![(agency_server::now_ms() - 40 * MINUTE).into()],
+    )
+    .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 1);
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(told.len(), 2, "{told:?}");
+  assert_eq!(told[1]["kind"], "job-review-waiting-long:70");
+  assert_eq!(told[1]["room"], Value::Null, "the owner's private room");
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 70 AND "review_wait_raised_at" IS NOT NULL"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+}
+
+#[tokio::test]
+async fn a_review_wait_begins_only_with_no_turn_and_clears_when_one_goes_out() {
+  let scratch = Scratch::new().await;
+  let (_peers, vars) = stand().await;
+
+  reviewing(&scratch, 71, 71, 0, None, None).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_check" = 'the goal''s language', "review_turn" = 'work' WHERE "id" = 71"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 71 AND "review_since" IS NULL"#, vec![])
+      .await,
+    1,
+    "a turn running is no wait"
+  );
+
+  // No turn, but the owner's question waits and the review is parked: still no wait of this clock.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_turn" = NULL, "review_parked" = true, "review_question" = 9 WHERE "id" = 71"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 71 AND "review_since" IS NULL"#, vec![])
+      .await,
+    1
+  );
+
+  // The review owes its close turn: the clock begins, and nothing is told before its first span passes.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_parked" = false, "review_question" = NULL, "review_check" = NULL,
+           "review_waits" = 'close' WHERE "id" = 71"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 71 AND "review_since" IS NOT NULL"#, vec![])
+      .await,
+    1,
+    "the wait's moment is marked when it is first seen"
+  );
+
+  // A turn goes out: the clock goes with it.
+  scratch
+    .run(r#"UPDATE "jobs" SET "review_turn" = 'close' WHERE "id" = 71"#, vec![])
+    .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 71
+             AND "review_since" IS NULL AND "review_told_at" IS NULL AND "review_wait_raised_at" IS NULL"#,
+        vec![]
+      )
+      .await,
+    1,
+    "a turn going out ends the wait and its clocks"
   );
 }

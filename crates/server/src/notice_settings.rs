@@ -3,6 +3,7 @@
 //! that does not read as a whole number at least the setting's least is no word, and the default stands.
 
 use policy::job_notices::JOB_NOTICES;
+use policy::job_review::JOB_REVIEW;
 use sea_orm::ConnectionTrait;
 
 use crate::queue::settings;
@@ -68,6 +69,23 @@ pub const WAIT_RAISE_SECONDS: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
+/// How long a job may stand under review with no turn running before its orderer is told again, in seconds.
+pub const REVIEW_RETELL_SECONDS: NoticeSetting = NoticeSetting {
+  field: "reviewRetellSeconds",
+  row: "review_retell_seconds",
+  default: || Some(JOB_REVIEW.review_retell_seconds.unsigned_abs()),
+  least: ONE,
+};
+
+/// How long a job may stand under review with no turn running before the owner's room is told as well, in
+/// seconds.
+pub const REVIEW_RAISE_SECONDS: NoticeSetting = NoticeSetting {
+  field: "reviewRaiseSeconds",
+  row: "review_raise_seconds",
+  default: || Some(JOB_REVIEW.review_raise_seconds.unsigned_abs()),
+  least: ONE,
+};
+
 /// How long a job stands starting before its orderer is told once more, in seconds.
 pub const STARTING_SECONDS: NoticeSetting = NoticeSetting {
   field: "startingSeconds",
@@ -93,13 +111,15 @@ pub const DEPLOY_JOURNAL_LINES: NoticeSetting = NoticeSetting {
 };
 
 /// Every setting, in the order the settings route answers them.
-pub const ALL: [NoticeSetting; 9] = [
+pub const ALL: [NoticeSetting; 11] = [
   STANDING_MOST_ITEMS,
   STANDING_FRESH_SECONDS,
   NOTICE_RETELL_SECONDS,
   NOTICE_OWE_GRACE_SECONDS,
   WAIT_RETELL_SECONDS,
   WAIT_RAISE_SECONDS,
+  REVIEW_RETELL_SECONDS,
+  REVIEW_RAISE_SECONDS,
   STARTING_SECONDS,
   DEPLOY_STALE_MINUTES,
   DEPLOY_JOURNAL_LINES,
