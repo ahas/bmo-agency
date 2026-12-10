@@ -5489,6 +5489,12 @@ export interface components {
             /** @description The steps the job runs in order, empty for a job of one stage. */
             stages: string[];
             /**
+             * @description Every stage of the plan in its order, each with the role it runs as and the seat its turn took; empty for
+             *     a job of one stage, which runs no plan of stages (docs/job-review.md, 「Stages」).
+             * @default []
+             */
+            stageSeats: components["schemas"]["JobStageSeat"][];
+            /**
              * Format: int64
              * @description The stage under way counted from 1, or none for the final report.
              */
@@ -5506,6 +5512,36 @@ export interface components {
             question: number | null;
             /** @description Whether the job gave its checkout up while that question waited. */
             parked: boolean;
+        };
+        /**
+         * @description JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its turn runs as, and what it
+         *     took as its seat once its turn opened (docs/job-review.md, 「Stages」).
+         */
+        JobStageSeat: {
+            /** @description The kind of stage it is: `investigation`, `implementation` or `verification`. */
+            key: string;
+            /** @description The role it runs as: the one its seat names, else the one the plan's stage names. */
+            role: string | null;
+            /** @description The agent its turn went out on; none until its turn settled a seat. */
+            agent: string | null;
+            /** @description The provider of the road its turns went out on; none until its turn settled a seat. */
+            provider: string | null;
+            /** @description The model its turns went out on; none until its turn settled a seat. */
+            model: string | null;
+            /** @description Whether its turn has settled a seat. False for a stage the job has not reached. */
+            taken: boolean;
+            /** @description The part it works, where the investigation divided the work; none otherwise. */
+            part: string | null;
+            /**
+             * Format: int64
+             * @description Its part's place among the parts, counted from 1; none where it works no part.
+             */
+            partIndex: number | null;
+            /**
+             * Format: int64
+             * @description How many parts the work was divided into; none where it was divided into none.
+             */
+            parts: number | null;
         };
         /**
          * @description JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
