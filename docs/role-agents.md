@@ -369,8 +369,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   stands under review. A launch onto an agent that carries one is refused 409 `agent-busy` with a sentence naming
   the rule and what it carries, and the item waits for a free agent, so how many jobs run at once is the number
   of agents switched on.
-- **Two jobs hold no agent:** one whose review is parked, since what it waits for may need the agent, and one
-  whose item carries a close that merged its commit (its record entry at `waiting-batch`, no close of it
+- **Two jobs hold no agent:** one whose review is parked — while the owner's question waits past its due time,
+  or with no turn running past the review's park span (`docs/job-review.md`, 「The checks」) — since what it waits
+  for may need the agent, and one whose item carries a close that merged its commit (its record entry at
+  `waiting-batch`, no close of it
   testing), whose verifying, live checks and rework until its next close starts testing go on beside a new job.
   Their turns still count against their registration's most runs at once (`docs/own-llm.md`, 「What a
   registration holds」).

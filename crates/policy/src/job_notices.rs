@@ -158,6 +158,8 @@ pub struct JobNotices {
   pub review_waiting_order: String,
   /// A review raised to the owner: the same marks.
   pub review_waiting_long_order: String,
+  /// A review that waited past its park span and gave its checkout up: the same marks.
+  pub review_held_order: String,
   /// What `{why}` says where the review owes its close turn.
   pub review_why_close: String,
   /// What `{why}` says where the stage on the live system is owed its turn.

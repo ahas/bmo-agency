@@ -86,6 +86,15 @@ pub const REVIEW_RAISE_SECONDS: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
+/// How long a job may stand under review with no turn running before it gives its checkout and seat up, in
+/// seconds.
+pub const REVIEW_PARK_SECONDS: NoticeSetting = NoticeSetting {
+  field: "reviewParkSeconds",
+  row: "review_park_seconds",
+  default: || Some(JOB_REVIEW.review_park_seconds.unsigned_abs()),
+  least: ONE,
+};
+
 /// How long a job stands starting before its orderer is told once more, in seconds.
 pub const STARTING_SECONDS: NoticeSetting = NoticeSetting {
   field: "startingSeconds",
@@ -111,7 +120,7 @@ pub const DEPLOY_JOURNAL_LINES: NoticeSetting = NoticeSetting {
 };
 
 /// Every setting, in the order the settings route answers them.
-pub const ALL: [NoticeSetting; 11] = [
+pub const ALL: [NoticeSetting; 12] = [
   STANDING_MOST_ITEMS,
   STANDING_FRESH_SECONDS,
   NOTICE_RETELL_SECONDS,
@@ -120,6 +129,7 @@ pub const ALL: [NoticeSetting; 11] = [
   WAIT_RAISE_SECONDS,
   REVIEW_RETELL_SECONDS,
   REVIEW_RAISE_SECONDS,
+  REVIEW_PARK_SECONDS,
   STARTING_SECONDS,
   DEPLOY_STALE_MINUTES,
   DEPLOY_JOURNAL_LINES,

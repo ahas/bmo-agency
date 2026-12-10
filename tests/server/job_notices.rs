@@ -580,3 +580,70 @@ async fn a_review_wait_begins_only_with_no_turn_and_clears_when_one_goes_out() {
     "a turn going out ends the wait and its clocks"
   );
 }
+
+#[tokio::test]
+async fn a_review_waiting_past_its_park_span_gives_its_checkout_up_and_tells_its_orderer() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+
+  peers.lock().unwrap().items.insert(72, item(72, "leased", json!({ "scope": "-720" })));
+  reviewing(
+    &scratch,
+    72,
+    72,
+    agency_server::now_ms() - 70 * MINUTE,
+    Some("the goal's language"),
+    None,
+  )
+  .await;
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+           "changed_at")
+         VALUES (1, 72, 'runner', 'w1', 'running', 1000, 1000)"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 1);
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(told.len(), 1, "{told:?}");
+  assert_eq!(
+    (&told[0]["kind"], &told[0]["room"]),
+    (&json!("job-review-held:72"), &json!(-720)),
+    "the park's one notice goes to the orderer, not the retell or the raise as well"
+  );
+  assert!(told[0]["said"]["order"].as_str().unwrap().contains("gave its checkout up"), "{told:?}");
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 72 AND "review_parked" AND "state" = 'reviewing'"#,
+        vec![]
+      )
+      .await,
+    1,
+    "the review is parked so it holds no seat"
+  );
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "assignments" WHERE "id" = 1 AND "state" = 'released'"#, vec![])
+      .await,
+    1,
+    "the checkout is given up"
+  );
+
+  // Parked, the review is no wait of this clock: the next pass clears it and tells nothing more.
+  assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 72
+             AND "review_since" IS NULL AND "review_told_at" IS NULL AND "review_wait_raised_at" IS NULL"#,
+        vec![]
+      )
+      .await,
+    1
+  );
+}

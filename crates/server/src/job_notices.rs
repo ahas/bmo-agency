@@ -1058,18 +1058,20 @@ pub async fn long_waits(
   Ok(told)
 }
 
-/// Every job's review long waited told again and raised (docs/job-review.md, 「The checks」): the moment each present
-/// review wait began with no turn running marked and cleared once the review moves, each job still so waiting
-/// `review_retell_seconds` after its wait was last told told to its orderer again, and each that has waited
-/// `review_raise_seconds` told once to the owner's private room as well. Answers how many were told.
+/// Every job's review long waited told again, raised, and past its park span given up (docs/job-review.md,
+/// 「The checks」): the moment each present review wait began with no turn running marked and cleared once the
+/// review moves, each job still so waiting `review_retell_seconds` after its wait was last told told to its
+/// orderer again, each that has waited `review_raise_seconds` told once to the owner's private room as well, and
+/// each that has waited `review_park_seconds` gives its checkout up, its review parked so it holds no seat, and
+/// its orderer told `job-review-held` to hand the turn it waits on. Answers how many were told.
 pub async fn long_reviews(
   db: &sea_orm::DatabaseConnection,
   vars: &BTreeMap<String, String>,
 ) -> Result<usize, String> {
-  if JobService::of(vars).is_none() || outbox::Receiver::of(vars).is_none() {
-    eprintln!("queue: a review's long wait is not told: no job service or no receiver is named");
+  let can_tell = JobService::of(vars).is_some() && outbox::Receiver::of(vars).is_some();
 
-    return Ok(0);
+  if !can_tell {
+    eprintln!("queue: a review's long wait is not told: no job service or no receiver is named");
   }
 
   let now = crate::now_ms();
@@ -1100,15 +1102,18 @@ pub async fn long_reviews(
 
   let retell = now - crate::notice_settings::REVIEW_RETELL_SECONDS.millis(db).await;
   let raise = now - crate::notice_settings::REVIEW_RAISE_SECONDS.millis(db).await;
+  let park = now - crate::notice_settings::REVIEW_PARK_SECONDS.millis(db).await;
   let rows = store::all(
     db,
-    r#"SELECT "id", "review_since", "review_told_at", "review_wait_raised_at", "review_check", "review_waits"
+    r#"SELECT "id", "item_id", "worker_name", "assignment_id", "review_since", "review_told_at",
+              "review_wait_raised_at", "review_check", "review_waits"
        FROM "jobs"
        WHERE "review_since" IS NOT NULL AND "item_id" > 0
          AND (COALESCE("review_told_at", "review_since") <= $1
-              OR ("review_wait_raised_at" IS NULL AND "review_since" <= $2))
+              OR ("review_wait_raised_at" IS NULL AND "review_since" <= $2)
+              OR "review_since" <= $3)
        ORDER BY "id""#,
-    vec![retell.into(), raise.into()],
+    vec![retell.into(), raise.into(), park.into()],
   )
   .await
   .map_err(fault)?;
@@ -1117,14 +1122,14 @@ pub async fn long_reviews(
   for row in rows {
     let read = |why: sea_orm::DbErr| why.to_string();
     let id: i64 = row.try_get("", "id").map_err(read)?;
+    let item: i64 = row.try_get("", "item_id").map_err(read)?;
+    let worker: String = row.try_get("", "worker_name").map_err(read)?;
+    let assignment: Option<i64> = row.try_get("", "assignment_id").map_err(read)?;
     let since: i64 = row.try_get("", "review_since").map_err(read)?;
     let last: Option<i64> = row.try_get("", "review_told_at").map_err(read)?;
     let raised: Option<i64> = row.try_get("", "review_wait_raised_at").map_err(read)?;
     let check: Option<String> = row.try_get("", "review_check").map_err(read)?;
     let waits: Option<String> = row.try_get("", "review_waits").map_err(read)?;
-    let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
-    let item = member["itemId"].as_i64().unwrap_or_default();
-    let worker = member["workerName"].as_str().unwrap_or_default();
     let why = match waits.as_deref() {
       Some("close") => JOB_NOTICES.review_why_close.clone(),
       Some("live") => JOB_NOTICES.review_why_live.clone(),
@@ -1135,11 +1140,61 @@ pub async fn long_reviews(
     let marks = [
       ("job", id.to_string()),
       ("item", item.to_string()),
-      ("worker", worker.to_owned()),
+      ("worker", worker.clone()),
       ("minutes", minutes.to_string()),
       ("why", why),
     ];
     let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
+
+    // A review that never moves past its park span holds no seat: its checkout is given up and its review parked,
+    // so the next turn it is handed takes them again (docs/job-review.md, 「The checks」). The seat is given back
+    // where a job waits for that agent, and the orderer is told so the turn the review waits on can be handed.
+    if since <= park {
+      if let Some(assignment) = assignment
+        && let Err(why) = store::run(
+          db,
+          r#"UPDATE "assignments" SET "state" = 'released', "changed_at" = $1
+             WHERE "id" = $2 AND "state" IN ('held', 'running')"#,
+          vec![now.into(), assignment.into()],
+        )
+        .await
+      {
+        eprintln!("job {id}: its checkout {worker} was not given up: {}", why.detail);
+        continue;
+      }
+
+      store::run(db, r#"UPDATE "jobs" SET "review_parked" = true WHERE "id" = $1"#, vec![id.into()])
+        .await
+        .map_err(fault)?;
+      println!("job {id}: gave its checkout {worker} up while its review waited {minutes} minutes");
+      told += 1;
+
+      if can_tell {
+        let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
+        let orderer = crate::job_end::orderer(vars, &member).await;
+        let order = fill_marks(&JOB_NOTICES.review_held_order, &marks);
+        let notice = instruction(
+          "job-review-held",
+          item,
+          &orderer,
+          format!("The job of item #{item} gave its checkout up"),
+          order,
+        );
+
+        match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
+          Ok(()) => println!("job of item #{item}: its checkout given up owed to its orderer"),
+          Err(why) => eprintln!("job of item #{item}: its checkout given up was not owed: {why}"),
+        }
+      }
+
+      continue;
+    }
+
+    if !can_tell {
+      continue;
+    }
+
+    let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
 
     if last.unwrap_or(since) <= retell {
       let orderer = crate::job_end::orderer(vars, &member).await;

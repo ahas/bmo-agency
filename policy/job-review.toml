@@ -5,10 +5,11 @@
 # what each turn the review asks for is told. Each line names the marks it is filled with.
 escalate_after = 10
 owner_wait_seconds = 60
-# How long a job may stand under review with no turn running before its orderer is told again, and how long before
-# the owner's room is told as well, in seconds.
+# How long a job may stand under review with no turn running before its orderer is told again, how long before the
+# owner's room is told as well, and how long before it gives its checkout and its agent's seat up, in seconds.
 review_retell_seconds = 600
 review_raise_seconds = 1800
+review_park_seconds = 3600
 actor = "agency"
 # The name the owner's own pass from the console is written under, and the words it hands on.
 owner_name = "owner"

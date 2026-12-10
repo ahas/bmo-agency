@@ -32,9 +32,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   written onto the item's review, and the job waits on its orderer's move. No turn runs, and the job keeps its
   agent's seat: the agent answers for the job until it ends, so no other job is let in on it meanwhile, however
   long that job has waited for the agent (`docs/role-agents.md`, 「Which agent a run takes」). A job under review
-  runs no turn, yet holds its agent until it ends, unless its review is parked or its commit merged
-  (`docs/role-agents.md`, 「When an agent is busy」). A job the examination reaches the close with nothing left
-  to merge does not stand here: it ends at once and gives the seat back with its end (「The close's turn」). The
+  runs no turn, yet holds its agent until it ends, unless its review is parked — while the owner's question waits
+  past its due time (「The owner's word」), or with no turn running past the review's park span (「The checks」) —
+  or its commit merged (`docs/role-agents.md`, 「When an agent is busy」). A job the examination reaches the close
+  with nothing left to merge does not stand here: it ends at once and gives the seat back with its end
+  (「The close's turn」). The
   seat is the
   job's slot lease, bound to none of its turns, so the end of the turn that reported does not give it back,
   and neither does a restart of agency while the job stands under review (`docs/role-slots.md`, 「The line」).
@@ -210,16 +212,20 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
     question to the worker, whether anything is left and every check done;
   - an answer whose turn did not say it goes to the orderer, told why above it, who settles what it can and puts
     only the rest to the owner. No turn goes out of agency's own on it, and the round stands.
-- **A review left standing with no turn running is told again and raised.** The minute pass marks when each job's
-  present review wait began, the job's `review_since`, where its row stands `reviewing` with no review turn
-  running, no owner's question out and its review not parked, and the review owes a turn agency itself: the
-  close's, the stage on the live system's, or the check due to its orderer. A job still so waiting
-  `reviewRetellSeconds` (agency's setting, ten minutes unless the owner sets another) after it was last told is
-  told to its orderer again as `job-review-waiting`, with how long it has waited and the turn it waits on; one
-  that has waited `reviewRaiseSeconds` (thirty minutes unless the owner sets another) is told once to the owner's
-  private room as well, `job-review-waiting-long`. The time it was last told and whether it was raised are kept on
-  the job, so a restart tells neither again early, and both are cleared once a turn goes out, an owner's question
-  is put, the review is parked or the job ends.
+- **A review left standing with no turn running is told again, raised, and past its park span given up.** The
+  minute pass marks when each job's present review wait began, the job's `review_since`, where its row stands
+  `reviewing` with no review turn running, no owner's question out and its review not parked, and the review owes
+  a turn agency itself: the close's, the stage on the live system's, or the check due to its orderer. A job still
+  so waiting `reviewRetellSeconds` (agency's setting, ten minutes unless the owner sets another) after it was last
+  told is told to its orderer again as `job-review-waiting`, with how long it has waited and the turn it waits on;
+  one that has waited `reviewRaiseSeconds` (thirty minutes unless the owner sets another) is told once to the
+  owner's private room as well, `job-review-waiting-long`; and one that has waited `reviewParkSeconds` (an hour
+  unless the owner sets another) gives its checkout up, its row marked `review_parked` so it holds no seat
+  («The states of a job under review»), and its orderer told `job-review-held` to hand the turn it waits on, or
+  settle why none can be. The time it was last told and whether it was raised are kept on the job, so a restart
+  tells neither again early, and both are cleared once a turn goes out, an owner's question is put, the review is
+  parked or the job ends. A job whose review was so parked takes its checkout and its seat again when its next
+  turn is handed («The owner's word»).
 
 ## The worker's word that the work is done
 
@@ -388,8 +394,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   released, while its own checkout stays the job's, since every launch has a checkout of its own anyway
   (`docs/worker-slots.md`, 「A checkout for every launch」); every checkout lent to it is parked onto its
   branch and given back (`docs/worker-slots.md`, 「Loans across a job's review」), its agent is free for other work, and the
-  orderer is told `job-review-parked`, to launch the work that can go now; this is the one pause in which an
-  agent leaves a job before its end. The item stays leased, so no launch takes it as new work, and the job keeps its session.
+  orderer is told `job-review-parked`, to launch the work that can go now; this is one pause in which an agent
+  leaves a job before its end, the other being a review that stood with no turn running past its park span
+  (「The checks」), which gives the same checkout and seat up and takes them again the same way. The item stays
+  leased, so no launch takes it as new work, and the job keeps its session.
 - **The owner's settling answer is written as the round's ruling** and told to the orderer as the check due, with
   the owner's words; the orderer then sends the work back, folding the owner's word into the rework, or passes
   it.

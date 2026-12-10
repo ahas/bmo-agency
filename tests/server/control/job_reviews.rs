@@ -862,6 +862,58 @@ async fn the_owner_s_word_holds_the_review_gives_the_checkout_up_past_its_wait_a
   turn_marks::ended(agent, "run-e1");
 }
 
+// A review that stands with no turn running past its park span holds no seat (docs/job-review.md, 「The checks」):
+// the minute pass gives its checkout up and parks it, its agent's seat is given back for a job waiting on it, and
+// its next turn takes the checkout again and leaves the parked state.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_review_waiting_past_its_park_span_gives_its_seat_back_and_takes_its_checkout_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "parked-review-agent";
+
+  peers.lock().unwrap().items.insert(66, item(66, "leased", json!({ "scope": "-660" })));
+  carrying(agent, "run-p1");
+  running(&scratch, "worker-p", 26, 66, &[]).await;
+  seated(&scratch, 26).await;
+  agency_server::job_review::reported(&ground, 26, "Done.", None, true).await;
+
+  // Past the park span, the minute pass gives the checkout up and parks the review.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_since" = $1 WHERE "id" = 26"#,
+      vec![(now_ms() - 70 * 60_000).into()],
+    )
+    .await;
+
+  assert_eq!(agency_server::job_notices::long_reviews(scratch.db(), &vars).await.unwrap(), 1);
+
+  let member = read(port, 26).await;
+
+  assert_eq!(
+    (&member["state"], &member["review"]["parked"]),
+    (&json!("reviewing"), &json!(true)),
+    "{member}"
+  );
+  assert_eq!(call(port, reqwest::Method::GET, "/assignments/26", None).await.1["state"], "released");
+
+  // Parked so, it answers for its agent no longer: the seat is given back for a job waiting on that agent.
+  assert_eq!(seat_state(&scratch, 26).await, 1);
+  agency_server::control::work::paused_seats_given_back(&ground).await;
+  assert_eq!(seat_state(&scratch, 26).await, 0);
+
+  // Its next turn takes the checkout again before it goes out and leaves the parked state.
+  let (status, member) = review(port, agent, 26, "reject", Some("Do it again.")).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  let member = until_state(port, 26, "stopped").await;
+
+  assert_eq!(member["review"]["parked"], false, "{member}");
+  turn_marks::ended(agent, "run-p1");
+}
+
 // One question is one row told once (docs/job-review.md, 「The owner's word」): an escalation made again after its
 // question landed but its answer was lost takes the question that waits; with no reply it stays open and the job
 // waits on it; a settling reply alone lets the review move; and a question already answered is never taken again.
