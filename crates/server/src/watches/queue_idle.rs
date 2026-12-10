@@ -24,7 +24,7 @@ use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peers::gate::Gate;
 use crate::queue::orderer::{JobService, Orderer, ordered_by_of};
 use crate::queue::settings;
-use crate::repositories::{ROLE_LABEL, named_by};
+use crate::repositories::named_by;
 use crate::role_agents::RoleAgent;
 
 pub use crate::queue::orderer::{RAISED_BY, parent_of, room_of};
@@ -69,7 +69,7 @@ pub struct Open {
   /// The model its `model` label names, where it names one: with no agent named, its job waits for a free agent
   /// of its role on that model.
   pub model: Option<String>,
-  /// The role its `role` label names, where it names one.
+  /// The role its first stage runs as.
   pub role: Option<String>,
   /// Its priority in its queue, the higher first.
   pub priority: i64,
@@ -366,7 +366,9 @@ pub fn unlaunchable(standing: &Standing) -> Vec<&Open> {
 }
 
 /// Why an open item's `agent` label takes no launch now, where it does not: an agent the agency does not register,
-/// one switched off, or one whose road follows its supervisor (docs/repositories.md, 「An agent an item names」).
+/// or one switched off. An agent that names no road is left to the launch, which takes it on the road of the
+/// supervisor that ordered the job where that supervisor names one (docs/repositories.md, 「An agent an item
+/// names」).
 pub fn agent_refusal(standing: &Standing, item: &Open) -> Option<String> {
   let label = item.agent.as_deref()?;
 
@@ -376,9 +378,6 @@ pub fn agent_refusal(standing: &Standing, item: &Open) -> Option<String> {
       crate::role_agents::roads_held(item.role(), &standing.agents)
     )),
     Some(agent) if !agent.enabled => Some(format!("the agent {label} is switched off")),
-    Some(agent) if agent.provider.is_none() || agent.model.is_none() => {
-      Some(format!("the agent {label} follows its supervisor's road, which no job asks"))
-    }
     Some(_) => None,
   }
 }
@@ -1312,13 +1311,12 @@ pub async fn open_items(service: &JobService) -> Result<Vec<Open>, String> {
 pub fn open_of(item: &Value, paused: bool) -> Option<Open> {
   let queue = item["queueName"].as_str().unwrap_or_default().to_owned();
   // A launch takes the first stage's seat: an item whose investigation names its own agent or model is offered
-  // to that seat, not to the item's own (docs/repositories.md, 「An agent an item names」).
-  let first = policy::job_review::JOB_REVIEW
-    .stage
-    .first()
-    .map(|stage| stage.key.as_str())
-    .unwrap_or_default();
-  let seat = crate::repositories::stage_seat(&item["labels"], first, "");
+  // to that seat, and one naming neither is offered to the first stage's role, the scout
+  // (docs/repositories.md, 「An agent an item names」).
+  let first_stage = policy::job_review::JOB_REVIEW.stage.first();
+  let first = first_stage.map(|stage| stage.key.as_str()).unwrap_or_default();
+  let first_role = first_stage.map(|stage| stage.role.as_str()).unwrap_or_default();
+  let seat = crate::repositories::stage_seat(&item["labels"], first, first_role, true);
 
   Some(Open {
     id: item["id"].as_i64()?,
@@ -1326,7 +1324,7 @@ pub fn open_of(item: &Value, paused: bool) -> Option<Open> {
     assignee: item["assigneeName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned),
     agent: seat.agent,
     model: seat.model,
-    role: named_by(&item["labels"], ROLE_LABEL).map(str::to_owned),
+    role: (!first_role.is_empty()).then(|| first_role.to_owned()),
     priority: item["priority"].as_i64().unwrap_or_default(),
     position: item["position"].as_i64().unwrap_or_default(),
     room: room_of(item),

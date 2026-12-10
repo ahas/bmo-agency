@@ -171,6 +171,23 @@ pub async fn settled(db: &DatabaseConnection) {
   store::run(db, store::seed::AGENT_SETTINGS, vec![]).await.unwrap();
 }
 
+/// The plan's stage roles laid down where a test's store holds none: the scout, the coder and the verifier, each a
+/// row of its own (docs/job-review.md, 「Stages」).
+pub async fn stage_roles(db: &DatabaseConnection) {
+  for (name, label, position) in
+    [("scout", "Scout", 0i64), ("coder", "Coder", 1), ("verifier", "Verifier", 2)]
+  {
+    store::run(
+      db,
+      r#"INSERT INTO "roles" ("name", "label", "max_concurrent", "prompt", "position", "created_at", "updated_at")
+         VALUES ($1, $2, 1, '', $3, 0, 0) ON CONFLICT ("name") DO NOTHING"#,
+      vec![name.into(), label.into(), position.into()],
+    )
+    .await
+    .unwrap();
+  }
+}
+
 /// A role's agents laid down afresh, one on each road its row's order names, in that order: a role whose runs
 /// may go out on several roads, each a seat of its own.
 pub async fn seated_on_order(db: &DatabaseConnection, role: &str) {

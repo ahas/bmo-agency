@@ -9,7 +9,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{JobReviewAsk, JobReviewed, JobState, ReviewPosition};
 use policy::fill_marks;
-use policy::job_review::JOB_REVIEW;
+use policy::job_review::{Examiner, JOB_REVIEW};
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -390,24 +390,25 @@ async fn entry_at(
 // The work order's task of a stage moved to `state`, where the item's work order holds one.
 async fn task_moved(_vars: &BTreeMap<String, String>, _item: i64, _stage: i64, _state: &str) {}
 
-/// The mark a stage that is not examined is asked to end its turn with, alone on its last line, where its step
-/// is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
-/// What a stage's task says of the work it stands for: the one repository its work changes, or none, and whether
-/// its work is examined as it ends (the job service's `docs/api.md`, 「Work orders and tasks」).
+/// What a stage's task says of the work it stands for: the one repository its work changes, or none, and who rules
+/// on its report as it ends (the job service's `docs/api.md`, 「Work orders and tasks」).
 struct Worked {
   repository: Option<String>,
-  examined: bool,
+  examiner: Examiner,
 }
 
-// The task of one stage, as the item's work order holds it: none where the service holds no caller, cannot be
-// read, or answers no task for the stage. A stage the policy does not name is examined, as every stage after the
-// first was before the policy held its own.
+// The task of one stage, as the policy names it: no item carries steps of its own. A stage the policy does not
+// name is examined, as every stage after the first was before the policy held its own.
 async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Option<Worked> {
   let at = usize::try_from(stage - 1).ok()?;
 
   Some(Worked {
     repository: None,
-    examined: JOB_REVIEW.stage.get(at).map(|held| held.examined).unwrap_or(stage != 1),
+    examiner: JOB_REVIEW.stage.get(at).map(|held| held.examiner).unwrap_or(if stage == 1 {
+      Examiner::None
+    } else {
+      Examiner::Orderer
+    }),
   })
 }
 
@@ -432,17 +433,18 @@ pub async fn plans_now(
 /// Whether the turn of a stage works a step whose work is not examined, so that it runs on once the turn said its
 /// step is done.
 pub async fn asks_mark(vars: &BTreeMap<String, String>, item: i64, stage: i64) -> bool {
-  worked(vars, item, stage).await.is_some_and(|step| !step.examined)
+  worked(vars, item, stage).await.is_some_and(|step| step.examiner == Examiner::None)
 }
 
 // The words a stage is handed with, closed with what its turn says once the step is done: a step that is not
-// examined runs on on that word, and an examined one passes on it with no question.
+// examined runs on on that word, an examined one passes on it with no question, and a step the verifier rules on
+// says with it that the result passes.
 async fn asked_on(vars: &BTreeMap<String, String>, item: i64, stage: i64, words: String) -> String {
-  if asks_mark(vars, item, stage).await {
-    return format!("{words}{}", JOB_REVIEW.run_on_ask);
+  match worked(vars, item, stage).await.map(|step| step.examiner) {
+    Some(Examiner::None) => format!("{words}{}", JOB_REVIEW.run_on_ask),
+    Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
+    _ => format!("{words}{}", JOB_REVIEW.done_ask),
   }
-
-  format!("{words}{}", JOB_REVIEW.done_ask)
 }
 
 /// What the end of a stage's turn came to where the stage may be one that is not examined
@@ -452,6 +454,8 @@ enum Ran {
   Examined,
   /// The step is done whole: stage `next` of the plan `stages` goes out at once, in the same session.
   On { next: i64, stages: Vec<String> },
+  /// The verifier ruled on the change: whether it passes, and what the job's checkouts hold that does not.
+  Verdict { pass: bool, found: Vec<String> },
   /// The work is not whole, or the way on is not agency's to take: what was found, told with the report.
   Short(Vec<String>),
 }
@@ -474,8 +478,18 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
     return Ran::Short(vec![JOB_REVIEW.run_on_unread.clone()]);
   };
 
-  if step.examined {
+  if step.examiner == Examiner::Orderer {
     return Ran::Examined;
+  }
+
+  // The verifier's own verdict is the stage's ruling: the word with `bmo job done` says the result passes, and
+  // nothing of the job's checkouts may stand outside a commit for the close
+  // (docs/job-review.md, 「Stages」).
+  if step.examiner == Examiner::Verifier {
+    let found = open_work(ground, id, standing, None).await;
+    let pass = matches!(said, Said::Stands { .. }) && found.is_empty();
+
+    return Ran::Verdict { pass, found };
   }
 
   let mut found = Vec::new();
@@ -766,6 +780,243 @@ async fn ran_out(
   })
 }
 
+/// The verifier's pass written as the stage's ruling: its report entered, and the close handed over where the
+/// verification stands last, or the next stage handed on where it does not (docs/job-review.md, 「Stages」).
+async fn verifier_passed(
+  ground: &Ground,
+  id: i64,
+  standing: &Standing,
+  words: &str,
+  spent: Option<Spent>,
+) -> Option<Handover> {
+  let stages = i64::try_from(standing.stages.len()).unwrap_or(1);
+  let stage = standing.stage.unwrap_or(stages);
+
+  if stage < stages {
+    return match ran_out(ground, id, standing, words, spent, stage + 1, &standing.stages).await {
+      RanOut::Handed(handed) => Some(handed),
+      RanOut::Stopped | RanOut::Unwritten => None,
+    };
+  }
+
+  let db = &ground.db;
+  let written = run(
+    db,
+    &format!(
+      r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = NULL, "review_round" = 1,
+           "review_waits" = $2, "review_turn" = NULL, "review_check" = NULL, "review_words" = NULL,
+           "review_told" = NULL, "turn_words" = NULL, "report" = $3, "state" = 'reviewing',
+           "review_session" = NULL, {SPENT_ADDED}
+         WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
+    ),
+    vec![
+      serde_json::to_string(&standing.stages).unwrap_or_default().into(),
+      Some(WAIT_CLOSE).into(),
+      words.to_owned().into(),
+      spent.as_ref().map_or(0, Spent::total).into(),
+      Option::<i64>::None.into(),
+      id.into(),
+      spent.as_ref().and_then(|spent| spent.input_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.output_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
+    ],
+  )
+  .await;
+
+  match written {
+    Ok(0) => return None,
+    Ok(_) => crate::control::work::add_job_cost(db, id, spent, None).await,
+    Err(why) => {
+      eprintln!("job {id}: the verifier's pass was not written: {}", why.detail);
+      return None;
+    }
+  }
+
+  let mut labels = json!({});
+  tell_heads(&mut labels, held_heads(db, id, standing).await);
+
+  entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
+  println!("job {id}: the verifier passed stage {stage}; the close is owed");
+
+  if let Ok((member, _)) = job(db, id).await {
+    publish(ground, "job.changed", member);
+  }
+
+  None
+}
+
+/// The verifier's failed verdict written as the stage's ruling: its report entered, and the implementation handed
+/// the work again with the verifier's grounds (docs/job-review.md, 「Stages」). Where the work was sent back as
+/// often as the review's ceiling, the report is handed to the orderer as an examined one, which may put it to the
+/// owner.
+async fn verifier_failed(
+  ground: &Ground,
+  id: i64,
+  standing: &Standing,
+  words: &str,
+  spent: Option<Spent>,
+) -> Option<Handover> {
+  let implementation = JOB_REVIEW
+    .stage
+    .iter()
+    .position(|stage| stage.key == "implementation")
+    .and_then(|at| i64::try_from(at).ok())
+    .map(|at| at + 1)?;
+  let rejections = standing.rejections + 1;
+
+  if rejections >= JOB_REVIEW.escalate_after {
+    return verifier_examined(ground, id, standing, words, spent).await;
+  }
+
+  let db = &ground.db;
+  let grounds = told_with(words, &standing.found);
+  let body = fill_marks(&JOB_REVIEW.verifier_rejection, &[("words", &grounds)]);
+  let turned = under(
+    head(ground.vars(), standing.item, Some(implementation), &standing.stages).await,
+    body.clone(),
+  );
+  let written = run(
+    db,
+    &format!(
+      r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = $3,
+           "rejections" = $5, "review_waits" = NULL, "review_turn" = 'work', "review_check" = NULL,
+           "review_words" = NULL, "review_told" = NULL, "turn_words" = $6, "report" = $11,
+           "state" = 'reviewing', "review_session" = NULL, {SPENT_ADDED}
+         WHERE "id" = $12 AND "state" IN ('starting', 'running')"#
+    ),
+    vec![
+      serde_json::to_string(&standing.stages).unwrap_or_default().into(),
+      implementation.into(),
+      (standing.round + 1).into(),
+      spent.as_ref().map_or(0, Spent::total).into(),
+      rejections.into(),
+      turned.clone().into(),
+      spent.as_ref().and_then(|spent| spent.input_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.output_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
+      words.to_owned().into(),
+      id.into(),
+    ],
+  )
+  .await;
+
+  match written {
+    Ok(0) => return None,
+    Ok(_) => crate::control::work::add_job_cost(db, id, spent, None).await,
+    Err(why) => {
+      eprintln!("job {id}: the verifier's failed verdict was not written: {}", why.detail);
+      return None;
+    }
+  }
+
+  let mut labels = json!({});
+  tell_heads(&mut labels, held_heads(db, id, standing).await);
+
+  entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
+  let mut rejection = json!({});
+  if !standing.found.is_empty() {
+    rejection["uncommitted"] = json!("files");
+  }
+
+  entry_at(
+    ground.vars(),
+    id,
+    standing,
+    Some(implementation),
+    "rejection",
+    &body,
+    &JOB_REVIEW.actor,
+    rejection,
+  )
+  .await;
+  println!(
+    "job {id}: the verifier failed stage {}, so the implementation was handed the work",
+    standing.stage.unwrap_or_default()
+  );
+
+  if let Ok((member, _)) = job(db, id).await {
+    publish(ground, "job.changed", member);
+  }
+
+  Some(Handover {
+    words: turned,
+    session: None,
+    fresh: true,
+  })
+}
+
+/// The verifier's failed report handed to the orderer once the work was sent back as often as the review's
+/// ceiling: the report stands at the `promises` check, and the orderer may put it to the owner.
+async fn verifier_examined(
+  ground: &Ground,
+  id: i64,
+  standing: &Standing,
+  words: &str,
+  spent: Option<Spent>,
+) -> Option<Handover> {
+  let db = &ground.db;
+  let check = JOB_REVIEW.check.name.clone();
+  let told = told_with(words, &standing.found);
+  let rejections = standing.rejections + 1;
+  let moved = Standing {
+    check: Some(check.clone()),
+    rejections,
+    words: Some(told.clone()),
+    ..standing.clone()
+  };
+  let written = run(
+    db,
+    &format!(
+      r#"UPDATE "jobs" SET "state" = 'reviewing', "review_turn" = NULL, "review_check" = $1,
+           "review_words" = $2, "report" = $3, "review_told" = $11, "rejections" = $12, {SPENT_ADDED}
+         WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
+    ),
+    vec![
+      Some(check.clone()).into(),
+      Some(told.clone()).into(),
+      words.to_owned().into(),
+      spent.as_ref().map_or(0, Spent::total).into(),
+      Option::<i64>::None.into(),
+      id.into(),
+      spent.as_ref().and_then(|spent| spent.input_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.output_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
+      Told::now(Heard::Report, &told, Said::Unsaid).into(),
+      rejections.into(),
+    ],
+  )
+  .await;
+
+  match written {
+    Ok(0) => return None,
+    Ok(_) => crate::control::work::add_job_cost(db, id, spent, None).await,
+    Err(why) => {
+      eprintln!("job {id}: the verifier's failed report was not handed to the orderer: {}", why.detail);
+      return None;
+    }
+  }
+
+  let mut labels = json!({});
+  tell_heads(&mut labels, held_heads(db, id, standing).await);
+
+  entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
+  tell_check(db, ground.vars(), id, &moved, Heard::Report, &told).await;
+
+  if let Ok((member, _)) = job(db, id).await {
+    publish(ground, "job.changed", member);
+  }
+
+  println!(
+    "job {id}: the verifier failed stage {}, which the orderer takes as its check",
+    standing.stage.unwrap_or_default()
+  );
+
+  None
+}
+
 // The words a check is told with: the report, and what was found where a stage that was to run on could not.
 fn told_with(words: &str, found: &[String]) -> String {
   if found.is_empty() {
@@ -807,12 +1058,12 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
   };
 
   if standing.stage.is_some() || standing.turn.is_some() {
-    let ask = match standing.stage {
-      Some(stage) => asks_mark(ground.vars(), standing.item, stage).await,
-      None => false,
+    let examiner = match standing.stage {
+      Some(stage) => worked(ground.vars(), standing.item, stage).await.map(|step| step.examiner),
+      None => None,
     };
 
-    return Some(opening(ground.vars(), &standing, ask).await);
+    return Some(opening(ground.vars(), &standing, examiner).await);
   }
 
   let stages = fixed_plan().steps;
@@ -863,14 +1114,19 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
     task_moved(ground.vars(), standing.item, seed, "current").await;
   }
 
-  let ask = asks_mark(ground.vars(), standing.item, seed).await;
+  let examiner = worked(ground.vars(), standing.item, seed).await.map(|step| step.examiner);
 
-  Some(opening(ground.vars(), &standing, ask).await)
+  Some(opening(ground.vars(), &standing, examiner).await)
 }
 
 // The words a job's first prompt closes with, from the stages its review keeps, and what its turn says once the
-// step it works is done: the run-on word where that step is not examined, the word that the work is done where it is.
-async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool) -> String {
+// step it works is done: the run-on word where that step is not examined, the word that the work is done where the
+// orderer examines it, and the pass word where the verifier rules on it.
+async fn opening(
+  vars: &BTreeMap<String, String>,
+  standing: &Standing,
+  examiner: Option<Examiner>,
+) -> String {
   let stage = standing.stage.unwrap_or(1);
   let head = head(vars, standing.item, Some(stage), &standing.stages).await;
   // The investigation is the job's first stage, and the only one given its item's background and conversation
@@ -899,11 +1155,11 @@ async fn opening(vars: &BTreeMap<String, String>, standing: &Standing, ask: bool
   };
   let words = under(head, words);
 
-  if ask {
-    return format!("{words}{}", JOB_REVIEW.run_on_ask);
+  match examiner {
+    Some(Examiner::None) => format!("{words}{}", JOB_REVIEW.run_on_ask),
+    Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
+    _ => format!("{words}{}", JOB_REVIEW.done_ask),
   }
-
-  format!("{words}{}", JOB_REVIEW.done_ask)
 }
 
 // What stands around the work and the words it was asked in, read from the item's record: the investigation's own
@@ -984,6 +1240,16 @@ async fn changed_diff(ground: &Ground, item: i64) -> String {
   }
 
   parts.join("\n")
+}
+
+/// The role the plan's first stage runs as; the role a job runs as where the plan names no stage
+/// (docs/job-review.md, 「Stages」).
+pub fn first_stage_role() -> String {
+  JOB_REVIEW
+    .stage
+    .first()
+    .map(|stage| stage.role.clone())
+    .unwrap_or_else(|| crate::agent_roles::job_role().to_owned())
 }
 
 /// The plan every job runs in: its steps in order, the stage that first works on the live system, and whether it has
@@ -1604,6 +1870,16 @@ pub async fn reported(
         standing.found = uncommitted(&held_checkouts(db, id, standing.assignment).await).await;
       }
       Ran::Short(why) => standing.found = why,
+      // The verifier ruled: a pass hands the close over, and a fail sends the implementation the work again
+      // (docs/job-review.md, 「Stages」).
+      Ran::Verdict { pass: true, .. } => {
+        return verifier_passed(ground, id, &standing, words, spent).await;
+      }
+      Ran::Verdict { pass: false, found } => {
+        standing.found = found;
+
+        return verifier_failed(ground, id, &standing, words, spent).await;
+      }
       Ran::On { next, stages } => match ran_out(ground, id, &standing, words, spent, next, &stages).await {
         RanOut::Handed(handed) => return Some(handed),
         // A job stopped meanwhile is examined by nobody and its report was not written: the turn ends here.

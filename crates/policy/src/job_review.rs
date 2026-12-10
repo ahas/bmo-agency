@@ -2,14 +2,25 @@
 
 use serde::Deserialize;
 
-/// One stage of the plan every job runs in: the key its labels name it by, the words its turn works by, and
-/// whether the orderer examines its report as it ends (docs/job-review.md, 「Stages」).
+/// Who rules on a stage's report as its turn ends (docs/job-review.md, 「Stages」): nobody, the stage running on
+/// on its word that it is done; the orderer, which examines it; or the verifier, whose own verdict is the ruling.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Examiner {
+  None,
+  Orderer,
+  Verifier,
+}
+
+/// One stage of the plan every job runs in: the key its labels name it by, the role its run holds, who rules on
+/// its report as it ends, and the words its turn works by (docs/job-review.md, 「Stages」).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stage {
   pub key: String,
+  pub role: String,
+  pub examiner: Examiner,
   pub plan: String,
-  pub examined: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,6 +118,11 @@ pub struct JobReview {
   pub run_on_live: String,
   /// No places stood to carry the next stage's turn on.
   pub run_on_unplaced: String,
+  /// What the turn of a stage the verifier rules on is told: how it says the result passes, and what it does
+  /// where it fails (docs/job-review.md, 「Stages」).
+  pub verifier_ask: String,
+  /// The work sent back to the implementation on the verifier's failed verdict: `{words}`.
+  pub verifier_rejection: String,
   /// A question of the review.
   pub question_turn: String,
   /// The product's own sentences the examiner would have put in word for word.
@@ -118,8 +134,8 @@ pub struct JobReview {
   pub uncommitted_turn: String,
   /// A turn's prompt where the job's session could not be resumed.
   pub carried: String,
-  /// The stages every job runs in, in order: each its key, the words its turn works by, and whether the orderer
-  /// examines its report (docs/job-review.md, 「Stages」).
+  /// The stages every job runs in, in order: each its key, the role its run holds, who rules on its report, and
+  /// the words its turn works by (docs/job-review.md, 「Stages」).
   pub stage: Vec<Stage>,
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
   /// is left and passes the work once the worker says nothing is.

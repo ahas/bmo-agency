@@ -958,11 +958,9 @@ impl Route for CreateJob {
     let lent_named = to_lend(call.ground(), &item, &worker_name).await?;
 
     holder_works_on(call.ground(), &holder, &worker_name, &lent_named).await?;
-    // Every job names its agent, or the model and the role whose free agent it takes, and that agent carries its
-    // role and its road (docs/repositories.md, 「An agent an item names」).
-    let asked_role = item_role(&call.shared_ground(), item_id, &item).await?.unwrap_or_else(|| {
-      held["roleName"].as_str().unwrap_or_else(|| crate::agent_roles::job_role()).to_owned()
-    });
+    // The item's own `role` label is still read and checked, though the plan's stage roles choose the run's role
+    // (docs/repositories.md, 「An agent an item names」).
+    let _ = item_role(&call.shared_ground(), item_id, &item).await?;
     // The launch is its holder's account's: a supervisor's owner's, or, for the queue's own take, which names the seat
     // it launches on as the holder, that seat's owner's, the account of the item it offered the seat to.
     let account = match crate::supervisors::named(db, &holder).await? {
@@ -972,9 +970,14 @@ impl Route for CreateJob {
     // What every stage of the plan names for its seat, kept on the job as this launch read the item: the first
     // stage's seat is taken now, and each later stage's is taken as its turn goes out
     // (docs/repositories.md, 「An agent an item names」).
-    let stage_seats = StageSeats::of(&item, &asked_role, account);
-    let first_seat = stage_seats.first(&item, &asked_role);
-    let seat = item_seat(&call.shared_ground(), item_id, &item, &first_seat, &asked_role, account).await?;
+    let first_role = crate::job_review::first_stage_role();
+    let stage_seats = StageSeats::of(&item, account);
+    let first_seat = stage_seats.first(&item, &first_role);
+    let orderer = crate::queue::orderer::ordered_by_of(&item);
+    let follow = orderer_has_road(&call.shared_ground(), orderer.as_deref()).await
+      || orderer_has_road(&call.shared_ground(), Some(holder.as_str())).await;
+    let seat =
+      item_seat(&call.shared_ground(), item_id, &item, &first_seat, &first_role, account, follow).await?;
     // A launch of the item opens where the last session that worked on it left off (docs/sessions.md, 「The
     // handoff a job's session leaves」).
     let prompt = match crate::job_handoff::of_item(&call.shared_ground(), item_id).await {
@@ -1005,7 +1008,7 @@ impl Route for CreateJob {
       Some(&worker_name),
       item_model.as_ref(),
       &[],
-      Some(holder.as_str()),
+      orderer.as_deref().filter(|name| !name.is_empty()).or(Some(holder.as_str())),
       carrying_or_holder(call.ground(), item_agent.carrying(), &holder).await,
     )
     .await
@@ -1038,7 +1041,7 @@ impl Route for CreateJob {
         Some(lent_named.join(",")).filter(|named| !named.is_empty()).into(),
         // The launch keeps the supervisor the item names as the one that ordered it, which is who the job works
         // for from here: the seat the queue launched it on names itself as the holder and ordered nothing.
-        crate::queue::orderer::ordered_by_of(&item).into(),
+        orderer.into(),
         serde_json::to_string(&stage_seats).ok().into(),
       ],
     )
@@ -2329,7 +2332,11 @@ async fn wait_for_road(
     }
 
     let item = item_model_of_job(ground, job.id).await;
-    let asked_by = Some(job.holder).filter(|name| !name.is_empty());
+    let orderer = orderer_of_job(ground, job.id).await;
+    let asked_by = Some(orderer.as_str())
+      .filter(|name| !name.is_empty())
+      .or(Some(job.holder))
+      .filter(|name| !name.is_empty());
 
     if road::for_job(
       ground,
@@ -3098,6 +3105,21 @@ pub async fn orderer_of_job(ground: &Ground, id: i64) -> String {
   .unwrap_or_default()
 }
 
+/// Whether the supervisor that ordered a job names a road of its own: a stage's agent that names no road follows
+/// the road of the supervisor that asks the job (docs/role-agents.md, 「An agent that follows its asker」).
+pub(crate) async fn orderer_has_road(ground: &Ground, orderer: Option<&str>) -> bool {
+  let Some(orderer) = orderer.map(str::trim).filter(|orderer| !orderer.is_empty()) else {
+    return false;
+  };
+
+  crate::supervisors::named(&ground.db, orderer)
+    .await
+    .ok()
+    .flatten()
+    .and_then(|supervisor| supervisor.road())
+    .is_some()
+}
+
 /// The model a job's item names, as its row keeps it from the launch (docs/repositories.md, 「A model an item
 /// names」); none where its item named none.
 pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
@@ -3130,8 +3152,9 @@ struct StageSeats {
 }
 
 impl StageSeats {
-  /// What the item's labels name for every stage of the plan, the stage's own labels over the item's own.
-  fn of(item: &Value, role: &str, account: Option<i64>) -> Self {
+  /// What the item's labels name for every stage of the plan, the stage's own labels over the item's own: the
+  /// item's own `agent` and `model` name the first stage alone, and every stage after it runs as its role.
+  fn of(item: &Value, account: Option<i64>) -> Self {
     let labels = &item["labels"];
     let place = item["queueName"]
       .as_str()
@@ -3141,7 +3164,13 @@ impl StageSeats {
     let stages = JOB_REVIEW
       .stage
       .iter()
-      .map(|stage| (stage.key.clone(), crate::repositories::stage_seat(labels, &stage.key, role)))
+      .enumerate()
+      .map(|(at, stage)| {
+        (
+          stage.key.clone(),
+          crate::repositories::stage_seat(labels, &stage.key, &stage.role, at == 0),
+        )
+      })
       .collect();
 
     Self {
@@ -3157,7 +3186,7 @@ impl StageSeats {
       .stage
       .first()
       .and_then(|stage| self.stages.get(&stage.key).cloned())
-      .unwrap_or_else(|| crate::repositories::stage_seat(&item["labels"], "", role))
+      .unwrap_or_else(|| crate::repositories::stage_seat(&item["labels"], "", role, true))
   }
 
   /// What the stage at `stage`, counted from 1, names for its seat.
@@ -3202,7 +3231,9 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
       current_model.as_deref() == Some(model.as_str())
         && seat.role.as_deref().is_none_or(|role| role == current_role)
     }
-    (None, None) => true,
+    // A stage naming neither runs as its role: the same role keeps the seat it has, and another role asks for a
+    // seat of its own (docs/repositories.md, 「An agent an item names」).
+    (None, None) => seat.role.as_deref().is_none_or(|role| role == current_role),
   };
 
   if same {
@@ -3210,6 +3241,8 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   }
 
   let role = seat.role.as_deref().unwrap_or(&current_role);
+  let orderer = orderer_of_job(ground, id).await;
+  let follow = orderer_has_road(ground, Some(orderer.as_str())).await;
   let seats = crate::role_agents::item_seats(
     ground,
     seat.agent.as_deref(),
@@ -3217,18 +3250,14 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     role,
     config.account,
     &config.place,
+    follow,
   )
   .await
   .map_err(|why| why.detail)?;
   let chosen = match seats {
     Ok(ItemSeats::Named(agent)) => (*agent).into_agent(),
     Ok(ItemSeats::Model { candidates, .. }) if !candidates.is_empty() => {
-      let carried = crate::agent_capacity::carried(&ground.db, None).await.map_err(|why| why.detail)?;
-      let mut candidates: Vec<crate::role_agents::RoleAgent> =
-        candidates.into_iter().map(|agent| agent.into_agent()).collect();
-      let free = candidates.iter().find(|agent| carried.takes_more(&agent.name)).cloned();
-
-      free.unwrap_or_else(|| candidates.remove(0))
+      first_free(ground, candidates).await.map_err(|why| why.detail)?
     }
     Ok(ItemSeats::Model { model, .. }) => {
       let agents = crate::role_agents::listing(&ground.db, role).await.map_err(|why| why.detail)?;
@@ -3237,6 +3266,19 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
       return Err(policy::fill_marks(
         &JOB_REVIEW.no_candidate,
         &[("item", &called), ("model", &model), ("role", role), ("agents", &agents)],
+      ));
+    }
+    // A stage naming neither agent nor model runs on a free agent of its role.
+    Ok(ItemSeats::Role { candidates }) if !candidates.is_empty() => {
+      first_free(ground, candidates).await.map_err(|why| why.detail)?
+    }
+    Ok(ItemSeats::Role { .. }) => {
+      let agents = crate::role_agents::listing(&ground.db, role).await.map_err(|why| why.detail)?;
+      let called = format!("Item #{id}");
+
+      return Err(policy::fill_marks(
+        &JOB_REVIEW.agent_unnamed,
+        &[("item", &called), ("role", role), ("agents", &agents)],
       ));
     }
     Err(unseated) => {
@@ -3248,13 +3290,15 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     }
   };
   let chosen_role = chosen.role.clone();
-  let Some(entry) = chosen.entry() else {
+  let entry = chosen.entry();
+
+  if entry.is_none() && !follow {
     return Err(format!(
-      "the agent {} of the {chosen_role} role follows a supervisor's road, and no supervisor asks a job, so the \
-       job cannot go on at stage {stage} ({key})",
+      "the agent {} of the {chosen_role} role follows a supervisor's road, and the supervisor that ordered the \
+       job names no road, so the job cannot go on at stage {stage} ({key})",
       chosen.name
     ));
-  };
+  }
   // A run works in the job's checkout on the node the agent's home names, so a stage's agent must stand where
   // that checkout does (docs/role-agents.md, 「What an agent is」).
   let worker: String = row.try_get("", "worker_name").map_err(|why| why.to_string())?;
@@ -3281,8 +3325,8 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     vec![
       chosen.name.clone().into(),
       chosen_role.into(),
-      Some(entry.provider.clone()).into(),
-      Some(entry.model.clone()).into(),
+      entry.as_ref().map(|entry| entry.provider.clone()).into(),
+      entry.as_ref().map(|entry| entry.model.clone()).into(),
       id.into(),
     ],
   )
@@ -3291,6 +3335,20 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   println!("job {id}: stage {stage} ({key}) runs on the agent {}", chosen.name);
 
   Ok(true)
+}
+
+/// The first candidate free to take the run, in name order; the first candidate where every one is busy, which
+/// the seat's line waits on (docs/role-agents.md, 「When an agent is busy」). A caller hands it at least one.
+async fn first_free(
+  ground: &Ground,
+  candidates: Vec<crate::role_agents::Seated>,
+) -> Result<crate::role_agents::RoleAgent, store::Fault> {
+  let carried = crate::agent_capacity::carried(&ground.db, None).await?;
+  let mut candidates: Vec<crate::role_agents::RoleAgent> =
+    candidates.into_iter().map(|agent| agent.into_agent()).collect();
+  let free = candidates.iter().find(|agent| carried.takes_more(&agent.name)).cloned();
+
+  Ok(free.unwrap_or_else(|| candidates.remove(0)))
 }
 
 /// What the item `POST /jobs` is handed names its job's agent by (docs/repositories.md, 「An agent an item
@@ -3365,6 +3423,7 @@ async fn item_seat(
   seat: &StageSeat,
   role: &str,
   account: Option<i64>,
+  follow: bool,
 ) -> Result<Seat, Refused> {
   let db = &ground.db;
   let label = seat.agent.as_deref();
@@ -3377,7 +3436,8 @@ async fn item_seat(
     .filter(|place| !place.is_empty())
     .unwrap_or(crate::queue::take::GLOBAL_PLACE);
   let seats =
-    crate::role_agents::item_seats(ground, label, seat.model.as_deref(), role, account, place).await?;
+    crate::role_agents::item_seats(ground, label, seat.model.as_deref(), role, account, place, follow)
+      .await?;
 
   let (sentence, code) = match seats {
     Ok(ItemSeats::Model { model, candidates }) if !candidates.is_empty() => {
@@ -3416,8 +3476,9 @@ async fn item_seat(
 
       return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"));
     }
-    // A named agent with no road of its own follows a supervisor's, and no supervisor asks a job.
-    Ok(ItemSeats::Named(agent)) if agent.entry().is_some() => {
+    // A named agent with no road of its own follows the road of the supervisor that ordered the job, which asks
+    // it; where that supervisor names no road, the launch cannot take it.
+    Ok(ItemSeats::Named(agent)) if agent.entry().is_some() || follow => {
       return Ok(Seat {
         candidates: vec![*agent],
         asked: None,
@@ -3425,11 +3486,28 @@ async fn item_seat(
     }
     Ok(ItemSeats::Named(agent)) => (
       format!(
-        "{called} names {AGENT_LABEL}={}, which follows a supervisor's road and no supervisor asks a job",
+        "{called} names {AGENT_LABEL}={}, which follows a supervisor's road, and the supervisor that ordered the \
+         job names no road",
         agent.name
       ),
       "agent-names-no-road",
     ),
+    // A stage whose item names neither an agent nor a model runs on a free agent of its role.
+    Ok(ItemSeats::Role { candidates }) if !candidates.is_empty() => {
+      return Ok(Seat {
+        candidates,
+        asked: None,
+      });
+    }
+    Ok(ItemSeats::Role { .. }) => {
+      let agents = crate::role_agents::listing(db, role).await?;
+      let sentence = policy::fill_marks(
+        &policy::job_review::JOB_REVIEW.agent_unnamed,
+        &[("item", &called), ("role", role), ("agents", &agents)],
+      );
+
+      (sentence, "agent-unnamed")
+    }
     Err(unseated) => match unseated.refusal(&called) {
       Some((code, sentence)) => (sentence, code),
       None => {

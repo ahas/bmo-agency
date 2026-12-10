@@ -2674,8 +2674,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
 
 - **A job names the agent that does its work** as `agentName`, the agent the stage under way runs on: the one
   the item's `agent-<stage>` or `agent` label names, or the one its launch or stage took for its `model-<stage>`
-  or `model` label; none for a job launched before items named one. Its log's lines stand under the checkout the
-  turn runs in, and each stage's report names the agent it ran on (`docs/run-records.md`, 「Agent log」).
+  or `model` label, or a free agent of the stage's role where the item names neither; none for a job launched
+  before items named one. Its log's lines stand under the checkout the turn runs in, and each stage's report
+  names the agent it ran on (`docs/run-records.md`, 「Agent log」).
 - **A job and an assignment name where they run twice:** `workerName`, the checkout — the repository's base,
   a support checkout or a checkout on a node — and `repositoryName`, the repository that checkout is of, or
   null for a checkout no repository holds any longer. `GET /assignments` narrows by `repositoryName` and by
@@ -2773,7 +2774,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the turn's end to take; a
     checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
     close's turn 422 `close-names-no-check`. It answers 201 with `jobId`, `heads`, each checkout's repository and
-    commit, and `liveChecks`.
+    commit, and `liveChecks`. On the verification stage the word is the verifier's ruling that the result passes;
+    leaving it unsaid fails the stage and hands the implementation the work again (`docs/job-review.md`,
+    「Stages」).
 - **The role a job runs as is its assignment's.** `POST /assignments` takes `roleName`, a role the store
   holds, `worker` where it names none, and refuses another 422 `unknown-role`; an assignment and its job
   answer it as `roleName`. The job's run is a run of that role at the checkout: it holds a slot of the role
@@ -2925,14 +2928,16 @@ service.
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
   ends answered does not end the job: its report is written onto the item's review in the job service, and where
-  its stage is examined the job stands `reviewing` and its orderer is told the check due now (`job-review`). Where
-  the stage's step is not examined, its turn ended with the mark that stage is asked for, and what its checkouts
-  hold is that step's own committed work, no check comes due: the report stands on the record with no verdict
-  beside it, the stage's task is `done`, and the next stage's turn goes out in the same session, with nothing told
-  to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The call takes the `agentName`
-  its harness plugin was started for, never one the model names; `jobId`; `action`, one of `ask`, `reject`,
-  `pass` and `escalate`; `text`, the words the action hands on, required for every action but `pass`. A rejection
-  sends the stage under way back whole.
+  its stage is examined by the orderer the job stands `reviewing` and its orderer is told the check due now
+  (`job-review`). Where the stage's step is not examined, its turn ended with the mark that stage is asked for,
+  and what its checkouts hold is that step's own committed work, no check comes due: the report stands on the
+  record with no verdict beside it, the stage's task is `done`, and the next stage's turn goes out in the same
+  session, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
+  verification stage is ruled on by the verifier itself: a pass hands the close over, and a fail sends the
+  implementation the work again, so no check on it reaches the orderer except at the review's ceiling. The call
+  takes the `agentName` its harness plugin was started for, never one the model names; `jobId`; `action`, one of
+  `ask`, `reject`, `pass` and `escalate`; `text`, the words the action hands on, required for every action but
+  `pass`. A rejection sends the stage under way back whole.
   - an agent carrying no turn now acts on nothing: 409 `no-turn`;
   - a job that is not `reviewing` is 409 `not-reviewing`, and one naming no job 404 `no-job`;
   - `escalate` while the job's work was sent back fewer times than the review policy's ceiling is 409

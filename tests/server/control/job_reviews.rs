@@ -27,7 +27,6 @@ use agency_server::places::Ground;
 use agency_server::queue::settings;
 use agency_server::turn_marks::{self, Mark};
 use agency_server::watches::job_events::{CURSOR_KEY, QUESTION_OWED};
-use bmo_agency_client::{AgencyClient, JobReviewAsk, JobState};
 use harness_providers::Machine;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -163,16 +162,23 @@ fn fixed_plan() -> Vec<&'static str> {
 }
 
 // A repository's checkout with one running job on an item in `stages` stages, its assignment running.
-// A job running on `worker`: given no stages, at the last stage of the plan every item runs in, so its next pass
-// is the last; given stages, at the first of them.
+// A job running on `worker`: given no stages, at the implementation stage of the plan every item runs in, whose
+// report the orderer examines; given stages, at the first of them. A test of the verifier's ruling or the close
+// names its stage with `running_at`.
 async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &[&str]) {
-  let now = now_ms();
   let fixed = fixed_plan();
   let (stages, stage): (&[&str], i64) = if stages.is_empty() {
-    (&fixed, i64::try_from(fixed.len()).unwrap_or(1))
+    (&fixed, i64::try_from(fixed.len()).unwrap_or(1).clamp(1, 2))
   } else {
     (stages, 1)
   };
+
+  running_at(scratch, worker, job, item, stages, stage).await;
+}
+
+// The same, at `stage`, counted from 1.
+async fn running_at(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &[&str], stage: i64) {
+  let now = now_ms();
 
   repository(scratch.db(), worker, &format!("/checkouts/{worker}"), &[]).await;
   scratch
@@ -340,14 +346,14 @@ async fn an_answered_turn_puts_the_job_under_review_and_keeps_its_checkout() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_check_passed_ends_a_job_of_one_stage_with_its_report() {
+async fn the_check_passed_hands_the_verification_stage_with_its_report() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, home.path());
   let port = front(ground.clone()).await;
   let agent = "reviewing-chat-agent";
 
-  running(&scratch, "worker-s", 22, 62, &[]).await;
+  running_at(&scratch, "worker-s", 22, 62, &fixed_plan(), 2).await;
   agency_server::job_review::reported(&ground, 22, "All of it is done.", None, true).await;
 
   // No turn, no move.
@@ -370,17 +376,15 @@ async fn the_check_passed_ends_a_job_of_one_stage_with_its_report() {
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("escalation-early")), "{refused}");
 
-  // One check, one verdict: passed, it ends a job of one stage with its report and owes nothing further.
+  // One check, one verdict: passed, it hands the verification stage over with its report.
   let (status, member) = review(port, agent, 22, "pass", Some("Every promise is kept.")).await;
 
   assert_eq!(status, 200, "{member}");
   assert_eq!(
-    (&member["state"], &member["review"]["check"]),
-    (&json!("ended"), &Value::Null),
+    (&member["review"]["stage"], &member["review"]["check"]),
+    (&json!(3), &Value::Null),
     "{member}"
   );
-  assert_eq!(read(port, 22).await["report"], "All of it is done.");
-  assert_eq!(call(port, reqwest::Method::GET, "/assignments/22", None).await.1["state"], "released");
 
   // A job no longer under review takes no move.
   let (status, refused) = review(port, agent, 22, "pass", None).await;
@@ -403,7 +407,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   let report = "All of it is done: the guard is mended and its test passes.";
 
   peers.lock().unwrap().items.insert(66, item(66, "leased", json!({ "roomId": -5 })));
-  running(&scratch, "worker-c", 26, 66, &["Investigate", "Implement"]).await;
+  running_at(&scratch, "worker-c", 26, 66, &fixed_plan(), 2).await;
   agency_server::job_review::reported(&ground, 26, report, None, true).await;
 
   // The one order names the one check, says all that it requires, and carries the report itself.
@@ -437,7 +441,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   assert_eq!(fields, ["id", "itemId", "review", "state"]);
   assert_eq!(
     member["review"],
-    json!({ "stage": 2, "stages": 3, "round": 1, "check": null, "rejections": 0, "question": null })
+    json!({ "stage": 3, "stages": 3, "round": 1, "check": null, "rejections": 0, "question": null })
   );
 
   let passes: Vec<Value> = peers
@@ -456,33 +460,6 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   // holds the store when the test's database is dropped.
   until_state(port, 26, "stopped").await;
   turn_marks::ended(agent, "run-c1");
-
-  // The same route read through the agency's own client, which is what the review tool calls: a job at its last
-  // stage ends on its one verdict, and the answer holds its position with nothing of its report.
-  peers.lock().unwrap().items.insert(67, item(67, "leased", json!({ "roomId": -5 })));
-  running(&scratch, "worker-c2", 27, 67, &[]).await;
-  agency_server::job_review::reported(&ground, 27, "The one stage is whole.", None, true).await;
-  carrying(agent, "run-c2");
-
-  let client = AgencyClient::new(&format!("http://127.0.0.1:{port}"), TOKEN).unwrap();
-  let job = client
-    .create_job_reviews(&JobReviewAsk {
-      agent_name: agent.to_owned(),
-      place: None,
-      job_id: 27,
-      action: "pass".to_owned(),
-      text: None,
-      report: None,
-    })
-    .await
-    .unwrap();
-
-  assert_eq!((job.id, job.item_id, job.state), (27, 67, JobState::Ended));
-  assert_eq!(
-    (job.review.check.as_deref(), job.review.round, job.review.stage, job.review.stages),
-    (None, 1, Some(3), 3)
-  );
-  turn_marks::ended(agent, "run-c2");
 }
 
 // A job under review outlives the policy its check was read from: one standing at a check the policy holds not is
@@ -1354,7 +1331,7 @@ async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
   let agent = "rewording-chat-agent";
 
   carrying(agent, "run-w1");
-  running(&scratch, "worker-w", 41, 81, &[]).await;
+  running_at(&scratch, "worker-w", 41, 81, &fixed_plan(), 2).await;
   agency_server::job_review::reported(&ground, 41, "Done. The guard refuses it now.", None, true).await;
 
   let (status, member) = call(
@@ -1376,7 +1353,7 @@ async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
   let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
   let of = |kind: &str| -> Vec<&Value> { entries.iter().filter(|entry| entry["kind"] == kind).collect() };
 
-  assert!(kinds.ends_with(&["correction", "accepted", "pass"]), "{kinds:?}");
+  assert!(kinds.ends_with(&["correction", "pass"]), "{kinds:?}");
   assert_eq!(kinds.iter().filter(|kind| **kind == "correction").count(), 1, "{kinds:?}");
   assert_eq!(of("correction")[0]["body"], "The work is done: the guard refuses a good command.");
   assert_eq!(of("correction")[0]["labels"]["corrects"], "report");
@@ -1385,12 +1362,7 @@ async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
     "Done. The guard refuses it now.",
     "the worker's own words stand"
   );
-  assert_eq!(
-    read(port, 41).await["report"],
-    "The work is done: the guard refuses a good command.",
-    "the job is ended with the report its line carries"
-  );
-  assert_eq!(read(port, 41).await["state"], "ended");
+  assert_eq!(read(port, 41).await["review"]["stage"], json!(3));
 
   turn_marks::ended(agent, "run-w1");
 }
@@ -1462,7 +1434,7 @@ async fn answered_to_agency(
   settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
-  running(scratch, &format!("worker-{job}"), job, item, &[]).await;
+  running_at(scratch, &format!("worker-{job}"), job, item, &fixed_plan(), 2).await;
   scratch
     .run(
       r#"UPDATE "jobs" SET "review_turn" = 'question', "review_check" = 'promises',
@@ -1545,8 +1517,7 @@ async fn an_answer_whose_turn_said_the_work_is_done_passes_it() {
 
   let member = read(port, 44).await;
 
-  assert_eq!(member["state"], "ended", "{member}");
-  assert_eq!(member["report"], "The guard is written.");
+  assert_eq!(member["review"]["stage"], json!(3), "{member}");
 
   let entries = peers.lock().unwrap().reviews[&84].clone();
 
@@ -1575,7 +1546,7 @@ async fn a_report_whose_turn_said_the_work_is_done_passes_with_no_question() {
   settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
-  running(&scratch, "worker-47", 47, 87, &[]).await;
+  running_at(&scratch, "worker-47", 47, 87, &fixed_plan(), 2).await;
   said_done(&ground, 47, &[]).await;
   agency_server::job_review::reported(&ground, 47, "The guard is written and its test passes.", None, true)
     .await;
@@ -1583,8 +1554,7 @@ async fn a_report_whose_turn_said_the_work_is_done_passes_with_no_question() {
 
   let member = read(port, 47).await;
 
-  assert_eq!(member["state"], "ended", "{member}");
-  assert_eq!(member["report"], "The guard is written and its test passes.");
+  assert_eq!(member["review"]["stage"], json!(3), "{member}");
 
   let entries = peers.lock().unwrap().reviews[&87].clone();
   let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
@@ -1999,7 +1969,7 @@ async fn a_question_goes_out_with_its_check_still_due_and_no_round_moved() {
   );
   assert_eq!(
     stands(&scratch, 49).await,
-    json!({ "stage": 3, "waits": null, "turn": "question" }),
+    json!({ "stage": 2, "waits": null, "turn": "question" }),
     "the question's turn goes out with the round and the stage standing where they were"
   );
 
@@ -2324,43 +2294,24 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
 async fn a_pass_over_files_no_commit_took_sends_the_work_back_naming_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (ground, peers, vars) = ground_on_peers(&scratch, home.path()).await;
-  let port = front(ground.clone()).await;
-  let agent = "uncommitted-reviewing-agent";
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
 
   peers.lock().unwrap().items.insert(105, item(105, "leased", json!({ "roomId": -5 })));
-  running(&scratch, "worker-l", 65, 105, &[]).await;
+  running_at(&scratch, "worker-l", 65, 105, &fixed_plan(), 3).await;
   checkout_of(&scratch, home.path(), "worker-l", true, true).await;
   agency_server::job_review::reported(&ground, 65, "The guard is mended.", None, true).await;
-  send_due(scratch.db(), &vars).await.unwrap();
-
-  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
-  let order = told["said"]["order"].as_str().unwrap_or_default();
-
-  assert!(order.contains("## What was found"), "{order}");
-  assert!(order.contains("its guard note.txt"), "{order}");
-
-  carrying(agent, "run-l1");
-
-  let (status, member) = review(port, agent, 65, "pass", Some("Every promise is kept.")).await;
-
-  assert_eq!(status, 200, "{member}");
-  assert_eq!(member["state"], "reviewing", "the job does not end: {member}");
-  assert_eq!(
-    (&member["review"]["rejections"], &member["review"]["round"]),
-    (&json!(1), &json!(2)),
-    "{member}"
-  );
 
   let turn = owed_turn(&scratch, 65).await;
   let words = turn[1].as_str().unwrap_or_default();
 
   assert_eq!(turn[0], "work", "{turn}");
-  assert!(words.contains("stand in no commit"), "{words}");
+  assert!(words.contains("holds files no commit took"), "{words}");
   assert!(words.contains("its guard note.txt"), "{words}");
-
-  until_state(port, 65, "stopped").await;
-  turn_marks::ended(agent, "run-l1");
+  assert_eq!(
+    scratch.count(r#"SELECT "rejections" FROM "jobs" WHERE "id" = 65"#, vec![]).await,
+    1,
+    "the verifier's fail is counted as a sending back"
+  );
 
   let entries = peers.lock().unwrap().reviews[&105].clone();
   let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
@@ -2378,11 +2329,9 @@ async fn a_pass_over_files_a_support_checkout_left_open_sends_the_work_back() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
-  let port = front(ground.clone()).await;
-  let agent = "support-reviewing-agent";
 
   peers.lock().unwrap().items.insert(108, item(108, "leased", json!({ "roomId": -5 })));
-  running(&scratch, "worker-s-w3", 68, 108, &[]).await;
+  running_at(&scratch, "worker-s-w3", 68, 108, &fixed_plan(), 3).await;
   scratch.run(r#"DELETE FROM "repositories" WHERE "name" = 'worker-s-w3'"#, vec![]).await;
 
   let base = at(&home.path().join("worker-s"));
@@ -2396,20 +2345,11 @@ async fn a_pass_over_files_a_support_checkout_left_open_sends_the_work_back() {
   repository(scratch.db(), "worker-s", &base, &[]).await;
   agency_server::job_review::reported(&ground, 68, "The guard is mended.", None, true).await;
 
-  carrying(agent, "run-s1");
-
-  let (status, member) = review(port, agent, 68, "pass", Some("Every promise is kept.")).await;
-
-  assert_eq!(status, 200, "{member}");
-  assert_eq!(member["state"], "reviewing", "the job does not end: {member}");
-
   let turn = owed_turn(&scratch, 68).await;
 
   assert_eq!(turn[0], "work", "{turn}");
   assert!(turn[1].as_str().unwrap_or_default().contains("its guard note.txt"), "{turn}");
 
-  until_state(port, 68, "stopped").await;
-  turn_marks::ended(agent, "run-s1");
   let _ = support;
 }
 
@@ -2420,15 +2360,13 @@ async fn a_pass_over_a_checkout_that_cannot_be_read_sends_the_work_back() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
-  let port = front(ground.clone()).await;
-  let agent = "unreadable-reviewing-agent";
   let unread = home.path().join("worker-u");
 
   // A checkout whose git cannot be read: its `.git` names a folder that does not stand.
   std::fs::create_dir_all(&unread).unwrap();
   std::fs::write(unread.join(".git"), "gitdir: /nonexistent/worker-u.git\n").unwrap();
   peers.lock().unwrap().items.insert(109, item(109, "leased", json!({ "roomId": -5 })));
-  running(&scratch, "worker-u", 69, 109, &[]).await;
+  running_at(&scratch, "worker-u", 69, 109, &fixed_plan(), 3).await;
   scratch
     .run(
       r#"UPDATE "repositories" SET "path" = $1 WHERE "name" = 'worker-u'"#,
@@ -2437,19 +2375,9 @@ async fn a_pass_over_a_checkout_that_cannot_be_read_sends_the_work_back() {
     .await;
   agency_server::job_review::reported(&ground, 69, "The guard is mended.", None, true).await;
 
-  carrying(agent, "run-u1");
-
-  let (status, member) = review(port, agent, 69, "pass", Some("Every promise is kept.")).await;
-
-  assert_eq!(status, 200, "{member}");
-  assert_eq!(member["state"], "reviewing", "the job does not end: {member}");
-
   let turn = owed_turn(&scratch, 69).await;
 
   assert!(turn[1].as_str().unwrap_or_default().contains("could not be read"), "{turn}");
-
-  until_state(port, 69, "stopped").await;
-  turn_marks::ended(agent, "run-u1");
 }
 
 // A folder no git checkout stands in, such as a host worker's empty folder, holds nothing a commit could take: a pass
@@ -2460,28 +2388,23 @@ async fn a_pass_over_a_folder_no_git_checkout_stands_in_is_not_sent_back() {
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
   let port = front(ground.clone()).await;
-  let agent = "plain-folder-reviewing-agent";
   let plain = home.path().join("host-work-w2");
 
   std::fs::create_dir_all(&plain).unwrap();
   peers.lock().unwrap().items.insert(110, item(110, "leased", json!({ "roomId": -5 })));
-  running(&scratch, "host-work-w2", 70, 110, &[]).await;
+  running_at(&scratch, "host-work-w2", 70, 110, &fixed_plan(), 3).await;
   scratch
     .run(
       r#"UPDATE "repositories" SET "path" = $1 WHERE "name" = 'host-work-w2'"#,
       vec![plain.to_string_lossy().into_owned().into()],
     )
     .await;
+  // The folder holds no git checkout, so nothing stands outside a commit and the verifier passes the change.
+  said_done(&ground, 70, &[]).await;
   agency_server::job_review::reported(&ground, 70, "The host work is done.", None, true).await;
 
-  carrying(agent, "run-p1");
-
-  let (status, member) = review(port, agent, 70, "pass", Some("Every promise is kept.")).await;
-
-  assert_eq!(status, 200, "{member}");
-  // Not sent back: a job whose pass met files it could not read stays reviewing with a turn owed.
-  assert_ne!(member["state"], "reviewing", "{member}");
-  turn_marks::ended(agent, "run-p1");
+  assert_eq!(waits(&scratch, 70).await, json!("close"), "the close is owed, not a rework");
+  assert_eq!(read(port, 70).await["review"]["stage"], Value::Null);
 }
 
 // Agency's own review goes the same road: an answer whose turn said the work is done, over files no commit took
@@ -2491,25 +2414,16 @@ async fn agency_s_own_pass_over_files_no_commit_took_sends_the_work_back() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
-  let port = front(ground.clone()).await;
 
   settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
-  running(&scratch, "worker-m", 66, 106, &[]).await;
+  running_at(&scratch, "worker-m", 66, 106, &fixed_plan(), 3).await;
   checkout_of(&scratch, home.path(), "worker-m", false, false).await;
-  scratch
-    .run(
-      r#"UPDATE "jobs" SET "review_turn" = 'question', "review_check" = 'promises',
-           "review_words" = 'The guard is written.' WHERE "id" = 66"#,
-      vec![],
-    )
-    .await;
   said_done(&ground, 66, &[]).await;
   std::fs::write(home.path().join("worker-m").join("its guard note.txt"), "left out\n").unwrap();
 
   agency_server::job_review::reported(&ground, 66, "Nothing is left.", None, true).await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
 
   let turn = owed_turn(&scratch, 66).await;
 
@@ -2520,8 +2434,6 @@ async fn agency_s_own_pass_over_files_no_commit_took_sends_the_work_back() {
     1,
     "the sending back is counted"
   );
-
-  until_state(port, 66, "stopped").await;
 }
 
 // Where no places stand to carry the next stage's turn on, the report waits for its examination rather than
@@ -2721,8 +2633,15 @@ async fn the_owner_s_pass_from_the_console_ends_a_job_at_its_last_stage_with_no_
   let ground = ground(&scratch, home.path());
   let port = front(ground.clone()).await;
 
-  running(&scratch, "worker-o", 31, 71, &[]).await;
-  agency_server::job_review::reported(&ground, 31, "The branch is ready.", None, true).await;
+  running_at(&scratch, "worker-o", 31, 71, &fixed_plan(), 3).await;
+  // A report standing under the orderer's check at the plan's last stage, as the close is reached.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'reviewing', "review_turn" = NULL, "review_check" = 'promises',
+           "review_words" = 'The branch is ready.', "report" = 'The branch is ready.' WHERE "id" = 31"#,
+      vec![],
+    )
+    .await;
 
   let (status, refused) = call(port, reqwest::Method::POST, "/jobs/nothing/owner-pass", None).await;
 
@@ -2737,4 +2656,200 @@ async fn the_owner_s_pass_from_the_console_ends_a_job_at_its_last_stage_with_no_
   let (status, refused) = call(port, reqwest::Method::POST, "/jobs/31/owner-pass", None).await;
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("not-reviewing")), "{refused}");
+}
+
+// The plan's three stages run as the scout, the coder and the verifier, and the verifier rules on the change
+// (docs/job-review.md, 「Stages」).
+#[test]
+fn the_policy_runs_its_three_stages_as_scout_coder_and_verifier() {
+  use policy::job_review::Examiner;
+
+  let stages = &policy::job_review::JOB_REVIEW.stage;
+
+  assert_eq!(
+    stages
+      .iter()
+      .map(|stage| (stage.key.as_str(), stage.role.as_str(), stage.examiner))
+      .collect::<Vec<_>>(),
+    vec![
+      ("investigation", "scout", Examiner::None),
+      ("implementation", "coder", Examiner::Orderer),
+      ("verification", "verifier", Examiner::Verifier),
+    ]
+  );
+}
+
+// A stage naming nothing runs as its role; the item's own `agent` and `model` name the first stage alone, and a
+// stage's own labels stand over them (docs/repositories.md, 「An agent an item names」).
+#[test]
+fn each_stage_takes_its_role_and_the_first_stage_takes_the_item_s_own_agent() {
+  use agency_server::repositories::stage_seat;
+
+  let none = json!({});
+  let first = stage_seat(&none, "investigation", "scout", true);
+  let second = stage_seat(&none, "implementation", "coder", false);
+  let last = stage_seat(&none, "verification", "verifier", false);
+
+  assert_eq!((first.role.as_deref(), first.agent, first.model), (Some("scout"), None, None));
+  assert_eq!((second.role.as_deref(), second.agent, second.model), (Some("coder"), None, None));
+  assert_eq!((last.role.as_deref(), last.agent, last.model), (Some("verifier"), None, None));
+
+  let labels = json!({
+    "agent": "first",
+    "model": "item-model",
+    "agent-implementation": "implementer",
+    "model-verification": "checking-model",
+  });
+
+  assert_eq!(stage_seat(&labels, "investigation", "scout", true).agent.as_deref(), Some("first"));
+  assert_eq!(
+    stage_seat(&labels, "implementation", "coder", false).agent.as_deref(),
+    Some("implementer")
+  );
+  assert_eq!(
+    stage_seat(&labels, "verification", "verifier", false).model.as_deref(),
+    Some("checking-model")
+  );
+  // The item's own model reaches the first stage alone.
+  assert!(stage_seat(&labels, "implementation", "coder", false).model.is_none());
+  assert!(stage_seat(&labels, "verification", "verifier", false).agent.is_none());
+}
+
+// The queue offers an item naming nothing to the investigation's role, the scout, and a later stage's label to
+// that stage's seat alone (docs/repositories.md, 「An agent an item names」).
+#[test]
+fn the_queue_offers_an_unlabelled_item_to_the_scout() {
+  use agency_server::watches::queue_idle::open_of;
+
+  let item = json!({ "id": 1, "title": "A change", "queueName": "todo", "labels": {} });
+  let open = open_of(&item, false).unwrap();
+
+  assert_eq!(open.role.as_deref(), Some("scout"));
+  assert_eq!((open.agent, open.model), (None, None));
+
+  let item = json!({ "id": 2, "title": "A change", "queueName": "todo",
+    "labels": { "agent-implementation": "implementer" } });
+  let open = open_of(&item, false).unwrap();
+
+  assert_eq!(open.role.as_deref(), Some("scout"), "a later stage's label does not move the first");
+  assert_eq!((open.agent, open.model), (None, None));
+
+  let item = json!({ "id": 3, "title": "A change", "queueName": "todo",
+    "labels": { "agent": "first" } });
+  let open = open_of(&item, false).unwrap();
+
+  assert_eq!(open.agent.as_deref(), Some("first"));
+}
+
+// The verifier's pass is the stage's ruling: the close is owed, not a rework (docs/job-review.md, 「Stages」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_verifier_passes_the_change_and_the_close_is_owed() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(120, item(120, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-vp", 80, 120, &fixed_plan(), 3).await;
+  checkout_of(&scratch, home.path(), "worker-vp", false, false).await;
+  said_done(&ground, 80, &[]).await;
+
+  agency_server::job_review::reported(&ground, 80, "The change passes every check.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 80).await,
+    json!({ "stage": null, "waits": "close", "turn": null }),
+    "the verifier passed, so the close is owed and no rework went back"
+  );
+
+  let entries = peers.lock().unwrap().reviews[&120].clone();
+
+  assert_eq!(entries.last().unwrap()["kind"], "report", "{entries:?}");
+}
+
+// The verifier's fail is the stage's ruling too: the implementation is handed the work again with the verifier's
+// grounds (docs/job-review.md, 「Stages」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_verifier_fails_the_change_and_hands_the_implementation_the_work() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(121, item(121, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-vf", 81, 121, &fixed_plan(), 3).await;
+  checkout_of(&scratch, home.path(), "worker-vf", false, false).await;
+
+  agency_server::job_review::reported(&ground, 81, "The guard still refuses a good command.", None, true)
+    .await;
+
+  assert_eq!(
+    stands(&scratch, 81).await,
+    json!({ "stage": 2, "waits": null, "turn": "work" }),
+    "the failed change went back to the implementation"
+  );
+
+  let turn = owed_turn(&scratch, 81).await;
+  let words = turn[1].as_str().unwrap_or_default();
+
+  assert!(words.contains("The verifier checked the change and it does not pass"), "{words}");
+  assert!(words.contains("The guard still refuses a good command."), "{words}");
+  assert_eq!(
+    scratch.count(r#"SELECT "rejections" FROM "jobs" WHERE "id" = 81"#, vec![]).await,
+    1,
+    "the verifier's fail is counted"
+  );
+
+  let entries = peers.lock().unwrap().reviews[&121].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert!(kinds.ends_with(&["report", "rejection"]), "{kinds:?}");
+}
+
+// Once the verifier has sent the work back as often as the review's ceiling, its failed report goes to the orderer
+// as an examined one, with the ceiling reached, so the orderer may put it to the owner (docs/job-review.md,
+// 「Stages」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_verifier_s_failed_verdict_at_the_ceiling_goes_to_the_orderer() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(122, item(122, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-vc", 82, 122, &fixed_plan(), 3).await;
+  checkout_of(&scratch, home.path(), "worker-vc", false, false).await;
+  scratch.run(r#"UPDATE "jobs" SET "rejections" = 9 WHERE "id" = 82"#, vec![]).await;
+
+  agency_server::job_review::reported(&ground, 82, "The guard still refuses a good command.", None, true)
+    .await;
+
+  assert_eq!(
+    stands(&scratch, 82).await,
+    json!({ "stage": 3, "waits": null, "turn": null }),
+    "the failed report stands at the orderer's check"
+  );
+
+  let (check, rejections) = store::one(
+    scratch.db(),
+    r#"SELECT "review_check" AS "c", "rejections" AS "r" FROM "jobs" WHERE "id" = 82"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .map(|row| (row.try_get::<Option<String>>("", "c").unwrap(), row.try_get::<i64>("", "r").unwrap()))
+  .unwrap();
+
+  assert_eq!((check.as_deref(), rejections), (Some("promises"), 10));
+
+  let order = peers
+    .lock()
+    .unwrap()
+    .instructed()
+    .into_iter()
+    .find(|body| body["kind"] == "job-review:122")
+    .expect("the orderer was told")["said"]["order"]
+    .as_str()
+    .unwrap_or_default()
+    .to_owned();
+
+  assert!(order.contains("The check due now is promises:"), "{order}");
+  assert!(order.contains("The guard still refuses a good command."), "{order}");
 }

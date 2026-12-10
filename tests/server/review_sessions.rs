@@ -355,7 +355,7 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
   for (turn, answer) in [("work", "Stage two is done."), ("question", "Nothing is left.")] {
     scratch
       .run(
-        r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = $1, "review_stages" = $2, "review_stage" = 3,
+        r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = $1, "review_stages" = $2, "review_stage" = 2,
              "review_round" = 1, "review_check" = 'promises', "review_words" = COALESCE("review_words", '')
            WHERE "id" = 44"#,
         vec![

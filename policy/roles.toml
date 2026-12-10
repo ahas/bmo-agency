@@ -89,9 +89,10 @@ order = [
   { provider = "openrouter", model = "google/gemma-4-31b-it:free" },
 ]
 
-# The coder: the coding work of a job's item, on the worker line with the coding skills the line carries
-# (docs/agent-roles.md, 「The coder role」). Its order is seeded empty, so a run of it a supervisor asks
-# follows that supervisor until the owner sets one; no provider order is declared for it here.
+# The coder: the coding work of a job's implementation stage, on the worker line with the coding skills the line
+# carries (docs/agent-roles.md, 「The coder role」). Its order is seeded empty, so a run of it a supervisor asks
+# follows that supervisor until the owner sets one; a job's stage is asked by the supervisor that ordered the job,
+# so its no-road agents follow that supervisor's road. No provider order is declared for it here.
 [[roles]]
 name = "coder"
 label = "Coder"
@@ -103,9 +104,10 @@ agents = 3
 bundles = ["queue.read", "web.read", "brain.lessons"]
 order = []
 
-# The scout: the investigation role a job or a supervisor names to read a repository's code and documents and
-# leave a report whose every finding names its ground (docs/agent-roles.md, 「The scout and verifier roles」).
-# Its one agent names no road, so a run of it follows the supervisor that asks it.
+# The scout: the role a job's investigation stage runs as, reading a repository's code and documents and leaving
+# a report whose every finding names its ground (docs/agent-roles.md, 「The scout and verifier roles」).
+# Its one agent names no road, so a run of it follows the supervisor that asks it; a job's stage is asked by the
+# supervisor that ordered the job.
 [[roles]]
 name = "scout"
 label = "Scout"
@@ -116,9 +118,11 @@ agents = 1
 bundles = ["queue.read", "web.read", "brain.lessons"]
 order = []
 
-# The verifier: the validation role a job or a supervisor names to check another agent's result against what
-# it was asked to do, leaving whether it passes and the grounds for that verdict. Its one agent names no road,
-# so a run of it follows the supervisor that asks it.
+# The verifier: the role a job's verification stage runs as, checking the change against what it was asked to do
+# and leaving whether it passes and the grounds for that verdict (docs/agent-roles.md, 「The scout and verifier
+# roles」). Its pass hands the close over, and its fail hands the implementation the work again. Its one agent
+# names no road, so a run of it follows the supervisor that asks it; a job's stage is asked by the supervisor
+# that ordered the job.
 [[roles]]
 name = "verifier"
 label = "Verifier"

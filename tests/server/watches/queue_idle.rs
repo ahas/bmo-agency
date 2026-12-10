@@ -1079,7 +1079,8 @@ async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent
   let db = scratch.db();
   let (peers, vars) = stand().await;
 
-  crate::support::rows::seats(db, "worker", &[("deepseek", "deepseek-flash")]).await;
+  crate::support::rows::stage_roles(db).await;
+  crate::support::rows::seats(db, "scout", &[("deepseek", "deepseek-flash")]).await;
   peers.lock().unwrap().queues = vec![json!({ "name": "todo", "state": "open", "holds": [] })];
   peers.lock().unwrap().items.insert(
     96,
@@ -1112,14 +1113,14 @@ async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent
     .to_owned();
 
   assert!(
-    order.contains("model=rare-model") && order.contains("the worker role:\n- worker-01"),
+    order.contains("model=rare-model") && order.contains("the scout role:\n- scout-01"),
     "{order}"
   );
   assert_no_instruction(&order);
 
   // An agent of the role moved onto the model: the mark is let go.
   scratch
-    .run(r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'rare-model' WHERE "name" = 'worker-01'"#, vec![])
+    .run(r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'rare-model' WHERE "name" = 'scout-01'"#, vec![])
     .await;
   pass(db, &vars).await.unwrap();
   assert!(
@@ -1145,6 +1146,7 @@ async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standin
   let role = job_role();
 
   repository(db, "worker", "/checkouts/worker", &[("host", 1i64.into())]).await;
+  crate::support::rows::stage_roles(db).await;
   seats(db, role, &[("claude-code", "opus")]).await;
 
   {
@@ -1185,7 +1187,6 @@ async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standin
         "item-no-candidate:123",
         "item-awaits-approval:125",
         "item-agent-refused:129",
-        "item-role-unknown:131",
       ]
       .map(str::to_owned)
     ),
@@ -1213,6 +1214,7 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
       vec![role.into()],
     )
     .await;
+  crate::support::rows::stage_roles(db).await;
   seats(db, role, &[("claude-code", "opus"), ("claude-code", "opus")]).await;
   scratch
     .run(r#"UPDATE "role_agents" SET "enabled" = 0 WHERE "name" = $1"#, vec![names(2).into()])
@@ -1231,8 +1233,6 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
     held.queues = vec![json!({ "name": "todo", "state": "open", "holds": [] })];
     held.items.insert(140, item(140, "open", named("agent", &names(2), "-1400")));
     held.items.insert(141, item(141, "open", named("agent", "nobody-07", "-1410")));
-    held.items.insert(142, item(142, "open", named("agent", &names(3), "-1420")));
-    held.items.insert(143, item(143, "open", named("role", "ghost", "-1430")));
     held.items.insert(144, item(144, "open", named("agent", &names(1), "-1440")));
   }
 
@@ -1251,30 +1251,18 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
     [
       ("item-agent-refused:140".to_owned(), json!(-1400)),
       ("item-agent-refused:141".to_owned(), json!(-1410)),
-      ("item-agent-refused:142".to_owned(), json!(-1420)),
-      ("item-role-unknown:143".to_owned(), json!(-1430)),
     ],
     "each once, in its orderer's room"
   );
 
-  let roles_held = format!("The roles it holds: {role}.");
-
   for (kind, why) in [
     ("item-agent-refused:140", "switched off"),
     ("item-agent-refused:141", "registers no agent nobody-07"),
-    ("item-agent-refused:142", "follows its supervisor's road"),
-    ("item-role-unknown:143", roles_held.as_str()),
   ] {
     let order = order_of(&peers, kind);
 
     assert!(order.contains(why), "{why} in {order}");
   }
-
-  // Another role label is told again.
-  peers.lock().unwrap().items.get_mut(&143).unwrap()["labels"]["role"] = json!("phantom");
-  pass(db, &vars).await.unwrap();
-  assert_eq!(refused(&peers).len(), 5);
-  assert!(order_of(&peers, "item-role-unknown:143").contains("role=phantom"));
 
   // The agent item 144 names is switched off: told as the change is made, with no pass.
   scratch
@@ -1282,7 +1270,7 @@ async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_o
     .await;
   agents_changed(db, &agency_server::peers::node::NoNodeService, &vars).await;
 
-  assert_eq!(refused(&peers)[5], ("item-agent-refused:144".to_owned(), json!(-1440)));
+  assert_eq!(refused(&peers)[2], ("item-agent-refused:144".to_owned(), json!(-1440)));
 }
 
 // The standing offers each item the seats of the account it is for: that account's seat is free and offered, and

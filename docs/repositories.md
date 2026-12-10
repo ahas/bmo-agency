@@ -131,11 +131,10 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 
 ## A job
 
-- **A job is one run of an item in a repository.** The item names the repository its work belongs to and
-  may name the role it runs as; where it names none, the role is `worker` (`policy/roles.toml`). Any role the
-  store holds may be named, free choice, and the run holds that role's prompt, bundles, order and cap. An
-  item whose work changes a repository's code names `coder`; one that names no role stays `worker`
-  (`docs/agent-roles.md`, 「The coder role」).
+- **A job is one run of an item in a repository.** The item names the repository its work belongs to. The plan's
+  stages run as the scout, the coder and the verifier (`policy/job-review.toml`); an item may name another agent
+  or model for a stage, and its `role` label is checked but no longer chooses a stage's role. A job whose plan
+  names no stage runs as `worker` (`docs/agent-roles.md`, 「The coder role」).
 - **A job goes out when an agent of its role is free** (`docs/role-slots.md`) and the machine has room; it
   is handed a checkout of its own whatever else runs in its repository (`docs/worker-slots.md`, 「A checkout
   for every launch」). Jobs on three repositories, or three jobs on one, whose role has two agents switched on
@@ -158,30 +157,31 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 
 ## An agent an item names
 
-- **Every item names the agent its job's first stage runs on, or the model and the role it runs on.** The label
-  `agent=<name>` names an agent of any role as the agency registers it (`docs/role-agents.md`); the labels
-  `model=<model>` and `role=<role>` name a model and the role whose agents run it. The supervisor that files the
-  item names them, and may change them before it launches it, choosing from what it has learned of the work and
-  of its agents, unless the owner named them himself. The agent it names is one the launch may take, as a
-  candidate for a model is, and an agent on another account's seat is refused 422 `seat-refused`
-  (`docs/role-agents.md`, 「Which agent a run takes」). The job runs as its agent's role, goes out on that
-  agent's road — its provider, model and effort — and is let in on that agent alone, waiting for it however
-  long none of its roads can answer, never on another agent of the role and never on a road the agent does not
-  hold: the first of its roads that can take it, a later one only where those above cannot answer for a clear
-  reason (`docs/role-agents.md`,
-  「An agent's roads」). Its slot ask
-  belongs to that agent's account (`docs/role-slots.md`, 「Accounts」) and its run stands on that agent's home
-  node (`docs/role-agents.md`, 「What an agent is」). Where the named agent leaves the register, moves to
-  another role or to an account the ask cannot belong to, the job is ended failed at once with that reason in
-  its report, and never left waiting in `starting` on a seat that can never open.
-- **Each stage may name its own agent and model.** The labels `agent-<stage>` and `model-<stage>`, the stage's
-  `key` in `policy/job-review.toml`, stand over the item's own `agent` and `model` for that stage: an agent over
-  a model, and a stage naming neither running on the item's own. A stage naming an agent of another role runs as
-  that agent's role; a stage naming a model alone takes an agent of the item's `role` on it, else of the role the
-  job runs as, the first free by name. The first stage's seat is taken at the launch; each later stage's as its
-  turn goes out, the stage before giving its seat back when the agents differ, and the turn opening a fresh
-  session on the handoff. A stage's agent must stand where the job's checkout does, since the run works in that
-  checkout (`docs/role-agents.md`, 「What an agent is」).
+- **Every job's first stage runs as the scout unless the item names its own agent or model.** The plan's stages
+  run as the scout, the coder and the verifier (`policy/job-review.toml`). The label `agent=<name>` names an agent
+  of any role as the agency registers it (`docs/role-agents.md`); `model=<model>` names a model. The item's own
+  `agent` and `model` name the investigation stage alone; the `role` label is still checked but no longer chooses
+  the run's role, which is the stage's. The supervisor that files the item names them, and may change them before
+  it launches it, choosing from what it has learned of the work and of its agents, unless the owner named them
+  himself. The agent it names is one the launch may take, as a candidate for a model is, and an agent on another
+  account's seat is refused 422 `seat-refused` (`docs/role-agents.md`, 「Which agent a run takes」). The job runs
+  as its agent's role, goes out on that agent's road — its provider, model and effort — and is let in on that
+  agent alone, waiting for it however long none of its roads can answer, never on another agent of the role and
+  never on a road the agent does not hold: the first of its roads that can take it, a later one only where those
+  above cannot answer for a clear reason (`docs/role-agents.md`, 「An agent's roads」). Its slot ask belongs to
+  that agent's account (`docs/role-slots.md`, 「Accounts」) and its run stands on that agent's home node
+  (`docs/role-agents.md`, 「What an agent is」). Where the named agent leaves the register, moves to another role
+  or to an account the ask cannot belong to, the job is ended failed at once with that reason in its report, and
+  never left waiting in `starting` on a seat that can never open.
+- **Each stage runs as its role, and may name its own agent and model.** The labels `agent-<stage>` and
+  `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat: an agent over a model,
+  and a stage naming neither running on a free agent of its role. A stage naming an agent of another role runs as
+  that agent's role; a stage naming a model alone takes an agent of that stage's role on it, the first free by
+  name. The first stage's seat is taken at the launch; each later stage's as its turn goes out, the stage before
+  giving its seat back when the role or agent differs, and the turn opening a fresh session on the handoff. A
+  stage's agent must stand where the job's checkout does, since the run works in that checkout
+  (`docs/role-agents.md`, 「What an agent is」). An agent that names no road follows the road of the supervisor
+  that ordered the job, which asks it (`docs/role-agents.md`, 「An agent that follows its asker」).
 - **A name agency does not hold is refused as it is set.** The job service refuses an item filed, or an
   `agent`, `role` or `model` label changed, naming an agent, a role or a model agency does not hold, from the
   values agency publishes to it (`docs/agent-control.md`, 「A label agency does not hold is refused as it is
@@ -189,10 +189,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **An `agent` label stands over a `model` label.** Where an item carries both, the agent it names is the job's
   and the `model` label is not read.
 - **A model an item names is taken at the launch.** The `model` label names the model as an agent's road names
-  it, `claude-opus-5`, or with its provider before it, `claude-code/claude-opus-5`; the role is the item's
-  `role` label's, else the role a job runs as. The launch takes the first agent by name of that role,
-  switched on, of the account the item is for — its `account` label's, else its ordering supervisor's owner's —
-  whose road runs that model, and free; the choice and the
+  it, `claude-opus-5`, or with its provider before it, `claude-code/claude-opus-5`; the role is the first stage's
+  role. The launch takes the first agent by name of that role, switched on, of the account the item is for — its
+  `account` label's, else its ordering supervisor's owner's — whose road runs that model, and free; the choice and the
   job's writing are one step, so two launches at once take two different agents (`docs/role-agents.md`,
   「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
   role or road changes after the launch.
@@ -222,16 +221,17 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   and none is one the launch may take, each of them with why it is not taken, switched off or filed under an
   account or a unit the launch may not take, so a refusal never says no agent runs a model that a listed agent
   stands on.
-- **A launch whose item names neither an agent nor a model is refused** 422 `agent-unnamed`, an `agent` or a
-  `model` label that is `auto` or empty alike, with the agents of the role it would run as and the item's
-  orderer told once (`docs/agent-control.md`, 「An item's change is told to its orderer」). An agent that names
-  no road of its own cannot carry a job, since no supervisor asked it; the launch is refused 422
-  `agent-names-no-road` with the agent's name. An agent the agency does not register refuses the launch 422
-  `unknown-agent` with the label's text.
+- **A launch whose item names neither an agent nor a model takes a free agent of the first stage's role.** The
+  first stage runs as the scout, so an item naming nothing starts on a free scout agent; where no free agent of
+  that role stands that the launch may take, it is refused 422 `agent-unnamed`, an `agent` or a `model` label
+  that is `auto` or empty alike, with the agents of the role and the item's orderer told once
+  (`docs/agent-control.md`, 「An item's change is told to its orderer」). An agent that names no road of its own
+  follows the road of the supervisor that ordered the job; where that supervisor names no road, the launch is
+  refused 422 `agent-names-no-road` with the agent's name. An agent the agency does not register refuses the
+  launch 422 `unknown-agent` with the label's text.
 - **A role an item names** with its label `role=<name>` must be a role the store holds, and one it does not
-  hold refuses the launch 422 `unknown-role` with the label's text. Beside an `agent` label the agent's own
-  role is the job's role, so the label decides nothing more; beside a `model` label it is the role the
-  candidates are of.
+  hold refuses the launch 422 `unknown-role` with the label's text. The label no longer chooses a stage's role,
+  which the plan's stages give; it is checked alone.
 - **What chose a job's provider and model is its agent,** named by its item or taken for its item's model,
   which the job says (`chosenBy` `item`, `docs/api.md`, 「assignments and jobs」).
 

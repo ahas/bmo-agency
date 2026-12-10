@@ -301,12 +301,12 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job keeps the agent of its stage from that stage's first turn to its pass.** The seat a stage's first
   turn is let in on stays the job's through every turn of the stage and every wait between them, and is given
   back only as the job ends, stopped, failed or done, as its review pauses it (`docs/job-review.md`, 「The
-  owner's word」), or as the next stage names another agent. A stage naming no agent of its own runs on the
-  item's own, so the same seat carries it and the next stage runs on it at once, waiting for no other run of
-  the role, though another job was let in on the agent while it stood under review (`docs/role-slots.md`,
-  「The line」). A stage naming another agent gives the stage before it back as its turn asks for that agent,
-  which waits in the line as any ask does; the turn opens a fresh session on the handoff, since the road it
-  leaves is not the one it goes on (`docs/sessions.md`, 「The handoff a job's session leaves」).
+  owner's word」), or as the next stage runs as another role or agent. A stage naming no agent of its own runs
+  as its role's free agent: the investigation as the scout, the implementation as the coder, the verification
+  as the verifier. The stage before gives its seat back where the role differs, and the turn opens a fresh
+  session on the handoff, since the road it leaves is not the one it goes on (`docs/sessions.md`, 「The handoff a
+  job's session leaves」). An agent that names no road follows the road of the supervisor that ordered the job,
+  which asks the stage (`docs/repositories.md`, 「An agent an item names」).
 - **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
   candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When
@@ -317,8 +317,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   are free; the agents hold no
   order of priority. A run a
   supervisor asks may take an agent that names no road, or one that follows its asker, on that supervisor's
-  road, and a run no supervisor asks passes the agents that hold no road over and takes one that follows its
-  asker on that agent's own roads.
+  road; a job's stage is asked by the supervisor that ordered the job, so it takes such an agent the same way.
+  A run no supervisor asks passes the agents that hold no road over and takes one that follows its asker on that
+  agent's own roads.
 - **One rule says which seats take a run that names no agent.** Every run is for one place: an item's launch,
   its review and each of its turns are for the place the item stands in, and every other run — a session
   started with no slot, a run that carries no item, a translation — is for the global place. A seat takes such

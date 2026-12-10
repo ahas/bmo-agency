@@ -248,34 +248,10 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
 
   let assignment = assigned(port, token, 41).await;
 
-  // An item naming no agent, or `auto`, is refused before any road is asked, nothing written and the assignment
-  // left held, its sentence listing the agents of the role it would run as for its supervisor to name one.
-  for labels in [json!({}), json!({ "agent": "auto" }), json!({ "agent": "auto", "model": "auto" })] {
-    let (status, refused) = post(
-      port,
-      token,
-      "/jobs",
-      json!({
-        "assignmentId": assignment,
-        "itemId": 41,
-        "leaseId": 1,
-        "holderName": "harness",
-        "item": { "title": "A harmless item", "goal": "Nothing.", "labels": labels },
-      }),
-    )
-    .await;
-    let said = refused["error"].as_str().unwrap_or_default();
-
-    assert_eq!((status, refused["code"].as_str()), (422, Some("agent-unnamed")), "{refused}");
-    assert!(said.contains("The agents of the worker role:"), "{refused}");
-    assert!(said.contains(&format!("- {AGENT}: ")), "{refused}");
-  }
-
-  // An item naming an agent the agency does not register, one that follows a supervisor's road, or a role the
-  // store does not hold, is refused the same way (docs/repositories.md, 「An agent an item names」).
+  // An item naming an agent the agency does not register, or a role the store does not hold, is refused the same
+  // way (docs/repositories.md, 「An agent an item names」).
   for (labels, code, quoted) in [
     (json!({ "agent": "nobody-07" }), "unknown-agent", "agent=nobody-07"),
-    (json!({ "agent": "coder-01" }), "agent-names-no-road", "agent=coder-01"),
     (json!({ "role": "nothing" }), "unknown-role", "role=nothing"),
   ] {
     let (status, refused) = post(
@@ -549,10 +525,10 @@ async fn a_running_assignment_whose_job_ended_is_released_as_the_assignments_are
   assigned(port, token, 42).await;
 }
 
-// A job whose agent names no road is refused at its start, whatever holder asks it, since no supervisor asks a
-// job: nothing is written and the assignment stays held (docs/repositories.md, 「An agent an item names」).
+// A job whose agent names no road follows the road of the supervisor that ordered the job, which asks its stage
+// (docs/repositories.md, 「An agent an item names」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_whose_agent_names_no_road_is_refused() {
+async fn a_job_whose_agent_names_no_road_follows_the_orderer_s_road() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -579,7 +555,7 @@ async fn a_job_whose_agent_names_no_road_is_refused() {
   let assignment = assigned(port, token, 60).await;
   // The server seeds its own seats as it starts, which the launch takes as its account's.
   crate::support::rows::harness(scratch.db()).await;
-  let (status, refused) = post(
+  let (status, job) = post(
     port,
     token,
     "/jobs",
@@ -593,13 +569,11 @@ async fn a_job_whose_agent_names_no_road_is_refused() {
   )
   .await;
 
-  assert_eq!((status, refused["code"].as_str()), (422, Some("agent-names-no-road")), "{refused}");
-
-  let why = refused["error"].as_str().unwrap();
-
-  assert!(why.contains(&format!("agent={AGENT}")), "{why}");
-  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "jobs""#, vec![]).await, 0);
-  assert_eq!(get(port, token, &format!("/assignments/{assignment}")).await.1["state"], "held");
+  assert_eq!(status, 201, "{job}");
+  assert_eq!(job["agentName"].as_str(), Some(AGENT), "{job}");
+  assert_eq!(job["state"], json!("starting"), "{job}");
+  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "jobs""#, vec![]).await, 1);
+  assert_eq!(get(port, token, &format!("/assignments/{assignment}")).await.1["state"], "running");
 }
 
 // A job's small-model instruction (docs/worker-bench.md, 「A small-model instruction」): refused naming the
@@ -1304,7 +1278,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
   crate::support::rows::seats(
     scratch.db(),
-    "worker",
+    "scout",
     &[
       ("claude-code", "claude-opus-5"),
       ("claude-code", "claude-opus-5"),
@@ -1317,7 +1291,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
   let port = server.port;
   let db = scratch.db();
-  let on_model = |model: &str| item_labelled(json!({ "model": model, "role": "worker" }));
+  let on_model = |model: &str| item_labelled(json!({ "model": model, "role": "scout" }));
   let jobs_of = async |item: i64| {
     scratch
       .count(r#"SELECT COUNT(*) FROM "jobs" WHERE "item_id" = $1"#, vec![item.into()])
@@ -1330,8 +1304,8 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let why = refused["error"].as_str().unwrap_or_default();
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-candidate")), "{refused}");
-  assert!(why.contains("model=gpt-5.6-sol") && why.contains("the worker role"), "{why}");
-  assert!(why.contains("- worker-03: claude-code/claude-sonnet-5"), "{why}");
+  assert!(why.contains("model=gpt-5.6-sol") && why.contains("the scout role"), "{why}");
+  assert!(why.contains("- scout-03: claude-code/claude-sonnet-5"), "{why}");
   assert_eq!(jobs_of(70).await, 0);
   assert_eq!(get(port, token, &format!("/assignments/{lacking}")).await.1["state"], "held");
 
@@ -1351,7 +1325,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let mut taken = [one.1["agentName"].clone(), two.1["agentName"].clone()];
 
   taken.sort_by_key(|name| name.to_string());
-  assert_eq!(taken, [json!("worker-01"), json!("worker-02")]);
+  assert_eq!(taken, [json!("scout-01"), json!("scout-02")]);
 
   // Every agent on the model busy, in its provider's spelling too: refused naming each, nothing waits.
   let third = assigned_in(port, token, home.path(), db, 73).await;
@@ -1360,27 +1334,27 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("agent-busy")), "{refused}");
   assert!(
-    why.contains("worker-01, which carries job") && why.contains("worker-02, which carries job"),
+    why.contains("scout-01, which carries job") && why.contains("scout-02, which carries job"),
     "{why}"
   );
   assert_eq!(jobs_of(73).await, 0);
   assert_eq!(get(port, token, &format!("/assignments/{third}")).await.1["state"], "held");
 
   // An agent label stands over the model: the agent it names is taken though no agent on the model is free.
-  let named = item_labelled(json!({ "agent": "worker-03", "model": "claude-opus-5", "role": "worker" }));
+  let named = item_labelled(json!({ "agent": "scout-03", "model": "claude-opus-5", "role": "scout" }));
   let (status, launched) = run_job(port, token, third, 73, named).await;
 
-  assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-03")), "{launched}");
+  assert_eq!((status, launched["agentName"].as_str()), (201, Some("scout-03")), "{launched}");
 
   // An agent whose every job has its commit merged is free for the model's next item.
   scratch
-    .run(r#"UPDATE "jobs" SET "close_merged" = true WHERE "item_agent" = 'worker-02'"#, vec![])
+    .run(r#"UPDATE "jobs" SET "close_merged" = true WHERE "item_agent" = 'scout-02'"#, vec![])
     .await;
 
   let fourth = assigned_in(port, token, home.path(), db, 74).await;
   let (status, launched) = run_job(port, token, fourth, 74, on_model("claude-opus-5")).await;
 
-  assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-02")), "{launched}");
+  assert_eq!((status, launched["agentName"].as_str()), (201, Some("scout-02")), "{launched}");
 
   // A free agent on the model filed under an account the launch's own account may not take: refused naming that
   // agent and why, never as a model no agent runs; once the agent is filed under the launch's account, its seat is
@@ -1388,7 +1362,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   scratch
     .run(
       r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
-         VALUES ('worker-09', 'worker', 'registered', 'example-q38fn', 7)"#,
+         VALUES ('scout-09', 'scout', 'registered', 'example-q38fn', 7)"#,
       vec![],
     )
     .await;
@@ -1400,32 +1374,32 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("no-candidate")), "{refused}");
   assert!(
-    why.contains(
-      "- worker-09: registered/example-q38fn, filed under account 7, which a launch of account 1"
-    ) && !why.contains("no agent of that role that is switched on runs that model"),
+    why
+      .contains("- scout-09: registered/example-q38fn, filed under account 7, which a launch of account 1")
+      && !why.contains("no agent of that role that is switched on runs that model"),
     "{why}"
   );
 
   // Naming that agent widens no seat: the launch is refused on the same judgement, naming whose seat it is.
-  let named = item_labelled(json!({ "agent": "worker-09", "role": "worker" }));
+  let named = item_labelled(json!({ "agent": "scout-09", "role": "scout" }));
   let (status, refused) = run_job(port, token, fifth, 75, named).await;
   let why = refused["error"].as_str().unwrap_or_default();
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("seat-refused")), "{refused}");
-  assert!(why.contains("agent=worker-09") && why.contains("filed under account 7"), "{why}");
+  assert!(why.contains("agent=scout-09") && why.contains("filed under account 7"), "{why}");
 
   scratch
-    .run(r#"UPDATE "role_agents" SET "owner_account" = 1 WHERE "name" = 'worker-09'"#, vec![])
+    .run(r#"UPDATE "role_agents" SET "owner_account" = 1 WHERE "name" = 'scout-09'"#, vec![])
     .await;
 
   let (status, launched) = run_job(port, token, fifth, 75, on_model("example-q38fn")).await;
 
-  assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-09")), "{launched}");
+  assert_eq!((status, launched["agentName"].as_str()), (201, Some("scout-09")), "{launched}");
 
   // An agent is named by its label too, case aside, among the seats the launch may take; a label two of those
   // seats read alike names neither.
   scratch
-    .run(r#"UPDATE "role_agents" SET "label" = 'Night Shift' WHERE "name" = 'worker-02'"#, vec![])
+    .run(r#"UPDATE "role_agents" SET "label" = 'Night Shift' WHERE "name" = 'scout-02'"#, vec![])
     .await;
   // Every job so far has its commit merged, so each agent is free for the launches below.
   scratch.run(r#"UPDATE "jobs" SET "close_merged" = true"#, vec![]).await;
@@ -1435,11 +1409,11 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let (status, launched) =
     run_job(port, token, sixth, 76, item_labelled(json!({ "agent": "night shift" }))).await;
 
-  assert_eq!((status, launched["agentName"].as_str()), (201, Some("worker-02")), "{launched}");
+  assert_eq!((status, launched["agentName"].as_str()), (201, Some("scout-02")), "{launched}");
 
   scratch
     .run(
-      r#"UPDATE "role_agents" SET "label" = 'Twin' WHERE "name" IN ('worker-01', 'worker-09')"#,
+      r#"UPDATE "role_agents" SET "label" = 'Twin' WHERE "name" IN ('scout-01', 'scout-09')"#,
       vec![],
     )
     .await;
@@ -1451,7 +1425,7 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   let why = refused["error"].as_str().unwrap_or_default();
 
   assert_eq!((status, refused["code"].as_str()), (422, Some("agent-ambiguous")), "{refused}");
-  assert!(why.contains("worker-01") && why.contains("worker-09"), "{why}");
+  assert!(why.contains("scout-01") && why.contains("scout-09"), "{why}");
 }
 
 // The queue's own take names the seat it launches on as the job's holder: that launch acts for the seat's owner, the
@@ -1636,7 +1610,7 @@ async fn a_launch_keeps_the_supervisor_that_ordered_the_item_on_its_job() {
   scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
   crate::support::rows::seats(
     scratch.db(),
-    "worker",
+    "scout",
     &[("claude-code", "claude-sonnet-5"), ("claude-code", "claude-sonnet-5")],
   )
   .await;
@@ -1658,7 +1632,7 @@ async fn a_launch_keeps_the_supervisor_that_ordered_the_item_on_its_job() {
     token,
     held,
     90,
-    item_labelled(json!({ "model": "claude-sonnet-5", "role": "worker", "ordered-by": "orderer-sup" })),
+    item_labelled(json!({ "model": "claude-sonnet-5", "role": "scout", "ordered-by": "orderer-sup" })),
   )
   .await;
 
@@ -1676,7 +1650,7 @@ async fn a_launch_keeps_the_supervisor_that_ordered_the_item_on_its_job() {
     token,
     plain,
     91,
-    item_labelled(json!({ "model": "claude-sonnet-5", "role": "worker" })),
+    item_labelled(json!({ "model": "claude-sonnet-5", "role": "scout" })),
   )
   .await;
 

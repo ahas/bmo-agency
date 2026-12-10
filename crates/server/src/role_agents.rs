@@ -409,11 +409,15 @@ impl std::ops::Deref for Seated {
 }
 
 /// What an item's labels seat its job on, for one launcher: the agent its `agent` label names, which stands over
-/// a `model` label, or the candidates of its role for the model its `model` label names.
+/// a `model` label, the candidates of its role for the model its `model` label names, or, where it names neither,
+/// the free agents of the role the stage runs as.
 pub enum ItemSeats {
   Named(Box<Seated>),
   Model {
     model: String,
+    candidates: Vec<Seated>,
+  },
+  Role {
     candidates: Vec<Seated>,
   },
 }
@@ -463,7 +467,9 @@ impl Unseated {
 /// `agent` and `model` as the item's labels name them, `auto` and blank read as none, for the role it runs as,
 /// a launch of `account` and a run of `for_place` — the place its item stands in. A named agent is seated only
 /// on a seat the launch may take; a model's candidates are those the launch may take and that place lets a run
-/// naming no agent in on, possibly none.
+/// naming no agent in on, possibly none. An item naming neither takes a free agent of `role`; an agent that names
+/// no road of its own is one of them only where `follow` says the supervisor that ordered the job names a road
+/// for it to follow.
 pub async fn item_seats(
   ground: &crate::places::Ground,
   agent: Option<&str>,
@@ -471,6 +477,7 @@ pub async fn item_seats(
   role: &str,
   account: Option<i64>,
   for_place: &str,
+  follow: bool,
 ) -> Result<Result<ItemSeats, Unseated>, Fault> {
   if let Some(name) = agent {
     if let Some(held) = named(&ground.db, name).await? {
@@ -499,11 +506,20 @@ pub async fn item_seats(
     });
   }
 
-  let Some(model) = model else {
-    return Ok(Err(Unseated::Unnamed));
-  };
   let held = of_role(&ground.db, role).await?;
   let launcher = Launcher::of(ground, account).await?.for_place(for_place);
+  let Some(model) = model else {
+    let candidates = held
+      .into_iter()
+      .filter(|agent| agent.enabled)
+      .filter(|agent| launcher.may_seat(agent))
+      .filter(|agent| agent.open_to_unnamed(for_place))
+      .filter(|agent| agent.entry().is_some() || follow)
+      .map(Seated)
+      .collect();
+
+    return Ok(Ok(ItemSeats::Role { candidates }));
+  };
 
   Ok(Ok(ItemSeats::Model {
     model: model.to_owned(),

@@ -171,9 +171,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   voyager's and the seeker's alone. Beside them every run of the worker line, whatever its role, holds the line's
   own `review.code`, bmo-review's code review a pull request's review job uses (`docs/pull-request-reviews.md`,
   「Its reach」).
-- **Any job may name another role,** whichever the owner chose for the item (`docs/repositories.md`, 「A
-  job」), and its run holds that role's prompt and bundles, on one of that role's agents, in the same
-  repository's checkout.
+- **A job's stages run as the plan's roles,** the scout, the coder and the verifier, and each holds its role's
+  prompt and bundles, on one of that role's agents, in the same repository's checkout. An item may name another
+  agent or model for a stage, and that stage runs as the named agent's role (`docs/repositories.md`, 「A job」).
 
 ## The coder role
 
@@ -197,24 +197,29 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   provider, model and effort until the owner sets an agent a road of its own.
 - **It is seeded with three agents, as the worker is,** so a repository's coding jobs run as many at once as
   its jobs did.
-- **Which jobs name it:** an item whose work changes a repository's code names `coder`; one whose work is
-  not code names `worker`, and an item naming no role stays `worker` (`docs/repositories.md`, 「A job」).
-  An item already raised keeps the role it named, so every existing job runs as it did.
+- **Which jobs name it:** every job's implementation stage runs as the coder unless the item names another
+  agent or model for that stage. An item naming nothing for its stages runs the investigation as the scout and
+  the verification as the verifier. A job already launched keeps the seats its launch read; a new launch reads
+  the plan's roles (`docs/repositories.md`, 「A job」).
 
 ## The scout and verifier roles
 
 - **The scout investigates and reports.** Seeded from `prompts/roles/scout.md`, it reads a repository's code and
   documents for the question or item it is given and leaves a report whose every finding names its ground — the
   file and line, the document and its section, or the page it read — and which keeps what it read apart from what
-  it infers. Its line is the worker line, and its bundles are the worker's: `queue.read`, `web.read` and
-  `brain.lessons`.
+  it infers. It runs every job's investigation stage unless the item names another agent or model for it. Its
+  line is the worker line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks another agent's result and rules on it.** Seeded from `prompts/roles/verifier.md`, it
   checks the result against the goal, the requirements and the checks the work named, reaching each ground
   itself rather than taking a report's word, and leaves whether the result passes and, where it fails, each
-  thing that does not hold with how it was checked. Its line and bundles are the scout's.
+  thing that does not hold with how it was checked. It runs every job's verification stage unless the item names
+  another agent or model for it; its pass hands the close over, and its fail hands the implementation the work
+  again. It changes nothing and commits nothing. Its line and bundles are the scout's.
 - **Each is seeded with one agent, on no road,** so a run of it a supervisor asks goes out on that supervisor's
   own provider, model and effort until the owner sets the agent a road (「A role whose agents name no road
-  follows the supervisor that asks it」). The owner may add further agents to either.
+  follows the supervisor that asks it」). A job's stage is asked by the supervisor that ordered it, so a stage
+  of either role follows that supervisor's road where the agent names none. The owner may add further agents to
+  either; with one agent each, a repository's jobs take their investigation and verification one at a time.
 
 ## The producer role
 

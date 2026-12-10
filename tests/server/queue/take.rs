@@ -1883,7 +1883,7 @@ async fn a_seat_answered_wait_with_its_own_name_asks_for_nothing_until_its_job_e
   peers.set(
     60,
     json!({ "id": 60, "state": "open", "queueName": "todo", "assigneeName": "w2", "position": 1,
-            "labels": { "role": "coder", "account": ACCOUNT.to_string() } }),
+            "labels": { "agent": "coder-a", "account": ACCOUNT.to_string() } }),
   );
 
   // The pass asks: a job under a parked review holds its seat back from taking, never from asking.

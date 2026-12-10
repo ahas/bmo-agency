@@ -220,16 +220,18 @@ pub async fn filed_agent(
 ) -> Result<(crate::role_agents::RoleAgent, String), Refused> {
   let label = given(ask.labels.get("agent")).filter(|name| *name != crate::repositories::AUTO);
   let model = given(ask.labels.get("model")).filter(|model| *model != crate::repositories::AUTO);
-  let role = given(ask.labels.get("role"))
-    .filter(|role| *role != crate::repositories::AUTO)
-    .unwrap_or_else(|| crate::agent_roles::job_role())
-    .to_owned();
+  // The plan's first stage names the role a job starts as; the item's own `role` label no longer chooses it
+  // (docs/repositories.md, 「An agent an item names」).
+  let role = crate::job_review::first_stage_role();
 
   let account = crate::supervisors::named(&ground.db, &ask.agent_name)
     .await?
     .and_then(|supervisor| supervisor.owner_account);
+  let follow = super::work::orderer_has_road(ground, Some(&ask.agent_name)).await;
 
-  match crate::role_agents::item_seats(ground, label, model, &role, account, &ask.queue_name).await? {
+  match crate::role_agents::item_seats(ground, label, model, &role, account, &ask.queue_name, follow)
+    .await?
+  {
     Ok(ItemSeats::Named(agent)) => {
       let called = agent.name.clone();
 
@@ -245,6 +247,23 @@ pub async fn filed_agent(
           let (sentence, _) = no_candidate(ground, "The item", &role, &model, account).await?;
 
           Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"))
+        }
+      }
+    }
+    Ok(ItemSeats::Role { candidates }) => {
+      let names: Vec<&str> = candidates.iter().map(|agent| agent.name.as_str()).collect();
+      let called = format!("a free agent of the {role} role ({})", names.join(", "));
+
+      match candidates.into_iter().next() {
+        Some(first) => Ok((first.into_agent(), called)),
+        None => {
+          let agents = crate::role_agents::listing(&ground.db, &role).await?;
+          let sentence = fill_marks(
+            &JOB_REVIEW.agent_unnamed,
+            &[("item", "The item"), ("role", &role), ("agents", &agents)],
+          );
+
+          Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("agent-unnamed"))
         }
       }
     }

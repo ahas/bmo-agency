@@ -4225,7 +4225,8 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   anything else, with a sentence naming the value and the values it may take (the job service's API document,
   「Label values」). So the supervisor, the owner on the console and every tool that files or changes an item
   hear of a name agency does not hold as they set it.
-- **The values are agency's own:** for `role` every role the store holds; for `agent` and each `agent-<stage>`
+- **The values are agency's own:** for `role` every role the store holds, though the label no longer chooses a
+  stage's role, which the plan's stages give (`policy/job-review.toml`); for `agent` and each `agent-<stage>`
   every agent the store holds, switched on or off, by its key and by its label; for `model` and each
   `model-<stage>` every model an agent's road names, by its model's name and as `<provider>/<model>`; and `auto`
   under each, which names none (`docs/repositories.md`, 「An agent an item names」). An empty label is never

@@ -46,7 +46,7 @@ take_it = "Take the work as it stands: the job goes on without those fixes"
 # Why taking it is recommended: the choice the work needs once sending it back no longer moves it.
 take_it_why = "Sending it back again has not moved the work, so going on is what moves it; what the review finds missing stays named in the report."
 # The review opened as the job is launched: `{stages}`, how many, and `{plan}`, the steps a line each.
-opened = "The work runs in {stages} stage(s), each examined before the next:\n{plan}"
+opened = "The work runs in {stages} stage(s), each ruled on before the next:\n{plan}"
 # What the first turn of a job of several stages is told after its prompt and the head, which already name the goal,
 # the stage's number of how many and its step: only that the turn works that stage alone. `{plan}`, the steps a line
 # each, and `{step}` may be named.
@@ -71,6 +71,9 @@ close_turn = "The review passed every stage that works before the merge and perm
 # What the turn of a stage that is not examined is told: the step runs on once the turn said with `bmo job done`
 # that it is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
 run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit, then end this turn at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
+# What the turn of a stage the verifier rules on is told (docs/job-review.md, 「Stages」): the result's pass is
+# its word with `bmo job done`, and a fail leaves the word unsaid and names what does not hold.
+verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the turn, since nothing of this turn's work is left but the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the turn with that report; the implementation is handed the work again."
 # What was found where a stage that was to run on could not, told to the orderer with its report.
 run_on_heading = "\n\n## What was found\n\n"
 run_on_unsaid = "- Its turn did not say with `bmo job done` that the step is done, so the step is not taken as done whole."
@@ -89,6 +92,9 @@ question_turn ="The supervisor examining your report asks, on its check {check}:
 # The product's own sentences the examiner wrote right, handed to the job to put in word for word.
 correction_turn = "The supervisor examining your report put sentences of the product right and asks you to put them in, word for word: this is a correction, not a sending back.\n\n{words}\n\nWrite each sentence where it names its file and key, mend the tests and the records that quote the sentence it replaces, commit, and end this turn naming the commit."
 rejection_turn = "The supervisor examining your report sent the work back:\n\n{words}\n\nDo what it asks now, in this checkout, commit every change it made, then end this turn with your report of the work as it stands after it, naming the commits."
+# The work the verifier's failed verdict hands back to the implementation (docs/job-review.md, 「Stages」):
+# `{words}`, the verifier's grounds.
+verifier_rejection = "The verifier checked the change and it does not pass:\n\n{words}\n\nMend what it found in this checkout, commit every change, and end this turn with your report naming the commits."
 # The work sent back by agency itself where a pass would carry it past its last stage, to the close or to the job's
 # end, while a checkout of the job holds files no commit took (docs/job-review.md, 「The close's turn」): `{found}`.
 uncommitted_turn = "The review cannot take the work as it stands: files of it stand in no commit, and only a commit is ever merged, so the work was sent back.\n\n{found}\n\nCommit every change that belongs to the work in the checkout it stands in, take out what does not belong to it, and end this turn with your report naming the commits. No later turn commits for you: the close is handed over only for commits that already stand."
@@ -122,7 +128,7 @@ live_check_chars = 600
 rewrite_owes = "The goal as the save left it: {goal}. Three judgements follow, and none of them is the save's to make. The stage under way stands and is carried to its end, unless the instruction makes that stage's own step wrong: only then is the job stopped, and a stop on the owner's word is `agency/stop_job`. Work the instruction asks beyond the step under way is written behind the work as steps, or is filed as its own item. Where the goal above cannot hold what was asked without becoming a different work, that work is a new item and not a longer goal. A note tells a running job nothing of this and widens no step it is working."
 # What a supervisor is answered with where an item it files or launches names no agent: the agent is the
 # supervisor's to name, from what it has learned (docs/repositories.md, 「An agent an item names」).
-agent_unnamed = "{item} names no agent and no model for its first stage, and nothing chooses one for it: name the agent that does it with the label agent=<name>, or its first stage's own agent-<stage>=<name>, or the model it runs on with model=<model> beside role=<role>, or that stage's model-<stage>=<model> beside role=<role>, which takes whichever agent of that role on that model is free at its launch. The agents of the {role} role:\n{agents}\n\nRead your brain for what you learned of which agent does such work well and which falls short, weigh which are free, and name one, or the model; where the owner named either, his word is the label. Then call again with the label set."
+agent_unnamed = "{item} names no agent and no model for its first stage, and no free agent of its first stage's role ({role}) stands that this launch may take: name the agent that does it with the label agent=<name>, or its first stage's own agent-<stage>=<name>, or the model it runs on with model=<model>, or that stage's model-<stage>=<model>, which takes whichever agent of that stage's role on that model is free at its launch. The agents of the {role} role:\n{agents}\n\nRead your brain for what you learned of which agent does such work well and which falls short, weigh which are free, and name one, or the model; where the owner named either, his word is the label. Then call again with the label set."
 # What a supervisor filing or launching an item is answered with where its model is one no agent of its role
 # that is switched on runs (docs/repositories.md, 「An agent an item names」).
 no_candidate = "{item} names model={model} for the {role} role, and no agent of that role that is switched on runs that model, so no launch can take it; it is never launched on another agent in its place. The agents of the {role} role:\n{agents}\n\nName a model one of them runs with model=<model>, or one agent with agent=<name>, and call again."
@@ -131,22 +137,26 @@ no_candidate = "{item} names model={model} for the {role} role, and no agent of 
 no_candidate_untaken = "{item} names model={model} for the {role} role, and agents of that role run that model, but none of them is one this launch may take, so no launch can take it; it is never launched on another agent in its place. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}\n\nName a model an agent this launch may take runs with model=<model>, or one agent with agent=<name>, and call again; an agent switched off, or filed under an account this launch may not take, is the owner's to switch on or file again."
 
 # The stages every item's job runs in, in order (docs/job-review.md, 「Stages」): the supervisor writes the goal
-# and the background, and the worker investigates first, then works, then verifies. Each stage names its agent
-# and model with the labels `agent-<key>` and `model-<key>` beside the item's own `agent`, `model` and `role`
-# (docs/repositories.md, 「An agent an item names」). `examined` says whether the orderer reads the stage's report
-# before the next is handed over.
+# and the background, the scout investigates, the coder works, and the verifier rules on the change. Each stage
+# names its role, the role its run holds where the item names no agent for it, and its examiner: `none` for a
+# stage that runs on, `orderer` for one its supervisor examines, and `verifier` for one whose own verdict is its
+# ruling. Each stage names its agent and model with the labels `agent-<key>` and `model-<key>` beside the item's
+# own `agent` and `model` (docs/repositories.md, 「An agent an item names」).
 [[stage]]
 key = "investigation"
-examined = false
+role = "scout"
+examiner = "none"
 plan = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stages, where each is checked as it is done: what the plan leaves open is named in it for those stages, not settled now. What you hand a subagent you do not search again yourself."
 [[stage]]
 key = "implementation"
-examined = true
+role = "coder"
+examiner = "orderer"
 plan = "Do the work the goal asks, building on the investigation above, until every part of the goal holds. The verification stage checks it. Commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
 [[stage]]
 key = "verification"
-examined = true
-plan = "Verify every part of the goal against the change the stages above built: run the repository's own checks and tests, read the diff, and confirm each requirement and each check the work named was met. Mend what fails or is missing, commit every change in its checkout before this turn ends, and report what was checked and with what outcome. Add nothing the goal does not ask."
+role = "verifier"
+examiner = "verifier"
+plan = "Check every part of the goal against the change the stages above built: run the repository's own checks and tests, read the diff, and confirm each requirement and each check the work named was met. Change nothing and commit nothing. Report whether the result passes, and where it fails each thing that does not hold and how it was checked. Add nothing the goal does not ask."
 
 # The check every report is examined by, with what it requires.
 [check]

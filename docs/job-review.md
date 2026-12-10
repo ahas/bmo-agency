@@ -74,29 +74,37 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
-- **Every job runs in the same three stages,** whose words stand in `policy/job-review.toml`: the investigation,
-  which settles briefly what the goal needs done, where and how; the implementation, which does the work; and the
-  verification, which checks the work against the goal and mends what fails. No item carries steps of its own,
-  and nothing of a work order is read or written. Each stage names its own agent and model with the item's
-  `agent-<stage>` and `model-<stage>` labels beside its own `agent`, `model` and `role`
-  (`docs/repositories.md`, 「An agent an item names」).
+- **Every job runs in the same three stages,** whose words and roles stand in `policy/job-review.toml`: the
+  investigation, run by the scout, which settles briefly what the goal needs done, where and how; the
+  implementation, run by the coder, which does the work; and the verification, run by the verifier, which checks
+  the work against the goal and rules on it. No item carries steps of its own, and nothing of a work order is
+  read or written. The item's `agent-<stage>` and `model-<stage>` labels name that stage's seat, and its own
+  `agent` and `model` name the first stage's alone (`docs/repositories.md`, 「An agent an item names」).
 - **Each stage is given only what it needs of the work before it:** the investigation its item's goal, background
   and conversation; the implementation its goal and the investigation's report; the verification its goal, the
   implementation's report and the diff of the job's branch against its main. The item's conversation is given to
   the investigation alone, and no stage's session is carried into the next
   (「The turns the review asks for」 below).
 - **The investigation is not examined:** its turn saying with `bmo job done` that it is done whole hands the
-  implementation over. The implementation and the verification are examined, each stage's pass handing the next
-  over, and the verification's pass hands the close over; the job ends once the close's report passed.
-- **A review opens on the investigation,** and a rejection sends the stage under way back whole.
+  implementation over. The implementation is examined by the orderer, and its pass hands the verification over.
+- **The verification is ruled on by the verifier itself.** Its turn saying with `bmo job done` that the result
+  passes passes the stage, and its report leaving the word unsaid fails it. A failed verification hands the
+  implementation the work again, with the verifier's grounds, counted as a sending back; the implementation's
+  next pass hands the verification the change again. The verification's pass hands the close over, and the job
+  ends once the close's report passed.
+- **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
+  the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
+  a fail, so no work reaches the close outside a commit.
+- **A review opens on the investigation,** and a rejection sends the stage under way back whole. A verifier's
+  fail is a sending back to the implementation and is counted as one.
 
 ## A stage that is not examined runs on
 
-- **The step says so, and its turn is asked for the word that it is done.** A step whose task holds `examined`
-  false is worked by one turn that is not examined as it ends (the job service's `docs/api.md`, 「Work orders and
-  tasks」). The turn handed that stage is told to say with `bmo job done` that the step is done, and only where it
-  is done whole («The worker's word that the work is done»), then to end the turn with its report and call no tool
-  after it; a step that changed no file has nothing to commit. Nothing is read off the report's words.
+- **The step says so, and its turn is asked for the word that it is done.** A stage whose policy row names no
+  examiner is worked by one turn that is not examined as it ends. The turn handed that stage is told to say with
+  `bmo job done` that the step is done, and only where it is done whole («The worker's word that the work is
+  done»), then to end the turn with its report and call no tool after it; a step that changed no file has nothing
+  to commit. Nothing is read off the report's words.
 - **With the word the stage runs on.** Where the turn's word stands as its end is heard, every checkout the job holds is clean
   of uncommitted files, and every commit those checkouts hold stands in the repository the step names — or the
   step names none, and no commit stands outside the checkout the job was launched on — then the report is written
@@ -192,8 +200,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   are told, the orderer's own examination included.
 
 - **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
-  instruction and one verdict; a stage that is not examined runs on instead, its report written with no check owed
-  («A stage that is not examined runs on»). The check requires both of these together:
+  instruction and one verdict; a stage that is not examined runs on instead, its report written with no check
+  owed («A stage that is not examined runs on»). The verification's report is ruled on by the verifier, whose
+  pass or fail is the stage's verdict; its fail is a sending back to the implementation, not a check on the
+  orderer. The check requires both of these together:
   - every item the work committed to — the goal, the stage's step, a rework the review sent back, each thing the
     report itself says it would do — was carried out, and nothing of it was left for later;
   - every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it

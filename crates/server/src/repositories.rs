@@ -81,8 +81,8 @@ pub fn stage_model_label(stage: &str) -> String {
 }
 
 /// What one stage of a job's plan names for its seat: its own `agent-<stage>` or `model-<stage>` where the item
-/// names one, else the item's own `agent` or `model`, an agent standing over a model; and the role a model is
-/// taken from.
+/// names one, else, for the first stage alone, the item's own `agent` or `model`, an agent standing over a model;
+/// and the role the stage runs as.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StageSeat {
   pub agent: Option<String>,
@@ -91,18 +91,24 @@ pub struct StageSeat {
 }
 
 /// The seat an item's labels name for stage `stage` of the plan, the stage's own labels over the item's own: an
-/// agent over a model, and a model taken from `role`, the role the job runs as where the item names none.
-pub fn stage_seat(labels: &serde_json::Value, stage: &str, role: &str) -> StageSeat {
+/// agent over a model. The item's own `agent` and `model` name the first stage alone (`first`), since each stage
+/// after it runs as its role where the item names nothing of it (docs/repositories.md, 「An agent an item names」).
+/// `role` is the role the stage runs as.
+pub fn stage_seat(labels: &serde_json::Value, stage: &str, role: &str, first: bool) -> StageSeat {
   let stage_agent = named_by(labels, &stage_agent_label(stage));
   let stage_model = named_by(labels, &stage_model_label(stage));
   let (agent, model) = if let Some(agent) = stage_agent {
     (Some(agent), None)
   } else if let Some(model) = stage_model {
     (None, Some(model))
-  } else if let Some(agent) = named_by(labels, AGENT_LABEL) {
-    (Some(agent), None)
+  } else if first {
+    if let Some(agent) = named_by(labels, AGENT_LABEL) {
+      (Some(agent), None)
+    } else {
+      (None, named_by(labels, MODEL_LABEL))
+    }
   } else {
-    (None, named_by(labels, MODEL_LABEL))
+    (None, None)
   };
 
   StageSeat {
