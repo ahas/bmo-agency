@@ -1707,9 +1707,10 @@ async fn the_close_s_turn_says_it_merged_and_names_no_check() {
     .run(r#"UPDATE "jobs" SET "review_turn" = 'close' WHERE "id" = 49"#, vec![])
     .await;
 
-  let refused = agency_server::job_review::say_done(&ground, 49, vec!["Read the live column.".to_owned()])
-    .await
-    .expect_err("a check named in the close's turn is refused");
+  let refused =
+    agency_server::job_review::say_done(&ground, 49, vec!["Read the live column.".to_owned()], Vec::new())
+      .await
+      .expect_err("a check named in the close's turn is refused");
 
   assert_eq!(refused.code.as_deref(), Some("close-names-no-check"), "{}", refused.error);
   said_done(&ground, 49, &[]).await;
@@ -2070,10 +2071,16 @@ async fn checkout_of(
 
 // The job's turn says that its work is done, as `bmo job done` says it, naming `live_checks`.
 async fn said_done(ground: &Arc<Ground>, job: i64, live_checks: &[&str]) {
+  said_done_in(ground, job, live_checks, &[]).await;
+}
+
+// The same, naming the parts the investigation divided the work into.
+async fn said_done_in(ground: &Arc<Ground>, job: i64, live_checks: &[&str], parts: &[&str]) {
   agency_server::job_review::say_done(
     ground,
     job,
     live_checks.iter().map(|check| (*check).to_owned()).collect(),
+    parts.iter().map(|part| (*part).to_owned()).collect(),
   )
   .await
   .expect("the word that the work is done is kept");
@@ -2260,7 +2267,7 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
   running(&scratch, "worker-o", 64, 104, &["Cut the guard", "Verify the guard"]).await;
   checkout_of(&scratch, home.path(), "worker-o", false, true).await;
 
-  let refused = agency_server::job_review::say_done(&ground, 64, Vec::new())
+  let refused = agency_server::job_review::say_done(&ground, 64, Vec::new(), Vec::new())
     .await
     .expect_err("work left outside a commit is not said to be done");
 
@@ -2852,4 +2859,247 @@ async fn the_verifier_s_failed_verdict_at_the_ceiling_goes_to_the_orderer() {
 
   assert!(order.contains("The check due now is promises:"), "{order}");
   assert!(order.contains("The guard still refuses a good command."), "{order}");
+}
+
+// The plan of work an investigation divided into parts: the investigation, then an implementation and a
+// verification for each part.
+fn part_plan() -> [&'static str; 5] {
+  ["The work divides.", "Implement one", "Check one", "Implement two", "Check two"]
+}
+
+// An investigation that names parts runs on to the first part's implementation, its report kept as the finding
+// every part is handed, and the division written onto the record (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_investigation_that_names_parts_hands_the_first_part_its_report() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  peers.lock().unwrap().items.insert(130, item(130, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt1", 90, 130, &fixed_plan(), 1).await;
+  said_done_in(&ground, 90, &[], &["Mend the guard", "Mend its test"]).await;
+
+  let handed = agency_server::job_review::reported(&ground, 90, "The work divides in two.", None, true)
+    .await
+    .expect("the investigation ran on to the first part");
+
+  assert!(handed.words.contains("stage 2 of 5"), "{}", handed.words);
+  assert!(handed.words.contains("part 1 of 2"), "{}", handed.words);
+  assert!(handed.words.contains("Mend the guard"), "{}", handed.words);
+  assert!(handed.words.contains("The work divides in two."), "{}", handed.words);
+
+  let member = read(port, 90).await;
+
+  assert_eq!(member["review"]["stage"], json!(2), "{member}");
+  assert_eq!(member["review"]["stages"].as_array().map(Vec::len), Some(5), "{member}");
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "review_finding" AS "f", "review_parts" AS "p" FROM "jobs" WHERE "id" = 90"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(
+    row.try_get::<Option<String>>("", "f").unwrap().as_deref(),
+    Some("The work divides in two."),
+    "the investigation's report is kept as the finding"
+  );
+  assert_eq!(
+    row.try_get::<Option<String>>("", "p").unwrap().as_deref(),
+    Some(r#"["Mend the guard","Mend its test"]"#),
+    "the parts stand on the job"
+  );
+
+  let entries = peers.lock().unwrap().reviews[&130].clone();
+  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+
+  assert_eq!(kinds, vec!["report", "plan"], "{entries:?}");
+}
+
+// A failed verification sends back the implementation of its own part, not the plan's first one
+// (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_verification_sends_back_the_implementation_of_its_own_part() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(131, item(131, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt2", 91, 131, &part_plan(), 5).await;
+  checkout_of(&scratch, home.path(), "worker-pt2", false, false).await;
+
+  agency_server::job_review::reported(&ground, 91, "Part two still bites.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 91).await,
+    json!({ "stage": 4, "waits": null, "turn": "work" }),
+    "the failed part two went back to its own implementation"
+  );
+
+  let turn = owed_turn(&scratch, 91).await;
+  let words = turn[1].as_str().unwrap_or_default();
+
+  assert!(words.contains("stage 4 of 5"), "{words}");
+  assert!(words.contains("Part two still bites."), "{words}");
+  assert_eq!(
+    scratch.count(r#"SELECT "rejections" FROM "jobs" WHERE "id" = 91"#, vec![]).await,
+    1,
+    "the verifier's fail is counted"
+  );
+}
+
+// A passed verification hands the next part's implementation the investigation's report again, not the verifier's
+// pass (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_passed_verification_hands_the_next_part_the_investigation_s_report() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(132, item(132, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt3", 92, 132, &part_plan(), 3).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_finding" = 'The investigation found two things.' WHERE "id" = 92"#,
+      vec![],
+    )
+    .await;
+  checkout_of(&scratch, home.path(), "worker-pt3", false, false).await;
+  said_done(&ground, 92, &[]).await;
+
+  agency_server::job_review::reported(&ground, 92, "Part one is checked and passes.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 92).await,
+    json!({ "stage": 4, "waits": null, "turn": "work" }),
+    "the next part's implementation was handed over"
+  );
+
+  let turn = owed_turn(&scratch, 92).await;
+  let words = turn[1].as_str().unwrap_or_default();
+
+  assert!(words.contains("stage 4 of 5"), "{words}");
+  assert!(words.contains("The investigation found two things."), "{words}");
+}
+
+// Every part must pass: the last part's verified pass owes the close, and no earlier pass reaches it
+// (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_part_s_passed_verification_owes_the_close() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(133, item(133, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt4", 93, 133, &part_plan(), 5).await;
+  checkout_of(&scratch, home.path(), "worker-pt4", false, false).await;
+  said_done(&ground, 93, &[]).await;
+
+  agency_server::job_review::reported(&ground, 93, "Part two passes every check.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 93).await,
+    json!({ "stage": null, "waits": "close", "turn": null }),
+    "the last part passed, so the close is owed"
+  );
+}
+
+// The orderer's pass over one part keeps the whole plan and hands that part's verification
+// (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_over_one_part_keeps_the_whole_plan_and_hands_its_verification() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "parts-reviewing-agent";
+
+  peers.lock().unwrap().items.insert(134, item(134, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt5", 94, 134, &part_plan(), 2).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_finding" = 'The investigation found two things.',
+           "review_parts" = '["Mend the guard","Mend its test"]' WHERE "id" = 94"#,
+      vec![],
+    )
+    .await;
+
+  agency_server::job_review::reported(&ground, 94, "Part one is built.", None, true).await;
+  carrying(agent, "run-parts");
+
+  let (status, member) = review(port, agent, 94, "pass", Some("It is built.")).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(
+    (&member["review"]["stage"], &member["review"]["stages"]),
+    (&json!(3), &json!(5)),
+    "the pass keeps the whole plan: {member}"
+  );
+
+  let turn = owed_turn(&scratch, 94).await;
+  let words = turn[1].as_str().unwrap_or_default();
+
+  assert!(words.contains("stage 3 of 5"), "{words}");
+  assert!(words.contains("Part one is built."), "{words}");
+  turn_marks::ended(agent, "run-parts");
+}
+
+// The parts are the investigation's alone, and the route refuses what it cannot keep
+// (docs/job-review.md, 「Parts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_route_keeps_the_parts_only_from_an_investigation_and_refuses_what_it_cannot_keep() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let review = &policy::job_review::JOB_REVIEW;
+
+  running_at(&scratch, "worker-pt6", 95, 135, &fixed_plan(), 1).await;
+  scratch.run(r#"UPDATE "jobs" SET "run_name" = 'job-95' WHERE "id" = 95"#, vec![]).await;
+  checkout_of(&scratch, home.path(), "worker-pt6", true, false).await;
+
+  let too_many: Vec<String> = (0..=review.parts_most).map(|n| format!("Part {n}")).collect();
+  let too_long = "x".repeat(review.part_chars + 1);
+
+  for (body, status, code) in [
+    (json!({ "runName": "job-95", "parts": [" "] }), 400, "bad-request"),
+    (json!({ "runName": "job-95", "parts": too_many }), 400, "bad-request"),
+    (json!({ "runName": "job-95", "parts": [too_long] }), 400, "bad-request"),
+    (
+      json!({ "runName": "job-95", "parts": ["Mend the guard", "Mend the guard"] }),
+      400,
+      "bad-request",
+    ),
+  ] {
+    let (said, answered) = call(port, reqwest::Method::POST, "/work-done", Some(body.clone())).await;
+
+    assert_eq!((said, answered["code"].as_str()), (status, Some(code)), "{body}: {answered}");
+  }
+
+  let (said, answered) = call(
+    port,
+    reqwest::Method::POST,
+    "/work-done",
+    Some(json!({ "runName": "job-95", "parts": ["Mend the guard", "Mend its test"] })),
+  )
+  .await;
+
+  assert_eq!(said, 201, "{answered}");
+  assert_eq!(answered["parts"], json!(["Mend the guard", "Mend its test"]), "{answered}");
+
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 95"#, vec![]).await;
+
+  let (said, answered) = call(
+    port,
+    reqwest::Method::POST,
+    "/work-done",
+    Some(json!({ "runName": "job-95", "parts": ["Another part"] })),
+  )
+  .await;
+
+  assert_eq!((said, answered["code"].as_str()), (409, Some("not-investigation")), "{answered}");
 }

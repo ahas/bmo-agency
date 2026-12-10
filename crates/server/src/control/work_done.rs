@@ -54,6 +54,29 @@ impl Route for SayDone {
       )));
     }
 
+    let parts: Vec<String> = ask.parts.iter().map(|part| part.trim().to_owned()).collect();
+
+    if parts.iter().any(String::is_empty) {
+      return Err(bad("a part of the work says what it covers".to_owned()));
+    }
+
+    if parts.len() > JOB_REVIEW.parts_most {
+      return Err(bad(format!(
+        "an investigation names at most {} parts of the work",
+        JOB_REVIEW.parts_most
+      )));
+    }
+
+    if parts.iter().any(|part| part.chars().count() > JOB_REVIEW.part_chars) {
+      return Err(bad(format!("a part of the work holds at most {} characters", JOB_REVIEW.part_chars)));
+    }
+
+    for (at, part) in parts.iter().enumerate() {
+      if parts[..at].contains(part) {
+        return Err(bad(format!("the part {part} is named more than once")));
+      }
+    }
+
     let ground = call.ground();
     let job = one(
       &ground.db,
@@ -77,11 +100,12 @@ impl Route for SayDone {
       ));
     }
 
-    let heads = crate::job_review::say_done(ground, job_id, live_checks.clone()).await?;
+    let heads = crate::job_review::say_done(ground, job_id, live_checks.clone(), parts.clone()).await?;
     let said = WorkDone {
       job_id,
       heads,
       live_checks,
+      parts,
     };
 
     println!("job {job_id}: its turn said the work is done");

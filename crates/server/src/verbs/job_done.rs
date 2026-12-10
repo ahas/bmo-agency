@@ -4,6 +4,7 @@
 //! this process holds one, and with the job's session token otherwise, which is all a job's program is handed.
 
 use bmo_agency_client::{WorkDone, WorkDoneAsk};
+use policy::job_review::JOB_REVIEW;
 use reqwest::Method;
 
 use super::{CONTROL_TOKEN, VerbError, control_call, control_or_run_token};
@@ -16,9 +17,9 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
   }
 }
 
-/// The lines saying the word was kept: for which job, where each checkout stood, and the checks owed once the change
-/// is live.
-pub async fn run(live_checks: Vec<String>) -> Result<Vec<String>, VerbError> {
+/// The lines saying the word was kept: for which job, where each checkout stood, the checks owed once the change is
+/// live, and the parts the investigation named.
+pub async fn run(live_checks: Vec<String>, parts: Vec<String>) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
   let Some(run_name) = super::turn_variable("BMO_RUN_NAME") else {
     return Err(refused("only a job says its work is done, and this is not run inside one"));
@@ -29,6 +30,7 @@ pub async fn run(live_checks: Vec<String>) -> Result<Vec<String>, VerbError> {
   let ask = WorkDoneAsk {
     run_name,
     live_checks,
+    parts,
   };
   let body = serde_json::to_value(&ask).map_err(refused)?;
   let (status, answered) = control_call(&token, Method::POST, "/work-done", Some(&body))
@@ -55,6 +57,21 @@ pub async fn run(live_checks: Vec<String>) -> Result<Vec<String>, VerbError> {
 
   for check in &said.live_checks {
     lines.push(format!("  owed once live: {check}"));
+  }
+
+  match said.parts.as_slice() {
+    [] => {}
+    [part] => lines.push(policy::fill_marks(&JOB_REVIEW.part_alone, &[("part", part)])),
+    parts => {
+      lines.push(format!(
+        "the work runs in {} parts, each with its own implementation and verification:",
+        parts.len()
+      ));
+
+      for part in parts {
+        lines.push(format!("  - {part}"));
+      }
+    }
   }
 
   Ok(lines)

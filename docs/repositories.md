@@ -175,7 +175,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   never left waiting in `starting` on a seat that can never open.
 - **Each stage runs as its role, and may name its own agent and model.** The labels `agent-<stage>` and
   `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat: an agent over a model,
-  and a stage naming neither running on a free agent of its role. A stage naming an agent of another role runs as
+  and a stage naming neither running on a free agent of its role. Where the investigation divided the work into
+  parts, `agent-implementation` and `model-implementation` name the seat of every part's implementation, and
+  `agent-verification` and `model-verification` every part's verification (`docs/job-review.md`, 「Parts」). A stage naming an agent of another role runs as
   that agent's role; a stage naming a model alone takes an agent of that stage's role on it, the first free by
   name. The first stage's seat is taken at the launch; each later stage's as its turn goes out, the stage before
   giving its seat back when the role or agent differs, and the turn opening a fresh session on the handoff. A

@@ -207,14 +207,17 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The scout investigates and reports.** Seeded from `prompts/roles/scout.md`, it reads a repository's code and
   documents for the question or item it is given and leaves a report whose every finding names its ground — the
   file and line, the document and its section, or the page it read — and which keeps what it read apart from what
-  it infers. It runs every job's investigation stage unless the item names another agent or model for it. Its
-  line is the worker line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
+  it infers. It runs every job's investigation stage unless the item names another agent or model for it, and
+  where its report divides the work into parts that can be built and checked apart, it names them with
+  `bmo job done --part` (`docs/job-review.md`, 「Parts」). Its line is the worker line, and its bundles are the
+  worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks another agent's result and rules on it.** Seeded from `prompts/roles/verifier.md`, it
   checks the result against the goal, the requirements and the checks the work named, reaching each ground
   itself rather than taking a report's word, and leaves whether the result passes and, where it fails, each
-  thing that does not hold with how it was checked. It runs every job's verification stage unless the item names
-  another agent or model for it; its pass hands the close over, and its fail hands the implementation the work
-  again. It changes nothing and commits nothing. Its line and bundles are the scout's.
+  thing that does not hold with how it was checked. It runs every job's verification stage, and every part's
+  verification where the investigation divided the work, unless the item names another agent or model for it; its
+  pass hands the next part's implementation or the close over, and its fail hands that part's implementation the
+  work again. It changes nothing and commits nothing. Its line and bundles are the scout's.
 - **Each is seeded with one agent, on no road,** so a run of it a supervisor asks goes out on that supervisor's
   own provider, model and effort until the owner sets the agent a road (「A role whose agents name no road
   follows the supervisor that asks it」). A job's stage is asked by the supervisor that ordered it, so a stage

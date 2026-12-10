@@ -2635,7 +2635,7 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/assignments/{assignmentId}` | One assignment. |
 | PATCH | `/assignments/{assignmentId}` | Release an assignment. |
 | POST | `/borrowings` | Lend a running job a checkout of another repository on its own machine, put on the job's branch and held in the job's name until the job gives its checkout up; with `wait`, wait for one to come free. |
-| POST | `/work-done` | Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands for the turn's end to take, and refused while a checkout holds files no commit took. |
+| POST | `/work-done` | Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live and, from the investigation, the parts the work divides into: kept with where each checkout the job holds stands for the turn's end to take, and refused while a checkout holds files no commit took. |
 | GET | `/jobs` | Jobs newest first: by state or running, by item, room, repository, role or holder. |
 | POST | `/jobs` | Run an item in its repository: the harness hands over the item's content and the lease it holds, and agency launches the first stage, as the scout, once a seat of that role, a checkout and a checkout of every other repository its `repositories` label names are free; each later stage takes its own role's seat as its turn goes out, and the job is never refused for quota, it waits. |
 | GET | `/jobs/{jobId}` | One job and what its turn spent, `usage`. |
@@ -2766,21 +2766,26 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     verb to ask again. Every other refusal stands as above.
 - **`POST /work-done` keeps a running job's word that the step its turn works is done,** the route under `bmo job
   done` (`docs/job-review.md`, 「The worker's word that the work is done」). Its body names the job by `runName`, the
-  run it works in, and `liveChecks`, the checks owed once the change is live, each a sentence, at most
-  `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), else 400 `bad-request`.
+  run it works in, `liveChecks`, the checks owed once the change is live, each a sentence, at most
+  `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
+  the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
+  characters, else 400 `bad-request`.
   - **Who may say it:** the control token's holder for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
     starting or running job works in 404 `no-job`.
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the turn's end to take; a
     checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
-    close's turn 422 `close-names-no-check`. It answers 201 with `jobId`, `heads`, each checkout's repository and
-    commit, and `liveChecks`. On the verification stage the word is the verifier's ruling that the result passes;
-    leaving it unsaid fails the stage and hands the implementation the work again (`docs/job-review.md`,
-    「Stages」).
+    close's turn 422 `close-names-no-check`. The parts are the investigation's alone: a word naming them at any
+    other stage is refused 409 `not-investigation`, and an empty part or a part named twice 400 `bad-request`.
+    It answers 201 with `jobId`, `heads`, each checkout's repository and commit, `liveChecks` and `parts`. On the
+    verification stage the word is the verifier's ruling that the result passes; leaving it unsaid fails the stage
+    and hands the implementation of that part the work again (`docs/job-review.md`, 「Stages」 and 「Parts」).
 - **An assignment's role names the seat that offers its item.** `POST /assignments` takes `roleName`, a role the
   store holds, `worker` where it names none, and refuses another 422 `unknown-role`; an assignment answers it as
   `roleName`. A job's stages run as the plan's roles, the scout, the coder and the verifier
-  (`policy/job-review.toml`), and its own `roleName` is the role of the stage under way. Each stage's run holds a
+  (`policy/job-review.toml`), and its own `roleName` is the role of the stage under way; where the investigation
+  divided the work, each part's implementation runs as the coder and its verification as the verifier
+  (`docs/job-review.md`, 「Parts」). Each stage's run holds a
   slot of that role keyed by the checkout, goes out on the stage's model, the repository's pin or the road of an
   agent of that role (「A job goes out on the road of an agent of its role」 below), in a session of that role's
   started for each turn and ended with it, and resumes the session the role keeps at that checkout on that
@@ -2960,7 +2965,7 @@ service.
     answer, as a launch does, so what that turn brings back, or an end it came to, is told by the next instruction
     or by the job's own end and moves nothing of the answer already given.
   Every job answers `review`: `stages`, the steps it runs in order as its plan last stood, read again as each
-  stage passes, empty for a job of one stage; `stageSeats`, what each stage's labels name for its seat as the
+  stage passes, a part's implementation and verification among them, empty for a job of one stage; `stageSeats`, what each stage's labels name for its seat as the
   launch read them, each with its `agent`, `model` and `role`, or null for a job launched before the job kept
   them; `stage`, the stage under way counted from 1, or null for the final report; `round`; `check`, the check
   due now, kept while a question of it is out and null while a work turn runs or its examination has passed;
@@ -3076,8 +3081,9 @@ service.
   what its work is to reach, or the one text of an item raised before a goal was one of its fields. The
   investigation stage's turn carries two words more of the item, each under its own heading: what stands around
   its work, and the words it was asked in. The stages after it are given the goal and the report of the stage
-  before, and the verification the change's diff as well; the item's background and conversation reach no other
-  stage (`docs/job-review.md`, 「The turns the review asks for」). No work order is written into a prompt, and the
+  before — each part's implementation the investigation's report, and its verification that implementation's
+  report — and the verification the change's diff as well; the item's background and conversation reach no other
+  stage (`docs/job-review.md`, 「The turns the review asks for」 and 「Parts」). No work order is written into a prompt, and the
   item's rewrites and notes reach no launch. A note the item gains while its job runs is carried to the job by the
   road below, never by its prompt; the report trailer every job is held to is no part of the prompt and stands in
   the run's cached prefix (`docs/launch-lines.md`).

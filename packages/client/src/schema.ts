@@ -6500,8 +6500,8 @@ export interface components {
             instruction: components["schemas"]["JobInstruction"] | null;
         };
         /**
-         * @description The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, and the checks
-         *     owed once the change is live.
+         * @description The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks
+         *     owed once the change is live, and the parts the investigation named.
          */
         WorkDone: {
             /** Format: int64 */
@@ -6511,15 +6511,19 @@ export interface components {
                 [key: string]: string;
             };
             liveChecks: string[];
+            /** @default [] */
+            parts: string[];
         };
         /**
          * @description The body that says, from a running job, that the step its turn works is done: the job named by the run it works
-         *     in, and the checks owed once the change is live.
+         *     in, the checks owed once the change is live, and the parts an investigation divided its work into.
          */
         WorkDoneAsk: {
             runName: string;
             /** @description checks owed once the change is live, each in a sentence */
             liveChecks?: string[];
+            /** @description the parts an investigation divides its work into, each in a sentence; two or more split the work */
+            parts?: string[];
         };
         /** @description A checkout lent to a job: the checkout's name, where it stands, and the assignment held in the job's name. */
         Borrowing: {

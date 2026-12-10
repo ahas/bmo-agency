@@ -133,13 +133,19 @@ struct Standing {
   assignment: i64,
   /// The job's own prompt: the title, its item's number and the words of its item that every stage opens on.
   prompt: Option<String>,
+  /// The parts the investigation divided the work into, each in its own implementation and verification
+  /// (docs/job-review.md, 「Parts」). Fewer than two is the work as one line.
+  parts: Vec<String>,
+  /// The investigation's report, handed to every part's implementation after the stage that named the parts.
+  finding: Option<String>,
   /// What was found where a stage that was to run on came short, told with the check its report owes.
   found: Vec<String>,
 }
 
 const STANDING: &str = r#"SELECT "item_id", "worker_name", "state", "review_stages", "review_stage", "review_round",
   "review_check", "rejections", "review_question", "review_parked", "review_words", "review_session",
-  "review_turn", "review_waits", "assignment_id", "prompt" FROM "jobs" WHERE "id" = $1"#;
+  "review_turn", "review_waits", "assignment_id", "prompt", "review_parts", "review_finding"
+  FROM "jobs" WHERE "id" = $1"#;
 
 async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused> {
   let Some(row) = one(db, STANDING, vec![id.into()]).await? else {
@@ -166,6 +172,10 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     waits: text("review_waits"),
     assignment: row.try_get::<Option<i64>>("", "assignment_id")?.unwrap_or_default(),
     prompt: text("prompt"),
+    parts: text("review_parts")
+      .and_then(|text| serde_json::from_str(&text).ok())
+      .unwrap_or_default(),
+    finding: text("review_finding"),
     found: Vec::new(),
   })
 }
@@ -387,28 +397,53 @@ async fn entry_at(
   }
 }
 
+// The entry that says the investigation divided the work, written once the move off the investigation's stage
+// stands on the job's row (docs/job-review.md, 「The record」). Fewer than two parts is no division and writes none.
+async fn parts_entry(vars: &BTreeMap<String, String>, id: i64, standing: &Standing, left: i64) {
+  if left != 1 || standing.parts.len() < 2 {
+    return;
+  }
+
+  let parts = standing
+    .parts
+    .iter()
+    .map(|part| fill_marks(&JOB_REVIEW.parts_planned_line, &[("part", part)]))
+    .collect::<Vec<_>>()
+    .join("\n");
+  let count = standing.parts.len().to_string();
+  let body = fill_marks(&JOB_REVIEW.parts_planned, &[("count", &count), ("parts", &parts)]);
+
+  entry_at(vars, id, standing, Some(1), "plan", &body, &JOB_REVIEW.actor, json!({})).await;
+}
+
 // The work order's task of a stage moved to `state`, where the item's work order holds one.
 async fn task_moved(_vars: &BTreeMap<String, String>, _item: i64, _stage: i64, _state: &str) {}
 
-/// What a stage's task says of the work it stands for: the one repository its work changes, or none, and who rules
-/// on its report as it ends (the job service's `docs/api.md`, 「Work orders and tasks」).
+/// What a stage's task says of the work it stands for: who rules on its report as it ends
+/// (the job service's `docs/api.md`, 「Work orders and tasks」).
 struct Worked {
-  repository: Option<String>,
   examiner: Examiner,
 }
 
-// The task of one stage, as the policy names it: no item carries steps of its own. A stage the policy does not
-// name is examined, as every stage after the first was before the policy held its own.
+/// The policy stage a numbered stage works (docs/job-review.md, 「Parts」): the investigation alone first, then a
+/// pair of an implementation and a verification for each part. `None` for a number no stage stands at.
+pub fn stage_key(stage: i64) -> Option<&'static str> {
+  match stage {
+    ..=0 => None,
+    1 => Some("investigation"),
+    stage if (stage - 2) % 2 == 0 => Some("implementation"),
+    _ => Some("verification"),
+  }
+}
+
+// The task of one stage, as the policy names the stage its number stands at: no item carries steps of its own.
+// A stage the policy does not name is examined, as every part after the investigation is.
 async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Option<Worked> {
-  let at = usize::try_from(stage - 1).ok()?;
+  let key = stage_key(stage)?;
+  let held = JOB_REVIEW.stage.iter().find(|held| held.key == key)?;
 
   Some(Worked {
-    repository: None,
-    examiner: JOB_REVIEW.stage.get(at).map(|held| held.examiner).unwrap_or(if stage == 1 {
-      Examiner::None
-    } else {
-      Examiner::Orderer
-    }),
+    examiner: held.examiner,
   })
 }
 
@@ -486,7 +521,7 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
   // nothing of the job's checkouts may stand outside a commit for the close
   // (docs/job-review.md, 「Stages」).
   if step.examiner == Examiner::Verifier {
-    let found = open_work(ground, id, standing, None).await;
+    let found = open_work(ground, id, standing).await;
     let pass = matches!(said, Said::Stands { .. }) && found.is_empty();
 
     return Ran::Verdict { pass, found };
@@ -500,9 +535,9 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
     Said::Unsaid => found.push(JOB_REVIEW.run_on_unsaid.clone()),
   }
 
-  found.extend(open_work(ground, id, standing, step.repository.as_deref()).await);
+  found.extend(open_work(ground, id, standing).await);
 
-  let plan = fixed_plan();
+  let plan = plan_of_job(standing);
   let stages = i64::try_from(plan.steps.len()).unwrap_or(1);
 
   if plan.finished || stage >= stages {
@@ -523,42 +558,13 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
   }
 }
 
-// What the job's checkouts hold that the step does not: files no commit took, and commits standing in a repository
-// other than the one the step changes. Where the step names no repository, the checkout the job was launched on is
-// the only one its work may stand in. A git reading that cannot be made says nothing of its own.
-async fn open_work(ground: &Ground, id: i64, standing: &Standing, named: Option<&str>) -> Vec<String> {
-  use crate::watches::deploy_flush::Deployments as _;
-
+// What the job's checkouts hold that the step does not: files no commit took, in every checkout the job holds,
+// since a part of the work may change any repository its item named or it borrowed. A git reading that cannot be
+// made says nothing of its own.
+async fn open_work(ground: &Ground, id: i64, standing: &Standing) -> Vec<String> {
   let held = held_checkouts(&ground.db, id, standing.assignment).await;
-  let own = held.first().map(|(repository, _)| repository.clone());
-  let mut found = uncommitted(&held).await;
 
-  for (repository, checkout) in held {
-    let stands_here = Some(repository.as_str()) == named
-      || (named.is_none() && Some(repository.as_str()) == own.as_deref());
-
-    if stands_here {
-      continue;
-    }
-
-    let Ok(head) = read_head(&checkout).await else { continue };
-    let Ok(main) = deploy_flush::Testbed.main_commit(&checkout).await else { continue };
-
-    if crate::watches::machine_turn::held_by(&checkout, &head, &main).await == Some(true) {
-      continue;
-    }
-
-    found.push(fill_marks(
-      &JOB_REVIEW.run_on_foreign,
-      &[
-        ("checkout", &repository),
-        ("repository", named.unwrap_or("the repository the job was launched on")),
-        ("commit", &head.chars().take(8).collect::<String>()),
-      ],
-    ));
-  }
-
-  found
+  uncommitted(&held).await
 }
 
 // A line for each checkout that holds files no commit took, naming them. A checkout that stands but cannot be read
@@ -696,6 +702,7 @@ enum RanOut {
 // next stage, its turn kept with its words and the report and spend of the turn that ended, so a restart between
 // this writing and the turn going out leaves a job the pass over uncarried turns carries, and no report is heard
 // twice and no orderer told twice (docs/job-review.md, 「A stage that is not examined runs on」).
+#[allow(clippy::too_many_arguments)]
 async fn ran_out(
   ground: &Ground,
   id: i64,
@@ -704,6 +711,7 @@ async fn ran_out(
   spent: Option<Spent>,
   next: i64,
   stages: &[String],
+  content: &str,
 ) -> RanOut {
   let moved = Standing {
     stage: Some(next),
@@ -714,17 +722,17 @@ async fn ran_out(
     ..standing.clone()
   };
   // The next stage opens a new session on the job's prompt, its content and its step, never on the session of the
-  // stage that ran on: the implementation is given the investigation's report, and nothing else of it
-  // (docs/job-review.md, 「The turns the review asks for」).
-  let content = fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]);
-  let turned = stage_words(ground, &moved, next, &content).await;
+  // stage that ran on: an implementation is given the investigation's report and its part's step, and a
+  // verification the report of the implementation it checks (docs/job-review.md, 「The turns the review asks for」).
+  let turned = stage_words(ground, &moved, next, content).await;
 
   let written = run(
     &ground.db,
     &format!(
       r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = 1, "review_waits" = NULL,
            "review_turn" = 'work', "review_check" = NULL, "review_words" = NULL, "review_told" = NULL,
-           "turn_words" = $3, "report" = $5, "state" = 'running', "review_session" = NULL, {SPENT_ADDED}
+           "turn_words" = $3, "report" = $5, "state" = 'running', "review_session" = NULL,
+           "review_finding" = $11, {SPENT_ADDED}
          WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
     ),
     vec![
@@ -734,10 +742,11 @@ async fn ran_out(
       spent.as_ref().map_or(0, Spent::total).into(),
       words.to_owned().into(),
       id.into(),
-      spent.and_then(|spent| spent.input_tokens).into(),
-      spent.and_then(|spent| spent.output_tokens).into(),
-      spent.and_then(|spent| spent.cache_read_tokens).into(),
-      spent.and_then(|spent| spent.cache_write_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.input_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.output_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
+      spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
+      standing.finding.clone().into(),
     ],
   )
   .await;
@@ -793,7 +802,12 @@ async fn verifier_passed(
   let stage = standing.stage.unwrap_or(stages);
 
   if stage < stages {
-    return match ran_out(ground, id, standing, words, spent, stage + 1, &standing.stages).await {
+    // The next stage is the implementation of the next part, given the investigation's report again rather than
+    // the verifier's pass, which adds nothing of what the part is to do (docs/job-review.md, 「Parts」).
+    let content =
+      fill_marks(&JOB_REVIEW.stage_report, &[("report", standing.finding.as_deref().unwrap_or_default())]);
+
+    return match ran_out(ground, id, standing, words, spent, stage + 1, &standing.stages, &content).await {
       RanOut::Handed(handed) => Some(handed),
       RanOut::Stopped | RanOut::Unwritten => None,
     };
@@ -857,12 +871,15 @@ async fn verifier_failed(
   words: &str,
   spent: Option<Spent>,
 ) -> Option<Handover> {
-  let implementation = JOB_REVIEW
-    .stage
-    .iter()
-    .position(|stage| stage.key == "implementation")
-    .and_then(|at| i64::try_from(at).ok())
-    .map(|at| at + 1)?;
+  // The implementation of the part this verification checks is the stage before it (docs/job-review.md, 「Parts」);
+  // a verification with no implementation before it is no stage this review runs.
+  let stage = standing.stage?;
+  let implementation = stage - 1;
+
+  if stage_key(implementation) != Some("implementation") {
+    return None;
+  }
+
   let rejections = standing.rejections + 1;
 
   if rejections >= JOB_REVIEW.escalate_after {
@@ -1156,7 +1173,11 @@ async fn opening(
   let words = under(head, words);
 
   match examiner {
-    Some(Examiner::None) => format!("{words}{}", JOB_REVIEW.run_on_ask),
+    Some(Examiner::None) => {
+      let parts = fill_marks(&JOB_REVIEW.part_ask, &[("parts_most", &JOB_REVIEW.parts_most.to_string())]);
+
+      format!("{words}{parts}{}", JOB_REVIEW.run_on_ask)
+    }
     Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
     _ => format!("{words}{}", JOB_REVIEW.done_ask),
   }
@@ -1266,6 +1287,38 @@ struct Plan {
 fn fixed_plan() -> Plan {
   Plan {
     steps: JOB_REVIEW.stage.iter().map(|stage| stage.plan.clone()).collect(),
+    live: None,
+    finished: false,
+  }
+}
+
+// The plan a job runs in as the parts its investigation named leave it (docs/job-review.md, 「Parts」): the
+// investigation, then one implementation and one verification for each part; the fixed plan where fewer than two
+// parts were named, since one part is the work as one line.
+fn plan_of_job(standing: &Standing) -> Plan {
+  if standing.parts.len() < 2 {
+    return fixed_plan();
+  }
+
+  let count = standing.parts.len();
+  let mut steps: Vec<String> = JOB_REVIEW
+    .stage
+    .iter()
+    .find(|stage| stage.key == "investigation")
+    .map(|stage| vec![stage.plan.clone()])
+    .unwrap_or_default();
+
+  for (at, part) in standing.parts.iter().enumerate() {
+    let index = (at + 1).to_string();
+    let count = count.to_string();
+    let fills = [("index", index.as_str()), ("count", count.as_str()), ("part", part.as_str())];
+
+    steps.push(fill_marks(&JOB_REVIEW.part_work, &fills));
+    steps.push(fill_marks(&JOB_REVIEW.part_check, &fills));
+  }
+
+  Plan {
+    steps,
     live: None,
     finished: false,
   }
@@ -1544,8 +1597,21 @@ pub async fn say_done(
   ground: &Ground,
   id: i64,
   live_checks: Vec<String>,
+  parts: Vec<String>,
 ) -> Result<BTreeMap<String, String>, Refused> {
   let standing = standing(&ground.db, id).await?;
+
+  // Only the investigation divides the work: the parts are what its report hands every implementation after it.
+  if !parts.is_empty() && standing.stage != Some(1) {
+    return Err(refused(
+      StatusCode::CONFLICT,
+      "not-investigation",
+      format!(
+        "job {id} is not at its investigation, so only the investigation divides the work: say the word without \
+         --part"
+      ),
+    ));
+  }
 
   // The checks owed once the change is live were named as the work ended, so the close names them no second time.
   if standing.turn.as_deref() == Some(CLOSE) && !live_checks.is_empty() {
@@ -1570,6 +1636,20 @@ pub async fn say_done(
         found.join("\n")
       ),
     ));
+  }
+
+  // The parts the investigation named stand on the job before the word does, so the turn's end reads both
+  // (docs/job-review.md, 「Parts」). A word said again without them keeps the ones it named before.
+  if !parts.is_empty() {
+    let kept = serde_json::to_string(&parts).map_err(Refused::failed)?;
+
+    run(
+      &ground.db,
+      r#"UPDATE "jobs" SET "review_parts" = $1 WHERE "id" = $2"#,
+      vec![kept.into(), id.into()],
+    )
+    .await
+    .map_err(|why| Refused::failed(why.detail))?;
   }
 
   let heads = held_heads(&ground.db, id, &standing).await;
@@ -1880,13 +1960,28 @@ pub async fn reported(
 
         return verifier_failed(ground, id, &standing, words, spent).await;
       }
-      Ran::On { next, stages } => match ran_out(ground, id, &standing, words, spent, next, &stages).await {
-        RanOut::Handed(handed) => return Some(handed),
-        // A job stopped meanwhile is examined by nobody and its report was not written: the turn ends here.
-        RanOut::Stopped => return None,
-        // The row would not move: the report is examined as an examined stage's would, and the orderer is told.
-        RanOut::Unwritten => {}
-      },
+      Ran::On { next, stages } => {
+        let left = standing.stage.unwrap_or_default();
+
+        // The investigation's report is the finding every part's implementation is handed.
+        if left == 1 {
+          standing.finding = Some(words.to_owned());
+        }
+
+        let content = fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]);
+
+        match ran_out(ground, id, &standing, words, spent, next, &stages, &content).await {
+          RanOut::Handed(handed) => {
+            parts_entry(ground.vars(), id, &standing, left).await;
+
+            return Some(handed);
+          }
+          // A job stopped meanwhile is examined by nobody and its report was not written: the turn ends here.
+          RanOut::Stopped => return None,
+          // The row would not move: the report is examined as an examined stage's would, and the orderer is told.
+          RanOut::Unwritten => {}
+        }
+      }
     }
 
     standing.check = Some(JOB_REVIEW.check.name.clone());
@@ -2302,23 +2397,39 @@ async fn passed(
       standing.stage = Some(next);
       standing.round = 1;
       standing.waits = None;
-      // The next stage is given the report of the stage that passed, and nothing else of it. The verification
-      // stage, which stands last, is given the change so far as well (docs/job-review.md,
-      // 「The turns the review asks for」).
+      // An implementation is given the investigation's report and its part's step; a verification the report of
+      // the implementation it checks, and the change so far as well (docs/job-review.md, 「The turns the review
+      // asks for」). The investigation's report is kept as the finding, since every part's implementation is
+      // handed it.
       let report = standing.words.clone().unwrap_or_default();
-      let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
+      let content = match stage_key(next) {
+        Some("implementation") => {
+          if stage == 1 {
+            standing.finding = Some(report.clone());
+          }
 
-      if next == stages {
-        let diff = changed_diff(&ground, standing.item).await;
+          let finding = standing.finding.clone().unwrap_or_default();
 
-        if !diff.is_empty() {
-          content.push_str(&diff);
+          fill_marks(&JOB_REVIEW.stage_report, &[("report", &finding)])
         }
-      }
+        _ => {
+          let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
+          let diff = changed_diff(&ground, standing.item).await;
+
+          if !diff.is_empty() {
+            content.push_str(&diff);
+          }
+
+          content
+        }
+      };
 
       let words = stage_words(&ground, &standing, next, &content).await;
 
-      carried_on_new(ground.clone(), sessions, id, &standing, words).await.map(|()| standing)
+      carried_on_new(ground.clone(), sessions, id, &standing, words).await?;
+      parts_entry(ground.vars(), id, &standing, stage).await;
+
+      Ok(standing)
     }
     // The work passed: the close is handed over where the change still waits on it, and the job ends once that
     // close's report passed (docs/job-review.md, 「The close's turn」).
@@ -2333,14 +2444,13 @@ async fn passed(
   }
 }
 
-/// The plan a pass goes on with, read as it stands now rather than as the launch kept it: what the launch kept
-/// says where the work reached, not how far the plan reaches, and a step the orderer split, added or took out
-/// ahead of the work reaches the job at this pass. Where the pass names the steps that follow the stage, they are
-/// saved first and the plan answered is the plan as that save left it. It is read, written and judged before the
-/// verdict is written, so a pass that goes nowhere records none, and it answers `None` where the job was called off
-/// while the plan was asked (docs/job-review.md, 「Stages」).
+/// The plan a pass goes on with, read as it stands now rather than as the launch kept it: the parts the
+/// investigation named are in it whether the report ran on or came to the orderer, and no pass puts the launch's
+/// plan back over them (docs/job-review.md, 「Parts」). It is read, written and judged before the verdict is
+/// written, so a pass that goes nowhere records none, and it answers `None` where the job was called off while the
+/// plan was asked.
 async fn plan_for(_ground: &Ground, _id: i64, standing: &mut Standing) -> Result<Option<Plan>, Refused> {
-  let plan = fixed_plan();
+  let plan = plan_of_job(standing);
 
   standing.stages.clone_from(&plan.steps);
 
@@ -2828,7 +2938,7 @@ async fn carried_on_new(
     &ground.db,
     r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = $3, "rejections" = $4,
          "review_waits" = $5, "review_turn" = $6, "review_check" = NULL, "review_words" = NULL,
-         "review_told" = NULL, "turn_words" = $7, "review_session" = NULL
+         "review_told" = NULL, "turn_words" = $7, "review_session" = NULL, "review_finding" = $9
        WHERE "id" = $8"#,
     vec![
       serde_json::to_string(&standing.stages).unwrap_or_default().into(),
@@ -2839,6 +2949,7 @@ async fn carried_on_new(
       WORK.into(),
       words.clone().into(),
       id.into(),
+      standing.finding.clone().into(),
     ],
   )
   .await?;

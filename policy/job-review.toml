@@ -73,14 +73,25 @@ close_turn = "The review passed every stage that works before the merge and perm
 run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit, then end this turn at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
 # What the turn of a stage the verifier rules on is told (docs/job-review.md, 「Stages」): the result's pass is
 # its word with `bmo job done`, and a fail leaves the word unsaid and names what does not hold.
-verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the turn, since nothing of this turn's work is left but the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the turn with that report; the implementation is handed the work again."
+verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the turn, since nothing of this turn's work is left but the next part or the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the turn with that report; the implementation of this part is handed the work again."
+# What the investigation is told of naming the parts its work divides into, closed after its own step: `{parts_most}`.
+part_ask = "\n\nWhere the work divides into parts that can be built and checked apart from one another, in one repository or several, name each with `bmo job done --part '<what the part covers>'` when you end this turn, once for each part, at most {parts_most}. Name two or more: one part runs the work as one line, and the job ends only when every part passes."
+# The step of one part's implementation, in the head and the plan: `{index}`, `{count}` and `{part}`.
+part_work = "Implementation, part {index} of {count}: {part}"
+# The step of one part's verification: `{index}`, `{count}` and `{part}`.
+part_check = "Verification, part {index} of {count}: {part}"
+# The record entry written where the investigation divided the work: `{count}` and `{parts}`, a line each.
+parts_planned = "The investigation divided the work into {count} parts, each in its own implementation and verification:\n{parts}"
+# One line of that entry: `{part}`.
+parts_planned_line = "- {part}"
+# What a word that names one part only says: the work still runs as one line, `{part}` its words.
+part_alone = "One part was named ({part}), so the work still runs as one line: name two or more to split it."
 # What was found where a stage that was to run on could not, told to the orderer with its report.
 run_on_heading = "\n\n## What was found\n\n"
 run_on_unsaid = "- Its turn did not say with `bmo job done` that the step is done, so the step is not taken as done whole."
 run_on_moved = "- Its turn said with `bmo job done` that the step is done, then a checkout moved before the turn ended, so the step is not taken as done whole."
 run_on_uncommitted = "- {checkout} holds files no commit took: {files}"
 run_on_unreadable = "- {checkout} could not be read for files no commit took ({why}): commit what it holds, or say that it holds nothing."
-run_on_foreign = "- {checkout} holds a commit outside the repository this step changes ({repository}): {commit}"
 run_on_unread = "- The step's task could not be read, so what it changes and whether its work is examined is not known."
 run_on_finished = "- The item's work order has finished, so no stage stands behind this one to hand over."
 run_on_live = "- The next stage works on the live system, which the review holds until the item's commits stand deployed."
@@ -105,10 +116,10 @@ carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be r
 orderer_examines = true
 # What agency asks the worker about its report where the orderer examines nothing and the turn did not say
 # with `bmo job done` that the work is done (docs/job-review.md, 「The checks」).
-self_question = "Is anything this job is to do still unfinished, is every check of it done, and does every change it made stand in a commit in its checkout? Finish what is left first, and commit it. Where nothing is left but what comes after this work — the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end your answer, naming each check owed once the change is live with `--live-check '<what to check>'`; it refuses while files stand outside a commit, and is said again after any commit you make later in the turn. Where something is left that this job cannot do, leave it unsaid and tell in your answer what it is and why, and exactly what the owner must do or decide where only he can settle it: your supervisor reads it."
+self_question = "Is anything this job is to do still unfinished, is every check of it done, and does every change it made stand in a commit in its checkout? Finish what is left first, and commit it. Where nothing is left but what comes after this work — the next part, the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end your answer, naming each check owed once the change is live with `--live-check '<what to check>'`; it refuses while files stand outside a commit, and is said again after any commit you make later in the turn. Where something is left that this job cannot do, leave it unsaid and tell in your answer what it is and why, and exactly what the owner must do or decide where only he can settle it: your supervisor reads it."
 # What the turn of an examined stage, and the close's, is told after its words: the turn says with `bmo job done`
 # that nothing of its work is left, and its report then passes with no question (docs/job-review.md, 「The checks」).
-done_ask = "\n\nOnce nothing of this turn's work is left but what comes after it — the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end the turn, naming each check owed once the change is live with `--live-check '<what to check>'`. It refuses while files stand outside a commit; say it again after any commit you make later in the turn. Where you leave it unsaid, your supervisor reads your report."
+done_ask = "\n\nOnce nothing of this turn's work is left but what comes after it — the next part, the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end the turn, naming each check owed once the change is live with `--live-check '<what to check>'`. It refuses while files stand outside a commit; say it again after any commit you make later in the turn. Where you leave it unsaid, your supervisor reads your report."
 # What the close's turn is told after its words: it says the close merged, naming no check, since the checks owed
 # once it is live were named as the work ended (docs/job-review.md, 「The worker's word that the work is done」).
 close_done_ask = "\n\nOnce the close merged, run `bmo job done` in this job's shell before you end the turn, naming no check: those owed once it is live were named as the work ended. It refuses while files stand outside a commit. Where the close refused, leave it unsaid and report what it refused; your supervisor reads it."
@@ -123,6 +134,9 @@ live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600
+# How many parts one investigation may name, and how many characters one part's words may hold.
+parts_most = 8
+part_chars = 600
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.
 rewrite_owes = "The goal as the save left it: {goal}. Three judgements follow, and none of them is the save's to make. The stage under way stands and is carried to its end, unless the instruction makes that stage's own step wrong: only then is the job stopped, and a stop on the owner's word is `agency/stop_job`. Work the instruction asks beyond the step under way is written behind the work as steps, or is filed as its own item. Where the goal above cannot hold what was asked without becoming a different work, that work is a new item and not a longer goal. A note tells a running job nothing of this and widens no step it is working."

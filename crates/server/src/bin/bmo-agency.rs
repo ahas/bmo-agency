@@ -305,6 +305,10 @@ enum JobVerb {
     /// A check owed once the change is live, in a sentence; given once for each.
     #[arg(long = "live-check", value_name = "what", allow_hyphen_values = true)]
     live_checks: Vec<String>,
+    /// A part an investigation divides its work into, in a sentence; given once for each, and two or more run
+    /// each part's own implementation and verification.
+    #[arg(long = "part", value_name = "what", allow_hyphen_values = true)]
+    parts: Vec<String>,
   },
 }
 
@@ -754,8 +758,8 @@ async fn run(verb: Verb) -> ExitCode {
       what: JobVerb::Borrow { repository, wait },
     } => ended(borrow::run(&repository, wait).await.map(Answer::from)),
     Verb::Job {
-      what: JobVerb::Done { live_checks },
-    } => ended(job_done::run(live_checks).await.map(Answer::from)),
+      what: JobVerb::Done { live_checks, parts },
+    } => ended(job_done::run(live_checks, parts).await.map(Answer::from)),
     Verb::Repository { what } => match what {
       RepositoryVerb::Add {
         name,

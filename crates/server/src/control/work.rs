@@ -3189,11 +3189,12 @@ impl StageSeats {
       .unwrap_or_else(|| crate::repositories::stage_seat(&item["labels"], "", role, true))
   }
 
-  /// What the stage at `stage`, counted from 1, names for its seat.
+  /// What the stage at `stage`, counted from 1, names for its seat: every part's implementation runs as the
+  /// implementation's seat and every verification as the verification's (docs/job-review.md, 「Parts」).
   fn at(&self, stage: i64) -> Option<(&str, &StageSeat)> {
-    let held = JOB_REVIEW.stage.get(usize::try_from(stage - 1).ok()?)?;
+    let key = crate::job_review::stage_key(stage)?;
 
-    self.stages.get(&held.key).map(|seat| (held.key.as_str(), seat))
+    self.stages.get(key).map(|seat| (key, seat))
   }
 
   /// What the job's row keeps, none where it keeps none or the text cannot be read.

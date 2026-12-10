@@ -22187,14 +22187,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
           }
         },
         "required": [
           "jobId",
           "heads",
-          "liveChecks"
+          "liveChecks",
+          "parts"
         ],
-        "description": "The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, and the checks\nowed once the change is live."
+        "description": "The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks\nowed once the change is live, and the parts the investigation named."
       },
       "WorkDoneAsk": {
         "type": "object",
@@ -22208,12 +22216,19 @@
               "type": "string"
             },
             "description": "checks owed once the change is live, each in a sentence"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the parts an investigation divides its work into, each in a sentence; two or more split the work"
           }
         },
         "required": [
           "runName"
         ],
-        "description": "The body that says, from a running job, that the step its turn works is done: the job named by the run it works\nin, and the checks owed once the change is live."
+        "description": "The body that says, from a running job, that the step its turn works is done: the job named by the run it works\nin, the checks owed once the change is live, and the parts an investigation divided its work into."
       },
       "Borrowing": {
         "type": "object",

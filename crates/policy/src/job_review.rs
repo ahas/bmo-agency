@@ -108,8 +108,6 @@ pub struct JobReview {
   pub run_on_uncommitted: String,
   /// A checkout that stands could not be read for files no commit took: `{checkout}` and `{why}`.
   pub run_on_unreadable: String,
-  /// A checkout holds a commit outside the repository the step changes: `{checkout}`, `{repository}`, `{commit}`.
-  pub run_on_foreign: String,
   /// The stage's task, or its plan, could not be read.
   pub run_on_unread: String,
   /// The work order has finished, so no stage stands behind this one.
@@ -164,6 +162,22 @@ pub struct JobReview {
   pub live_checks_most: usize,
   /// How many characters one such check may hold.
   pub live_check_chars: usize,
+  /// How many parts one investigation may name.
+  pub parts_most: usize,
+  /// How many characters one part's words may hold.
+  pub part_chars: usize,
+  /// What the investigation is told of naming the parts its work divides into: `{parts_most}`.
+  pub part_ask: String,
+  /// The step of one part's implementation: `{index}`, `{count}` and `{part}`.
+  pub part_work: String,
+  /// The step of one part's verification: `{index}`, `{count}` and `{part}`.
+  pub part_check: String,
+  /// The record entry written where the investigation divided the work: `{count}` and `{parts}`.
+  pub parts_planned: String,
+  /// One line of that entry: `{part}`.
+  pub parts_planned_line: String,
+  /// What a word that names one part only says: the work still runs as one line, `{part}` its words.
+  pub part_alone: String,
   /// What a further instruction is answered with: the three judgements its save leaves to the orderer, `{goal}`.
   pub rewrite_owes: String,
   /// What a supervisor filing or launching an item that names no agent is answered with: `{item}`, the item it

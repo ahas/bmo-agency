@@ -24,7 +24,12 @@ async fn server(told: Arc<Mutex<Vec<Value>>>) -> u16 {
 
         (
           axum::http::StatusCode::CREATED,
-          axum::Json(json!({ "jobId": 7, "heads": {}, "liveChecks": asked["liveChecks"] })),
+          axum::Json(json!({
+            "jobId": 7,
+            "heads": {},
+            "liveChecks": asked["liveChecks"],
+            "parts": asked.get("parts").cloned().unwrap_or_else(|| json!([])),
+          })),
         )
       }
     }),
@@ -35,9 +40,16 @@ async fn server(told: Arc<Mutex<Vec<Value>>>) -> u16 {
 }
 
 // `bmo job done` as a job's shell runs it, with the variables given and none of the run's own of the caller's.
-fn done(data: &std::path::Path, port: u16, env: &[(&str, String)]) -> (i32, String) {
-  let ran = std::process::Command::new(binary::path("bmo-agency"))
-    .args(["job", "done", "--live-check", "the filter offers the four categories"])
+fn done(data: &std::path::Path, port: u16, env: &[(&str, String)], parts: &[&str]) -> (i32, String) {
+  let mut command = std::process::Command::new(binary::path("bmo-agency"));
+
+  command.args(["job", "done", "--live-check", "the filter offers the four categories"]);
+
+  for part in parts {
+    command.args(["--part", part]);
+  }
+
+  let ran = command
     .env("BMO_DATA_DIR", data)
     .env("AGENCY_CONTROL_PORT", port.to_string())
     .env("BMO_MCP_TOKEN", "a-job-token")
@@ -73,8 +85,12 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
   )
   .unwrap();
 
-  let (code, said) =
-    done(data.path(), port, &[("BMO_AGENT_PLACE", place.path().to_string_lossy().into_owned())]);
+  let (code, said) = done(
+    data.path(),
+    port,
+    &[("BMO_AGENT_PLACE", place.path().to_string_lossy().into_owned())],
+    &[],
+  );
 
   assert_eq!(code, 0, "{said}");
   assert!(said.contains("job 7 said its work is done"), "{said}");
@@ -84,10 +100,23 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
     "the word names the job's run"
   );
 
+  // The parts an investigation names go to the server, and the lines say what the work runs in.
+  let (code, said) = done(
+    data.path(),
+    port,
+    &[("BMO_AGENT_PLACE", place.path().to_string_lossy().into_owned())],
+    &["Mend the guard", "Mend its test"],
+  );
+
+  assert_eq!(code, 0, "{said}");
+  assert!(said.contains("the work runs in 2 parts"), "{said}");
+  assert!(said.contains("Mend the guard") && said.contains("Mend its test"), "{said}");
+  assert_eq!(told.lock().unwrap()[1]["parts"], json!(["Mend the guard", "Mend its test"]));
+
   // A process in no run of a job is refused, and nothing is told.
-  let (code, said) = done(data.path(), port, &[]);
+  let (code, said) = done(data.path(), port, &[], &[]);
 
   assert_ne!(code, 0, "{said}");
   assert!(said.contains("not run inside one"), "{said}");
-  assert_eq!(told.lock().unwrap().len(), 1);
+  assert_eq!(told.lock().unwrap().len(), 2);
 }
