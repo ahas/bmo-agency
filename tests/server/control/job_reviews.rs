@@ -3791,9 +3791,14 @@ async fn the_verifier_fails_the_change_and_hands_the_implementation_the_work() {
 
   let turn = owed_turn(&scratch, 81).await;
   let words = turn[1].as_str().unwrap_or_default();
+  let review = &policy::job_review::JOB_REVIEW;
 
   assert!(words.contains("The verifier checked the change and it does not pass"), "{words}");
   assert!(words.contains("The guard still refuses a good command."), "{words}");
+  assert!(
+    words.contains(review.run_on_ask.trim()) && !words.contains(review.done_ask.trim()),
+    "the rework works a stage that is not examined, so it is asked for the word that runs it on: {words}"
+  );
   assert_eq!(
     scratch.count(r#"SELECT "rejections" FROM "jobs" WHERE "id" = 81"#, vec![]).await,
     1,
@@ -3825,6 +3830,128 @@ async fn the_verifier_fails_the_change_and_hands_the_implementation_the_work() {
     1,
     "the verifier's fail is one note in the job's log, carrying its code"
   );
+}
+
+// The rework a failed verification hands back works a stage that is not examined, so it is closed with that stage's
+// own word: the turn saying it runs the change on to the verification again, with the rework's report and the diff
+// beside it, and nothing told to the orderer (docs/job-review.md, 「A stage that is not examined runs on」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rework_after_a_failed_verification_runs_on_to_the_verification() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let review = &policy::job_review::JOB_REVIEW;
+
+  peers.lock().unwrap().items.insert(125, item(125, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-vw", 85, 125, &fixed_plan(), 3).await;
+
+  // A checkout standing on the item's branch, one commit ahead of its main.
+  let base = checkout_of(&scratch, home.path(), "worker-vw", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  crate::support::git::git(&["-C", &at, "checkout", "-q", "-b", "work/125"]);
+  std::fs::write(std::path::Path::new(&base).join("guard.txt"), "cut\n").unwrap();
+  crate::support::git::git(&["-C", &at, "add", "guard.txt"]);
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
+
+  agency_server::job_review::reported(&ground, 85, "The guard still refuses a good command.", None, true)
+    .await;
+
+  assert_eq!(
+    stands(&scratch, 85).await,
+    json!({ "stage": 2, "waits": null, "turn": "work" }),
+    "the failed change went back to the implementation"
+  );
+
+  // The rework's turn went out, which is what stands the job running again as the turn is carried.
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 85"#, vec![]).await;
+  said_done(&ground, 85, &[]).await;
+
+  let handed =
+    agency_server::job_review::reported(&ground, 85, "The guard now takes a good command.", None, true)
+      .await
+      .expect("the rework ran on to the verification");
+
+  assert!(
+    handed.words.contains("stage 3 of 3"),
+    "the verification is handed over again: {}",
+    handed.words
+  );
+  assert!(
+    handed.words.contains(review.verifier_ask.trim()),
+    "the verifier is asked to rule on the change: {}",
+    handed.words
+  );
+  assert!(
+    handed.words.contains("The guard now takes a good command."),
+    "the rework's own report goes with it: {}",
+    handed.words
+  );
+  assert!(handed.words.contains("guard.txt"), "the change's diff goes with it: {}", handed.words);
+  assert!(
+    !handed.words.contains("The review passed"),
+    "nothing examined the rework, so the verifier is told of no passing: {}",
+    handed.words
+  );
+
+  assert_eq!(
+    stands(&scratch, 85).await,
+    json!({ "stage": 3, "waits": null, "turn": "work" }),
+    "the rework ran on, with its turn going out"
+  );
+  assert_eq!(waits(&scratch, 85).await, Value::Null, "no wait is written where a stage ran on");
+
+  let held = peers.lock().unwrap();
+  let kinds: Vec<&str> = held.reviews[&125].iter().filter_map(|one| one["kind"].as_str()).collect();
+
+  assert_eq!(
+    kinds,
+    ["report", "rejection", "report"],
+    "the rework's report stands with no verdict: {kinds:?}"
+  );
+  assert!(held.instructed().is_empty(), "nothing was told to the orderer: {:?}", held.instructed());
+}
+
+// Where a stage that is not examined could not run on and its report reached the orderer, the rework the orderer
+// sends back is closed with that stage's own word as well, so the mended work runs on to the stage behind it instead
+// of coming back for a second examination of a report nobody is asked to read
+// (docs/job-review.md, 「A stage that is not examined runs on」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rework_of_a_stage_that_is_not_examined_is_asked_for_the_word_that_runs_it_on() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "reworking-chat-agent";
+  let asked = &policy::job_review::JOB_REVIEW;
+
+  carrying(agent, "run-rw");
+  // The implementation's turn did not say its step is done, so its report is told with what was found.
+  running(&scratch, "worker-rw", 86, 126, &[]).await;
+  agency_server::job_review::reported(
+    &ground,
+    86,
+    "The guard is cut, though its test still fails.",
+    None,
+    true,
+  )
+  .await;
+
+  let (status, member) = review(port, agent, 86, "reject", Some("Mend its test before you end.")).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  let words = owed_turn(&scratch, 86).await[1].as_str().unwrap_or_default().to_owned();
+
+  assert!(words.contains("Mend its test before you end."), "{words}");
+  assert!(
+    words.contains(asked.run_on_ask.trim()) && !words.contains(asked.done_ask.trim()),
+    "the rework works a stage that is not examined, so it is asked for the word that runs it on: {words}"
+  );
+
+  // The rework goes out as a turn of the job; this ground stands no places, so it fails as it goes out.
+  until_state(port, 86, "stopped").await;
+  turn_marks::ended(agent, "run-rw");
 }
 
 // Once the verifier has sent the work back as often as the review's ceiling, its failed report goes to the orderer

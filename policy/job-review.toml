@@ -51,7 +51,7 @@ take_it = "Take the work as it stands: the job goes on without those fixes"
 # Why taking it is recommended: the choice the work needs once sending it back no longer moves it.
 take_it_why = "Sending it back again has not moved the work, so going on is what moves it; what the review finds missing stays named in the report."
 # The review opened as the job is launched: `{stages}`, how many, and `{plan}`, the steps a line each.
-opened = "The work runs in {stages} stage(s), each ruled on before the next:\n{plan}"
+opened = "The work runs in {stages} stage(s), in this order:\n{plan}"
 # The review opened on a job resumed from a stopped one, as the entry that says where it picks up: `{job}`, the job it
 # took up, `{stage}`, the stage it goes on from, and `{plan}`, the steps a line each.
 resumed = "Resumed from job {job}: the work goes on from stage {stage}, and the stages before it are not done again:\n{plan}"
@@ -77,9 +77,9 @@ orderer_said_one = "{index}. {words}"
 stage_diff = "\n\n## The change so far in {repository}\n\n{diff}"
 # What stands after a diff the workspace's bound cut.
 stage_diff_cut = "\n\n… the diff stands cut at its bound."
-# A stage handed over once the one before passed, under the head that already names its number of how many and its
-# step: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}` may be named.
-next_stage = "The review passed the stage before this one. Do this stage now."
+# A stage handed over once the one before passed or ran on, under the head that already names its number of how
+# many and its step: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}` may be named.
+next_stage = "The stage before this one is done. Do this stage now."
 # A stage that goes on from where a stopped job left off, under the head that already names its number of how many
 # and its step: `{job}`, the job it took up, may be named.
 resumed_stage = "Job {job} stopped in this stage. Go on from where it left off: the stages before this one are done, so start from what the branch holds and from the handoff above, and do not investigate again."

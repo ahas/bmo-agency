@@ -151,13 +151,14 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `bmo job done` that the step is done, and only where it is done whole («The worker's word that the work is
   done»), then to end the turn with its report and call no tool after it; a step that changed no file has nothing
   to commit. Nothing is read off the report's words.
-- **With the word the stage runs on.** Where the turn's word stands as its end is heard, every checkout the job holds is clean
-  of uncommitted files, and every commit those checkouts hold stands in the repository the step names — or the
-  step names none, and no commit stands outside the checkout the job was launched on — then the report is written
-  onto the item's review as any report is, with no verdict beside it since none was given, the stage's task is
-  `done`, and the next stage is handed over in the same session at once. No check comes due, no instruction goes to
-  the orderer, and no wait is written: the job goes on running while nobody is told of it. A plan never ends on a
-  step that is not examined, so a stage running on always has a stage behind it to hand over.
+- **With the word the stage runs on.** Where the turn's word stands as its end is heard, every checkout the
+  job holds is clean of uncommitted files, and every commit those checkouts hold stands in the repository
+  the step names — or the step names none, and no commit stands outside the checkout the job was launched on
+  — then the report is written onto the item's review as any report is, with no verdict beside it since none
+  was given, the stage's task is `done`, and the next stage is handed over in a new session of its own at
+  once. No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
+  running while nobody is told of it. A plan never ends on a step that is not examined, so a stage running
+  on always has a stage behind it to hand over.
 - **Where the work is not whole, the orderer is told at once.** Without the word, where a checkout holds files no
   commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
   finished, the report is examined as an examined stage's report is: the check comes due and its instruction goes
@@ -271,8 +272,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   taken as the turn's end is heard: it stands only where every checkout still stands there, so a commit after it
   leaves it behind until it is said again. A turn going out, and the job's end, let go of a word no end took.
 - **Every turn whose report is read is told how to say it:** the stage that is not examined, the examined work
-  stage, the close's turn and agency's own question each close with the policy's words for it. The close's turn
-  names no check, since those owed once it is live were named as the work ended, and a check it names is refused.
+  stage, the close's turn and agency's own question each close with the policy's words for it. A rework of a stage
+  that is not examined closes with that stage's own words as well, so a rework that ends whole runs on to the
+  stage behind it, as the stage's first turn does. The close's turn names no check, since those owed once it is
+  live were named as the work ended, and a check it names is refused.
 - **What the turn made of the word is kept with the words a check is told with,** so a restart between the turn's
   end and the review's move reads it as the end left it. The checks it named go under those words wherever they
   are told, the orderer's own examination included.

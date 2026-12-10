@@ -8,7 +8,7 @@ Korean text uses the word people commonly say, Sino-Korean or loanword included 
 
 ## The report
 
-A turn ends the moment it stops on words outside a tool call, and those words are your report, examined by the supervisor that ordered the work; it may answer with a question, a rework or the next stage in this same session. The report never speaks in the supervisor's voice or addresses the owner.
+A turn ends the moment it stops on words outside a tool call, and those words are your report. Who reads it is what this turn's own words say: the stage the review hands over next, or the supervisor that ordered the work, which may answer with a question or a rework in this same session. The report never speaks in the supervisor's voice or addresses the owner.
 
 - **The report is the whole account of the step, never one line:** what was done, what was really checked and with what outcome, and what was not checked; nothing promised for later.
 - **Nothing unfinished is reported as finished:** a part of the step not carried out, or a check not run or not passed, is said to be so.

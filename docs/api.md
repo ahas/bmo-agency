@@ -2993,8 +2993,8 @@ service.
   its stage is examined by the orderer the job stands `reviewing` and its orderer is told the check due now
   (`job-review`). Where the stage's step is not examined, its turn ended with the mark that stage is asked for,
   and what its checkouts hold is that step's own committed work, no check comes due: the report stands on the
-  record with no verdict beside it, the stage's task is `done`, and the next stage's turn goes out in the same
-  session, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
+  record with no verdict beside it, the stage's task is `done`, and the next stage's turn goes out in a new session
+  of its own, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
   investigation and the implementation name no examiner, so a coder's report runs on to the verification with its
   own words and the change's diff beside it, and the orderer reads no report of the work's stages. The
   verification stage is ruled on by the verifier itself: a pass hands the close over, and a fail sends the

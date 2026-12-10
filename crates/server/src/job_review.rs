@@ -655,12 +655,28 @@ async fn asked_on(
   }
 }
 
+// The words a rework goes out with, closed with the word its own turn is asked for where the stage it works is not
+// examined: a rework that ends whole then runs on to the stage behind it, as the stage's first turn does, instead of
+// coming back to the orderer with a second report of that stage. A rework of an examined stage, and one of the final
+// report, is closed with nothing of its own.
+async fn rework_on(
+  vars: &BTreeMap<String, String>,
+  item: i64,
+  stage: Option<i64>,
+  words: String,
+) -> String {
+  match stage {
+    Some(stage) if asks_mark(vars, item, stage).await => asked_on(vars, item, stage, words).await,
+    _ => words,
+  }
+}
+
 /// What the end of a stage's turn came to where the stage may be one that is not examined
 /// (docs/job-review.md, 「A stage that is not examined runs on」).
 enum Ran {
   /// The stage is examined, or the job runs no plan of steps: its report is examined as any other.
   Examined,
-  /// The step is done whole: stage `next` of the plan `stages` goes out at once, in the same session.
+  /// The step is done whole: stage `next` of the plan `stages` goes out at once in a new session of its own.
   On { next: i64, stages: Vec<String> },
   /// The verifier ruled on the change: whether it passes, and what the job's checkouts hold that does not.
   Verdict { pass: bool, found: Vec<String> },
@@ -1058,7 +1074,7 @@ async fn verifier_failed(
   let body = fill_marks(&JOB_REVIEW.verifier_rejection, &[("words", &grounds)]);
   let turned = under(
     head(ground.vars(), standing.item, Some(implementation), &standing.stages).await,
-    body.clone(),
+    rework_on(ground.vars(), standing.item, Some(implementation), body.clone()).await,
   );
   let written = run(
     db,
@@ -2621,6 +2637,7 @@ async fn acted(
       standing.round += 1;
       standing.check = None;
       let words = fill_marks(&JOB_REVIEW.correction_turn, &[("words", text)]);
+      let words = rework_on(ground.vars(), item, standing.stage, words).await;
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
 
@@ -2635,6 +2652,7 @@ async fn acted(
       standing.round += 1;
       standing.check = None;
       let words = fill_marks(&JOB_REVIEW.rejection_turn, &[("words", text)]);
+      let words = rework_on(ground.vars(), item, standing.stage, words).await;
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
 
