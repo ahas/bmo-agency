@@ -141,7 +141,19 @@ async fn moved(
         .with_code("no-seats"),
     );
   };
-  let named = judged(ground, &Stage { id, item, key, role: &role }, &worker, &config, wanted).await?;
+  let named = judged(
+    ground,
+    &Stage {
+      id,
+      item,
+      key,
+      role: &role,
+    },
+    &worker,
+    &config,
+    wanted,
+  )
+  .await?;
   let previous = config.stages.get(key).cloned();
   let seat = StageSeat {
     agent: named.0.clone(),
@@ -229,7 +241,12 @@ async fn judged(
   config: &StageSeats,
   wanted: &Wanted,
 ) -> Result<(Option<String>, Option<String>), Refused> {
-  let Stage { id, item, key, role } = *stage;
+  let Stage {
+    id,
+    item,
+    key,
+    role,
+  } = *stage;
   let (label, model) = match wanted {
     Wanted::Agent(agent) => (Some(agent.as_str()), None),
     Wanted::Model(model) => (None, Some(model.as_str())),
