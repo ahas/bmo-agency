@@ -74,8 +74,16 @@ orderer_said_one = "{index}. {words}"
 # What the verification stage is told of the change so far: the diff of the job's branch against its main, one
 # section per repository, with `{repository}` and `{diff}`.
 stage_diff = "\n\n## The change so far in {repository}\n\n{diff}"
-# What stands after a diff the workspace's bound cut.
-stage_diff_cut = "\n\n… the diff stands cut at its bound."
+# The most bytes the diffs of all the repositories may hold together to stand in the verification's instruction. A
+# change past it is handed as one file for each repository instead, whole, so the instruction stays within what one
+# line to the agent may hold.
+stage_diff_most = 150000
+# What the verification stage is told of a change too large to stand in its instruction: the diff of each repository
+# is a file read to its last line, `{files}`, one `stage_diff_file` for each.
+stage_diff_files = "\n\n## The change so far\n\nThe change is too large to stand in this instruction, so the diff of each repository is a file, whole and uncut. Read every file to its last line, in ranges where it is long, and rule on nothing in a file you have not read to its end; where your read tool cuts a long line, read the rest of that line with the shell. A subagent is given the file and its line range, and the ranges together leave no line out.\n\n{files}"
+# One file of that list: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`, the checkout standing on
+# the branch there.
+stage_diff_file = "- {repository}: `{path}`, {lines} lines, {bytes} bytes (checkout: {checkout})"
 # A stage handed over once the one before passed or ran on, under the head that already names its number of how
 # many and its step: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}` may be named.
 next_stage = "The stage before this one is done. Do this stage now."
@@ -194,7 +202,7 @@ plan = "Do the work the goal asks, building on the investigation above, until ev
 key = "verification"
 role = "verifier"
 examiner = "verifier"
-plan = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff above. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
+plan = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
 
 # The check every report is examined by, with what it requires.
 [check]

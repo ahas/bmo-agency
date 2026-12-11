@@ -881,6 +881,196 @@ async fn a_resumed_verification_is_given_the_stopped_job_s_last_implementation_r
   assert!(opening.contains("work.txt"), "the change's diff is handed over: {opening}");
 }
 
+// A checkout of the repository `name`, standing on `work/<item>` with one commit adding a file of `lines` lines of
+// about a hundred bytes each, the first and last line carrying `name`.
+async fn changed_repository(
+  scratch: &Scratch,
+  home: &std::path::Path,
+  name: &str,
+  item: i64,
+  lines: usize,
+) -> String {
+  use crate::support::git::{at, git};
+
+  if store::one(
+    scratch.db(),
+    r#"SELECT 1 AS "one" FROM "repositories" WHERE "name" = $1"#,
+    vec![name.into()],
+  )
+  .await
+  .unwrap()
+  .is_none()
+  {
+    repository(scratch.db(), name, &format!("/checkouts/{name}"), &[]).await;
+  }
+
+  let base = checkout_of(scratch, home, name, false, false).await;
+  let pad = "x".repeat(70);
+  let body: String = (0..lines)
+    .map(|at| match at {
+      0 => format!("first {name} {pad}\n"),
+      last if last + 1 == lines => format!("last {name} {pad}\n"),
+      middle => format!("line {middle:07} {pad}\n"),
+    })
+    .collect();
+
+  git(&["-C", &at(std::path::Path::new(&base)), "checkout", "-q", "-b", &format!("work/{item}")]);
+  std::fs::write(std::path::Path::new(&base).join("big.txt"), body).unwrap();
+  git(&["-C", &base, "add", "big.txt"]);
+  git(&["-C", &base, "commit", "-q", "-m", "work"]);
+
+  base
+}
+
+fn change_files(ground: &Ground, worker: &str, item: i64) -> std::path::PathBuf {
+  agency_server::places::dev::item_scratches(ground, worker)
+    .join(item.to_string())
+    .join("change")
+}
+
+// A change whose diffs together pass the line one request to the agent may hold, one of them past the console's
+// bound too, is handed to the verification as a file for each repository: the instruction stays small, names every
+// file with its size, and each file holds its diff from the first changed line to the last
+// (docs/job-review.md, 「The turns the review asks for」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_past_the_line_s_bound_is_handed_to_the_verification_as_whole_files() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+
+  running(&scratch, "worker-big", 80, 130, &["Investigate", "Implement", "Verify"]).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 80"#, vec![]).await;
+
+  for (name, lines) in [("worker-big", 7_500), ("other-one", 3_500), ("other-two", 1_800)] {
+    changed_repository(&scratch, home.path(), name, 130, lines).await;
+  }
+
+  said_done(&ground, 80, &[]).await;
+
+  let handed = agency_server::job_review::reported(&ground, 80, "The change is made.", None, true)
+    .await
+    .expect("the implementation ran on to the verification");
+  let folder = change_files(&ground, "worker-big", 130);
+  let mut total = 0;
+
+  for name in ["worker-big", "other-one", "other-two"] {
+    let path = folder.join(format!("{name}.diff"));
+    let diff = std::fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display()));
+
+    total += diff.len();
+    assert!(
+      handed.words.contains(&path.to_string_lossy().into_owned()),
+      "{name}: {}",
+      handed.words.len()
+    );
+    assert!(
+      diff.contains(&format!("+first {name} ")),
+      "{name}: the first changed line stands in its file"
+    );
+    assert!(
+      diff.contains(&format!("+last {name} ")),
+      "{name}: the last changed line stands in its file"
+    );
+    assert!(
+      handed.words.contains(&format!("{} lines, {} bytes", diff.lines().count(), diff.len())),
+      "{name}: its size is told: {}",
+      handed.words
+    );
+  }
+
+  assert!(total > herdr::LINE_CAP_BYTES, "the change is past the line's bound: {total}");
+  assert!(
+    std::fs::read_to_string(folder.join("worker-big.diff")).unwrap().chars().count()
+      > policy::workers::WORKERS.workspace_patch_most,
+    "one diff is past the console's bound too"
+  );
+
+  let said = serde_json::to_string(&handed.words).unwrap();
+
+  assert!(
+    said.len() < herdr::LINE_CAP_BYTES,
+    "the instruction stays within the line: {}",
+    said.len()
+  );
+  assert!(!handed.words.contains("+first worker-big"), "no diff stands in the instruction");
+
+  let sent = owed_turn(&scratch, 80).await[1].as_str().unwrap_or_default().to_owned();
+
+  assert!(serde_json::to_string(&sent).unwrap().len() < herdr::LINE_CAP_BYTES, "{}", sent.len());
+}
+
+// A verification taken up again writes the files anew in the new job's checkout: what a job before it left there
+// is replaced, and a repository whose change is gone leaves no file; a repository whose branch no commit joins to
+// its main stops the stage from opening, naming the repository.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_verification_taken_up_again_writes_its_files_anew_and_refuses_a_branch_it_cannot_read() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+
+  stopped_and_resumed(&scratch, 74, 75, 131, 3).await;
+  changed_repository(&scratch, home.path(), "worker-r", 131, 6_000).await;
+
+  let other = changed_repository(&scratch, home.path(), "other-r", 131, 3_000).await;
+  let folder = change_files(&ground, "worker-r", 131);
+
+  std::fs::create_dir_all(&folder).unwrap();
+  std::fs::write(folder.join("gone.diff"), "left by a job before\n").unwrap();
+
+  let opening = agency_server::job_review::opened(&ground, 75)
+    .await
+    .expect("the review opens on the verification");
+
+  assert!(opening.contains("worker-r.diff") && opening.contains("other-r.diff"), "{opening}");
+  assert!(folder.join("worker-r.diff").exists() && folder.join("other-r.diff").exists());
+  assert!(!folder.join("gone.diff").exists(), "what a job before left is cleared");
+
+  let base = home.path().join("worker-r");
+  let at = crate::support::git::at(&base);
+
+  std::fs::OpenOptions::new()
+    .append(true)
+    .open(base.join("big.txt"))
+    .and_then(|mut file| std::io::Write::write_all(&mut file, b"newest line\n"))
+    .unwrap();
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-a", "-m", "more"]);
+  crate::support::git::git(&["-C", &other, "checkout", "-q", "main"]);
+  crate::support::git::git(&["-C", &other, "branch", "-q", "-D", "work/131"]);
+
+  agency_server::job_review::opened(&ground, 75).await.expect("the review opens again");
+
+  assert!(
+    std::fs::read_to_string(folder.join("worker-r.diff")).unwrap().contains("+newest line"),
+    "the file holds the new change"
+  );
+  assert!(!folder.join("other-r.diff").exists(), "a repository with no change leaves no file");
+}
+
+// A repository whose branch shares no commit with its main cannot be read as a change: the stage does not open on
+// less of it, and the error names the repository.
+#[tokio::test]
+async fn a_branch_no_commit_joins_to_its_main_opens_no_verification() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+
+  stopped_and_resumed(&scratch, 76, 77, 132, 3).await;
+
+  let base = checkout_of(&scratch, home.path(), "worker-r", false, false).await;
+
+  crate::support::git::git(&["-C", &base, "checkout", "-q", "--orphan", "work/132"]);
+  crate::support::git::git(&["-C", &base, "commit", "-q", "--allow-empty", "-m", "lost"]);
+
+  let why = agency_server::job_review::opened(&ground, 77)
+    .await
+    .expect_err("the stage does not open");
+
+  assert!(why.contains("worker-r") && why.contains("item 132"), "{why}");
+}
+
 // The writing that carries a job on is what lets go of its report's check (docs/job-review.md, 「The checks」):
 // refused, the check stays due and owed as it was, and the next verdict carries the job on. A row left standing
 // under review with no check, no turn, no wait and no question would be told to nobody and passed by nobody.

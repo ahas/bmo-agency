@@ -221,7 +221,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   every job's investigation stage unless the item names another agent or model for it. Its line is the worker
   line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks the work against the plan and rules on it.** Seeded from `prompts/roles/verifier.md`, it
-  reads the plan the investigation left, handed to it with the coder's report, against the diff, and confirms each
+  reads the plan the investigation left, handed to it with the coder's report, against the diff (in the instruction, or as files it reads to their last line where the change is large), and confirms each
   step was carried out as written with the test it names, and each check the report names passed in its record.
   It runs, writes and investigates nothing: the tests are the coder's, and a test the plan names that is missing
   or a check with no passing record is a fail. It runs every job's verification stage, once over the whole work

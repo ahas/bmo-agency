@@ -123,16 +123,19 @@ fn changed_files(base: &str, main: &str, branch: &str, path: Option<&str>) -> Ve
   files
 }
 
-// The branch's diff against main, with what is open where `path` stands on it, cut at the policy's bound.
-fn patch(base: &str, main: &str, branch: &str, path: Option<&str>) -> (String, bool) {
-  let Ok(parted) = git_at(base, &["merge-base", main, branch]) else {
-    return (String::new(), false);
-  };
-  let whole = match path {
+// The branch's diff against main, whole, with what is open where `path` stands on it.
+fn whole_patch(base: &str, main: &str, branch: &str, path: Option<&str>) -> Result<String, String> {
+  let parted = git_at(base, &["merge-base", main, branch])?;
+
+  match path {
     Some(path) => git_at(path, &["diff", "--no-color", &parted]),
     None => git_at(base, &["diff", "--no-color", &parted, branch]),
   }
-  .unwrap_or_default();
+}
+
+// The branch's diff against main, with what is open where `path` stands on it, cut at the policy's bound.
+fn patch(base: &str, main: &str, branch: &str, path: Option<&str>) -> (String, bool) {
+  let whole = whole_patch(base, main, branch, path).unwrap_or_default();
   let most = WORKERS.workspace_patch_most;
 
   match whole.char_indices().nth(most) {
@@ -519,4 +522,63 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
   }
 
   Ok(())
+}
+
+/// The change the item's branch holds in one repository, read whole.
+#[derive(Clone, Debug)]
+pub struct BranchChange {
+  pub repository: String,
+  /// The checkout standing on the branch, where one of the workers does.
+  pub checkout: Option<String>,
+  pub diff: String,
+}
+
+/// The item's branch in every repository it stands in, each with its diff read whole and never cut. A repository
+/// whose branches, merge-base or diff cannot be read is an error naming it.
+pub async fn changes(ground: &Ground, item: i64) -> Result<Vec<BranchChange>, Refusal> {
+  let branch = job_branch(item);
+  let bases = bases(ground).await?;
+  let workers = crate::queue::workers::workers(&ground.db).await?;
+  let named = branch.clone();
+  let read = tokio::task::spawn_blocking(move || {
+    let mut changes = Vec::new();
+
+    for base in bases {
+      let held = git_at(&base.path, &["for-each-ref", "--format=%(refname:short)", "refs/heads/work/"])
+        .map_err(|why| format!("{}: its branches could not be listed: {why}", base.name))?;
+
+      if !held.lines().any(|name| name == named) {
+        continue;
+      }
+
+      let path = standing_path(&base.path, &named);
+      let main = compared_main(&base.path);
+      let diff = whole_patch(&base.path, &main, &named, path.as_deref()).map_err(|why| {
+        format!("{}: the diff of {named} against {main} could not be read: {why}", base.name)
+      })?;
+
+      changes.push((base.name, path, diff));
+    }
+
+    Ok::<_, String>(changes)
+  })
+  .await
+  .map_err(|why| Refusal::failed(why.to_string()))?
+  .map_err(Refusal::failed)?;
+
+  Ok(
+    read
+      .into_iter()
+      .map(|(repository, path, diff)| BranchChange {
+        checkout: path.as_deref().and_then(|path| {
+          workers
+            .iter()
+            .find(|worker| same_place(&worker.cwd, path))
+            .map(|worker| worker.name.clone())
+        }),
+        repository,
+        diff,
+      })
+      .collect(),
+  )
 }

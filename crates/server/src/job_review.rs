@@ -1525,7 +1525,7 @@ async fn opening(
 
         content.push_str(&plan_told(standing));
         content.push_str(&orderer_said(ground, standing.resumed_from.unwrap_or(id), standing.item).await?);
-        content.push_str(&changed_diff(ground, standing.item).await?);
+        content.push_str(&changed_diff(ground, standing.item, &standing.worker).await?);
         content
       }
     };
@@ -1697,7 +1697,7 @@ async fn handover_content(
       content.push_str(&plan_told(standing));
       content.push_str(&orderer_said(ground, id, standing.item).await?);
 
-      let diff = changed_diff(ground, standing.item).await?;
+      let diff = changed_diff(ground, standing.item, &standing.worker).await?;
 
       if !diff.is_empty() {
         content.push_str(&diff);
@@ -1709,33 +1709,66 @@ async fn handover_content(
   })
 }
 
-// The diff of the job's branch against its main, one section per repository: what the verification stage is given
-// of the change the stages before it built (docs/job-review.md, 「The turns the review asks for」). A reading that
-// cannot be made is an error naming the item.
-async fn changed_diff(ground: &Ground, item: i64) -> Result<String, String> {
-  let readings = crate::places::workspace::branches(ground, item)
+// The diff of the job's branch against its main: what the verification stage is given of the change the stages
+// before it built (docs/job-review.md, 「The turns the review asks for」). Up to the policy's bound the diffs stand
+// in the instruction, one section per repository; past it each repository's whole diff is a file in the item's
+// scratch of `worker`, and the instruction names the files. A reading that cannot be made, or files that cannot be
+// written, is an error naming the item.
+async fn changed_diff(ground: &Ground, item: i64, worker: &str) -> Result<String, String> {
+  let changes: Vec<_> = crate::places::workspace::changes(ground, item)
     .await
-    .map_err(|why| format!("item {item}: the change its job's branches hold could not be read: {why}"))?;
-  let mut parts = Vec::new();
+    .map_err(|why| format!("item {item}: the change its job's branches hold could not be read: {why}"))?
+    .into_iter()
+    .filter(|change| !change.diff.trim().is_empty())
+    .collect();
+  let size: usize = changes.iter().map(|change| change.diff.len()).sum();
 
-  for reading in readings {
-    if reading.patch.trim().is_empty() {
-      continue;
-    }
+  if size <= JOB_REVIEW.stage_diff_most {
+    return Ok(
+      changes
+        .iter()
+        .map(|change| {
+          fill_marks(
+            &JOB_REVIEW.stage_diff,
+            &[("repository", change.repository.as_str()), ("diff", change.diff.as_str())],
+          )
+        })
+        .collect::<Vec<_>>()
+        .join("\n"),
+    );
+  }
 
-    let mut diff = reading.patch.clone();
+  let folder = crate::places::dev::item_scratches(ground, worker).join(item.to_string()).join("change");
+  let fault = |why: std::io::Error| {
+    format!("item {item}: the change could not be written as files in {}: {why}", folder.display())
+  };
 
-    if reading.patch_cut {
-      diff.push_str(&JOB_REVIEW.stage_diff_cut);
-    }
+  match tokio::fs::remove_dir_all(&folder).await {
+    Err(why) if why.kind() != std::io::ErrorKind::NotFound => return Err(fault(why)),
+    _ => {}
+  }
 
-    parts.push(fill_marks(
-      &JOB_REVIEW.stage_diff,
-      &[("repository", reading.repository.as_str()), ("diff", diff.as_str())],
+  tokio::fs::create_dir_all(&folder).await.map_err(fault)?;
+
+  let mut files = Vec::new();
+
+  for change in &changes {
+    let path = folder.join(format!("{}.diff", change.repository));
+
+    tokio::fs::write(&path, format!("{}\n", change.diff)).await.map_err(fault)?;
+    files.push(fill_marks(
+      &JOB_REVIEW.stage_diff_file,
+      &[
+        ("repository", change.repository.as_str()),
+        ("path", &path.to_string_lossy()),
+        ("lines", &(change.diff.lines().count()).to_string()),
+        ("bytes", &(change.diff.len() + 1).to_string()),
+        ("checkout", change.checkout.as_deref().unwrap_or("none")),
+      ],
     ));
   }
 
-  Ok(parts.join("\n"))
+  Ok(fill_marks(&JOB_REVIEW.stage_diff_files, &[("files", &files.join("\n"))]))
 }
 
 /// The role the plan's first stage runs as; the role a job runs as where the plan names no stage

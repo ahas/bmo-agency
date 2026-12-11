@@ -72,8 +72,13 @@ pub struct JobReview {
   /// What the verification stage is told of the change so far, one section per repository: `{repository}` and
   /// `{diff}`.
   pub stage_diff: String,
-  /// What stands after a diff the workspace's bound cut.
-  pub stage_diff_cut: String,
+  /// The most bytes the diffs of all the repositories may hold together to stand in that instruction.
+  pub stage_diff_most: usize,
+  /// What the verification stage is told of a change past that bound, handed as a file for each repository:
+  /// `{files}`.
+  pub stage_diff_files: String,
+  /// One of those files: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`.
+  pub stage_diff_file: String,
   /// The head every word agency hands out opens with, the item's goal read.
   pub turn_head: String,
   /// The head every word agency hands out opens with, where the item's goal could not be read.

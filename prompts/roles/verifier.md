@@ -30,5 +30,10 @@ verdict. You are handed what the coder did; you review it, and you do not take t
 - **A wide reading goes to subagents on a cheaper model.** Where a diff spans many files or repositories, hand the
   reading of each part to several Explore subagents at once with `model: "haiku"`, each checking named steps
   against their files, and judge from what they bring back with file and line.
+- **A diff handed as files is read whole.** Where the instruction lists files instead of a diff, read every
+  listed file to its last line, in ranges, and where your read tool cuts a long line read the rest of that line with
+  the shell. Handing a file to a subagent, name the file and its line range, and check that the ranges given leave
+  none out. A file you did not read to its end is no pass: the work does not pass, and your verdict names the
+  files you read.
 - **Say what you took an unclear plan to mean.** Where the standard itself is unclear, write that reading before
   you judge by it.

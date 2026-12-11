@@ -101,13 +101,14 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   (`docs/api.md`, 「assignments and jobs」).
 - **Each stage is given only what it needs of the work before it:** the investigation its item's goal, background
   and conversation; the implementation its goal and the investigation's report, or its own part of it; the
-  verification its goal, the implementation's report and the diff of the job's branch against its main. The
+  verification its goal, the implementation's report and the diff of the job's branch against its main, whole or
+  as files (「The turns the review asks for」). The
   item's conversation is given to the investigation alone, and no stage's session is carried into the next
   (「The turns the review asks for」 below).
 - **The investigation and the implementation are not examined:** each turn saying with `bmo job done` that its step
   is done whole hands the next stage over — the investigation the implementation, or the first part's
   implementation where its report divided the work, and the implementation the verification, carrying its own
-  report and the diff of the change. Neither report is read by the orderer where it ran on: the verifier is the
+  report and the diff of the change, carried as files where it is large. Neither report is read by the orderer where it ran on: the verifier is the
   one that judges what the coder did («The turns the review asks for»). Where a step cannot run on, what was found
   is told with its report all the same («A stage that is not examined runs on»).
 - **The verification is ruled on by the verifier itself.** Its turn saying with `bmo job done` that the result
@@ -469,7 +470,17 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   verification its goal, the report of the implementation it checks, the investigation's report as the plan the
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
   wrote in the order they came with the latest standing (`orderer_said`), and the diff of the job's branch against
-  its main, one section per repository. The item's conversation is given to the investigation alone.
+  its main. The item's conversation is given to the investigation alone.
+- **The diff stands in the instruction up to a bound, and past it is handed as files.** Up to the policy's
+  `stage_diff_most` bytes over every repository together, the verification's instruction carries each repository's
+  diff as a section (`stage_diff`). Past it, no diff stands in the instruction: each repository's whole diff,
+  never cut, is written to `change/<repository>.diff` in the item's scratch of the job's checkout
+  (`docs/worker-bench.md`, 「An item's scratch」), and the instruction lists each file with its line and byte
+  counts (`stage_diff_files`, `stage_diff_file`), so one request stays within the line to the agent whatever the
+  change's size and the verifier can tell that it read every file to its end. The folder is emptied and written
+  anew each time the instruction is made, so a verification after a sending back or a resumed job reads the
+  change as it stands. The diff is read whole from git, and a repository whose branch cannot be read, or a file
+  or folder that cannot be written, is an error naming the item.
   A review's kept plan, parts, session, taken seats and live checks that cannot be read, and the item's record, the reports, what
   the orderer said or the branches a stage is given that cannot be read, end the read or the turn as an error naming
   the job or item and the column; none of them is told as an empty plan, report, word or diff.

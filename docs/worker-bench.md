@@ -201,6 +201,9 @@ Each repository holds three things beside the work of its jobs:
   workbench folder; a PostgreSQL database made for it on this machine's cluster is named
   `bmo_item_<item number>_<anything>`. The header tells a job both, and the job reads its item number
   off its own item.
+- **A large change is handed to a job's verification there:** `items/<item number>/change/<repository>.diff`,
+  each repository's whole diff, emptied and written anew whenever the verification's instruction is made
+  (`docs/job-review.md`, 「The turns the review asks for」).
 - **It is one of the job's own places,** so a confirmation on a command that stays inside it is
   answered by the job's runner, never put to the owner (`docs/agent-control.md`, 「A command the runner allows
   itself」).
