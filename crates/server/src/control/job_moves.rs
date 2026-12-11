@@ -141,7 +141,7 @@ async fn moved(
         .with_code("no-seats"),
     );
   };
-  let named = judged(ground, id, item, key, &role, &worker, &config, wanted).await?;
+  let named = judged(ground, &Stage { id, item, key, role: &role }, &worker, &config, wanted).await?;
   let previous = config.stages.get(key).cloned();
   let seat = StageSeat {
     agent: named.0.clone(),
@@ -211,19 +211,25 @@ fn stage_passed(id: i64, what: &str) -> Refused {
   .with_code("stage-passed")
 }
 
+// The stage a move is judged for: the job, its item, the stage's key and the role it runs as.
+struct Stage<'a> {
+  id: i64,
+  item: i64,
+  key: &'a str,
+  role: &'a str,
+}
+
 // The seat judged as a launch judges one (docs/role-agents.md, 「Which agent a run takes」), and as the stage's own
 // turn judges it when it goes out: for the job's account and place, the role the stage runs as, and the node the
 // job's checkout stands on. The agent and the model it is kept as, a model naming no agent.
 async fn judged(
   ground: &Ground,
-  id: i64,
-  item: i64,
-  key: &str,
-  role: &str,
+  stage: &Stage<'_>,
   worker: &str,
   config: &StageSeats,
   wanted: &Wanted,
 ) -> Result<(Option<String>, Option<String>), Refused> {
+  let Stage { id, item, key, role } = *stage;
   let (label, model) = match wanted {
     Wanted::Agent(agent) => (Some(agent.as_str()), None),
     Wanted::Model(model) => (None, Some(model.as_str())),
