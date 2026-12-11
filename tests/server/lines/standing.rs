@@ -1,7 +1,11 @@
 use harness_providers::Provider;
 use harness_providers::claude_code::ClaudeCode;
 
-use agency_server::lines::standing::{fold_share_within, gateway_headers, threshold_share};
+use agency_server::lines::place::Holds;
+use agency_server::lines::standing::{
+  GatewayModel, OnGateway, fold_share_within, gateway_command, gateway_headers, threshold_share,
+};
+use agency_server::supply::{Chosen, Source};
 
 #[test]
 fn a_run_on_the_gateway_names_its_sampling_and_its_programs_long_tools_and_no_wait() {
@@ -133,4 +137,89 @@ async fn a_new_session_is_placed_by_a_round_weighted_by_each_address_s_most() {
 
   assert_eq!(next.iter().filter(|node| *node == "c").count(), 1, "{next:?}");
   assert_eq!(next.iter().filter(|node| *node == "a").count(), 2, "{next:?}");
+}
+
+// A role's run on the gateway goes out on the call key of the account its seat chose its supply for, read under the
+// seat's name it is composed as: two people's seats of one role each read their own, and a run composed as no seat
+// reads the choice kept under the agent's name (docs/supply.md, 「Choosing a source as a run starts」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_s_run_on_the_gateway_goes_out_on_the_call_key_of_the_seat_it_is_composed_as() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::ground_on(scratch.db().clone(), home.path());
+  let data = ground.roots.data.clone();
+  let held = GatewayModel {
+    name: "served".into(),
+    label: "Served".into(),
+    home: home.path().join("model-home"),
+    context_tokens: 32_768,
+    answer_tokens: 2_048,
+    thinking: false,
+    registration: None,
+    road: None,
+  };
+
+  for (name, account) in [("helper-ann", 70), ("helper-bob", 71), ("role-helper", 72)] {
+    agency_server::supply::remember(
+      &data,
+      name,
+      &Chosen {
+        account: Some(account),
+        source: Source::Personal,
+        ..Chosen::deployment(format!("run-{account}"), "registered", "served")
+      },
+    );
+  }
+
+  let key_of = |settings: String| {
+    let read: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(settings).unwrap()).unwrap();
+
+    read["apiKeyHelper"].as_str().unwrap().to_owned()
+  };
+  let run_as = |seat: Option<&'static str>| {
+    let (ground, held, cwd) = (&ground, &held, home.path().to_string_lossy().into_owned());
+
+    async move {
+      let command = async {
+        gateway_command(
+          ground,
+          &ground.machine(),
+          held,
+          OnGateway {
+            agent: "role-helper",
+            model: "served",
+            effort: "",
+            cwd: &cwd,
+            settings: serde_json::Map::new(),
+            holds: Holds::default(),
+            sampling: None,
+            role: None,
+            card_terms: Default::default(),
+            thinking: None,
+            thinking_budget: None,
+            claude_effort: None,
+            backend_effort: None,
+            compact_at: None,
+          },
+          None,
+          None,
+          |_, _, _, settings| Ok(vec!["--settings".to_owned(), settings.to_string_lossy().into_owned()]),
+        )
+        .await
+        .unwrap()
+        .0
+      };
+      let command = match seat {
+        Some(seat) => agency_server::role_agents::composed_as(seat.to_owned(), command).await,
+        None => command.await,
+      };
+
+      command.args[1].clone()
+    }
+  };
+  let key = |account: i64| format!("cat '{}'", agency_server::call_keys::path(&data, account).display());
+
+  assert_eq!(key_of(run_as(Some("helper-ann")).await), key(70));
+  assert_eq!(key_of(run_as(Some("helper-bob")).await), key(71));
+  assert_eq!(key_of(run_as(None).await), key(72));
 }
