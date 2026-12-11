@@ -203,6 +203,7 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     })
     .transpose()?;
   let parts = kept(text("review_parts"), "review_parts").map_err(fail)?;
+  let live_checks = kept(text("review_live_checks"), "review_live_checks").map_err(fail)?;
 
   Ok(Standing {
     item: row.try_get("", "item_id")?,
@@ -225,9 +226,7 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     finding: text("review_finding"),
     found: Vec::new(),
     resumed_from: row.try_get("", "resumed_from")?,
-    live_checks: text("review_live_checks")
-      .and_then(|text| serde_json::from_str(&text).ok())
-      .unwrap_or_default(),
+    live_checks,
   })
 }
 

@@ -4661,6 +4661,74 @@ async fn a_pass_whose_supervisor_s_words_cannot_be_read_hands_no_verification_ov
   turn_marks::ended(agent, "run-unsaid");
 }
 
+// The same where the stage runs on by its own word: what the supervisor said of the work cannot be read, so the
+// verification is handed over with nothing of it, and the report is examined as an examined stage's would be
+// (docs/job-review.md, 「A stage that is not examined runs on」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_that_runs_on_whose_supervisor_s_words_cannot_be_read_hands_no_verification_over() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(144, item(144, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-ro", 100, 144, &fixed_plan(), 2).await;
+  checkout_of(&scratch, home.path(), "worker-ro", false, false).await;
+  said_done(&ground, 100, &[]).await;
+  peers.lock().unwrap().failing.insert("/items/144/reviews".to_owned());
+
+  let handed = agency_server::job_review::reported(&ground, 100, "The pin is moved.", None, true).await;
+
+  assert!(
+    handed.as_ref().is_none_or(|handed| !handed.words.contains("stage 3 of 3")),
+    "no verification is handed over: {:?}",
+    handed.map(|handed| handed.words)
+  );
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "state", "review_stage", "review_check" FROM "jobs" WHERE "id" = 100"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(
+    row.try_get::<Option<i64>>("", "review_stage").unwrap(),
+    Some(2),
+    "the job stays at its stage"
+  );
+  assert!(
+    row.try_get::<Option<String>>("", "review_check").unwrap().is_some(),
+    "the report is examined as an examined stage's would be"
+  );
+  assert_ne!(owed_turn(&scratch, 100).await[0], json!("work"), "no verification turn is owed");
+}
+
+// The checks a job's stages named that its row keeps unreadable refuse the word that the work is done, naming the
+// job and the column, rather than going on as though no stage named any.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_kept_live_checks_cannot_be_read_is_refused_naming_the_column() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  running_at(&scratch, "worker-lk", 101, 145, &fixed_plan(), 2).await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "review_live_checks" = 'not json' WHERE "id" = 101"#, vec![])
+    .await;
+
+  let refused = agency_server::job_review::say_done(&ground, 101, Vec::new(), Vec::new(), None)
+    .await
+    .expect_err("a job whose live checks cannot be read is refused");
+
+  assert!(
+    refused.error.contains("job 101") && refused.error.contains("review_live_checks"),
+    "{}",
+    refused.error
+  );
+}
+
 // The orderer's pass over the last part hands the verification the report before it and the plan itself, so the
 // verifier checks the work against the plan and not only against what the coder's report says of it
 // (docs/job-review.md, 「The turns the review asks for」).
