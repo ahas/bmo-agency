@@ -158,13 +158,7 @@ pub async fn rename_rows(db: &DatabaseConnection, from: &str, to: &str) -> Resul
   )
   .await?;
 
-  run(
-    &writing,
-    r#"UPDATE "jobs" SET "named_repositories" = regexp_replace("named_repositories", $1, '\1' || $2 || '\2', 'g')
-       WHERE "named_repositories" ~ $1"#,
-    vec![listed.into(), to.into()],
-  )
-  .await?;
+  crate::job_rows::repository_renamed(&writing, &listed, to).await?;
   writing.commit().await?;
 
   Ok(())

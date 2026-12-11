@@ -14,7 +14,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use sea_orm::DatabaseConnection;
 use serde::Deserialize;
 use serde_json::Value;
-use store::{Fault, all, run};
+use store::{Fault, all};
 
 use crate::door::tool_clock::tool_uses;
 use crate::job_waits;
@@ -564,12 +564,7 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
     let run_name = named.unwrap_or("-");
 
     if in_turn != job.marked {
-      run(
-        db,
-        r#"UPDATE "jobs" SET "machine_turn" = $2 WHERE "id" = $1"#,
-        vec![job.id.into(), in_turn.into()],
-      )
-      .await?;
+      crate::job_rows::in_machine_turn(db, job.id, in_turn).await?;
       changed.push(job.id);
 
       let source = match in_turn {
@@ -594,12 +589,7 @@ pub async fn mark(db: &DatabaseConnection, reading: &Reading) -> Result<Vec<i64>
     };
 
     if merged != job.merged {
-      run(
-        db,
-        r#"UPDATE "jobs" SET "close_merged" = $2 WHERE "id" = $1"#,
-        vec![job.id.into(), merged.into()],
-      )
-      .await?;
+      crate::job_rows::close_merged(db, job.id, merged).await?;
 
       if !changed.contains(&job.id) {
         changed.push(job.id);

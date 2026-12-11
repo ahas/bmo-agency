@@ -61,3 +61,59 @@ pub async fn latest_in_run(db: &DatabaseConnection, run: &str) -> Result<Option<
     checkout: row.try_get("", "worker_name")?,
   }))
 }
+
+/// A job that ended in a loop, kept as why it ended.
+pub async fn ended_by_loop(db: &DatabaseConnection, job: i64) -> Result<u64, store::Fault> {
+  store::run(db, r#"UPDATE "jobs" SET "end_cause" = 'loop' WHERE "id" = $1"#, vec![job.into()]).await
+}
+
+/// A job asked to end by hand, standing `stopped` as of `at` where it was still starting or running.
+pub async fn stopped_by_hand(db: &DatabaseConnection, job: i64, at: i64) -> Result<u64, store::Fault> {
+  store::run(
+    db,
+    r#"UPDATE "jobs" SET "state" = 'stopped', "outcome" = COALESCE("outcome", 'stopped'), "ended_at" = $1
+       WHERE "id" = $2 AND "state" IN ('starting', 'running')"#,
+    vec![at.into(), job.into()],
+  )
+  .await
+}
+
+/// Whether a job's run holds the machine's turn now, as the machine watch read it.
+pub async fn in_machine_turn(
+  db: &DatabaseConnection,
+  job: i64,
+  in_turn: bool,
+) -> Result<u64, store::Fault> {
+  store::run(
+    db,
+    r#"UPDATE "jobs" SET "machine_turn" = $2 WHERE "id" = $1"#,
+    vec![job.into(), in_turn.into()],
+  )
+  .await
+}
+
+/// Whether a job's close merged its commit, as the machine watch read it.
+pub async fn close_merged(db: &DatabaseConnection, job: i64, merged: bool) -> Result<u64, store::Fault> {
+  store::run(
+    db,
+    r#"UPDATE "jobs" SET "close_merged" = $2 WHERE "id" = $1"#,
+    vec![job.into(), merged.into()],
+  )
+  .await
+}
+
+/// A repository renamed where jobs name it among their repositories: `listed` matches its old name as the
+/// list writes it, and `to` is the new one. Inside the rename's own transaction.
+pub async fn repository_renamed<C: sea_orm::ConnectionTrait>(
+  writing: &C,
+  listed: &str,
+  to: &str,
+) -> Result<u64, store::Fault> {
+  store::run(
+    writing,
+    r#"UPDATE "jobs" SET "named_repositories" = regexp_replace("named_repositories", $1, '\1' || $2 || '\2', 'g')
+       WHERE "named_repositories" ~ $1"#,
+    vec![listed.into(), to.into()],
+  )
+  .await
+}

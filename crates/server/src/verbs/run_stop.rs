@@ -254,13 +254,7 @@ async fn stop_job(ground: &Ground, job: &JobRow, why: &str) -> Result<bool, Verb
   let stopped = job.state == "stopped";
 
   crate::queue::stops::mark_job_stopped(&ground.db, job.id, why).await?;
-  store::run(
-    &ground.db,
-    r#"UPDATE "jobs" SET "state" = 'stopped', "outcome" = COALESCE("outcome", 'stopped'), "ended_at" = $1
-       WHERE "id" = $2 AND "state" IN ('starting', 'running')"#,
-    vec![now_ms().into(), job.id.into()],
-  )
-  .await?;
+  crate::job_rows::stopped_by_hand(&ground.db, job.id, now_ms()).await?;
   store::run(
     &ground.db,
     r#"UPDATE "assignments" SET "state" = 'released', "changed_at" = $1

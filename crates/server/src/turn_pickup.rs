@@ -1597,13 +1597,7 @@ async fn followed(
         eprintln!("{}: job {job} was not marked stopped for its loop: {}", turn.run, refused.detail);
       }
 
-      if let Err(why) = store::run(
-        &ground.db,
-        r#"UPDATE "jobs" SET "end_cause" = 'loop' WHERE "id" = $1"#,
-        vec![job.into()],
-      )
-      .await
-      {
+      if let Err(why) = crate::job_rows::ended_by_loop(&ground.db, job).await {
         eprintln!("{}: job {job}'s loop was not kept as why it ended: {}", turn.run, why.detail);
       }
 
