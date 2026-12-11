@@ -254,7 +254,7 @@ async fn a_marked_job_is_told_as_a_standing_notice_and_answered_with_its_moment_
     "24 times",
     "2 failed cases",
     "bmo-web-w10: head 0123456789ab, working tree changed",
-    "\nNext: open the last run's log",
+    "no checkout changed since",
   ] {
     assert!(order.contains(said), "{said:?} in {order}");
   }

@@ -25,7 +25,6 @@ use serde_json::{Value, json};
 
 use crate::command_reading::shell;
 use crate::door::tool_clock::FinishedRun;
-use crate::job_notices::told;
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::settings;
 
@@ -323,7 +322,7 @@ fn checkout_lines(checkouts: &Checkouts) -> String {
       )
     })
     .collect::<Vec<_>>()
-    .join("\n")
+    .join("; ")
 }
 
 /// The standing notice owed to a job's orderer for its mark: kept until the mark is cleared, told again as every
@@ -359,8 +358,8 @@ pub async fn tell(
       ("checkouts", &checkout_lines(checkouts)),
     ],
   );
-  let order = told(LOOPING_EVENT, order, orderer.room);
-  let body = json!({
+  let order = crate::job_notices::told(order);
+  let body = crate::job_notices::tagged(json!({
     "room": orderer.room,
     "said": { "order": order },
     "agentName": orderer.ordered_by,
@@ -369,7 +368,7 @@ pub async fn tell(
     "summary": format!("The job of item #{item} ran the same failing check {} times over unchanged checkouts", looping.runs),
     "events": [format!("{LOOPING_EVENT}:#{item}")],
     "run": Value::Null,
-  });
+  }));
   let notice = Notice::instruction(body, Keep::Standing).marked(json!(looping).to_string());
 
   match outbox::owe(db, vars, notice).await {

@@ -34,8 +34,6 @@ fn every_sentence_names_the_marks_it_is_filled_with() {
 }
 
 #[test]
-fn the_notice_says_its_next_step() {
-  let next = JOB_NOTICES.next.get("job-looping").expect("the kind says a next step");
-
-  assert!(next.starts_with("Next: "), "{next}");
+fn the_notice_is_whispered() {
+  assert!(JOB_NOTICES.tags.whisper.iter().any(|kind| kind == "job-looping"));
 }

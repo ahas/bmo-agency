@@ -28,7 +28,7 @@ git_seconds = 20
 # The notice a job marked as looping is told to its item's orderer with, kept until the mark is cleared:
 # `{job}`, `{item}`, `{worker}`, `{command}`, `{runs}`, `{failed}`, `{since}`, `{changed}` and `{checkouts}`, each
 # checkout a line as `looping_checkout` gives it.
-looping_order = "The job {job} of item #{item} on {worker} has run the check {command} {runs} times since {since}, and it failed every time ({failed} failed cases counted in the last run), while no checkout it holds changed since {changed}. It keeps its seat and goes on running the same check over the same files. The checkouts as they stood at the last run:\n{checkouts}\nThe job is not stopped. Read the last run's own log, see why the same failure stands, then tell the job what to change, take the check out of its hands, or stop it with the reason."
+looping_order = "job {job} of item #{item} on {worker} ran {command} {runs} times since {since} and it failed every time ({failed} failed cases in the last run), no checkout changed since {changed}: {checkouts}"
 looping_checkout = "{name}: head {head}, {state}"
 looping_clean = "working tree clean"
 looping_dirty = "working tree changed"

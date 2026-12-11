@@ -197,6 +197,7 @@ whisper = [
   "job-review-held",
   "job-woken",
   "job-stalled",
+  "job-looping",
   "job-run-failing",
   "job-starting-long",
   "job-awaits-close",
