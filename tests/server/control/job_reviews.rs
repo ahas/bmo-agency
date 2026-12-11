@@ -4620,6 +4620,47 @@ async fn the_verification_is_handed_what_the_supervisor_said_since_the_plan() {
   turn_marks::ended(agent, "run-said");
 }
 
+// What the supervisor said of the work cannot be read: the pass that would hand the verification over is refused
+// naming the item, and the job stands under review at its stage with no turn owed, rather than handing the
+// verification over as though nothing was said.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_whose_supervisor_s_words_cannot_be_read_hands_no_verification_over() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "unsaid-reviewing-agent";
+
+  peers.lock().unwrap().items.insert(139, item(139, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pu", 99, 139, &fixed_plan(), 2).await;
+
+  agency_server::job_review::reported(&ground, 99, "The pin is moved.", None, true).await;
+  carrying(agent, "run-unsaid");
+  peers.lock().unwrap().failing.insert("/items/139/reviews".to_owned());
+
+  let (status, member) = review(port, agent, 99, "pass", Some("It is done.")).await;
+
+  assert_eq!(status, 400, "{member}");
+  assert!(
+    member["error"]
+      .as_str()
+      .unwrap_or_default()
+      .contains("item 139: what its supervisor said of the work could not be read"),
+    "{member}"
+  );
+
+  let row =
+    store::one(scratch.db(), r#"SELECT "state", "review_stage" FROM "jobs" WHERE "id" = 99"#, vec![])
+      .await
+      .unwrap()
+      .unwrap();
+
+  assert_eq!(row.try_get::<String>("", "state").unwrap(), "reviewing");
+  assert_eq!(row.try_get::<Option<i64>>("", "review_stage").unwrap(), Some(2));
+  assert_eq!(owed_turn(&scratch, 99).await[0], Value::Null, "no verification turn is owed");
+  turn_marks::ended(agent, "run-unsaid");
+}
+
 // The orderer's pass over the last part hands the verification the report before it and the plan itself, so the
 // verifier checks the work against the plan and not only against what the coder's report says of it
 // (docs/job-review.md, 「The turns the review asks for」).
