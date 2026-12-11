@@ -79,8 +79,8 @@ run_on_ask = "\n\nThis step is not examined: no supervisor reads its report befo
 # What the turn of a stage the verifier rules on is told (docs/job-review.md, 「Stages」): the result's pass is
 # its word with `bmo job done`, and a fail leaves the word unsaid and names what does not hold.
 verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the turn, since nothing of this turn's work is left but the next part or the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the turn with that report; the implementation of this part is handed the work again."
-# What the investigation is told of naming the parts its work divides into, closed after its own step: `{parts_most}`.
-part_ask = "\n\nWhere the work divides into parts that can be built and checked apart from one another, in one repository or several, name each with `bmo job done --part '<what the part covers>'` when you end this turn, once for each part, at most {parts_most}. Name two or more: one part runs the work as one line, and the job ends only when every part passes."
+# What the investigation is told of parts, closed after its own step: `{parts_most}` may be named.
+part_ask = "\n\nName no parts: the work runs as one line, carried out in one implementation and checked once. A piece that has to be live before the rest can start is an item of its own: put that to your supervisor with `bmo job ask` before you end this turn."
 # The step of one part's implementation, in the head and the plan: `{index}`, `{count}` and `{part}`.
 part_work = "Implementation, part {index} of {count}: {part}. Do this part alone, commit every change it makes in its checkout, and end with its report."
 # The step of one part's verification: `{index}`, `{count}` and `{part}`.
@@ -165,7 +165,7 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 key = "investigation"
 role = "scout"
 examiner = "none"
-plan = "Settle what the goal needs done, where and how, confirming in the code everything each step rests on, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds, with nothing left for the implementation to find out or decide. Read only what the steps need confirmed, and hand a wide search to subagents on a cheaper model. Write no code. What you hand a subagent you do not search again yourself."
+plan = "Settle where and how the goal is reached, deciding every choice it needs, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds. Leave to the implementation what it sees for itself as it writes. Write no code. What you hand a subagent you do not search again yourself."
 [[stage]]
 key = "implementation"
 role = "coder"

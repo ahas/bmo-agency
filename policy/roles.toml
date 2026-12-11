@@ -104,15 +104,15 @@ agents = 3
 bundles = ["queue.read", "web.read", "brain.lessons"]
 order = []
 
-# The scout: the role a job's investigation stage runs as, confirming in a repository's code and documents what
-# each step of its plan rests on and leaving the to-do list the coder carries out (docs/agent-roles.md, 「The scout
-# and verifier roles」).
+# The scout: the role a job's investigation stage runs as, settling in a repository's code and documents where and
+# how the work is done and leaving the to-do list the coder carries out (docs/agent-roles.md, 「The scout and
+# verifier roles」).
 # Its one agent names no road, so a run of it follows the supervisor that asks it; a job's stage is asked by the
 # supervisor that ordered the job.
 [[roles]]
 name = "scout"
 label = "Scout"
-description = "Settles what an item needs done, confirming what each step rests on, and leaves the to-do list the coder carries out."
+description = "Settles where and how an item's work is done and leaves the to-do list the coder carries out."
 line = "worker"
 prompt = "scout.md"
 agents = 1

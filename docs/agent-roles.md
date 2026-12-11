@@ -207,14 +207,16 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **Each stage hands the next only what it made.** The supervisor writes the goal; the scout turns it into the
   plan, what is to be done; the coder carries the plan out and reports what it did; the verifier checks that
   what was done is what the plan says. No role does again what the one before it did.
-- **The scout settles the plan.** Seeded from `prompts/roles/scout.md`, it confirms in a repository's code and
-  documents everything each step of the plan rests on, reading no further, and leaves the to-do list the coder
-  carries out: each step naming what changes, where, and the test that shows it holds, with nothing left for the
-  coder to find out or decide. Each step names its ground — the file and line, or the document and its section.
-  A search too wide to read itself goes to subagents on a cheaper model. It runs every job's investigation stage
-  unless the item names another agent or model for it, and where its plan divides the work into parts that can
-  be built and checked apart, it names them with `bmo job done --part` (`docs/job-review.md`, 「Parts」). Its line
-  is the worker line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
+- **The scout settles the plan.** Seeded from `prompts/roles/scout.md`, it settles where and how the work is done
+  — a fault traced to its cause, something new placed and shaped as the code around it is — reading until that is
+  settled and no further, and leaves the to-do list the coder carries out: each step naming what changes, where,
+  and the test that shows it holds. Each step names its ground — the file and line, or the document and its
+  section. Every choice the work needs is decided in the plan or put to the supervisor, never left open. A job goes
+  live as one, so the work is divided into the list's steps within it, carried out in one implementation and
+  checked once: the scout names no parts, and a piece that has to be live before the rest is put to the
+  supervisor as an item of its own. A search too wide to read itself goes to subagents on a cheaper model. It runs
+  every job's investigation stage unless the item names another agent or model for it. Its line is the worker
+  line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks the work against the plan and rules on it.** Seeded from `prompts/roles/verifier.md`, it
   reads the plan's to-do list the coder's report quotes, or a part's step, against the diff, and confirms each
   step was carried out as written with the test it names, and each check the report names passed in its record.
