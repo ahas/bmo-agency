@@ -11,9 +11,51 @@ use policy::job_review::JOB_REVIEW;
 use store::one;
 
 use super::{Bearer, Call, Refused, Route, answer};
+use crate::places::Ground;
 
 fn refused(status: StatusCode, code: &str, error: String) -> Refused {
   Refused::new(status, error).with_code(code)
+}
+
+/// The starting or running job working in a run, as a route a job's own program calls finds it: its id, the
+/// checkout it runs in and its holder. A run no such job works in is 404 `no-job`, and a session token whose holder
+/// is not the checkout the job runs in 403 `not-this-job`.
+pub struct RunningJob {
+  pub id: i64,
+  pub checkout: String,
+  pub holder: String,
+}
+
+pub async fn running_job(ground: &Ground, bearer: &Bearer, run_name: &str) -> Result<RunningJob, Refused> {
+  let job = one(
+    &ground.db,
+    r#"SELECT "id", "worker_name", "holder_name" FROM "jobs"
+       WHERE "run_name" = $1 AND "state" IN ('starting', 'running')
+       ORDER BY "id" DESC LIMIT 1"#,
+    vec![run_name.into()],
+  )
+  .await?
+  .ok_or_else(|| refused(StatusCode::NOT_FOUND, "no-job", format!("no job runs under {run_name}")))?;
+  let running = RunningJob {
+    id: job.try_get("", "id")?,
+    checkout: job.try_get("", "worker_name")?,
+    holder: job.try_get("", "holder_name")?,
+  };
+
+  if let Bearer::Run { holder, .. } = bearer
+    && *holder != running.checkout
+  {
+    return Err(refused(
+      StatusCode::FORBIDDEN,
+      "not-this-job",
+      format!(
+        "the session token is {holder}'s, and the job working in {run_name} runs in {}",
+        running.checkout
+      ),
+    ));
+  }
+
+  Ok(running)
 }
 
 /// The word that the step the job working in the run the ask names is done.
@@ -92,28 +134,7 @@ impl Route for SayDone {
     }
 
     let ground = call.ground();
-    let job = one(
-      &ground.db,
-      r#"SELECT "id", "worker_name" FROM "jobs"
-         WHERE "run_name" = $1 AND "state" IN ('starting', 'running')
-         ORDER BY "id" DESC LIMIT 1"#,
-      vec![run_name.into()],
-    )
-    .await?
-    .ok_or_else(|| refused(StatusCode::NOT_FOUND, "no-job", format!("no job runs under {run_name}")))?;
-    let job_id: i64 = job.try_get("", "id")?;
-    let own: String = job.try_get("", "worker_name")?;
-
-    if let Bearer::Run { holder, .. } = call.bearer()
-      && *holder != own
-    {
-      return Err(refused(
-        StatusCode::FORBIDDEN,
-        "not-this-job",
-        format!("the session token is {holder}'s, and the job working in {run_name} runs in {own}"),
-      ));
-    }
-
+    let job_id = running_job(ground, call.bearer(), run_name).await?.id;
     let heads =
       crate::job_review::say_done(ground, job_id, live_checks.clone(), parts.clone(), blocked.clone())
         .await?;

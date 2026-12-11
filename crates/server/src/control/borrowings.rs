@@ -10,10 +10,9 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{BorrowAsk, Borrowing};
 use policy::workers::WORKERS;
-use store::one;
 
 use super::loans::{Borrower, Lending, loan_watch, next_look};
-use super::{Bearer, Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer};
 use crate::queue::holds::release_ended;
 use crate::queue::workers::workers;
 
@@ -45,31 +44,11 @@ impl Route for Borrow {
     }
 
     let ground = call.ground();
-    let job = one(
-      &ground.db,
-      r#"SELECT "id", "worker_name", "holder_name" FROM "jobs"
-         WHERE "run_name" = $1 AND "state" IN ('starting', 'running')
-         ORDER BY "id" DESC LIMIT 1"#,
-      vec![run_name.into()],
-    )
-    .await?
-    .ok_or_else(|| refused(StatusCode::NOT_FOUND, "no-job", format!("no job runs under {run_name}")))?;
-    let job_id: i64 = job.try_get("", "id")?;
-    let own: String = job.try_get("", "worker_name")?;
-
-    if let Bearer::Run { holder, .. } = call.bearer()
-      && *holder != own
-    {
-      return Err(refused(
-        StatusCode::FORBIDDEN,
-        "not-this-job",
-        format!("the session token is {holder}'s, and the job working in {run_name} runs in {own}"),
-      ));
-    }
+    let job = super::work_done::running_job(ground, call.bearer(), run_name).await?;
+    let job_id = job.id;
 
     // A job borrows only a repository its holder's work may stand on (docs/api.md, 「assignments and jobs」).
-    let holder: String = job.try_get("", "holder_name")?;
-    let account = crate::supply::account_of(ground, &holder).await?;
+    let account = crate::supply::account_of(ground, &job.holder).await?;
 
     crate::access::works_on(ground, account, repository).await?;
 

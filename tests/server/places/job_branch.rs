@@ -88,6 +88,36 @@ fn a_new_job_branch_is_cut_from_the_remote_s_main_fetched_just_before() {
   );
 }
 
+// A commit made on the base's own main and never pushed is nobody's reviewed work: a new job's branch is cut from
+// the remote's main all the same, so its close never carries that commit onto the remote.
+#[test]
+fn a_commit_the_base_never_pushed_stays_out_of_a_new_job_branch() {
+  let home = tempfile::tempdir().unwrap();
+  let repository = repository(home.path());
+  let landed = landed_elsewhere(&repository, "another job's close");
+
+  git(&["-C", &repository.base, "pull", "-q", "--ff-only", "origin", "main"]);
+  git(&[
+    "-C",
+    &repository.base,
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "the owner's own, not pushed",
+  ]);
+
+  assert!(
+    put_on_branch(&repository.worktree, &repository.base, "work/9", &installers(home.path(), 0)).unwrap()
+  );
+
+  assert_eq!(
+    git(&["-C", &repository.worktree, "rev-parse", "HEAD"]),
+    landed,
+    "it starts at the remote's main, not at the base's unpushed commit"
+  );
+}
+
 #[test]
 fn a_branch_a_close_landed_is_deleted_as_the_checkout_moves_on_and_one_still_open_is_kept() {
   let home = tempfile::tempdir().unwrap();

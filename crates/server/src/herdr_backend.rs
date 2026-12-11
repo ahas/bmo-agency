@@ -669,14 +669,17 @@ where
     supervisor: Some(agent),
     room,
   };
-  let chosen = match crate::supply::choose(ground, &asked).await {
-    Ok(crate::supply::Choice::Go(chosen)) => chosen,
-    Ok(crate::supply::Choice::Closed(closed)) => {
-      let told = crate::supply::told::Told {
-        supervisor: Some(agent.to_owned()),
-        room,
-      };
+  let told = crate::supply::told::Told {
+    supervisor: Some(agent.to_owned()),
+    room,
+  };
+  // A source that ran out is told to its supervisor's room the same way, whether the choice or the meter found
+  // it so.
+  let tell_closed = |closed| {
+    let told = &told;
+    let road = &road;
 
+    async move {
       crate::supply::told::closed(
         ground,
         run,
@@ -684,18 +687,18 @@ where
         None,
         &road.provider,
         &road.model,
-        &told,
+        told,
         &closed,
       )
       .await;
-      return Ok(Came::Failed(closed.sentence, None));
-    }
-    Err(refused) => return Ok(Came::Failed(refused.detail, None)),
-  };
 
-  let told = crate::supply::told::Told {
-    supervisor: Some(agent.to_owned()),
-    room,
+      Came::Failed(closed.sentence, None)
+    }
+  };
+  let chosen = match crate::supply::choose(ground, &asked).await {
+    Ok(crate::supply::Choice::Go(chosen)) => chosen,
+    Ok(crate::supply::Choice::Closed(closed)) => return Ok(tell_closed(closed).await),
+    Err(refused) => return Ok(Came::Failed(refused.detail, None)),
   };
 
   crate::supply::settle_choice(ground, agent, &chosen, None, &told).await;
@@ -733,29 +736,9 @@ where
     closed = &mut watch => {
       let _ = crate::queue::stops::Stops::of(ground, None).cancel(run).await;
       let came = turn.await;
+      let failed = tell_closed(closed).await;
 
-      match Some(closed) {
-        Some(closed) => {
-          let told = crate::supply::told::Told {
-            supervisor: Some(agent.to_owned()),
-            room,
-          };
-
-          crate::supply::told::closed(
-            ground,
-            run,
-            supervisor.owner_account,
-            None,
-            &road.provider,
-            &road.model,
-            &told,
-            &closed,
-          )
-          .await;
-          came.map(|_| Came::Failed(closed.sentence, None))
-        }
-        None => came,
-      }
+      came.map(|_| failed)
     }
   };
 
@@ -1992,12 +1975,6 @@ impl HerdrSessions {
     }
 
     self.end(session).await
-  }
-
-  /// Whether a worker's own session carries a turn of this process's now, whatever job does or does not
-  /// name it.
-  pub fn worker_in_turn(&self, worker: &str) -> bool {
-    worker_session_id(worker).is_ok_and(|session| self.in_turn(&session))
   }
 
   // A run let go of its session's turns as it ends, and the words pushed into it with it.
@@ -5087,12 +5064,6 @@ fn no_worker_scope(session: &SessionId) -> Fault {
     FaultKind::Unknown,
     format!("{session} is no session: {}", crate::control::session_ops::WORKER_RETIRED),
   )
-}
-
-// The worker's own session, as the contract names it.
-fn worker_session_id(worker: &str) -> Result<SessionId, Fault> {
-  id_of(worker, &Scope::Worker)
-    .ok_or_else(|| fault(FaultKind::Unknown, format!("{worker} names no worker's session")))
 }
 
 // The run of a turn agency carries, as the ledger opens it: the name its log lines are written under, and the

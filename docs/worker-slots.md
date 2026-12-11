@@ -202,9 +202,11 @@
   open are left as they stand.
 - **A new branch is cut from the remote's main, fetched just before:** the remote the base's main follows, else
   `origin`, fetched within `branch_fetch_seconds` (`policy/workers.toml`) where git here has fetched its main
-  before; a remote nothing tracks is left alone. The branch is cut from what the remote's
-  main stands at where the base's own main stands under it, and from the base's main otherwise; a fetch that fails or
-  hangs is said on the error stream and the branch is cut from what git last knew. The branch follows no remote
+  before; a remote nothing tracks is left alone. The branch is cut from what the remote's main stands at, whatever
+  the base's own main holds: a commit made there and never pushed is nobody's reviewed work, and a branch over it
+  would carry it onto the remote's main at the job's close. Only where git knows no remote main is the branch cut
+  from the base's main. A fetch that fails or hangs is said on the error stream and the branch is cut from what git
+  last knew. The branch follows no remote
   branch, and main is written down beside it in the repository's git config.
 - **The setup runs on the fresh branch:** the submodules brought to their pins, then the repository's
   `worktree:setup` script where its `package.json` names one, and otherwise its testbed declaration's `[test]

@@ -104,10 +104,10 @@ pub fn put_on_branch(cwd: &str, base: &str, branch: &str, installers: &Installer
 }
 
 // The commit a job's new branch is cut from: the remote's main, fetched first within the policy's
-// `branch_fetch_seconds`, where the base follows a remote whose main git here has fetched before and its own main
-// stands under the remote's; otherwise
-// main as this machine has it. A fetch that fails is said on the error stream and the branch is cut from what git
-// last knew of the remote.
+// `branch_fetch_seconds`, where the base follows a remote whose main git here has fetched before, whatever the base's
+// own main holds: a commit made there and never pushed is nobody's reviewed work, and a branch cut over it would carry
+// it onto the remote's main at the job's close. Where no remote main is known, main as this machine has it. A fetch
+// that fails is said on the error stream and the branch is cut from what git last knew of the remote.
 fn start_point(base: &str, main: &str) -> String {
   let Some((_, follows)) = main_and_remote(base) else {
     return main.to_owned();
@@ -123,12 +123,7 @@ fn start_point(base: &str, main: &str) -> String {
     eprintln!("{base}: {follows}/{main} was not fetched before a job's branch was cut: {why}");
   }
 
-  let ours = format!("refs/heads/{main}");
-
-  match git_at(base, &["merge-base", "--is-ancestor", &ours, &theirs]) {
-    Ok(_) => theirs,
-    Err(_) => main.to_owned(),
-  }
+  theirs
 }
 
 // The remote's main fetched into what git here knows of it, cut short past the policy's bound.
