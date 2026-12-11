@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 mod agents;
 mod app_put;
 mod call;
+mod control;
 mod deepseek_top_up;
 mod deepseek_top_up_payment;
 mod jobs;

@@ -47,6 +47,7 @@ async fn server(stub: Stub) -> Api {
     control: Control {
       port,
       token: Some("test-token".to_owned()),
+      old_token: None,
     },
   }
 }

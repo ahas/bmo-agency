@@ -27,11 +27,14 @@ pub struct Variables {
   pub token: &'static str,
 }
 
-/// Where a service is reached, and the token it is called with where one is named.
+/// Where a service is reached, and the token it is called with where one is named. Under agency's key (`under_key`
+/// of the configuration) the token is the key and `old_token` the one the deployment named, which a refusal of the
+/// key is asked again under.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerAddress {
   pub url: Url,
   pub token: Option<String>,
+  pub old_token: Option<String>,
 }
 
 impl PeerAddress {
@@ -59,9 +62,90 @@ impl PeerAddress {
         set(variables.token),
         set(&crate::places::file_variable(variables.token)),
       ),
+      old_token: None,
     }))
   }
+
+  /// The address called under `key`, the token the deployment named becoming the old token.
+  pub fn under_key(mut self, key: &str) -> Self {
+    self.old_token = self.token.replace(key.to_owned());
+    self
+  }
 }
+
+/// Whether a failure of a call is the service refusing its credential, 401 or 403.
+pub trait Refusal {
+  fn refused(&self) -> bool;
+}
+
+/// A published client under agency's key, and under the old token a service not yet on a release that takes keys
+/// still answers to: a call the service refuses 401 or 403 under the key is made once more under the old token, and
+/// the answer of that second call stands. Without an old token the first answer stands. Neither is printed.
+pub struct Keyed<C> {
+  callee: &'static str,
+  key: C,
+  old: Option<C>,
+}
+
+impl<C> Keyed<C> {
+  /// The client `of` builds for `token`, and for `old_token` where one is named.
+  pub fn new<E>(
+    callee: &'static str,
+    token: Option<&str>,
+    old_token: Option<&str>,
+    of: impl Fn(&str) -> Result<C, E>,
+  ) -> Result<Self, E> {
+    Ok(Self {
+      callee,
+      key: of(token.unwrap_or_default())?,
+      old: old_token.map(&of).transpose()?,
+    })
+  }
+
+  /// The client calls are made with first.
+  pub fn key(&self) -> &C {
+    &self.key
+  }
+
+  /// The client a refused call is made with once more, where an old token is named.
+  pub fn old(&self) -> Option<&C> {
+    self.old.as_ref()
+  }
+
+  /// What is said of the service when it refuses the key.
+  pub fn callee(&self) -> &'static str {
+    self.callee
+  }
+}
+
+/// One call of a `Keyed` client, a future to await: `$call` is a future that asks `$client` and answers a `Result` whose
+/// error is a `Refusal`, made under the key and once more under the old token where the first is refused. The call is
+/// written once and stands twice, so a future that borrows the client needs no closure to be handed to.
+macro_rules! keyed_call {
+  ($keyed:expr, $client:ident => $call:expr) => {
+    async {
+      let keyed = &$keyed;
+      let answer = {
+        let $client = keyed.key();
+
+        $call.await
+      };
+
+      match (&answer, keyed.old()) {
+        (Err(why), Some(old)) if $crate::peers::Refusal::refused(why) => {
+          credential::say_retried(keyed.callee());
+
+          let $client = old;
+
+          $call.await
+        }
+        _ => answer,
+      }
+    }
+  };
+}
+
+pub(crate) use keyed_call;
 
 /// Why a call came back without its answer.
 #[derive(Clone, Debug, PartialEq, Eq)]

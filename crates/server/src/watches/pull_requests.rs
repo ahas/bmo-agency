@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use store::all;
 
-use crate::job_end::{address, service_token, token};
+use crate::job_end::{address, service_credential, token};
 
 /// The variable naming the webhook secret, and the one naming the file it stands in.
 pub const SECRET: &str = "BMO_GITHUB_WEBHOOK_SECRET";
@@ -188,10 +188,10 @@ pub async fn holders(db: &DatabaseConnection) -> BTreeMap<String, String> {
   held
 }
 
-// The job service as the watch reaches it: its address and the deployment's token.
+// The job service as the watch reaches it: its address and the credential it is called with (the `credential` crate).
 struct Jobs {
   url: String,
-  token: String,
+  credential: credential::Credential,
   client: reqwest::Client,
 }
 
@@ -199,7 +199,12 @@ impl Jobs {
   fn of(vars: &BTreeMap<String, String>) -> Option<Self> {
     Some(Self {
       url: address(vars, "BMO_JOB_URL")?,
-      token: service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")?,
+      credential: service_credential(
+        vars,
+        crate::queue::orderer::JOB_SERVICE,
+        "BMO_JOB_TOKEN",
+        "BMO_JOB_TOKEN_FILE",
+      )?,
       client: reqwest::Client::new(),
     })
   }
@@ -211,17 +216,13 @@ impl Jobs {
     query: &[(&str, &str)],
     body: Option<&Value>,
   ) -> Result<Value, String> {
-    let mut asked = self
-      .client
-      .request(method, format!("{}{path}", self.url))
-      .query(query)
-      .bearer_auth(&self.token);
+    let mut asked = self.client.request(method, format!("{}{path}", self.url)).query(query);
 
     if let Some(body) = body {
       asked = asked.json(body);
     }
 
-    let answer = asked.send().await.map_err(|why| why.to_string())?;
+    let answer = self.credential.send(asked).await.map_err(|why| why.to_string())?;
     let status = answer.status();
     let read = answer.json::<Value>().await.unwrap_or(Value::Null);
 

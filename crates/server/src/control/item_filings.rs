@@ -16,7 +16,7 @@ use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer};
-use crate::job_end::{address, service_token, token};
+use crate::job_end::{address, service_credential, token};
 use crate::places::Ground;
 use crate::role_agents::ItemSeats;
 use crate::turn_marks;
@@ -401,11 +401,7 @@ impl Route for FileItem {
     }
 
     let vars = call.ground().vars();
-    let (Some(url), Some(bearer)) = (
-      address(vars, "BMO_JOB_URL"),
-      token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE")
-        .or_else(|| service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")),
-    ) else {
+    let (Some(url), Some(credential)) = (address(vars, "BMO_JOB_URL"), filing_credential(vars)) else {
       return Err(Refused::failed("no job service is named").with_code("upstream-failed"));
     };
     let upstream = |why: String| Refused::new(StatusCode::BAD_GATEWAY, why).with_code("upstream-failed");
@@ -413,14 +409,13 @@ impl Route for FileItem {
     // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
     // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
 
-    let request = crate::transport_road::client(&url).post(format!("{url}/items")).bearer_auth(&bearer);
+    let request = crate::transport_road::client(&url).post(format!("{url}/items"));
     let request = match acting_for(&turn, account) {
       Some(person) => request.header(bmo_job_client::ACTING_HEADER, person.to_string()),
       None => request,
     };
-    let answered = request
-      .json(&item)
-      .send()
+    let answered = credential
+      .send(request.json(&item))
       .await
       .map_err(|why| upstream(format!("the job service: {why}")))?;
     let status = answered.status();
@@ -457,6 +452,17 @@ impl Route for FileItem {
 
     Ok(answer(StatusCode::CREATED, serde_json::to_value(filed).unwrap_or_default()))
   }
+}
+
+/// The credential an item is filed under: the supervisors' own token where the deployment names one, which is no key
+/// and is sent once; else agency's key with the deployment's shared token behind it, which a refusal of the key is
+/// asked again under.
+pub fn filing_credential(vars: &BTreeMap<String, String>) -> Option<credential::Credential> {
+  token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE")
+    .map(|chat| credential::Credential::new(crate::queue::orderer::JOB_SERVICE, chat))
+    .or_else(|| {
+      service_credential(vars, crate::queue::orderer::JOB_SERVICE, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")
+    })
 }
 
 crate::moved!(FileItem);

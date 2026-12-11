@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
-import { agencyClient } from "@agency/client";
+import { agencyClient, type AgencyClient } from "@agency/client";
 import { dataPath } from "@agency/support/roots";
 
 /** A login's end told (docs/cache-fallback.md, 「A login that is about to end」). */
@@ -61,13 +61,21 @@ function tokenFromFile(path: string | null): string | null {
   }
 }
 
+/** Agency's server as a process of agency reaches it: its port, the token a call is made under, and the old token behind it. */
+export interface ControlServer {
+  port: number;
+  token: string;
+  oldToken: string | null;
+}
+
 /**
  * Agency's server as this process reaches it: the port its environment names, else the one the data root's
  * `env/agency.env` names (docs/api.md, 「The control port」), and the credential agency's processes call under: the
- * key of the data root's `env/identity/agency.token`, else the control token by value or in the file
- * `AGENCY_CONTROL_TOKEN_FILE` names; none where none is named.
+ * key of the data root's `env/identity/agency.token`, and behind it the control token by value or in the file
+ * `AGENCY_CONTROL_TOKEN_FILE` names, which a call the server refuses 401 or 403 under the key is made once more under;
+ * the control token alone where no key is held, none where none is named.
  */
-export function controlServer(): { port: number; token: string } | null {
+export function controlServer(): ControlServer | null {
   let file: Record<string, string | undefined> = {};
 
   try {
@@ -81,24 +89,49 @@ export function controlServer(): { port: number; token: string } | null {
 
     return value === "" ? null : value;
   };
-  const token =
-    tokenFromFile(dataPath("env", "identity", "agency.token")) ??
-    named("AGENCY_CONTROL_TOKEN") ??
-    tokenFromFile(named("AGENCY_CONTROL_TOKEN_FILE"));
+  const key = tokenFromFile(dataPath("env", "identity", "agency.token"));
+  const control = named("AGENCY_CONTROL_TOKEN") ?? tokenFromFile(named("AGENCY_CONTROL_TOKEN_FILE"));
+  const token = key ?? control;
   const port = Number(named("AGENCY_CONTROL_PORT") ?? defaultControlPort);
 
-  return token === null || !Number.isInteger(port) ? null : { port, token };
+  if (token === null || !Number.isInteger(port)) return null;
+
+  return { port, token, oldToken: key !== null && control !== key ? control : null };
+}
+
+// Whether a status refuses the credential a request carried.
+function refusesCredential(status: number): boolean {
+  return status === 401 || status === 403;
+}
+
+// What the server is called in what is said of it, and whether that was said already.
+let retriedSaid = false;
+
+// One request to agency's server made under the key and, where the server refuses it 401 or 403 and a control token
+// stands behind it, once more under that token; the answer of the last try stands. Neither credential is printed.
+export async function sendUnderCredentials(
+  server: ControlServer,
+  send: (client: AgencyClient) => Promise<{ response: Response }>,
+): Promise<Response> {
+  const base = `http://127.0.0.1:${server.port}`;
+  const { response } = await send(agencyClient(base, server.token));
+
+  if (server.oldToken === null || !refusesCredential(response.status)) return response;
+
+  if (!retriedSaid) {
+    retriedSaid = true;
+    console.error("agency: the agency server refused the key and was asked again under its old token");
+  }
+
+  return (await send(agencyClient(base, server.oldToken))).response;
 }
 
 // One event posted to agency's server, which publishes it on its streams, waiting for the server's answer: its
 // end is that answer, or the connection refused or broken. A word that did not land is said once on the
 // error stream.
-async function relayed(server: { port: number; token: string }, name: AgencyEventName, body: AgencyEvent["body"]): Promise<void> {
+async function relayed(server: ControlServer, name: AgencyEventName, body: AgencyEvent["body"]): Promise<void> {
   try {
-    const client = agencyClient(`http://127.0.0.1:${server.port}`, server.token);
-    const { response } = await client.POST("/events", {
-      body: { kind: name, data: body },
-    });
+    const response = await sendUnderCredentials(server, (client) => client.POST("/events", { body: { kind: name, data: body } }));
 
     if (!response.ok) throw new Error(`the server answered ${response.status}`);
   } catch (error) {

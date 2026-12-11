@@ -40,7 +40,7 @@ describe("an event a TypeScript process publishes", () => {
     process.env.AGENCY_CONTROL_PORT = String(front!.port);
     process.env.AGENCY_CONTROL_TOKEN = token;
 
-    expect(controlServer()).toEqual({ port: front!.port, token });
+    expect(controlServer()).toEqual({ port: front!.port, token, oldToken: null });
 
     const reading = new AbortController();
     const stream = await fetch(`http://127.0.0.1:${front!.port}/events?kinds=account-login-notice`, {

@@ -53,7 +53,11 @@ async fn agency(asked: Asked) -> Control {
   let port = listener.local_addr().unwrap().port();
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  Control { port, token: None }
+  Control {
+    port,
+    token: None,
+    old_token: None,
+  }
 }
 
 fn input(name: &str, action: Option<&str>, version: Option<&str>) -> PutInput {

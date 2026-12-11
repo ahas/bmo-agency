@@ -44,6 +44,7 @@ bmo-node-client.workspace = true
 bmo-pocket-client.workspace = true
 brush-parser.workspace = true
 cache-siren = { path = "../cache-siren" }
+credential.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 clap.workspace = true
 diffy.workspace = true

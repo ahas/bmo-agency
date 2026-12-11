@@ -110,14 +110,12 @@ impl Api {
 
   // A read answered whenever agency answers: no timeout cuts the wait.
   async fn get(&self, path: &str) -> Result<(reqwest::StatusCode, Value), String> {
-    let mut request = reqwest::Client::new().get(format!("{}{path}", self.control.base()));
-
-    if let Some(token) = &self.control.token {
-      request = request.bearer_auth(token);
-    }
-
-    let answered =
-      request.send().await.map_err(|why| format!("agency could not be asked {path}: {why}"))?;
+    let request = reqwest::Client::new().get(format!("{}{path}", self.control.base()));
+    let answered = self
+      .control
+      .send(request)
+      .await
+      .map_err(|why| format!("agency could not be asked {path}: {why}"))?;
     let status = answered.status();
 
     Ok((status, answered.json().await.unwrap_or(Value::Null)))
@@ -138,16 +136,14 @@ impl Api {
     path: &str,
     body: Value,
   ) -> Result<(reqwest::StatusCode, Value), String> {
-    let mut request = reqwest::Client::new()
+    let request = reqwest::Client::new()
       .request(method, format!("{}{path}", self.control.base()))
       .json(&body);
-
-    if let Some(token) = &self.control.token {
-      request = request.bearer_auth(token);
-    }
-
-    let answered =
-      request.send().await.map_err(|why| format!("agency could not be asked {path}: {why}"))?;
+    let answered = self
+      .control
+      .send(request)
+      .await
+      .map_err(|why| format!("agency could not be asked {path}: {why}"))?;
     let status = answered.status();
 
     Ok((status, answered.json().await.unwrap_or(Value::Null)))

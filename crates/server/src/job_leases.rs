@@ -19,7 +19,6 @@ use serde_json::{Value, json};
 use store::{all, run};
 
 use crate::Refusal;
-use crate::job_end::{address, service_token};
 use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::queue::orderer::{JobService, Orderer};
@@ -60,17 +59,10 @@ pub fn launch_frozen(job: i64, agent: Option<&str>) -> Value {
 /// A launched job's lease set to hold fixed what its launch read, at once rather than at the next pass. A lease the
 /// job service could not be asked to hold is said in the log, and the next pass asks again.
 pub async fn hold_launch(vars: &BTreeMap<String, String>, job: i64, lease: i64, agent: Option<&str>) {
-  let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
-  else {
+  let Some(jobs) = JobService::of(vars) else {
     return;
   };
-  let client = crate::transport_road::client(&url);
-  let service = Service {
-    url: &url,
-    token: &token,
-    client: &client,
-  };
+  let service = Service { jobs: &jobs };
 
   match service.renew(lease, &launch_frozen(job, agent)).await {
     Ok(true) => {}
@@ -108,9 +100,7 @@ pub async fn pass(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
 ) -> Result<Vec<(i64, Kept)>, Refusal> {
-  let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
-  else {
+  let Some(jobs) = JobService::of(vars) else {
     return Ok(vec![]);
   };
   let rows = all(
@@ -120,19 +110,11 @@ pub async fn pass(
     vec![],
   )
   .await?;
-  let client = crate::transport_road::client(&url);
-  let service = Service {
-    url: &url,
-    token: &token,
-    client: &client,
-  };
+  let service = Service { jobs: &jobs };
   let tells = Tells {
     db,
     vars,
-    service: JobService {
-      url: url.clone(),
-      token: token.clone(),
-    },
+    service: jobs.clone(),
     receiver: Receiver::of(vars).is_some(),
   };
   let mut kept = vec![];
@@ -237,9 +219,7 @@ enum Took {
 
 // The job service as the pass reaches it.
 struct Service<'a> {
-  url: &'a str,
-  token: &'a str,
-  client: &'a reqwest::Client,
+  jobs: &'a JobService,
 }
 
 impl Service<'_> {
@@ -250,11 +230,13 @@ impl Service<'_> {
     }
 
     let answer = self
-      .client
-      .patch(format!("{}/leases/{lease}", self.url))
-      .bearer_auth(self.token)
-      .json(&json!({ "ttlMs": JOB_LEASES.ttl_ms, "frozen": frozen }))
-      .send()
+      .jobs
+      .send(
+        self
+          .jobs
+          .request(reqwest::Method::PATCH, &format!("/leases/{lease}"))
+          .json(&json!({ "ttlMs": JOB_LEASES.ttl_ms, "frozen": frozen })),
+      )
       .await
       .map_err(|why| why.to_string())?;
 
@@ -269,10 +251,8 @@ impl Service<'_> {
   // id; the item as it stands where it is no longer open, or another holder took it first.
   async fn take(&self, item: i64, holder: &str, frozen: &Value) -> Result<Took, String> {
     let read = self
-      .client
-      .get(format!("{}/items/{item}", self.url))
-      .bearer_auth(self.token)
-      .send()
+      .jobs
+      .send(self.jobs.request(reqwest::Method::GET, &format!("/items/{item}")))
       .await
       .map_err(|why| why.to_string())?;
 
@@ -300,11 +280,8 @@ impl Service<'_> {
     }
 
     let answer = self
-      .client
-      .post(format!("{}/leases", self.url))
-      .bearer_auth(self.token)
-      .json(&asked)
-      .send()
+      .jobs
+      .send(self.jobs.request(reqwest::Method::POST, "/leases").json(&asked))
       .await
       .map_err(|why| why.to_string())?;
     let status = answer.status();

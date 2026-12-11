@@ -269,7 +269,7 @@ struct Marks {
 struct Agency {
   http: reqwest::Client,
   base: Url,
-  token: String,
+  control: Control,
 }
 
 impl Agency {
@@ -280,7 +280,7 @@ impl Agency {
     Ok(Self {
       http: reqwest::Client::new(),
       base,
-      token: control.token.clone().unwrap_or_default(),
+      control: control.clone(),
     })
   }
 
@@ -291,7 +291,7 @@ impl Agency {
       path.clear().extend(segments);
     }
 
-    self.http.request(method, url).bearer_auth(&self.token)
+    self.http.request(method, url)
   }
 
   // `GET /person-nodes` holds every account's records and takes no account, so the one named is kept from it.
@@ -373,7 +373,7 @@ impl Agency {
   // The route's answer, its JSON, or `null` where it answered no body; a refusal with agency's status, code and
   // sentence otherwise.
   async fn answered(&self, request: RequestBuilder) -> Result<Value, Refusal> {
-    let answer = request.send().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
+    let answer = self.control.send(request).await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
     let body: Option<Value> = serde_json::from_slice(&bytes).ok();

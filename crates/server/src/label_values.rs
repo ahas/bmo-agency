@@ -84,11 +84,12 @@ pub async fn publish(db: &DatabaseConnection, service: &JobService) -> Result<()
 
 // One key's values put to the job service's `PUT /label-values/{key}`.
 async fn put(service: &JobService, key: &str, values: &[String]) -> Result<(), String> {
-  let answer = crate::transport_road::client(&service.url)
-    .put(format!("{}/label-values/{key}", service.url))
-    .bearer_auth(&service.token)
-    .json(&json!({ "values": values }))
-    .send()
+  let answer = service
+    .send(
+      service
+        .request(reqwest::Method::PUT, &format!("/label-values/{key}"))
+        .json(&json!({ "values": values })),
+    )
     .await
     .map_err(|why| why.to_string())?;
 

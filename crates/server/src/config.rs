@@ -128,21 +128,15 @@ impl Config {
 
   /// The same configuration with agency's own key, `service:agency`, as the credential of each service of the migrated
   /// set it calls (the node service, the brain, the gate, the arbiter's master) in place of the token the deployment
-  /// names; none leaves the tokens as they stand.
+  /// names, which each of them is asked again under where it refuses the key (the `credential` crate); none leaves
+  /// the tokens as they stand.
   pub fn under_key(mut self, key: Option<&str>) -> Self {
     let Some(key) = key.map(str::to_owned) else { return self };
 
-    for peer in [&mut self.peers.node, &mut self.peers.brain].into_iter().flatten() {
-      peer.token = Some(key.clone());
-    }
-
-    if let Some(gate) = &mut self.peers.gate {
-      gate.token = Some(key.clone());
-    }
-
-    if let Some(master) = &mut self.peers.arbiter {
-      master.token = Some(key);
-    }
+    self.peers.node = self.peers.node.map(|peer| peer.under_key(&key));
+    self.peers.brain = self.peers.brain.map(|peer| peer.under_key(&key));
+    self.peers.gate = self.peers.gate.map(|gate| gate.under_key(&key));
+    self.peers.arbiter = self.peers.arbiter.map(|master| master.under_key(&key));
 
     self
   }

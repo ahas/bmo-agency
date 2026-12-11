@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use credential::Credential;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::run;
@@ -45,16 +46,27 @@ pub(crate) fn token(vars: &BTreeMap<String, String>, variable: &str, file: &str)
 }
 
 /// The credential a unit of the migrated set is called with (the receiver, the job service's shared caller): agency's own
-/// key, `service:agency`, where the data root holds one, else the token the deployment names for it. A ground a test
-/// stands reaches no peer.
-pub(crate) fn service_token(vars: &BTreeMap<String, String>, variable: &str, file: &str) -> Option<String> {
+/// key, `service:agency`, where the data root holds one, with the token the deployment names for it as the old token
+/// a refusal of the key is asked again under (the `credential` crate); else that token alone. A ground a test stands
+/// reaches no peer.
+pub(crate) fn service_credential(
+  vars: &BTreeMap<String, String>,
+  callee: &'static str,
+  variable: &str,
+  file: &str,
+) -> Option<Credential> {
   if test_ground(vars) {
     return None;
   }
 
-  setting(vars, "BMO_DATA_DIR")
-    .and_then(|root| tool_call::account_service::identity_key(std::path::Path::new(root)))
-    .or_else(|| token(vars, variable, file))
+  let old = token(vars, variable, file);
+  let key = setting(vars, "BMO_DATA_DIR")
+    .and_then(|root| tool_call::account_service::identity_key(std::path::Path::new(root)));
+
+  match key {
+    Some(key) => Some(Credential::new(callee, key).or_old(old)),
+    None => old.map(|old| Credential::new(callee, old)),
+  }
 }
 
 pub(crate) fn address(vars: &BTreeMap<String, String>, variable: &str) -> Option<String> {
@@ -195,17 +207,13 @@ async fn return_lease(vars: &BTreeMap<String, String>, member: &Value) {
     return;
   }
 
-  let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
-  else {
+  let Some(service) = crate::queue::orderer::JobService::of(vars) else {
     eprintln!("job {}: its lease {lease} was not returned: no job service is named", id_of(member));
     return;
   };
 
-  let answer = crate::transport_road::client(&url)
-    .delete(format!("{url}/leases/{lease}"))
-    .bearer_auth(token)
-    .send()
+  let answer = service
+    .send(service.request(reqwest::Method::DELETE, &format!("/leases/{lease}")))
     .await;
 
   match answer {

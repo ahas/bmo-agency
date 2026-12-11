@@ -128,7 +128,11 @@ async fn server(stub: Stub) -> Api {
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
   Api {
-    control: Control { port, token: None },
+    control: Control {
+      port,
+      token: None,
+      old_token: None,
+    },
     pace: Duration::from_millis(10),
   }
 }

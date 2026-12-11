@@ -11,7 +11,7 @@ use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use serde::{Deserialize, Serialize};
 
-use super::{Asking, PeerAddress, PeerFault, Variables};
+use super::{Asking, Keyed, PeerAddress, PeerFault, Refusal, Variables, keyed_call};
 
 pub use bmo_node_client::machines::{
   Alert, KernelReading, Largest, Machine, MachineKind, Pressure, PressureLine, ScopeUse, Standing,
@@ -209,15 +209,27 @@ impl NodeService for NoNodeService {
 
 /// The node service asked through its published client.
 pub struct PublishedNode {
-  calls: NodeClient,
+  calls: Keyed<NodeClient>,
+}
+
+impl Refusal for CallError {
+  fn refused(&self) -> bool {
+    matches!(
+      self,
+      Self::Answered {
+        status: 401 | 403,
+        ..
+      }
+    )
+  }
 }
 
 impl PublishedNode {
   pub fn new(address: PeerAddress) -> Result<Self, String> {
-    let token = address.token.clone().unwrap_or_default();
-
     Ok(Self {
-      calls: NodeClient::new(address.url.as_str(), token)?,
+      calls: Keyed::new(PEER, address.token.as_deref(), address.old_token.as_deref(), |token| {
+        NodeClient::new(address.url.as_str(), token)
+      })?,
     })
   }
 
@@ -226,14 +238,11 @@ impl PublishedNode {
     let mut after: Option<String> = None;
 
     loop {
-      let page = self
-        .calls
-        .nodes(&NodesQuery {
-          after: after.clone(),
-          limit: None,
-        })
-        .await
-        .map_err(fault)?;
+      let query = NodesQuery {
+        after: after.clone(),
+        limit: None,
+      };
+      let page = keyed_call!(self.calls, calls => calls.nodes(&query)).await.map_err(fault)?;
       let more = page.more;
 
       after = page.items.last().map(|node| node.name.clone());
@@ -246,7 +255,7 @@ impl PublishedNode {
   }
 
   async fn target(&self, node: &str) -> Result<Option<Target>, PeerFault> {
-    match self.calls.target(node).await {
+    match keyed_call!(self.calls, calls => calls.target(node)).await {
       Ok(target) => Ok(Some(target)),
       Err(CallError::Answered { status: 404, .. }) => Ok(None),
       Err(why) => Err(fault(why)),
@@ -257,7 +266,7 @@ impl PublishedNode {
 impl NodeService for PublishedNode {
   fn remove_node<'a>(&'a self, node: &'a str) -> Asking<'a, bool> {
     Box::pin(async move {
-      match self.calls.delete_node(node).await {
+      match keyed_call!(self.calls, calls => calls.delete_node(node)).await {
         Ok(()) => Ok(true),
         Err(CallError::Answered { status: 404, .. }) => Ok(false),
         Err(why) => Err(fault(why)),
@@ -267,7 +276,7 @@ impl NodeService for PublishedNode {
 
   fn link_up<'a>(&'a self, node: &'a str) -> Asking<'a, bool> {
     Box::pin(async move {
-      match self.calls.node(node).await {
+      match keyed_call!(self.calls, calls => calls.node(node)).await {
         Ok(node) => Ok(node.up),
         Err(CallError::Answered { status: 404, .. }) => Ok(false),
         Err(why) => Err(fault(why)),
@@ -333,7 +342,7 @@ impl NodeService for PublishedNode {
 
   fn machine_standing(&self) -> Asking<'_, Standing> {
     Box::pin(async move {
-      let machine = self.calls.machine(THIS_MACHINE).await.map_err(fault)?;
+      let machine = keyed_call!(self.calls, calls => calls.machine(THIS_MACHINE)).await.map_err(fault)?;
 
       Ok(machine.standing.unwrap_or_else(Standing::unread))
     })
@@ -346,19 +355,21 @@ impl NodeService for PublishedNode {
         machine_name: Some(THIS_MACHINE.to_owned()),
         ..EventsQuery::default()
       };
-      let told = self.calls.events(&query).await.map_err(fault)?.filter_map(|event| async move {
-        match event {
-          Ok(event) => match event.change() {
-            Ok(Change::MachineChanged(machine)) => Some(Ok(*machine)),
-            Ok(_) => None,
-            Err(why) => Some(Err(PeerFault::Malformed {
-              peer: PEER,
-              detail: why.to_string(),
-            })),
-          },
-          Err(why) => Some(Err(fault(why))),
-        }
-      });
+      let told = keyed_call!(self.calls, calls => calls.events(&query)).await.map_err(fault)?.filter_map(
+        |event| async move {
+          match event {
+            Ok(event) => match event.change() {
+              Ok(Change::MachineChanged(machine)) => Some(Ok(*machine)),
+              Ok(_) => None,
+              Err(why) => Some(Err(PeerFault::Malformed {
+                peer: PEER,
+                detail: why.to_string(),
+              })),
+            },
+            Err(why) => Some(Err(fault(why))),
+          }
+        },
+      );
 
       Ok(told.boxed())
     })

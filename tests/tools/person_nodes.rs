@@ -79,6 +79,7 @@ async fn agency(asked: Asked) -> Control {
   Control {
     port,
     token: Some("control".to_owned()),
+    old_token: None,
   }
 }
 

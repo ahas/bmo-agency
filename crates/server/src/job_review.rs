@@ -403,15 +403,13 @@ pub(crate) async fn call(
   path: &str,
   body: Option<&Value>,
 ) -> Result<Value, String> {
-  let mut request = crate::transport_road::client(&service.url)
-    .request(method, format!("{}{path}", service.url))
-    .bearer_auth(&service.token);
+  let mut request = service.request(method, path);
 
   if let Some(body) = body {
     request = request.json(body);
   }
 
-  let answer = request.send().await.map_err(|why| why.to_string())?;
+  let answer = service.send(request).await.map_err(|why| why.to_string())?;
   let status = answer.status();
 
   if status == reqwest::StatusCode::NOT_FOUND {

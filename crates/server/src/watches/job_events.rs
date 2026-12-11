@@ -44,12 +44,13 @@ async fn page(service: &JobService, after: Option<i64>) -> Result<Option<(Vec<Va
     query.push(("after", after.to_string()));
   }
 
-  let answer = reqwest::Client::new()
-    .get(format!("{}/events", service.url))
-    .header(reqwest::header::ACCEPT, "application/json")
-    .query(&query)
-    .bearer_auth(&service.token)
-    .send()
+  let answer = service
+    .send(
+      reqwest::Client::new()
+        .get(format!("{}/events", service.url))
+        .header(reqwest::header::ACCEPT, "application/json")
+        .query(&query),
+    )
     .await
     .map_err(|why| why.to_string())?;
 

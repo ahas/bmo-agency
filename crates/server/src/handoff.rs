@@ -9,7 +9,8 @@ use std::time::Duration;
 use policy::handoff::HANDOFF;
 use serde_json::{Value, json};
 
-use crate::job_end::{address, service_token};
+use crate::job_end::{address, service_credential};
+use crate::outbox::RECEIVER;
 
 /// What the ask for a handoff came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -116,18 +117,19 @@ impl Asking<'_> {
 /// a session gone with no program left to ask — so the room shows its line (docs/sessions.md, 「A restart hands
 /// the session over」). What came of it is said in the journal alone.
 pub async fn tell(vars: &BTreeMap<String, String>, agent: &str, asking: Asking<'_>) {
-  let (Some(url), Some(token)) = (
+  let (Some(url), Some(credential)) = (
     address(vars, "BMO_RECEIVER_URL"),
-    service_token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
+    service_credential(vars, RECEIVER, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
   ) else {
     return;
   };
-  let told = crate::transport_road::client(&url)
-    .post(format!("{url}/handoffs/{agent}"))
-    .bearer_auth(&token)
-    .json(&asking.body(false))
-    .timeout(Duration::from_secs(HANDOFF.retry_seconds.max(1) * 6))
-    .send()
+  let told = credential
+    .send(
+      crate::transport_road::client(&url)
+        .post(format!("{url}/handoffs/{agent}"))
+        .json(&asking.body(false))
+        .timeout(Duration::from_secs(HANDOFF.retry_seconds.max(1) * 6)),
+    )
     .await;
 
   match told {
@@ -148,20 +150,17 @@ pub async fn ask(
   asking: Asking<'_>,
   retry: Duration,
 ) -> Handed {
-  let (Some(url), Some(token)) = (
+  let (Some(url), Some(credential)) = (
     address(vars, "BMO_RECEIVER_URL"),
-    service_token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
+    service_credential(vars, RECEIVER, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
   ) else {
     return Handed::NoReceiver;
   };
   let body = asking.body(true);
 
   loop {
-    let answer = crate::transport_road::client(&url)
-      .post(format!("{url}/handoffs/{agent}"))
-      .bearer_auth(&token)
-      .json(&body)
-      .send()
+    let answer = credential
+      .send(crate::transport_road::client(&url).post(format!("{url}/handoffs/{agent}")).json(&body))
       .await;
     let answer = match answer {
       Ok(answer) => answer,

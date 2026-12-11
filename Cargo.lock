@@ -22,6 +22,7 @@ dependencies = [
  "cache-siren",
  "chrono",
  "clap",
+ "credential",
  "deepseek-top-up-tool",
  "futures-util",
  "harness-machine",
@@ -88,6 +89,7 @@ dependencies = [
  "cache-siren",
  "chrono",
  "clap",
+ "credential",
  "diffy",
  "dotenvy",
  "futures-util",
@@ -463,6 +465,7 @@ name = "bmo-agency-client"
 version = "0.0.0"
 dependencies = [
  "bmo-app-transport",
+ "credential",
  "reqwest",
  "schemars",
  "serde",
@@ -952,6 +955,13 @@ name = "crc-catalog"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
+
+[[package]]
+name = "credential"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+]
 
 [[package]]
 name = "croner"
@@ -1522,6 +1532,7 @@ version = "0.0.0"
 dependencies = [
  "bmo-app-transport",
  "clap",
+ "credential",
  "dotenvy",
  "libc",
  "policy",
@@ -4258,6 +4269,7 @@ name = "tool-call"
 version = "0.0.0"
 dependencies = [
  "bmo-app-transport",
+ "credential",
  "dotenvy",
  "reqwest",
  "serde",
