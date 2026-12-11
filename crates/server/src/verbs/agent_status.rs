@@ -505,7 +505,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
     printed.push(match port {
       Ok(port) => typed_hook_output(&text, &session, port, token.as_deref()).await,
-      Err(why) => missing(&why),
+      Err(why) => missing(&text, &why),
     });
   }
 
