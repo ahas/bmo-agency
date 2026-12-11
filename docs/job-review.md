@@ -44,7 +44,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   「Loans across a job's review」), and its item's lease is renewed on the same clock as a running job's
   (`docs/api.md`, 「assignments and jobs」).
 - **A turn the review asks for runs the job again:** the job is `running` while it goes and `reviewing` once it
-  has answered, as many times as the review asks. A turn that ends in anything but an answer — failed, blocked,
+  has answered, as many times as the review asks. A failed verification writes the job `running` as the
+  orderer's rejection does, so a job that waits for a seat or a checkout for the work it was sent back reads as
+  that wait and never as a review; and a parked review that waits to take its checkout again stands under a
+  `checkout` hold naming the repository. A turn that ends in anything but an answer — failed, blocked,
   stopped, cut — ends the job as any job's turn ends it, its review left as it stood.
 - **The job keeps where its review stands,** read on every read of the job (`docs/api.md`, 「assignments and
   jobs」): its stages, the stage under way and how many there are, the round, the check due now — kept while a
@@ -224,6 +227,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
     question to the worker, whether anything is left and every check done;
   - an answer whose turn did not say it goes to the orderer, told why above it, who settles what it can and puts
     only the rest to the owner. No turn goes out of agency's own on it, and the round stands.
+- **A review's present wait has a moment the console reads.** The writing that makes a check due, makes the close
+  or the live stage owed, or puts the owner's question stamps `review_since` itself, and the minute pass keeps
+  it while the review waits on any of them, parked or not, so `jobWaiting` of a job under review answers
+  `review` with its check, its orderer and that moment (`docs/api.md`, 「assignments and jobs」).
 - **A review left standing with no turn running is told again, raised, and past its park span given up.** The
   minute pass marks when each job's present review wait began, the job's `review_since`, where its row stands
   `reviewing` with no review turn running, no owner's question out and its review not parked, and the review owes
@@ -478,6 +485,15 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   its own.** The job service keeps an entry's labels as the caller's metadata of strings (its `docs/api.md`,
   「Reviews」) and refuses an entry whose label value is anything else, so a record entry carrying a structure
   would leave the move it records with no entry at all.
+- **Every move is a note in the job's own log too,** one line in English with a `jobReview` object in its
+  metadata: the move's `code`, the `stage` and `round` it was made at (`stage` null for the final report), and its
+  `actor` (`supervisor`, `owner`, `verifier` or `agency`), so a screen words it by the code. The codes are `handed`
+  and `answer-handed` (the report or the answer handed to the supervisor for its check), `verifier-handed`,
+  `retold`, `raised` and `gave-up` (a check long waited, told again, raised to the owner, and the checkout given
+  up), `asked`, `corrected`, `rejected`, `verifier-rejected` and `rejected-open` (files outside a commit),
+  `passed` (the supervisor's, the owner's, or agency's own where it passes the report), `verifier-passed`,
+  `ran-on` (a stage that went on with no examination), `escalated` and `ruled` (the work put to the owner and
+  the owner's word), and `close-handed`.
 - **An entry that could not be written is said in the job's log** and stops nothing.
 - **The rejections are counted twice:** the job keeps its own, which the ceiling reads and one verdict raises
   once however many steps it names, and the item answers every rejection of its review, which the console shows as a

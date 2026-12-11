@@ -3448,6 +3448,7 @@ fn rest_shells(round: &[Value]) -> Vec<RestCall> {
     .map(|shell| RestCall {
       task: shell.task,
       command: shell.command,
+      description: shell.description,
       started_at: shell.at,
     })
     .collect()

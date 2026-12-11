@@ -12,16 +12,12 @@
 //! of a place standing on a node, or of a mark no watch of this server names, is told as holding no facts rather
 //! than as holding no wait.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::collections::BTreeMap;
 
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::all;
 
-use crate::door::place_run::Launch;
-use crate::lines::place::Place;
-use crate::watches::background_work::running_tasks;
 use crate::watches::machine_turn;
 
 /// Its round rests on background work its own program left running: a test run, a subagent, a workflow, a wait.
@@ -41,9 +37,12 @@ pub const CARD: &str = "card";
 pub const SUPPLY: &str = "supply";
 /// A checkout of a repository the item lends has none to give yet.
 pub const CHECKOUT: &str = "checkout";
+/// Its report stands before its orderer for a check, or the review owes it a turn of its own: the close's, or the
+/// stage on the live system's.
+pub const REVIEW: &str = "review";
 
 /// Every kind the answer gives out, each named by the reader that opens the wait it stands for.
-pub const KINDS: [&str; 8] = [BACKGROUND_WORK, COMMAND, ANSWER, SEAT, ROAD, CARD, SUPPLY, CHECKOUT];
+pub const KINDS: [&str; 9] = [BACKGROUND_WORK, COMMAND, ANSWER, SEAT, ROAD, CARD, SUPPLY, CHECKOUT, REVIEW];
 
 /// A hold one of the waiters puts on a job's row: which wait it is, the one thing that kind names where it names
 /// one, and the sentence the job's log and its orderer's notice carry.
@@ -130,8 +129,14 @@ pub struct Waiting {
   pub service: Option<String>,
   /// The question an `answer` wait waits on.
   pub question: Option<i64>,
-  /// Whether the job gave its checkout up while that question waits.
+  /// Whether the job gave its checkout up while that question or that review waits.
   pub parked: Option<bool>,
+  /// The check a `review` wait stands at: the report is before its orderer for it.
+  pub check: Option<String>,
+  /// The supervisor that ordered the item, whose word a `review` wait at a check waits for.
+  pub orderer: Option<String>,
+  /// The turn a `review` wait with no check owes of its own: `close` or `live`.
+  pub owes: Option<String>,
   /// What it stands on, item by item; empty where the kind names no items, or where none of them could be read.
   pub waits: Vec<Wait>,
 }
@@ -150,6 +155,9 @@ impl Waiting {
       "service": self.service,
       "question": self.question,
       "parked": self.parked,
+      "check": self.check,
+      "orderer": self.orderer,
+      "owes": self.owes,
       "waits": self.waits.iter().map(Wait::carried).collect::<Vec<_>>(),
     })
   }
@@ -166,14 +174,22 @@ pub struct Job {
   /// Whether the job gave its checkout up while the owner's question waits, and that question.
   pub parked: bool,
   pub question: Option<i64>,
+  /// What the review under way stands at: the check its report is before its orderer for, the turn it owes of
+  /// its own (`close` or `live`), the turn it asked for that is going out, the supervisor that ordered the item,
+  /// and the moment the present review wait began.
+  pub check: Option<String>,
+  pub owes: Option<String>,
+  pub turn: Option<String>,
+  pub orderer: Option<String>,
+  pub review_since: Option<i64>,
 }
 
 /// Where the job `job` stands waiting, and on what; none where nothing holds it back. A job whose turn goes out on
 /// the model, one under review with nothing owed it, and one whose commands are all younger than the span a
 /// command must stand for before it is called a wait all answer none. Where more than one wait stands, the answer
 /// is the one that holds its turn back most: a hold written before a turn goes out, then the answer a person
-/// owes, then the machine's turn.
-pub fn read(job: &Job, tasks: &[Launch]) -> Option<Waiting> {
+/// owes, then a review's own wait, then the machine's turn.
+pub fn read(job: &Job) -> Option<Waiting> {
   if let Some(held) = &job.held {
     return held_wait(held);
   }
@@ -182,12 +198,18 @@ pub fn read(job: &Job, tasks: &[Launch]) -> Option<Waiting> {
     return Some(answer);
   }
 
+  if let Some(review) = review_wait(job) {
+    return Some(review);
+  }
+
   let run = job.run.as_deref().unwrap_or_default();
 
   match machine_turn::holding(run) {
     Some(machine_turn::HOLDING_WORK) => {
-      let waits = rests(tasks, run);
-      let since = waits.iter().map(|wait| wait.since).min();
+      let waits = rests(run);
+      // A round whose record names no command it rests on (a subagent, a workflow) still began resting at a
+      // moment, the one this server first read it resting.
+      let since = waits.iter().map(|wait| wait.since).min().or_else(|| machine_turn::resting_since(run));
 
       Some(Waiting {
         kind: BACKGROUND_WORK,
@@ -200,12 +222,6 @@ pub fn read(job: &Job, tasks: &[Launch]) -> Option<Waiting> {
     Some(machine_turn::HOLDING_COMMAND) => command_wait(run),
     _ => None,
   }
-}
-
-/// Where the job `job` waits, reading the background tasks of its agent's own place as it goes. A read of one job
-/// takes this; a page takes [`carry`], which reads each agent's record once.
-pub fn read_of(data_root: &Path, job: &Job) -> Option<Waiting> {
-  read(job, &launched(data_root, job.agent.as_deref()))
 }
 
 /// A hold's wait: its kind, from when it began, and the one thing it names under the key of its kind. A hold whose
@@ -229,16 +245,17 @@ fn held_wait(held: &Held) -> Option<Waiting> {
   Some(waiting)
 }
 
-/// A wait on an answer: the question the owner's word is owed to, read off the row where a job under review gave
-/// its checkout up for one, and off the call clock where a turn's own command is seen standing there. The clock
-/// reads its questions of the job service, so a question the clock never reached is no answer this tells; the
-/// moment it tells is where this server first read the call waiting there.
+/// A wait on an answer: the question the owner's word is owed to, read off the row where a job stands under
+/// review with one out, whether or not it gave its checkout up for it, and off the call clock where a turn's own
+/// command is seen standing there. The clock reads its questions of the job service, so a question the clock never
+/// reached is no answer this tells; the moment it tells is where this server first read the call waiting there.
 fn answer_wait(job: &Job) -> Option<Waiting> {
-  if let Some(question) = job.question.filter(|_| job.parked) {
+  if let Some(question) = job.question.filter(|_| job.state == "reviewing") {
     return Some(Waiting {
       kind: ANSWER,
+      since: job.review_since,
       question: Some(question),
-      parked: Some(true),
+      parked: Some(job.parked),
       ..Waiting::default()
     });
   }
@@ -258,23 +275,47 @@ fn answer_wait(job: &Job) -> Option<Waiting> {
   })
 }
 
-/// What the run `run` rests on, out of the tasks its agent's place still runs: each one its own run named it by,
-/// beside what the rest's own watch last read of its log. A task of another run, and a run the watch has read
-/// nothing of, stand here with their own words and no counts.
-fn rests(tasks: &[Launch], run: &str) -> Vec<Wait> {
+/// The wait of a review that stands before its orderer or owes a turn of its own: a report at its check, or the
+/// close's turn or the live system's stage the review has yet to hand over. A review with a turn going out, or
+/// with nothing owed it, waits on nothing of its own.
+fn review_wait(job: &Job) -> Option<Waiting> {
+  if job.state != "reviewing" || job.turn.is_some() {
+    return None;
+  }
+
+  let owes = job.owes.clone().filter(|turn| matches!(turn.as_str(), "close" | "live"));
+
+  if job.check.is_none() && owes.is_none() {
+    return None;
+  }
+
+  Some(Waiting {
+    kind: REVIEW,
+    since: job.review_since,
+    parked: Some(job.parked),
+    orderer: job.orderer.clone().filter(|name| !name.is_empty()),
+    check: job.check.clone(),
+    owes: owes.filter(|_| job.check.is_none()),
+    ..Waiting::default()
+  })
+}
+
+/// What the run `run` rests on, out of the shell commands the rest's own watch read off its record: each one by the
+/// task its program named it, beside what that watch last read of its log. A command whose log the watch has not
+/// read yet stands here with its own words and no counts.
+fn rests(run: &str) -> Vec<Wait> {
   let facts = machine_turn::logs(run);
 
-  tasks
-    .iter()
-    .filter(|task| task.run.as_deref() == Some(run))
+  machine_turn::rests(run)
+    .into_iter()
     .map(|task| {
       let read = facts.get(&task.task);
 
       Wait {
         id: Some(task.task.clone()),
-        kind: task.kind.clone(),
-        description: Some(task.description.clone()).filter(|said| !said.trim().is_empty()),
-        command: task.command.clone(),
+        kind: "shell".to_owned(),
+        description: task.description.clone().filter(|said| !said.trim().is_empty()),
+        command: Some(task.command.clone()),
         since: task.at,
         wrote_at: read.map(|log| log.wrote_at),
         passed: read.and_then(|log| log.passed),
@@ -316,20 +357,6 @@ fn command_wait(run: &str) -> Option<Waiting> {
   })
 }
 
-/// The tasks the program of the agent `agent` still runs in its own background, oldest first. None where the job
-/// names no agent, where its place stands on a node this machine does not run, or where it runs nothing in the
-/// background.
-pub fn launched(data_root: &Path, agent: Option<&str>) -> Vec<Launch> {
-  let Some(agent) = agent.filter(|agent| !agent.is_empty()) else { return vec![] };
-  let mut launched: Vec<Launch> = running_tasks(&Place::of(data_root, agent))
-    .into_iter()
-    .map(|task| task.launch)
-    .collect();
-
-  launched.sort_by_key(|task| task.at);
-  launched
-}
-
 /// The marks of every job named, as the wait's reading wants them. A read that failed answers none, which leaves
 /// every one of them saying nothing of its wait rather than standing as waiting on nothing.
 pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64, Job>> {
@@ -342,7 +369,8 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
   let rows = match all(
     db,
     r#"SELECT "id", "state", "run_name", "item_agent", "held_kind", "held_of", "wait_since",
-              "review_parked", "review_question"
+              "review_parked", "review_question", "review_check", "review_waits", "review_turn", "review_since",
+              COALESCE(NULLIF("ordered_by", ''), "holder_name") AS "orderer"
        FROM "jobs" WHERE "id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)"#,
     vec![format!("[{asked}]").into()],
   )
@@ -375,6 +403,11 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
             held,
             parked: row.try_get("", "review_parked").ok().unwrap_or(false),
             question: row.try_get("", "review_question").ok().flatten(),
+            check: row.try_get("", "review_check").ok().flatten(),
+            owes: row.try_get("", "review_waits").ok().flatten(),
+            turn: row.try_get("", "review_turn").ok().flatten(),
+            orderer: row.try_get("", "orderer").ok().flatten(),
+            review_since: row.try_get("", "review_since").ok().flatten(),
           },
         ))
       })
@@ -384,28 +417,11 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
 
 /// What each of `members` waits on, filled in as `jobWaiting` beside the `heldFor` sentence it has always
 /// carried: null where the job waits on nothing, or where its row was not read at all. The marks come from
-/// [`marks`], one query for the whole page, and each agent's background record is read once however many of its
-/// jobs the page holds.
-pub fn carry(data_root: &Path, marks: &BTreeMap<i64, Job>, members: &mut [Value]) {
-  let tasks: BTreeMap<String, Vec<Launch>> = marks
-    .values()
-    .filter_map(|job| job.agent.clone())
-    .collect::<BTreeSet<_>>()
-    .into_iter()
-    .map(|agent| {
-      let tasks = launched(data_root, Some(&agent));
-
-      (agent, tasks)
-    })
-    .collect();
-
+/// [`marks`], one query for the whole page.
+pub fn carry(marks: &BTreeMap<i64, Job>, members: &mut [Value]) {
   for member in members.iter_mut() {
     let id = member["id"].as_i64().unwrap_or_default();
-    let waiting = marks.get(&id).map(|job| {
-      let rests = job.agent.as_deref().and_then(|agent| tasks.get(agent)).map_or(&[][..], Vec::as_slice);
-
-      read(job, rests)
-    });
+    let waiting = marks.get(&id).map(read);
 
     member["jobWaiting"] = waiting.flatten().map(|waiting| waiting.carried()).unwrap_or(Value::Null);
   }

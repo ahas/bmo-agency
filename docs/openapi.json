@@ -19317,6 +19317,27 @@
               "null"
             ]
           },
+          "check": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "orderer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "owes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
           "waits": {
             "type": "array",
             "items": {
@@ -19333,9 +19354,12 @@
           "service",
           "question",
           "parked",
+          "check",
+          "orderer",
+          "owes",
           "waits"
         ],
-        "description": "JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,\n「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,\n`road`, `card`, `supply` or `checkout`. `since` is the epoch milliseconds the wait began, where\nthis server reads one. The kind's own value stands under the key that names the thing it names and under no\nother: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card\nservice. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands\nopen (`false`), and `waits` names each thing it stands on."
+        "description": "JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,\n「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,\n`road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job\nthat is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no\nother: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card\nservice, `check` and `orderer` for a report before its orderer and `owes` for the turn a review owes of its\nown (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a turn holding its commands\nopen (`false`), and `waits` names each thing it stands on."
       },
       "JobWait": {
         "type": "object",

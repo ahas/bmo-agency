@@ -1328,6 +1328,7 @@ pub fn background_going(records: &[Value]) -> bool {
 pub struct ShellLeft {
   pub task: String,
   pub command: String,
+  pub description: Option<String>,
   pub at: i64,
 }
 
@@ -1336,7 +1337,7 @@ pub struct ShellLeft {
 /// status it ended on, or the program's own stop of that task, which may end it with no notice.
 pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
   static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
-  let mut called: HashMap<String, (String, i64)> = HashMap::new();
+  let mut called: HashMap<String, (String, Option<String>, i64)> = HashMap::new();
   let mut launched: IndexMap<String, ShellLeft> = IndexMap::new();
   let mut ended: std::collections::HashSet<String> = std::collections::HashSet::new();
 
@@ -1351,7 +1352,14 @@ pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
         && let (Some(id), Some(command)) =
           (text_of(block, "id"), block.get("input").and_then(|input| text_of(input, "command")))
       {
-        called.insert(id.to_owned(), (command.to_owned(), at));
+        let described = block
+          .get("input")
+          .and_then(|input| text_of(input, "description"))
+          .map(str::trim)
+          .filter(|said| !said.is_empty())
+          .map(str::to_owned);
+
+        called.insert(id.to_owned(), (command.to_owned(), described, at));
       }
 
       if text_of(block, "type") == Some("tool_use")
@@ -1366,7 +1374,8 @@ pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
       }
 
       if text_of(block, "type") == Some("tool_result")
-        && let Some((command, at)) = text_of(block, "tool_use_id").and_then(|id| called.get(id))
+        && let Some((command, description, at)) =
+          text_of(block, "tool_use_id").and_then(|id| called.get(id))
         && let answer = result_text(block)
         && let Some(task) = launch_in(&answer).and_then(|launch| launch.task)
       {
@@ -1377,6 +1386,7 @@ pub fn shells_left(records: &[Value]) -> Vec<ShellLeft> {
           ShellLeft {
             task,
             command: command.clone(),
+            description: description.clone(),
             at: *at,
           },
         );

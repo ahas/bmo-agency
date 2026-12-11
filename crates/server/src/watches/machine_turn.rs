@@ -54,6 +54,10 @@ static COMMANDS: LazyLock<Mutex<BTreeMap<String, CommandTurn>>> =
 static LOGS: LazyLock<Mutex<BTreeMap<String, BTreeMap<String, LogFacts>>>> =
   LazyLock::new(|| Mutex::new(BTreeMap::new()));
 static ANSWERS: LazyLock<Mutex<BTreeMap<String, Answer>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
+static RESTS: LazyLock<Mutex<BTreeMap<String, Vec<RestRun>>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+static RESTING_SINCE: LazyLock<Mutex<BTreeMap<String, i64>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 fn note(set: &Mutex<BTreeSet<String>>, run: &str, standing: bool) {
   let mut runs = set.lock().unwrap_or_else(PoisonError::into_inner);
@@ -65,9 +69,26 @@ fn note(set: &Mutex<BTreeSet<String>>, run: &str, standing: bool) {
   }
 }
 
-/// Says whether the run `run` waits on its own background work alone, its program resting.
+/// Says whether the run `run` waits on its own background work alone, its program resting. The moment the rest
+/// began is kept from the first call that says so, and it and the commands read for it go with the last that says
+/// the run rests no more.
 pub fn park(run: &str, parked: bool) {
   note(&PARKED, run, parked);
+
+  let mut since = RESTING_SINCE.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if parked {
+    since.entry(run.to_owned()).or_insert_with(crate::now_ms);
+  } else {
+    since.remove(run);
+    RESTS.lock().unwrap_or_else(PoisonError::into_inner).remove(run);
+  }
+}
+
+/// The moment the run `run`'s present rest began, as this process first read it resting; none where it does not
+/// rest.
+pub fn resting_since(run: &str) -> Option<i64> {
+  RESTING_SINCE.lock().unwrap_or_else(PoisonError::into_inner).get(run).copied()
 }
 
 /// The runs waiting on their own background work alone, as they stand now.
@@ -101,6 +122,17 @@ pub struct LogFacts {
   pub wrote_at: i64,
   pub passed: Option<i64>,
   pub failed: Option<i64>,
+}
+
+/// One shell command a resting round waits on, as the round's record names it: the task its program runs it
+/// under, its command line, the words its program gave it for what it is, and the moment it was moved into the
+/// background.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestRun {
+  pub task: String,
+  pub command: String,
+  pub description: Option<String>,
+  pub at: i64,
 }
 
 /// The question a run's own turn is waiting on, and the moment its call was first seen waiting there.
@@ -175,6 +207,32 @@ pub fn note_logs(run: &str, logs: BTreeMap<String, LogFacts>) {
   } else {
     read.insert(run.to_owned(), logs);
   }
+}
+
+/// The rest's own watch read the shell commands the run `run` rests on as `runs`: what it read stands in place of
+/// what it read before, and an empty reading lets the run's entry go.
+pub fn note_rests(run: &str, runs: Vec<RestRun>) {
+  let mut read = RESTS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if runs.is_empty() {
+    read.remove(run);
+  } else {
+    read.insert(run.to_owned(), runs);
+  }
+}
+
+/// The shell commands the run `run` rests on, as the rest's own watch last read them off its record, oldest
+/// first; none where it reads none, whatever else the round waits on.
+pub fn rests(run: &str) -> Vec<RestRun> {
+  let mut runs = RESTS
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner)
+    .get(run)
+    .cloned()
+    .unwrap_or_default();
+
+  runs.sort_by_key(|rest| rest.at);
+  runs
 }
 
 /// What the rest's own watch last read of the background commands the run `run` rests on, by their task; nothing
@@ -487,7 +545,7 @@ async fn told(ground: &Ground, changed: &[i64]) {
     members.push(member);
   }
 
-  job_waits::carry(&ground.roots.data, &marks, &mut members);
+  job_waits::carry(&marks, &mut members);
 
   for member in members {
     crate::control::work::publish(ground, "job.changed", member);

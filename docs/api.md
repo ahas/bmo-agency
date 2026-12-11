@@ -3241,17 +3241,24 @@ service.
   thing it stands on. A hold's kind is written by whoever opens the hold, each naming its own: `seat` (the agent
   its item named, else its role, under `seat`), `road`, `card` (the card service under `service`), `supply`
   and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
-  where no wait stood. Two more kinds are read of what the machine's turn holds rather than of a hold:
-  `background-work`, its round resting on tasks its own program left running, and `command`, its turn standing in
-  shell commands. Each answers `resting` (`true` for the round at rest, `false` for the turn's own commands) and
-  its `waits`, each with the `id` and `kind` of the task or command, its `description` in the words the program
+  where no wait stood. A review that gave its checkout up waits under a `checkout` hold too while its next turn
+  takes the checkout again, so a rejected job never reads as a review while it waits for a place. Two more kinds are
+  read of what the machine's turn holds rather than of a hold: `background-work`, its round resting on the shell
+  commands its own program left running, read off the round's record by the watch that holds them to the call
+  clock, and `command`, its turn standing in shell commands. Each answers `resting` (`true` for the round at
+  rest, `false` for the turn's own commands) and its `waits`, each with the `id` and `kind` of the task or command, its `description` in the words the program
   gave it, its `command`, its own `since`, and, where the run says them, how far it has come (`passed` and
   `failed`, counted off the summary lines the lab's own runners print: a run that prints none is no run with
-  nothing failing) and when its log last grew (`lastWroteAt`). A command is no wait until it has stood as long as
-  `command_wait_seconds` (`policy/machine-turn.toml`) asks, and a job whose turn goes out on the model, or under
-  review with nothing owed it, answers `jobWaiting` null. The last kind, `answer`, is the one a person owes: the
-  question under `question`, and `parked` where the job gave its checkout up while that question waits. A job
-  under review waits on its orderer's examination, which its `review` object says with `waits`: `close` where the
+  nothing failing) and when its log last grew (`lastWroteAt`). A rest whose record names no command (a subagent,
+  a workflow) answers no `waits` and the moment this server first read it resting as its `since`. A command is no
+  wait until it has stood as long as `command_wait_seconds` (`policy/machine-turn.toml`) asks, and a job whose
+  turn goes out on the model answers `jobWaiting` null; no other live job does, and none answers a null `since`.
+  `answer` is the one a person owes: the question under `question`, `parked` where the job gave its checkout up
+  while that question waits, and `since` the moment the question was put. `review` is a report standing before
+  its orderer, or a turn the review owes of its own: the check under `check` and the supervisor that ordered the
+  item under `orderer`, or, where no check is due, the turn owed under `owes` (`close` or `live`); its `since` is
+  the moment the check came due or the turn became owed, and `parked` tells whether the job gave its checkout up
+  meanwhile. A job under review waits on its orderer's examination, which its `review` object says with `waits`: `close` where the
   examination reached the close and the close's turn is owed, `live` where a stage that works on the live system
   waits for its deployment, null at any other moment of the review (`docs/job-review.md`, 「The close's turn」).
 - **A job never moves to another road.** A turn that fails for its provider's availability — its quota,
@@ -3450,7 +3457,9 @@ The facts beside the code:
   program left running; `command`, its turn holding nothing open but shell commands, told only once the oldest of
   them has stood as long as `command_wait_seconds` (`policy/machine-turn.toml`) asks, since a short command is a
   step of the work going on and no wait; `answer`, the answer its own question or the owner's word still owes it;
-  `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a turn goes out. The
+  `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a turn goes out; and `review`,
+  a report before its orderer or a turn the review owes (`check`, `orderer` and `owes` stand beside the key
+  of the other kinds). A job that stands under review with no turn going out never answers null. The
   facts of a run standing in the machine's turn are read of this server's own watches, so a wait held of a place on
   a node, or of a mark no watch of this server names, is answered with its kind alone and no items;
 - `heldBy`, the caller who holds it, named by the job service;

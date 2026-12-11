@@ -114,6 +114,12 @@ pub struct Job {
   /// Whether the job gave its checkout up while the owner's question waits, and that question.
   pub parked: bool,
   pub question: Option<i64>,
+  /// The check the job's report stands before its orderer for, the turn its review has asked for that is going
+  /// out, the supervisor that ordered the item, and the moment the present review wait began.
+  pub check: Option<String>,
+  pub turn: Option<String>,
+  pub orderer: Option<String>,
+  pub review_since: Option<i64>,
 }
 
 impl Job {
@@ -126,6 +132,11 @@ impl Job {
       held: self.kind.clone(),
       parked: self.parked,
       question: self.question,
+      check: self.check.clone(),
+      owes: self.waits.clone(),
+      turn: self.turn.clone(),
+      orderer: self.orderer.clone(),
+      review_since: self.review_since,
     }
   }
 
@@ -146,12 +157,10 @@ impl Job {
 }
 
 /// What one read of a page holds in common: the checkouts its deployments are looked up in, where an item a wait
-/// names is read (every one the page names came in one call, or none did), the data root whose agent places say
-/// what each job's own background work is, and the moment the read was made.
+/// names is read (every one the page names came in one call, or none did), and the moment the read was made.
 struct Page<'a> {
   checkouts: &'a BTreeMap<String, PathBuf>,
   named: Named<'a>,
-  data: &'a Path,
   at: i64,
 }
 
@@ -519,7 +528,6 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let page = Page {
     checkouts: &checkouts,
     named: Named::Gathered(named.as_ref()),
-    data: &ground.roots.data,
     at: read_at,
   };
 
@@ -618,7 +626,7 @@ async fn standing(
     .filter(|said| !said.is_empty())
     .map(str::to_owned)
     .or_else(|| ended.and_then(|ends| ends.get(&item)).map(|state| job_end::reason_of(state).to_owned()));
-  let waiting = job.and_then(|job| job_waits::read_of(page.data, &job.waiting()));
+  let waiting = job.and_then(|job| job_waits::read(&job.waiting()));
 
   Standing {
     item: member.cloned(),
@@ -710,7 +718,9 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
   match all(
     db,
     r#"SELECT "id", "item_id", "state", "review_stages", "review_stage", "review_waits", "held_for", "held_kind",
-              "held_of", "wait_since", "run_name", "item_agent", "review_parked", "review_question"
+              "held_of", "wait_since", "run_name", "item_agent", "review_parked", "review_question",
+              "review_check", "review_turn", "review_since",
+              COALESCE(NULLIF("ordered_by", ''), "holder_name") AS "orderer"
        FROM "jobs"
        WHERE "state" IN ('starting', 'running', 'reviewing')
          AND "item_id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)
@@ -748,6 +758,10 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
               agent: row.try_get("", "item_agent").ok().flatten(),
               parked: row.try_get("", "review_parked").ok().unwrap_or(false),
               question: row.try_get("", "review_question").ok().flatten(),
+              check: row.try_get("", "review_check").ok().flatten(),
+              turn: row.try_get("", "review_turn").ok().flatten(),
+              orderer: row.try_get("", "orderer").ok().flatten(),
+              review_since: row.try_get("", "review_since").ok().flatten(),
             },
           ))
         })

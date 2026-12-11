@@ -40,6 +40,7 @@ const SHELL: &str = "Bash";
 pub struct RestCall {
   pub task: String,
   pub command: String,
+  pub description: Option<String>,
   pub started_at: i64,
 }
 
@@ -115,6 +116,21 @@ impl RestClock {
   /// say, as the lines a log keeps. [`RestClock::note_records`] is called with the round's record before this.
   pub async fn look(&mut self, name: &str, program: i32, calls: &[RestCall], now: i64) -> Vec<ClockNote> {
     let uses: Vec<ToolUse> = calls.iter().map(RestCall::as_use).collect();
+
+    // What the round rests on is kept as the record names it, before any gate of this look: a person reading what
+    // the job waits on is told each command and from when whether the look reads its log yet or not.
+    crate::watches::machine_turn::note_rests(
+      name,
+      calls
+        .iter()
+        .map(|handed| crate::watches::machine_turn::RestRun {
+          task: handed.task.clone(),
+          command: handed.command.clone(),
+          description: handed.description.clone(),
+          at: if handed.started_at > 0 { handed.started_at } else { now },
+        })
+        .collect(),
+    );
 
     self.watch.calls.retain(|id, call| {
       if uses.iter().any(|used| used.id == *id) {

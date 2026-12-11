@@ -1648,6 +1648,7 @@ async fn followed(
           .map(|shell| RestCall {
             task: shell.task,
             command: shell.command,
+            description: shell.description,
             started_at: shell.at,
           })
           .collect();

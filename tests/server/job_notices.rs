@@ -539,9 +539,14 @@ async fn a_review_wait_begins_only_with_no_turn_and_clears_when_one_goes_out() {
   assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
   assert_eq!(
     scratch
-      .count(r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 71 AND "review_since" IS NULL"#, vec![])
+      .count(
+        r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 71 AND "review_since" IS NOT NULL
+             AND "review_told_at" IS NULL AND "review_wait_raised_at" IS NULL"#,
+        vec![]
+      )
       .await,
-    1
+    1,
+    "the owner's question is a wait whose moment is kept, but a wait this clock tells nobody of"
   );
 
   // The review owes its close turn: the clock begins, and nothing is told before its first span passes.
@@ -634,13 +639,14 @@ async fn a_review_waiting_past_its_park_span_gives_its_checkout_up_and_tells_its
     "the checkout is given up"
   );
 
-  // Parked, the review is no wait of this clock: the next pass clears it and tells nothing more.
+  // Parked, the review is no wait of this clock's telling: the next pass tells nothing more and clears its clocks,
+  // while the moment it began waiting stays for the screen that counts from it.
   assert_eq!(long_reviews(scratch.db(), &vars).await.unwrap(), 0);
   assert_eq!(
     scratch
       .count(
         r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 72
-             AND "review_since" IS NULL AND "review_told_at" IS NULL AND "review_wait_raised_at" IS NULL"#,
+             AND "review_since" IS NOT NULL AND "review_told_at" IS NULL AND "review_wait_raised_at" IS NULL"#,
         vec![]
       )
       .await,

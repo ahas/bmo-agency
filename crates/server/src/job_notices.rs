@@ -1077,14 +1077,16 @@ pub async fn long_reviews(
   let now = crate::now_ms();
   let fault = |why: store::Fault| why.detail;
   // The review waits for a turn agency itself owes: the close's, the stage on the live system's, or the check due
-  // to its orderer. A turn going out, an owner's question and a review parked on it are not waits of this clock.
-  const WAITING: &str = r#""state" = 'reviewing' AND "review_turn" IS NULL AND "review_question" IS NULL
-         AND "review_parked" = false
-         AND ("review_check" IS NOT NULL OR COALESCE("review_waits" IN ('close', 'live'), false))"#;
+  // to its orderer. A turn going out is no wait of this clock; an owner's question and a review parked on one are
+  // a wait that keeps its moment but is told to nobody again.
+  const STANDING: &str = r#""state" = 'reviewing' AND "review_turn" IS NULL
+         AND ("review_check" IS NOT NULL OR COALESCE("review_waits" IN ('close', 'live'), false)
+              OR "review_question" IS NOT NULL)"#;
+  const TOLD: &str = r#""review_question" IS NULL AND "review_parked" = false"#;
 
   store::run(
     db,
-    &format!(r#"UPDATE "jobs" SET "review_since" = $1 WHERE {WAITING} AND "review_since" IS NULL"#),
+    &format!(r#"UPDATE "jobs" SET "review_since" = $1 WHERE {STANDING} AND "review_since" IS NULL"#),
     vec![now.into()],
   )
   .await
@@ -1093,7 +1095,17 @@ pub async fn long_reviews(
     db,
     &format!(
       r#"UPDATE "jobs" SET "review_since" = NULL, "review_told_at" = NULL, "review_wait_raised_at" = NULL
-         WHERE "review_since" IS NOT NULL AND NOT ({WAITING})"#
+         WHERE "review_since" IS NOT NULL AND NOT ({STANDING})"#
+    ),
+    vec![],
+  )
+  .await
+  .map_err(fault)?;
+  store::run(
+    db,
+    &format!(
+      r#"UPDATE "jobs" SET "review_told_at" = NULL, "review_wait_raised_at" = NULL
+         WHERE ("review_told_at" IS NOT NULL OR "review_wait_raised_at" IS NOT NULL) AND NOT ({TOLD})"#
     ),
     vec![],
   )
@@ -1106,9 +1118,10 @@ pub async fn long_reviews(
   let rows = store::all(
     db,
     r#"SELECT "id", "item_id", "worker_name", "assignment_id", "review_since", "review_told_at",
-              "review_wait_raised_at", "review_check", "review_waits"
+              "review_wait_raised_at", "review_check", "review_waits", "review_stage", "review_round"
        FROM "jobs"
-       WHERE "review_since" IS NOT NULL AND "item_id" > 0
+       WHERE "review_since" IS NOT NULL AND "item_id" > 0 AND "state" = 'reviewing'
+         AND "review_question" IS NULL AND "review_parked" = false
          AND (COALESCE("review_told_at", "review_since") <= $1
               OR ("review_wait_raised_at" IS NULL AND "review_since" <= $2)
               OR "review_since" <= $3)
@@ -1130,6 +1143,8 @@ pub async fn long_reviews(
     let raised: Option<i64> = row.try_get("", "review_wait_raised_at").map_err(read)?;
     let check: Option<String> = row.try_get("", "review_check").map_err(read)?;
     let waits: Option<String> = row.try_get("", "review_waits").map_err(read)?;
+    let stage: Option<i64> = row.try_get("", "review_stage").map_err(read)?;
+    let round: i64 = row.try_get("", "review_round").map_err(read)?;
     let why = match waits.as_deref() {
       Some("close") => JOB_NOTICES.review_why_close.clone(),
       Some("live") => JOB_NOTICES.review_why_live.clone(),
@@ -1166,6 +1181,8 @@ pub async fn long_reviews(
       store::run(db, r#"UPDATE "jobs" SET "review_parked" = true WHERE "id" = $1"#, vec![id.into()])
         .await
         .map_err(fault)?;
+      crate::job_review_moves::moved(db, id, crate::job_review_moves::GAVE_UP, "agency", stage, round)
+        .await;
       println!("job {id}: gave its checkout {worker} up while its review waited {minutes} minutes");
       told += 1;
 
@@ -1216,6 +1233,8 @@ pub async fn long_reviews(
           )
           .await
           .map_err(fault)?;
+          crate::job_review_moves::moved(db, id, crate::job_review_moves::RETOLD, "agency", stage, round)
+            .await;
           println!("job of item #{item}: its long review owed to its orderer again");
           told += 1;
         }
@@ -1241,6 +1260,7 @@ pub async fn long_reviews(
       )
       .await
       .map_err(fault)?;
+      crate::job_review_moves::moved(db, id, crate::job_review_moves::RAISED, "agency", stage, round).await;
       println!("job of item #{item}: its long review raised to the owner");
       told += 1;
     }

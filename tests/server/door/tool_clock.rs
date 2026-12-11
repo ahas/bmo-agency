@@ -1800,6 +1800,7 @@ fn rested(task: &str, command: &str, at: i64) -> RestCall {
   RestCall {
     task: task.to_owned(),
     command: command.to_owned(),
+    description: None,
     started_at: at,
   }
 }

@@ -3583,6 +3583,27 @@ async fn the_verifier_fails_the_change_and_hands_the_implementation_the_work() {
   let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
 
   assert!(kinds.ends_with(&["report", "rejection"]), "{kinds:?}");
+
+  // The work going back is a turn its job carries, not a review waiting: the row says running at once, and the
+  // log keeps the move with its code.
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "jobs" WHERE "id" = 81 AND "state" = 'running'"#, vec![])
+      .await,
+    1,
+    "a verifier's fail is the job's next turn, not a review"
+  );
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "agent_log" WHERE "job_id" = 81 AND "kind" = 'note'
+             AND "metadata" LIKE '%"code":"verifier-rejected"%'"#,
+        vec![],
+      )
+      .await,
+    1,
+    "the verifier's fail is one note in the job's log, carrying its code"
+  );
 }
 
 // Once the verifier has sent the work back as often as the review's ceiling, its failed report goes to the orderer

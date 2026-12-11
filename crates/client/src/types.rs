@@ -1839,10 +1839,11 @@ pub struct WaitPart {
 
 /// JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,
 /// 「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
-/// `road`, `card`, `supply` or `checkout`. `since` is the epoch milliseconds the wait began, where
-/// this server reads one. The kind's own value stands under the key that names the thing it names and under no
+/// `road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job
+/// that is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no
 /// other: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card
-/// service. `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
+/// service, `check` and `orderer` for a report before its orderer and `owes` for the turn a review owes of its
+/// own (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
 /// open (`false`), and `waits` names each thing it stands on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1857,6 +1858,12 @@ pub struct JobWaiting {
   pub service: Option<String>,
   pub question: Option<i64>,
   pub parked: Option<bool>,
+  #[serde(default)]
+  pub check: Option<String>,
+  #[serde(default)]
+  pub orderer: Option<String>,
+  #[serde(default)]
+  pub owes: Option<String>,
   pub waits: Vec<JobWait>,
 }
 

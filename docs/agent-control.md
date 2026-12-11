@@ -1826,6 +1826,10 @@ and a turn picked up across a restart.
   goes, and that record, read beside the turn's on the same looks, is what says the round has moved. A place
   standing on a node runs its commands there, out of this machine's process tree: nothing of them is read here,
   and nothing is asked about.
+- **What a person is told the round rests on.** Each look keeps the commands as the record names them — task,
+  command line, the words its program gave it and the moment it moved into the background — beside the moment the
+  round began to rest, whether or not the look reads a log yet; the job's `jobWaiting` of kind `background-work`
+  is made of these (`docs/api.md`, 「assignments and jobs」), for any job whatever its item.
 - **Which log it is told by.** The file a program keeps for a background task is rarely what its run writes: a
   runner put under the testbed writes a log of its own and leaves the task's file with the few bytes its wrapper
   echoed. So the reading takes the file the command's own tree holds open for writing that holds the most, which is

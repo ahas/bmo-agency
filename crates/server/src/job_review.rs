@@ -20,6 +20,7 @@ use crate::watches::{closes, deploy_flush};
 use crate::control::work::{SPENT_ADDED, carry_review_turn, job, publish, written_end};
 use crate::control::{Call, Refused, Route, answer};
 use crate::job_notices::instruction;
+use crate::job_review_moves as moves;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::places::Ground;
 use crate::queue::holds::JOB_HOLDER;
@@ -38,6 +39,24 @@ pub const CLOSE: &str = "close";
 /// What a review under way waits on before its next turn goes out: the close turn whose permission is yet to be
 /// written or handed over, or the stage that works on the live system whose item is yet to go live.
 const WAIT_CLOSE: &str = "close";
+
+/// The writing that stamps where a review's present wait begins (docs/job-review.md, 「The checks」): the moment
+/// the check came due, the turn became owed, or the owner's question was put, with the clocks of the wait before it
+/// let go, so a wait that follows another within a minute is not told as the old one. The minute pass keeps the
+/// stamp for as long as the review waits, whether on its orderer, on a turn it owes or on the owner.
+const WAIT_BEGINS: &str = r#""review_since" = (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint,
+         "review_told_at" = NULL, "review_wait_raised_at" = NULL"#;
+
+/// Who made a move the review was handed by `agent`: the owner, agency's own review, or the supervisor.
+fn actor_of(agent: &str) -> &'static str {
+  if agent == JOB_REVIEW.owner_name {
+    "owner"
+  } else if agent == JOB_REVIEW.actor {
+    "agency"
+  } else {
+    "supervisor"
+  }
+}
 
 const QUESTION: &str = "question";
 const FINAL: &str = "final";
@@ -718,6 +737,7 @@ async fn sent_back_open(
     json!({ "check": check, "uncommitted": "files" }),
   )
   .await;
+  moves::moved(&ground.db, id, moves::REJECTED_OPEN, "agency", told.stage, told.round).await;
   println!("job {id}: its pass found files no commit took, so the work went back");
 
   Ok(true)
@@ -794,6 +814,7 @@ async fn ran_out(
   next: i64,
   stages: &[String],
   content: &str,
+  (code, who): (&str, &str),
 ) -> RanOut {
   let moved = Standing {
     stage: Some(next),
@@ -862,6 +883,7 @@ async fn ran_out(
     task_moved(ground.vars(), standing.item, next, "current").await;
   }
 
+  moves::moved(&ground.db, id, code, who, standing.stage, standing.round).await;
   println!("job {id}: stage {} ran on to stage {next}", standing.stage.unwrap_or_default());
 
   RanOut::Handed(Handover {
@@ -889,7 +911,11 @@ async fn verifier_passed(
     let content =
       fill_marks(&JOB_REVIEW.stage_report, &[("report", standing.finding.as_deref().unwrap_or_default())]);
 
-    return match ran_out(ground, id, standing, words, spent, stage + 1, &standing.stages, &content).await {
+    let verdict = (moves::VERIFIER_PASSED, "verifier");
+
+    return match ran_out(ground, id, standing, words, spent, stage + 1, &standing.stages, &content, verdict)
+      .await
+    {
       RanOut::Handed(handed) => Some(handed),
       RanOut::Stopped | RanOut::Unwritten => None,
     };
@@ -902,7 +928,7 @@ async fn verifier_passed(
       r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = NULL, "review_round" = 1,
            "review_waits" = $2, "review_turn" = NULL, "review_check" = NULL, "review_words" = NULL,
            "review_told" = NULL, "turn_words" = NULL, "report" = $3, "state" = 'reviewing',
-           "review_session" = NULL, {SPENT_ADDED}
+           "review_session" = NULL, {WAIT_BEGINS}, {SPENT_ADDED}
          WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
     ),
     vec![
@@ -933,6 +959,7 @@ async fn verifier_passed(
   tell_heads(&mut labels, held_heads(db, id, standing).await);
 
   entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
+  moves::moved(db, id, moves::VERIFIER_PASSED, "verifier", standing.stage, standing.round).await;
   println!("job {id}: the verifier passed stage {stage}; the close is owed");
 
   if let Ok((member, _)) = job(db, id).await {
@@ -981,7 +1008,7 @@ async fn verifier_failed(
       r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = $3,
            "rejections" = $5, "review_waits" = NULL, "review_turn" = 'work', "review_check" = NULL,
            "review_words" = NULL, "review_told" = NULL, "turn_words" = $6, "report" = $11,
-           "state" = 'reviewing', "review_session" = NULL, {SPENT_ADDED}
+           "state" = 'running', "review_session" = NULL, {SPENT_ADDED}
          WHERE "id" = $12 AND "state" IN ('starting', 'running')"#
     ),
     vec![
@@ -1030,6 +1057,7 @@ async fn verifier_failed(
     rejection,
   )
   .await;
+  moves::moved(db, id, moves::VERIFIER_REJECTED, "verifier", standing.stage, standing.round).await;
   println!(
     "job {id}: the verifier failed stage {}, so the implementation was handed the work",
     standing.stage.unwrap_or_default()
@@ -1069,7 +1097,8 @@ async fn verifier_examined(
     db,
     &format!(
       r#"UPDATE "jobs" SET "state" = 'reviewing', "review_turn" = NULL, "review_check" = $1,
-           "review_words" = $2, "report" = $3, "review_told" = $11, "rejections" = $12, {SPENT_ADDED}
+           "review_words" = $2, "report" = $3, "review_told" = $11, "rejections" = $12, {WAIT_BEGINS},
+           {SPENT_ADDED}
          WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
     ),
     vec![
@@ -1103,6 +1132,7 @@ async fn verifier_examined(
 
   entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
   tell_check(db, ground.vars(), id, &moved, Heard::Report, &told).await;
+  moves::moved(db, id, moves::VERIFIER_HANDED, "verifier", standing.stage, standing.round).await;
 
   if let Ok((member, _)) = job(db, id).await {
     publish(ground, "job.changed", member);
@@ -2056,7 +2086,19 @@ pub async fn reported(
 
         let content = fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]);
 
-        match ran_out(ground, id, &standing, words, spent, next, &stages, &content).await {
+        match ran_out(
+          ground,
+          id,
+          &standing,
+          words,
+          spent,
+          next,
+          &stages,
+          &content,
+          (moves::RAN_ON, "agency"),
+        )
+        .await
+        {
           RanOut::Handed(handed) => {
             parts_entry(ground.vars(), id, &standing, left).await;
 
@@ -2083,7 +2125,7 @@ pub async fn reported(
     db,
     &format!(
       r#"UPDATE "jobs" SET "state" = 'reviewing', "review_turn" = NULL, "review_check" = $1,
-           "review_words" = $2, "report" = $3, "review_told" = $11, {SPENT_ADDED}
+           "review_words" = $2, "report" = $3, "review_told" = $11, {WAIT_BEGINS}, {SPENT_ADDED}
          WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
     ),
     vec![
@@ -2129,6 +2171,16 @@ pub async fn reported(
     words,
     &standing.worker,
     labels,
+  )
+  .await;
+
+  moves::moved(
+    db,
+    id,
+    if asked { moves::ANSWER_HANDED } else { moves::HANDED },
+    "agency",
+    standing.stage,
+    standing.round,
   )
   .await;
 
@@ -2340,6 +2392,7 @@ async fn acted(
   let check = standing.check.clone().unwrap_or_default();
   let owed = check_owed(db, standing.item).await;
   let item = standing.item;
+  let who = actor_of(agent);
 
   match action {
     Action::Ask => {
@@ -2350,6 +2403,7 @@ async fn acted(
 
       // The record follows the row: a question the store refused is entered nowhere and asked once.
       entry(ground.vars(), id, &told, "question", text, agent, json!({ "check": check })).await;
+      moves::moved(db, id, moves::ASKED, who, told.stage, told.round).await;
     }
     // A correction is the examiner's own sentence put into the work's hands: the round moves on and a turn goes
     // out, and the count of times the work was sent back does not (docs/job-review.md, 「The checks」).
@@ -2363,6 +2417,7 @@ async fn acted(
 
       // The correction stands under the round it was made in, and only once the row moved.
       entry(ground.vars(), id, &told, "correction", text, agent, json!({ "corrects": "sentences" })).await;
+      moves::moved(db, id, moves::CORRECTED, who, told.stage, told.round).await;
     }
     Action::Reject => {
       let told = standing.clone();
@@ -2376,6 +2431,7 @@ async fn acted(
 
       // The sending back is written once the row has moved, so a rejection the store refused counts nowhere twice.
       entry(ground.vars(), id, &told, "rejection", text, agent, json!({ "check": check })).await;
+      moves::moved(db, id, moves::REJECTED, who, told.stage, told.round).await;
     }
     Action::Pass => {
       // The plan the pass goes on with is read, and written where the pass names the steps behind this stage, and
@@ -2428,6 +2484,7 @@ async fn acted(
         // A pass the store refused leaves no verdict on the record, so the same pass made again reads the very
         // bundle it was refused on.
         entry(ground.vars(), id, &told, "pass", text, agent, labels).await;
+        moves::moved(db, id, moves::PASSED, who, told.stage, told.round).await;
       }
     }
     Action::Escalate => {
@@ -2654,6 +2711,7 @@ async fn close_turned(
     return Ok(true);
   }
 
+  moves::moved(&ground.db, id, moves::CLOSE_HANDED, "agency", standing.stage, standing.round).await;
   println!("job {id}: the review permitted {listed} to merge and handed the close over");
 
   Ok(true)
@@ -2665,7 +2723,9 @@ async fn close_turned(
 async fn stands_waiting(db: &DatabaseConnection, id: i64, waits: &str) -> Result<bool, store::Fault> {
   run(
     db,
-    r#"UPDATE "jobs" SET "review_waits" = $1, "review_check" = NULL WHERE "id" = $2"#,
+    &format!(
+      r#"UPDATE "jobs" SET "review_waits" = $1, "review_check" = NULL, {WAIT_BEGINS} WHERE "id" = $2"#
+    ),
     vec![waits.into(), id.into()],
   )
   .await?;
@@ -2881,6 +2941,8 @@ pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<crate::her
       json!({ "check": check }),
     )
     .await;
+
+    moves::moved(db, id, moves::PASSED, "agency", standing.stage, standing.round).await;
 
     if let Err(why) = passed(ground.clone(), sessions.clone(), &JOB_REVIEW.actor, id, standing, plan).await
     {
@@ -3178,9 +3240,11 @@ pub async fn resumed_turn<S: agent_session::Sessions + 'static>(
 const RECLAIM_LOOK: std::time::Duration = std::time::Duration::from_secs(5);
 
 // The checkout a parked job gave up taken again for it, once no other hold or job stands on it, however long
-// that takes (docs/job-review.md, 「The owner's word」). False where the job was stopped while it waited.
+// that takes (docs/job-review.md, 「The owner's word」). While it waits the job stands under a checkout hold naming
+// the repository, with the moment the wait began. False where the job was stopped while it waited.
 async fn reclaimed(ground: &Ground, id: i64, assignment: i64, worker: &str) -> bool {
   let db = &ground.db;
+  let mut waits = false;
 
   loop {
     if crate::control::work::called_off(ground, id).await {
@@ -3202,11 +3266,36 @@ async fn reclaimed(ground: &Ground, id: i64, assignment: i64, worker: &str) -> b
 
     match taken {
       Ok(1..) => break,
-      Ok(0) => {}
+      Ok(0) => {
+        if !waits {
+          waits = true;
+
+          let repository = checkout_repository(db, worker).await;
+          let why = format!("it waits for its checkout of {repository} to be free again");
+
+          crate::control::work::hold_job(
+            ground,
+            id,
+            Some(crate::job_waits::Hold::naming(crate::job_waits::CHECKOUT, repository.clone(), why)),
+            false,
+          )
+          .await;
+          crate::control::work::noted_line(
+            ground,
+            id,
+            &format!("Waiting for its checkout of {repository}"),
+          )
+          .await;
+        }
+      }
       Err(why) => eprintln!("job {id}: its checkout {worker} could not be taken again yet: {}", why.detail),
     }
 
     tokio::time::sleep(RECLAIM_LOOK).await;
+  }
+
+  if waits {
+    crate::control::work::hold_job(ground, id, None, false).await;
   }
 
   if let Err(why) =
@@ -3218,6 +3307,15 @@ async fn reclaimed(ground: &Ground, id: i64, assignment: i64, worker: &str) -> b
   println!("job {id}: took its checkout {worker} again");
 
   true
+}
+
+// The repository a checkout stands for: the name its testbed declaration gives, else the checkout's own name.
+async fn checkout_repository(db: &DatabaseConnection, worker: &str) -> String {
+  match crate::worker_session::records::checkout_path(db, worker).await {
+    Ok(Some(path)) => crate::watches::machine_turn::declared_name(std::path::Path::new(&path))
+      .unwrap_or_else(|| worker.to_owned()),
+    _ => worker.to_owned(),
+  }
 }
 
 // The work put to the owner: the escalation written and the owner's question asked on the item.
@@ -3279,10 +3377,11 @@ async fn escalated(
   .await;
   run(
     &ground.db,
-    r#"UPDATE "jobs" SET "review_question" = $1 WHERE "id" = $2"#,
+    &format!(r#"UPDATE "jobs" SET "review_question" = $1, {WAIT_BEGINS} WHERE "id" = $2"#),
     vec![number.into(), id.into()],
   )
   .await?;
+  moves::moved(&ground.db, id, moves::ESCALATED, actor_of(agent), standing.stage, standing.round).await;
   println!("job {id}: its work was put to the owner as question #{number}");
 
   Ok(number)
@@ -3412,7 +3511,9 @@ pub async fn ruled(db: &DatabaseConnection, vars: &BTreeMap<String, String>, rep
 
   if let Err(why) = run(
     db,
-    r#"UPDATE "jobs" SET "review_question" = NULL, "review_told" = $2 WHERE "id" = $1"#,
+    &format!(
+      r#"UPDATE "jobs" SET "review_question" = NULL, "review_told" = $2, {WAIT_BEGINS} WHERE "id" = $1"#
+    ),
     vec![id.into(), Told::now(Heard::Ruling, &words, Said::Unsaid).into()],
   )
   .await
@@ -3432,5 +3533,6 @@ pub async fn ruled(db: &DatabaseConnection, vars: &BTreeMap<String, String>, rep
     json!({ "question": question.to_string() }),
   )
   .await;
+  moves::moved(db, id, moves::RULED, "owner", standing.stage, standing.round).await;
   tell_check(db, vars, id, &standing, Heard::Ruling, &words).await;
 }

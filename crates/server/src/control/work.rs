@@ -3826,7 +3826,17 @@ pub async fn role_of_job(ground: &Ground, id: i64) -> String {
 
 // One line written into a job's log under its run.
 pub(crate) async fn noted_line(ground: &Ground, id: i64, text: &str) {
-  let Ok((member, _)) = job(&ground.db, id).await else {
+  noted_with(&ground.db, id, text, None).await;
+}
+
+// One line written into a job's log under its run, with the facts the line carries beside its words.
+pub(crate) async fn noted_with(
+  db: &sea_orm::DatabaseConnection,
+  id: i64,
+  text: &str,
+  metadata: Option<crate::run_log::json::Json>,
+) {
+  let Ok((member, _)) = job(db, id).await else {
     return;
   };
   let mut log = RunLog::new(Target {
@@ -3837,7 +3847,15 @@ pub(crate) async fn noted_line(ground: &Ground, id: i64, text: &str) {
     job_id: Some(id),
   });
 
-  log.write(&ground.db, Line::note(text.to_owned())).await;
+  log
+    .write(
+      db,
+      Line {
+        metadata,
+        ..Line::note(text.to_owned())
+      },
+    )
+    .await;
 }
 
 // How often a job waiting for its role's slot asks for it again: the line counts asks, never time
@@ -5085,7 +5103,7 @@ pub(crate) async fn carry_waiting(ground: &Ground, members: &mut [Value]) {
   // way, and a consumer that needs a wait reads the answer again.
   let marks = job_waits::marks(&ground.db, &ids).await.unwrap_or_default();
 
-  job_waits::carry(&ground.roots.data, &marks, members);
+  job_waits::carry(&marks, members);
 }
 
 // How often a stop looks again whether the job's turn has ended.
