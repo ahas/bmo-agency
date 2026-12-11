@@ -115,68 +115,6 @@ fn text_field<'a>(value: &'a Json, name: &str) -> Option<&'a str> {
   value.get(name).and_then(Json::as_str)
 }
 
-/// The lines one event of a run's stream leaves: a record line's, and beside them the run's start with its
-/// model and tools and its end with how it came out, each tied to the branch it came out of.
-pub fn stream_lines(event: &Json) -> Vec<Line> {
-  let parent = text_field(event, "parent_tool_use_id").map(str::to_owned);
-  let tied = |line: Line| Line {
-    parent: parent.clone(),
-    ..line
-  };
-
-  match text_field(event, "type") {
-    Some("system") if text_field(event, "subtype") == Some("init") => {
-      let tools: Vec<&str> = event
-        .get("tools")
-        .and_then(Json::as_array)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(Json::as_str)
-        .collect();
-      let parts: Vec<String> = [
-        text_field(event, "model").unwrap_or_default().to_owned(),
-        if tools.is_empty() { String::new() } else { format!("tools: {}", tools.join(", ")) },
-      ]
-      .into_iter()
-      .filter(|part| !part.is_empty())
-      .collect();
-
-      vec![tied(Line {
-        kind: "start",
-        text: parts.join(" · "),
-        ..Line::default()
-      })]
-    }
-    // A compaction the program made of its own session, how it was set off and how full the session was
-    // before it, which is how a job's compactions are counted long after its record is swept.
-    Some("system") if text_field(event, "subtype") == Some("compact_boundary") => {
-      let meta = event.get("compact_metadata");
-      let trigger = meta.and_then(|meta| text_field(meta, "trigger")).unwrap_or("auto");
-      let before = meta.and_then(|meta| meta.get("pre_tokens")).map(Json::stringify);
-
-      vec![tied(Line {
-        kind: "compact",
-        text: before
-          .map_or_else(|| trigger.to_owned(), |before| format!("{trigger} · {before} tokens before")),
-        ..Line::default()
-      })]
-    }
-    Some("result") => {
-      let failed = event.get("is_error").and_then(Json::as_bool) == Some(true);
-      let outcome = if failed { "error" } else { "done" };
-      let result = text_field(event, "result").map(crate::text::trim).unwrap_or_default();
-
-      vec![tied(Line {
-        kind: "end",
-        text: if result.is_empty() { outcome.to_owned() } else { format!("{outcome}\n{result}") },
-        state: Some(if failed { "failed" } else { "succeeded" }),
-        ..Line::default()
-      })]
-    }
-    _ => record_lines(event),
-  }
-}
-
 /// The lines one record line leaves, each tied to the branch it came out of.
 pub fn record_lines(event: &Json) -> Vec<Line> {
   if !event.is_object() {

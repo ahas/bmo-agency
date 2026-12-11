@@ -53,11 +53,6 @@ impl Asker {
     }
   }
 
-  /// Its road on this provider and model, where it holds one.
-  pub fn road_on(&self, provider: &str, model: &str) -> Option<&Entry> {
-    self.roads.iter().find(|road| road.provider == provider && road.model == model)
-  }
-
   /// The road its researches go out on with this provider and model, where its research setting names one.
   pub fn research_road_on(&self, provider: &str, model: &str) -> Option<&Entry> {
     self.research_roads.iter().find(|road| road.provider == provider && road.model == model)

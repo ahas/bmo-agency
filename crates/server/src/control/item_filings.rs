@@ -18,7 +18,6 @@ use serde_json::{Value, json};
 use super::{Call, Refused, Route, answer};
 use crate::job_end::{address, token};
 use crate::places::Ground;
-use crate::role_agents::ItemSeats;
 use crate::turn_marks;
 
 /// The label naming the account whose supervisor filed the item, agency's alone.
@@ -208,84 +207,6 @@ pub fn with_account(mut item: Value, account: Option<i64>) -> Value {
 /// opens at once; none otherwise, so the item stays a draft until a person who may edit it approves it.
 pub fn acting_for(mark: &turn_marks::Mark, account: Option<i64>) -> Option<i64> {
   account.filter(|_| mark.privileged)
-}
-
-/// The agent an item is filed for, and what the steps check calls it by (docs/repositories.md, 「An agent an item
-/// names」): the agent its `agent` label names, which stands over a `model` label; else, for the model its `model`
-/// label names, the first by name of the agents of the role it would run as — its `role` label's, else the role a
-/// job runs as — switched on, on a seat the filing supervisor's launch may take and running that model, called by the role, the
-/// model and every such agent. A filing naming neither, or `auto`, is refused 409 `agent-unnamed` with the agents
-/// of that role so the supervisor names one from what it has learned; an agent the agency does not register is
-/// refused 422 `unknown-agent`, one on a seat the filing supervisor's launch may not take 422 `seat-refused`, and
-/// a model with no candidate 422 `no-candidate` (「no_candidate」).
-pub async fn filed_agent(
-  ground: &Ground,
-  ask: &ItemFilingAsk,
-) -> Result<(crate::role_agents::RoleAgent, String), Refused> {
-  let label = given(ask.labels.get("agent")).filter(|name| *name != crate::repositories::AUTO);
-  let model = given(ask.labels.get("model")).filter(|model| *model != crate::repositories::AUTO);
-  // The plan's first stage names the role a job starts as; the item's own `role` label no longer chooses it
-  // (docs/repositories.md, 「An agent an item names」).
-  let role = crate::job_review::first_stage_role();
-
-  let account = crate::supervisors::named(&ground.db, &ask.agent_name)
-    .await?
-    .and_then(|supervisor| supervisor.owner_account);
-  let follow = super::work::orderer_has_road(ground, Some(&ask.agent_name)).await?;
-
-  match crate::role_agents::item_seats(ground, label, model, &role, account, &ask.queue_name, follow)
-    .await?
-  {
-    Ok(ItemSeats::Named(agent)) => {
-      let called = agent.name.clone();
-
-      Ok((agent.into_agent(), called))
-    }
-    Ok(ItemSeats::Model { model, candidates }) => {
-      let names: Vec<&str> = candidates.iter().map(|agent| agent.name.as_str()).collect();
-      let called = format!("a free agent of the {role} role on model={model} ({})", names.join(", "));
-
-      match candidates.into_iter().next() {
-        Some(first) => Ok((first.into_agent(), called)),
-        None => {
-          let (sentence, _) = no_candidate(ground, "The item", &role, &model, account).await?;
-
-          Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code("no-candidate"))
-        }
-      }
-    }
-    Ok(ItemSeats::Role { candidates }) => {
-      let names: Vec<&str> = candidates.iter().map(|agent| agent.name.as_str()).collect();
-      let called = format!("a free agent of the {role} role ({})", names.join(", "));
-
-      match candidates.into_iter().next() {
-        Some(first) => Ok((first.into_agent(), called)),
-        None => {
-          let agents = crate::role_agents::listing(&ground.db, &role).await?;
-          let sentence = fill_marks(
-            &JOB_REVIEW.agent_unnamed,
-            &[("item", "The item"), ("role", &role), ("agents", &agents)],
-          );
-
-          Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("agent-unnamed"))
-        }
-      }
-    }
-    Err(unseated) => match unseated.refusal("The item") {
-      Some((code, sentence)) => {
-        Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, sentence).with_code(code))
-      }
-      None => {
-        let agents = crate::role_agents::listing(&ground.db, &role).await?;
-        let sentence = fill_marks(
-          &JOB_REVIEW.agent_unnamed,
-          &[("item", "The item"), ("role", &role), ("agents", &agents)],
-        );
-
-        Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("agent-unnamed"))
-      }
-    },
-  }
 }
 
 /// What a filing or a launch whose model has no candidate is answered with (docs/repositories.md, 「An agent an

@@ -16,7 +16,7 @@ use regex::Regex;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
-use store::{one, run};
+use store::run;
 
 use super::agent_sampling;
 use super::claude_accounts::Judging;
@@ -1130,12 +1130,3 @@ impl Route for SupervisorDelete {
 }
 
 crate::moved!(SupervisorDelete);
-
-#[allow(dead_code)]
-async fn held_row(db: &DatabaseConnection, name: &str) -> Result<bool, Refused> {
-  Ok(
-    one(db, r#"SELECT 1 AS "one" FROM "supervisors" WHERE "name" = $1"#, vec![name.into()])
-      .await?
-      .is_some(),
-  )
-}

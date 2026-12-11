@@ -56,23 +56,6 @@ pub fn held_values(text: Option<String>) -> Map<String, Value> {
     .collect()
 }
 
-// The supervisor or repository a name stands for, which keeps a sampling of its own: its name as the store
-// keeps it.
-pub async fn sampling_owner(db: &DatabaseConnection, name: &str) -> Result<String, Fault> {
-  let words = &CONTROL_WORDS.workers.sampling;
-  let held = one(
-    db,
-    r#"SELECT "name" FROM "supervisors" WHERE "name" = $1 UNION SELECT "name" FROM "repositories" WHERE "name" = $1"#,
-    vec![name.into()],
-  )
-  .await?;
-
-  match held {
-    Some(row) => Ok(row.try_get("", "name")?),
-    None => refused(WHOLE, fill_marks(&words.no_agent, &[("agent", name)])),
-  }
-}
-
 pub async fn view(db: &DatabaseConnection, agent: &str) -> Result<Value, Fault> {
   let values = held_values(settings::get(db, &key(agent)).await?);
 

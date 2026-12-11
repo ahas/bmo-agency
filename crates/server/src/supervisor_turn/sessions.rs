@@ -395,19 +395,6 @@ pub async fn waiting_reset(
   }))
 }
 
-/// Whether a reset waits for the agent's one session across rooms (the `agent` scope).
-pub async fn reset_waiting_agent(db: &DatabaseConnection, agent: &str) -> Result<bool, Refusal> {
-  Ok(
-    one(
-      db,
-      "SELECT id FROM session_resets WHERE agent = $1 AND chat_id IS NULL AND done_at IS NULL ORDER BY id LIMIT 1",
-      vec![agent.into()],
-    )
-    .await?
-    .is_some(),
-  )
-}
-
 /// The agent's one session reset settled as carried out now.
 pub async fn settle_reset_agent(db: &DatabaseConnection, agent: &str) -> Result<(), Refusal> {
   run(

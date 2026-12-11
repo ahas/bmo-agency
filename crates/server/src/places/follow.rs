@@ -143,20 +143,6 @@ pub async fn stand(ground: &Ground, turns: &FollowTurns, row: &AgentRow) -> Resu
     .map_err(|fault| format!("herdr refused ({fault})"))
 }
 
-/// One agent's follow panes stood as a session of its opens; nothing here throws, since a herdr that cannot
-/// be reached costs the panes and never the turn that asked for them.
-pub async fn stand_agent(ground: &Ground, turns: &FollowTurns, agent: &str) {
-  match AgentRow::supervisor_named(&ground.db, agent).await {
-    Ok(Some(row)) => {
-      if let Err(why) = stand(ground, turns, &row).await {
-        eprintln!("session panes of {agent}: {why}");
-      }
-    }
-    Ok(None) => {}
-    Err(refusal) => eprintln!("session panes of {agent}: {}", refusal.detail),
-  }
-}
-
 /// Every agent holding room sessions, one after another.
 pub async fn stand_all(ground: &Ground, turns: &FollowTurns) {
   let rows = match AgentRow::standing(&ground.db).await {

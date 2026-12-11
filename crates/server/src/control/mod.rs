@@ -528,17 +528,6 @@ impl Call {
 
     serde_json::from_slice(&bytes).map_err(|_| Refused::failed(CONTROL_WORDS.request.not_json.as_str()))
   }
-
-  /// The request's JSON body read ahead of its route, and put back for the route to read; none where it is no JSON
-  /// or cannot be read, the route then answering it as it does.
-  pub async fn peek_body(&mut self) -> Option<Value> {
-    let body = std::mem::take(self.request.body_mut());
-    let bytes = axum::body::to_bytes(body, BODY_LIMIT).await.ok()?;
-    let read = serde_json::from_slice(&bytes).ok();
-
-    *self.request.body_mut() = axum::body::Body::from(bytes);
-    read
-  }
 }
 
 // The most a body read whole may carry: 128 MiB.

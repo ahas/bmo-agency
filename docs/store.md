@@ -305,7 +305,7 @@ seeds. The other crates and the server reach the store only through it.
   - a person's supply notice told once, `supply_told:*` by the key or login and the moment it was found refused
     (`docs/supply.md`, 「Running out mid-turn」);
   - a supervisor's reset point, `reset_point:*` (`docs/supervisors.md`, 「What the reset cuts off」);
-  - the machine watch's notes: `doctor_standing_failure`, `herdr_leftovers_told`;
+  - the machine watch's notes: `herdr_leftovers_told`;
   - the logins watch's notes: `claude_node_token_gone:*` and its notice keys;
   - a job's road and its stop: `job_route_block:*`, `job_stop:*`;
   - the queue's notices (`docs/agent-control.md`, 「A free seat asks for the top item of its place」,

@@ -510,11 +510,6 @@ pub(crate) fn handed_text(run: &reading::Run) -> Option<String> {
   }
 }
 
-/// Why this command would write into the target, or nothing.
-pub fn write_reason(command: &str, target: &dyn WriteTarget) -> Option<String> {
-  reason_at(command, target, &Standing::default(), 0)
-}
-
 /// Where the shell a command runs in stands, as far as the reading knows: the directory the hook was handed, and
 /// the home a `cd` with no word or with `~` goes to.
 #[derive(Clone, Debug, Default)]

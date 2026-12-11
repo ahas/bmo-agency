@@ -296,10 +296,6 @@ pub fn scope_value(scope: &Scope) -> Value {
   }
 }
 
-fn session_value(session: &Session) -> Value {
-  json!({ "id": session.id.0, "agent": session.agent, "scope": scope_value(&session.scope) })
-}
-
 /// A session's state as its route answers it.
 pub fn state_value(state: &State) -> Value {
   json!({

@@ -87,15 +87,6 @@ pub fn process_birth(pid: i32) -> Option<String> {
   Some(process_stat(pid)?.birth)
 }
 
-/// When a process began, in milliseconds since the epoch: the machine's boot time and the process's
-/// start in clock ticks after it. The boot time is kept to the second, so the answer may fall up to a
-/// second early and never late.
-pub fn process_started_ms(pid: i32) -> Option<i64> {
-  let ticks: i64 = process_birth(pid)?.parse().ok()?;
-
-  Some(boot_ms()? + ticks.saturating_mul(1_000) / clock_ticks())
-}
-
 impl ProcessIdentity {
   /// This process.
   pub fn own() -> Self {

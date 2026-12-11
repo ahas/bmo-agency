@@ -217,12 +217,6 @@ impl Supervisor {
       .collect()
   }
 
-  /// Whether its prefix is kept warm while it stands idle on this provider: the row's switch for it, off
-  /// where the row names none.
-  pub fn warms_on(&self, provider: &str) -> bool {
-    self.warming.get(provider).copied().unwrap_or(false)
-  }
-
   /// The road it stands on, which its turns and a run that follows it go out on; none where its row names no
   /// road (docs/provider-order.md, 「Runs on another's road」).
   pub fn road(&self) -> Option<Entry> {

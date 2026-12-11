@@ -2,7 +2,7 @@
 //! compaction, a call reached through the toolbook, and a result with its state and evidence.
 
 use agency_server::run_log::json::Json;
-use agency_server::run_log::lines::{record_lines, stream_lines};
+use agency_server::run_log::lines::record_lines;
 
 fn event(text: &str) -> Json {
   Json::parse(text).unwrap()
@@ -51,16 +51,6 @@ fn an_assistant_line_keeps_the_request_its_message_answers_with_the_usage_the_pr
   ));
 
   assert!(bare[0].metadata.as_ref().and_then(|metadata| metadata.get("request")).is_none());
-}
-
-#[test]
-fn a_compaction_is_a_line_of_its_own_with_how_it_was_set_off_and_how_full_the_session_was() {
-  let lines = stream_lines(&event(
-    r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":167000}}"#,
-  ));
-
-  assert_eq!(lines.len(), 1);
-  assert_eq!((lines[0].kind, lines[0].text.as_str()), ("compact", "auto · 167000 tokens before"));
 }
 
 #[test]

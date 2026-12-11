@@ -431,14 +431,6 @@ pub async fn sweep(ground: &Ground, herdr: &Herdr, standing: &Standing) -> Resul
   Ok(Some(plan))
 }
 
-/// What a job's end leaves in herdr swept, once the end has been answered: this machine's herdr, and each
-/// ready work node's whose link the node service reports up, on its own socket.
-pub async fn after_job_end(ground: &Ground) {
-  if let Err(refusal) = sweep_everywhere(ground).await {
-    eprintln!("agency: leftover sweep: {}", refusal.detail);
-  }
-}
-
 /// What stands beside herdr's picture as this root sees it: every name whose own workspace stands, a pane a
 /// consumer claims, a gate place and a thrown-away session's place among them (docs/api.md, 「Hooks」, the pane
 /// claims, and 「sessions」; docs/agent-control.md, 「A gate's places」) and a checkout a job asked a dev server

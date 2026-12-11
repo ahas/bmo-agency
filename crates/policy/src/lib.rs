@@ -10,7 +10,6 @@ pub mod answer_ceilings;
 pub mod background_work;
 pub mod base_prompts;
 pub mod browser;
-pub mod chat_health;
 pub mod chat_line;
 pub mod control_words;
 pub mod deployment;

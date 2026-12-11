@@ -361,17 +361,6 @@ impl JobService {
     answer.json().await.map(Some).map_err(|why| why.to_string())
   }
 
-  /// The queue `item` waits in.
-  pub async fn queue_of(&self, item: i64) -> Result<String, String> {
-    Ok(
-      self
-        .item(item)
-        .await?
-        .and_then(|item| item["queueName"].as_str().map(str::to_owned))
-        .unwrap_or_default(),
-    )
-  }
-
   /// A lease given back, its item open again; its failure told and nothing made of it.
   pub async fn give_back(&self, lease: i64) {
     let path = format!("/leases/{lease}");

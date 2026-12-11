@@ -646,42 +646,6 @@ fn openrouter_route() -> Result<&'static Dsh, Refusal> {
   OPENROUTER.declared.dsh.as_ref().ok_or_else(|| fault("openrouter names no dsh route"))
 }
 
-fn gate_overlay(
-  model: &str,
-  thinking: bool,
-  system_path: &Path,
-  env: &BTreeMap<String, String>,
-) -> Result<Ordered, Refusal> {
-  let mut rows = vec![map(vec![
-    ("id", text("system-prompt")),
-    ("config", map(vec![("persona", Ordered::Text(read(system_path)?))])),
-  ])];
-
-  for id in ["agent-instructions", TITLE_ROW].into_iter().chain(TOOL_ROWS) {
-    rows.push(map(vec![("id", text(id)), ("disabled", Ordered::Flag(true))]));
-  }
-
-  rows.extend(route_rows(PROVIDER, model, (!thinking).then_some("off"), env, openrouter_route()?));
-
-  Ok(Ordered::List(rows))
-}
-
-/// The command a gate's run on dsh is: the pinned package by npx, the task's words and the overlay each in
-/// a file of the run's own, dsh's home beside the run's environment, and nothing on its input; a gate
-/// composes no file effects, so no permission mode is named.
-pub fn gate_command(
-  model: &str,
-  thinking: bool,
-  system_path: &Path,
-  cwd: &str,
-  prompt: &str,
-  env: &BTreeMap<String, String>,
-  data: &Path,
-) -> Result<Command, Refusal> {
-  let overlay = overlay_text(&gate_overlay(model, thinking, system_path, env)?)?;
-  launched(GATE_LINE, prompt, &overlay, cwd, env, data, None)
-}
-
 /// The overlay a standing session reads, written under dsh's home and named by its own text: the same run
 /// composes the same path, so the pane's command — and its identity — stands while nothing it reads has
 /// changed, and a changed prompt or route is a new path the pane is stood again on. Its MCP servers are
@@ -821,26 +785,6 @@ pub fn command(
     Some(PERMISSION_MODE),
   )
 }
-
-/// The command a run of any line on dsh is, as `command` is a worker's: its permission mode named where it
-/// composes one.
-pub fn line_command(
-  run: &Composed,
-  prompt: &str,
-  env: &BTreeMap<String, String>,
-  data: &Path,
-) -> Result<Command, Refusal> {
-  let mut env = env.clone();
-
-  env.extend(server_values(run.mcp, &env)?);
-
-  let overlay = overlay_text(&overlay_of(run, &env, openrouter_route()?)?)?;
-
-  launched(run.line, prompt, &overlay, run.cwd, &env, data, run.permission_mode())
-}
-
-// The line a gate's run goes out on, which its files under dsh's home are named by.
-const GATE_LINE: &str = "gate";
 
 // The pinned package by npx on a run's task words and overlay, each written to a file of the line's own,
 // with its permission mode where it composes one and none otherwise.

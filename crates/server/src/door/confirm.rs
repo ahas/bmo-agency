@@ -23,12 +23,6 @@ use tokio_util::sync::CancellationToken;
 use super::looks::{Look, screen_of, send_keys};
 use super::turn::Watch;
 
-/// The mark a job question carries when it is a pane's confirmation put by the runner rather than
-/// something the job asked itself.
-pub fn confirmation_mark() -> &'static str {
-  &DOOR_WORDS.confirm.mark
-}
-
 /// A question on the screen: one this reading knows, bounded by the rule above and the choices below it,
 /// or one it does not, known by the foot of the screen, which is evidence and never words to hand on.
 #[derive(Clone, Debug, PartialEq, Eq)]

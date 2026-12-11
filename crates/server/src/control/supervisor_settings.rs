@@ -21,12 +21,11 @@ use super::fault::{Fault, refused};
 use super::models::{entries, latest_uses};
 use super::registry::registration_health;
 use super::registry::{PROVIDER, registration, registrations};
-use super::sessions::{TELL, agent_row, ask_agent_resets, asked_by, carry_out_waiting, last_done, waiting};
+use super::sessions::{agent_row, ask_agent_resets, asked_by, carry_out_waiting, last_done, waiting};
 use super::{Call, Refused, Route, answer};
 use crate::conversational::{Settings as Conversation, Shape, prompt_folder};
 use crate::hooks::Hooks;
 use crate::now_ms;
-use crate::places::Ground;
 use crate::places::follow::RoomTitle;
 use crate::text::{grouped, length};
 use store::{all, one, run};
@@ -789,15 +788,6 @@ async fn write(
   Ok(Saved { resets, road_moved })
 }
 
-/// The roots a supervisor's settings are read under in a process on agency's ground: the assets of the
-/// code tree it runs, and its data root.
-pub fn process_roots(ground: &Ground) -> Roots {
-  Roots {
-    assets: ground.code_root(),
-    data: ground.roots.data.clone(),
-  }
-}
-
 // What stops a verb's read or save, as the sentence it prints.
 fn said(fault: Fault) -> String {
   match fault {
@@ -839,9 +829,6 @@ pub async fn saved(db: &DatabaseConnection, body: &Value, by: &str) -> Result<bo
 
   Ok(made.resets)
 }
-
-/// The word a save that asked resets is told to the server by.
-pub const RESETS_TOLD: &str = TELL;
 
 /// `GET /supervisors/{supervisorName}/settings`: one supervisor as its settings page shows it.
 pub struct SupervisorSettingsRead;

@@ -372,11 +372,6 @@ pub fn failure_text(raw: &str) -> String {
   tail_of(if said.is_empty() { plain.trim() } else { said }, FAILURE_TEXT_LIMIT)
 }
 
-/// Whether a run that exited says, in what its harness reads of it, that its login is gone.
-pub fn login_gone(stderr: &str, code: i64) -> bool {
-  LOGIN_GONE.is_match(&harness_failure(stderr, code))
-}
-
 // The harness's own reading of a process that exited: its last line said, cut short.
 fn harness_failure(stderr: &str, code: i64) -> String {
   let tail = stderr.split('\n').map(str::trim).rfind(|line| !line.is_empty());

@@ -9,12 +9,12 @@ use harness_providers::Machine;
 use policy::providers::Turns;
 use policy::providers::registered::REGISTERED;
 
+use crate::Refusal;
 use crate::cards;
 use crate::control::registry;
 use crate::job_run::claude::failure::request_refused;
 use crate::lines::chat::{ChatLaunch, ChatRun, Door, chat_run, compose_stand_in};
 use crate::lines::claude::Runs;
-use crate::lines::codex::lost_thread;
 use crate::lines::pieces::walked_login_for;
 use crate::lines::place::Place;
 use crate::lines::standing::{GatewayModel, member_model, place_registered};
@@ -25,8 +25,7 @@ use crate::run_log::lines::Line;
 use crate::session_output::OutputWatch;
 use crate::stand_in::{CLAUDE, Step, held_thinking, listed, step_of};
 use crate::supervisor_turn::run::{NoAnswer, Reply, run_turn};
-use crate::{Refusal, now_ms};
-use store::{one, run as written};
+use store::one;
 
 const CODEX: &str = "codex";
 
@@ -35,15 +34,6 @@ pub(crate) fn inbox_declared(provider: &str) -> bool {
   harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
     .is_some_and(|resident| resident.turns == Turns::Inbox)
-}
-
-/// Whether a provider's program carries its own turns, as its declaration says: a surface of its own puts a
-/// turn in and reads it back, so a run on it stands in a place of its own rather than walking Claude Code's
-/// logins — an inbox's, a member road's and the registry's provider's alike.
-pub fn carries_own_turns(provider: &str) -> bool {
-  harness_providers::provider(provider)
-    .and_then(|declared| declared.declared().resident.as_ref())
-    .is_some_and(|resident| resident.turns != Turns::Transcript)
 }
 
 // Whether a provider's turns are its program's own, read back out of the transcript it keeps under a login of
@@ -464,69 +454,6 @@ async fn kept_thread(ground: &Ground, agent: &str, step: &Step) -> Result<Option
     .await?
     .and_then(|row| row.try_get::<String>("", "session_id").ok()),
   )
-}
-
-async fn forget_thread(ground: &Ground, agent: &str, step: &Step) -> Result<(), Refusal> {
-  written(
-    &ground.db,
-    r#"DELETE FROM "fallback_sessions" WHERE "scope" = $1 AND "mode" = $2 AND "model" = $3 AND "effort" = $4"#,
-    vec![agent.into(), CODEX.into(), step.model.clone().into(), step.effort.clone().into()],
-  )
-  .await
-  .map(drop)
-  .map_err(Refusal::from)
-}
-
-// One turn on the Codex road: on the agent's kept thread, or one opened afresh where Codex no longer holds
-// it; the thread that answered kept with the run it is resumed and warmed by.
-#[allow(clippy::too_many_arguments)]
-#[allow(dead_code)]
-async fn codex_road(
-  ground: &Ground,
-  machine: &Machine,
-  run: &ChatRun,
-  step: &Step,
-  log: &mut RunLog,
-  answers: &[i64],
-  began: i64,
-  shown: Option<OutputWatch<'_>>,
-) -> Result<Result<Reply, String>, NoAnswer> {
-  let kept = kept_thread(ground, &run.agent, step).await.map_err(refusal)?;
-  let on = |thread: Option<String>| Door::Codex { thread };
-  let mut outcome =
-    deliver(ground, machine, run, step, &on(kept.clone()), log, answers, began, shown).await?;
-
-  if let (Err(why), Some(_)) = (&outcome, &kept)
-    && lost_thread(why)
-  {
-    forget_thread(ground, &run.agent, step).await.map_err(refusal)?;
-    outcome = deliver(ground, machine, run, step, &on(None), log, answers, began, shown).await?;
-  }
-
-  let Ok(reply) = outcome else { return Ok(outcome) };
-  let stored = run.stand_in(&step.model, &step.effort, "input", true).stored();
-
-  written(
-    &ground.db,
-    r#"INSERT INTO "fallback_sessions" ("scope", "key", "mode", "model", "effort", "session_id", "last_reply_at", "run_json")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT ("scope", "mode", "model", "effort") DO UPDATE SET "key" = excluded."key", "session_id" = excluded."session_id",
-         "last_reply_at" = excluded."last_reply_at", "run_json" = excluded."run_json""#,
-    vec![
-      run.agent.clone().into(),
-      run.agent.clone().into(),
-      CODEX.into(),
-      step.model.clone().into(),
-      step.effort.clone().into(),
-      reply.session_id.clone().into(),
-      (now_ms() / 1000).into(),
-      stored.into(),
-    ],
-  )
-  .await
-  .map_err(|why| refusal(why.into()))?;
-
-  Ok(Ok(reply))
 }
 
 // One turn on a provider's inbox road, through the pane program on the dsh session it keeps.

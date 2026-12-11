@@ -11,7 +11,6 @@ use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use regex::Regex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
-use serde_json::Value;
 use tool_call::secret_space::SecretSpace;
 
 use super::Refused;
@@ -661,56 +660,6 @@ pub async fn remove(db: &DatabaseConnection, id: &str) -> Result<(), Refused> {
   }
 
   run(db, "DELETE FROM claude_accounts WHERE id = $1", vec![id.into()]).await?;
-
-  Ok(())
-}
-
-/// An order over exactly the accounts held, as the entries it saves: every one once, its id alone —
-/// keeping the switch it has — or with its on/off for all of them, never the two mixed.
-pub fn order_to_save(value: &Value, held: &[Account]) -> Option<Vec<(String, bool)>> {
-  let entries = value.as_array().filter(|entries| entries.len() == held.len())?;
-  let read: Vec<(String, bool)> = if entries.iter().all(Value::is_string) {
-    entries
-      .iter()
-      .map(|one| {
-        let id = one.as_str()?;
-
-        Some((id.to_owned(), held.iter().find(|held| held.id == id)?.enabled))
-      })
-      .collect::<Option<_>>()?
-  } else {
-    entries
-      .iter()
-      .map(|one| Some((one.get("id")?.as_str()?.to_owned(), one.get("enabled")?.as_bool()?)))
-      .collect::<Option<_>>()?
-  };
-  let unique = read
-    .iter()
-    .enumerate()
-    .all(|(at, (id, _))| read[..at].iter().all(|(before, _)| before != id));
-
-  (unique && read.iter().all(|(id, _)| held.iter().any(|one| &one.id == id))).then_some(read)
-}
-
-/// The order the owner put the accounts in, places and switches written as one, or the refusal of
-/// one leaving every account off.
-pub async fn set_order(db: &DatabaseConnection, order: &[(String, bool)]) -> Result<(), Refused> {
-  if !order.iter().any(|(_, enabled)| *enabled) {
-    return Err(Refused::failed(CONTROL_WORDS.accounts.last_off.as_str()));
-  }
-
-  let written = db.begin().await?;
-
-  for (place, (id, enabled)) in order.iter().enumerate() {
-    run(
-      &written,
-      "UPDATE claude_accounts SET place = $1, enabled = $2 WHERE id = $3",
-      vec![(place as i64 + 1).into(), i64::from(*enabled).into(), id.clone().into()],
-    )
-    .await?;
-  }
-
-  written.commit().await?;
 
   Ok(())
 }

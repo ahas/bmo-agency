@@ -527,18 +527,6 @@ pub async fn note_usage(
   Ok(())
 }
 
-/// A turn of a supervisor counted.
-pub async fn note_run(db: &impl ConnectionTrait, agent: &str) -> Result<(), Refusal> {
-  run(
-    db,
-    r#"UPDATE "supervisors" SET "last_run_at" = $1, "runs" = "runs" + 1 WHERE "name" = $2"#,
-    vec![(now_ms() / 1000).into(), agent.into()],
-  )
-  .await?;
-
-  Ok(())
-}
-
 /// The login a provider's reading is filed under: the one that answered, where the provider holds logins
 /// of agency's, and the empty account on any other road.
 pub fn slot_account(mode: &str, account: Option<&str>) -> String {
@@ -546,22 +534,6 @@ pub fn slot_account(mode: &str, account: Option<&str>) -> String {
     account.filter(|account| !account.is_empty()).unwrap_or(SEED_ACCOUNT).to_owned()
   } else {
     String::new()
-  }
-}
-
-/// What one run apart reported it spent, published under the agent's own name and the run log it kept,
-/// each row on its provider's slot: the login that carried it where the provider holds logins of agency's.
-pub fn note_run_spend(
-  events: &Bus,
-  agent: &str,
-  spend: &[ModelSpend],
-  run_log: Option<&str>,
-  account: Option<&str>,
-) {
-  if let Some(spent) =
-    UsageSpent::of(agent, run_log, now_ms() / 1000, spend, |one| slot_account(&one.mode, account))
-  {
-    events.publish(spent);
   }
 }
 

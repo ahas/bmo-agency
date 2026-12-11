@@ -139,7 +139,6 @@ mod control {
 }
 mod conversational;
 mod data_move;
-mod doctor;
 
 mod door {
   mod apart;

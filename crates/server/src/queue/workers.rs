@@ -310,11 +310,6 @@ pub async fn workers(db: &DatabaseConnection) -> Result<Vec<Worker>, Refusal> {
   Ok(workers)
 }
 
-/// Whether a checkout of that name stands.
-pub async fn is_worker(db: &DatabaseConnection, name: &str) -> Result<bool, Refusal> {
-  Ok(worker_row(db, name).await?.is_some())
-}
-
 /// One checkout as it stands, by its name or by a name it stood under before its repository's rename
 /// (docs/policy.md, 「The renames」).
 pub async fn worker_row(db: &DatabaseConnection, name: &str) -> Result<Option<Worker>, Refusal> {

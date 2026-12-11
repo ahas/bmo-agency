@@ -7,7 +7,6 @@ mod answer_ceilings;
 mod background_work;
 mod base_prompts;
 mod browser;
-mod chat_health;
 mod chat_line;
 mod control_words;
 mod deployment;

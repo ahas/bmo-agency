@@ -46,7 +46,6 @@ pub mod config;
 pub mod control;
 pub mod conversational;
 pub mod data_move;
-pub mod doctor;
 pub mod door;
 pub mod drain;
 pub mod events;

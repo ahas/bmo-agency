@@ -75,20 +75,6 @@ pub struct Places {
 }
 
 impl Places {
-  /// The places of a process standing on a ground: its code tree, read as the tree, the checkout and here
-  /// alike.
-  pub fn of_ground(ground: &crate::places::Ground) -> Self {
-    let tree = ground.code_root();
-
-    Self {
-      brain: ground.roots.data.join("brain"),
-      deploy: ground.roots.deploy.clone(),
-      checkouts: vec![tree.clone()],
-      here: tree.clone(),
-      tree,
-    }
-  }
-
   // The path relative to the brain root, for a whole path that lies inside the brain and is not the root.
   fn brain_relative(&self, path: &str) -> Option<String> {
     let path = Path::new(path);

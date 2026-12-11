@@ -170,11 +170,6 @@ pub async fn kept(db: &sea_orm::DatabaseConnection, run: &str) -> bool {
   settings::get(db, &format!("{PREFIX}{run}")).await.ok().flatten().is_some()
 }
 
-/// Whether a turn of an agent's is kept in flight, its program carrying it whoever waits on it.
-pub async fn carried_for(db: &sea_orm::DatabaseConnection, agent: &str) -> bool {
-  in_flight(db).await.is_ok_and(|turns| turns.iter().any(|turn| turn.agent == agent))
-}
-
 /// The turns kept in flight, as the store holds them.
 pub async fn in_flight(db: &sea_orm::DatabaseConnection) -> Result<Vec<InFlight>, Refusal> {
   let mut turns = vec![];

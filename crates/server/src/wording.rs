@@ -44,14 +44,6 @@ pub struct Glossary {
   pub allowed: Vec<AllowedUse>,
 }
 
-/// One line of a text using a banned term: its number, counted from one, the line and the term.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WordingHit {
-  pub line: usize,
-  pub text: String,
-  pub term: BannedTerm,
-}
-
 /// The document the banned words are read out of, at the source root.
 pub const WORDING_DOCUMENT: &str = "WORDING.md";
 

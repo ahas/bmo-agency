@@ -57,7 +57,6 @@ const INTERNAL: &[&str] = &[
   "pane-claims",
   "road-verbs",
   "room-title",
-  "run-recovered",
   "system-prompt-changed",
   "typed-line",
   "worker-words",
@@ -172,11 +171,6 @@ impl WireSubscription {
   /// The next event where one is waiting, without waiting for one.
   pub fn ready(&mut self) -> Option<Named> {
     self.events.try_recv().ok()
-  }
-
-  /// The stream itself, for a reader that takes it as a stream.
-  pub fn into_receiver(self) -> UnboundedReceiver<Named> {
-    self.events
   }
 }
 

@@ -365,7 +365,6 @@ pub mod outcome {
   pub const LAUNCHED: &str = "launched";
   pub const WAITING: &str = "waiting";
   pub const REFUSED: &str = "refused";
-  pub const WITHDRAWN: &str = "withdrawn";
 }
 
 /// One ask, as the store keeps it.

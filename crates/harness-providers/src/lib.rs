@@ -407,12 +407,6 @@ pub trait Provider: Sync {
     false
   }
 
-  /// Whether an agent's own thinking switch reaches a run of it (docs/model-tiers.md, 「An agent's own
-  /// thinking and effort」).
-  fn takes_thinking(&self) -> bool {
-    true
-  }
-
   /// Whether its program reads a cap on the tokens a run's thinking may spend (docs/provider-order.md,
   /// 「Effort and thinking」): off for every provider whose program has no such cap.
   fn takes_thinking_budget(&self) -> bool {

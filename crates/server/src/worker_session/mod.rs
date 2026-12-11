@@ -197,21 +197,6 @@ pub async fn compose_at(
   turn_on(ground, Seat::Standing(home), line, &settings, account, &session, turn)
 }
 
-/// The turn on the worker's line in a pane of its own, on a session it opens and throws away: a run that is
-/// nobody's standing session, such as a co-work branch outside every standing checkout, which goes out with
-/// the line's own settings.
-pub fn compose_own(
-  ground: &Ground,
-  herdr: herdr::Herdr,
-  line: &WorkerRun,
-  account: Option<&Account>,
-  turn: Composed,
-) -> Result<Turn, Refusal> {
-  let session = Session::Open(uuid::Uuid::new_v4().to_string());
-
-  turn_on(ground, Seat::Own(herdr), line, &line.settings, account, &session, turn)
-}
-
 // The turn on the worker's line, put where the seat says, with the settings given and on the session named.
 fn turn_on(
   ground: &Ground,
