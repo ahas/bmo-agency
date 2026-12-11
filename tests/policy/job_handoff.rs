@@ -76,7 +76,8 @@ fn the_log_handoff_s_bounds_are_set_and_its_parts_fit_the_whole() {
     "the report and the finding leave room for the sections ahead of them"
   );
   assert!(
-    log.left_chars + log.report_chars + log.step_chars + log.check_chars + log.question_chars < log.total_chars,
+    log.left_chars + log.report_chars + log.step_chars + log.check_chars + log.question_chars
+      < log.total_chars,
     "the checkouts' share leaves the report room to stand whole"
   );
 }

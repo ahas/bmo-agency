@@ -160,7 +160,10 @@ async fn a_session_that_cannot_be_asked_leaves_what_its_job_stood_on_and_not_its
 
   // The pass stops at the first word no turn took, so only that one is marked waiting and the word after it is
   // kept without a mark of its own; both stayed out.
-  for (word, told) in [("Please also cover the empty case.", "waiting"), ("And keep the old name working.", "kept")] {
+  for (word, told) in [
+    ("Please also cover the empty case.", "waiting"),
+    ("And keep the old name working.", "kept"),
+  ] {
     log.write(scratch.db(), said("prompt", word)).await;
     scratch
       .run(
@@ -932,7 +935,10 @@ async fn a_finding_that_is_the_report_again_is_told_once() {
   let text = from_log(&ground, 9, &JOB_HANDOFF.why.failed).await.text;
 
   assert_eq!(text.matches("The plan: change the reader first.").count(), 1, "{text}");
-  assert!(text.contains("### Its last report") && !text.contains("### What its plan settled"), "{text}");
+  assert!(
+    text.contains("### Its last report") && !text.contains("### What its plan settled"),
+    "{text}"
+  );
 }
 
 // A job that holds a second checkout lent to it does not have the first one's commits fill the part: each
@@ -955,7 +961,14 @@ async fn a_job_holding_several_checkouts_leaves_each_one_named_and_its_report_wh
 
       std::fs::write(home.path().join(worker).join(&name), "more\n").unwrap();
       git(&["-C", base, "add", &name]);
-      git(&["-C", base, "commit", "-q", "-m", &format!("{worker} commit {number}: {}", "x".repeat(90))]);
+      git(&[
+        "-C",
+        base,
+        "commit",
+        "-q",
+        "-m",
+        &format!("{worker} commit {number}: {}", "x".repeat(90)),
+      ]);
     }
   }
 
@@ -980,8 +993,15 @@ async fn a_job_holding_several_checkouts_leaves_each_one_named_and_its_report_wh
     .and_then(|rest| rest.split("###").next())
     .unwrap_or_else(|| panic!("{text}"));
 
-  assert!(text.contains("helper, branch work/42") && text.contains("lender, branch work/42"), "{text}");
+  assert!(
+    text.contains("helper, branch work/42") && text.contains("lender, branch work/42"),
+    "{text}"
+  );
   assert!(left.contains("lender commit 7"), "the lent checkout names a commit too: {text}");
-  assert!(left.chars().count() < JOB_HANDOFF.log.left_chars + 200, "{} characters", left.chars().count());
+  assert!(
+    left.chars().count() < JOB_HANDOFF.log.left_chars + 200,
+    "{} characters",
+    left.chars().count()
+  );
   assert!(text.contains(report.trim()), "the report stands whole: {text}");
 }
