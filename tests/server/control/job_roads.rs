@@ -496,7 +496,11 @@ async fn a_road_that_stopped_answering_leaves_the_job_s_run_log_as_the_handoff_t
   log
     .write(
       scratch.db(),
-      agency_server::run_log::lines::Line::note("Edited src/area.rs; its tests still fail.".to_owned()),
+      agency_server::run_log::lines::Line {
+        kind: "text",
+        text: "Edited src/area.rs; its tests still fail.".to_owned(),
+        ..Default::default()
+      },
     )
     .await;
 
@@ -1359,7 +1363,11 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
   log
     .write(
       scratch.db(),
-      agency_server::run_log::lines::Line::note("Wrote the parser; the fixture still fails.".to_owned()),
+      agency_server::run_log::lines::Line {
+        kind: "text",
+        text: "Wrote the parser; the fixture still fails.".to_owned(),
+        ..Default::default()
+      },
     )
     .await;
   // The agent's own road has no credential on this machine now: a clear reason.
