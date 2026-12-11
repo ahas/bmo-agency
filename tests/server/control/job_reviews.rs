@@ -3276,6 +3276,113 @@ async fn the_automatic_pass_ends_a_job_with_nothing_to_merge_and_gives_its_seat_
   assert_eq!(kinds, vec!["report", "accepted"], "the end is recorded once: {entries:?}");
 }
 
+// A stop that lands while the review writes the permission of its close ends the job and reads the item's record
+// before the entry stands, so the review takes the entry back once it finds the job no longer under review
+// (docs/job-review.md, 「The close's turn」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_landing_as_the_close_is_permitted_has_the_permission_taken_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(124, item(124, "leased", json!({ "roomId": -5, "closeRecord": [] })));
+  running_at(&scratch, "worker-sp", 84, 124, &fixed_plan(), 3).await;
+  seated(&scratch, 84).await;
+  checkout_of(&scratch, home.path(), "worker-sp", true, false).await;
+  said_done(&ground, 84, &[]).await;
+  agency_server::job_review::reported(&ground, 84, "The change passes every check.", None, true).await;
+
+  let reached = Arc::new(tokio::sync::Notify::new());
+  let release = Arc::new(tokio::sync::Notify::new());
+
+  peers.lock().unwrap().pausing = Some((reached.clone(), release.clone()));
+
+  let turn = tokio::spawn({
+    let ground = ground.clone();
+
+    async move { agency_server::job_review::owed_turns(ground, None).await }
+  });
+
+  tokio::time::timeout(Duration::from_secs(30), reached.notified())
+    .await
+    .expect("the permission was written");
+  assert_eq!(
+    peers.lock().unwrap().items[&124]["closeRecord"][0]["phase"],
+    "open",
+    "the entry stands while the stop lands"
+  );
+
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'ended' WHERE "id" = 84"#, vec![]).await;
+  release.notify_one();
+  tokio::time::timeout(Duration::from_secs(30), turn)
+    .await
+    .expect("the pass ended")
+    .unwrap();
+
+  assert_eq!(
+    peers.lock().unwrap().items[&124]["closeRecord"],
+    json!([]),
+    "the permission no job can use is taken back"
+  );
+  assert_eq!(
+    owed_turn(&scratch, 84).await[0],
+    Value::Null,
+    "no close turn went out for a job that is no longer reviewing"
+  );
+}
+
+// A job raised again on an item whose record still holds a permission its earlier job left opens its review by
+// taking the open and the testing entry back, so only its own review's close permits a commit; an entry waiting
+// for its deployment stays, and a review already opened leaves the record alone (docs/job-review.md, 「The close's
+// turn」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_review_opening_takes_back_the_permission_an_earlier_job_left() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let record = json!([
+    { "repository": "web", "phase": "open", "commit": "0a8e69ab539a" },
+    { "repository": "api", "phase": "testing", "commit": "1b9f7ac640be" },
+    { "repository": "docs", "phase": "waiting-batch", "commit": "2c0a8bd751cf" },
+  ]);
+
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(125, item(125, "leased", json!({ "roomId": -5, "closeRecord": record })));
+  running_at(&scratch, "worker-ro", 85, 125, &fixed_plan(), 1).await;
+
+  // The review of the job is opened already: its turn stands, so the record is not touched.
+  agency_server::job_review::opened(&ground, 85)
+    .await
+    .expect("the opened review answers its words");
+
+  assert_eq!(
+    peers.lock().unwrap().items[&125]["closeRecord"],
+    record,
+    "an opened review leaves the record"
+  );
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = NULL, "review_turn" = NULL, "review_stages" = NULL WHERE "id" = 85"#,
+      vec![],
+    )
+    .await;
+  agency_server::job_review::opened(&ground, 85).await.expect("the review opens");
+
+  assert_eq!(
+    peers.lock().unwrap().items[&125]["closeRecord"],
+    json!([{ "repository": "docs", "phase": "waiting-batch", "commit": "2c0a8bd751cf" }]),
+    "only the entry waiting for its deployment stays"
+  );
+}
+
 // The verifier's fail is the stage's ruling too: the implementation is handed the work again with the verifier's
 // grounds (docs/job-review.md, 「Stages」).
 #[tokio::test(flavor = "multi_thread")]

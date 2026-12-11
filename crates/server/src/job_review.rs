@@ -1165,6 +1165,10 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
     return Some(opening(ground.vars(), &standing, examiner).await);
   }
 
+  // A permission the item still holds is no permission of this review: the job that held it ended, or was
+  // stopped, before it merged, and only this review's own close permits a commit now.
+  crate::job_end::permission_withdrawn(ground.vars(), id, standing.item, "as its review opened").await;
+
   let stages = fixed_plan().steps;
 
   // Every review opens on the first stage.
@@ -2586,7 +2590,8 @@ async fn ending(ground: Arc<Ground>, id: i64, standing: &mut Standing, agent: &s
 /// The examination reached the close: the commits the job holds outside their main branches are permitted one
 /// per repository, under the supervisors' own caller, and the close's turn goes out. Answers whether it handed a
 /// turn over or left the wait standing; where the job holds nothing unmerged, nothing is permitted and no turn
-/// goes out (docs/job-review.md, 「The close's turn」).
+/// goes out (docs/job-review.md, 「The close's turn」). A job found no longer reviewing once the permission is
+/// written has it taken back, and nothing is owed.
 async fn close_turned(
   ground: Arc<Ground>,
   sessions: Option<crate::herdr_backend::Shared>,
@@ -2610,6 +2615,16 @@ async fn close_turned(
   if let Err(why) = closes::permitted(&supervisor, standing.item, &owed).await {
     eprintln!("job {id}: the merge was not permitted: {why}");
     return Ok(stands_waiting(&ground.db, id, WAIT_CLOSE).await?);
+  }
+
+  // The job was read reviewing before the permission was written, so a stop landing between the two ends the job
+  // and reads the record before the entry stands. The job is read again after the write: the end is written before
+  // the record is read and the entry before the job is, so whichever came second sees the other.
+  if self::standing(&ground.db, id).await?.state != "reviewing" {
+    crate::job_end::permission_withdrawn(ground.vars(), id, standing.item, "as its job was found stopped")
+      .await;
+
+    return Ok(true);
   }
 
   let listed = owed

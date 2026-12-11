@@ -64,6 +64,9 @@ pub struct Held {
   /// Each account's private room as the receiver keeps it; an account with none here is answered 404
   /// `private-room-missing`.
   pub private_rooms: BTreeMap<i64, i64>,
+  /// The next move of an item's closes into `open` stands once it is written until the test lets it answer: the
+  /// first notified as the entry stands, the second waited on before the answer goes.
+  pub pausing: Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>,
 }
 
 pub type Peers = Arc<Mutex<Held>>;
@@ -395,6 +398,8 @@ fn query_of(uri: &Uri) -> BTreeMap<String, String> {
     .collect()
 }
 
+// The answer is made with no await in it, so the stand-in's lock is never held across one; a pause a test asked
+// for is waited out after it.
 async fn answer(
   State(peers): State<Peers>,
   method: Method,
@@ -402,9 +407,33 @@ async fn answer(
   headers: HeaderMap,
   body: Bytes,
 ) -> axum::response::Response {
-  let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+  let answered = respond(&peers, &method, &uri, &headers, &body);
+  let opens = uri.path().ends_with("/closes")
+    && serde_json::from_slice::<Value>(&body).is_ok_and(|asked| {
+      asked["closes"]
+        .as_array()
+        .is_some_and(|moves| moves.iter().any(|moved| moved["phase"] == "open"))
+    });
+  let pause = if opens { peers.lock().unwrap().pausing.take() } else { None };
+
+  if let Some((reached, release)) = pause {
+    reached.notify_one();
+    release.notified().await;
+  }
+
+  answered
+}
+
+fn respond(
+  peers: &Peers,
+  method: &Method,
+  uri: &Uri,
+  headers: &HeaderMap,
+  body: &Bytes,
+) -> axum::response::Response {
+  let body: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
   let mut held = peers.lock().unwrap();
-  let query = query_of(&uri);
+  let query = query_of(uri);
 
   held.calls.push(Heard {
     method: method.clone(),

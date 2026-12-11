@@ -140,7 +140,9 @@ pub async fn delivered_with(db: &DatabaseConnection, vars: &BTreeMap<String, Str
   }
 
   item_told_why(vars, member).await;
-  permission_withdrawn(vars, member).await;
+  if let Some(item) = member["itemId"].as_i64().filter(|item| *item > 0) {
+    permission_withdrawn(vars, id_of(member), item, "with its end").await;
+  }
 
   if !keeps_lease(member) {
     return_lease(vars, member).await;
@@ -174,20 +176,14 @@ async fn item_told_why(vars: &BTreeMap<String, String>, member: &Value) {
   }
 }
 
-/// The merge permission a job's end leaves unused taken back from its item's record of closes, before the lease is
-/// given back so a job raised again cannot be permitted in between: an entry still `open` or `testing` when the
-/// job ends names a close that never merged, and left standing it keeps the item reading as closing with no job
-/// to close it (docs/job-review.md, 「The job's end」). An entry waiting for its deployment is left. A move the
-/// service refuses is said and never fails the end.
-async fn permission_withdrawn(vars: &BTreeMap<String, String>, member: &Value) {
-  let Some(item) = member["itemId"].as_i64().filter(|item| *item > 0) else {
-    return;
-  };
+/// The merge permission a job holds on `item` and never used taken back from the item's record of closes: an entry
+/// still `open` or `testing` names a close that never merged, and left standing it keeps the item reading as
+/// closing with no job to close it (docs/job-review.md, 「The job's end」). A job's end takes it back before the
+/// lease is given back, so a job raised again cannot be permitted in between. An entry waiting for its deployment
+/// is left. A move the service refuses is said and never fails the caller; `when` names the moment in the log.
+pub(crate) async fn permission_withdrawn(vars: &BTreeMap<String, String>, job: i64, item: i64, when: &str) {
   let Some(service) = crate::queue::orderer::JobService::of(vars) else {
-    eprintln!(
-      "job {}: its item #{item}'s permission was not withdrawn: no job service is named",
-      id_of(member)
-    );
+    eprintln!("job {job}: its item #{item}'s permission was not withdrawn: no job service is named");
 
     return;
   };
@@ -196,16 +192,13 @@ async fn permission_withdrawn(vars: &BTreeMap<String, String>, member: &Value) {
     Ok(taken) => {
       for close in taken {
         println!(
-          "job {}: its item #{item}'s {} permission of {} was taken back with its end",
-          id_of(member),
+          "job {job}: its item #{item}'s {} permission of {} was taken back {when}",
           close.phase(),
           close.repository.as_deref().unwrap_or("the repository")
         );
       }
     }
-    Err(why) => {
-      eprintln!("job {}: its item #{item}'s permission was not withdrawn: {why}", id_of(member))
-    }
+    Err(why) => eprintln!("job {job}: its item #{item}'s permission was not withdrawn: {why}"),
   }
 }
 

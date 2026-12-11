@@ -186,6 +186,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   same way, naming why, so a failed reading never lets the work end unseen. Whoever passes it, the orderer, agency's own review or the pass over a
   check the policy holds not, a job never ends with its work outside a commit, and the close's turn is handed only
   for commits that already stand, never to commit for the work.
+- **A permission no job can use is never left standing.** The permission is written after the job was read as
+  reviewing, so the review reads the job again once it is written: a job a stop has meanwhile ended has the entry
+  taken back and no close turn goes out. A review that opens takes back every `open` or `testing` entry its item
+  still holds, past the check that leaves a review already opened alone, so a job raised again is permitted only by
+  its own review's close, whatever an earlier job's end left behind (「The job's end」). Both take the entries back
+  as the job's end does, one call each under the ordinary caller.
 - **The permission names what was examined,** and the close compares the checkout's head with it before it
   fetches, rebases, prepares or checks anything. A head holding other commits is refused naming both, and is new
   work: it goes back through the examination, and the close turn that follows permits the new commit. A clean
