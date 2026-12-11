@@ -37,7 +37,7 @@ fn roots(dir: &Path) -> Roots {
     "prompts/agents/pieces/frame.md",
     "frame of {{label}}, called {{call_names}}\n{{tools}}\n{{unknown}}",
   );
-  write("prompts/agents/pieces/turn.md", "turn");
+  write("prompts/agents/chat/system.md", "the page");
   write("prompts/agents/pieces/tools.md", "tools at {{workplace}}");
   write("prompts/agents/pal-prompts/persona.md", "persona file");
   write("prompts/agents/tester-pal/persona.md", "the name's persona, never read");
@@ -109,7 +109,7 @@ fn the_prompt_is_the_rulebook_the_role_whole_then_the_persona() {
 
   assert_eq!(
     composed,
-    "RULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{unknown}}\n\nturn\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\npersona file"
+    "RULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{unknown}}\n\nthe page\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\npersona file"
   );
 }
 
@@ -150,6 +150,7 @@ fn the_base_prompt_is_the_harness_and_the_settings_persona_closes_the_prompt() {
   let roots = roots(dir.path());
   let settings = Composition {
     persona: Some("short".into()),
+    ..Composition::default()
   };
   let base = Base {
     text: "\nRun in {{cwd}} on {{model}} for {{nobody}}.\n".into(),
@@ -161,7 +162,7 @@ fn the_base_prompt_is_the_harness_and_the_settings_persona_closes_the_prompt() {
   assert_eq!(
     system(&roots, PAL, &settings, Some(&base), true, &Layers::default()).unwrap(),
     format!(
-      "Run in {home} on model-0-1 for {{{{nobody}}}}.\n\nRULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{{{unknown}}}}\n\nturn\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\nshort"
+      "Run in {home} on model-0-1 for {{{{nobody}}}}.\n\nRULEBOOK prompts/rules/own-node.md:\nyour own node\n\nRULEBOOK prompts/rules/self-preservation.md:\nkeep the system\n\nABSOLUTE RULES\n\nframe of tester-pal, called tester-pal\ntools at the folder your shell starts in\n{{{{unknown}}}}\n\nthe page\n\nRULEBOOK prompts/rules/agent-words.md:\nagent words\n\nshort"
     )
   );
 }
@@ -223,6 +224,7 @@ fn a_persona_chosen_none_leaves_no_persona_text() {
   let roots = roots(dir.path());
   let settings = Composition {
     persona: Some("a cheerful pirate".into()),
+    ..Composition::default()
   };
   let none = Layers {
     persona_none: true,
@@ -263,6 +265,7 @@ fn the_person_s_instructions_stand_after_the_role_and_before_the_persona() {
   let roots = roots(dir.path());
   let settings = Composition {
     persona: Some("a cheerful pirate".into()),
+    ..Composition::default()
   };
   let layers = Layers {
     personal: Personal {
@@ -294,4 +297,23 @@ fn the_person_s_instructions_stand_after_the_role_and_before_the_persona() {
       .unwrap()
       .contains(&PROMPT_LAYERS.personal.header)
   );
+}
+
+// The pieces shape takes the chat's page, and tells the owner's user number after it where its caller reads one.
+#[test]
+fn the_page_piece_is_the_chat_page_with_the_owner_after_it_where_one_is_read() {
+  let dir = tempfile::tempdir().unwrap();
+  let roots = roots(dir.path());
+  let layers = Layers::default();
+  let without = piece(&roots, PAL, "page", (&Composition::default(), &layers)).unwrap();
+  let owned = Composition {
+    owner: Some(4242),
+    ..Composition::default()
+  };
+  let with = piece(&roots, PAL, "page", (&owned, &layers)).unwrap();
+
+  assert_eq!(without, "the page");
+  assert!(with.starts_with("the page\n\n"), "{with}");
+  assert!(with.contains("4242"), "{with}");
+  assert!(!with.contains("{owner}"), "{with}");
 }

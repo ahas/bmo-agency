@@ -872,10 +872,12 @@ async fn system_of(
   )
   .await?;
 
+  let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
+
   harness_machine::supervisor_prompt::system(
     &roots,
     supervisor,
-    &settings.composition(),
+    &settings.composition(owner),
     base.as_ref(),
     crate::lines::pieces::takes_harness(provider.name()),
     &layers,

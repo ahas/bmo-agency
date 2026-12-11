@@ -64,6 +64,9 @@ pub struct Held {
   /// Each account's private room as the receiver keeps it; an account with none here is answered 404
   /// `private-room-missing`.
   pub private_rooms: BTreeMap<i64, i64>,
+  /// The deployment's owner as the receiver's `GET /owner` names him by his sender number; none here is answered
+  /// 404 `owner-missing`.
+  pub owner: Option<i64>,
   /// The next move of an item's closes into `open` stands once it is written until the test lets it answer: the
   /// first notified as the entry stands, the second waited on before the answer goes.
   pub pausing: Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>,
@@ -459,6 +462,14 @@ fn respond(
       (StatusCode::CREATED, axum::Json(json!({ "id": held.instructions }))).into_response()
     }
     ("DELETE", path) if path.starts_with("/instructions/") => StatusCode::NO_CONTENT.into_response(),
+    ("GET", "/owner") => match held.owner {
+      Some(sender) => axum::Json(json!({ "sender": sender })).into_response(),
+      None => (
+        StatusCode::NOT_FOUND,
+        axum::Json(json!({ "code": "owner-missing", "error": "the deployment names no owner" })),
+      )
+        .into_response(),
+    },
     ("GET", path) if path.starts_with("/accounts/") && path.ends_with("/private-room") => {
       let account: i64 =
         path["/accounts/".len()..path.len() - "/private-room".len()].parse().unwrap_or_default();

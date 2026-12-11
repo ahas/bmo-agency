@@ -134,7 +134,10 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   how a room's words arrive, one message to a line with the three values at its front as its own data; how the
   session answers, through `say` alone, with its reply, naming, attachment and silence rules; what it reads when
   its window has been off; and what the turn hands it, the room's people and matters coming from the brain's
-  memories and the recent messages. It names no tool of the program the session runs on.
+  memories and the recent messages. It names no tool of the program the session runs on. The owner's paragraph
+  follows it, naming the owner by the user number the receiver's `GET /owner` answers, and the gate's reading of the
+  supervisor's brain stands last under its own heading; each is left out, and said in the log, where its peer
+  cannot answer. A supervisor of the pieces shape takes the same page after its frame, with the same paragraph.
 - **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps
   a kind of work takes reach the session when it acts, not on every turn: a tool's manual and its server's skill
   come with the tool's first call in a session (`docs/agent-control.md`, 「The tool brief」); a queue notice is one

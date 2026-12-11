@@ -2,7 +2,7 @@ use policy::supervisors::*;
 
 #[test]
 fn the_role_reads_in_its_fixed_order_and_the_persona_is_no_part_of_it() {
-  assert_eq!(SUPERVISORS.pieces_role, ["absolute-rules", "frame", "turn", "agent-words"]);
+  assert_eq!(SUPERVISORS.pieces_role, ["absolute-rules", "frame", "page", "agent-words"]);
 }
 
 #[test]

@@ -218,8 +218,9 @@ pub async fn documents(db: &impl sea_orm::ConnectionTrait) -> ChatDocuments {
 /// The chat's system prompt: the base persona under its header where one is handed, then the role — its one
 /// page, the absolute rules bare, the tools paragraph for the program the session runs on where one is
 /// composed, and the rulebooks it reads, each named, the brain's discipline where the brain answered one, and
-/// the tool host's paragraph on finding and using tools where the host answered one. A document the owner keeps
-/// a text of stands as that text, and its file stands where none is kept.
+/// the tool host's paragraph on finding and using tools where the host answered one. The owner's paragraph, where
+/// the receiver named him, follows the page (docs/agent-documents.md, 「The chat's page」). A document the owner
+/// keeps a text of stands as that text, and its file stands where none is kept.
 pub fn chat_system(
   trees: &Trees,
   documents: &ChatDocuments,
@@ -227,6 +228,7 @@ pub fn chat_system(
   discipline: Option<&str>,
   tool_discipline: Option<&str>,
   tools: Option<&str>,
+  owner: Option<i64>,
 ) -> Result<String, Refusal> {
   let system = &CHAT_LINE.system;
   let chat = trees.agent_dir("chat");
@@ -236,10 +238,16 @@ pub fn chat_system(
       None => read_required(&path),
     }
   };
-  let mut parts = vec![
-    document("page", chat.join(&system.page))?,
-    document("absolute-rules", trees.code.join("prompts").join("rules").join(&system.absolute_rules))?,
-  ];
+  let mut parts = vec![document("page", chat.join(&system.page))?];
+
+  if let Some(owner) = owner {
+    parts.push(system.owner_paragraph(owner));
+  }
+
+  parts.push(document(
+    "absolute-rules",
+    trees.code.join("prompts").join("rules").join(&system.absolute_rules),
+  )?);
 
   if let Some(tools) = tools.map(str::trim).filter(|text| !text.is_empty()) {
     parts.push(tools.to_owned());
@@ -310,6 +318,10 @@ pub struct SystemParts {
   pub hosted_shown: Vec<String>,
   /// The owner's texts of the chat's own documents, which stand in place of their files where kept.
   pub documents: ChatDocuments,
+  /// The owner's user number as the receiver named it, none where it could not be asked.
+  pub owner: Option<i64>,
+  /// The entries the gate's reading attaches for the supervisor, none where the gate is undeployed or silent.
+  pub reference: Vec<bmo_gate_client::Entry>,
 }
 
 impl SystemParts {
@@ -346,6 +358,7 @@ impl SystemParts {
       self.discipline.as_deref(),
       self.tool_discipline.as_deref(),
       Some(&tools),
+      self.owner,
     )?;
     let mut parts: Vec<String> = persona_part(persona).into_iter().collect();
 
@@ -364,7 +377,8 @@ impl SystemParts {
     parts.push(system);
     parts.extend(self.layers.personal.of(&self.agent));
 
-    Ok(parts.join("\n\n"))
+    // The gate's reading of the brain stands last, under its own heading.
+    Ok(crate::peers::gate::attach(&parts.join("\n\n"), &self.reference))
   }
 }
 
@@ -711,6 +725,14 @@ pub async fn composed_system(
     .await
     .map_err(fault)?;
   let limits = Limits::of(&ground.db, agent).await?;
+  let owner = crate::outbox::Receiver::owner_for_prompt(ground.env()).await;
+  let reference = match ground.peers.gate.reference(agent, vec![]).await {
+    Ok(entries) => entries,
+    Err(why) => {
+      eprintln!("agency: the gate's reading was not handed; the chat launches without it: {why}");
+      Vec::new()
+    }
+  };
   let parts = SystemParts {
     layers,
     agent: agent.to_owned(),
@@ -719,6 +741,8 @@ pub async fn composed_system(
     discipline,
     tool_discipline,
     documents,
+    owner,
+    reference,
     servers: harness_servers(ground, agent, None, &limits, &[])
       .entries()
       .into_iter()

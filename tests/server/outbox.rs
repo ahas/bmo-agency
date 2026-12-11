@@ -3,7 +3,7 @@
 //! kind and withdrawn once let go; a notice never told is let go without a withdrawal; and a review's check is
 //! owed only while its job stands under review with that check due.
 
-use agency_server::outbox::{Keep, Notice, let_go, owe, owed, restarted, send_due};
+use agency_server::outbox::{Keep, Notice, Receiver, let_go, owe, owed, restarted, send_due};
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
@@ -157,4 +157,29 @@ async fn a_review_s_check_stays_owed_only_while_its_job_stands_under_review_with
   let owed: Vec<String> = owed(db, "job-review:").await.unwrap().into_keys().collect();
 
   assert_eq!(owed, ["11"], "the check of a job whose turn runs again is let go");
+}
+
+#[tokio::test]
+async fn the_owner_is_the_sender_the_receiver_names_and_none_where_it_cannot_say() {
+  let (peers, vars) = stand().await;
+  let receiver = Receiver::of(&vars).unwrap();
+
+  assert!(receiver.owner().await.unwrap_err().contains("404"), "the receiver names none");
+  assert_eq!(Receiver::owner_for_prompt(&vars).await, None);
+
+  peers.lock().unwrap().owner = Some(4242);
+
+  assert_eq!(receiver.owner().await.unwrap(), 4242);
+  assert_eq!(Receiver::owner_for_prompt(&vars).await, Some(4242));
+  assert_eq!(peers.lock().unwrap().calls.last().unwrap().bearer.as_deref(), Some("receiver-token"));
+
+  peers.lock().unwrap().failing.insert("/owner".to_owned());
+
+  assert!(receiver.owner().await.unwrap_err().contains("503"));
+  assert_eq!(Receiver::owner_for_prompt(&vars).await, None, "the prompt is composed without him");
+  assert_eq!(
+    Receiver::owner_for_prompt(&Default::default()).await,
+    None,
+    "a deployment naming no receiver"
+  );
 }

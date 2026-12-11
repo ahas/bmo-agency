@@ -124,6 +124,7 @@ fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_the_per
     Some("the brain's discipline"),
     Some(PARAGRAPH),
     None,
+    None,
   )
   .unwrap();
   let without = chat_system(
@@ -131,6 +132,7 @@ fn the_tool_hosts_paragraph_stands_right_after_the_brains_discipline_and_the_per
     &ChatDocuments::default(),
     Some("the persona"),
     Some("the brain's discipline"),
+    None,
     None,
     None,
   )
@@ -263,7 +265,7 @@ fn composed() -> String {
     home: home.path().to_path_buf(),
   };
 
-  chat_system(&trees, &ChatDocuments::default(), None, None, None, None).unwrap()
+  chat_system(&trees, &ChatDocuments::default(), None, None, None, None, None).unwrap()
 }
 
 // The session files and rewrites an artifact, so the rulebook of a stored document stands with the writing
@@ -1568,4 +1570,44 @@ async fn a_pieces_turn_goes_out_at_its_road_s_effort_and_names_none_where_the_ro
 
   assert!(!words.iter().any(|word| word == "--effort"), "{words:?}");
   assert_eq!(after(&words, "--model"), Some("claude-model"));
+}
+
+#[test]
+fn the_owner_follows_the_page_and_the_reference_stands_last() {
+  let home = tempfile::tempdir().unwrap();
+  let trees = Trees {
+    code: tree(),
+    agents: home.path().join("agents"),
+    source: home.path().to_path_buf(),
+    data: home.path().join("data"),
+    home: home.path().to_path_buf(),
+  };
+  let program = [CHAT_LINE.tools.listed.as_str()];
+  let bare = SystemParts::default().compose(&trees, &program).unwrap();
+  let told = SystemParts {
+    owner: Some(4242),
+    reference: vec![bmo_gate_client::Entry {
+      path: "memory/one".into(),
+      text: "what the brain keeps".into(),
+      source: "memory".into(),
+    }],
+    discipline: Some("the brain's discipline".into()),
+    ..SystemParts::default()
+  }
+  .compose(&trees, &program)
+  .unwrap();
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+  let owner = CHAT_LINE.system.owner_paragraph(4242);
+
+  assert!(
+    !bare.contains("OWNER:") && !bare.contains("## Reference"),
+    "composed without both where neither is read"
+  );
+  assert!(owner.contains("4242") && !owner.contains("{owner}"), "{owner}");
+  assert!(
+    told.contains(&format!("{}\n\n{owner}\n\n", page.trim())),
+    "the owner stands right after the page"
+  );
+  assert!(told.find("the brain's discipline").unwrap() < told.find("## Reference").unwrap());
+  assert!(told.trim_end().ends_with("what the brain keeps"), "the reference stands last: {told}");
 }

@@ -750,8 +750,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   - **The platform's rules** are the platform's rulebooks the supervisors policy names for this shape
     (`policy/supervisors.toml`, `pieces_platform`), for a supervisor of no account or serving the platform alone.
   - **The pieces role** is the same for every supervisor of that shape: the rulebook against destroying
-    the system, the absolute rules, the frame with its name and its tools, the turn, and the rulebook on
-    another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).
+    the system, the absolute rules, the frame with its name and its tools, the chat's one page (`prompts/agents/chat/system.md`, with the owner's
+    paragraph after it where the receiver names him), and the rulebook on another agent's words, in that order (`policy/supervisors.toml`, `pieces_role`; `prompts/agents/pieces/`).
   - **Its name** is filled into the frame: the label it stands as in the rooms, its registration name where
     it holds no label, and the call names a person calls it by, its label where it holds none (「Its call
     names」 above). The frame tells it that this is its own name, to answer and speak of itself by, and that

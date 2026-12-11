@@ -227,6 +227,7 @@ fn pieces_of(layers: &Layers, name: &str) -> String {
   };
   let settings = Composition {
     persona: Some(PERSONA.to_owned()),
+    ..Composition::default()
   };
 
   supervisor_prompt::system(&roots, supervisor, &settings, None, true, layers).unwrap()

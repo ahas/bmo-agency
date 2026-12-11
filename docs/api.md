@@ -3758,7 +3758,7 @@ call gone silent and idle is handed over, the same read by `itemId` says whether
 which holds the ask (`docs/agent-control.md`, 「A run's tool calls are held to a clock」); as a job ends, the
 receiver's `POST /instructions` is handed the report for the room's supervisor; as a job's question naming the
 account that answers it is told, the receiver's `GET /accounts/{account}/private-room` gives that account's
-private room (`docs/agent-control.md`, 「An item's change is told to its orderer」); as a supervisor's background work
+private room (`docs/agent-control.md`, 「An item's change is told to its orderer」); as a supervisor's prompt is composed, the receiver's `GET /owner` names the deployment's owner by the sender number his messages carry, which the prompt tells after the chat's page, and a receiver that cannot say leaves the prompt composed without that paragraph; as a supervisor's background work
 ends or is lost, that same route is handed, through the outbox, an order for the supervisor in the room the work
 was launched in, under the sort `background` (`docs/agent-control.md`, 「Background work on a line that carries it
 apart」); after a

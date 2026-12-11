@@ -40,7 +40,6 @@ fn trees(dir: &std::path::Path) -> Trees {
 
   write("prompts/agents/chat/system.md", "the supervisor's page");
   write("prompts/agents/pieces/frame.md", "the frame\n\n{{tools}}");
-  write("prompts/agents/pieces/turn.md", "the turn");
   write("prompts/agents/pieces/tools.md", "tools for the turn");
   write("prompts/rules/absolute-rules.md", "the absolute rules");
   for name in [
@@ -68,7 +67,7 @@ fn trees(dir: &std::path::Path) -> Trees {
 fn the_next_turn_is_composed_from_the_document_that_moved() {
   let dir = tempfile::tempdir().unwrap();
   let trees = trees(dir.path());
-  let compose = || chat_system(&trees, &ChatDocuments::default(), None, None, None, None).unwrap();
+  let compose = || chat_system(&trees, &ChatDocuments::default(), None, None, None, None, None).unwrap();
   let before = compose();
 
   assert!(before.contains("the supervisor's page"), "{before}");
@@ -95,7 +94,8 @@ fn a_supervisor_whose_documents_did_not_move_keeps_its_prompt() {
     assets: dir.path().to_path_buf(),
     data: dir.path().join("data"),
   };
-  // The pieces role reads the rulebooks and its own documents, never the chat's.
+  // The pieces role reads the rulebooks, its own documents and the chat's one page, and no other document of
+  // the chat's.
   let compose = || {
     system(
       &roots,
@@ -115,18 +115,29 @@ fn a_supervisor_whose_documents_did_not_move_keeps_its_prompt() {
   let before = compose();
 
   std::fs::write(
-    dir.path().join("prompts/agents/chat/system.md"),
-    "the chat's page, moved, which the pieces role never reads\n",
+    dir.path().join("prompts/agents/chat/persona.md"),
+    "a chat document the pieces role never reads\n",
   )
   .unwrap();
 
-  let after = compose();
+  let unread = compose();
 
   assert_eq!(
     hash(&before),
-    hash(&after),
-    "a chat document is not part of the pieces supervisor's prompt"
+    hash(&unread),
+    "a chat document beside the page is not part of the pieces supervisor's prompt"
   );
+
+  std::fs::write(dir.path().join("prompts/agents/chat/system.md"), "the chat's page, moved\n").unwrap();
+
+  let after = compose();
+
+  assert_ne!(
+    hash(&before),
+    hash(&after),
+    "the page the pieces role shares with the chat moves its prompt"
+  );
+  assert!(after.contains("the chat's page, moved"), "{after}");
 }
 
 #[test]
@@ -308,6 +319,11 @@ async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stand
     let line = line.clone();
 
     async move {
+      // The prompt's composing asks who the owner is; that is not the handoff the stand-in counts.
+      if request.uri().path() == "/owner" {
+        return axum::Json(json!({ "sender": 7 })).into_response();
+      }
+
       let _in_line = line.lock_owned().await;
       let agent = request.uri().path().rsplit('/').next().unwrap_or_default().to_owned();
       let named = agent_session(&db, &agent).await.unwrap().is_some();

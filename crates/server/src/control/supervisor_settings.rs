@@ -139,9 +139,11 @@ impl Settings {
     &self.generation
   }
 
-  pub fn composition(&self) -> Composition {
+  /// What composing the prompt reads of the settings, with the owner's user number as the caller read it.
+  pub fn composition(&self, owner: Option<i64>) -> Composition {
     Composition {
       persona: self.persona.clone(),
+      owner,
     }
   }
 }
@@ -283,6 +285,7 @@ async fn system<C: ConnectionTrait>(
   (supervisor, owner, serves_platform): (Supervisor<'_>, Option<i64>, bool),
   settings: &Settings,
   (provider, model): (&str, &str),
+  deployment_owner: Option<i64>,
 ) -> Result<String, Refused> {
   let chosen = one(
     db,
@@ -306,7 +309,7 @@ async fn system<C: ConnectionTrait>(
     supervisor_prompt::system(
       roots,
       supervisor,
-      &settings.composition(),
+      &settings.composition(deployment_owner),
       base.as_ref(),
       harnessed,
       &layers,
@@ -328,6 +331,7 @@ async fn view(
   hooks: &Hooks,
   (roots, service): (&Roots, &AccountService),
   agent: &str,
+  deployment_owner: Option<i64>,
 ) -> Result<Value, Fault> {
   let row = supervisor_row(db, agent).await?;
   let prompts = prompt_folder(db, agent).await?;
@@ -386,6 +390,7 @@ async fn view(
         (supervisor, held.owner_account, held.serves_platform),
         &settings,
         (&provider_now, &model_now),
+        deployment_owner,
       )
       .await?,
     )
@@ -803,11 +808,12 @@ pub async fn shown(
   hooks: &Hooks,
   roots: &Roots,
   agent: &str,
+  deployment_owner: Option<i64>,
 ) -> Result<Value, String> {
   let mode = tool_call::account_service::Mode::read(&roots.data);
   let service = AccountService::read(&roots.data, mode, |name| std::env::var(name).ok());
 
-  view(db, hooks, (roots, &service), agent).await.map_err(said)
+  view(db, hooks, (roots, &service), agent, deployment_owner).await.map_err(said)
 }
 
 /// A save of one supervisor's settings, read as a route's body is read and written whole or refused, by a
@@ -842,7 +848,9 @@ impl Route for SupervisorSettingsRead {
 
     let service = crate::apps::service(call.ground());
 
-    match view(call.store(), &call.ground().hooks, (&roots(&call), &service), &agent).await {
+    let owner = crate::outbox::Receiver::owner_for_prompt(call.ground().env()).await;
+
+    match view(call.store(), &call.ground().hooks, (&roots(&call), &service), &agent, owner).await {
       Ok(shown) => Ok(answer(StatusCode::OK, shown)),
       Err(fault) => fault.answer(),
     }
@@ -905,7 +913,9 @@ impl Route for SupervisorSettingsChange {
 
     let service = crate::apps::service(call.ground());
 
-    match view(db, &call.ground().hooks, (&roots, &service), &agent).await {
+    let owner = crate::outbox::Receiver::owner_for_prompt(call.ground().env()).await;
+
+    match view(db, &call.ground().hooks, (&roots, &service), &agent, owner).await {
       Ok(shown) => Ok(answer(StatusCode::OK, shown)),
       Err(fault) => fault.answer(),
     }

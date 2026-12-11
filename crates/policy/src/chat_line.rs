@@ -8,12 +8,21 @@ use serde::Deserialize;
 pub struct System {
   pub page: String,
   pub absolute_rules: String,
+  /// The paragraph the owner's user number is told in, after the page; `{owner}` is filled.
+  pub owner: String,
   pub rulebooks: Vec<String>,
   /// The platform's rulebooks a supervisor of no account, or one serving the platform, reads on this line.
   pub platform: Vec<String>,
   /// The rulebooks under prompts/rules/ any other supervisor of an account reads on this line in the platform's
   /// rulebooks' place: where its work stands.
   pub account: Vec<String>,
+}
+
+impl System {
+  /// The owner paragraph for the owner's user number.
+  pub fn owner_paragraph(&self, owner: i64) -> String {
+    crate::fill_marks(&self.owner, &[("owner", &owner.to_string())])
+  }
 }
 
 #[derive(Debug, Deserialize)]

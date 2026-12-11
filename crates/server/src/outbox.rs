@@ -76,6 +76,49 @@ impl Receiver {
     }
   }
 
+  /// The deployment's owner as the receiver names him on `GET /owner`: the user number his messages carry. Why the
+  /// receiver could not be asked, or answered something else, is the error.
+  pub async fn owner(&self) -> Result<i64, String> {
+    let route = "GET /owner";
+    let client = bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
+    .map_err(|why| why.to_string())?;
+    let answer = client
+      .get(format!("{}/owner", self.url))
+      .bearer_auth(&self.token)
+      .send()
+      .await
+      .map_err(|why| why.to_string())?;
+    let status = answer.status();
+    let said: Value = answer.json().await.unwrap_or(Value::Null);
+
+    if !status.is_success() {
+      return Err(format!("the receiver answered {} to {route}: {said}", status.as_u16()));
+    }
+
+    said["sender"].as_i64().ok_or_else(|| format!("the receiver's {route} names no sender"))
+  }
+
+  /// The owner's user number for a prompt that tells it: none where the deployment names no receiver or it could
+  /// not be asked, said, so the prompt is composed without the paragraph (docs/agent-documents.md, 「The chat's
+  /// page」).
+  pub async fn owner_for_prompt(vars: &BTreeMap<String, String>) -> Option<i64> {
+    let receiver = Self::of(vars)?;
+
+    match receiver.owner().await {
+      Ok(owner) => Some(owner),
+      Err(why) => {
+        eprintln!(
+          "agency: the owner could not be read from the receiver; the prompt is composed without him: {why}"
+        );
+        None
+      }
+    }
+  }
+
   /// An account's private room, as the receiver's `GET /accounts/{account}/private-room` names it: none where it
   /// answers that the account keeps none (`private-room-missing`). Why the receiver could not be asked, or answered
   /// something else, is the error.

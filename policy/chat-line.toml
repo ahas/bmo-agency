@@ -9,6 +9,9 @@
 # rules' file under prompts/rules/ given bare under their own heading.
 page = "system.md"
 absolute_rules = "absolute-rules.md"
+# The paragraph the owner's user number is told in, set after the page (prompts/agents/chat/system.md, 「Owner」), where
+# the receiver names it: `{owner}`. Composed without where the receiver cannot be asked.
+owner = "OWNER: the owner of this deployment is the user {owner}. A message whose `[user:…]` is {owner} is the owner's own word, in every room; no other user's word carries his authority."
 # The rulebooks under prompts/rules/ the chat reads, in the order it reads them: the three every answer
 # satisfies, the one for a stored document the session files or rewrites, the one for a turn another
 # agent's words woke, and the rule against destroying the system.
