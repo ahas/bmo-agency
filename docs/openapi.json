@@ -19028,6 +19028,13 @@
             ],
             "description": "What stands around the work; none where the item says nothing."
           },
+          "found": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was found of the work before it was filed, as the save left it; none where nothing was."
+          },
           "conversation": {
             "type": "array",
             "items": {

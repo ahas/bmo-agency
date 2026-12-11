@@ -2920,7 +2920,7 @@ service.
     ever told the goal it worked before this one;
   - an agent carrying no turn now rewrites nothing: 409 `no-turn`;
   - **the answer is what the item says now, and the judgement its orderer owes itself.** `item`, `title`, `goal`,
-    `background` and `conversation` answer the item as the save left it, `plan` is `ItemPlanned` as it now stands
+    `background`, `found` and `conversation` answer the item as the save left it, `plan` is `ItemPlanned` as it now stands
     and `runningWork` is `run-to-end` where the item stood leased before the save, which is the save saying it
     stopped nothing. `owes` is the rule read before anything else is moved: the stage under way stands and is
     carried to its end unless the instruction makes that stage's own step wrong, and only then is the job stopped

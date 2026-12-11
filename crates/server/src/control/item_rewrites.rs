@@ -20,7 +20,9 @@ use crate::turn_marks;
 pub fn unsaid(item: i64) -> Refused {
   Refused::new(
     StatusCode::BAD_REQUEST,
-    format!("item #{item}'s instruction: name the goal or the background it rewrites; naming nothing saves the item as it stands."),
+    format!(
+      "item #{item}'s instruction: name the goal, the background or what was found that it rewrites; naming nothing saves the item as it stands."
+    ),
   )
   .with_code("bad-request")
 }
@@ -153,6 +155,7 @@ impl Route for RewriteItem {
       title: answered["title"].as_str().unwrap_or_default().to_owned(),
       conversation: serde_json::from_value(answered["conversation"].clone()).unwrap_or_default(),
       background: crate::item_words::background(&answered).map(str::to_owned),
+      found: crate::item_words::found(&answered).map(str::to_owned),
       running_work: answered["runningWork"].as_str().map(str::to_owned),
       words_refused,
       goal,

@@ -5178,6 +5178,8 @@ export interface components {
             goal: string;
             /** @description What stands around the work; none where the item says nothing. */
             background: string | null;
+            /** @description What was found of the work before it was filed, as the save left it; none where nothing was. */
+            found?: string | null;
             /**
              * @description The words the item was asked in, whole as it now holds them: what stood, and this instruction's pieces behind
              *     them. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched

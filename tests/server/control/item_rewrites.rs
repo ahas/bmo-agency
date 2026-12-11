@@ -37,12 +37,14 @@ fn its_words_and_its_turn_s_messages_are_one_save_and_what_it_leaves_out_stands(
   let given = ask(&[
     ("goal", "The console shows the three first."),
     ("background", "It shows them at a phone's width."),
+    ("found", "The console sorts by name in its list view."),
   ]);
   let body = save_of("chat-agent", &given, &[piece(31, "show the three first")]);
 
   assert_eq!(body["actorName"], "chat-agent");
   assert_eq!(body["goal"], "The console shows the three first.");
   assert_eq!(body["background"], "It shows them at a phone's width.");
+  assert_eq!(body["found"], "The console sorts by name in its list view.");
   assert_eq!(body["conversation"][0]["messageId"], 31);
 
   let bare = save_of("chat-agent", &ask(&[]), &[]);
@@ -56,7 +58,9 @@ fn an_instruction_naming_nothing_says_what_to_name() {
 
   assert_eq!(refused.status, StatusCode::BAD_REQUEST);
   assert!(
-    refused.error.contains("goal") && refused.error.contains("background"),
+    refused.error.contains("goal")
+      && refused.error.contains("background")
+      && refused.error.contains("found"),
     "{}",
     refused.error
   );

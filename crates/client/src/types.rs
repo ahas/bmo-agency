@@ -1756,6 +1756,9 @@ pub struct ItemRewritten {
   pub goal: String,
   /// What stands around the work; none where the item says nothing.
   pub background: Option<String>,
+  /// What was found of the work before it was filed, as the save left it; none where nothing was.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub found: Option<String>,
   /// The words the item was asked in, whole as it now holds them: what stood, and this instruction's pieces behind
   /// them. The words a rewrite took out of the item stand in its history and are answered nowhere a job is launched
   /// from.
