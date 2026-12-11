@@ -451,6 +451,9 @@ struct Peers {
   refused: Arc<Mutex<bool>>,
   /// The items the service will not take an ask about, as one that no longer holds the item answers.
   refused_asks: Arc<Mutex<BTreeSet<i64>>>,
+  /// Where the first two questions meet before either is answered, so two looks that ask at once both hold their
+  /// question when the store is written.
+  asks_meet: Option<Arc<tokio::sync::Barrier>>,
 }
 
 impl Peers {
@@ -518,6 +521,18 @@ impl Peers {
       .iter()
       .filter(|call| call.line.starts_with(called))
       .map(|call| call.body.clone())
+      .collect()
+  }
+
+  /// The `METHOD /path` line of every call that begins as `called` says, in the order they came.
+  fn lines(&self, called: &str) -> Vec<String> {
+    self
+      .calls
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|call| call.line.starts_with(called))
+      .map(|call| call.line.clone())
       .collect()
   }
 
@@ -669,6 +684,14 @@ async fn served(State(peers): State<Peers>, request: Request) -> Response {
           axum::Json(json!({ "code": "unknown-item", "error": format!("There is no item {id}.") })),
         )
           .into_response();
+      }
+
+      // The first two questions wait for each other, bounded, so the looks that put them are both past their
+      // reads when either writes its ask.
+      if let Some(meet) = peers.asks_meet.clone()
+        && peers.bodies("POST /questions").len() <= 2
+      {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), meet.wait()).await;
       }
 
       let mut next = peers.questions.lock().unwrap();
@@ -895,6 +918,149 @@ async fn minute_pass(
     front,
   )
   .await
+}
+
+// Two looks that ask for one item at once put one ask: the store's write decides, and the look that lost closes its
+// own question unsent and keeps no failure (docs/agent-control.md, 「A free seat asks for the top item of its
+// place」).
+#[tokio::test]
+async fn two_looks_that_ask_for_one_item_at_once_put_one_ask_and_the_other_steps_back() {
+  let peers = Peers {
+    asks_meet: Some(Arc::new(tokio::sync::Barrier::new(2))),
+    ..Peers::default()
+  };
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  for name in ["coder-a", "coder-b", "coder-c", "coder-d"] {
+    seat_row(&scratch, name, true).await;
+  }
+  peers.set(
+    40,
+    json!({ "id": 40, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1", "roomId": 5 }),
+  );
+
+  let room = Open {
+    room: Some(5),
+    ..item(40, GLOBAL_PLACE)
+  };
+  let first = standing(
+    vec![room.clone()],
+    vec![seat("coder-a", Some(GLOBAL_PLACE)), seat("coder-c", Some(GLOBAL_PLACE))],
+  );
+  let second = standing(
+    vec![room],
+    vec![seat("coder-b", Some(GLOBAL_PLACE)), seat("coder-d", Some(GLOBAL_PLACE))],
+  );
+
+  let house = tempfile::TempDir::new().unwrap();
+  let own = crate::support::grounds::front_on(db, house.path());
+  let now = now_ms();
+  let (one, other) =
+    tokio::join!(take::pass(db, &vars, &own, &first, now), take::pass(db, &vars, &own, &second, now));
+
+  one.expect("the first look ran");
+  other.expect("the second look ran");
+
+  assert_eq!(
+    peers.bodies("POST /questions").len(),
+    2,
+    "each look asked once, and no third question followed"
+  );
+
+  let standing = take::open(db).await.expect("the asks");
+
+  assert_eq!(standing.len(), 1, "one ask stands");
+  assert_eq!(standing[0].item, 40);
+  assert_eq!(
+    counted(db, r#"SELECT count(*) AS "count" FROM "queue_asks""#).await,
+    1,
+    "no second row was written"
+  );
+
+  let kept = standing[0].question;
+  let lost = 3 - kept;
+
+  assert_eq!(
+    peers.lines("PATCH /questions/"),
+    vec![format!("PATCH /questions/{lost}")],
+    "only the question that lost is closed"
+  );
+  assert_eq!(peers.bodies("PATCH /questions/")[0]["state"].as_str(), Some("unsent"));
+  assert_eq!(peers.told("queue-ask:").len(), 1, "one notice, for the ask that stands");
+  assert!(
+    take::failures(db).await.expect("read").is_empty(),
+    "the look that lost keeps no failure"
+  );
+}
+
+// One seat two looks ask for at once holds one ask, and the item the look that lost asked about goes to its next seat.
+#[tokio::test]
+async fn one_seat_asked_by_two_looks_at_once_holds_one_ask_and_the_item_it_lost_goes_to_the_next_seat() {
+  let peers = Peers {
+    asks_meet: Some(Arc::new(tokio::sync::Barrier::new(2))),
+    ..Peers::default()
+  };
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  for name in ["coder-a", "coder-b", "coder-c"] {
+    seat_row(&scratch, name, true).await;
+  }
+  for number in [40, 41] {
+    peers.set(
+      number,
+      json!({ "id": number, "state": "open", "queueName": GLOBAL_PLACE, "assigneeName": "w1", "roomId": 5 }),
+    );
+  }
+
+  let room = |number: i64| Open {
+    room: Some(5),
+    ..item(number, GLOBAL_PLACE)
+  };
+  let first = standing(
+    vec![room(40)],
+    vec![seat("coder-a", Some(GLOBAL_PLACE)), seat("coder-c", Some(GLOBAL_PLACE))],
+  );
+  let second = standing(
+    vec![room(41)],
+    vec![seat("coder-a", Some(GLOBAL_PLACE)), seat("coder-b", Some(GLOBAL_PLACE))],
+  );
+
+  let house = tempfile::TempDir::new().unwrap();
+  let own = crate::support::grounds::front_on(db, house.path());
+  let now = now_ms();
+  let (one, other) =
+    tokio::join!(take::pass(db, &vars, &own, &first, now), take::pass(db, &vars, &own, &second, now));
+
+  one.expect("the first look ran");
+  other.expect("the second look ran");
+
+  assert_eq!(peers.bodies("POST /questions").len(), 3, "two meeting asks, and the next seat's");
+
+  let standing = take::open(db).await.expect("the asks");
+
+  assert_eq!(standing.iter().map(|ask| ask.item).collect::<BTreeSet<_>>(), BTreeSet::from([40, 41]));
+  assert_eq!(
+    standing.iter().filter(|ask| ask.agent == "coder-a").count(),
+    1,
+    "the seat holds one ask"
+  );
+
+  let lost = (1..=3)
+    .filter(|number| standing.iter().all(|ask| ask.question != *number))
+    .collect::<Vec<_>>();
+
+  assert_eq!(lost.len(), 1, "one question is held by no ask: {lost:?}");
+  assert_eq!(peers.lines("PATCH /questions/"), vec![format!("PATCH /questions/{}", lost[0])]);
+  assert_eq!(peers.bodies("PATCH /questions/")[0]["state"].as_str(), Some("unsent"));
+  assert_eq!(peers.told("queue-ask:").len(), 2, "one notice for each ask that stands");
+  assert!(
+    take::failures(db).await.expect("read").is_empty(),
+    "the look that lost keeps no failure"
+  );
 }
 
 // ── the ask put, told once, and taken back ──────────────────────────────────────────────────────────────────

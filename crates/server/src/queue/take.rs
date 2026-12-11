@@ -483,7 +483,8 @@ fn holds_item(row: &QueryResult, now: i64, again: i64) -> bool {
   }
 }
 
-/// The ask written for `item` on `agent`'s name, put to the job service as `question`.
+/// The ask written for `item` on `agent`'s name, put to the job service as `question`. `None` when another look wrote
+/// an open ask on that item or on that seat first: the store's indexes decide which write stands.
 async fn put(
   db: &impl ConnectionTrait,
   item: i64,
@@ -491,17 +492,16 @@ async fn put(
   place: &str,
   question: i64,
   now: i64,
-) -> Result<Ask, crate::Refusal> {
+) -> Result<Option<Ask>, crate::Refusal> {
   let row = one(
     db,
     r#"INSERT INTO "queue_asks" ("item_id", "agent", "place", "question_id", "state", "asked_at", "told_at")
-       VALUES ($1, $2, $3, $4, 'open', $5, $5) RETURNING *"#,
+       VALUES ($1, $2, $3, $4, 'open', $5, $5) ON CONFLICT DO NOTHING RETURNING *"#,
     vec![item.into(), agent.into(), place.into(), question.into(), now.into()],
   )
-  .await?
-  .ok_or_else(|| crate::Refusal::failed("the ask was written but not answered"))?;
+  .await?;
 
-  shown(&row)
+  row.as_ref().map(shown).transpose()
 }
 
 /// The ask the question belongs to, open or not.
@@ -880,12 +880,15 @@ pub async fn pass(
       };
 
       match asked(db, vars, front, &service, &asker, agent, &item, now).await {
-        Ok(ask) => {
+        Ok(Some(ask)) => {
           // The ask is up: a failure of an earlier look that could not put it, and one this look's own earlier
           // seat left behind, are both worked by it.
           failed.remove(&ask.item);
           held.insert(ask.item, ask);
         }
+        // The seat lost the write to another look and left; the item stays free for the next seat unless the
+        // winning ask stood on it.
+        Ok(None) => {}
         // One seat that could not put its ask holds nothing up: the next seat asks, and the item says on its own
         // row that the queue could not work it.
         Err(why) => {
@@ -979,7 +982,7 @@ async fn asked(
   agent: &RoleAgent,
   item: &Open,
   now: i64,
-) -> Result<Ask, String> {
+) -> Result<Option<Ask>, String> {
   let orderer = service.orderer_of(&item.as_item()).await?;
   let ground = Some(front.ground().as_ref());
   let said =
@@ -995,9 +998,20 @@ async fn asked(
       "choices": choices(),
     }))
     .await?;
-  let ask = put(db, item.id, &agent.name, &item.queue, question, now)
+  let Some(ask) = put(db, item.id, &agent.name, &item.queue, question, now)
     .await
-    .map_err(|why| why.detail)?;
+    .map_err(|why| why.detail)?
+  else {
+    service.close_unsent(question).await;
+    println!(
+      "queue: the seat {} leaves item #{} to the ask another look put first; its question {question} is closed unsent",
+      agent.name, item.id
+    );
+
+    let standing = open(db).await.map_err(|why| why.detail)?;
+
+    return Ok(standing.into_iter().find(|ask| ask.item == item.id));
+  };
 
   if let Err(why) = tell(db, ground, vars, service, &ask, Some(agent), Some(item)).await {
     service.close_unsent(question).await;
@@ -1010,7 +1024,7 @@ async fn asked(
 
   println!("queue: the seat {} asks for item #{} (question {question})", agent.name, item.id);
 
-  Ok(ask)
+  Ok(Some(ask))
 }
 
 /// The notice of an ask: one while it stands open, replaced and never added to.

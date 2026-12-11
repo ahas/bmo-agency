@@ -4072,6 +4072,10 @@ them run a browser, and whose a place is.
   has already moved the item. The item is read again before its question is asked, and one no longer open, no
   longer in that place, or set to wait is asked about no more; the next look reads the order afresh. One answer
   never meets two questions.
+- **Two looks that ask at once put one ask.** The take's own clock and the minute pass each run a look, so two may
+  ask for one item, or on one seat, at the same moment. The store's write decides: the ask written first stands,
+  and the other look closes its own question `unsent`, keeps no failure, and holds the item as asked for by the ask
+  that stands.
 - **Judgement is not in the code.** Which seat may take which item, how the seats of an engine that serves two at
   once are shared, and what work is never given to which seat are the supervisor's, applied in the answer. The
   code knows the order, the conditions above, and nothing else.
