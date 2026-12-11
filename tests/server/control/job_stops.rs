@@ -104,6 +104,28 @@ async fn holding(port: u16, repository: &str, checkout: &str) -> Value {
     .map_or(Value::Null, |one| one["job"].clone())
 }
 
+// The keys the tool's own output schema requires of a job: the schema `stop_job` is listed with, not one made
+// again, so a key the listing demands and the answer lacks fails here as it fails a caller.
+fn assert_answers_the_stop_job_schema(stopped: &Value) {
+  let client = bmo_agency_client::AgencyClient::new("http://127.0.0.1:1", TOKEN).unwrap();
+  let listed = agency_server::mcp::AgencyServer::new(client, Some("stopping-chat-agent"), None).listed();
+  let tool = listed.iter().find(|tool| tool.name == "stop_job").expect("stop_job is listed");
+  let schema =
+    Value::Object(tool.output_schema.as_ref().expect("stop_job has an output schema").as_ref().clone());
+  let required: Vec<&str> = schema["$defs"]["Job"]["required"]
+    .as_array()
+    .expect("the schema's Job requires keys")
+    .iter()
+    .filter_map(Value::as_str)
+    .collect();
+
+  assert!(required.contains(&"jobWaiting"), "{schema}");
+
+  let missing: Vec<&str> = required.into_iter().filter(|key| stopped.get(*key).is_none()).collect();
+
+  assert!(missing.is_empty(), "the stop's answer lacks {missing:?}: {stopped}");
+}
+
 async fn job_stop(port: u16, body: Value) -> (u16, Value) {
   call(port, reqwest::Method::POST, "/job-stops", Some(body)).await
 }
@@ -172,6 +194,7 @@ async fn only_the_owner_s_turn_stops_a_job_and_the_stop_names_exactly_one_job() 
     (&stopped["state"], &stopped["outcome"], &stopped["report"]),
     (&json!("stopped"), &json!("stopped"), &json!("The owner called it off."))
   );
+  assert_answers_the_stop_job_schema(&stopped);
   assert_eq!(call(port, reqwest::Method::GET, "/assignments/7", None).await.1["state"], "released");
 
   let (status, refused) =
@@ -332,6 +355,7 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next
     (&stopped["state"], &stopped["outcome"], &stopped["report"]),
     (&json!("stopped"), &json!("stopped"), &json!("Stopped for the bench."))
   );
+  assert_answers_the_stop_job_schema(&stopped);
   assert!(
     !cancelled(scratch.db(), &["job-8"]).await.unwrap(),
     "the stop takes its cancellation back"

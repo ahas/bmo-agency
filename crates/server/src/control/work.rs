@@ -5382,7 +5382,7 @@ pub async fn stop_job(
     // The turn has ended once the job's end is written and nothing carries or keeps the turn any more, so
     // the worker reads idle by the time the stop answers.
     loop {
-      let (member, _) = job(db, id).await?;
+      let (mut member, _) = job(db, id).await?;
       let held = match &run_name {
         Some(name) => is_carrying(id) || crate::turn_pickup::kept(db, name).await,
         None => is_carrying(id),
@@ -5392,6 +5392,8 @@ pub async fn stop_job(
         if let Some(name) = &run_name {
           let _ = crate::queue::cancels::take_back(db, name).await;
         }
+
+        carry_waiting(ground, std::slice::from_mut(&mut member)).await;
 
         return Ok(member);
       }
@@ -5430,6 +5432,10 @@ pub async fn stop_job(
 
   crate::job_end::delivered(ground, &member).await;
   publish(ground, "job.changed", member.clone());
+
+  let mut member = member;
+
+  carry_waiting(ground, std::slice::from_mut(&mut member)).await;
 
   Ok(member)
 }
