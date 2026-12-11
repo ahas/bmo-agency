@@ -140,6 +140,7 @@ pub async fn delivered_with(db: &DatabaseConnection, vars: &BTreeMap<String, Str
   }
 
   item_told_why(vars, member).await;
+  permission_withdrawn(vars, member).await;
 
   if !keeps_lease(member) {
     return_lease(vars, member).await;
@@ -170,6 +171,41 @@ async fn item_told_why(vars: &BTreeMap<String, String>, member: &Value) {
 
   if let Err(why) = service.merge_labels(&[item], &[(WAIT_REASON_LABEL, Some(reason))]).await {
     eprintln!("job {}: its item #{} was not told why it waits: {why}", id_of(member), item);
+  }
+}
+
+/// The merge permission a job's end leaves unused taken back from its item's record of closes, before the lease is
+/// given back so a job raised again cannot be permitted in between: an entry still `open` or `testing` when the
+/// job ends names a close that never merged, and left standing it keeps the item reading as closing with no job
+/// to close it (docs/job-review.md, 「The job's end」). An entry waiting for its deployment is left. A move the
+/// service refuses is said and never fails the end.
+async fn permission_withdrawn(vars: &BTreeMap<String, String>, member: &Value) {
+  let Some(item) = member["itemId"].as_i64().filter(|item| *item > 0) else {
+    return;
+  };
+  let Some(service) = crate::queue::orderer::JobService::of(vars) else {
+    eprintln!(
+      "job {}: its item #{item}'s permission was not withdrawn: no job service is named",
+      id_of(member)
+    );
+
+    return;
+  };
+
+  match crate::watches::closes::withdrawn(&service, item).await {
+    Ok(taken) => {
+      for close in taken {
+        println!(
+          "job {}: its item #{item}'s {} permission of {} was taken back with its end",
+          id_of(member),
+          close.phase(),
+          close.repository.as_deref().unwrap_or("the repository")
+        );
+      }
+    }
+    Err(why) => {
+      eprintln!("job {}: its item #{item}'s permission was not withdrawn: {why}", id_of(member))
+    }
   }
 }
 

@@ -132,6 +132,9 @@ struct Call {
 struct Heard {
   calls: Vec<Call>,
   item: Vec<String>,
+  // Item 2224's record of closes, and the repository whose entry the job service refuses to move.
+  record: Vec<Value>,
+  refuses: Option<String>,
 }
 
 type Calls = Arc<Mutex<Heard>>;
@@ -166,9 +169,28 @@ async fn stand_in(
         "id": 2224,
         "requesterName": "member",
         "labels": { "ordered-by": "supervisor-a" },
+        "closeRecord": heard.record,
       });
 
       (StatusCode::OK, axum::Json(item)).into_response()
+    }
+    // A move of the record: an entry given no phase is taken back, one the stand-in refuses is left as it stands
+    // and the whole call answers 409, as the job service refuses a call whole.
+    ("POST", "/items/2224/closes") => {
+      let moves = body["closes"].as_array().cloned().unwrap_or_default();
+
+      if moves
+        .iter()
+        .any(|moved| moved["repository"].as_str() == heard.refuses.as_deref() && heard.refuses.is_some())
+      {
+        return (StatusCode::CONFLICT, axum::Json(json!({ "code": "close-refused" }))).into_response();
+      }
+
+      for moved in moves {
+        heard.record.retain(|entry| entry["repository"] != moved["repository"]);
+      }
+
+      (StatusCode::OK, axum::Json(json!(heard.record))).into_response()
     }
     // The lease given back opens the item; renewed, it stands while the item is leased, and is gone after.
     ("DELETE", "/leases/64") => {
@@ -288,6 +310,98 @@ async fn an_ended_job_keeps_its_lease_through_the_close_and_its_item_never_passe
 
   assert_eq!(heard.item, ["leased", "done"], "the item never passed through open");
   assert!(heard.calls.iter().all(|call| !(call.method == Method::POST && call.path == "/leases")));
+}
+
+fn entry(repository: &str, phase: &str) -> Value {
+  json!({ "repository": repository, "phase": phase, "commit": "abc123" })
+}
+
+fn closes_posted(heard: &Heard) -> Vec<&Call> {
+  heard
+    .calls
+    .iter()
+    .filter(|call| call.method == Method::POST && call.path == "/items/2224/closes")
+    .collect()
+}
+
+// A job that ends holding a permission it never merged on loses it, so its item stops reading as closing; the
+// entry that already merged and waits for its deployment stays (docs/job-review.md, 「The job's end」).
+#[tokio::test]
+async fn a_stopped_job_takes_back_the_permission_it_never_used_before_its_lease_goes() {
+  let scratch = Scratch::new().await;
+  let (address, heard) = served().await;
+  let mut stopped = member(Some("Stopped on the owner's word."), Some("stopped"));
+
+  stopped["state"] = json!("stopped");
+  heard.lock().unwrap().record =
+    vec![entry("one", "open"), entry("two", "testing"), entry("three", "waiting-batch")];
+
+  delivered_with(scratch.db(), &peers(&address), &stopped).await;
+
+  let heard = heard.lock().unwrap();
+  let posted = closes_posted(&heard);
+
+  assert_eq!(posted.len(), 2, "one call per entry that never merged");
+  assert_eq!(
+    posted[0].body,
+    json!({ "closes": [{ "repository": "one", "phase": null, "commit": null }] })
+  );
+  assert_eq!(
+    posted[1].body,
+    json!({ "closes": [{ "repository": "two", "phase": null, "commit": null }] })
+  );
+  assert_eq!(posted[0].authorization.as_deref(), Some("Bearer job-token"));
+  assert_eq!(heard.record, [entry("three", "waiting-batch")]);
+
+  let at = |method: Method, path: &str| {
+    heard.calls.iter().position(|call| call.method == method && call.path == path).unwrap()
+  };
+
+  assert!(
+    at(Method::POST, "/items/2224/closes") < at(Method::DELETE, "/leases/64"),
+    "the permission goes before the lease is given back"
+  );
+}
+
+#[tokio::test]
+async fn an_ended_job_takes_back_its_permission_and_keeps_its_lease() {
+  let scratch = Scratch::new().await;
+  let (address, heard) = served().await;
+
+  heard.lock().unwrap().record = vec![entry("one", "testing")];
+
+  delivered_with(scratch.db(), &peers(&address), &member(Some("The work is done."), None)).await;
+
+  let heard = heard.lock().unwrap();
+
+  assert!(heard.record.is_empty());
+  assert!(heard.calls.iter().all(|call| call.method != Method::DELETE), "no lease is given back");
+  assert!(heard.calls.iter().any(|call| call.path == "/instructions"), "the room is told");
+}
+
+#[tokio::test]
+async fn a_refused_take_back_is_left_and_never_fails_the_end() {
+  let scratch = Scratch::new().await;
+  let (address, heard) = served().await;
+  let mut stopped = member(Some("Stopped on the owner's word."), Some("stopped"));
+
+  stopped["state"] = json!("stopped");
+
+  {
+    let mut held = heard.lock().unwrap();
+
+    held.record = vec![entry("one", "open"), entry("two", "open")];
+    held.refuses = Some("one".to_owned());
+  }
+
+  delivered_with(scratch.db(), &peers(&address), &stopped).await;
+
+  let heard = heard.lock().unwrap();
+
+  assert_eq!(closes_posted(&heard).len(), 2, "the entry after a refused one is tried");
+  assert_eq!(heard.record, [entry("one", "open")]);
+  assert_eq!(heard.item, ["leased", "open"], "the lease is still given back");
+  assert!(heard.calls.iter().any(|call| call.path == "/instructions"), "the room is still told");
 }
 
 #[tokio::test]

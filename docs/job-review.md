@@ -52,7 +52,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   its work was sent back (`rejections`), the owner's question where the work was put to the owner, and whether
   its checkout was given up while that question waited (「The owner's word」 below).
 - **A stop reaches a job under review as it reaches any job:** no turn carries it, so it is written stopped at
-  once, its assignment released and its lease given back.
+  once, its assignment released, the permission it holds taken back and its lease given back (「The job's
+  end」).
 
 ## The head every word opens with
 
@@ -484,5 +485,11 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   back, its lease kept for the item's close. The notice names that report as the one the review passed and the
   item it stands on, and carries none of its words, which the review's checks already told; `job_reviews` or
   the item reads it again. The supervisor closes the item as the notice's next step says.
+- **A job's end takes back the permission it did not use.** As the end is delivered, before its lease is given
+  back, agency reads the item's record of closes and moves each entry still `open` or `testing` out of it, one
+  call per entry under the ordinary caller, which cannot touch an entry waiting for its batch deployment. A
+  permission the job never merged on would otherwise leave the item reading as closing with no job to close it,
+  and let a job raised again close on a commit its own review never examined. A move the service refuses is
+  said in the job's log and the end goes on.
 - **A job that ends any other way** — stopped, failed, blocked — ends with its review left as it stood on the
   item, and its notice carries its report whole, since no check examined it.

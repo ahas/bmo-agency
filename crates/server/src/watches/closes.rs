@@ -3,7 +3,8 @@
 //! whole judgement of a merge — an entry reaches `waiting-batch` only through the `open` the review wrote — so
 //! every reader here judges a commit by its phase alone and reads no review of its own. Where a review reaches
 //! the close it permits the commit it examined through this module, under the supervisors' own caller; where a
-//! deployment puts a commit live, the entry that waited is taken back here.
+//! deployment puts a commit live, the entry that waited is taken back here, and where a job ends, the permission
+//! it did not use.
 
 use serde_json::{Value, json};
 
@@ -158,6 +159,40 @@ pub async fn taken_back(
   crate::job_review::call(supervisor, reqwest::Method::POST, &format!("/items/{item}/closes"), Some(&asked))
     .await
     .map(drop)
+}
+
+/// Takes back every permission of `item` that no close has merged: each entry standing `open` or `testing`, one
+/// call per entry, since the job service refuses a call whole when one of its moves is refused (its docs/api.md,
+/// 「Where its closes stand」). An entry that waits for its deployment is left, as the shared caller cannot take it
+/// back and its commit is on main. Every entry is tried whatever another came to; the failures are answered
+/// together. Answers the entries taken back.
+pub async fn withdrawn(service: &JobService, item: i64) -> Result<Vec<Close>, String> {
+  let Some(held) = service.item(item).await? else {
+    return Ok(Vec::new());
+  };
+  let mut taken = Vec::new();
+  let mut failed = Vec::new();
+
+  for close in of(&held).into_iter().filter(|close| close.open() || close.testing()) {
+    let asked = json!({ "closes": [move_of(close.repository.as_deref(), None, None)] });
+
+    match crate::job_review::call(
+      service,
+      reqwest::Method::POST,
+      &format!("/items/{item}/closes"),
+      Some(&asked),
+    )
+    .await
+    {
+      Ok(_) => taken.push(close),
+      Err(why) => failed.push(why),
+    }
+  }
+
+  match failed.is_empty() {
+    true => Ok(taken),
+    false => Err(failed.join("; ")),
+  }
 }
 
 /// The record as a move of it answered: the entries as they now stand.
