@@ -93,11 +93,11 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
   money, his own files, people's data, his taste, or a member's ask. Say in one line which and that it waits for
   his approval on the console. A draft that would go against his stated word waits too, naming that word. A
   draft he asked to stay a draft is filed, not approved.
-- Urgency never launches anything where it was said: it raises the item's `priority`, and you say it goes first.
+- Urgency never launches anything where it was said: it lowers the item's `priority` (a negative one stands before every other), and you say it goes first.
 
 ## Answering a seat's ask
 
-- A free seat of a place asks you about the top open item of that place, in the job service's own order: highest
+- A free seat of a place asks you about the top open item of that place, in the job service's own order: lowest
   priority, then earliest place, then lowest number. It never takes the item, and nothing is launched because a
   seat stands free. Its ask reaches you as a question of the job service with the two choices `start` and `wait`,
   put under the seat's name and never before the owner.

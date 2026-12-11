@@ -3949,8 +3949,8 @@ them run a browser, and whose a place is.
 ### A free seat asks for the top item of its place
 
 - **The queue's order is its priority.** A seat of a place takes the top open item of that place it could
-  take, the order being the job service's own: the highest priority, then the earliest place, then the lowest
-  number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
+  take, the order being the job service's own: the lowest priority (a negative one first of all), then the earliest
+  place, then the lowest number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
 - **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
   is switched on, a seat of the account an open item is for, which that item's launch, made for that account,
   may take, and its road names a provider and a model; it can be used now

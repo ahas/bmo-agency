@@ -112,18 +112,18 @@ fn ask_of(number: i64, agent: &str, state: &str) -> Ask {
 #[test]
 fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
   let coder = seat("coder-a", Some(GLOBAL_PLACE));
-  let mut highest = item(21, GLOBAL_PLACE);
-  highest.priority = 9;
+  let mut lowest = item(21, GLOBAL_PLACE);
+  lowest.priority = -9;
   let mut second = item(23, GLOBAL_PLACE);
-  second.priority = 5;
+  second.priority = -5;
   second.position = 1;
   let mut other_role = item(24, GLOBAL_PLACE);
   other_role.role = Some("reviewer".to_owned());
   let mut in_project = item(25, "project-3");
-  in_project.priority = 99;
+  in_project.priority = -99;
 
   let read = standing(
-    vec![highest, item(22, GLOBAL_PLACE), second, other_role, in_project],
+    vec![lowest, item(22, GLOBAL_PLACE), second, other_role, in_project],
     vec![coder.clone()],
   );
   let none: BTreeMap<i64, Ask> = BTreeMap::new();
@@ -131,7 +131,8 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
   assert_eq!(
     take::top_item(&read, &coder, &read.open, &none).map(|found| found.id),
     Some(21),
-    "the highest priority first, then the earliest place, then the lowest number, over what nothing holds"
+    "the lowest priority first, a negative one before the rest, then the earliest place, then the lowest \
+     number, over what nothing holds"
   );
 
   // The item at the top stands asked about by another seat already: one answer spares the same question every
@@ -144,8 +145,8 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
     "past the item another seat is asking about, and past the one of another role it could never take"
   );
 
-  // A project's seat sees only its project's items, however high a global one stands; a seat of no place sees
-  // none of either, and takes only the runs that name it.
+  // A project's seat sees only its project's items, however low a global one's priority stands; a seat of no
+  // place sees none of either, and takes only the runs that name it.
   let project = seat("coder-p", Some("project-3"));
   assert_eq!(
     take::top_item(&read, &project, &read.open, &none).map(|found| (found.id, found.queue.clone())),
@@ -155,7 +156,7 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
 
   // An item whose `wait` answer has not come is held from every seat, and what it waits for is said with it.
   let mut waiting = item(27, GLOBAL_PLACE);
-  waiting.priority = 99;
+  waiting.priority = -99;
   waiting.waiting_why = Some("its repository is mid-release".to_owned());
   waiting.waiting_for = vec![take::Wait::ItemEnd(9)];
   let waited = standing(vec![waiting.clone()], vec![coder.clone()]);

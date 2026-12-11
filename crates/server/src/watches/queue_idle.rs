@@ -71,7 +71,7 @@ pub struct Open {
   pub model: Option<String>,
   /// The role its first stage runs as.
   pub role: Option<String>,
-  /// Its priority in its queue, the higher first.
+  /// Its priority in its queue, the lower first; it may be negative.
   pub priority: i64,
   /// Its place in its queue among items of one priority, the lower first.
   pub position: i64,
@@ -119,10 +119,10 @@ impl Open {
     self.model.as_deref().filter(|_| self.agent.is_none())
   }
 
-  /// Its place in the queue's order: the highest priority, then the earliest place, then the lowest number. This
+  /// Its place in the queue's order: the lowest priority, then the earliest place, then the lowest number. This
   /// is the order the seats ask in (docs/agent-control.md, 「The queue's order is its priority」).
-  pub fn ordered(&self) -> (std::cmp::Reverse<i64>, i64, i64) {
-    (std::cmp::Reverse(self.priority), self.position, self.id)
+  pub fn ordered(&self) -> (i64, i64, i64) {
+    (self.priority, self.position, self.id)
   }
 }
 

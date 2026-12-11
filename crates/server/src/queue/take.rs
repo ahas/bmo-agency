@@ -1,6 +1,6 @@
 //! The ordered take (docs/agent-control.md, 「A free seat asks for the top item of its place」): a free seat of a
 //! place asks its supervisor for the top item of that place it could take, and takes it only on the answer
-//! `start`. The queue's order — `priority` from highest, then `position` from lowest, then the number — is the
+//! `start`. The queue's order — `priority` from lowest, then `position` from lowest, then the number — is the
 //! order the seats ask in, so the top of the queue is worked first without anybody launching it by hand. One seat
 //! holds one ask and one item stands one ask, so an item is asked about once however many seats could take it.
 //!

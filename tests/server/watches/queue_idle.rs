@@ -571,7 +571,7 @@ fn an_idle_agent_s_items_stand_in_the_queue_s_order_and_an_item_naming_no_agent_
       agent("worker-a", job_role(), "opus"),
     ],
     ..standing(
-      vec![placed(7, 0, 2), placed(5, 0, 2), placed(6, 0, 1), placed(9, 1, 5), open(4, Some("w1"))],
+      vec![placed(7, 0, 2), placed(5, 0, 2), placed(6, 0, 1), placed(9, -1, 5), open(4, Some("w1"))],
       &["w1"],
     )
   };
@@ -583,7 +583,7 @@ fn an_idle_agent_s_items_stand_in_the_queue_s_order_and_an_item_naming_no_agent_
       ("coder-b".to_owned(), vec![9, 6, 5, 7]),
       ("worker-a".to_owned(), vec![4]),
     ],
-    "the highest priority, then the earliest place, then the lowest number; an item naming no role is the job \
+    "the lowest priority (a negative one first), then the earliest place, then the lowest number; an item naming no role is the job \
      role's"
   );
 }
