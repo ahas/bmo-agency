@@ -19,7 +19,7 @@ fn a_silent_call_is_asked_about_past_its_window_with_words_naming_it() {
   assert!((1..100).contains(&silent.idle_cpu_percent));
   assert!(silent.ask_chars >= 160);
 
-  for mark in ["{job}", "{item}", "{tool}", "{cpu}", "{minutes}"] {
+  for mark in ["{item}", "{tool}", "{cpu}", "{minutes}"] {
     assert!(silent.what.contains(mark), "the ask names {mark}");
   }
 
@@ -28,25 +28,19 @@ fn a_silent_call_is_asked_about_past_its_window_with_words_naming_it() {
   }
 }
 
-// The 5-minute ask on a command a round rests on is the same telling as the notices, so it says what to do with
-// it too, and a call the turn works says nothing of the kind (docs/agent-control.md, 「Every queue notice says its
-// next step」).
+// The ask on a command a round rests on carries the log its output reaches; what to do with it is the page's.
 #[test]
-fn the_ask_on_a_resting_background_command_carries_its_own_step() {
+fn the_ask_on_a_resting_background_command_names_its_log() {
   let silent = &TOOL_CLOCK.call.silent;
 
   for sentence in [&silent.what_background, &silent.what_background_awaited] {
-    assert!(sentence.contains("{log}") && sentence.contains("{next}"), "{sentence}");
+    assert!(sentence.contains("{log}") && !sentence.contains("{next}"), "{sentence}");
   }
 
-  assert!(silent.what.contains("{cpu}") && !silent.what.contains("{next}"), "{}", silent.what);
-  assert!(silent.what_awaited.contains("{awaited}") && !silent.what_awaited.contains("{next}"));
+  assert!(silent.what.contains("{cpu}") && !silent.what.contains("{log}"), "{}", silent.what);
+  assert!(silent.what_awaited.contains("{awaited}"));
 
-  for said in ["log", "fail", "alive"] {
-    assert!(silent.ask_next.contains(said), "{} says no {said}", silent.ask_next);
-  }
-
-  assert!(silent.ask_log.contains("{log}") && silent.ask_log.contains("{grew}"));
+  assert!(silent.ask_log.contains("{log}") && silent.ask_log.contains("{counts}"));
   assert!(silent.ask_counts.contains("{passed}") && silent.ask_counts.contains("{failed}"));
   assert!(TOOL_CLOCK.round.failing_words.contains("{lines}"));
 }

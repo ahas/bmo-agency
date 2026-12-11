@@ -489,7 +489,7 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
     if !told {
       told = true;
 
-      let why = format!("it waits for a free checkout of {waits_on} to be lent");
+      let why = format!("{waits_on} checkout");
 
       hold_job(ground, id, Some(Hold::naming(job_waits::CHECKOUT, waits_on.clone(), why)), true).await;
       noted_line(ground, id, &format!("Waiting for a free checkout of {waits_on}")).await;

@@ -8,47 +8,52 @@ use serde::Deserialize;
 pub struct JobNotices {
   /// How many items up the chain an item was raised from are read to find its orderer.
   pub orderer_depth: usize,
-  /// The queue's standing every queue notice carries under its order (docs/agent-control.md, 「Every queue
-  /// notice carries the queue's standing」).
-  pub catalogue: Catalogue,
-  /// The next step each kind of queue notice says under its order, by the notice's event (docs/agent-control.md,
-  /// 「Every queue notice says its next step」); a kind it names none for says none.
-  pub next: std::collections::BTreeMap<String, String>,
+  /// Which kinds of notice are told with the `whisper` flag, and the tag of those whose differs from their kind's
+  /// first word.
+  pub tags: Tags,
+  /// Why a waiting item does not start and why an agent cannot be used now, as the queue's standing keeps them
+  /// (docs/agent-control.md, 「The queue's standing」).
+  pub reasons: Reasons,
   /// The word a launch notice names where the item goes to any free checkout.
   pub any_worker: String,
-  /// An open item in a queue that gives no lease: `{item}`, `{title}` and `{queue}`.
+  /// An open item in a queue that gives no lease: `{item}` and `{queue}`.
   pub paused_order: String,
-  /// An open item whose assignee no checkout is of: `{item}`, `{title}` and `{assignee}`.
+  /// An open item whose assignee no checkout is of: `{item}` and `{assignee}`.
   pub unlaunchable_order: String,
-  /// An item whose `agent` label no launch takes: `{item}`, `{title}`, `{label}` and `{why}`.
+  /// An item whose `agent` label no launch takes: `{item}`, `{label}` and `{why}`.
   pub agent_order: String,
-  /// An item whose `role` label names no role agency holds: `{item}`, `{title}`, `{label}` and `{roles}`.
+  /// An item whose `role` label names no role agency holds: `{item}`, `{label}` and `{roles}`.
   pub role_order: String,
-  /// An open item whose model no agent of its role runs: `{item}`, `{title}`, `{model}`, `{role}` and
-  /// `{agents}`.
+  /// An open item whose model no agent of its role runs: `{item}`, `{model}`, `{role}` and `{agents}`.
   pub no_candidate_order: String,
-  /// An item whose launch found agents of its role on its model and none it may take: `{item}`, `{title}`,
+  /// An item whose launch found agents of its role on its model and none it may take: `{item}`,
   /// `{model}`, `{role}`, `{untaken}` and `{agents}`.
   pub no_candidate_untaken_order: String,
-  /// An item moved while its job runs: `{item}`, `{title}`, `{state}`, `{merged}`, `{job}` and `{worker}`.
+  /// An item moved while its job runs: `{item}`, `{state}`, `{merged}`, `{job}` and `{worker}`.
   pub moved_order: String,
-  /// An item closed by somebody else: `{item}`, `{title}` and `{by}`.
+  /// An item closed by somebody else: `{item}`.
   pub closed_order: String,
-  /// An item opened by somebody else: `{item}`, `{title}`, `{by}` and `{was}`.
+  /// An item opened by somebody else: `{item}` and `{verb}`, `opened_from_draft` or `opened_other`.
   pub opened_order: String,
-  /// An item's lease taken by somebody else: `{item}`, `{title}` and `{by}`.
+  /// What `{verb}` says of an item opened from a draft.
+  pub opened_from_draft: String,
+  /// What `{verb}` says of an item opened from any other state.
+  pub opened_other: String,
+  /// An item's lease taken by somebody else: `{item}` and `{by}`.
   pub lease_taken_order: String,
-  /// An item's lease given back by somebody else: `{item}`, `{title}` and `{by}`.
+  /// An item's lease given back by somebody else: `{item}` and `{by}`.
   pub lease_given_order: String,
-  /// An item's lease run out: `{item}` and `{title}`.
+  /// An item's lease run out: `{item}`.
   pub lease_expired_order: String,
-  /// An item whose paused queue gives leases again: `{item}`, `{title}` and `{queue}`.
+  /// An item whose paused queue gives leases again: `{item}` and `{queue}`.
   pub resumed_order: String,
   /// Two items at work changing the same files in one repository: `{item}`, `{other}`, `{repository}`, `{files}`
-  /// and `{clash}`, the files git cannot merge or `overlap_no_clash`.
+  /// and `{clash}`, `overlap_clash` or `overlap_no_clash`.
   pub overlap_order: String,
   /// What `{clash}` says where git merges the two branches cleanly.
   pub overlap_no_clash: String,
+  /// What `{clash}` says of the files git cannot merge: `{files}`.
+  pub overlap_clash: String,
   /// A registration's change: `{name}`, `{was}`, `{now}` and `{agents}`.
   pub model_state_order: String,
   /// A node's link change: `{name}`, `{was}`, `{now}` and `{agents}`.
@@ -67,24 +72,22 @@ pub struct JobNotices {
   /// A folder at a support checkout's path that is no worktree of its base: `{checkout}`, `{path}`, `{base}` and
   /// `{why}`.
   pub support_cleanup_not_worktree_order: String,
-  /// A held item whose every moment its hold waits for has ended: `{item}`, `{title}`, `{reason}` and
-  /// `{waited}`.
+  /// A held item whose every moment its hold waits for has ended: `{item}`, `{reason}` and `{waited}`.
   pub wait_ended_order: String,
-  /// One moment a hold waits for, as `{waited}` and a held item's standing line list it: `{item}`, `{until}`
-  /// and `{outcome}`.
+  /// One moment a hold waits for, as `{waited}` lists it: `{item}`, `{until}` and `{outcome}`.
   pub waited_moment: String,
   /// The moment a hold waits for, by the job service's `until`: `done` and `live`.
   pub wait_until: std::collections::BTreeMap<String, String>,
   /// How a moment a hold waits for stands, by the job service's `outcome`, `met` or `unreachable`, and
   /// `waiting` for one still to come.
   pub wait_outcome: std::collections::BTreeMap<String, String>,
-  /// An item whose closes merged commits that wait for their repositories' batch deployments: `{item}`,
-  /// `{title}` and `{merged}`, each waiting commit as `merged_commit` gives it.
+  /// An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and
+  /// `{merged}`, each waiting commit as `merged_commit` gives it.
   pub deploy_order: String,
-  /// A deployment that ended without going live: `{repository}`, `{commit}`, `{unit}`, `{outcome}`, `{stage}`,
-  /// `{reason}`, `{items}` and `{journal}`.
+  /// A deployment that ended without going live: `{repository}`, `{commit}`, `{stage}`, `{reason}` and
+  /// `{items}`.
   pub deploy_failed_order: String,
-  /// One waiting item a failed deployment carries, as `{items}` lists it: `{item}` and `{title}`.
+  /// One waiting item a deployment carries, as `{items}` lists it: `{item}`.
   pub deploy_failed_item: String,
   /// What `{items}` reads where the deployment carries no waiting item of the room.
   pub deploy_failed_no_items: String,
@@ -96,8 +99,6 @@ pub struct JobNotices {
   pub deploy_no_reason: String,
   /// How often the deploy roots' progress records are read, in seconds.
   pub deploy_read_seconds: u64,
-  /// How many of the last lines of a failed run's unit journal the order carries.
-  pub deploy_journal_lines: usize,
   /// One waiting commit, as `{merged}` lists it: `{commit}` and `{repository}`.
   pub merged_commit: String,
   /// How many minutes pass between two flushes of the deploy queue, unless the owner's own settings row names
@@ -105,20 +106,17 @@ pub struct JobNotices {
   pub deploy_flush_minutes: i64,
   /// How often the clock is read for the deploy queue's flush, in seconds.
   pub deploy_flush_read_seconds: u64,
-  /// The reason a flushed deployment is made with: `{items}`. Its words before `{items}` mark a deployment as the
-  /// flush's in the repository's deployment record.
+  /// The reason a flushed deployment is made with: `{items}`.
   pub deploy_flush_why: String,
   /// One item whose commit waits, as `{items}` lists it: `{item}`.
   pub deploy_flush_item: String,
-  /// A deployment that went live: `{repository}`, `{commit}`, `{unit}`, `{by}` and `{items}`.
+  /// A deployment that went live: `{repository}`, `{commit}` and `{items}`.
   pub deploy_live_order: String,
   /// A deployment that laid nothing down, the commit live already containing its own: the same marks and
   /// `{live}`, the commit live.
   pub deploy_unchanged_order: String,
   /// A deployment first seen running: the same marks.
   pub deploy_started_order: String,
-  /// What `{by}` reads for a deployment the deploy queue's flush started.
-  pub deploy_by_flush: String,
   /// Commits waiting for a repository no deployment of this machine puts live: `{repository}`, `{why}` and
   /// `{items}`, each as `deploy_stalled_item` gives it.
   pub deploy_undeployable_order: String,
@@ -128,7 +126,7 @@ pub struct JobNotices {
   /// Commits waiting too long: `{repository}`, `{why}`, `{hours}` and `{items}`, each as `deploy_stalled_item`
   /// gives it.
   pub deploy_stale_order: String,
-  /// One waiting item, as a stalled notice lists it: `{item}`, `{title}` and `{commit}`.
+  /// One waiting item, as a stalled notice lists it: `{item}` and `{commit}`.
   pub deploy_stalled_item: String,
   /// Why a waiting commit is not going live: agency holds no checkout of its repository here.
   pub deploy_why_no_checkout: String,
@@ -142,19 +140,19 @@ pub struct JobNotices {
   pub deploy_why_refused: String,
   /// The flush asks its deployment, and none has put the commit live yet.
   pub deploy_why_asked: String,
-  /// A run's question: `{question}`, `{item}`, `{text}` and `{choices}`.
+  /// A run's question put to the orderer: `{question}` and `{item}`.
   pub question_order: String,
-  /// A job waiting for a road or a slot: `{item}`, `{worker}` and `{why}`.
+  /// A job waiting for a road or a slot: `{item}` and `{why}`.
   pub waiting_order: String,
   /// How long after it was last told a job still waiting is told again, in seconds.
   pub wait_retell_seconds: i64,
   /// How long a job waits before the owner is told of it as well, in seconds.
   pub wait_raise_seconds: i64,
-  /// A wait told again: `{item}`, `{worker}`, `{minutes}` and `{why}`.
+  /// A wait told again: `{item}`, `{minutes}` and `{why}`.
   pub waiting_again_order: String,
   /// A wait raised to the owner: the same marks.
   pub waiting_long_order: String,
-  /// A review standing with no turn running, told again: `{job}`, `{item}`, `{worker}`, `{minutes}` and `{why}`.
+  /// A review standing with no turn running, told again: `{job}`, `{item}`, `{minutes}` and `{why}`.
   pub review_waiting_order: String,
   /// A review raised to the owner: the same marks.
   pub review_waiting_long_order: String,
@@ -168,9 +166,9 @@ pub struct JobNotices {
   pub review_why_check: String,
   /// What `{why}` says where no turn of the review stands and none is running.
   pub review_why_unsaid: String,
-  /// A job whose first turn went out: `{item}`, `{worker}`, `{agent}`, `{road}` and `{minutes}`.
+  /// A job whose first turn went out: `{item}`, `{agent}` and `{model}`.
   pub started_order: String,
-  /// A job standing `starting` past `starting_seconds`: `{item}`, `{worker}`, `{minutes}` and `{why}`.
+  /// A job standing `starting` past `starting_seconds`: `{item}`, `{minutes}` and `{why}`.
   pub starting_order: String,
   /// How long a job may stand `starting` before its orderer is told once more, in seconds.
   pub starting_seconds: u64,
@@ -178,40 +176,36 @@ pub struct JobNotices {
   pub starting_unsaid: String,
   /// An ended job's item still leased: `{item}` and `{lease}`.
   pub close_order: String,
-  /// A job's turn that has made no progress for its stall span: `{job}`, `{item}`, `{worker}`, `{minutes}`,
-  /// `{since}` and `{waiting}`, what it waits on.
+  /// A job's turn that has made no progress for its stall span: `{item}`, `{minutes}`, `{since}` and
+  /// `{waiting}`, what it waits on.
   pub stalled_order: String,
-  /// One running call a stalled turn waits on: `{tool}`, its tool and command, and `{lines}`, its last lines.
+  /// One running call a stalled turn waits on: `{tool}`, its tool and command.
   pub stalled_call: String,
   /// What a stalled turn waits on where no call runs.
   pub stalled_no_call: String,
   /// The last lines a stalled call is told with where it has written none.
   pub stalled_no_lines: String,
-  /// One command a resting round waits on: `{tool}`, `{minutes}`, `{log}`, `{grew}`, `{counts}` and `{lines}`.
+  /// One command a resting round waits on: `{tool}`, `{minutes}`, `{log}`, `{grew}` and `{counts}`.
   pub stalled_resting_call: String,
   /// One such command where no log of its own could be read: `{tool}` and `{minutes}`.
   pub stalled_resting_no_log: String,
   /// The counts of a resting command's run, as the stall notice carries them: `{passed}` and `{failed}`.
   pub resting_counts: String,
-  /// The notice of a resting job whose background run keeps failing while it goes: `{job}`, `{item}`,
-  /// `{worker}`, `{command}`, `{minutes}`, `{failed}`, `{passed}`, `{log}`, `{grew}` and `{lines}`.
+  /// The notice of a resting job whose background run keeps failing while it goes: `{item}`, `{command}`,
+  /// `{minutes}`, `{failed}`, `{passed}` and `{log}`.
   pub failing_order: String,
   /// A job's program resting on a background task's notice that never went into a turn of its own, woken with
-  /// agency's own words: `{job}`, `{item}`, `{worker}`, `{minutes}`, `{owed}` and `{queued}`.
+  /// agency's own words: `{item}`, `{minutes}`, `{owed}` and `{queued}`.
   pub woken_order: String,
   /// The same job's session still silent past the wake: the marks of `woken_order`.
   pub wake_unanswered_order: String,
-  /// A person's question past its due time: `{question}`, `{item}`, `{asker}`, `{text}` and `{choices}`.
+  /// A person's question past its due time: `{question}` and `{item}`.
   pub question_due_order: String,
-  /// A question the supervisor holds whose wait passed once.
+  /// A question the supervisor holds whose wait passed once: `{question}`.
   pub question_due_supervisor_order: String,
-  /// A question settled on its recommendation once its due time passed: `{question}`, `{item}`, `{answer}`
-  /// and `{why}`.
+  /// A question settled on its recommendation once its due time passed: `{question}` and `{answer}`.
   pub question_settled_order: String,
-  /// The item a settled question names, as `{item}` of `question_settled_order` gives it: `{item}`.
-  pub question_settled_item: String,
-  /// A job that failed in another room, told in the owner's: `{job}`, `{item}`, `{worker}`, `{outcome}` and
-  /// `{room}`.
+  /// A job that failed in another room, told in the owner's: `{item}` and `{outcome}`.
   pub failed_order: String,
   /// How often agency's sender sends the notices due, in seconds.
   pub send_seconds: u64,
@@ -236,56 +230,22 @@ pub struct JobNotices {
 
 crate::part!(pub JOB_NOTICES: JobNotices = "job-notices.toml");
 
-/// The queue's standing some notices carry: the idle agents, the agents that cannot be used now, and the waiting
-/// items an orderer could move, each with why it does not start.
+/// Which kinds of notice are told with the `whisper` flag and under which tag.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Catalogue {
-  /// The kinds of notice that carry the standing; a kind named nowhere carries none.
-  pub carries: Vec<String>,
-  /// How old the standing may be, in seconds, for a notice to carry it.
-  pub fresh_seconds: u64,
-  /// How long one room's run of one kind of notice holds, in seconds: within it a later notice of that kind says
-  /// only the standing lines the room has not been read there before.
-  pub run_seconds: u64,
-  /// The heading over it, `{at}` the minute it was read.
-  pub heading: String,
-  /// The heading over what moved since the last notice of the kind carried the standing to that room, `{at}` the
-  /// minute the standing was read, and the line standing where nothing moved.
-  pub changed_heading: String,
-  pub changed_none: String,
-  /// The heading over the idle agents, and the line saying there is none.
-  pub idle_heading: String,
-  pub idle_none: String,
-  /// One idle agent: `{agent}`, `{role}` and `{model}`.
-  pub idle_agent: String,
-  /// The heading over the free agents holding a job of their own that stands in the machine's turn, and one
-  /// such agent: `{agent}`, `{role}`, `{model}`, `{job}`, `{item}` and `{wait}`.
-  pub resting_heading: String,
-  pub resting_agent: String,
-  /// The heading over the agents that cannot be used now.
-  pub unusable_heading: String,
-  /// One agent that cannot be used now: `{agent}`, `{role}`, `{model}` and `{why}`.
-  pub unusable_agent: String,
-  /// The heading over the waiting items, and the line saying there is none.
-  pub waiting_heading: String,
-  pub waiting_none: String,
-  /// One waiting item: `{item}`, `{title}` and `{why}`.
-  pub waiting_item: String,
-  /// The line counting the listable items the most leaves out: `{n}`.
-  pub left_out: String,
-  /// The line counting the waiting items their own orderer let wait, which are never listed: `{n}`.
-  pub let_wait_count: String,
-  /// The heading over the held items.
-  pub held_heading: String,
-  /// One held item: `{item}`, `{title}`, `{reason}` and `{waits}`, `held_waits` or `held_waits_none`.
-  pub held_item: String,
-  /// What a held item waits for: `{waited}`, each moment as `waited_moment` gives it, joined by a semicolon.
-  pub held_waits: String,
-  /// A held item whose hold names no moment it waits for.
-  pub held_waits_none: String,
+pub struct Tags {
+  /// The kinds, by event, whose line the session handles without saying anything in the room.
+  pub whisper: Vec<String>,
+  /// The tag of a kind whose tag is not its first word, by event.
+  pub publisher: std::collections::BTreeMap<String, String>,
+}
+
+/// Why a waiting item does not start and why an agent cannot be used now.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reasons {
   /// Why a waiting item does not start, each with its own marks.
-  pub why: CatalogueWhy,
+  pub why: WaitingWhy,
   /// Why an agent cannot be used now, each with its own marks.
   pub unusable: Unusable,
 }
@@ -314,10 +274,10 @@ pub struct Unusable {
   pub most_runs: String,
 }
 
-/// Why a waiting item does not start, as the catalogue says it.
+/// Why a waiting item does not start, as the queue's standing says it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CatalogueWhy {
+pub struct WaitingWhy {
   /// Its orderer lets it wait, saying why on its `waiting-why` label: `{why}`.
   pub let_wait: String,
   /// Its queue gives no lease: `{queue}`.

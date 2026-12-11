@@ -287,7 +287,6 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   let why = job["heldFor"].as_str().unwrap_or_default();
 
   assert!(why.contains("login-a is at its limit"), "{job}");
-  assert!(why.contains("reopens on its own"), "{job}");
 
   let mut held = get(port, token, &format!("/jobs/{id}")).await.1;
 
@@ -353,7 +352,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   for _ in 0..600 {
     held = get(port, token, &format!("/jobs/{id}")).await.1;
 
-    if held["heldFor"].as_str().is_some_and(|why| why.contains("waits for the agent")) {
+    if held["heldFor"].as_str().is_some_and(|why| why == "worker slot") {
       break;
     }
 
@@ -361,11 +360,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
   }
 
   assert_eq!(held["state"], "starting", "{held}");
-  assert_eq!(
-    held["heldFor"],
-    format!("it waits for the agent {on_claude} of the worker role"),
-    "{held}"
-  );
+  assert_eq!(held["heldFor"], "worker slot", "{held}");
   // The same wait as a kind and its facts: the sentence is for the job's log and its notices, and a consumer
   // words the wait off this (docs/api.md, 「assignments and jobs」).
   assert_eq!(held["jobWaiting"]["for"], "seat", "{held}");
@@ -461,7 +456,7 @@ async fn a_job_waits_for_a_login_ends_with_why_and_frees_its_worker() {
     .await;
 
   let (status, waiting) = run_job(port, token, next, 42, item_of(&on_claude)).await;
-  let waits = format!("it waits for the agent {on_claude} of the worker role");
+  let waits = "worker slot";
 
   assert_eq!((status, waiting["state"].as_str()), (201, Some("starting")), "{waiting}");
   assert_eq!(waiting["heldFor"], waits, "{waiting}");

@@ -2,86 +2,132 @@ use crate::support::wording::assert_no_instruction;
 use policy::job_notices::*;
 
 #[test]
-fn the_orderer_chain_is_bounded_and_every_order_carries_its_data_and_no_instruction() {
+fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instruction() {
   assert!(JOB_NOTICES.orderer_depth > 0);
   assert!(!JOB_NOTICES.any_worker.is_empty());
   assert_eq!(JOB_NOTICES.wait_until.keys().collect::<Vec<_>>(), ["done", "live"]);
   assert_eq!(JOB_NOTICES.wait_outcome.keys().collect::<Vec<_>>(), ["met", "unreachable", "waiting"]);
 
   for (order, marks) in [
-    (&JOB_NOTICES.paused_order, &["{item}", "{title}", "{queue}"][..]),
-    (&JOB_NOTICES.unlaunchable_order, &["{item}", "{title}", "{assignee}"][..]),
-    (&JOB_NOTICES.agent_order, &["{item}", "{title}", "{label}", "{why}"][..]),
-    (&JOB_NOTICES.role_order, &["{item}", "{title}", "{label}", "{roles}"][..]),
+    (&JOB_NOTICES.paused_order, &["{item}", "{queue}"][..]),
+    (&JOB_NOTICES.unlaunchable_order, &["{item}", "{assignee}"][..]),
+    (&JOB_NOTICES.agent_order, &["{item}", "{label}", "{why}"][..]),
+    (&JOB_NOTICES.role_order, &["{item}", "{label}", "{roles}"][..]),
+    (&JOB_NOTICES.moved_order, &["{item}", "{state}", "{merged}", "{job}", "{worker}"][..]),
+    (&JOB_NOTICES.closed_order, &["{item}"][..]),
+    (&JOB_NOTICES.opened_order, &["{item}", "{verb}"][..]),
     (
-      &JOB_NOTICES.moved_order,
-      &["{item}", "{title}", "{state}", "{merged}", "{job}", "{worker}"][..],
+      &JOB_NOTICES.overlap_order,
+      &["{item}", "{other}", "{repository}", "{files}", "{clash}"][..],
     ),
-    (&JOB_NOTICES.closed_order, &["{item}", "{title}", "{by}"][..]),
-    (&JOB_NOTICES.wait_ended_order, &["{item}", "{title}", "{reason}", "{waited}"][..]),
+    (&JOB_NOTICES.overlap_clash, &["{files}"][..]),
+    (&JOB_NOTICES.wait_ended_order, &["{item}", "{reason}", "{waited}"][..]),
     (&JOB_NOTICES.waited_moment, &["{item}", "{until}", "{outcome}"][..]),
-    (&JOB_NOTICES.question_order, &["{question}", "{item}", "{text}", "{choices}"][..]),
-    (&JOB_NOTICES.waiting_order, &["{item}", "{worker}", "{why}"][..]),
+    (&JOB_NOTICES.question_order, &["{question}", "{item}"][..]),
+    (&JOB_NOTICES.waiting_order, &["{item}", "{why}"][..]),
+    (&JOB_NOTICES.waiting_again_order, &["{item}", "{minutes}", "{why}"][..]),
+    (&JOB_NOTICES.waiting_long_order, &["{item}", "{minutes}", "{why}"][..]),
     (&JOB_NOTICES.close_order, &["{item}", "{lease}"][..]),
+    (&JOB_NOTICES.stalled_order, &["{item}", "{minutes}", "{since}", "{waiting}"][..]),
+    (&JOB_NOTICES.stalled_call, &["{tool}"][..]),
     (
-      &JOB_NOTICES.stalled_order,
-      &["{job}", "{item}", "{worker}", "{minutes}", "{since}", "{waiting}"][..],
+      &JOB_NOTICES.failing_order,
+      &["{item}", "{command}", "{minutes}", "{failed}", "{passed}", "{log}"][..],
     ),
-    (&JOB_NOTICES.stalled_call, &["{tool}", "{lines}"][..]),
+    (&JOB_NOTICES.question_due_order, &["{question}", "{item}"][..]),
+    (&JOB_NOTICES.question_due_supervisor_order, &["{question}"][..]),
+    (&JOB_NOTICES.question_settled_order, &["{question}", "{answer}"][..]),
+    (&JOB_NOTICES.failed_order, &["{item}", "{outcome}"][..]),
     (
-      &JOB_NOTICES.question_due_order,
-      &["{question}", "{item}", "{asker}", "{text}", "{choices}"][..],
+      &JOB_NOTICES.deploy_failed_order,
+      &["{repository}", "{commit}", "{stage}", "{reason}", "{items}"][..],
     ),
-    (&JOB_NOTICES.question_settled_order, &["{question}", "{item}", "{answer}", "{why}"][..]),
-    (&JOB_NOTICES.question_settled_item, &["{item}"][..]),
-    (&JOB_NOTICES.failed_order, &["{job}", "{item}", "{worker}", "{outcome}", "{room}"][..]),
   ] {
     for mark in marks {
       assert!(order.contains(mark), "{mark} in {order}");
     }
 
+    assert!(!order.contains('\n'), "one line: {order}");
     assert_no_instruction(order);
   }
 }
 
-// "Only a notice that asks the orderer something about the queue carries it ... A kind the policy names nothing
-// carries none" (docs/agent-control.md, 「The queue's standing, and which notices carry it」): the kinds listed are
-// notice kinds that say their next step, so a misspelling cannot silently take a standing away, and what the
-// standing says is said with its marks.
+// Which kinds the session handles without saying anything in the room, and which kinds' tag is not their first word
+// (docs/agent-control.md, 「Every queue notice is one line」): the plan's list of whisper kinds stands whole, and a
+// kind told to the room is none of them.
 #[test]
-fn the_kinds_that_carry_the_standing_are_notice_kinds_that_say_their_next_step() {
-  for kind in &JOB_NOTICES.catalogue.carries {
-    assert!(
-      JOB_NOTICES.next.contains_key(kind),
-      "{kind} carries the standing and says no next step: its kind is misspelled or gone"
-    );
-  }
-
-  assert!(JOB_NOTICES.catalogue.fresh_seconds > 0 && JOB_NOTICES.catalogue.run_seconds > 0);
-
-  for (line, marks) in [
-    (&JOB_NOTICES.catalogue.heading, &["{at}"][..]),
-    (&JOB_NOTICES.catalogue.changed_heading, &["{at}"][..]),
-    (&JOB_NOTICES.catalogue.left_out, &["{n}"]),
-    (&JOB_NOTICES.catalogue.let_wait_count, &["{n}"]),
-    (&JOB_NOTICES.catalogue.waiting_item, &["{item}", "{title}", "{why}"]),
-    (&JOB_NOTICES.catalogue.held_item, &["{item}", "{title}", "{reason}", "{waits}"]),
-    (&JOB_NOTICES.catalogue.held_waits, &["{waited}"]),
+fn the_whisper_kinds_are_the_ones_the_session_handles_quietly() {
+  for kind in [
+    "queue-ask",
+    "queue-ask-refused",
+    "queue-take-failed",
+    "agents-unused",
+    "item-waits-for-room",
+    "item-opened",
+    "item-awaits-deploy",
+    "item-queue-paused",
+    "item-queue-resumed",
+    "item-agent-refused",
+    "item-role-unknown",
+    "item-lease-changed",
+    "item-lease-expired",
+    "job-review",
+    "job-woken",
+    "job-stalled",
+    "job-run-failing",
+    "job-starting-long",
+    "job-awaits-close",
+    "deploy-started",
+    "deploy-failed",
+    "deploy-undeployable",
+    "deploy-stale",
+    "machine-room-held",
+    "machine-room-returned",
+    "workspace-overlap",
+    "model-state",
+    "node-link",
+    "session-tools",
+    "session-apps",
+    "support-cleanup-failed",
   ] {
-    for mark in marks {
-      assert!(line.contains(mark), "{mark} in {line}");
-    }
-
-    assert_no_instruction(line);
+    assert!(JOB_NOTICES.tags.whisper.iter().any(|whisper| whisper == kind), "{kind} is a whisper");
   }
 
-  assert!(
+  for kind in [
+    "job-started",
+    "job-waiting",
+    "job-waiting-long",
+    "job-ended",
+    "job-failed",
+    "job-review-parked",
+    "job-question-due",
+    "job-question-due-supervisor",
+    "job-question-settled",
+    "question-awaits-answer",
+    "item-awaits-approval",
+    "item-unlaunchable",
+    "item-no-candidate",
+    "item-wait-ended",
+    "item-moved-under-job",
+    "item-closed",
+    "deploy-live",
+  ] {
+    assert!(!JOB_NOTICES.tags.whisper.iter().any(|whisper| whisper == kind), "{kind} is told");
+  }
+
+  assert_eq!(
     JOB_NOTICES
-      .next
-      .get("machine-room-returned")
-      .is_some_and(|next| !next.contains("standing")),
-    "a machine's room is told with no standing, so its next step names none: {:?}",
-    JOB_NOTICES.next.get("machine-room-returned")
+      .tags
+      .publisher
+      .iter()
+      .map(|(kind, tag)| (kind.as_str(), tag.as_str()))
+      .collect::<Vec<_>>(),
+    [
+      ("item-waits-for-room", "queue"),
+      ("job-question-due", "question"),
+      ("job-question-due-supervisor", "question"),
+      ("job-question-settled", "question"),
+    ]
   );
 }
 
@@ -97,23 +143,4 @@ fn the_outbox_sends_often_waits_longer_after_each_failure_and_retells_a_standing
     JOB_NOTICES.owe_grace_seconds > JOB_NOTICES.answer_seconds,
     "a change's own path is given longer than one try to owe its notice"
   );
-}
-
-// Every kind told while a job waits on a run of its own carries the check of that run, and says what is no answer
-// (docs/agent-control.md, 「Every queue notice says its next step」): a reader who has only the notice has to be
-// sent to the log, since a run can grow it while failing every case.
-#[test]
-fn a_notice_about_work_running_in_the_background_says_to_check_that_work() {
-  for kind in ["job-stalled", "job-woken", "job-run-failing"] {
-    let next = JOB_NOTICES
-      .next
-      .get(kind)
-      .unwrap_or_else(|| panic!("{kind} is told of a waiting job and says no next step"));
-
-    assert!(next.starts_with("Next: "), "{kind}: {next}");
-
-    for said in ["log", "fail", "alive"] {
-      assert!(next.contains(said), "{kind} says no {said}: {next}");
-    }
-  }
 }

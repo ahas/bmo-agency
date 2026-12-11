@@ -1,5 +1,4 @@
-//! The queue's reasons kept as records (docs/agent-control.md, 「The queue's standing, and which notices carry
-//! it」):
+//! The queue's reasons kept as records (docs/agent-control.md, 「The queue's standing, and why each item waits」):
 //! why each waiting item and each free agent does not start, written whole by every minute pass, each row keeping
 //! since when its same reason has held.
 

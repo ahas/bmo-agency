@@ -22,7 +22,7 @@ use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::work;
 use agency_server::control::{Front, router};
-use agency_server::job_review::{Resumed, result_language};
+
 use agency_server::now_ms;
 use agency_server::order_run::dispatch::{self, Asked, Wanted};
 use agency_server::outbox::{owed, restarted, send_due};
@@ -424,8 +424,8 @@ async fn the_check_passed_hands_the_verification_stage_with_its_report() {
   turn_marks::ended(agent, "run-r1");
 }
 
-// One report, one instruction, one verdict (docs/job-review.md, 「The checks」): the orderer is told the one check
-// with what it requires in full and with the report whole, and the single pass carries the stage on. The route's
+// One report, one instruction, one verdict (docs/job-review.md, 「The checks」): the orderer is told the one check as
+// one line naming it, with none of the report, and the single pass carries the stage on. The route's
 // answer carries the job's position alone, read once through the route and once through the agency's own client,
 // which is what the review tool calls.
 #[tokio::test(flavor = "multi_thread")]
@@ -441,7 +441,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
   running_at(&scratch, "worker-c", 26, 66, &fixed_plan(), 2).await;
   agency_server::job_review::reported(&ground, 26, report, None, true).await;
 
-  // The one order names the one check, says all that it requires, and carries the report itself.
+  // The one order names the one check and carries nothing of the report.
   send_due(scratch.db(), &vars).await.unwrap();
 
   let orders: Vec<String> = peers
@@ -452,12 +452,10 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
     .filter(|told| told["kind"] == "job-review:66")
     .map(|told| told["said"]["order"].as_str().unwrap_or_default().to_owned())
     .collect();
-  let order = orders.iter().find(|told| told.contains("The check due now is promises:")).unwrap();
+  let order = orders.iter().find(|told| told.ends_with("check promises")).unwrap();
 
-  assert!(order.contains("Every item the work committed to was carried out"), "{order}");
-  assert!(order.contains("every matter the report leaves to the owner"), "{order}");
-  assert!(order.contains(&format!("The worker's report:\n\n{report}")), "{order}");
-  assert!(!orders.iter().any(|told| told.contains("is decisions")), "{orders:?}");
+  assert!(order.starts_with("#66 review: job 26, stage "), "{order}");
+  assert!(orders.iter().all(|told| !told.contains('\n') && !told.contains(report)), "{orders:?}");
 
   // The one verdict carries the stage on, its entry written once under the check it passed, and the answer carries
   // the job's position alone: no report, no steps and no spend.
@@ -2035,55 +2033,11 @@ async fn the_read_names_the_part_each_stage_works() {
   );
 }
 
-// The order a check is told in names the language the run writes its results for a person in, read off the road
-// its last turn answered on: a registration naming the languages it writes says them and that an English report
-// is no reason to send the work back; a registration naming none, another road, and a job with no road kept name
-// the goal's language (docs/job-review.md, 「The checks」).
-#[tokio::test]
-async fn the_review_names_the_language_the_run_writes_its_results_in() {
-  let scratch = Scratch::new().await;
-
-  scratch
-    .run(
-      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
-            "thinking", "walked", "added_at", "keeps_research", "languages")
-         VALUES ('narrow', 'Narrow', 'served', 200000, 8000, 1, 1, 1, 0, '["English"]'),
-                ('wide', 'Wide', 'served', 200000, 8000, 1, 1, 2, 0, NULL)"#,
-      vec![],
-    )
-    .await;
-
-  let road = |provider: &str, model: &str| Resumed {
-    account: None,
-    provider: provider.to_owned(),
-    model: model.to_owned(),
-    session: "s".to_owned(),
-    effort: None,
-    prefix: None,
-  };
-  let db = scratch.db();
-  let goal = "Its results for a person are written in the language its goal names.";
-
-  assert_eq!(
-    result_language(db, Some(&road("registered", "narrow"))).await,
-    "It ran on narrow, which writes a result for a person in English alone: where the goal names a language \
-     outside these, its results for a person are written in English and the person reads them through a \
-     translation, so an English report is no reason to send the work back."
-  );
-
-  for other in [road("registered", "wide"), road("claude-code", "narrow"), road("registered", "gone")] {
-    assert_eq!(result_language(db, Some(&other)).await, goal, "{other:?}");
-  }
-
-  assert_eq!(result_language(db, None).await, goal);
-}
-
-// A check told while the receiver is cut — nothing listening at its address — stays owed with its order whole,
-// and once the receiver stands again and agency starts again the order told names the run's result language: a
-// run on a registration writing English alone is said to report in English, so its English report is not sent
-// back for its language (docs/job-review.md, 「The checks」).
+// A check told while the receiver is cut — nothing listening at its address — stays owed with its line whole, and
+// once the receiver stands again and agency starts again the line is told: one line naming the item, the job, the
+// stage, the round and the check, a whisper (docs/job-review.md, 「The checks」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_check_owed_across_a_cut_receiver_and_a_restart_names_the_run_s_result_language() {
+async fn a_check_owed_across_a_cut_receiver_and_a_restart_is_told_as_its_one_line() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (peers, live) = stand().await;
@@ -2134,38 +2088,16 @@ async fn a_check_owed_across_a_cut_receiver_and_a_restart_names_the_run_s_result
   assert!(peers.lock().unwrap().instructed().is_empty(), "nothing reached a receiver that was cut");
   assert_eq!(owed(scratch.db(), "job-review:67").await.unwrap().len(), 1, "the check stays owed");
 
-  // The receiver stands again and agency starts again: the owed check is told then, its order whole.
+  // The receiver stands again and agency starts again: the owed check is told then, its line whole.
   restarted(scratch.db()).await.unwrap();
   assert_eq!(send_due(scratch.db(), &live).await.unwrap(), 1);
 
   let told = peers.lock().unwrap().instructed();
-  let order = told.last().unwrap()["said"]["order"].as_str().unwrap().to_owned();
+  let last = told.last().unwrap();
 
-  assert_eq!(told.last().unwrap()["kind"], "job-review:67");
-  assert!(
-    order.contains(
-      "so far. It ran on narrow, which writes a result for a person in English alone: where the goal names a \
-       language outside these, its results for a person are written in English and the person reads them \
-       through a translation, so an English report is no reason to send the work back.\n\nThe check due now is \
-       promises:"
-    ),
-    "{order}"
-  );
-  assert!(
-    order.contains("The worker's report:\n\nThe work is done, reported in English."),
-    "{order}"
-  );
-  // The verdict is the call alone: a reply the round stands on is kept with the keep mark, never with an empty
-  // answer, which reads as no answer at all.
-  assert!(
-    order.contains(
-      "Give the verdict by calling review_job on job 27 with one of its actions: `ask`, `correct`, `reject` or \
-       `pass`. The call alone is the verdict, and the room's reply says nothing of it"
-    ),
-    "{order}"
-  );
-  assert!(order.contains("answer <<KEEP>> after the call to keep that reply as it is"), "{order}");
-  assert!(!order.contains("<<SKIP>>"), "{order}");
+  assert_eq!(last["kind"], "job-review:67");
+  assert_eq!(last["said"]["order"], "#67 review: job 27, stage 2/3, round 1, check promises");
+  assert_eq!(last["whisper"], true, "the verdict is the call alone, so the room is told nothing");
 }
 
 // A pass may carry the report written again for the person it is for: it stands beside the worker's own words in
@@ -2311,6 +2243,14 @@ fn last_order(peers: &Peers) -> Option<String> {
     .and_then(|told| told["said"]["order"].as_str().map(str::to_owned))
 }
 
+// The body of the last entry written onto an item's review: the report as it was written, with what was found beside it.
+fn last_entry(peers: &Peers, item: i64) -> String {
+  peers.lock().unwrap().reviews[&item]
+    .last()
+    .and_then(|entry| entry["body"].as_str().map(str::to_owned))
+    .unwrap_or_default()
+}
+
 // An answer whose turn did not say with `bmo job done` that the work is done goes to the orderer, told why above it:
 // no turn goes out and the round stands. Nothing is read off the words, so an answer ending on the old done mark goes
 // the same road (docs/job-review.md, 「The checks」).
@@ -2318,10 +2258,9 @@ fn last_order(peers: &Peers) -> Option<String> {
 async fn an_answer_whose_turn_did_not_say_the_work_is_done_goes_to_the_orderer() {
   let why = &policy::job_review::JOB_REVIEW.self_handed_unsaid;
 
-  for (job, item_id, answer) in [
-    (43, 83, "The guard's test is still to write."),
-    (44, 84, "Nothing is left.\n\n<<DONE>>"),
-  ] {
+  for (job, item_id, answer) in
+    [(43, 83, "The guard's test is still to write."), (44, 84, "Nothing is left.\n\nDone.")]
+  {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
@@ -2335,7 +2274,7 @@ async fn an_answer_whose_turn_did_not_say_the_work_is_done_goes_to_the_orderer()
 
     let order = last_order(&peers).expect("the orderer told");
 
-    assert!(order.contains(&format!("{why}\n\n{answer}")), "{order}");
+    assert!(order.ends_with(&format!("check promises{why}")), "{order}");
     assert_eq!(owed_turn(&scratch, job).await[0], Value::Null, "no turn goes out");
 
     let round = scratch
@@ -2411,8 +2350,8 @@ async fn a_report_whose_turn_said_the_work_is_done_passes_with_no_question() {
   assert!(!kinds.contains(&"question"), "{kinds:?}");
 }
 
-// A turn that said the work is done and named checks owed once it is live goes to the orderer, told to pass the
-// work and file each check, with the checks under the words (docs/job-review.md, 「The checks」).
+// A turn that said the work is done and named checks owed once it is live goes to the orderer, whose line names the
+// checks owed once it is live (docs/job-review.md, 「The checks」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_word_naming_checks_owed_once_live_goes_to_the_orderer_with_them() {
   let scratch = Scratch::new().await;
@@ -2424,11 +2363,12 @@ async fn a_word_naming_checks_owed_once_live_goes_to_the_orderer_with_them() {
   answered_to_agency(&scratch, &ground, 45, 85, 1, "Nothing is left.", Some(&[check])).await;
 
   let order = last_order(&peers).expect("the orderer told");
-  let review = &policy::job_review::JOB_REVIEW;
 
-  assert!(order.contains(&format!("{}\n\nNothing is left.", review.self_handed_live)), "{order}");
-  assert!(order.contains("## Checks owed once it is live"), "{order}");
-  assert!(order.contains(&format!("- {check}")), "{order}");
+  assert!(order.starts_with("#85 review: job 45, "), "{order}");
+  assert!(
+    order.ends_with(&format!(", its turn named checks owed once it is live: {check}")),
+    "{order}"
+  );
   assert_eq!(owed_turn(&scratch, 45).await[0], Value::Null, "no turn goes out");
 }
 
@@ -2468,7 +2408,7 @@ async fn a_word_left_behind_by_a_checkout_that_moved_does_not_stand() {
   let order = last_order(&peers).expect("the orderer told");
   let why = &policy::job_review::JOB_REVIEW.self_handed_moved;
 
-  assert!(order.contains(&format!("{why}\n\nNothing is left.")), "{order}");
+  assert!(order.ends_with(why.as_str()), "{order}");
   assert_eq!(owed_turn(&scratch, 46).await[0], Value::Null, "no turn goes out");
 }
 
@@ -3146,7 +3086,7 @@ async fn a_step_whose_turn_did_not_say_it_is_done_is_told_with_what_was_found() 
   let handed = agency_server::job_review::reported(
     &ground,
     63,
-    "The guard is cut, though its test still fails.\n<<RUN ON>>",
+    "The guard is cut, though its test still fails.\nRun on.",
     None,
     true,
   )
@@ -3162,12 +3102,18 @@ async fn a_step_whose_turn_did_not_say_it_is_done_is_told_with_what_was_found() 
     "the report is owed its examination: {stood}"
   );
   assert_eq!(
-    stood["report"], "The guard is cut, though its test still fails.\n<<RUN ON>>",
+    stood["report"], "The guard is cut, though its test still fails.\nRun on.",
     "the worker's own words stand in its report: {stood}"
   );
 
   let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
-  let text = told["said"]["order"].as_str().unwrap_or_default();
+
+  assert!(
+    told["said"]["order"].as_str().unwrap_or_default().starts_with("#103 review: job 63, "),
+    "{told}"
+  );
+
+  let text = last_entry(&peers, 103);
 
   assert!(text.contains("## What was found"), "the finding goes with the report: {text}");
   assert!(
@@ -3210,8 +3156,9 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
   let stood = read(port, 64).await;
   assert_eq!(stood["review"]["check"], json!("promises"), "{stood}");
 
-  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
-  let text = told["said"]["order"].as_str().unwrap_or_default();
+  assert!(peers.lock().unwrap().instructed().pop().is_some(), "the orderer was told");
+
+  let text = last_entry(&peers, 104);
 
   assert!(text.contains("files no commit took"), "{text}");
   assert!(text.contains("its guard note.txt"), "the whole name is told, space and all: {text}");
@@ -3396,8 +3343,9 @@ async fn a_step_running_on_without_places_to_carry_its_next_stage_is_told_instea
     "{stood}"
   );
 
-  let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
-  let text = told["said"]["order"].as_str().unwrap_or_default();
+  assert!(peers.lock().unwrap().instructed().pop().is_some(), "the orderer was told");
+
+  let text = last_entry(&peers, 106);
 
   assert!(text.contains("no places of its own"), "{text}");
 
@@ -3514,6 +3462,9 @@ fn no_text_of_the_review_repeats_the_head_it_opens_with() {
     "agent_unnamed",
     "no_candidate",
     "no_candidate_untaken",
+    // The lines told to an orderer name their item as their own first word: no head stands before them.
+    "review_order",
+    "parked_order",
   ];
 
   assert!(texts.len() > 40, "the policy's texts were read: {}", texts.len());
@@ -4319,8 +4270,8 @@ async fn the_verifier_s_failed_verdict_at_the_ceiling_goes_to_the_orderer() {
     .unwrap_or_default()
     .to_owned();
 
-  assert!(order.contains("The check due now is promises:"), "{order}");
-  assert!(order.contains("The guard still refuses a good command."), "{order}");
+  assert!(order.starts_with("#122 review: job 82, stage "), "{order}");
+  assert!(order.ends_with("check promises"), "{order}");
 }
 
 // The plan of work an investigation divided into parts: the investigation, an implementation for each part, and

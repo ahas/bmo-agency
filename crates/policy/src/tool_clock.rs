@@ -77,14 +77,11 @@ pub struct SilentCallClock {
   /// The words put into a program resting on the background command its round waits on when the supervisor
   /// cuts that command; `{tool}`, `{seconds}` and `{why}` are filled.
   pub cut_background: String,
-  /// What an ask about a resting command adds of the log its output really reaches; `{log}`, `{grew}` and
+  /// What an ask about a resting command adds of the log its output really reaches; `{log}` and
   /// `{counts}` are filled.
   pub ask_log: String,
   /// The counts a resting command's log line carries; `{passed}` and `{failed}` are filled.
   pub ask_counts: String,
-  /// What the ask on a command the round rests on says the supervisor is to do with it; the mark `{next}` of the
-  /// two background sentences, and nothing for a call the turn works.
-  pub ask_next: String,
 }
 
 #[derive(Debug, Deserialize)]

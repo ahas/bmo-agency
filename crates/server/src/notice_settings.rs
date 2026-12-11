@@ -19,22 +19,6 @@ pub struct NoticeSetting {
 
 const ONE: fn() -> u64 = || 1;
 
-/// The most waiting items the queue's standing lists; none by default, every waiting item listed.
-pub const STANDING_MOST_ITEMS: NoticeSetting = NoticeSetting {
-  field: "standingMostItems",
-  row: "standing_most_items",
-  default: || None,
-  least: ONE,
-};
-
-/// How long the standing a minute pass read is carried, in seconds.
-pub const STANDING_FRESH_SECONDS: NoticeSetting = NoticeSetting {
-  field: "standingFreshSeconds",
-  row: "standing_fresh_seconds",
-  default: || Some(JOB_NOTICES.catalogue.fresh_seconds),
-  least: ONE,
-};
-
 /// How long a standing notice waits after it was last told before it is told again, in seconds; never shorter
 /// than the sender's pass, which tells it.
 pub const NOTICE_RETELL_SECONDS: NoticeSetting = NoticeSetting {
@@ -111,18 +95,8 @@ pub const DEPLOY_STALE_MINUTES: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
-/// How many of a failed deployment's journal lines its notice carries.
-pub const DEPLOY_JOURNAL_LINES: NoticeSetting = NoticeSetting {
-  field: "deployJournalLines",
-  row: "deploy_journal_lines",
-  default: || Some(JOB_NOTICES.deploy_journal_lines as u64),
-  least: ONE,
-};
-
 /// Every setting, in the order the settings route answers them.
-pub const ALL: [NoticeSetting; 12] = [
-  STANDING_MOST_ITEMS,
-  STANDING_FRESH_SECONDS,
+pub const ALL: [NoticeSetting; 9] = [
   NOTICE_RETELL_SECONDS,
   NOTICE_OWE_GRACE_SECONDS,
   WAIT_RETELL_SECONDS,
@@ -132,7 +106,6 @@ pub const ALL: [NoticeSetting; 12] = [
   REVIEW_PARK_SECONDS,
   STARTING_SECONDS,
   DEPLOY_STALE_MINUTES,
-  DEPLOY_JOURNAL_LINES,
 ];
 
 impl NoticeSetting {

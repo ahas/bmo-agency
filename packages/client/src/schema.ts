@@ -6473,18 +6473,6 @@ export interface components {
             deployFlushMinutes: number;
             /**
              * Format: uint64
-             * @description The most waiting items the queue's standing lists, or null for every one.
-             * @default null
-             */
-            standingMostItems: number | null;
-            /**
-             * Format: uint64
-             * @description How long the queue's standing a minute pass read is carried, in seconds.
-             * @default null
-             */
-            standingFreshSeconds: number | null;
-            /**
-             * Format: uint64
              * @description How long a standing notice waits after it was last told before it is told again, in seconds.
              * @default null
              */
@@ -6519,12 +6507,6 @@ export interface components {
              * @default null
              */
             deployStaleMinutes: number | null;
-            /**
-             * Format: uint64
-             * @description How many of a failed deployment's journal lines its notice carries.
-             * @default null
-             */
-            deployJournalLines: number | null;
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -6536,10 +6518,6 @@ export interface components {
             deepseekLoginSecret?: unknown;
             /** @description The minutes between two flushes of the deploy queue, a positive whole number, or null for the policy's. */
             deployFlushMinutes?: unknown;
-            /** @description The most waiting items the queue's standing lists, or null for every one: a whole number no smaller than its least, or null for its default. */
-            standingMostItems?: unknown;
-            /** @description How long the queue's standing a minute pass read is carried, in seconds: a whole number no smaller than its least, or null for its default. */
-            standingFreshSeconds?: unknown;
             /** @description How long a standing notice waits after it was last told before it is told again, in seconds: a whole number no smaller than its least, or null for its default. */
             noticeRetellSeconds?: unknown;
             /** @description How long after a change the sender waits before it owes a notice not owed yet, in seconds: a whole number no smaller than its least, or null for its default. */
@@ -6552,8 +6530,6 @@ export interface components {
             startingSeconds?: unknown;
             /** @description How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default. */
             deployStaleMinutes?: unknown;
-            /** @description How many of a failed deployment's journal lines its notice carries: a whole number no smaller than its least, or null for its default. */
-            deployJournalLines?: unknown;
         };
         /** @description WorkerDefinition: */
         WorkerDefinition: {

@@ -22,21 +22,18 @@ fn key_of(item: i64) -> String {
   format!("{STALLED_EVENT}:{item}")
 }
 
-/// The notice of a stalled job: the job, its item, its worker, how long it has made no progress and since when,
-/// and what it waits on.
+/// The notice of a stalled job: its item, how long it has made no progress and since when, and what it waits on.
 pub fn stalled(member: &Value, stall: &Stalled, orderer: &Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let minutes = ((stall.at - stall.since) / 60_000).max(1);
   let waiting = match stall.waits.is_empty() {
     true => JOB_NOTICES.stalled_no_call.clone(),
-    false => stall.waits.iter().map(waited).collect::<Vec<_>>().join("\n"),
+    false => stall.waits.iter().map(waited).collect::<Vec<_>>().join("; "),
   };
   let order = fill_marks(
     &JOB_NOTICES.stalled_order,
     &[
-      ("job", &member["id"].as_i64().unwrap_or_default().to_string()),
       ("item", &item.to_string()),
-      ("worker", member["workerName"].as_str().unwrap_or_default()),
       ("minutes", &minutes.to_string()),
       ("since", &crate::run_clock::clock_time(stall.since)),
       ("waiting", &waiting),
@@ -52,36 +49,21 @@ pub fn stalled(member: &Value, stall: &Stalled, orderer: &Orderer) -> Value {
   )
 }
 
-// The lines a thing the turn waits on is told with, or the line saying it has written none.
-fn shown(lines: &[String]) -> String {
-  match lines.is_empty() {
-    true => JOB_NOTICES.stalled_no_lines.clone(),
-    false => lines.join("\n"),
-  }
-}
-
-// One thing a stalled turn waits on, as its notice says it: a call the turn works, told by its last output lines,
-// and a command its round rests on, told by how long it has run and by the log its output really reaches. The file
-// a program keeps for a background task holds what its wrapper echoed and not the run's answers, so a resting
-// command is told by its own log: its path, when it last grew, its last lines and what the runner counted, which is
-// what its reader has to look at to tell a run that is working from one that only keeps failing
-// (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+// One thing a stalled turn waits on, as its notice says it: a call the turn works, told by its tool, and a command
+// its round rests on, told by how long it has run and by the log its output really reaches. The file a program
+// keeps for a background task holds what its wrapper echoed and not the run's answers, so a resting command is told
+// by its own log: its path, when it last grew and what the runner counted, which is what its reader has to look at
+// to tell a run that is working from one that only keeps failing (docs/agent-control.md, 「A command the round rests
+// on is held to the same clock」).
 fn waited(waits: &Waits) -> String {
   let Some(resting) = waits.resting.as_ref() else {
-    return fill_marks(
-      &JOB_NOTICES.stalled_call,
-      &[("tool", &waits.tool), ("lines", &shown(&waits.lines))],
-    );
+    return fill_marks(&JOB_NOTICES.stalled_call, &[("tool", &waits.tool)]);
   };
   let Some(log) = resting.log.as_ref() else {
     return fill_marks(
       &JOB_NOTICES.stalled_resting_no_log,
       &[("tool", &waits.tool), ("minutes", &resting.minutes.max(1).to_string())],
     );
-  };
-  let lines = match log.lines.is_empty() {
-    true => shown(&waits.lines),
-    false => shown(&log.lines),
   };
   let counts = match log.counts {
     Some(counts) => fill_marks(
@@ -99,7 +81,6 @@ fn waited(waits: &Waits) -> String {
       ("log", &log.path),
       ("grew", &crate::run_clock::clock_time(log.grew_at)),
       ("counts", &counts),
-      ("lines", &lines),
     ],
   )
 }

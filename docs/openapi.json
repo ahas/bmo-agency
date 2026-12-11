@@ -22131,26 +22131,6 @@
             "format": "int64",
             "description": "The minutes between two flushes of the deploy queue in force: the owner's, else the policy's."
           },
-          "standingMostItems": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "uint64",
-            "minimum": 0,
-            "description": "The most waiting items the queue's standing lists, or null for every one.",
-            "default": null
-          },
-          "standingFreshSeconds": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "uint64",
-            "minimum": 0,
-            "description": "How long the queue's standing a minute pass read is carried, in seconds.",
-            "default": null
-          },
           "noticeRetellSeconds": {
             "type": [
               "integer",
@@ -22210,16 +22190,6 @@
             "minimum": 0,
             "description": "How long a commit waits for its batch deployment before it is told as not going live, in minutes.",
             "default": null
-          },
-          "deployJournalLines": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "uint64",
-            "minimum": 0,
-            "description": "How many of a failed deployment's journal lines its notice carries.",
-            "default": null
           }
         },
         "required": [
@@ -22228,15 +22198,12 @@
           "deepseekCardSecret",
           "deepseekLoginSecret",
           "deployFlushMinutes",
-          "standingMostItems",
-          "standingFreshSeconds",
           "noticeRetellSeconds",
           "noticeOweGraceSeconds",
           "waitRetellSeconds",
           "waitRaiseSeconds",
           "startingSeconds",
-          "deployStaleMinutes",
-          "deployJournalLines"
+          "deployStaleMinutes"
         ],
         "description": "Settings:"
       },
@@ -22255,12 +22222,6 @@
           "deployFlushMinutes": {
             "description": "The minutes between two flushes of the deploy queue, a positive whole number, or null for the policy's."
           },
-          "standingMostItems": {
-            "description": "The most waiting items the queue's standing lists, or null for every one: a whole number no smaller than its least, or null for its default."
-          },
-          "standingFreshSeconds": {
-            "description": "How long the queue's standing a minute pass read is carried, in seconds: a whole number no smaller than its least, or null for its default."
-          },
           "noticeRetellSeconds": {
             "description": "How long a standing notice waits after it was last told before it is told again, in seconds: a whole number no smaller than its least, or null for its default."
           },
@@ -22278,9 +22239,6 @@
           },
           "deployStaleMinutes": {
             "description": "How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default."
-          },
-          "deployJournalLines": {
-            "description": "How many of a failed deployment's journal lines its notice carries: a whole number no smaller than its least, or null for its default."
           }
         },
         "description": "The body that changes agency's own switches."

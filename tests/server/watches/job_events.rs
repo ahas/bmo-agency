@@ -144,7 +144,7 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
     ),
     "the notice of the parent's room is spoken by the supervisor that ordered that item"
   );
-  assert!(told[0]["said"]["order"].as_str().unwrap().contains("someone"));
+  assert_eq!(told[0]["said"]["order"], "#71 closed: done");
   assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("15"));
 }
 
@@ -317,7 +317,7 @@ async fn a_question_is_told_to_its_orderer_withdrawn_once_settled_and_told_to_it
       (&json!("question-awaits-answer:5"), &json!(["question-awaits-answer:#5"]), &json!(-800)),
       "the question's item's orderer, up the chain"
     );
-    assert!(told[0]["said"]["order"].as_str().unwrap().contains("which one?"));
+    assert_eq!(told[0]["said"]["order"], "#5 on #81 awaits an answer");
     assert_eq!(told[1]["room"], json!(-900), "a question on its own: the room its scope names");
     assert_eq!(
       (&told[2]["kind"], &told[2]["events"], &told[2]["room"], &told[2]["sort"]),
@@ -652,7 +652,7 @@ async fn work_closed_in_two_repositories_is_owed_for_every_waiting_entry_until_n
   let told = peers.lock().unwrap().instructed();
   let said = told[0]["said"]["order"].as_str().unwrap();
 
-  for part in ["commit abc into web's main", "commit def into drive's main"] {
+  for part in ["abc into web main", "def into drive main"] {
     assert!(said.contains(part), "{part} in {said}");
   }
 

@@ -68,6 +68,8 @@ pub struct Closed {
   pub reopens: String,
   /// With `{provider}` and `{command}`.
   pub person: String,
+  /// With `{provider}` and `{reason}`: one closed provider as a wait names it.
+  pub brief: String,
 }
 
 /// A job launched again on the next road.

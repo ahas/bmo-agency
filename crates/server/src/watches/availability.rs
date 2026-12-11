@@ -49,7 +49,7 @@ pub mod state {
 /// Why a registration holds a run back now as a registration reads it, by itself: gone, switched off or placed
 /// nowhere; none where it may take one, so far as its row says.
 pub fn row_unusable(name: &str, held: Option<&Registration>) -> Option<String> {
-  let words = &JOB_NOTICES.catalogue.unusable;
+  let words = &JOB_NOTICES.reasons.unusable;
 
   match held {
     None => Some(fill_marks(&words.registration_gone, &[("model", name)])),
@@ -79,7 +79,7 @@ pub fn state_of(held: &Registration, aside: Option<&str>) -> &'static str {
 /// Why a registration's health holds a run back: the master's held placement or the engine's own reason; none
 /// where nothing stands aside.
 pub fn health_unusable(held: &Registration, aside: Option<&str>) -> Option<String> {
-  let words = &JOB_NOTICES.catalogue.unusable;
+  let words = &JOB_NOTICES.reasons.unusable;
   let reason = aside?;
 
   Some(match &held.card_service {
@@ -94,7 +94,7 @@ pub fn most_runs_met(held: &Registration, runs: usize) -> Option<String> {
 
   (i64::try_from(runs).unwrap_or(i64::MAX) >= most).then(|| {
     fill_marks(
-      &JOB_NOTICES.catalogue.unusable.most_runs,
+      &JOB_NOTICES.reasons.unusable.most_runs,
       &[("model", &held.name), ("most", &most.to_string()), ("runs", &runs.to_string())],
     )
   })
@@ -117,7 +117,7 @@ pub async fn read(
   carrying: &[String],
 ) -> Reading {
   let now = crate::now_ms();
-  let words = &JOB_NOTICES.catalogue.unusable;
+  let words = &JOB_NOTICES.reasons.unusable;
   let held = registry::registrations(db).await.unwrap_or_else(|why| {
     eprintln!("queue: the registrations were not read: {}", why.error);
     vec![]
@@ -284,16 +284,16 @@ pub fn owner_instruction(
   order: String,
   room: Option<i64>,
 ) -> Value {
-  json!({
+  crate::job_notices::tagged(json!({
     "room": room,
-    "said": { "order": crate::job_notices::told(event, order, None) },
+    "said": { "order": crate::job_notices::told(order) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": key,
     "summary": summary,
     "events": [event],
     "run": Value::Null,
-  })
+  }))
 }
 
 /// Each registration's and each node's change since the state kept for it told once to the private room of the

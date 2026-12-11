@@ -237,8 +237,6 @@ impl Route for SettingsWrite {
       }
     }
 
-    crate::job_notices::read_catalogue_settings(&ground.db).await;
-
     Ok(answer(StatusCode::OK, view(&call.shared_ground()).await?))
   }
 }

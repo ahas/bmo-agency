@@ -3996,7 +3996,7 @@ them run a browser, and whose a place is.
   one after another are thus one notice of the room, and the room is woken once for each ask the orderer must answer and
   no more: where the notice of the seat's earlier ask has still to reach a turn there, the next ask takes that
   notice's place in it, and where the earlier one was carried, the next ask says only the item now asked for and
-  what has moved in the standing since it (「The queue's standing, and which notices carry it」).
+  what has moved in the standing since it (「The queue's standing, and why each item waits」).
 - **A seat's run of asks stands under the answer already given it.** While the seat works down the queue it holds no
   job of its own, and each ask it puts is told with the `wait` answer the orderer gave the ask before it — the item
   waited and the reason it gave — which holds for the whole run, so the orderer reads one continuing stretch of work
@@ -4294,98 +4294,51 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   `item-no-candidate`). A pair the values cannot hold, a role and a model each held but no agent of that role
   on that model, is told as `item-no-candidate` from the next minute pass after the item is filed.
 
-### Every queue notice says its next step
+### Every queue notice is one line
 
-- **Every queue notice's order says the next step its kind calls for,** in one line under the order, from the
-  policy's line for its event (`policy/job-notices.toml`, `[next]`): a seat's ask says to answer it in the same turn,
-  `start` to let that seat take the item or `wait` to name why it waits and what it waits for, an answer that could
-  not be carried out says nothing is to be launched for it now, a draft's to approve it on the supervisor's own judgement or say
-  why it waits for the owner, a job's end to relay its end and close its item once nothing of it waits to go live, a failed deployment's to name the commit that broke it, and every other kind
-  its own. The next step is the whole of how the kind is judged: who decides, what may and may not be done and what
-  is said where, so no procedure document stands behind it. A notice carries the change's data and its next step,
-  and the queue's standing under those where its kind carries one (below); how a step is carried out with the
-  queue's tools is their manuals', handed with a tool's first call (「The tool brief」).
+- **A notice's order is one line of data,** made from the policy's line for its event (`policy/job-notices.toml`,
+  `queue-idle.toml`, `job-review.toml`): the item by its number, what changed and the figures the reader needs, and
+  nothing a number can be read back from: no title, no goal, no report, no journal and no list of the queue. What a
+  kind calls for is the chat's system page (`prompts/agents/chat/system.md`), which holds a row for each tag and
+  verb; the notice does not repeat it. The wording of the line names the item by `#<number>`.
+- **Whether the room is told anything is the notice's `whisper` flag.** A kind the session handles and says
+  nothing of in the room carries `"whisper": true` in its body (`policy/job-notices.toml`, `[tags] whisper`); the
+  receiver shows it as `[whisper]` on the line. `[tags.publisher]` names the tag of a kind whose tag is not the
+  first word of its kind. Every body is made through `job_notices::tagged`, so no producer states either.
+- **A wait is told as its reason, as short as it can be.** A job waiting for a road says each closed provider and its
+  reason, a seat's slot says `<role> slot`, a checkout `<repository> checkout`; what reopens a road and what a
+  person does about it are read from the road's own view and are none of the line.
+- **Where every waiting item shares one reason, the idle agents' line ends on it** (`agents-unused`), so what keeps
+  the agents from the queue is said once.
 - **A notice about work going in the background says to check that work, not to note that it lives.** The kinds
-  told while a job waits on a run of its own — `job-stalled`, `job-woken` and `job-run-failing`, and the overtime
-  ask on a command its round rests on — each carry the same step: open the run's own log, see whether results
-  still come and how many fail, whether the failures share one cause, and whether what the run waits for can
-  still come at all; then let the run go on, tell the job what is wrong, or stop it. A run whose log grows and
-  whose processes burn processor time can be failing every case it runs, so the run being alive answers nothing
-  (「A command the round rests on is held to the same clock」). Two roads carry that step to whoever is told: the
-  notice's own next step, and agency's standing line in every agent's brain (`deploy/brain-holder.toml`), which
-  is what reaches a supervisor told of such a wait by the queue's standing rather than by a notice of its own.
-  `skills/bmo-agency/SKILL.md` states the same rule for whoever reads the supervisor's manual, and is none of
-  what a session is handed (`docs/supervisors.md`, 「What a turn is given」).
+  told while a job waits on a run of its own, `job-stalled`, `job-woken` and `job-run-failing`, and the overtime
+  ask on a command its round rests on, carry the run's figures; the rule for reading its log, whether results still
+  come, whether the failures share one cause and whether what the run waits for can still come, is the page's, and
+  agency's standing line in every agent's brain (`deploy/brain-holder.toml`) carries the same
+  (「A command the round rests on is held to the same clock」). `skills/bmo-agency/SKILL.md` states the same rule
+  for whoever reads the supervisor's manual, and is none of what a session is handed (`docs/supervisors.md`,
+  「What a turn is given」).
 
-### The queue's standing, and which notices carry it
+### The queue's standing, and why each item waits
 
-The queue's standing is the read of what is idle, what waits and why each waits, taken by the queue's minute pass
-and set under a notice's order. It is the dearest part of a notice and the part an orderer can usually read
-elsewhere, so it goes only where reading it is the point of the notice.
+The queue's standing is the read of what is idle, what waits and why each waits, taken by the queue's minute pass.
+No notice carries it as text: it is read from the store and `GET /queue/standing`.
 
-- **Only a notice that asks the orderer something about the queue carries it.** Its kinds stand in
-  `policy/job-notices.toml` (`[catalogue] carries`): a seat's ask (`queue-ask`), the idle agents with nothing to
-  take (`agents-unused`), an item whose queue gives no lease (`item-queue-paused`) and the items whose launch
-  cannot go out (`item-unlaunchable`, `item-agent-refused`, `item-role-unknown`, `item-no-candidate`,
-  `item-waits-for-room`). Every other notice carries its order and its next step alone — a machine's room, a job's
-  start, wait, stall, end or failure, a question, a review's check, a deployment, a registration's or a node's
-  change, an item's own move or close, a take that cannot work its items. A kind the policy names nothing carries
-  nothing, which is the safe reading of a new kind: the standing answers 「what starts next, and why not the
-  rest?」, and a notice that asks neither spends the orderer's tokens on a list they cannot act on.
-- **What it lists is what the orderer can act on,** as the minute pass last read it: the agents idle now, each with
-  its role and model; the free agents holding a job of their own that stands in the machine's turn, each named
-  with that job, its item and what it waits on (「When an agent is idle with a job of its own resting」); the free
-  agents that cannot be used now, each with its reason (「An agent that cannot be used
-  now」); and the waiting items the orderer could move, in the queue's order, the items of a queue giving no lease
-  after them, each with why it does not start — a look could not work it, one seat's open ask stands on it waiting
-  for the answer, a kept answer waits for the machine's room or a work node's checkout to free, an answer could not be taken, its
-  queue gives no lease, no checkout agency holds is of its
-  assignee, its role is none agency holds, its `agent` label
-  takes no launch, no agent of its role switched on runs its model, the machine has no room for a launch, the work
-  node checkout it must go to is not free, every seat that could take it cannot be used now (naming each with its reason),
-  every seat that could take it is at rest (naming them, and met before the busy ones, since a resting seat carries
-  no run: `docs/role-agents.md`, 「A seat at rest」), every seat that could take it is busy (naming them: the agents
-  of its role its account's launch may take, switched on, held for no named run and carrying a run at work as
-  the launch reads it, none of them a seat at rest), or it can start now on the idle agents naming them. The reasons
-  are read in that order, the first that holds being the one its line says. An idle agent and the item it could take
-  are never seen apart.
-- **Every held item is listed,** after the waiting ones and whatever `standingMostItems` cuts, each with why it is
-  held and what its hold waits for, each moment with whether it is still to come, came or can no longer come; a
-  hold naming no moment says that nothing will tell when it can go on. A hold is a decision taken once and
-  forgotten easily, so it stands in every standing until somebody takes it off; the minute pass reads the held
-  items for it, and the moment a wait ends is told by the job service's event alone (「A held item whose wait has
-  ended is told to its orderer」).
-- **An item its own orderer let wait is counted, never listed.** Where the reason is the orderer's own word — the
-  item's `waiting-why` label, said with the job service's `todo_wait`, by answering a seat's ask `wait`, or by a
-  kept wait of their own — the standing gives it no line of its own: reading that back to the one who wrote it
-  costs tokens and tells them nothing. Every such item stands counted in one line under the listed ones. The most
-  an orderer sets, agency's setting `standingMostItems`, cuts the listed items only, and the line counting what that
-  cut leaves out counts those alone. The two counts stand apart, and neither line stands where it would count
-  nothing.
-- **A notice of a kind that room has already been told says the change alone.** The standing a room is told for a
-  kind is what it has not been told yet: the first notice of a kind in a room carries it whole, and every later one
-  of that same kind in that room, while the room's run of that kind holds, carries only the lines it did not carry
-  there before — an agent that came to be idle, an item that joined the standing or moved to another reason — under
-  its own heading, or one line saying nothing moved. The run holds for `run_seconds`
-  (`policy/job-notices.toml`, `[catalogue]`) from the notice that last carried a standing to that room under that
-  kind; past it a notice carries the standing whole again, so an orderer waking after a long silence reads the queue
-  and not a trail of half-lines. A notice carrying the change alone is a shorter order, not an empty one: its own
-  data and its next step stand as ever, and a notice that carries no standing at all is untouched by this.
-- **The standing is the minute pass's,** read once each minute and carried while it is no older than its
-  freshness, agency's setting `standingFreshSeconds` (`docs/api.md`, 「settings」; five minutes unless the owner
-  sets another); a notice owed before any pass has read the queue, or once the standing is older, carries its order
-  alone. Both settings are read from the store at every minute pass and again as `PATCH /settings` changes them, so
-  a change holds from the next notice with no restart and no deployment.
-- **The reasons are kept as records,** not only said, and a record stands for every waiting item, listed or
-  counted: every minute pass writes the store's `queue_reasons` whole
-  (`docs/store.md`): one row for each waiting item and each free agent, idle or not, its reason as the standing
-  says it — an idle agent's the items it could take, one that cannot be used its reason, one at rest that it rests,
-  and one that could take no open item that it has nothing to take —, whose it is (`system`, or `orderer` for a `waiting-why` label), and since when that same reason has
-  held; a row whose subject or reason moved on is replaced. A job's own wait stands on the job as its `heldFor`.
+- **The reasons are kept as records,** and a record stands for every waiting item: every minute pass writes the
+  store's `queue_reasons` whole (`docs/store.md`): one row for each waiting item and each free agent, idle or not,
+  its reason (`policy/job-notices.toml`, `[reasons.why]`) — an idle agent's the items it could take, one that cannot
+  be used its reason, one at rest that it rests, and one that could take no open item that it has nothing to take
+  —, whose it is (`system`, or `orderer` for a `waiting-why` label), and since when that same reason has held; a
+  row whose subject or reason moved on is replaced. A job's own wait stands on the job as its `heldFor`.
   `GET /queue/standing` (`docs/api.md`, 「queue」) answers those rows as the last pass wrote them, each with its
-  reason, its source and its since. A hold a
-  person or a supervisor puts on an item takes its reason as it is set: the job service refuses a move to `held`
-  without one.
+  reason, its source and its since. A hold a person or a supervisor puts on an item takes its reason as it is set:
+  the job service refuses a move to `held` without one.
+- **An item its own orderer let wait is none the idle agents' line shares a reason with.** Where the reason is the
+  orderer's own word — the item's `waiting-why` label, said with the job service's `todo_wait`, by answering a
+  seat's ask `wait`, or by a kept wait of their own — reading it back to the one who wrote it tells them nothing.
+- **The idle agents' line ends on one reason where the waiting items share it.** The waiting items an orderer could
+  move are read in the queue's order with each reason; where they all stand under one, the line of `agents-unused`
+  ends on it (`; <reason>`), and where they differ it says none.
 
 ### An item's change is told to its orderer
 
@@ -4425,11 +4378,11 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   question's or the agent's name, so a newer notice of the same kind replaces one still pending there, and,
   for a row of an item or a question, one event of its row, `<event>:#<number>`. The data of every order
   stands in `policy/job-notices.toml`, beside the owner's unused-agents' and the draft's orders of
-  `policy/queue-idle.toml`: an order carries that data, a short marker and the one-line next step its kind calls
-  for (「Every queue notice says its next step」), and how the queue's tools are called is the job service's and
-  agency's skills, handed with a tool's first call (「The tool brief」). The one order
-  that says how it is acted on is a job review's, whose words stand in `policy/job-review.toml`: it closes by
-  saying that its verdict is the `review_job` call alone and that nothing is written in the room's reply for it
+  `policy/queue-idle.toml`: an order is one line carrying that data (「Every queue notice is one line」), and what
+  each kind calls for, and how the queue's tools are called, is the chat's system page and the job service's and
+  agency's skills, handed with a tool's first call (「The tool brief」). The body also carries `whisper` where the
+  kind is handled without a word in the room, and `publisher` where its tag is not its kind's first word. A job
+  review's line names the check due, and its verdict is the `review_job` call alone
   (`docs/job-review.md`, 「What the orderer may do」).
 - **Every notice is owed before it is told.** A notice is first written as a row of agency's outbox, the
   store's `notices` table (`docs/store.md`), keyed by its kind, or by its kind and its room where one kind is
@@ -4445,8 +4398,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   one still owed.
 - **A change written before its notice's row stays owed in the store.** Three changes are written before their
   notice's row can be, since the orderer is read between the two: a job's end, a check of a job's review coming
-  due, and a job's wait beginning. The job keeps beside them whether its end's notice is owed yet, the words its
-  due check is told with and when it came due, and when the wait it has not yet owed began (`docs/store.md`).
+  due, and a job's wait beginning. The job keeps beside them whether its end's notice is owed yet, what its
+  due check is told of and when it came due, and when the wait it has not yet owed began (`docs/store.md`).
   The sender, before each pass, owes the end of every job ended at least `noticeOweGraceSeconds` ago
   (agency's setting, two minutes unless the owner sets another) whose notice is not owed yet, the check of every job standing under review with a
   check due, none owed for its item, that came due at least that long ago, and the wait of every job still
@@ -4815,9 +4768,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     unit: the line the testbed writes there for an event no hook takes, `event: <name> <payload>`, a
     `deploy-failed` one telling the run as failed or rolled back by its `stage`, `reason` and `rolled_back`. A
     unit whose journal holds no such line, which is so where a hook took the event, tells nothing.
-  - **What it says.** The instruction names the repository, the commit, the unit, the outcome, the stage the
-    run stopped in (the last it entered), the reason, the last `deployJournalLines` lines (agency's setting, twenty unless the owner sets another) the unit's own
-    processes wrote to the journal, its event lines left out, and the items it carries, each with its title.
+  - **What it says.** The one line names the repository, the commit, the stage the run stopped in (the last it
+    entered), the reason, and the items it carries by their numbers.
   - **The items it carries.** The job service's items under a close whose waiting commit of that repository
     the failed commit is or holds, as git answers in the repository's checkout: the commit of the entry
     `waiting-batch` of that repository in the item's record of closes, the repository named as the record names

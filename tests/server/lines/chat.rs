@@ -1424,18 +1424,13 @@ async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_
   assert!(refused.contains("holds a tool limit"), "{refused}");
 }
 
-// A queue notice's next step carries how its kind is judged, so no procedure document stands behind it.
+// A queue notice is one line of data, so no procedure document stands behind it: what its kind calls for is the chat's
+// page.
 #[test]
-fn a_held_item_whose_wait_ended_has_its_hold_lifted_and_is_launched_or_held_on_what_it_waits_for_now() {
-  let next = &policy::job_notices::JOB_NOTICES.next;
-  let wait_ended = next.get("item-wait-ended").expect("the wait's next step");
+fn a_held_item_whose_wait_ended_is_told_in_one_line_and_no_procedure_document_stands_behind_it() {
+  let order = &policy::job_notices::JOB_NOTICES.wait_ended_order;
 
-  assert!(wait_ended.contains("take the hold off (todo_set with state open)"), "{wait_ended}");
-  assert!(wait_ended.contains("say in one line why not"), "{wait_ended}");
-  assert!(
-    wait_ended.contains("can no longer come") && wait_ended.contains("waitsFor"),
-    "{wait_ended}"
-  );
+  assert!(!order.contains('\n') && !order.contains("Next:"), "{order}");
   assert!(!tree().join("prompts/agents/chat/procedures").exists());
 }
 

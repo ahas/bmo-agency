@@ -98,13 +98,6 @@ pub fn why(items: &[i64]) -> String {
   fill_marks(&JOB_NOTICES.deploy_flush_why, &[("items", &listed)])
 }
 
-/// Whether a deployment's reason, as the deployment record names it, is the flush's.
-pub fn flushed(reason: &str) -> bool {
-  let words = JOB_NOTICES.deploy_flush_why.split("{items}").next().unwrap_or_default();
-
-  !words.is_empty() && reason.starts_with(words)
-}
-
 // The repository a close's commit waits for: the close's own, else the item's assignee on an item that carries no
 // repository's pair.
 fn repository_of(close: &closes::Close, item: &Value) -> Option<String> {

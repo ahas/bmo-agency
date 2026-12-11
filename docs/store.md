@@ -219,8 +219,7 @@ seeds. The other crates and the server reach the store only through it.
     many tries it took and the last one's failure, and, for a notice told once, whether it waits for the receiver to
     say a turn carried it, when the receiver first took it and how often it was told again — written as a notice is
     owed and sent until the receiver takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
-  - the queue's reasons and its asks (`docs/agent-control.md`, 「The queue's standing, and which notices carry
-    it」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item
+  - the queue's reasons and its asks (`docs/agent-control.md`, 「The queue's standing, and why each item waits」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item
     (`item:<number>`) or a free agent (`agent:<name>`, its kind `idle` where it is idle) — its reason as the standing
     says it, the one word a screen has fixed words of its own for, whose
     it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written
@@ -297,9 +296,9 @@ seeds. The other crates and the server reach the store only through it.
     account service is named, the row keeps the value (`docs/store.md`, 「Its tables」 says which keys:
     `research_supervisor`, `deploy_flush_minutes`, `deepseek_card_secret`, `deepseek_login_secret`);
   - the queue notices' spans and sizes of `docs/api.md`, 「settings」, each under its own key, the setting's name
-    in snake case (`standing_most_items`, `standing_fresh_seconds`, `notice_retell_seconds`,
+    in snake case (`notice_retell_seconds`,
     `notice_owe_grace_seconds`, `wait_retell_seconds`, `wait_raise_seconds`, `starting_seconds`,
-    `deploy_stale_minutes`, `deploy_journal_lines`), a positive whole number, absent where the default stands;
+    `deploy_stale_minutes`), a positive whole number, absent where the default stands;
   - a hook registration that outlives a restart, `hook_kept:*` by its point, as JSON: its address and the name of
     the token file under the data root's `env/`, never the token (`docs/api.md`, 「hooks」);
   - a person's supply notice told once, `supply_told:*` by the key or login and the moment it was found refused

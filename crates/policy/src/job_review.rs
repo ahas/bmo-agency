@@ -44,25 +44,17 @@ pub struct JobReview {
   pub owner_pass_words: String,
   /// The check every report is examined by, with what it requires.
   pub check: Check,
-  /// What the orderer is told of the check due now.
+  /// What the orderer is told of the check due now: `{item}`, `{job}`, `{stage}`, `{round}`, `{check}` and `{note}`.
   pub review_order: String,
-  /// The result language an order names for a run on a registration that names its languages: `{model}` and
-  /// `{languages}`.
-  pub result_language_listed: String,
-  /// The result language an order names for a run on any other road: its item's goal's.
-  pub result_language_goal: String,
-  /// The moves an order names before the work may be put to the owner.
-  pub moves_early: String,
-  /// The moves an order names once it may be.
-  pub moves_open: String,
-  /// The heading of a report under review.
-  pub report_heading: String,
+  /// The stage a review line names: `{stage}` and `{stages}`; that of a job of one stage; that after the last.
+  pub stage_mark: String,
+  pub stage_mark_one: String,
+  pub stage_mark_final: String,
+  /// What a review line says of an answer under review, and of the owner's word.
+  pub review_note_answer: String,
+  pub review_note_ruling: String,
   /// What a report standing at a check the policy holds not is passed with: `{check}`.
   pub unheld_pass: String,
-  /// The heading of an answer under review.
-  pub answer_heading: String,
-  /// The heading of the owner's word under review.
-  pub ruling_heading: String,
   /// The stage of a job of one stage.
   pub stage_one: String,
   /// A stage of a job of several: `{stage}`, `{stages}` and `{step}`.
@@ -165,17 +157,14 @@ pub struct JobReview {
   /// What the close's turn is told after its words: that it says with `bmo job done` that the close merged, naming
   /// no check, since those owed once it is live were named as the work ended.
   pub close_done_ask: String,
-  /// What the orderer is told above an answer whose turn did not say that the work is done.
+  /// What a review line says of an answer whose turn did not say that the work is done.
   pub self_handed_unsaid: String,
-  /// What the orderer is told above an answer whose turn said that the work is done, and whose checkout moved
-  /// after it.
+  /// What a review line says of an answer whose turn said that the work is done, and whose checkout moved after
+  /// it.
   pub self_handed_moved: String,
-  /// What the orderer is told above words whose turn said that the work is done and named checks owed once it is
-  /// live.
+  /// What a review line says of words whose turn said that the work is done and named checks owed once it is live:
+  /// `{checks}`, joined by a semicolon.
   pub self_handed_live: String,
-  /// The checks owed once the change is live, as the worker named them, told under the words they came with:
-  /// `{checks}`, a line each.
-  pub live_checks_told: String,
   /// How many checks owed once the change is live one word that the work is done may name.
   pub live_checks_most: usize,
   /// How many characters one such check may hold.
@@ -213,8 +202,6 @@ pub struct JobReview {
 pub struct Check {
   /// Its name, as the record and the orderer read it.
   pub name: String,
-  /// What it requires.
-  pub requirement: String,
 }
 
 impl JobReview {

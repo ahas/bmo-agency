@@ -137,8 +137,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   memories and the recent messages. It names no tool of the program the session runs on.
 - **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps
   a kind of work takes reach the session when it acts, not on every turn: a tool's manual and its server's skill
-  come with the tool's first call in a session (`docs/agent-control.md`, 「The tool brief」); a queue notice carries
-  the one-line next step its kind calls for (`docs/agent-control.md`, 「Every queue notice says its next step」); and
+  come with the tool's first call in a session (`docs/agent-control.md`, 「The tool brief」); a queue notice is one
+  line of data, and what its kind calls for is the chat's system page (`docs/agent-control.md`, 「Every queue
+  notice is one line」); and
   the brain's recall hands the turn the memories its situation meets, the standing line each service declares for
   when to reach for it among them.
 - **The day's collection is the supervisor's own reading, told by the work tool's manual.** The work service only

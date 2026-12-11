@@ -14,22 +14,21 @@ actor = "agency"
 # The name the owner's own pass from the console is written under, and the words it hands on.
 owner_name = "owner"
 owner_pass_words = "The owner passed this stage from the console after reading its diff."
-# What the orderer is told: `{job}`, `{item}`, `{worker}`, `{stage}`, `{round}`, `{rejections}`, `{language}`,
-# `{check}`, `{requirement}`, `{heading}`, `{words}` and `{moves}`.
-review_order = "The job {job} on {worker} is under review: round {round}, its work sent back {rejections} times so far. {language}\n\nThe check due now is {check}: {requirement}\n\n{heading}\n\n{words}\n\nWhere all that is missing is a thing you can do yourself, pass the check and do it in this turn, saying what you did in `text`: the wording of anything the work wrote for a person (a `pass` may carry `report`, the report written again in the language the goal names, which is then what a person is shown), a sentence of the product (`correct` hands the job the sentences to put in word for word), a document of the archive to bring to what was decided, and a check on the live system your own tools reach. None of that is a sending back, and none counts as one. File no item for what a report found beside the work: what blocks this item's goal is written as a step of this item, and the rest stands in the report for the owner, whose word alone makes it work of its own. Code and its tests go back to the job, however small the change: you write no patch for it. Steps a `pass` writes behind the work follow the filing's rule: one for each requirement still to meet, stated as what must be true and nothing of how, never a stage for what every job does anyway, and none that changes a repository behind the stage marked for the live system, whose mark moves behind it instead.\n\nGive the verdict by calling review_job on job {job} with one of its actions: {moves}. The call alone is the verdict, and the room's reply says nothing of it, neither an action's name nor an account of the verdict. Where this instruction came into a turn that already wrote a reply, answer <<KEEP>> after the call to keep that reply as it is, never an empty answer, which reads as no answer at all; words the round carries from the room are answered as they would be without this instruction. Where it came in a round of its own and nothing is for the room, answer <<SKIP: <why>>>."
-# The language the run writes its results for a person in, as the order names it (docs/job-review.md, 「The
-# checks」): on a registration that names the languages it writes, `{model}` the registration and `{languages}`
-# its languages; on every other road, the goal's language.
-result_language_listed = "It ran on {model}, which writes a result for a person in {languages} alone: where the goal names a language outside these, its results for a person are written in English and the person reads them through a translation, so an English report is no reason to send the work back."
-result_language_goal = "Its results for a person are written in the language its goal names."
-moves_early = "`ask`, `correct`, `reject` or `pass`"
-moves_open = "`ask`, `correct`, `reject`, `pass` or `escalate`"
-report_heading = "The worker's report:"
+# What the orderer is told of the check due now: `{item}`, `{job}`, `{stage}`, `{round}`, `{check}` and `{note}`.
+# The check's name is all it says of the check; what the check requires, the verdict, the report and the item are
+# the chat's system page and the tools it reads them with. `{stage}` is `stage_mark` with `{stage}` and `{stages}`,
+# `stage_mark_one` for a job of one stage and `stage_mark_final` after the last. `{note}` says what the words under
+# review are, where they are not the report: `review_note_answer`, `review_note_ruling`, and where the orderer does
+# not examine the work, why agency hands it over, `self_handed_unsaid`, `self_handed_moved` or `self_handed_live`.
+review_order = "#{item} review: job {job}, stage {stage}, round {round}, check {check}{note}"
+stage_mark = "{stage}/{stages}"
+stage_mark_one = "1/1"
+stage_mark_final = "final"
+review_note_answer = ", on its answer to your question"
+review_note_ruling = ", on the owner's word"
 # What a report standing at a check the policy holds not is passed with (docs/job-review.md, 「The checks」):
 # `{check}`.
 unheld_pass = "The report stood at the check {check}, which the review holds not, so it is passed as it stands and the job goes on."
-answer_heading = "The worker's answer to your question:"
-ruling_heading = "The owner's word on it:"
 # The stage named in an order and on the owner's question: `{stage}`, `{stages}` and `{step}`.
 stage_one = "its one stage"
 stage_of = "stage {stage} of {stages} ({step})"
@@ -41,8 +40,8 @@ stage_final = "its final report"
 # word opens with」). No other text of this file names the item or numbers the step: the head has already said it.
 turn_head = "Item #{item} ({goal}), {stage}."
 turn_head_untitled = "Item #{item}, {stage}."
-# A job that gave its checkout up while the owner's question waits: `{job}`, `{item}`, `{question}` and `{worker}`.
-parked_order = "The job {job} waits on the owner's question #{question}, past its due time, so it gave its checkout {worker} up; the item stays leased. Launch the work that can go now."
+# A job that gave its checkout up while the owner's question waits: `{item}`, `{job}` and `{question}`.
+parked_order = "#{item} review of job {job} waits on the owner's question #{question}, past its due time; checkout given up, item still leased"
 # The question the review puts to the supervisor once sending the work back no longer settles it: `{words}`, `{job}`,
 # `{item}`, `{stage}` and `{rejections}`; the supervisor settles it or puts it to the owner in its own words.
 question_text = "{words}\n\nWhat this asks: a job working on this item (job {job}) reports its work, and the review examines each report before the job goes on. It sent this work back {rejections} times and another round would not settle it. Settle it yourself where the report and the review's words let you judge; put it to the owner, in his language and your own words, only where it is his to decide. Sending the work back hands the job the words above to work on, and it reports again. Taking it as it stands lets the job go on to its next stage, or finish, without what the words above find missing."
@@ -147,14 +146,12 @@ done_ask = "\n\nOnce nothing of this turn's work is left but what comes after it
 # What the close's turn is told after its words: it says the close merged, naming no check, since the checks owed
 # once it is live were named as the work ended (docs/job-review.md, 「The worker's word that the work is done」).
 close_done_ask = "\n\nOnce the close merged, run `bmo job done` in this job's shell before you end the turn, naming no check: those owed once it is live were named as the work ended. It refuses while files stand outside a commit. Where the close refused, leave it unsaid and report what it refused; your supervisor reads it."
-# What the orderer is told above the words it takes over (docs/job-review.md, 「The checks」): an answer whose turn
-# did not say that the work is done; one whose turn said it and whose checkout moved after it; and words whose turn
-# said it and named checks owed once it is live.
-self_handed_unsaid = "The worker's answer does not say with `bmo job done` that the work is done, so agency does not pass it: this answer is yours to examine, to settle what you can and put to the owner only what they alone can do. A wait on a deployment, or on a live check after one, is no reason to hold the item: take the work, so its close lands it and the item stands waiting for its batch deployment and then closes; where a live check is still owed once it is live, file it as its own item, and when a seat asks for it answer wait with #<item>:deploy, so it goes once that item is live. Hold an item only for what no job can ever do."
-self_handed_moved = "The worker said with `bmo job done` that the work is done, then a checkout moved before its turn ended, so the word does not stand and agency does not pass the work: this answer is yours to examine, as one that did not say it."
-self_handed_live = "The worker said with `bmo job done` that nothing of the work is left but checks owed once it is live, named below its words: pass the work, so its close lands it and the item stands waiting for its batch deployment, and file each check you or a job can make as its own item; when a seat asks for one, answer wait with #<item>:deploy, so it goes once that item is live. A check only the owner can make is no item and holds none: once the item closes, leave it on the item in his language as its `owner-check` label, which his console's notices tab lists."
-# The checks owed once the change is live, told under the words they came with: `{checks}`, a line each.
-live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n{checks}"
+# What a check is told with where agency hands the orderer words it does not pass (docs/job-review.md, 「The
+# checks」): an answer whose turn did not say that the work is done; one whose turn said it and whose checkout moved
+# after it; and words whose turn said it and named checks owed once it is live.
+self_handed_unsaid = ", its turn did not say the work is done"
+self_handed_moved = ", a checkout moved after its turn said the work is done"
+self_handed_live = ", its turn named checks owed once it is live: {checks}"
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600
@@ -199,4 +196,3 @@ plan = "Check that the implementation did what the plan says. The plan is the to
 # The check every report is examined by, with what it requires.
 [check]
 name = "promises"
-requirement = "Every item the work committed to was carried out: the goal, the stage's step, every rework the review sent back, and each thing the report itself says it would do; nothing of it was left for later. And every matter the report leaves to the owner, or calls the owner's to decide, stands on a ground that makes it the owner's: a decision only the owner can give, not one the worker could settle from the work, the rules and the documents."

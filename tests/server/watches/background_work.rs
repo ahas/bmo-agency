@@ -97,12 +97,12 @@ async fn a_finished_notice_is_told_once_to_the_room_its_work_was_launched_in() {
   assert_eq!(told[0]["sort"], "background");
   assert_eq!(told[0]["kind"], "background-ended:a60");
   assert_eq!(told[0]["cause"], "reply");
-  assert!(
-    order(&told[0]).contains("has ended (completed): the subagent \"the work of a60\""),
-    "{}",
-    order(&told[0])
+  assert_eq!(
+    order(&told[0]),
+    "background a60 completed: \"the work of a60\"; output /tmp/tasks/a60.output"
   );
-  assert!(order(&told[0]).contains("Six sets made.") && order(&told[0]).contains("/tmp/tasks/a60.output"));
+  assert_eq!(told[0]["publisher"], "agency");
+  assert_eq!(told[0].get("whisper"), None, "the work's end is told in the room");
   assert!(std::fs::read_to_string(kept_file(&place)).unwrap().contains("a60"));
 }
 
@@ -139,12 +139,14 @@ async fn work_lost_or_stopped_is_told_once_and_work_with_no_room_or_still_runnin
   let kinds: Vec<&str> = told.iter().map(|body| body["kind"].as_str().unwrap()).collect();
 
   assert_eq!(kinds, ["background-lost:a61", "background-lost:b62"], "{told:?}");
-  assert!(
-    order(&told[0]).contains("Your program was ended or stood afresh"),
-    "{}",
-    order(&told[0])
+  assert_eq!(
+    order(&told[0]),
+    "background lost: the subagent \"the work of a61\": its program ended or was stood afresh"
   );
-  assert!(order(&told[1]).contains("A stop ended it."), "{}", order(&told[1]));
+  assert_eq!(
+    order(&told[1]),
+    "background lost: the shell command \"the work of b62\": a stop ended it"
+  );
   assert_eq!(told[1]["room"], -600);
 }
 
@@ -265,7 +267,7 @@ async fn a_notice_only_the_session_record_holds_ends_its_task() {
 
   assert_eq!(told.len(), 1, "{told:?}");
   assert_eq!(told[0]["kind"], "background-ended:b90");
-  assert!(order(&told[0]).contains("has ended (completed)"), "{}", order(&told[0]));
+  assert!(order(&told[0]).starts_with("background b90 completed: "), "{}", order(&told[0]));
   assert_eq!(heard(&mut stream), [("background-work.ended".to_owned(), "completed".to_owned())]);
   assert!(running_work(data.path(), None).is_empty());
 }

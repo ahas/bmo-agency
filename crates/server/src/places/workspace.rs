@@ -487,7 +487,7 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
 
     let clash = match overlap.clash.is_empty() {
       true => JOB_NOTICES.overlap_no_clash.clone(),
-      false => format!("Git cannot merge {} between them.", overlap.clash.join(", ")),
+      false => policy::fill_marks(&JOB_NOTICES.overlap_clash, &[("files", &overlap.clash.join(", "))]),
     };
     let order = policy::fill_marks(
       &JOB_NOTICES.overlap_order,

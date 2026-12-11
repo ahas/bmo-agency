@@ -88,11 +88,7 @@ fn listed(waits: &[&Wait]) -> String {
 
       fill_marks(
         &JOB_NOTICES.deploy_stalled_item,
-        &[
-          ("item", &wait.id().to_string()),
-          ("title", wait.item["title"].as_str().unwrap_or_default()),
-          ("commit", commit),
-        ],
+        &[("item", &wait.id().to_string()), ("commit", commit)],
       )
     })
     .collect::<Vec<_>>()

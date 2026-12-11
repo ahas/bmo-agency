@@ -269,7 +269,7 @@ async fn a_job_waiting_for_a_road_then_its_slot_is_launched_again_by_each_proces
 
   assert_eq!(status, 201);
 
-  let waits = |job: &Value| job["heldFor"].as_str().is_some_and(|why| why.contains("waits for the agent"));
+  let waits = |job: &Value| job["heldFor"].as_str().is_some_and(|why| why == "worker slot");
   let held = job_once(middle.port, id, waits).await;
 
   assert_eq!(held["state"], "starting", "{held}");

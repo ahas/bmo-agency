@@ -23,7 +23,6 @@ use tokio::net::TcpListener;
 
 use crate::support::scratch::Scratch;
 use crate::support::standing;
-use crate::support::wording::assert_no_instruction;
 
 fn member(report: Option<&str>, outcome: Option<&str>) -> Value {
   json!({
@@ -40,53 +39,21 @@ fn member(report: Option<&str>, outcome: Option<&str>) -> Value {
   })
 }
 
-// A job its review took had its report told by the review's checks, so its end names that report and the item
-// rather than carrying it again (docs/job-review.md, 「The job's end」).
+// A job's end is one line naming the item and how it ended: the report its review passed, the lease its close ends
+// and the worker are read from the job's record and the item (docs/job-review.md, 「The job's end」).
 #[test]
-fn an_ended_job_s_order_names_the_report_its_review_passed_and_carries_none_of_it() {
+fn an_ended_job_s_order_is_one_line_naming_the_item_and_how_it_ended() {
   let said = order(&member(Some("The change landed in commit abc123.\n\nWhat is left: a deploy."), None));
 
-  assert!(said.contains("item #2224"));
-  assert!(said.contains("worker bmo-agency"));
-  assert!(!said.contains("The change landed in commit abc123."), "{said}");
-  assert!(said.contains("Its report is the one its review passed"), "{said}");
-  assert!(said.contains("job_reviews on item #2224 reads it again."), "{said}");
-  assert_no_instruction(&said);
-}
+  assert_eq!(said, "#2224 done");
 
-// A job no review examined — one stopped, failed or blocked — carries its report whole.
-#[test]
-fn a_job_that_ended_unreviewed_carries_its_report_whole() {
-  let mut stopped = member(
-    Some("Stopped on the owner's word.\n\nThe branch holds the work so far."),
-    Some("stopped"),
-  );
+  let mut stopped = member(Some("Stopped on the owner's word."), Some("stopped"));
 
   stopped["state"] = json!("stopped");
 
-  let said = order(&stopped);
-
-  assert!(said.contains("Its report, as the run left it:"), "{said}");
-  assert!(said.contains("Stopped on the owner's word."));
-  assert!(said.contains("The branch holds the work so far."));
-}
-
-#[test]
-fn the_lease_line_names_the_lease_and_asks_nothing() {
-  let said = order(&member(Some("The work is done."), None));
-
-  assert!(said.contains("lease 64"), "the order names the lease its close ends: {said}");
-  assert!(said.contains("not closed"));
-  assert_no_instruction(&said);
-}
-
-#[test]
-fn a_job_that_left_no_report_says_so_and_a_stop_carries_its_outcome() {
-  let said = order(&member(None, Some("failed")));
-
-  assert!(said.contains("ended, its outcome failed"));
-  assert!(!said.contains("ended ended"));
-  assert!(said.contains("The run left no report; its end is all there is to tell."));
+  assert_eq!(order(&stopped), "#2224 stopped");
+  assert_eq!(order(&member(None, Some("failed"))), "#2224 failed");
+  assert_eq!(order(&member(None, Some("blocked"))), "#2224 blocked");
 }
 
 #[test]
@@ -110,12 +77,8 @@ fn the_instruction_names_the_item_as_queue_news_and_the_room_the_job_answers() {
   assert_eq!(body["events"], json!(["job-ended:#2224"]));
   assert_eq!(body["run"], 5938);
   assert_eq!(body["summary"], "The job of item #2224 ended");
-  assert!(
-    body["said"]["order"]
-      .as_str()
-      .unwrap()
-      .contains("The job of item #2224 on worker bmo-agency ended.")
-  );
+  assert_eq!(body["said"]["order"], "#2224 done");
+  assert_eq!(body.get("whisper"), None, "a job's end is told in the room");
 }
 
 #[derive(Clone, Debug)]
@@ -285,8 +248,7 @@ async fn an_ended_job_keeps_its_lease_through_the_close_and_its_item_never_passe
 
     let order = told.body["said"]["order"].as_str().unwrap();
 
-    assert!(order.contains("Its report is the one its review passed"), "{order}");
-    assert!(order.contains("lease 64"), "the order names the lease its close ends: {order}");
+    assert_eq!(order, "#2224 done");
   }
 
   // The lease pass keeps renewing it while the requester has not closed the item.
@@ -431,7 +393,7 @@ async fn a_stopped_job_gives_its_lease_back_so_its_item_is_open_for_a_rerun() {
     .unwrap()
     .to_owned();
 
-  assert!(!order.contains("lease 64"), "a stopped job's order names no lease: {order}");
+  assert_eq!(order, "#2224 stopped");
 }
 
 // A job's end keeps its item a waiting reason at this moment, on either road the end takes (docs/api.md,
@@ -569,6 +531,6 @@ fn a_job_that_ended_short_says_why() {
   looped["state"] = json!("stopped");
   looped["endCause"] = json!("loop");
 
-  assert!(order(&looped).contains("Why it ended short: loop."), "{}", order(&looped));
-  assert!(!order(&member(Some("Done."), None)).contains("Why it ended short"));
+  assert_eq!(order(&looped), "#2224 stopped: ended short, loop");
+  assert_eq!(order(&member(Some("Done."), None)), "#2224 done");
 }

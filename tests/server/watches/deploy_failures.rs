@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 use agency_server::queue::settings;
 use agency_server::watches::deploy_failures::{
-  Failure, Judgement, Root, STATE_KEY, State, Units, event_line, from_event, judged, last_said, watched,
+  Failure, Judgement, Root, STATE_KEY, State, Units, event_line, from_event, judged, watched,
 };
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
@@ -20,13 +20,11 @@ use serde_json::{Value, json};
 use crate::support::peers::{Peers, item, stand};
 use crate::support::scratch::Scratch;
 
-/// Units as a test sets them: those still running, the `deploy-failed` payload each one's journal holds, and the
-/// lines each one's journal ends with.
+/// Units as a test sets them: those still running, and the `deploy-failed` payload each one's journal holds.
 #[derive(Default)]
 struct StandIn {
   running: Mutex<BTreeSet<String>>,
   failed: BTreeMap<String, Value>,
-  lines: Vec<String>,
 }
 
 impl Units for StandIn {
@@ -36,10 +34,6 @@ impl Units for StandIn {
 
   async fn failed_event(&self, unit: &str) -> Option<Value> {
     self.failed.get(unit).cloned()
-  }
-
-  async fn last_lines(&self, _unit: &str, count: usize) -> Vec<String> {
-    self.lines.iter().take(count).cloned().collect()
   }
 }
 
@@ -139,10 +133,6 @@ fn a_progress_record_is_judged_by_its_outcome_and_a_journal_line_by_its_event() 
   assert_eq!(name, "deploy-failed");
   assert_eq!((told.outcome.as_str(), told.stage.as_deref()), ("rolled-back", Some("restart")));
   assert_eq!(event_line("deploying abc: a subject"), None);
-
-  let said = format!("gate: a\ngate: b\nnothing went live\n{line}\n");
-
-  assert_eq!(last_said(&said, 2), ["gate: b", "nothing went live"], "the event line is left out");
 }
 
 #[tokio::test]
@@ -157,10 +147,7 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
     checkout: place.path().to_path_buf(),
     repository: "web".to_owned(),
   }];
-  let units = StandIn {
-    lines: vec!["static check: cargo format FAILED".to_owned()],
-    ..StandIn::default()
-  };
+  let units = StandIn::default();
 
   {
     let mut held = peers.lock().unwrap();
@@ -231,19 +218,8 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
 
   let said = order(&told[1]);
 
-  for part in [
-    "web",
-    &head[..12],
-    "bmo-deploy-2",
-    "stopped",
-    "check",
-    "the gate failed",
-    "#71 (item 71)",
-  ] {
-    assert!(said.contains(part), "{part} in {said}");
-  }
-
-  assert!(said.contains("static check: cargo format FAILED"), "the journal's last lines: {said}");
+  assert_eq!(said, format!("web {} failed at check: the gate failed; carries #71, #74", &head[..12]));
+  assert_eq!(told[1]["whisper"], true, "a failed deployment is handled quietly");
   assert!(!said.contains("#73"), "an item of another repository: {said}");
   assert!(!said.contains("#75"), "an item waiting on another repository alone: {said}");
 }
@@ -307,7 +283,7 @@ async fn a_run_whose_record_was_written_over_is_told_from_its_journal_in_the_own
 }
 
 #[tokio::test]
-async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries_the_flush_s_said_as_its() {
+async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries() {
   use agency_server::watches::deploy_flush::why;
 
   let scratch = Scratch::new().await;
@@ -340,7 +316,6 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries_the_f
   let own = told_as(&peers, "deploy-live:");
 
   assert_eq!(own.len(), 2, "a supervisor's own deployment is told live too: {own:#?}");
-  assert!(!order(&own[0]).contains(&JOB_NOTICES.deploy_by_flush), "{}", order(&own[0]));
 
   deployed(&why(&[71, 72]));
   write(place.path(), &record("bmo-deploy-8", &head, json!({ "outcome": "live" })));
@@ -351,7 +326,8 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries_the_f
 
   assert_eq!(rooms, [json!(-800), json!(-700)], "one instruction a room: {told:#?}");
   assert_eq!(told[1]["events"], json!(["deploy-live:#71"]));
-  assert!(order(&told[1]).contains(&JOB_NOTICES.deploy_by_flush), "{}", order(&told[1]));
+  assert_eq!(order(&told[1]), format!("web {} live: #71", &head[..12]));
+  assert_eq!(told[1].get("whisper"), None, "a deployment gone live is told in the room");
 
   watched(db, &vars, &roots, &units).await.unwrap();
   assert_eq!(told_as(&peers, "deploy-live:").len(), 4, "a run is judged once");
@@ -381,8 +357,7 @@ async fn a_run_that_laid_nothing_down_is_told_so_with_the_commit_live_and_the_wa
   watched(db, &vars, &roots, &StandIn::default()).await.unwrap();
 
   let told = told_as(&peers, "deploy-live:bmo-deploy-9");
-  // The notice's own sentence, before the next step every notice of its event carries.
-  let said = order(&told[0]).lines().next().unwrap();
+  let said = order(&told[0]);
 
   assert_eq!(told.len(), 1, "{told:#?}");
   assert_eq!(
@@ -390,11 +365,9 @@ async fn a_run_that_laid_nothing_down_is_told_so_with_the_commit_live_and_the_wa
     json!(["deploy-live:#71"]),
     "the items it carries close as for a live one"
   );
-  assert!(said.contains("laid nothing down") && !said.contains("went live"), "{said}");
-  assert!(said.contains(&head[..12]) && said.contains(&handed[..12]), "{said}");
-  assert!(
-    said.contains("nothing was changed") && said.contains("testbed/deploy_rollback"),
-    "{said}"
+  assert_eq!(
+    said,
+    format!("web {} laid nothing down, {} live already holds it: #71", &handed[..12], &head[..12])
   );
   assert!(told[0]["summary"].as_str().unwrap().contains("unchanged"), "{}", told[0]["summary"]);
 }

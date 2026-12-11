@@ -1184,6 +1184,16 @@ fn said_of(peers: &Peers, kind: &str) -> String {
   last["said"]["order"].as_str().unwrap_or_default().to_owned()
 }
 
+// The text of the last question an ask put to the supervisor.
+fn asked_text(peers: &Peers) -> String {
+  let asked = peers.bodies("POST /questions");
+
+  asked.last().expect("a question was put")["text"]
+    .as_str()
+    .unwrap_or_default()
+    .to_owned()
+}
+
 // "A seat's run of asks stands under the answer already given it" and the seat's own notice kind
 // (docs/agent-control.md, 「The ask is told once and replaced, never added to」 and 「A seat's run of asks stands
 // under the answer already given it」): the asks one seat puts in turn stand in one notice, which says the `wait`
@@ -1223,10 +1233,7 @@ async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
     "one kind, the seat's own in that room"
   );
   assert_eq!(peers.told("queue-ask:coder-a").len(), 1, "one notice, the seat's own");
-  assert!(
-    !said_of(&peers, "queue-ask:coder-a").contains("stands for this run"),
-    "the run's first ask names none"
-  );
+  assert!(!asked_text(&peers).contains("stands for this run"), "the run's first ask names none");
 
   take::answered(db, &vars, &front, &service, first.question, WAIT, Some("mid-release\n#9"))
     .await
@@ -1251,19 +1258,12 @@ async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains("item #41"), "{said}");
+  assert!(said.starts_with("coder-a (") && said.contains(") asks for #41: question #"), "{said}");
   assert!(
-    said.contains(
+    asked_text(&peers).contains(
       "The answer you gave the seat's ask for item #40 stands for this run: it waits, because mid-release."
     ),
-    "the answer already given stands for the run: {said}"
-  );
-  let asked = peers.bodies("POST /questions");
-  let question = asked.last().expect("a question was put");
-
-  assert!(
-    question["text"].as_str().unwrap_or_default().contains("stands for this run"),
-    "the question the answer is given on says it too"
+    "the answer already given stands for the run in the question the answer is given on"
   );
 
   // The seat's next ask comes because its item moved, not because the orderer answered: nothing carries onward.
@@ -1280,10 +1280,10 @@ async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains("item #42"), "{said}");
+  assert!(said.contains(" asks for #42: "), "{said}");
   assert!(
-    !said.contains("stands for this run"),
-    "an ask taken back unanswered carries no answer: {said}"
+    !asked_text(&peers).contains("stands for this run"),
+    "an ask taken back unanswered carries no answer"
   );
 }
 
@@ -1336,10 +1336,10 @@ async fn a_seat_s_wait_older_than_its_span_is_carried_no_further() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains("item #41"), "{said}");
+  assert!(said.contains(" asks for #41: "), "{said}");
   assert!(
-    !said.contains("stands for this run"),
-    "an answer past its span is carried no further: {said}"
+    !asked_text(&peers).contains("stands for this run"),
+    "an answer past its span is carried no further"
   );
 }
 
@@ -1394,8 +1394,8 @@ async fn a_job_of_the_seat_ends_the_run_its_asks_stood_under() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains("item #41"), "{said}");
-  assert!(!said.contains("stands for this run"), "a job of the seat ended the run: {said}");
+  assert!(said.contains(" asks for #41: "), "{said}");
+  assert!(!asked_text(&peers).contains("stands for this run"), "a job of the seat ended the run");
 }
 
 // The ask is the one call of the take the job service takes from a caller that supervises the work alone: put
@@ -2537,7 +2537,7 @@ async fn a_look_that_cannot_run_is_told_once_it_has_stood_and_let_go_when_it_run
   assert!(stalled.said().contains("500"), "{}", stalled.said());
   assert!(peers.told(TAKE_FAILED).is_empty(), "a stop this young tells nobody");
 
-  // Once it has stood, the owner is told the sentence in the same instruction as the items, with its next step.
+  // Once it has stood, the owner is told the sentence in the same instruction as the items.
   let said = front.take_stall().told(past_span).expect("the stop has stood its span");
   let read = Standing {
     stalled: Some(said.clone()),
@@ -2550,9 +2550,10 @@ async fn a_look_that_cannot_run_is_told_once_it_has_stood_and_let_go_when_it_run
   assert_eq!(told.len(), 1, "one instruction for the take that cannot look");
   let order = told[0]["said"]["order"].as_str().unwrap_or_default().to_owned();
 
-  assert!(order.contains("the queue's look itself did not run"), "{order}");
-  assert!(order.contains(stalled.said()), "{order}");
-  assert!(order.contains("Next:"), "the sentence carries the next step");
+  assert_eq!(
+    order,
+    format!("the queue's take could not work: its look did not run: {}", stalled.said())
+  );
 
   // The same cause standing tells nobody again; a changed one is told afresh.
   queue_idle::tell_take_failures(db, &vars, &read).await.expect("told again");

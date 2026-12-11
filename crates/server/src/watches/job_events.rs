@@ -401,7 +401,7 @@ async fn told(
           None => Orderer::default(),
         };
 
-        Some((asked, orderer))
+        Some(orderer)
       } else {
         None
       };
@@ -433,8 +433,8 @@ async fn told(
       outbox::let_go(db, vars, &format!("{QUESTION_OWED}{question}")).await?;
       println!("queue: question #{question} answered, its instruction let go");
 
-      if let Some((asked, orderer)) = settled {
-        let notice = job_notices::question_settled(data, asked.as_ref(), &orderer);
+      if let Some(orderer) = settled {
+        let notice = job_notices::question_settled(data, &orderer);
 
         outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
         println!("queue: question #{question} settled on its recommendation, owed to its orderer");

@@ -8,8 +8,6 @@ use serde::Deserialize;
 pub struct BackgroundWork {
   /// How often every supervisor's place is read.
   pub look_seconds: u64,
-  /// How much of a finished notice's result the wake carries, in characters.
-  pub result_chars: usize,
   /// How long a stop gives the work it ends after the polite end before killing what stands.
   pub stop_grace_ms: u64,
   /// How long the whole ending on a stop may take.
@@ -33,12 +31,9 @@ pub struct BackgroundWork {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BackgroundWords {
-  /// The wake once the work ended; `{launched}`, `{kind}`, `{description}`, `{status}`, `{cuts}`, `{result}`
-  /// and `{output}` are filled.
+  /// The wake once the work ended; `{id}`, `{status}`, `{description}`, `{output}` and `{cuts}` are filled.
   pub ended: String,
-  /// The result where the work handed back nothing.
-  pub nothing_handed: String,
-  /// The wake once the work was lost; `{launched}`, `{kind}`, `{description}`, `{why}` and `{cuts}` are filled.
+  /// The wake once the work was lost; `{kind}`, `{description}`, `{why}` and `{cuts}` are filled.
   pub lost: String,
   /// Why it was lost where its program ended or was stood afresh.
   pub program_gone: String,

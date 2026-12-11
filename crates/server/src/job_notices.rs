@@ -2,7 +2,7 @@
 //! its orderer」): each an order under the sort `job` in the orderer's room, with a kind and an event of its row
 //! and the item's or the question's number, owed in agency's outbox (`crate::outbox`), which tells the receiver.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
@@ -15,223 +15,61 @@ use crate::watches::closes::Close;
 /// An instruction for an orderer: an order under the sort `job` in its room, the owner's private room where it
 /// names none, of the row `event` about `number`, so a newer one of the same kind replaces one still pending.
 pub fn instruction(event: &str, number: i64, orderer: &Orderer, summary: String, order: String) -> Value {
-  let order = told(event, order, orderer.room);
-
   // The supervisor that ordered the item the room was found on, as a job's end names it: the receiver keeps it
   // where it answers the room and gives the room's voice otherwise.
-  json!({
+  tagged(json!({
     "room": orderer.room,
-    "said": { "order": order },
+    "said": { "order": told(order) },
     "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("{event}:{number}"),
     "summary": summary,
     "events": [format!("{event}:#{number}")],
     "run": Value::Null,
-  })
+  }))
 }
 
-/// The minute the standing was read, as its heading says it.
-pub fn minute(at: i64) -> String {
-  chrono::DateTime::from_timestamp_millis(at)
-    .map(|moment| moment.with_timezone(&chrono::Local).format("%H:%M").to_string())
-    .unwrap_or_default()
-}
+/// The event a notice's kind names: what stands before its first colon, a number the event ends in left off.
+fn event_of(kind: &str) -> &str {
+  let event = kind.split(':').next().unwrap_or_default();
 
-/// The queue's standing as a minute pass read it (docs/agent-control.md, 「The queue's standing, and which notices
-/// carry it」): its lines above the waiting items, their heading last, the line of each waiting item an orderer
-/// could move in the queue's order, the line counting the items their own orderer let wait, and the held items.
-#[derive(Clone, Debug, Default)]
-pub struct Catalogue {
-  pub lines: Vec<String>,
-  pub waiting: Vec<String>,
-  pub counted: Vec<String>,
-  /// The held items' lines, their heading first; empty where none is held.
-  pub held: Vec<String>,
-}
-
-impl Catalogue {
-  /// The standing as a notice carries it whole: every listable waiting item where `most` is none, else the first
-  /// `most` and a line counting the rest of them where some are left out.
-  pub fn text(&self, most: Option<usize>) -> String {
-    self.render(most).join("\n")
-  }
-
-  /// The standing's lines, its heading first: the idle agents, the agents that cannot be used now, the heading over
-  /// the waiting items, those items, the count of what `most` left out, the count of the items their own
-  /// orderer let wait, and every held item under its heading.
-  fn render(&self, most: Option<usize>) -> Vec<String> {
-    let words = &JOB_NOTICES.catalogue;
-    let shown = most.unwrap_or(usize::MAX).min(self.waiting.len());
-    let mut lines = self.lines.clone();
-
-    if self.waiting.is_empty() {
-      lines.push(words.waiting_none.clone());
-    }
-
-    lines.extend(self.waiting[..shown].iter().cloned());
-
-    if shown < self.waiting.len() {
-      let left = self.waiting.len() - shown;
-
-      lines.push(fill_marks(&words.left_out, &[("n", &left.to_string())]));
-    }
-
-    lines.extend(self.counted.iter().cloned());
-    lines.extend(self.held.iter().cloned());
-    lines
+  match event.rsplit_once('-') {
+    Some((head, tail)) if !tail.is_empty() && tail.chars().all(|digit| digit.is_ascii_digit()) => head,
+    _ => event,
   }
 }
 
-/// What one room has been read of the standing under one kind of notice, and when: the room's run of that kind, so
-/// a later notice of it says only what has moved since (docs/agent-control.md, 「The queue's standing, and which
-/// notices carry it」).
-struct Carried {
-  at: i64,
-  lines: BTreeSet<String>,
-}
+/// The notice's body with the marks its kind is told under (`policy/job-notices.toml`, `[tags]`): `whisper` where
+/// the kind is one the session handles without saying anything in the room, and `publisher` where the kind's tag is
+/// not its first word. The receiver puts them on the line it shows.
+pub fn tagged(mut body: Value) -> Value {
+  let event = event_of(body["kind"].as_str().unwrap_or_default()).to_owned();
 
-/// How long one room's run of one kind of notice holds, in milliseconds.
-fn run_ms() -> i64 {
-  i64::try_from(JOB_NOTICES.catalogue.run_seconds.saturating_mul(1000)).unwrap_or(i64::MAX / 2)
-}
-
-/// Whether a notice of `event` carries the queue's standing at all: the policy names the kinds that do, and a kind
-/// it names nothing carries none.
-fn carries(event: &str) -> bool {
-  JOB_NOTICES.catalogue.carries.iter().any(|kind| kind == event)
-}
-
-/// The settings a carried standing is cut by: how long it is carried, in milliseconds, and the most waiting items
-/// it lists, none for every one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CatalogueSettings {
-  pub fresh_ms: i64,
-  pub most: Option<usize>,
-}
-
-impl CatalogueSettings {
-  /// The settings in force, read from the store (crate::notice_settings).
-  pub async fn read(db: &impl sea_orm::ConnectionTrait) -> Self {
-    use crate::notice_settings::{STANDING_FRESH_SECONDS, STANDING_MOST_ITEMS};
-
-    Self {
-      fresh_ms: STANDING_FRESH_SECONDS.millis(db).await,
-      most: STANDING_MOST_ITEMS
-        .in_force(db)
-        .await
-        .map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
-    }
+  if JOB_NOTICES.tags.whisper.contains(&event) {
+    body["whisper"] = Value::Bool(true);
   }
-}
 
-impl Default for CatalogueSettings {
-  fn default() -> Self {
-    Self {
-      fresh_ms: i64::try_from(JOB_NOTICES.catalogue.fresh_seconds.saturating_mul(1000)).unwrap_or(i64::MAX),
-      most: None,
-    }
+  if let Some(tag) = JOB_NOTICES.tags.publisher.get(&event) {
+    body["publisher"] = Value::String(tag.clone());
   }
+
+  body
 }
 
-// The queue's standing as the minute pass last read it, and when, which the notices that carry one set under their
-// order while it is fresh; the settings it is cut by, as the store last answered them; and what each room has
-// already been read of it under each kind of notice, which lets a later notice say the change alone.
-static CATALOGUE: std::sync::Mutex<Option<(i64, Catalogue)>> = std::sync::Mutex::new(None);
-static CATALOGUE_SETTINGS: std::sync::Mutex<Option<CatalogueSettings>> = std::sync::Mutex::new(None);
-static CATALOGUE_RUNS: std::sync::Mutex<BTreeMap<(Option<i64>, String), Carried>> =
-  std::sync::Mutex::new(BTreeMap::new());
+/// An order as it goes to the receiver: one line, any line it holds after the first joined to it with a semicolon.
+pub fn told(order: String) -> String {
+  let lines: Vec<&str> = order
+    .lines()
+    .map(|line| line.trim().trim_start_matches("- "))
+    .filter(|line| !line.is_empty())
+    .collect();
 
-/// The queue's standing the minute pass read at `at`, in epoch milliseconds, kept for the notices that follow.
-pub fn hold_catalogue(at: i64, catalogue: Catalogue) {
-  *CATALOGUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((at, catalogue));
+  lines.join("; ")
 }
 
-/// The settings the standing is cut by read from the store and kept for the notices that follow: by every minute
-/// pass, and by `PATCH /settings` as it changes one, so a change holds from the next notice.
-pub async fn read_catalogue_settings(db: &impl sea_orm::ConnectionTrait) {
-  let read = CatalogueSettings::read(db).await;
-
-  *CATALOGUE_SETTINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(read);
-}
-
-/// A queue notice's order as it goes to the orderer in `room`: its next step under it, by its event's kind, and the
-/// queue's standing under that where its kind carries one (docs/agent-control.md, 「Every queue notice says its
-/// next step」 and 「The queue's standing, and which notices carry it」).
-pub fn told(event: &str, order: String, room: Option<i64>) -> String {
-  let order = match JOB_NOTICES.next.get(event) {
-    Some(next) => format!("{order}\n{next}"),
-    None => order,
-  };
-
-  match standing(event, room, crate::now_ms()) {
-    Some(held) => format!("{order}\n\n{held}"),
-    None => order,
-  }
-}
-
-/// The standing to set under a notice of `event` owed to `room`, where the standing held is no older than its
-/// freshness at `now` and the kind carries one at all; none otherwise.
-pub fn standing(event: &str, room: Option<i64>, now: i64) -> Option<String> {
-  if !carries(event) {
-    return None;
-  }
-  let held = CATALOGUE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-  let settings = CATALOGUE_SETTINGS
-    .lock()
-    .unwrap_or_else(std::sync::PoisonError::into_inner)
-    .unwrap_or_default();
-
-  match held {
-    Some((at, catalogue)) if now.saturating_sub(at) <= settings.fresh_ms => {
-      Some(carried_in(room, event, catalogue.render(settings.most), at, now))
-    }
-    _ => None,
-  }
-}
-
-/// The standing to read to `room` under `event`, against what was read there last under that kind: the standing
-/// whole where the room has no run of it, else only the lines the room has not been read there before, or the one
-/// line saying nothing moved. Either way what the room has now been read stands as its own.
-pub fn carried_in(room: Option<i64>, event: &str, lines: Vec<String>, read_at: i64, now: i64) -> String {
-  let words = &JOB_NOTICES.catalogue;
-  let key = (room, event.to_owned());
-  // The heading says when the standing was read, so it stands apart from the lines compared: every other line of
-  // what the room has been read before is what this notice does not read to it again.
-  let body: Vec<String> = lines.split_first().map_or(Vec::new(), |(_, body)| body.to_vec());
-  let known = CATALOGUE_RUNS
-    .lock()
-    .unwrap_or_else(std::sync::PoisonError::into_inner)
-    .get(&key)
-    .filter(|run| now.saturating_sub(run.at) <= run_ms())
-    .map(|run| run.lines.clone());
-  let text = match known {
-    None => lines.join("\n"),
-    Some(known) => {
-      let heading = fill_marks(&words.changed_heading, &[("at", &minute(read_at))]);
-      let moved: Vec<String> = body.iter().filter(|line| !known.contains(*line)).cloned().collect();
-
-      match moved.is_empty() {
-        true => format!("{heading}\n{}", words.changed_none),
-        false => std::iter::once(heading).chain(moved).collect::<Vec<_>>().join("\n"),
-      }
-    }
-  };
-  let mut runs = CATALOGUE_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-
-  runs.retain(|_, run| now.saturating_sub(run.at) <= run_ms());
-  runs.insert(
-    key,
-    Carried {
-      at: now,
-      lines: body.into_iter().collect(),
-    },
-  );
-  text
-}
-
-fn title_of(item: &Value) -> &str {
-  item["title"].as_str().unwrap_or_default()
+/// The twelve first characters of a commit.
+pub fn short(commit: &str) -> &str {
+  commit.get(..12).unwrap_or(commit)
 }
 
 fn id_of(item: &Value) -> i64 {
@@ -239,10 +77,9 @@ fn id_of(item: &Value) -> i64 {
 }
 
 /// An open item in a queue that gives no lease.
-pub fn paused(item: i64, title: &str, queue: &str, orderer: &Orderer) -> Value {
+pub fn paused(item: i64, queue: &str, orderer: &Orderer) -> Value {
   let number = item.to_string();
-  let order =
-    fill_marks(&JOB_NOTICES.paused_order, &[("item", &number), ("title", title), ("queue", queue)]);
+  let order = fill_marks(&JOB_NOTICES.paused_order, &[("item", &number), ("queue", queue)]);
 
   instruction(
     "item-queue-paused",
@@ -254,24 +91,18 @@ pub fn paused(item: i64, title: &str, queue: &str, orderer: &Orderer) -> Value {
 }
 
 /// An open item whose assignee no checkout agency holds is of.
-pub fn unlaunchable(item: i64, title: &str, assignee: &str, orderer: &Orderer) -> Value {
+pub fn unlaunchable(item: i64, assignee: &str, orderer: &Orderer) -> Value {
   let number = item.to_string();
-  let order = fill_marks(
-    &JOB_NOTICES.unlaunchable_order,
-    &[("item", &number), ("title", title), ("assignee", assignee)],
-  );
+  let order = fill_marks(&JOB_NOTICES.unlaunchable_order, &[("item", &number), ("assignee", assignee)]);
 
   instruction("item-unlaunchable", item, orderer, format!("Item #{item} names no repository"), order)
 }
 
 /// An item whose `agent` label no launch takes: none named, one the agency does not register, one switched off,
 /// or one no job can run on.
-pub fn agent_refused(item: i64, title: &str, label: &str, why: &str, orderer: &Orderer) -> Value {
+pub fn agent_refused(item: i64, label: &str, why: &str, orderer: &Orderer) -> Value {
   let number = item.to_string();
-  let order = fill_marks(
-    &JOB_NOTICES.agent_order,
-    &[("item", &number), ("title", title), ("label", label), ("why", why)],
-  );
+  let order = fill_marks(&JOB_NOTICES.agent_order, &[("item", &number), ("label", label), ("why", why)]);
 
   instruction(
     "item-agent-refused",
@@ -283,13 +114,11 @@ pub fn agent_refused(item: i64, title: &str, label: &str, why: &str, orderer: &O
 }
 
 /// An open item whose `role` label names no role agency holds, with the roles it holds.
-pub fn role_unknown(item: i64, title: &str, label: &str, roles: &[String], orderer: &Orderer) -> Value {
+pub fn role_unknown(item: i64, label: &str, roles: &[String], orderer: &Orderer) -> Value {
   let number = item.to_string();
   let roles = roles.join(", ");
-  let order = fill_marks(
-    &JOB_NOTICES.role_order,
-    &[("item", &number), ("title", title), ("label", label), ("roles", &roles)],
-  );
+  let order =
+    fill_marks(&JOB_NOTICES.role_order, &[("item", &number), ("label", label), ("roles", &roles)]);
 
   instruction(
     "item-role-unknown",
@@ -305,7 +134,6 @@ pub fn role_unknown(item: i64, title: &str, label: &str, roles: &[String], order
 /// launch may not take, a line each with why, empty where no agent of the role runs the model at all.
 pub fn no_candidate(
   item: i64,
-  title: &str,
   role: &str,
   model: &str,
   agents: &str,
@@ -328,7 +156,6 @@ pub fn no_candidate(
     wording,
     &[
       ("item", &number),
-      ("title", title),
       ("model", model),
       ("role", role),
       ("agents", agents),
@@ -353,7 +180,6 @@ pub fn moved(item: &Value, job: i64, worker: &str, orderer: &Orderer) -> Value {
     &JOB_NOTICES.moved_order,
     &[
       ("item", &number),
-      ("title", title_of(item)),
       ("state", &state),
       ("merged", &merged),
       ("job", &job),
@@ -382,8 +208,7 @@ pub fn moved_state(item: &Value) -> String {
 pub fn closed(item: &Value, by: &str, orderer: &Orderer) -> Value {
   let id = id_of(item);
   let number = id.to_string();
-  let order =
-    fill_marks(&JOB_NOTICES.closed_order, &[("item", &number), ("title", title_of(item)), ("by", by)]);
+  let order = fill_marks(&JOB_NOTICES.closed_order, &[("item", &number)]);
 
   instruction("item-closed", id, orderer, format!("Item #{id} was closed by {by}"), order)
 }
@@ -399,8 +224,11 @@ pub fn item_moved(item: &Value, event: &str, was: &str, by: &str, orderer: &Orde
     (_, Some("leased")) => &JOB_NOTICES.lease_taken_order,
     _ => &JOB_NOTICES.lease_given_order,
   };
-  let order =
-    fill_marks(words, &[("item", &id.to_string()), ("title", title_of(item)), ("by", by), ("was", was)]);
+  let verb = match was {
+    "draft" => &JOB_NOTICES.opened_from_draft,
+    _ => &JOB_NOTICES.opened_other,
+  };
+  let order = fill_marks(words, &[("item", &id.to_string()), ("by", by), ("verb", verb)]);
 
   instruction(event, id, orderer, format!("Item #{id} moved from {was}"), order)
 }
@@ -437,7 +265,6 @@ pub fn wait_ended(item: &Value, orderer: &Orderer) -> Value {
     &JOB_NOTICES.wait_ended_order,
     &[
       ("item", &id.to_string()),
-      ("title", title_of(item)),
       ("reason", item["hold"]["reason"].as_str().unwrap_or_default()),
       ("waited", &waited_moments(item)),
     ],
@@ -464,15 +291,12 @@ pub fn awaits_deploy(item: &Value, waiting: &[Close], orderer: &Orderer) -> Valu
 
       Some(fill_marks(
         &JOB_NOTICES.merged_commit,
-        &[("commit", close.waiting()?), ("repository", repository)],
+        &[("commit", short(close.waiting()?)), ("repository", repository)],
       ))
     })
     .collect::<Vec<_>>()
     .join("; ");
-  let order = fill_marks(
-    &JOB_NOTICES.deploy_order,
-    &[("item", &number), ("title", title_of(item)), ("merged", &merged)],
-  );
+  let order = fill_marks(&JOB_NOTICES.deploy_order, &[("item", &number), ("merged", &merged)]);
 
   instruction(
     "item-awaits-deploy",
@@ -483,41 +307,37 @@ pub fn awaits_deploy(item: &Value, waiting: &[Close], orderer: &Orderer) -> Valu
   )
 }
 
-/// A deployment that ended without going live (docs/agent-control.md, 「A deployment that did not go live is
-/// told」), for the orderer of the waiting `items` it carries, with the last lines of its unit's `journal`: an order
-/// under the sort `job` of its own kind for the run's unit, an event for each item it carries, or one naming none.
-pub fn deploy_failed(
-  failure: &crate::watches::deploy_failures::Failure,
-  items: &[Value],
-  journal: &[String],
-  orderer: &Orderer,
-) -> Value {
-  let event = crate::watches::deploy_failures::FAILED_EVENT;
-  let listed = match items.is_empty() {
+/// The waiting items a deployment carries, as its line lists them: each as `deploy_failed_item` gives it, joined by
+/// a comma, or the words for none.
+fn listed(items: &[Value]) -> String {
+  match items.is_empty() {
     true => JOB_NOTICES.deploy_failed_no_items.clone(),
     false => items
       .iter()
-      .map(|item| {
-        fill_marks(
-          &JOB_NOTICES.deploy_failed_item,
-          &[("item", &id_of(item).to_string()), ("title", title_of(item))],
-        )
-      })
+      .map(|item| fill_marks(&JOB_NOTICES.deploy_failed_item, &[("item", &id_of(item).to_string())]))
       .collect::<Vec<_>>()
-      .join("; "),
-  };
-  let commit = failure.commit.get(..12).unwrap_or(&failure.commit);
+      .join(", "),
+  }
+}
+
+/// A deployment that ended without going live (docs/agent-control.md, 「A deployment that did not go live is
+/// told」), for the orderer of the waiting `items` it carries: an order under the sort `job` of its own kind for the
+/// run's unit, an event for each item it carries, or one naming none.
+pub fn deploy_failed(
+  failure: &crate::watches::deploy_failures::Failure,
+  items: &[Value],
+  orderer: &Orderer,
+) -> Value {
+  let event = crate::watches::deploy_failures::FAILED_EVENT;
+  let commit = short(&failure.commit);
   let order = fill_marks(
     &JOB_NOTICES.deploy_failed_order,
     &[
       ("repository", &failure.repository),
       ("commit", commit),
-      ("unit", &failure.unit),
-      ("outcome", &failure.outcome),
       ("stage", failure.stage.as_deref().unwrap_or(&JOB_NOTICES.deploy_no_stage)),
       ("reason", failure.reason.as_deref().unwrap_or(&JOB_NOTICES.deploy_no_reason)),
-      ("items", &listed),
-      ("journal", &journal.join("\n")),
+      ("items", &listed(items)),
     ],
   );
   let events: Vec<String> = match items.is_empty() {
@@ -525,16 +345,16 @@ pub fn deploy_failed(
     false => items.iter().map(|item| format!("{event}:#{}", id_of(item))).collect(),
   };
 
-  json!({
+  tagged(json!({
     "room": orderer.room,
-    "said": { "order": told(event, order, orderer.room) },
+    "said": { "order": told(order) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{}", failure.unit),
     "summary": format!("The deployment of {} at {commit} did not go live", failure.repository),
     "events": events,
     "run": Value::Null,
-  })
+  }))
 }
 
 /// How a deployment told by `deploy_moved` stands.
@@ -552,12 +372,11 @@ pub enum Moved<'a> {
 /// end are told」), for the orderer of the waiting `items` it carries, none for the owner's private room: an order
 /// under the sort `job` of its own kind for the run's unit, an event for each item it carries, or one of its kind
 /// where it carries none. One that laid nothing down is told under the event of one that went live, its commit
-/// being served, in words of its own. `flushed` says the deploy queue's flush started it.
+/// being served, in words of its own.
 pub fn deploy_moved(
   repository: &str,
   commit: &str,
   unit: &str,
-  flushed: bool,
   moved: Moved<'_>,
   items: &[Value],
   orderer: &Orderer,
@@ -567,34 +386,18 @@ pub fn deploy_moved(
     Moved::Unchanged(_) => ("deploy-live", &JOB_NOTICES.deploy_unchanged_order),
     Moved::Started => ("deploy-started", &JOB_NOTICES.deploy_started_order),
   };
-  let listed = match items.is_empty() {
-    true => JOB_NOTICES.deploy_failed_no_items.clone(),
-    false => items
-      .iter()
-      .map(|item| {
-        fill_marks(
-          &JOB_NOTICES.deploy_failed_item,
-          &[("item", &id_of(item).to_string()), ("title", title_of(item))],
-        )
-      })
-      .collect::<Vec<_>>()
-      .join("; "),
-  };
-  let commit = commit.get(..12).unwrap_or(commit);
+  let commit = short(commit);
   let live = match moved {
-    Moved::Unchanged(live) => live.get(..12).unwrap_or(live),
+    Moved::Unchanged(live) => short(live),
     Moved::Live | Moved::Started => "",
   };
-  let by = if flushed { JOB_NOTICES.deploy_by_flush.as_str() } else { "" };
   let order = fill_marks(
     words,
     &[
       ("repository", repository),
       ("commit", commit),
       ("live", live),
-      ("unit", unit),
-      ("by", by),
-      ("items", &listed),
+      ("items", &listed(items)),
     ],
   );
   let events: Vec<String> = match items.is_empty() {
@@ -609,16 +412,16 @@ pub fn deploy_moved(
     Moved::Started => format!("A deployment of {repository} at {commit} started"),
   };
 
-  json!({
+  tagged(json!({
     "room": orderer.room,
-    "said": { "order": told(event, order, orderer.room) },
+    "said": { "order": told(order) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{unit}"),
     "summary": summary,
     "events": events,
     "run": Value::Null,
-  })
+  }))
 }
 
 /// Commits waiting for `repository`'s batch deployment that are not going live (docs/agent-control.md, 「The deploy
@@ -632,64 +435,36 @@ pub fn deploy_stalled(
   items: &[i64],
   room: Option<i64>,
 ) -> Value {
-  json!({
+  tagged(json!({
     "room": room,
-    "said": { "order": told(event, order.to_owned(), room) },
+    "said": { "order": told(order.to_owned()) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{repository}"),
     "summary": summary,
     "events": items.iter().map(|item| format!("{event}:#{item}")).collect::<Vec<_>>(),
     "run": Value::Null,
-  })
+  }))
 }
 
 /// A run's question, for the orderer to put to the owner.
 pub fn question(question: &Value, orderer: &Orderer) -> Value {
-  question_told(question, orderer, &JOB_NOTICES.question_order)
-}
-
-fn question_told(question: &Value, orderer: &Orderer, words: &str) -> Value {
   let id = id_of(question);
-  let number = id.to_string();
-  let item = question["itemId"]
-    .as_i64()
-    .map(|item| item.to_string())
-    .unwrap_or_else(|| "none".to_owned());
-  let choices = choices_of(question);
-  let order = fill_marks(
-    words,
-    &[
-      ("question", &number),
-      ("item", &item),
-      ("text", question["text"].as_str().unwrap_or_default()),
-      ("choices", if choices.is_empty() { "an open answer" } else { &choices }),
-    ],
-  );
+  let item = item_of(question);
+  let order = fill_marks(&JOB_NOTICES.question_order, &[("question", &id.to_string()), ("item", &item)]);
 
   instruction("question-awaits-answer", id, orderer, format!("Question #{id} awaits the owner"), order)
 }
 
-fn choices_of(question: &Value) -> String {
-  question["choices"]
-    .as_array()
-    .into_iter()
-    .flatten()
-    .filter_map(|choice| {
-      choice
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| choice["label"].as_str().map(str::to_owned))
-    })
-    .collect::<Vec<_>>()
-    .join(" / ")
+// The item a question was asked on, as its line names it, or `none`.
+fn item_of(question: &Value) -> String {
+  question["itemId"].as_i64().map_or_else(|| "none".to_owned(), |item| item.to_string())
 }
 
 /// A job waiting for a road or a slot, with why.
-pub fn waiting(item: i64, worker: &str, why: &str, orderer: &Orderer) -> Value {
+pub fn waiting(item: i64, why: &str, orderer: &Orderer) -> Value {
   let number = item.to_string();
-  let order =
-    fill_marks(&JOB_NOTICES.waiting_order, &[("item", &number), ("worker", worker), ("why", why)]);
+  let order = fill_marks(&JOB_NOTICES.waiting_order, &[("item", &number), ("why", why)]);
 
   instruction("job-waiting", item, orderer, format!("The job of item #{item} waits"), order)
 }
@@ -706,11 +481,7 @@ pub fn awaits_close(item: i64, lease: i64, orderer: &Orderer) -> Value {
 /// A person's question still open past its due time, told to the orderer of the item it was asked on.
 pub fn question_due(question: &Value, orderer: &Orderer) -> Value {
   let id = id_of(question);
-  let number = id.to_string();
-  let item = question["itemId"].as_i64().map_or_else(|| "none".to_owned(), |item| item.to_string());
-  let choices = choices_of(question);
-  // The supervisor's own wait passed once: it is told to settle it or put it to the owner; a person's question is
-  // put to him again.
+  // The supervisor's own wait passed once: it is told so; a person's question is put to him again.
   let held = question["addressee"] == "supervisor";
   let order = fill_marks(
     if held {
@@ -718,15 +489,8 @@ pub fn question_due(question: &Value, orderer: &Orderer) -> Value {
     } else {
       &JOB_NOTICES.question_due_order
     },
-    &[
-      ("question", &number),
-      ("item", &item),
-      ("asker", question["askerName"].as_str().unwrap_or("a run")),
-      ("text", question["text"].as_str().unwrap_or_default()),
-      ("choices", if choices.is_empty() { "an open answer" } else { &choices }),
-    ],
+    &[("question", &id.to_string()), ("item", &item_of(question))],
   );
-
   let kind = if held { "job-question-due-supervisor" } else { "job-question-due" };
 
   instruction(kind, id, orderer, format!("Question #{id} is past its due time"), order)
@@ -734,27 +498,16 @@ pub fn question_due(question: &Value, orderer: &Orderer) -> Value {
 
 /// A question its due time passed on with no answer, settled on its recommendation, told to the orderer of the
 /// item it was asked on: the settling reply's answer, its `choice` where it named one of the choices and its
-/// `text` otherwise, and the recommendation's reason; the item as the question names it, none where the service
-/// no longer holds it.
-pub fn question_settled(reply: &Value, question: Option<&Value>, orderer: &Orderer) -> Value {
+/// `text` otherwise.
+pub fn question_settled(reply: &Value, orderer: &Orderer) -> Value {
   let id = reply["questionId"].as_i64().unwrap_or_default();
-  let number = id.to_string();
   let answer = match reply["choice"].as_str() {
     Some(choice) if !choice.is_empty() => choice.to_owned(),
     _ => reply["text"].as_str().unwrap_or_default().to_owned(),
   };
-  let item = question
-    .and_then(|question| question["itemId"].as_i64())
-    .map(|item| fill_marks(&JOB_NOTICES.question_settled_item, &[("item", &item.to_string())]))
-    .unwrap_or_default();
   let order = fill_marks(
     &JOB_NOTICES.question_settled_order,
-    &[
-      ("question", &number),
-      ("item", &item),
-      ("answer", &answer),
-      ("why", reply["why"].as_str().unwrap_or_default()),
-    ],
+    &[("question", &id.to_string()), ("answer", &answer)],
   );
 
   instruction(
@@ -772,19 +525,13 @@ pub fn owner_hears_failure(member: &Value, orderer: &Orderer) -> bool {
   orderer.room.is_some() && matches!(member["outcome"].as_str(), Some("failed" | "blocked"))
 }
 
-/// A job that failed in `room`, told in `owner_room`, the private room of the account it belongs to, or where the
-/// receiver places it where that is none.
-pub fn failed(member: &Value, room: Option<i64>, owner_room: Option<i64>) -> Value {
+/// A job that failed in a room other than the owner's, told in `owner_room`, the private room of the account it
+/// belongs to, or where the receiver places it where that is none.
+pub fn failed(member: &Value, owner_room: Option<i64>) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let order = fill_marks(
     &JOB_NOTICES.failed_order,
-    &[
-      ("job", &member["id"].as_i64().unwrap_or_default().to_string()),
-      ("item", &item.to_string()),
-      ("worker", member["workerName"].as_str().unwrap_or_default()),
-      ("outcome", member["outcome"].as_str().unwrap_or_default()),
-      ("room", &room.map_or_else(|| "none".to_owned(), |room| room.to_string())),
-    ],
+    &[("item", &item.to_string()), ("outcome", member["outcome"].as_str().unwrap_or_default())],
   );
 
   instruction(
@@ -813,7 +560,6 @@ pub async fn tell_waiting(
     return;
   };
   let item = member["itemId"].as_i64().unwrap_or_default();
-  let worker = member["workerName"].as_str().unwrap_or_default();
 
   if item <= 0 {
     return;
@@ -821,7 +567,7 @@ pub async fn tell_waiting(
 
   let orderer = crate::job_end::orderer(vars, member).await;
 
-  match outbox::owe(db, vars, Notice::instruction(waiting(item, worker, why, &orderer), Keep::Once)).await {
+  match outbox::owe(db, vars, Notice::instruction(waiting(item, why, &orderer), Keep::Once)).await {
     Ok(()) => {
       println!("job of item #{item}: its wait owed to its orderer");
 
@@ -840,15 +586,10 @@ pub async fn tell_waiting(
 }
 
 /// A job standing `starting` past the policy's span, with what it waits for as it stands now.
-pub fn starting_long(item: i64, worker: &str, minutes: i64, why: &str, orderer: &Orderer) -> Value {
+pub fn starting_long(item: i64, minutes: i64, why: &str, orderer: &Orderer) -> Value {
   let order = fill_marks(
     &JOB_NOTICES.starting_order,
-    &[
-      ("item", &item.to_string()),
-      ("worker", worker),
-      ("minutes", &minutes.to_string()),
-      ("why", why),
-    ],
+    &[("item", &item.to_string()), ("minutes", &minutes.to_string()), ("why", why)],
   );
 
   instruction(
@@ -888,10 +629,9 @@ pub async fn long_starts(
     let held: Option<String> = row.try_get("", "held_for").map_err(|why| why.to_string())?;
     let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
     let item = member["itemId"].as_i64().unwrap_or_default();
-    let worker = member["workerName"].as_str().unwrap_or_default();
     let why = held.unwrap_or_else(|| JOB_NOTICES.starting_unsaid.clone());
     let orderer = crate::job_end::orderer(vars, &member).await;
-    let notice = starting_long(item, worker, (now - started) / 60_000, &why, &orderer);
+    let notice = starting_long(item, (now - started) / 60_000, &why, &orderer);
 
     match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
       Ok(()) => {
@@ -1004,14 +744,8 @@ pub async fn long_waits(
     let raised: Option<i64> = row.try_get("", "wait_raised_at").map_err(read)?;
     let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
     let item = member["itemId"].as_i64().unwrap_or_default();
-    let worker = member["workerName"].as_str().unwrap_or_default();
     let minutes = ((now - since) / 60_000).to_string();
-    let marks = [
-      ("item", item.to_string()),
-      ("worker", worker.to_owned()),
-      ("minutes", minutes),
-      ("why", why),
-    ];
+    let marks = [("item", item.to_string()), ("minutes", minutes), ("why", why)];
     let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
 
     if last.unwrap_or(since) <= retell {
@@ -1155,7 +889,6 @@ pub async fn long_reviews(
     let marks = [
       ("job", id.to_string()),
       ("item", item.to_string()),
-      ("worker", worker.clone()),
       ("minutes", minutes.to_string()),
       ("why", why),
     ];
@@ -1269,14 +1002,14 @@ pub async fn long_reviews(
   Ok(told)
 }
 
-/// A job whose first turn went out on `road` told to its orderer (docs/agent-control.md, 「A job's start is told to
+/// A job whose first turn went out on the model `model` told to its orderer (docs/agent-control.md, 「A job's start is told to
 /// its orderer」); a deployment naming no job service or no receiver tells nothing, and a notice the store would not
 /// take is said and fails nothing.
 pub async fn tell_started(
   db: &sea_orm::DatabaseConnection,
   vars: &BTreeMap<String, String>,
   member: &Value,
-  road: &str,
+  model: &str,
 ) {
   let (Some(_), Some(_)) = (JobService::of(vars), outbox::Receiver::of(vars)) else {
     return;
@@ -1287,20 +1020,17 @@ pub async fn tell_started(
     return;
   }
 
-  let minutes = (crate::now_ms() - member["startedAt"].as_i64().unwrap_or_else(crate::now_ms)) / 60_000;
   let order = fill_marks(
     &JOB_NOTICES.started_order,
     &[
       ("item", &item.to_string()),
-      ("worker", member["workerName"].as_str().unwrap_or_default()),
       (
         "agent",
         member["agentName"]
           .as_str()
           .unwrap_or_else(|| member["workerName"].as_str().unwrap_or_default()),
       ),
-      ("road", road),
-      ("minutes", &minutes.max(0).to_string()),
+      ("model", model),
     ],
   );
   let orderer = crate::job_end::orderer(vars, member).await;

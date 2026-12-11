@@ -9,20 +9,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use agency_server::agent_roles::job_role;
-use agency_server::job_notices::Catalogue;
 use agency_server::queue::orderer::Orderer;
-use agency_server::queue::settings;
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{
-  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, catalogue, draft_of, drafts_due,
-  goal_head, held, idle_agents, reasons, unlaunchable,
+  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, draft_of, drafts_due, held,
+  idle_agents, reasons, unlaunchable,
 };
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::Uri;
 use axum::response::IntoResponse;
-use policy::queue_idle::QUEUE_IDLE;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -157,13 +154,6 @@ fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_
   assert_eq!(why.kind, "agents_unusable");
   assert!(why.must_be_mended(), "a seat that cannot be used is told to its orderer");
   assert!(why.text.contains("coder-a (the engine of opus stands aside: loading)"), "{}", why.text);
-
-  let listed = catalogue(&held, 0).text(None);
-
-  assert!(
-    listed.contains("- coder-a (coder, opus): the engine of opus stands aside: loading"),
-    "{listed}"
-  );
 
   let kept: Vec<(String, String)> =
     reasons(&held).into_iter().map(|reason| (reason.subject, reason.kind)).collect();
@@ -619,20 +609,6 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
     (Some(2432), Some("item #2432"), None, Some("w1"), Some("supervisor-a"))
   );
 
-  // An item that says what its work is to reach is told with those words; an item raised before a goal was
-  // a field is told with the one text it has.
-  let asked = draft_of(&json!({
-    "id": 2436, "title": "asked anew", "state": "draft", "brief": "an older text",
-    "goal": "what the work is to reach",
-  }))
-  .unwrap();
-
-  assert_eq!(asked.goal, "what the work is to reach");
-
-  let older = draft_of(&json!({"id": 2437, "title": "an older row", "brief": "do it"})).unwrap();
-
-  assert_eq!(older.goal, "do it");
-
   let asked =
     draft_of(&json!({ "id": 7, "title": "asked", "requesterName": "member", "roomId": 5 })).unwrap();
 
@@ -650,45 +626,28 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
 }
 
 #[test]
-fn a_draft_is_told_as_a_job_order_with_its_kind_event_and_the_start_of_its_goal() {
-  let goal = (1..=40).map(|line| format!("line {line}\n\n")).collect::<String>();
+fn a_draft_is_told_as_one_line_with_its_kind_event_who_raised_it_and_where() {
   let draft = Draft {
     id: 2434,
-    title: "a follow-up".to_owned(),
     raised_by: Some("item #2432".to_owned()),
     parent: Some(2432),
     repository: Some("w1".to_owned()),
-    goal,
     room: None,
     ordered_by: Some("supervisor-a".to_owned()),
   };
   let told = approval_instruction(&draft, &room(Some(-9_000_000_000_003)));
-  let order = told["said"]["order"].as_str().unwrap();
 
   assert_eq!(told["sort"], "job");
   assert_eq!(told["kind"], "item-awaits-approval:2434");
   assert_eq!(told["events"], json!(["item-awaits-approval:#2434"]));
   assert_eq!(told["room"], json!(-9_000_000_000_003_i64));
+  assert_eq!(told["said"]["order"], "#2434 draft awaits approval: raised by item #2432, w1");
+  assert_eq!(told.get("whisper"), None, "a draft awaiting approval is told in the room");
   assert_eq!(
     approval_instruction(&draft, &room(None))["room"],
     Value::Null,
     "the owner's private room"
   );
-
-  for word in ["#2434", "a follow-up", "item #2432", "w1", "line 1"] {
-    assert!(order.contains(word), "{order}");
-  }
-
-  assert_no_instruction(order);
-
-  let head = goal_head(&draft.goal);
-
-  assert_eq!(head.lines().count(), QUEUE_IDLE.draft_goal_lines, "{head}");
-  assert!(!head.contains("\n\n") && !order.contains("line 40"), "{order}");
-
-  let long = goal_head(&"x".repeat(QUEUE_IDLE.draft_goal_chars + 10));
-
-  assert_eq!(long.chars().count(), QUEUE_IDLE.draft_goal_chars + 1, "cut, with its mark");
 }
 
 type Calls = Arc<Mutex<Vec<(String, Value)>>>;
@@ -954,7 +913,7 @@ fn held_with(id: i64, reason: &str, waits: Value) -> Value {
 }
 
 #[test]
-fn a_held_item_whose_wait_ended_is_told_with_its_reason_and_each_moment_and_no_instruction() {
+fn a_held_item_whose_wait_ended_is_told_as_one_line_with_its_reason_and_each_moment() {
   let item = held_with(
     2650,
     "waits on the parser and its deployment",
@@ -964,63 +923,17 @@ fn a_held_item_whose_wait_ended_is_told_with_its_reason_and_each_moment_and_no_i
     ]),
   );
   let told = agency_server::job_notices::wait_ended(&item, &room(Some(-9100)));
-  let order = told["said"]["order"].as_str().unwrap();
-
   assert_eq!(
     (&told["sort"], &told["kind"], &told["room"]),
     (&json!("job"), &json!("item-wait-ended:2650"), &json!(-9100))
   );
   assert_eq!(told["events"], json!(["item-wait-ended:#2650"]));
-
-  for word in [
-    "#2650",
-    "after",
-    "waits on the parser and its deployment",
-    "#2649 to be done (it came)",
-    "#2651 to go live (it can no longer come",
-  ] {
-    assert!(order.contains(word), "{word}: {order}");
-  }
-
-  assert_no_instruction(order);
-}
-
-// "Every held item is listed with why it is held and what it waits for" (docs/agent-control.md, 「The queue's
-// standing, and which notices carry it」), whole whatever cuts the waiting ones; a hold naming no moment says so.
-#[test]
-fn the_standing_lists_every_held_item_with_why_it_is_held_and_what_it_waits_for() {
-  use agency_server::watches::queue_idle::held_item_of;
-
-  let empty = standing(vec![], &[]);
-
-  assert!(
-    !catalogue(&empty, 0).text(None).contains("Held items"),
-    "no heading where nothing is held"
-  );
-
-  let standing = Standing {
-    held: [
-      held_with(4755, "starts once #4745 is live", json!([{ "item": 4745, "until": "live" }])),
-      held_with(4756, "waits on the owner's word", json!([])),
-    ]
-    .iter()
-    .filter_map(held_item_of)
-    .collect(),
-    ..empty
-  };
-  let text = catalogue(&standing, 0).text(Some(0));
-  let lines: Vec<&str> = text.lines().collect();
-  let heading = lines.iter().position(|line| line.starts_with("Held items")).expect("{text}");
-
   assert_eq!(
-    lines[heading + 1..],
-    [
-      "- #4755 after: held because starts once #4745 is live; it waits for #4745 to go live (still to come)",
-      "- #4756 after: held because waits on the owner's word; its hold names nothing it waits for, so nothing \
-       will say when it can go on",
-    ],
-    "held items stand whole even where a most cuts the waiting ones: {text}"
+    told["said"]["order"],
+    "#2650 held (waits on the parser and its deployment), every moment it waits for has ended: #2649 to be \
+     done (it came); #2651 to go live (it can no longer come: that item was dropped or merged)"
   );
+  assert_eq!(told.get("whisper"), None, "the end of a wait is told in the room");
 }
 
 fn on_model(id: i64, model: &str) -> Open {
@@ -1112,9 +1025,10 @@ async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent
     .unwrap_or_default()
     .to_owned();
 
-  assert!(
-    order.contains("model=rare-model") && order.contains("the scout role:\n- scout-01"),
-    "{order}"
+  assert_eq!(
+    order,
+    "#96 model=rare-model for scout: no agent switched on runs it; agents: - scout-01: deepseek/deepseek-flash",
+    "one line"
   );
   assert_no_instruction(&order);
 
@@ -1305,10 +1219,12 @@ fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_
   assert_eq!(why(&standing), "every agent that could take it is busy: coder-platform");
 }
 
-// "The queue's standing, and which notices carry it": the idle agents with their roles and models, and each waiting
-// item an orderer could move, in the queue's order, with why it does not start.
+// "The queue's standing, and why each item waits": each waiting item has its reason kept as a record, whose it is said
+// to be, and the idle agents' line ends on the one reason every waiting item an orderer could move shares.
 #[test]
-fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start() {
+fn each_waiting_item_keeps_its_reason_and_the_agents_line_shares_one_that_all_stand_under() {
+  use agency_server::watches::queue_idle::shared_reason;
+
   let mut ready = for_coder(1);
   let mut busy = for_coder(2);
   let mut no_model = for_coder(3);
@@ -1334,338 +1250,63 @@ fn the_catalogue_names_the_idle_agents_and_why_each_waiting_item_does_not_start(
     paused: vec![paused],
     ..standing(vec![no_checkout, no_model, busy, ready], &["w1"])
   };
-  let text = catalogue(&standing, 0).text(None);
-  let lines: Vec<&str> = text.lines().collect();
+  let kept = reasons(&standing);
+  let why = |subject: &str| kept.iter().find(|reason| reason.subject == subject).unwrap().reason.clone();
 
-  assert!(lines.contains(&"- coder-free (coder, model-a)"), "{text}");
-  assert!(!text.contains("- coder-busy (coder"), "a busy agent is no idle one: {text}");
-
-  let first = |id: &str| lines.iter().position(|line| line.starts_with(&format!("- #{id} "))).unwrap();
-
-  assert!(lines[first("1")].ends_with("it can start now on coder-free"), "{text}");
-  assert!(
-    lines[first("2")].ends_with("every agent that could take it is busy: coder-busy"),
-    "{text}"
+  assert!(why("item:1").ends_with("it can start now on coder-free"), "{}", why("item:1"));
+  assert_eq!(why("item:2"), "every agent that could take it is busy: coder-busy");
+  assert_eq!(why("item:3"), "no coder agent switched on runs model-none");
+  assert_eq!(
+    why("item:4"),
+    "every checkout w2 names is at work, and none is made for it on this machine"
   );
-  assert!(lines[first("3")].ends_with("no coder agent switched on runs model-none"), "{text}");
-  assert!(
-    lines[first("4")]
-      .ends_with("every checkout w2 names is at work, and none is made for it on this machine"),
-    "{text}"
+  assert_eq!(why("item:5"), "its queue held-queue gives no lease");
+  assert_eq!(shared_reason(&standing), None, "the items stand under different reasons");
+
+  // Where every one of them waits on the same thing, the idle agents' line says it once.
+  let alike = Standing {
+    agents: vec![coder("coder-busy", "model-a")],
+    carrying: vec!["coder-busy".to_owned()],
+    roles: vec!["coder".to_owned()],
+    ..standing.clone()
+  };
+  let alike = Standing {
+    open: vec![
+      Open {
+        position: 1,
+        ..for_coder(1)
+      },
+      Open {
+        position: 2,
+        ..for_coder(2)
+      },
+    ],
+    paused: vec![],
+    ..alike
+  };
+
+  assert_eq!(
+    shared_reason(&alike).as_deref(),
+    Some("every agent that could take it is busy: coder-busy"),
+    "{:?}",
+    reasons(&alike)
   );
-  assert!(lines[first("5")].ends_with("its queue held-queue gives no lease"), "{text}");
-  assert!(
-    first("1") < first("2") && first("4") < first("5"),
-    "the queue's order, the paused after: {text}"
-  );
 
-  // "An item its own orderer let wait is counted, never listed": its reason is that orderer's own word, said with
-  // todo_wait, and the standing gives it no line of its own.
-  let mut held = standing.clone();
+  // "An item its own orderer let wait" is no item an orderer could move: its reason is that orderer's own word, kept
+  // as a record whose source says so, and it shares nothing with the others.
+  let mut held = alike.clone();
 
-  held.open[3].waiting_why = Some("waits for the owner's review of #3".to_owned());
+  held.open[0].waiting_why = Some("waits for the owner's review of #3".to_owned());
 
-  let text = catalogue(&held, 0).text(None);
-
-  assert!(!text.contains("- #1 "), "the item its orderer let wait is not listed: {text}");
-  assert!(
-    text.ends_with("- 1 more waiting items stand under their orderer's own wait and are not listed"),
-    "{text}"
-  );
-  assert!(text.contains("- #2 "), "every other waiting item keeps its line: {text}");
-
-  // Its record stands all the same, whose it is said to be, so the screen and the standing's counts read one thing.
   let kept = reasons(&held);
   let reason = kept.iter().find(|reason| reason.subject == "item:1").expect("its reason");
 
   assert_eq!((reason.code.as_str(), reason.source.as_str()), ("seat-wait", "orderer"));
   assert!(reason.reason.contains("its orderer lets it wait"), "{}", reason.reason);
-
-  // Two of them are counted together, in one line.
-  let mut two = held.clone();
-
-  two.open[2].waiting_why = Some("nothing may run beside it".to_owned());
-
-  let text = catalogue(&two, 0).text(None);
-
-  assert!(
-    text.ends_with("- 2 more waiting items stand under their orderer's own wait and are not listed"),
-    "{text}"
-  );
-  assert!(!text.contains("- #2 "), "{text}");
-}
-
-// "carried while it is no older than its freshness ... a notice owed before any pass has read the queue, or once
-// the standing is older, carries its order alone"
-#[test]
-fn a_notice_carries_the_standing_while_it_is_fresh_and_none_after() {
-  use agency_server::job_notices::standing;
-
-  agency_server::job_notices::hold_catalogue(crate_now(), idle_only());
-
-  assert!(
-    standing("agents-unused", Some(9_100_011), crate_now()).is_some(),
-    "fresh, so it is carried"
-  );
-
-  agency_server::job_notices::hold_catalogue(crate_now() - 301_000, idle_only());
-
-  assert!(
-    standing("agents-unused", Some(9_100_012), crate_now()).is_none(),
-    "older than its freshness, so the order stands alone"
-  );
-}
-
-// "Only a notice that asks the orderer something about the queue carries it ... A kind the policy names nothing
-// carries none": the standing stands under a seat's ask, an idle agent, a failed launch and a paused queue, and
-// under nothing a machine, a job, a question or a review tells.
-#[test]
-fn only_the_kinds_that_ask_about_the_queue_carry_the_standing() {
-  use agency_server::job_notices::standing;
-
-  agency_server::job_notices::hold_catalogue(crate_now(), idle_only());
-
-  for event in [
-    "queue-ask",
-    "agents-unused",
-    "item-queue-paused",
-    "item-unlaunchable",
-    "item-agent-refused",
-    "item-role-unknown",
-    "item-no-candidate",
-    "item-waits-for-room",
-  ] {
-    assert!(
-      standing(event, Some(9_100_021), crate_now()).is_some(),
-      "{event} asks about the queue and carries no standing"
-    );
-  }
-
-  for event in [
-    "machine-room-held",
-    "machine-room-returned",
-    "job-started",
-    "job-ended",
-    "job-failed",
-    "job-waiting",
-    "job-waiting-long",
-    "job-starting-long",
-    "job-review",
-    "job-review-parked",
-    "job-question-due",
-    "job-question-settled",
-    "question-awaits-answer",
-    "queue-ask-refused",
-    "item-closed",
-    "item-opened",
-    "item-lease-changed",
-    "item-lease-expired",
-    "item-queue-resumed",
-    "item-moved-under-job",
-    "item-awaits-approval",
-    "item-wait-ended",
-    "item-awaits-deploy",
-    "deploy-started",
-    "deploy-live",
-    "deploy-failed",
-    "model-state",
-    "node-link",
-    "a-kind-the-policy-names-nothing",
-  ] {
-    assert!(
-      standing(event, Some(9_100_022), crate_now()).is_none(),
-      "{event} asks nothing of the queue yet carries a standing"
-    );
-  }
-}
-
-/// The standing an hour old, read at the clock now: one idle agent and one item that could start.
-fn idle_only() -> Catalogue {
-  Catalogue {
-    lines: vec![
-      "The queue as it stands".to_owned(),
-      "Idle agents:".to_owned(),
-      "- coder-a (coder, model-a)".to_owned(),
-      "Waiting items an orderer could move, and why each does not start:".to_owned(),
-    ],
-    waiting: vec!["- #7 takes the mend: it can start now on coder-a".to_owned()],
-    counted: vec![],
-    held: vec![],
-  }
-}
-
-fn crate_now() -> i64 {
-  agency_server::now_ms()
-}
-
-// "A notice of a kind that room has already been told says the change alone ... the first notice of a kind in a
-// room carries it whole, and every later one of that same kind in that room, while the room's run of that kind
-// holds, carries only the lines it did not carry there before ... Past the run a notice carries the standing whole
-// again" (docs/agent-control.md, 「The queue's standing, and which notices carry it」).
-#[test]
-fn a_room_already_told_a_kind_is_read_only_what_moved() {
-  use agency_server::job_notices::carried_in;
-
-  let room = Some(9_100_031);
-  let whole = |moved: Vec<&str>| {
-    let mut lines = idle_only().lines;
-
-    lines.extend(moved.into_iter().map(str::to_owned));
-    lines
-  };
-  let first = carried_in(room, "agents-unused", whole(vec!["- #7 takes the mend"]), 1_000, 2_000);
-
-  assert!(first.starts_with("The queue as it stands"), "{first}");
-  assert!(first.contains("- #7 takes the mend"), "{first}");
-
-  // The same standing again: the room has read it, so nothing of it is read to it twice.
-  let same = carried_in(room, "agents-unused", whole(vec!["- #7 takes the mend"]), 1_000, 3_000);
-
-  assert!(same.starts_with("What has changed in the queue since the notice above"), "{same}");
-  assert_eq!(same.lines().count(), 2, "its heading and the one line saying nothing moved: {same}");
-  assert!(same.contains("nothing has moved in the queue"), "{same}");
-
-  // One item joined the standing and one changed its reason: only those two lines are read again.
-  let moved = carried_in(
-    room,
-    "agents-unused",
-    whole(vec!["- #7 stands behind another: every seat is busy", "- #8 takes the mend"]),
-    1_000,
-    4_000,
-  );
-
-  assert!(moved.starts_with("What has changed in the queue since the notice above"), "{moved}");
-  assert!(moved.contains("- #8 takes the mend"), "{moved}");
-  assert!(moved.contains("- #7 stands behind another"), "{moved}");
-  assert!(
-    !moved.contains("- coder-a (coder, model-a)"),
-    "the idle agent was read already: {moved}"
-  );
-
-  // A run ends: past its span the room reads the queue whole again, and the lines carried before are read again
-  // with it.
-  let past = carried_in(
-    room,
-    "agents-unused",
-    whole(vec!["- #7 stands behind another: every seat is busy", "- #8 takes the mend"]),
-    1_000,
-    4_000 + 1_800_001,
-  );
-
-  assert!(past.starts_with("The queue as it stands"), "{past}");
-  assert!(past.contains("- coder-a (coder, model-a)"), "{past}");
-
-  // Another room reads the whole standing: the run is one room's own, and another kind's run apart from it.
-  assert!(
-    carried_in(Some(9_100_032), "agents-unused", whole(vec![]), 1_000, 2_000)
-      .starts_with("The queue as it stands"),
-    "another room is told the queue whole"
-  );
-  assert!(
-    carried_in(Some(9_100_031), "item-queue-paused", whole(vec![]), 1_000, 2_000)
-      .starts_with("The queue as it stands"),
-    "another kind begins its own run in the same room"
-  );
-  assert!(
-    carried_in(None, "agents-unused", whole(vec![]), 1_000, 2_000).starts_with("The queue as it stands"),
-    "the owner's private room, which names none, stands a run of its own"
-  );
-}
-
-// "Every waiting item is listed unless the owner sets a most; with a most set, the items past it are counted in one
-// line, and no such line stands where nothing is left out."
-#[test]
-fn the_standing_lists_every_waiting_item_unless_a_most_is_set() {
-  let items: Vec<Open> = (1..=20)
-    .map(|id| Open {
-      position: id,
-      ..for_coder(id)
-    })
-    .collect();
-  let held = catalogue(&standing(items, &["w1"]), 0);
-  let every = held.text(None);
-  let listed = |text: &str| text.lines().filter(|line| line.starts_with("- #")).count();
-
-  assert_eq!(listed(&every), 20, "{every}");
-  assert!(!every.contains("left out"), "{every}");
-
-  let cut = held.text(Some(15));
-
-  assert_eq!(listed(&cut), 15, "{cut}");
-  assert!(cut.ends_with("- 5 more waiting items are left out"), "{cut}");
-  assert!(!held.text(Some(20)).contains("left out"));
-
-  // "The most cuts the listed items only, and the line counting what the cut leaves out counts those alone": the
-  // items their own orderer let wait stand counted apart from the most, so no most hides them.
-  let mut waits: Vec<Open> = (1..=20)
-    .map(|id| Open {
-      position: id,
-      waiting_why: (id <= 8).then(|| "nothing may run beside it".to_owned()),
-      ..for_coder(id)
-    })
-    .collect();
-
-  waits.reverse();
-
-  let held = catalogue(&standing(waits, &["w1"]), 0);
-
-  assert_eq!(listed(&held.text(Some(5))), 5, "{}", held.text(Some(5)));
-  assert!(
-    held.text(Some(5)).contains("- 7 more waiting items are left out"),
-    "of the 12 an orderer could move, 5 stand listed: {}",
-    held.text(Some(5))
-  );
-  assert!(
-    held
-      .text(Some(5))
-      .contains("- 8 more waiting items stand under their orderer's own wait"),
-    "the orderer's own waits are counted whole, cut or no cut: {}",
-    held.text(Some(5))
-  );
-  assert_eq!(listed(&held.text(None)), 12, "{}", held.text(None));
-  assert!(
-    held
-      .text(None)
-      .ends_with("- 8 more waiting items stand under their orderer's own wait and are not listed"),
-    "and that count stands last: {}",
-    held.text(None)
-  );
-}
-
-// "Both settings are read from the store at every minute pass and again as PATCH /settings changes them, so a change
-// holds from the next notice": a row written is the next read's word, a row that is no whole number at least its least
-// is none, and a row given back returns the default.
-#[tokio::test]
-async fn the_standing_s_settings_are_read_from_the_store_at_each_read() {
-  use agency_server::job_notices::CatalogueSettings;
-  use agency_server::notice_settings::{STANDING_FRESH_SECONDS, STANDING_MOST_ITEMS};
-
-  let scratch = Scratch::new().await;
-  let db = scratch.db();
-
-  assert_eq!(CatalogueSettings::read(db).await, CatalogueSettings::default());
-  assert_eq!(CatalogueSettings::default().most, None);
-
-  STANDING_MOST_ITEMS.write(db, Some(3)).await.unwrap();
-  STANDING_FRESH_SECONDS.write(db, Some(90)).await.unwrap();
-
   assert_eq!(
-    CatalogueSettings::read(db).await,
-    CatalogueSettings {
-      fresh_ms: 90_000,
-      most: Some(3)
-    }
+    shared_reason(&held).as_deref(),
+    Some("every agent that could take it is busy: coder-busy")
   );
-
-  settings::set(db, STANDING_MOST_ITEMS.row, "0").await.unwrap();
-  settings::set(db, STANDING_FRESH_SECONDS.row, "soon").await.unwrap();
-
-  assert_eq!(CatalogueSettings::read(db).await, CatalogueSettings::default());
-
-  STANDING_MOST_ITEMS.write(db, Some(4)).await.unwrap();
-  STANDING_MOST_ITEMS.write(db, None).await.unwrap();
-
-  assert_eq!(CatalogueSettings::read(db).await.most, None);
 }
 
 // The held-off seat asks for nothing while another of the same place still may; the standing read afresh after a
@@ -1698,11 +1339,10 @@ fn a_seat_held_off_asks_for_nothing_while_another_seat_still_may() {
 }
 
 // "A seat freed by a job that waits is told with that job": free for one more job it is, and no idle agent. The
-// standing names the job and what it waits on under a heading of its own, keeps that reason on its row, and the
-// seat is still one an item could start on (docs/agent-control.md, 「When an agent is idle with a job of its own
+// standing keeps that reason on its row, and the seat is still one an item could start on (docs/agent-control.md, 「When an agent is idle with a job of its own
 // resting」).
 #[test]
-fn a_seat_holding_a_resting_job_is_told_with_that_job_and_never_as_idle() {
+fn a_seat_holding_a_resting_job_keeps_its_reason_with_that_job_and_never_reads_idle() {
   let held = Standing {
     agents: vec![coder("coder-rest", "opus"), coder("coder-free", "opus")],
     roles: vec!["coder".to_owned()],
@@ -1716,28 +1356,6 @@ fn a_seat_holding_a_resting_job_is_told_with_that_job_and_never_as_idle() {
     )]),
     ..standing(vec![for_coder(1)], &["w1"])
   };
-  let text = catalogue(&held, 0).text(None);
-  let lines: Vec<&str> = text.lines().collect();
-
-  assert!(
-    !lines.contains(&"- coder-rest (coder, opus)"),
-    "a resting seat keeps no idle line: {text}"
-  );
-  assert!(lines.contains(&"- coder-free (coder, opus)"), "an idle seat keeps its own: {text}");
-  assert!(text.contains("Free agents whose own jobs are waiting:"), "{text}");
-  assert!(
-    lines.iter().any(|line| {
-      line.starts_with(
-        "- coder-rest (coder, opus): its job 908538 of item #4483 resting on its own background work",
-      )
-    }),
-    "the seat is named with its job and what it waits on: {text}"
-  );
-  assert!(
-    lines.iter().any(|line| line.starts_with("- #1 ") && line.contains("coder-rest")),
-    "the item still reads the seat as one it could start on: {text}"
-  );
-
   let kept = reasons(&held);
   let reason = kept.iter().find(|one| one.subject == "agent:coder-rest").expect("its reason");
 
@@ -1761,7 +1379,12 @@ fn a_seat_holding_a_resting_job_is_told_with_that_job_and_never_as_idle() {
     )]),
     ..held
   };
-  let text = catalogue(&command, 0).text(None);
+  let kept = reasons(&command);
+  let reason = kept.iter().find(|one| one.subject == "agent:coder-rest").expect("its reason");
 
-  assert!(text.contains("its job 7 of item #9 standing in a shell command of its turn"), "{text}");
+  assert!(
+    reason.reason.contains("its job 7 of item #9 standing in a shell command of its turn"),
+    "{}",
+    reason.reason
+  );
 }

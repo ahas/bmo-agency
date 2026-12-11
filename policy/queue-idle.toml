@@ -1,53 +1,60 @@
 # The queue's minute pass (docs/agent-control.md): how often the queue is looked at; and, for a draft awaiting
-# approval, how much of what the item says its work is to reach the supervisor is told, in lines and at most in
-# characters, and the data it is told, `{item}`, `{title}`, `{raised_by}`, `{repository}` and `{goal}` marking what
-# it carries. What to do with each kind is the next step it carries (policy/job-notices.toml, `[next]`).
+# approval, the data its notice carries, `{item}`, `{raised_by}` and `{repository}` marking what it is filled with;
+# the item's title and goal are read by its number. What to do with each kind is the chat's system page.
 check_seconds = 60
-draft_goal_lines = 6
-draft_goal_chars = 800
-draft_order = "Item #{item} ({title}) is a draft awaiting approval. Raised by: {raised_by}. Repository: {repository}. Its goal begins:\n{goal}"
+draft_order = "#{item} draft awaits approval: raised by {raised_by}, {repository}"
 
 # A free agent that can be used and could take no open item (docs/agent-control.md, 「An idle agent with nothing to
 # take is told to the owner」): how long it stands so before the owner is told, and what he is told, `{agents}`, each
-# as `agents_unused_agent` gives it with `{agent}`, `{role}`, `{provider}`, `{model}` and `{minutes}`, one a line.
+# as `agents_unused_agent` gives it with `{agent}` and `{minutes}`, joined by a comma, and `{shared}`, which is
+# `agents_unused_shared` with `{why}` where every waiting item an orderer could move stands under one reason, and
+# nothing where they do not.
 unused_seconds = 900
-agents_unused_order = "These agents can be used and have had nothing to take:\n{agents}"
-agents_unused_agent = "- {agent} ({role} role, {provider}/{model}), for {minutes} minutes"
+agents_unused_order = "idle: {agents}{shared}"
+agents_unused_agent = "{agent} {minutes}m"
+agents_unused_shared = "; {why}"
 # What the owner is told of a take that cannot work its items, or of a look that has stood stopped
 # (docs/agent-control.md, 「A take that cannot work an item says so」): one instruction, kept while anything stands
-# so and owed again when what it tells changed. `{items}` holds one line each, as `take_failed_item` gives an item
-# with `{item}` and `{why}`, or as `take_failed_look` gives a look that could not run at all. `take_stall_seconds`
-# is how long the look must have stood stopped before it is told, so one restart of what the queue reads tells
-# nobody.
-take_failed_order = "The queue's ordered take could not work these:\n{items}\nNext: mend what the job service or the store refused, for while anything stands so the queue asks nothing about it and never clears its wait; what it can still work goes on being worked."
-take_failed_item = "- item #{item}: {why}"
-take_failed_look = "- the queue's look itself did not run: {why}"
+# so and owed again when what it tells changed. `{items}` holds one part each, joined by a semicolon, as
+# `take_failed_item` gives an item with `{item}` and `{why}`, or as `take_failed_look` gives a look that could not run
+# at all. `take_stall_seconds` is how long the look must have stood stopped before it is told, so one restart of what
+# the queue reads tells nobody.
+take_failed_order = "the queue's take could not work: {items}"
+take_failed_item = "#{item}: {why}"
+take_failed_look = "its look did not run: {why}"
 take_stall_seconds = 120
 # An open item standing under a reason someone outside the queue must mend (docs/agent-control.md, 「A waiting item
 # whose reason someone must mend is told to its orderer」): how long it stands under the same reason before its
-# orderer is told, and what it is told, `{item}`, `{title}`, `{minutes}` and `{why}`.
+# orderer is told, and what it is told, `{item}`, `{minutes}` and `{why}`.
 room_wait_seconds = 600
-room_order = "Item #{item} ({title}) has waited {minutes} minutes and nothing can take it: {why}."
+room_order = "#{item} waited {minutes}m, nothing can take it: {why}"
 
 # The ordered take (docs/agent-control.md, 「A free seat asks for the top item of its place」): an ask's notice
 # stands under the seat's own kind, so the asks one seat puts in turn are one notice and a new one takes the place
 # of an earlier one the room has not read yet; `ask_again_seconds` after an ask is put, the supervisor is told of
-# it again, in place of the notice not yet read, and `ask_order` is what he is told. It marks the seat (`{agent}`,
-# `{role}`, `{provider}`, `{model}`, `{place}`), the item (`{item}`,
-# `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`), what already runs of that
-# repository (`{running}`, each as `ask_running_job` gives it), the engine's own limit (`{limit}`), what the item
-# already waits for (`{waiting}`), the road the seat's run would go out on now (`{road}`, `ask_road_open` or
-# `ask_road_closed` filled, nothing where the ask is told again from an event), the question the answer is given on
-# (`{asked}`) and the answer the orderer already
-# gave this seat, which stands for its run of asks (`{answered}`, `ask_run_answer` filled, nothing where the seat
-# asks with no answer of the orderer's standing behind it).
+# it again, in place of the notice not yet read, and `ask_order` is what he is told: the seat (`{agent}`, `{role}`,
+# `{model}`), the item (`{item}`) and the question the answer is given on (`{asked}`); the item and the seat's
+# standing are read by their numbers.
 take_seconds = 10
 ask_again_seconds = 600
 # How long the `wait` a seat's ask got stands for the seat's run of asks, in seconds, before the seat's next ask is a
 # fresh question with no answer carried (docs/agent-control.md, 「A seat's run of asks stands under the answer already
 # given it」).
 run_answer_seconds = 1800
-ask_order = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for item #{item}.
+# The line the supervisor is told of an ask: `{agent}`, `{role}`, `{model}`, `{item}` and `{asked}`, the question the
+# answer is given on; the question itself carries what `ask_question` says, which the supervisor reads by its
+# number.
+ask_order = "{agent} ({role}, {model}) asks for #{item}: question {asked}"
+# An answer the take could not carry out, told once: `{agent}`, `{item}` and `{said}`, the sentence that says why.
+ask_refused_order = "{agent} asked for #{item}, its answer was not taken: {said}"
+# The question an ask puts to the supervisor, the text of the question at the job service. It marks the seat
+# (`{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`), the item (`{item}`, `{title}`, `{priority}`, `{position}`,
+# `{orderer}`, `{repository}`), what already runs of that repository (`{running}`, each as `ask_running_job` gives
+# it), the engine's own limit (`{limit}`), what the item already waits for (`{waiting}`), the road the seat's run
+# would go out on now (`{road}`, `ask_road_open` or `ask_road_closed` filled, nothing where the ask is told again
+# from an event), the question the answer is given on (`{asked}`) and the answer the orderer already gave this seat,
+# which stands for its run of asks (`{answered}`, `ask_run_answer` filled, nothing where none stands).
+ask_question = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and asks for item #{item}.
 Item: {title}. Priority {priority}, position {position}. Asked by: {orderer}. Repository: {repository}.
 Already running of that repository: {running}. Its engine: {limit}.{road} The item already waits for: {waiting}.
 May this seat take item #{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. Nothing is launched while the ask stands open, and the seat asks nothing else until it is answered.

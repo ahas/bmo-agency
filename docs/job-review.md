@@ -327,22 +327,19 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   for the orderer writes no patch — and a sentence that is wrong because the behaviour behind it is wrong, which is
   the work and not its wording. Where a passage is so garbled that what was done cannot be told, the orderer asks
   the worker that one fact and still writes the report itself.
-- **The orderer is told one check at a time:** an instruction naming the job, the item, the stage, the round, the
-  rejections so far, the check due now and what it requires, the language the run writes its results for a person
-  in, and the words to examine — the report, the answer to its last question, or the owner's word. It closes by
-  naming the
-  actions open on the check and saying that the verdict is the `review_job` call alone, so nothing is written in the
-  room's reply for it (「What the orderer may do」). The supervisor writes its own questions from what it read;
-  nothing composes them for it.
-- **A report's words are told with the check that comes due,** once a round. An answer to a question and the
-  owner's word are told whole with the check they come to, since nothing told them before.
-- **The result language is the run's road's:** read off the road the job's last turn answered on. A run on a
-  registration that names the languages it writes (`docs/own-llm.md`, 「What a registration holds」) writes its
-  results in the goal's language where that is one of them and in English otherwise, and the instruction says
-  so, naming the registration and its languages, and that an English report from it is no reason to send the
-  work back (`docs/worker-language.md`, 「A model that writes only some languages」). Every other run writes them
-  in the language its goal names, and the instruction says that. The words are the policy's
-  (`policy/job-review.toml`).
+- **The orderer is told one check at a time, as one line:** `#<item> review: job <job>, stage <n>/<of>, round
+  <round>, check <check>`, with a note after it where the words under review are the worker's answer to its question,
+  the owner's word, or words agency hands over because it examines nothing itself (and the checks the turn named
+  owed once the change is live). The line carries the check's name and nothing else of it: what the check requires,
+  the verdict's rules, the language the result is written in and the report itself are the chat's system page and
+  the tools it reads the job and the item with (`bmo/jobs` with `full`, the job service's `todo_show`). It is a
+  `whisper`: the verdict is the `review_job` call alone, and nothing is said in the room for it (「What the
+  orderer may do」). The supervisor writes its own questions from what it read; nothing composes them for it.
+- **The words under review are the job's record's,** told by their number: the report stands on the job once a
+  round, and an answer to a question and the owner's word are written into the review's record as they come.
+  Nothing of them is copied into the line, and nothing of the result language is said in it: the page tells the
+  supervisor to read a report in the language it was written and to send nothing back for its language alone
+  (`docs/worker-language.md`, 「A model that writes only some languages」).
 - **The check due stays owed until the orderer moves.** Its instruction is a standing notice
   (`docs/agent-control.md`, 「An item's change is told to its orderer」): told again at every start of agency
   and every `noticeRetellSeconds` after it was last told (agency's setting, `docs/api.md`, 「settings」), under the same kind, so the
@@ -386,13 +383,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 | `escalate` | What the owner is asked, and why | The work is put to the owner (「The owner's word」 below) |
 
 - **The call is the verdict, and the room's reply carries nothing for it:** no action's name and no account of
-  the verdict. The instruction may come into a round that is already writing a reply to the room, as words
-  pushed into a working turn (`docs/agent-control.md`, 「Words that arrive while a turn is working」), and the
-  receiver keeps the reply that round stands on where the answer after the push is its keep mark,
-  `<<KEEP>>`. So the instruction tells the supervisor to answer `<<KEEP>>` where it has nothing to add, never an
-  empty answer, which a turn's door reads as a turn that wrote no answer, and never a mark that sends
-  nothing, which would drop that reply; and, where the instruction came in a round of its own with nothing for
-  the room, a skip naming why.
+  the verdict. The line is a `whisper`, which the receiver marks as processed and not answered in the room, so a
+  round that came for it alone says nothing, and a round that is already writing a reply to the room keeps that
+  reply: no mark stands in the supervisor's words for either.
 - **The call answers the move it made, and nothing of its report:** the job's id, its item, the state the move
   left it in and the review's position as that one writing put it — the stage, how many stages there are, the
   round, the check due, the rejections and the owner's question — so the verdict's answer never carries the words

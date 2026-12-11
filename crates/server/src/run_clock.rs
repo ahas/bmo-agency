@@ -598,10 +598,7 @@ fn log_of(call: &SilentCall, silent: &SilentCallClock) -> String {
     None => String::new(),
   };
 
-  fill_marks(
-    &silent.ask_log,
-    &[("log", &log.path), ("grew", &clock_time(log.grew_at)), ("counts", &counts)],
-  )
+  fill_marks(&silent.ask_log, &[("log", &log.path), ("counts", &counts)])
 }
 
 impl CallAsks {
@@ -677,9 +674,6 @@ impl CallAsks {
       ("minutes", ((now - call.quiet_since) / MINUTE_MS).max(1).to_string()),
       ("awaited", awaited.clone().unwrap_or_default()),
       ("log", log_of(call, silent)),
-      // Only a command the round rests on is told what to do with the ask: a call the turn works is judged by the
-      // run's own progress, and its program is waiting on its result.
-      ("next", if call.background { silent.ask_next.clone() } else { String::new() }),
     ];
     let marks: Vec<(&str, &str)> = marks.iter().map(|(mark, value)| (*mark, value.as_str())).collect();
     // The call is named as the kind of call it is: a command the program left running in its own background and

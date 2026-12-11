@@ -431,7 +431,7 @@ async fn a_repository_nothing_here_deploys_is_told_once_for_each_set_of_its_wait
   assert_eq!(site_told[0]["room"], json!(-700));
   assert_eq!(site_told[0]["events"], json!(["deploy-undeployable:#81"]));
   assert!(order(&site_told[0]).contains("names no [deploy] root"), "{}", order(&site_told[0]));
-  assert!(order(&site_told[0]).contains("#81 (item 81) at aaaa1111"), "{}", order(&site_told[0]));
+  assert!(order(&site_told[0]).contains("#81 at aaaa1111"), "{}", order(&site_told[0]));
   assert_eq!(lost_told.len(), 1, "{lost_told:#?}");
   assert!(
     order(&lost_told[0]).contains(&JOB_NOTICES.deploy_why_no_checkout),
@@ -503,13 +503,9 @@ async fn a_commit_still_waiting_past_the_stale_minutes_is_told_once_with_why_it_
 
   assert_eq!(told.len(), 1, "{told:#?}");
   assert_eq!(told[0]["events"], json!(["deploy-stale:#81"]));
-  assert!(order(&told[0]).contains(&format!("{hours} hours")), "{}", order(&told[0]));
+  assert!(order(&told[0]).contains(&format!("waited {hours}h")), "{}", order(&told[0]));
   assert!(order(&told[0]).contains(&JOB_NOTICES.deploy_why_asked), "{}", order(&told[0]));
-  assert!(
-    order(&told[0]).contains(&format!("#81 (item 81) at {}", &second[..12])),
-    "{}",
-    order(&told[0])
-  );
+  assert!(order(&told[0]).contains(&format!("#81 at {}", &second[..12])), "{}", order(&told[0]));
   assert!(
     told_of(&peers, "deploy-undeployable:web").is_empty(),
     "a repository that deploys is no such one"

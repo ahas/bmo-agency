@@ -5,14 +5,14 @@ use policy::door_words::DOOR_WORDS;
 fn reads_its_clocks_and_each_line_names_the_marks_it_is_filled_by() {
   let words = &BACKGROUND_WORK.words;
 
-  assert!(BACKGROUND_WORK.look_seconds > 0 && BACKGROUND_WORK.result_chars > 0);
+  assert!(BACKGROUND_WORK.look_seconds > 0);
   assert!(BACKGROUND_WORK.stop_bound_seconds * 1_000 > BACKGROUND_WORK.stop_grace_ms);
 
-  for mark in ["{launched}", "{kind}", "{description}", "{status}", "{cuts}", "{result}", "{output}"] {
+  for mark in ["{id}", "{description}", "{status}", "{cuts}", "{output}"] {
     assert!(words.ended.contains(mark), "{mark}");
   }
 
-  for mark in ["{launched}", "{kind}", "{description}", "{why}", "{cuts}"] {
+  for mark in ["{kind}", "{description}", "{why}", "{cuts}"] {
     assert!(words.lost.contains(mark), "{mark}");
   }
 

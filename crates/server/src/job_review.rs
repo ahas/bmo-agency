@@ -1053,7 +1053,6 @@ async fn verifier_passed(
   // (docs/job-review.md, 「The close's turn」).
   let merges = !unmerged(db, id, standing.assignment).await.is_empty();
   let kept = kept_checks(&standing.live_checks);
-  let told = with_live_checks(words.to_owned(), &kept);
   let check = (!merges).then(|| JOB_REVIEW.check.name.clone());
   let written = run(
     db,
@@ -1081,7 +1080,6 @@ async fn verifier_passed(
         .then(|| {
           Told::now(
             Heard::Report,
-            &told,
             Said::Stands {
               live_checks: kept.clone(),
             },
@@ -1293,7 +1291,7 @@ async fn verifier_examined(
       spent.as_ref().and_then(|spent| spent.output_tokens).into(),
       spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
       spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
-      Told::now(Heard::Report, &told, Said::Unsaid).into(),
+      Told::now(Heard::Report, Said::Unsaid).into(),
       rejections.into(),
     ],
   )
@@ -1311,8 +1309,8 @@ async fn verifier_examined(
   let mut labels = json!({});
   tell_heads(&mut labels, held_heads(db, id, standing).await);
 
-  entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
-  tell_check(db, ground.vars(), id, &moved, Heard::Report, &told).await;
+  entry(ground.vars(), id, standing, "report", &told, &standing.worker, labels).await;
+  tell_check(db, ground.vars(), id, &moved, Heard::Report, &Said::Unsaid, None).await;
   moves::moved(db, id, moves::VERIFIER_HANDED, "verifier", standing.stage, standing.round).await;
 
   if let Ok((member, _)) = job(db, id).await {
@@ -1954,31 +1952,6 @@ async fn orderer_of(
   Some((member, orderer))
 }
 
-/// The language a job's run writes its results for a person in, as the order to its orderer names it, read off
-/// the road its last turn answered on (docs/job-review.md, 「The checks」): on a registration that names the
-/// languages it writes, the goal's where it is one of them and English otherwise; on every other road, or where
-/// the registry cannot be read, the goal's.
-pub async fn result_language(db: &DatabaseConnection, road: Option<&Resumed>) -> String {
-  let held = match road {
-    Some(road) if road.provider == crate::control::registry::PROVIDER => {
-      crate::control::registry::registration(db, &road.model).await.unwrap_or_else(|why| {
-        eprintln!("the registration {} was not read for its languages: {}", road.model, why.error);
-
-        None
-      })
-    }
-    _ => None,
-  };
-
-  match held.filter(|held| !held.languages.is_empty()) {
-    Some(held) => fill_marks(
-      &JOB_REVIEW.result_language_listed,
-      &[("model", &held.name), ("languages", &crate::text::listed(&held.languages))],
-    ),
-    None => JOB_REVIEW.result_language_goal.clone(),
-  }
-}
-
 /// The prefix of the key a job's check is owed under, its item's number after it.
 pub const CHECK_OWED: &str = "job-review:";
 
@@ -1993,21 +1966,21 @@ enum Heard {
 }
 
 impl Heard {
-  fn heading(self) -> &'static str {
+  // What the review line says of the words under review where they are not the report.
+  fn note(self) -> &'static str {
     match self {
-      Self::Report => &JOB_REVIEW.report_heading,
-      Self::Answer => &JOB_REVIEW.answer_heading,
-      Self::Ruling => &JOB_REVIEW.ruling_heading,
+      Self::Report => "",
+      Self::Answer => &JOB_REVIEW.review_note_answer,
+      Self::Ruling => &JOB_REVIEW.review_note_ruling,
     }
   }
 }
 
-/// The words a due check is told with, kept on the job as the check comes due, so the sender owes the check where
-/// a stop cut its row off (docs/job-review.md, 「The checks」).
+/// What a due check is told of, kept on the job as the check comes due, so the sender owes the check where a stop
+/// cut its row off (docs/job-review.md, 「The checks」).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Told {
   heard: Heard,
-  words: String,
   /// When the check came due, in epoch milliseconds.
   at: i64,
   /// What the turn that brought the words made of the word that its work is done: unsaid for the owner's word.
@@ -2016,10 +1989,9 @@ struct Told {
 }
 
 impl Told {
-  fn now(heard: Heard, words: &str, said: Said) -> String {
+  fn now(heard: Heard, said: Said) -> String {
     let told = Self {
       heard,
-      words: words.to_owned(),
       at: crate::now_ms(),
       said,
     };
@@ -2220,17 +2192,6 @@ fn named_checks(said: &Said) -> &[String] {
   }
 }
 
-// The words a check is told with, and the checks owed once the change is live under them where any were named, so
-// that whoever examines them reads those too.
-fn with_live_checks(words: String, checks: &[String]) -> String {
-  if checks.is_empty() {
-    return words;
-  }
-  let checks = checks.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n");
-
-  format!("{words}{}", fill_marks(&JOB_REVIEW.live_checks_told, &[("checks", &checks)]))
-}
-
 /// The key a report entry's commit for one repository stands under. An entry's labels are the job service's
 /// metadata of strings, which refuses any other value, so what the review holds per repository takes a key of its
 /// own rather than a structure (docs/job-review.md, 「The record」).
@@ -2273,53 +2234,38 @@ async fn held_heads(db: &DatabaseConnection, id: i64, standing: &Standing) -> BT
   heads
 }
 
-// The check due now owed to the orderer, with the words it examines under their heading: a standing notice, told
-// again until the orderer moves (docs/job-review.md, 「The checks」).
+// The check due now owed to the orderer as one line naming the check: a standing notice, told again until the
+// orderer moves (docs/job-review.md, 「The checks」). The words it examines are read by the orderer from the job's
+// record; the line says what they are where they are not the report, and the checks the turn's word named owed once
+// the change is live; `handed` is why agency hands them over where the orderer does not examine the work.
 async fn tell_check(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   id: i64,
   standing: &Standing,
   heard: Heard,
-  words: &str,
+  said: &Said,
+  handed: Option<String>,
 ) {
-  let heading = heard.heading();
-
-  // An examined report is told with its bundle: the steps that ran on to it were examined by nobody, and their
-  // reports are owed an examination of their own no more than this one's
-  // (docs/job-review.md, 「A bundle and its one verdict」).
-  let words = words.to_owned();
-
   if Receiver::of(vars).is_none() {
     eprintln!("job {id}: its review was not told: no receiver is named");
     return;
   }
-  let Some((member, orderer)) = orderer_of(db, vars, id).await else {
+  let Some((_, orderer)) = orderer_of(db, vars, id).await else {
     return;
   };
   let check = standing.check.clone().unwrap_or_default();
-  let moves = if standing.rejections >= JOB_REVIEW.escalate_after {
-    &JOB_REVIEW.moves_open
-  } else {
-    &JOB_REVIEW.moves_early
-  };
-  let language = result_language(db, standing.session.as_ref()).await;
   let order = fill_marks(
     &JOB_REVIEW.review_order,
     &[
+      ("item", &standing.item.to_string()),
       ("job", &id.to_string()),
-      ("worker", member["workerName"].as_str().unwrap_or_default()),
+      ("stage", &stage_mark(standing.stage, &standing.stages)),
       ("round", &standing.round.to_string()),
-      ("rejections", &standing.rejections.to_string()),
-      ("language", &language),
       ("check", &check),
-      ("requirement", &JOB_REVIEW.check.requirement),
-      ("heading", heading),
-      ("words", &words),
-      ("moves", moves),
+      ("note", &handed.unwrap_or_else(|| format!("{}{}", heard.note(), live_note(said)))),
     ],
   );
-  let order = under(head(vars, standing.item, standing.stage, &standing.stages).await, order);
   let body = instruction(
     "job-review",
     standing.item,
@@ -2330,6 +2276,29 @@ async fn tell_check(
 
   if let Err(why) = outbox::owe(db, vars, Notice::instruction(body, Keep::Standing)).await {
     eprintln!("job {id}: its review's check was not owed: {why}");
+  }
+}
+
+// The checks a turn's word named owed once the change is live, as the review line says them; nothing where it named
+// none.
+fn live_note(said: &Said) -> String {
+  match said {
+    Said::Stands { live_checks } if !live_checks.is_empty() => {
+      fill_marks(&JOB_REVIEW.self_handed_live, &[("checks", &live_checks.join("; "))])
+    }
+    _ => String::new(),
+  }
+}
+
+// Where the work stands in the plan as the review line marks it: `2/4`, `1/1` for a job of one stage, `final`
+// after the last.
+fn stage_mark(stage: Option<i64>, stages: &[String]) -> String {
+  match (stages.len(), stage) {
+    (0 | 1, _) => JOB_REVIEW.stage_mark_one.clone(),
+    (count, Some(stage)) => {
+      fill_marks(&JOB_REVIEW.stage_mark, &[("stage", &stage.to_string()), ("stages", &count.to_string())])
+    }
+    (_, None) => JOB_REVIEW.stage_mark_final.clone(),
   }
 }
 
@@ -2406,7 +2375,7 @@ pub async fn unowed_checks(
 
     let standing = standing(db, id).await.map_err(|why| why.error)?;
 
-    tell_check(db, vars, id, &standing, told.heard, &told.words).await;
+    tell_check(db, vars, id, &standing, told.heard, &told.said, None).await;
     println!(
       "job {id}: its review's check {} owed, no row standing for it",
       standing.check.unwrap_or_default()
@@ -2522,22 +2491,12 @@ pub async fn reported(
   }
 
   let report = if asked { standing.words.clone() } else { Some(words.to_owned()) };
-  // The words the check is told with are the ones it examines: the report as it stands, or the answer this turn
-  // brought to the question, never the report again in the answer's place (docs/job-review.md, 「The checks」).
-  let told = if asked { words.to_owned() } else { standing.words.clone().unwrap_or_default() };
-  // The checks owed once the change is live ride the final report to the orderer: the close's own turn names none,
-  // so those the work named as its stage ran on, kept on the job, go under it
+  // The checks owed once the change is live ride the final report to the orderer: the close's own word names none,
+  // so those the work named as its stage ran on, kept on the job, are what agency's review reads of it
   // (docs/job-review.md, 「The worker's word that the work is done」).
-  let kept = kept_checks(&standing.live_checks);
-  let checks: &[String] = match standing.turn.as_deref() {
-    Some(CLOSE) => &kept,
-    _ => named_checks(&said),
-  };
-  let told = with_live_checks(told, checks);
-  // The close's own word names no check, so what agency's review reads of it is the checks that ride under it.
   let said = match (&said, standing.turn.as_deref()) {
     (Said::Stands { .. }, Some(CLOSE)) => Said::Stands {
-      live_checks: kept.clone(),
+      live_checks: kept_checks(&standing.live_checks),
     },
     _ => said,
   };
@@ -2559,7 +2518,7 @@ pub async fn reported(
       spent.and_then(|spent| spent.output_tokens).into(),
       spent.and_then(|spent| spent.cache_read_tokens).into(),
       spent.and_then(|spent| spent.cache_write_tokens).into(),
-      Told::now(heard, &told, said).into(),
+      Told::now(heard, said.clone()).into(),
     ],
   )
   .await;
@@ -2583,12 +2542,15 @@ pub async fn reported(
 
   tell_heads(&mut labels, heads);
 
+  // What was found beside the report is written with it, since the line the orderer is told names no words.
+  let written_words = if asked { words.to_owned() } else { told_with(words, &standing.found) };
+
   entry(
     ground.vars(),
     id,
     &standing,
     if asked { "answer" } else { "report" },
-    words,
+    &written_words,
     &standing.worker,
     labels,
   )
@@ -2606,7 +2568,7 @@ pub async fn reported(
 
   // Where agency examines the work itself, no orderer is told of the check (`self_review` takes it up).
   if orderer_examines(&ground.db).await {
-    tell_check(&ground.db, ground.vars(), id, &standing, heard, &told).await;
+    tell_check(&ground.db, ground.vars(), id, &standing, heard, &said, None).await;
   }
 
   if let Ok((member, _)) = job(db, id).await {
@@ -3223,17 +3185,17 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
     let handed = match (&told.heard, &told.said) {
       (Heard::Ruling, _) => None,
       (_, Said::Stands { live_checks }) if live_checks.is_empty() => None,
-      (_, Said::Stands { .. }) => Some((
-        &JOB_REVIEW.self_handed_live,
+      (_, Said::Stands { live_checks }) => Some((
+        fill_marks(&JOB_REVIEW.self_handed_live, &[("checks", &live_checks.join("; "))]),
         "its turn said the work is done and named checks owed once it is live, so its orderer files them",
       )),
       (Heard::Report, _) => None,
       (Heard::Answer, Said::Moved) => Some((
-        &JOB_REVIEW.self_handed_moved,
+        JOB_REVIEW.self_handed_moved.clone(),
         "its turn said the work is done and a checkout moved after it, so its orderer examines the answer",
       )),
       (Heard::Answer, Said::Unsaid | Said::Blocked { .. }) => Some((
-        &JOB_REVIEW.self_handed_unsaid,
+        JOB_REVIEW.self_handed_unsaid.clone(),
         "its turn did not say the work is done, so its orderer examines the answer",
       )),
     };
@@ -3243,7 +3205,7 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
     if let Some((why, logged)) = handed {
       let Ok(standing) = standing(db, id).await else { continue };
 
-      tell_check(db, ground.vars(), id, &standing, told.heard, &format!("{why}\n\n{}", told.words)).await;
+      tell_check(db, ground.vars(), id, &standing, told.heard, &told.said, Some(why)).await;
       println!("job {id}: {logged}");
       continue;
     }
@@ -3879,12 +3841,11 @@ pub async fn question_due(
   let order = fill_marks(
     &JOB_REVIEW.parked_order,
     &[
+      ("item", &standing.item.to_string()),
       ("job", &id.to_string()),
       ("question", &question.to_string()),
-      ("worker", &standing.worker),
     ],
   );
-  let order = under(head(vars, standing.item, standing.stage, &standing.stages).await, order);
   let body = instruction(
     "job-review-parked",
     standing.item,
@@ -3924,7 +3885,7 @@ pub async fn ruled(db: &DatabaseConnection, vars: &BTreeMap<String, String>, rep
     &format!(
       r#"UPDATE "jobs" SET "review_question" = NULL, "review_told" = $2, {WAIT_BEGINS} WHERE "id" = $1"#
     ),
-    vec![id.into(), Told::now(Heard::Ruling, &words, Said::Unsaid).into()],
+    vec![id.into(), Told::now(Heard::Ruling, Said::Unsaid).into()],
   )
   .await
   {
@@ -3944,5 +3905,5 @@ pub async fn ruled(db: &DatabaseConnection, vars: &BTreeMap<String, String>, rep
   )
   .await;
   moves::moved(db, id, moves::RULED, "owner", standing.stage, standing.round).await;
-  tell_check(db, vars, id, &standing, Heard::Ruling, &words).await;
+  tell_check(db, vars, id, &standing, Heard::Ruling, &Said::Unsaid, None).await;
 }

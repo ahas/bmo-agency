@@ -23,7 +23,6 @@ use agency_server::watches::job_events::{self, CURSOR_KEY};
 use agency_server::watches::notices_owed::pass;
 use harness_providers::Machine;
 use policy::job_notices::JOB_NOTICES;
-use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
 use crate::support::cut::{Front, Mode};
@@ -241,12 +240,12 @@ async fn a_job_s_end_whose_notice_a_stop_cut_off_is_owed_by_the_sender_once_and_
   assert_eq!(peers.lock().unwrap().instructed().len(), 2, "an end owed is not owed twice");
 }
 
-fn told(heard: &str, words: &str, at: i64) -> String {
-  json!({ "heard": heard, "words": words, "at": at }).to_string()
+fn told(heard: &str, at: i64) -> String {
+  json!({ "heard": heard, "at": at }).to_string()
 }
 
 #[tokio::test]
-async fn a_check_due_whose_row_a_stop_cut_off_is_owed_by_the_sender_with_the_words_it_came_due_with() {
+async fn a_check_due_whose_row_a_stop_cut_off_is_owed_by_the_sender_as_the_line_it_came_due_with() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let (peers, vars) = stand().await;
@@ -259,8 +258,8 @@ async fn a_check_due_whose_row_a_stop_cut_off_is_owed_by_the_sender_with_the_wor
          VALUES (7, 12, 1, 'runner', 1, 'w1', 'reviewing', 1000, 'the work', 'promises', 'the report', $1),
                 (6, 13, 2, 'runner', 2, 'w1', 'reviewing', 1000, 'the work', 'promises', 'the report', $2)"#,
       vec![
-        told("answer", "It was done so.", 1000).into(),
-        told("report", "the report", agency_server::now_ms()).into(),
+        told("answer", 1000).into(),
+        told("report", agency_server::now_ms()).into(),
       ],
     )
     .await;
@@ -274,10 +273,11 @@ async fn a_check_due_whose_row_a_stop_cut_off_is_owed_by_the_sender_with_the_wor
 
   let order = told[0]["said"]["order"].as_str().unwrap();
 
-  assert!(
-    order.contains(&JOB_REVIEW.answer_heading) && order.contains("It was done so."),
-    "{order}"
+  assert_eq!(
+    order,
+    "#12 review: job 7, stage 1/1, round 1, check promises, on its answer to your question"
   );
+  assert_eq!(told[0]["whisper"], true, "a review's check is handled quietly");
   assert!(owed(db, "job-review:12").await.unwrap()[""].told_at.is_some(), "kept standing");
 
   pass(db, &vars).await.unwrap();
@@ -491,10 +491,7 @@ async fn a_review_check_cut_off_by_a_restart_before_its_row_is_told_until_the_or
 
   let order = peers.lock().unwrap().instructed()[0]["said"]["order"].as_str().unwrap().to_owned();
 
-  assert!(
-    order.contains(&JOB_REVIEW.report_heading) && order.contains("The screen is changed."),
-    "{order}"
-  );
+  assert_eq!(order, "#12 review: job 23, stage 1/1, round 1, check promises");
 
   // Standing, it is told again at the next start; once the orderer moves it is let go and withdrawn.
   restarted(db).await.unwrap();

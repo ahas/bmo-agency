@@ -794,8 +794,7 @@ pub async fn pass(
             }
 
             if now - ask.told_at >= QUEUE_IDLE.ask_again_seconds.saturating_mul(1000)
-              && let Err(why) =
-                tell(db, Some(front.ground().as_ref()), vars, &service, ask, seat, item).await
+              && let Err(why) = tell(db, vars, &service, ask, seat, item).await
             {
               eprintln!("queue: item #{} was not asked about again: {why}", ask.item);
               failed.insert(
@@ -1013,7 +1012,7 @@ async fn asked(
     return Ok(standing.into_iter().find(|ask| ask.item == item.id));
   };
 
-  if let Err(why) = tell(db, ground, vars, service, &ask, Some(agent), Some(item)).await {
+  if let Err(why) = tell(db, vars, service, &ask, Some(agent), Some(item)).await {
     service.close_unsent(question).await;
     let_go(db, ask.id, Some("the notice reached nobody"), now)
       .await
@@ -1030,7 +1029,6 @@ async fn asked(
 /// The notice of an ask: one while it stands open, replaced and never added to.
 async fn tell(
   db: &DatabaseConnection,
-  ground: Option<&crate::places::Ground>,
   vars: &BTreeMap<String, String>,
   service: &JobService,
   ask: &Ask,
@@ -1039,25 +1037,26 @@ async fn tell(
 ) -> Result<(), String> {
   let (Some(agent), Some(item)) = (agent, item) else { return Ok(()) };
   let orderer = service.orderer_of(&item.as_item()).await?;
-  let said = order(
-    db,
-    ground,
-    agent,
-    item,
-    orderer.ordered_by.as_deref().unwrap_or_default(),
-    Some(ask.question),
-  )
-  .await?;
+  let said = fill_marks(
+    &QUEUE_IDLE.ask_order,
+    &[
+      ("agent", &agent.name),
+      ("role", &agent.role),
+      ("model", agent.model.as_deref().unwrap_or_default()),
+      ("item", &item.id.to_string()),
+      ("asked", &format!("#{}", ask.question)),
+    ],
+  );
   let notice = Notice::instruction(
-    json!({
+    job_notices::tagged(json!({
       "room": orderer.room,
-      "said": { "order": job_notices::told("queue-ask", said, orderer.room) },
+      "said": { "order": job_notices::told(said) },
       "agentName": orderer.ordered_by,
       "sort": "job",
       "kind": ask.notice_kind(orderer.room),
       "summary": format!("The seat {} asks for item #{}", agent.name, item.id),
       "run": Value::Null,
-    }),
+    })),
     Keep::Kept,
   )
   .keyed(ask.owed())
@@ -1069,9 +1068,9 @@ async fn tell(
   Ok(())
 }
 
-/// The sentence an ask is put with: what the seat is, what the item is, what else of its repository runs, what its
-/// engine serves at once, what the item already waits for, and the answer the seat was last given if that still
-/// stands for its run (docs/agent-control.md, 「What an ask carries」).
+/// The question an ask is put with to the supervisor: what the seat is, what the item is, what else of its
+/// repository runs, what its engine serves at once, what the item already waits for, and the answer the seat was
+/// last given if that still stands for its run (docs/agent-control.md, 「What an ask carries」).
 async fn order(
   db: &DatabaseConnection,
   ground: Option<&crate::places::Ground>,
@@ -1087,7 +1086,7 @@ async fn order(
   };
 
   Ok(fill_marks(
-    &QUEUE_IDLE.ask_order,
+    &QUEUE_IDLE.ask_question,
     &[
       ("agent", &agent.name),
       ("role", &agent.role),
@@ -1463,25 +1462,20 @@ async fn refused(
 
   if let Ok(orderer) = service.orderer_of(&json!({ "id": ask.item })).await {
     let notice = Notice::instruction(
-      json!({
+      job_notices::tagged(json!({
         "room": orderer.room,
         "said": {
-          "order": job_notices::told(
-            "queue-ask-refused",
-            format!(
-              "The seat {} asked for item #{} and the answer could not be taken: {said}. The item keeps its place \
-               in the order and is asked about again.",
-              ask.agent, ask.item
-            ),
-            orderer.room,
-          ),
+          "order": job_notices::told(fill_marks(
+            &QUEUE_IDLE.ask_refused_order,
+            &[("agent", &ask.agent), ("item", &ask.item.to_string()), ("said", said)],
+          )),
         },
         "agentName": orderer.ordered_by,
         "sort": "job",
         "kind": format!("{ASK_REFUSED_OWED}{}@{}", ask.item, ask.agent),
         "summary": format!("The answer for item #{} could not be taken", ask.item),
         "run": Value::Null,
-      }),
+      })),
       Keep::Once,
     );
 
@@ -2169,7 +2163,7 @@ pub async fn retold_now(
     .as_ref()
     .and_then(|item| crate::watches::queue_idle::open_of(item, false));
 
-  tell(db, None, vars, service, &ask, seat.as_ref(), item.as_ref()).await?;
+  tell(db, vars, service, &ask, seat.as_ref(), item.as_ref()).await?;
 
   Ok(true)
 }

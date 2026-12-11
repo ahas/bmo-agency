@@ -344,6 +344,23 @@ impl Resolution {
     self.closed().into_iter().filter_map(|closed| closed.reopens_at).min()
   }
 
+  /// What a job waiting for a road says it waits for, as short as it can: each closed provider with its reason,
+  /// joined with a semicolon; the sentence of a role with no road where there is no provider to name.
+  pub fn brief(&self) -> String {
+    if let Some(none) = self.no_road.as_ref() {
+      return none.clone();
+    }
+
+    self
+      .closed()
+      .into_iter()
+      .map(|closed| {
+        fill_marks(&ROADS.closed.brief, &[("provider", &closed.provider), ("reason", &closed.reason)])
+      })
+      .collect::<Vec<_>>()
+      .join("; ")
+  }
+
   /// The sentence a closed road is held with: every provider's reason, the moment the first road that waits
   /// for one reopens, and what a person does to reopen the first a person can.
   pub fn sentence(&self) -> String {

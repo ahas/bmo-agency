@@ -21,40 +21,33 @@ fn the_queue_is_looked_at_each_minute_and_the_take_on_its_own_shorter_clock() {
 }
 
 #[test]
-fn an_ask_s_order_a_running_job_s_line_and_a_draft_s_carry_their_marks_and_a_bounded_goal() {
-  assert!(QUEUE_IDLE.draft_goal_lines > 0 && QUEUE_IDLE.draft_goal_chars > 0);
+fn an_ask_s_line_the_question_it_puts_and_every_queue_line_carry_their_marks_and_no_instruction() {
+  assert!(QUEUE_IDLE.run_answer_seconds > 0);
 
   for (order, marks) in [
-    (
-      &QUEUE_IDLE.ask_order,
-      &[
-        "{agent}",
-        "{role}",
-        "{provider}",
-        "{model}",
-        "{place}",
-        "{item}",
-        "{title}",
-        "{priority}",
-        "{position}",
-        "{orderer}",
-        "{repository}",
-        "{running}",
-        "{limit}",
-        "{waiting}",
-        "{asked}",
-      ][..],
-    ),
-    (&QUEUE_IDLE.ask_running_job, &["{job}", "{agent}", "{state}"][..]),
-    (
-      &QUEUE_IDLE.draft_order,
-      &["{item}", "{title}", "{raised_by}", "{repository}", "{goal}"][..],
-    ),
+    (&QUEUE_IDLE.ask_order, &["{agent}", "{role}", "{model}", "{item}", "{asked}"][..]),
+    (&QUEUE_IDLE.ask_refused_order, &["{agent}", "{item}", "{said}"][..]),
+    (&QUEUE_IDLE.draft_order, &["{item}", "{raised_by}", "{repository}"][..]),
+    (&QUEUE_IDLE.agents_unused_order, &["{agents}", "{shared}"][..]),
+    (&QUEUE_IDLE.agents_unused_agent, &["{agent}", "{minutes}"][..]),
+    (&QUEUE_IDLE.agents_unused_shared, &["{why}"][..]),
+    (&QUEUE_IDLE.take_failed_order, &["{items}"][..]),
+    (&QUEUE_IDLE.take_failed_item, &["{item}", "{why}"][..]),
+    (&QUEUE_IDLE.room_order, &["{item}", "{minutes}", "{why}"][..]),
   ] {
     for mark in marks {
       assert!(order.contains(mark), "{mark} in {order}");
     }
 
+    assert!(!order.contains('\n'), "one line: {order}");
     assert_no_instruction(order);
   }
+
+  // The question the ask puts to the supervisor carries what the supervisor decides on; it is a question, not a
+  // notice, and is read by its number.
+  for mark in ["{agent}", "{item}", "{title}", "{running}", "{waiting}", "{asked}"] {
+    assert!(QUEUE_IDLE.ask_question.contains(mark), "{mark}");
+  }
+
+  assert!(QUEUE_IDLE.ask_running_job.contains("{job}"));
 }

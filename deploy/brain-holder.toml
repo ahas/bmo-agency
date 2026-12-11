@@ -6,7 +6,7 @@ held_by = "agency"
 key = "agency.when"
 type = "tip"
 recall_condition = "work a repository owns, launching an item's job, or a job's report to review"
-text = "File work a repository owns with file_item and act on each queue notice by its next step; launch with the lease, assign_worker, then run_job; stop a job, move a stage to another seat with move_job, and resume a stopped job from its stopped stage with run_job's resume, each only on the owner's word. Under review, any reason to send the work back sends it back with review_job reject."
+text = "File work a repository owns with file_item and act on each queue notice; launch with the lease, assign_worker, then run_job; stop a job, move a stage to another seat with move_job, and resume a stopped job from its stopped stage with run_job's resume, each only on the owner's word. Under review, any reason to send the work back sends it back with review_job reject."
 
 [[memory]]
 key = "agency.fallback"

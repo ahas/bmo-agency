@@ -2100,18 +2100,9 @@ new login the same way where it names neither, a name another account here holds
   so a change holds from the next notice with no restart and no deployment. The read answers each as it is in
   force, the policy's default where no row says one; `PATCH /settings` takes a positive whole number for each, no
   smaller than its least, or null to return to its default; anything else is refused 400 with `field`.
-  - `standingMostItems`: the most waiting items the queue's standing lists (「The queue's standing, and which
-    notices carry it」 there). It cuts only the items the standing lists, which are those the orderer could move, and
-    the line counting what the cut leaves out counts those alone; an item its own orderer let wait is counted in a
-    line of its own apart from the most and never listed, so no setting hides the orderer's own waits again. Its
-    default is none, every listable item listed, which the read answers as null.
-  - `standingFreshSeconds`: how long the standing a minute pass read is carried at all, five minutes by default;
-    a notice owed before any pass read the queue, or once the standing is older, carries its order alone. It bounds
-    no notice that carries no standing, and it does not bound how long the change-alone shape of a repeated notice
-    holds, which the policy's `[catalogue] run_seconds` says.
   - `noticeRetellSeconds`: how long a standing notice waits after it was last told before it is told again, five
-    minutes by default; its least is the sender's pass. Only the notice kinds that carry the standing grow with the
-    queue, and a retelling is owed only while the condition that owes the notice holds.
+    minutes by default; its least is the sender's pass. A retelling is owed only while the condition that owes the notice
+    holds.
   - `noticeOweGraceSeconds`: how long after a job's end, a check of its review coming due or its wait beginning the
     sender waits before it owes a notice not owed yet, two minutes by default; its least is one second past the
     receiver's answer wait.
@@ -2124,7 +2115,6 @@ new login the same way where it names neither, a name another account here holds
   - `startingSeconds`: how long a job stands starting before it is told once more, fifteen minutes by default.
   - `deployStaleMinutes`: how long a commit waits for its batch deployment before it is told as not going live,
     six hours by default.
-  - `deployJournalLines`: how many of a failed deployment's journal lines its notice carries, twenty by default.
 
 ### repositories, prefix-checks and room-holdings
 
@@ -3786,8 +3776,10 @@ application/json` past the cursor agency keeps, narrowed to `item.created`, `ite
 changed (`docs/worker-language.md`, 「What agency translates on the way in」), a note on the item of a job that runs
 handed to that job (「assignments and
 jobs」, 「Words and notes for a running job」); an idle agent, and every change of an item or a job that calls
-for a judgement, is told to the item's orderer through the receiver's `POST /instructions`, as an order under
-the sort `job` with a kind of its own, and a job failed in another room to the owner's private room the same
+for a judgement, is told to the item's orderer through the receiver's `POST /instructions`, as an order of one
+line under the sort `job` with a kind of its own, carrying `"whisper": true` where the kind is one the session
+handles without saying anything in the room and `publisher` where the kind's tag is not its first word
+(`policy/job-notices.toml`, `[tags]`), and a job failed in another room to the owner's private room the same
 way, each owed in agency's outbox and sent again until the receiver takes it, a standing one told
 again under its kind while its condition holds; and an instruction for a question a settling reply answered,
 or for a standing notice whose condition ended, is withdrawn with `DELETE /instructions/{id}` (`docs/agent-control.md`, 「An item's change is told to its orderer」, which tables every
@@ -3799,7 +3791,7 @@ item's close merged its commit (`docs/role-agents.md`, 「When an agent is busy�
 with `close` `waiting-batch` and every state not ended; every few seconds, for a deployment that did not go live
 (`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
-run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line
+run's unit, and that unit's journal through `journalctl --user`, the testbed's event line
 for an event no hook took, and, for a run that went live, the deployment record `deployed.json` beside it; at
 each flush of the deploy queue (`docs/agent-control.md`, 「The deploy queue is flushed every hour」), the job
 service's `GET /items` with `close` `waiting-batch` (the states not ended for what is deployed, the ended ones too

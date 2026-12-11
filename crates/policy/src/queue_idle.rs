@@ -8,19 +8,17 @@ use serde::Deserialize;
 pub struct QueueIdle {
   /// How often the queue is looked at, in seconds.
   pub check_seconds: u64,
-  /// How many first lines of what a draft says its work is to reach the supervisor is told.
-  pub draft_goal_lines: usize,
-  /// The most characters of those lines the supervisor is told.
-  pub draft_goal_chars: usize,
-  /// What the supervisor is told of a draft awaiting approval: `{item}`, `{title}`, `{raised_by}`,
-  /// `{repository}` and `{goal}`.
+  /// What the supervisor is told of a draft awaiting approval: `{item}`, `{raised_by}` and `{repository}`.
   pub draft_order: String,
   /// How long a free agent that can be used stays with nothing to take before the owner is told, in seconds.
   pub unused_seconds: i64,
-  /// What the owner is told of the agents with nothing to take: `{agents}`, each as `agents_unused_agent` gives it.
+  /// What the owner is told of the agents with nothing to take: `{agents}`, each as `agents_unused_agent` gives it,
+  /// and `{shared}`, `agents_unused_shared` or nothing.
   pub agents_unused_order: String,
-  /// One agent with nothing to take: `{agent}`, `{role}`, `{provider}`, `{model}` and `{minutes}`.
+  /// One agent with nothing to take: `{agent}` and `{minutes}`.
   pub agents_unused_agent: String,
+  /// The reason every waiting item an orderer could move shares: `{why}`.
+  pub agents_unused_shared: String,
   /// What the owner is told of a take that cannot work its items, or of a look that has stood stopped: `{items}`,
   /// each as `take_failed_item` or `take_failed_look` gives it.
   pub take_failed_order: String,
@@ -35,7 +33,7 @@ pub struct QueueIdle {
   /// How long an open item stands under one reason that someone outside the queue must mend before its orderer is
   /// told of it, in seconds.
   pub room_wait_seconds: i64,
-  /// What its orderer is told: `{item}`, `{title}`, `{minutes}` and `{why}`, the reason as the standing says it.
+  /// What its orderer is told: `{item}`, `{minutes}` and `{why}`, the reason as the standing says it.
   pub room_order: String,
   /// How often the ordered take looks at the queue, in seconds: the seats that freed, the answers that came and
   /// the waits that filled move it, and this is how long a seat waits for its turn at asking otherwise.
@@ -44,12 +42,17 @@ pub struct QueueIdle {
   pub ask_again_seconds: i64,
   /// How long a seat's last `wait` stands for its run of asks before its next ask carries no answer, in seconds.
   pub run_answer_seconds: i64,
-  /// What the supervisor is told of an ask: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
-  /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{limit}`,
-  /// `{waiting}`, `{road}`, the road the seat's run would go out on now as `ask_road_open` or `ask_road_closed` gives
-  /// it, `{asked}` and `{answered}`, the answer standing for the seat's run as `ask_run_answer` gives it, nothing
-  /// where none stands.
+  /// What the supervisor is told of an ask: `{agent}`, `{role}`, `{model}`, `{item}` and `{asked}`, the question
+  /// the answer is given on.
   pub ask_order: String,
+  /// What the supervisor is told of an answer that could not be carried out: `{agent}`, `{item}` and `{said}`.
+  pub ask_refused_order: String,
+  /// The question an ask puts to the supervisor: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
+  /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{limit}`, `{waiting}`,
+  /// `{road}`, the road the seat's run would go out on now as `ask_road_open` or `ask_road_closed` gives it,
+  /// `{asked}` and `{answered}`, the answer standing for the seat's run as `ask_run_answer` gives it, nothing
+  /// where none stands.
+  pub ask_question: String,
   /// The answer that stands for the seat's run of asks: `{item}` and `{why}`.
   pub ask_run_answer: String,
   /// The sentence an ask says the seat's road in where one of its roads answers now: `{road}`.
@@ -59,7 +62,7 @@ pub struct QueueIdle {
   /// One job of the same repository already running, as `{running}` lists it: `{job}`, `{agent}` and `{state}`.
   pub ask_running_job: String,
   /// One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{job}`,
-  /// `{agent}`, `{state}` and `{wait}`, the last one of the `[catalogue.why]` resting lines.
+  /// `{agent}`, `{state}` and `{wait}`, the last one of the `[reasons.why]` resting lines.
   pub ask_running_resting: String,
   /// The ask's two answers, as the notice gives them.
   pub ask_choices: [String; 2],

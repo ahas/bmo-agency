@@ -16,7 +16,6 @@ use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::{JobService, Orderer};
 use crate::queue::settings;
 use crate::watches::closes;
-use crate::watches::deploy_flush;
 use crate::watches::machine_turn::{declared_name, deploy_root, held_by, read_json};
 
 /// The settings row what the watch has read stands in.
@@ -24,8 +23,6 @@ pub const STATE_KEY: &str = "deploy_watch";
 
 /// The progress record under a deploy root (the testbed's docs/deploy.md, 「The places」).
 const PROGRESS: &str = "deploy-progress.json";
-/// The deployment record under a deploy root, naming the commit that runs and the reason it was deployed.
-const DEPLOYED: &str = "deployed.json";
 /// The outcome of a run that put its commit live.
 const LIVE: &str = "live";
 /// The testbed's event a run that did not go live sends, rolled back or not.
@@ -74,15 +71,13 @@ pub enum Judgement {
   Failed(Failure),
 }
 
-/// How a run's unit is read beside its record: whether it still runs, the payload of the `deploy-failed` event its
-/// journal holds, and the last lines of its journal.
+/// How a run's unit is read beside its record: whether it still runs and the payload of the `deploy-failed` event
+/// its journal holds.
 pub trait Units: Sync {
   /// Whether the unit still runs; none where it cannot be told.
   fn active(&self, unit: &str) -> impl Future<Output = Option<bool>> + Send;
   /// The payload of the `deploy-failed` event line its journal holds; none where it holds none.
   fn failed_event(&self, unit: &str) -> impl Future<Output = Option<Value>> + Send;
-  /// The last `count` lines of its journal, oldest first.
-  fn last_lines(&self, unit: &str, count: usize) -> impl Future<Output = Vec<String>> + Send;
 }
 
 /// The units as this machine's user manager and journal answer them.
@@ -123,21 +118,7 @@ impl Units for Journal {
       .find_map(|line| event_line(line).filter(|(name, _)| name == FAILED_EVENT))
       .map(|(_, payload)| payload)
   }
-
-  async fn last_lines(&self, unit: &str, count: usize) -> Vec<String> {
-    // A few more than asked for, since an event line, which the order tells in its own words, is left out.
-    let read = (count + EVENT_LINES).to_string();
-
-    match printed("journalctl", &["--user", &own_lines(unit), "-n", &read, "-o", "cat", "--no-pager"]).await
-    {
-      Some((true, said)) => last_said(&said, count),
-      _ => vec![],
-    }
-  }
 }
-
-/// How many event lines a run's journal may end with: the outcome, and a rollback's beside it.
-const EVENT_LINES: usize = 2;
 
 /// The journal's match for the lines the unit's own processes wrote, leaving out the user manager's lines about
 /// the unit.
@@ -145,13 +126,6 @@ fn own_lines(unit: &str) -> String {
   let unit = unit.strip_suffix(".service").unwrap_or(unit);
 
   format!("_SYSTEMD_USER_UNIT={unit}.service")
-}
-
-/// The last `count` lines of a run's journal, `said` oldest first, its event lines left out.
-pub fn last_said(said: &str, count: usize) -> Vec<String> {
-  let kept: Vec<&str> = said.lines().filter(|line| event_line(line).is_none()).collect();
-
-  kept[kept.len().saturating_sub(count)..].iter().map(|line| (*line).to_owned()).collect()
 }
 
 /// The event a line of the testbed's standard error carries where no hook took it: `event: <name> <payload>`, the
@@ -309,7 +283,6 @@ async fn tell(
   vars: &BTreeMap<String, String>,
   root: &Root,
   failure: &Failure,
-  units: &impl Units,
 ) -> Result<(), String> {
   let service = JobService::of(vars);
   let mut rooms =
@@ -320,13 +293,8 @@ async fn tell(
     rooms.insert(None, vec![]);
   }
 
-  let lines = crate::notice_settings::DEPLOY_JOURNAL_LINES.count(db).await;
-  let journal = units.last_lines(&failure.unit, lines).await;
-
-  owe_by_room(db, vars, rooms, |items, orderer| {
-    job_notices::deploy_failed(failure, items, &journal, orderer)
-  })
-  .await?;
+  owe_by_room(db, vars, rooms, |items, orderer| job_notices::deploy_failed(failure, items, orderer))
+    .await?;
 
   println!(
     "deploy watch: {} of {} ended {} without going live, owed",
@@ -334,15 +302,6 @@ async fn tell(
   );
 
   Ok(())
-}
-
-/// Whether a run is the deploy queue's flush's: the deployment record under its root names its commit with the
-/// flush's reason.
-fn by_flush(root: &Root, commit: &str) -> bool {
-  read_json(&root.path.join(DEPLOYED)).is_some_and(|deployed| {
-    text(&deployed["commit"]).as_deref() == Some(commit)
-      && deploy_flush::flushed(deployed["message"].as_str().unwrap_or_default())
-  })
 }
 
 /// A run's start or its end live owed to the orderers of the items it carries, one instruction a room, the owner's
@@ -364,7 +323,6 @@ async fn tell_moved(
   }
 
   let repository = text(&record["repository"]).unwrap_or_else(|| root.repository.clone());
-  let flushed = by_flush(root, &commit);
   let service = JobService::of(vars);
   let mut rooms = carried_by_room(service.as_ref(), &repository, &root.checkout, &commit, unit).await;
 
@@ -380,7 +338,7 @@ async fn tell_moved(
   };
 
   owe_by_room(db, vars, rooms, |items, orderer| {
-    job_notices::deploy_moved(&repository, &commit, unit, flushed, moved, items, orderer)
+    job_notices::deploy_moved(&repository, &commit, unit, moved, items, orderer)
   })
   .await?;
   println!(
@@ -436,7 +394,7 @@ pub async fn watched(
     }
 
     let told = match (telling, judgement) {
-      (true, Judgement::Failed(failure)) => tell(db, vars, root, &failure, units).await,
+      (true, Judgement::Failed(failure)) => tell(db, vars, root, &failure).await,
       (true, Judgement::Live) => tell_moved(db, vars, root, &record, &unit, true).await,
       _ => Ok(()),
     };
@@ -461,7 +419,7 @@ pub async fn watched(
     if let (Some(root), Some(payload)) = (root, units.failed_event(&unit).await) {
       let failure = from_event(&payload, &unit, &root.repository);
 
-      if let Err(why) = tell(db, vars, root, &failure, units).await {
+      if let Err(why) = tell(db, vars, root, &failure).await {
         eprintln!("deploy watch: {unit} was not owed, so it is read again: {why}");
         continue;
       }

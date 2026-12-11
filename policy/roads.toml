@@ -46,6 +46,9 @@ named = "Nothing can carry the work on the road it was asked on."
 provider = "{provider}: {reason}"
 reopens = "The first road reopens on its own at {at}."
 person = "To reopen {provider} now: {command}"
+# One closed provider as a job's wait names it to its orderer, the providers joined with a semicolon; what reopens
+# a road and what a person does about it are read from the road's own view.
+brief = "{provider} {reason}"
 
 [job]
 # The line a job's prompt is opened with as it goes out again on the next road, ahead of its own words.

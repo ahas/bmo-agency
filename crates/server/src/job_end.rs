@@ -262,9 +262,8 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
 
   if heard_apart && owner_room != orderer.room {
     // Keyed by the job, so the orderer's own `job-ended` and another failure of the item are never replaced by it.
-    let failed =
-      Notice::instruction(crate::job_notices::failed(member, orderer.room, owner_room), Keep::Once)
-        .keyed(format!("job-failed:{}@owner", id_of(member)));
+    let failed = Notice::instruction(crate::job_notices::failed(member, owner_room), Keep::Once)
+      .keyed(format!("job-failed:{}@owner", id_of(member)));
 
     if let Err(why) = crate::outbox::owe(db, vars, failed).await {
       eprintln!("job {}: its failure was not owed to the owner's room: {why}", id_of(member));
@@ -360,50 +359,27 @@ fn id_of(member: &Value) -> i64 {
   member["id"].as_i64().unwrap_or_default()
 }
 
-/// What the room's supervisor is told: an order carrying the item, the worker, the state and the report;
-/// where the job ended holding a lease, the lease that still stands on the item. The order carries no
-/// instruction: the supervisor's manual says how to relay an end and close its item. A job that ended `ended`
-/// had its report passed by its review, whose checks told it to the same supervisor, so the order names that
-/// report and the item it stands on instead of carrying its words (docs/job-review.md, 「The job's end」); a job
-/// that ended any other way carries its report whole, and one that left none says so.
+/// What the room's supervisor is told: the item and how the job ended, `done` for a job that ended and `stopped`
+/// for one stopped, else its state and its outcome, and why its turn ended short where a code was kept
+/// (docs/api.md, 「assignments and jobs」). The line carries no report and no lease: the report is read with the
+/// job's record and the lease with the item (docs/job-review.md, 「The job's end」).
 pub fn order(member: &Value) -> String {
   let item = member["itemId"].as_i64().unwrap_or_default();
-  let worker = member["workerName"].as_str().unwrap_or_default();
   let state = member["state"].as_str().unwrap_or_default();
   let outcome = member["outcome"].as_str().map(str::trim).filter(|why| !why.is_empty());
-  let report = member["report"].as_str().map(str::trim).filter(|said| !said.is_empty());
   let ended = match (state, outcome) {
-    ("ended", None) => "ended".to_owned(),
+    ("ended", None) => "done".to_owned(),
     ("stopped", None) => "stopped".to_owned(),
     (state, Some(outcome)) if outcome == state => state.to_owned(),
-    (state, Some(outcome)) => format!("{state}, its outcome {outcome}"),
+    (_, Some(outcome)) => outcome.to_owned(),
     (state, None) => state.to_owned(),
-  };
-  let reviewed = state == "ended" && outcome.is_none() && report.is_some();
-  let mut text = if reviewed {
-    format!(
-      "The job of item #{item} on worker {worker} {ended}.\n\nIts report is the one its review passed, which \
-       the review's checks told you; job_reviews on item #{item} reads it again."
-    )
-  } else {
-    format!(
-      "The job of item #{item} on worker {worker} {ended}.\n\nIts report, as the run left it:\n\n{}",
-      report.unwrap_or("The run left no report; its end is all there is to tell.")
-    )
   };
 
   // Why its turn ended short, as a code, where one was kept (docs/api.md, 「assignments and jobs」).
-  if let Some(cause) = member["endCause"].as_str().filter(|cause| !cause.is_empty()) {
-    text.push_str(&format!("\n\nWhy it ended short: {cause}."));
+  match member["endCause"].as_str().filter(|cause| !cause.is_empty()) {
+    Some(cause) => format!("#{item} {ended}: ended short, {cause}"),
+    None => format!("#{item} {ended}"),
   }
-
-  if keeps_lease(member) {
-    let lease = member["leaseId"].as_i64().unwrap_or_default();
-
-    text.push_str(&format!("\n\nThe item stays leased under lease {lease}: it is not closed."));
-  }
-
-  text
 }
 
 /// The instruction queued for the orderer: the order, the item it names as news of the queue, the orderer's
@@ -412,14 +388,14 @@ pub fn order(member: &Value) -> String {
 pub fn instruction_body(member: &Value, orderer: &crate::queue::orderer::Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let run = member["runId"].as_i64().filter(|run| *run != 0);
-  json!({
+  crate::job_notices::tagged(json!({
     "room": orderer.room,
-    "said": { "order": crate::job_notices::told("job-ended", order(member), orderer.room) },
+    "said": { "order": order(member) },
     "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("job-ended:{item}"),
     "summary": format!("The job of item #{item} ended"),
     "events": [format!("job-ended:#{item}")],
     "run": run,
-  })
+  }))
 }

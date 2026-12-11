@@ -32,17 +32,13 @@ pub enum Telling {
   Killed,
 }
 
-/// What an orderer is told of one of those moments: the job, its item, its worker, how long it rested and what
-/// its record counted.
+/// What an orderer is told of one of those moments: the item, how long the job rested and what its record counted.
 pub fn told(member: &Value, stood: &RoundStanding, kind: Telling, orderer: &Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let job = member["id"].as_i64().unwrap_or_default();
-  let worker = member["workerName"].as_str().unwrap_or_default();
   let minutes = (stood.waited / 60).max(1);
   let counts = [
-    ("job", job.to_string()),
     ("item", item.to_string()),
-    ("worker", worker.to_owned()),
     ("minutes", minutes.to_string()),
     ("owed", stood.turns_owed.to_string()),
     ("queued", stood.queued.to_string()),

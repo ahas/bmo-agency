@@ -70,12 +70,8 @@ async fn a_job_s_wait_is_told_to_its_orderer_in_the_room_up_the_chain() {
     (&told[0]["kind"], &told[0]["events"], &told[0]["room"], &told[0]["sort"]),
     (&json!("job-waiting:41"), &json!(["job-waiting:#41"]), &json!(-400), &json!("job"))
   );
-  assert!(
-    told[0]["said"]["order"]
-      .as_str()
-      .unwrap()
-      .contains("no provider of the order has quota")
-  );
+  assert_eq!(told[0]["said"]["order"], "#41 waiting: no provider of the order has quota");
+  assert_eq!(told[0].get("whisper"), None, "a job's wait is told, not whispered");
   assert_eq!(
     told[1]["room"],
     Value::Null,
@@ -164,24 +160,21 @@ fn a_failure_is_the_owner_s_only_for_failed_or_blocked_in_another_room() {
 }
 
 #[test]
-fn a_failed_job_is_an_instruction_in_the_owner_s_private_room_naming_the_job_its_worker_outcome_and_room() {
-  let told = failed(&member(1, Some("failed"), None), Some(-1), None);
-  let order = told["said"]["order"].as_str().unwrap();
+fn a_failed_job_is_an_instruction_in_the_owner_s_private_room_naming_the_item_and_its_outcome() {
+  let told = failed(&member(1, Some("failed"), None), None);
 
   assert_eq!(
     (&told["kind"], &told["events"], &told["room"], &told["sort"]),
     (&json!("job-failed:1"), &json!(["job-failed:#1"]), &Value::Null, &json!("job"))
   );
-
-  for word in ["77", "#1", "w1", "failed", "-1"] {
-    assert!(order.contains(word), "{word} in {order}");
-  }
-
-  assert_no_instruction(order);
+  assert_eq!(told["said"]["order"], "#1 failed: failed");
+  assert_eq!(told.get("whisper"), None, "a failure is told in the room");
 }
 
+// Each order is one line of data, as the policy's line for its kind says it, and carries the flag its kind is
+// told under (docs/agent-control.md, 「Every queue notice is one line」).
 #[test]
-fn every_queue_order_carries_its_data_and_its_kinds_next_step() {
+fn every_queue_order_is_one_exact_line_and_carries_its_kinds_whisper_flag() {
   let orderer = Orderer {
     room: Some(-1),
     requester: None,
@@ -190,52 +183,46 @@ fn every_queue_order_carries_its_data_and_its_kinds_next_step() {
   let item = json!({ "id": 12, "title": "Fix it", "state": "held" });
 
   let notices = [
-    (paused(12, "Fix it", "todo", &orderer), &["#12", "Fix it", "todo"][..]),
-    (unlaunchable(12, "Fix it", "w9", &orderer), &["#12", "Fix it", "w9"][..]),
     (
-      agent_refused(12, "Fix it", "nobody-07", "no agent the agency registers", &orderer),
-      &["#12", "Fix it", "agent=nobody-07", "no agent the agency registers"][..],
+      paused(12, "todo", &orderer),
+      "#12 is open in queue todo, which is paused or held and gives no lease",
+      true,
+    ),
+    (unlaunchable(12, "w9", &orderer), "#12 names w9, which no checkout is of", false),
+    (
+      agent_refused(12, "nobody-07", "no agent the agency registers", &orderer),
+      "#12 agent=nobody-07 refused: no agent the agency registers",
+      true,
     ),
     (
-      role_unknown(12, "Fix it", "nobody", &["coder".to_owned(), "worker".to_owned()], &orderer),
-      &["#12", "Fix it", "role=nobody", "coder, worker"][..],
+      role_unknown(12, "nobody", &["coder".to_owned(), "worker".to_owned()], &orderer),
+      "#12 role=nobody is no role here; roles: coder, worker",
+      true,
     ),
-    (moved(&item, 34, "w1", &orderer), &["#12", "Fix it", "held", "34", "w1"][..]),
-    (closed(&item, "member", &orderer), &["#12", "Fix it", "member"][..]),
+    (moved(&item, 34, "w1", &orderer), "#12 now held while job 34 runs on w1", false),
+    (closed(&item, "member", &orderer), "#12 closed: done", false),
     (
       question(
         &json!({ "id": 55, "itemId": 12, "text": "Which one?", "choices": ["a", "b"] }),
         &orderer,
       ),
-      &["#55", "#12", "Which one?", "a / b"][..],
+      "#55 on #12 awaits an answer",
+      false,
     ),
-    (waiting(12, "w1", "no quota", &orderer), &["#12", "w1", "no quota"][..]),
-    (awaits_close(12, 64, &orderer), &["#12", "64"][..]),
+    (waiting(12, "no quota", &orderer), "#12 waiting: no quota", false),
+    (awaits_close(12, 64, &orderer), "#12 job ended, still leased under lease 64", true),
   ];
 
-  for (notice, data) in notices {
-    let order = notice["said"]["order"].as_str().unwrap();
-
-    for value in data {
-      assert!(order.contains(value), "{value} in {order}");
-    }
-
-    assert_no_instruction(order);
-
-    // Its next step is its kind's own line from the policy, under its data.
-    let kind = notice["kind"].as_str().unwrap();
-    let event = kind.rsplit_once(':').map_or(kind, |(event, _)| event);
-    let next = policy::job_notices::JOB_NOTICES
-      .next
-      .get(event)
-      .unwrap_or_else(|| panic!("a next step for {event}"));
-
-    assert!(order.contains(&format!("\n{next}")), "{next} under {order}");
+  for (notice, line, whisper) in notices {
+    assert_eq!(notice["said"]["order"], line);
+    assert!(!line.contains('\n'));
+    assert_no_instruction(line);
+    assert_eq!(notice["whisper"] == json!(true), whisper, "{} whisper", notice["kind"]);
   }
 }
 
 #[test]
-fn a_question_past_its_due_time_is_an_instruction_in_its_orderer_s_room_carrying_the_question() {
+fn a_question_past_its_due_time_is_a_line_in_its_orderer_s_room_naming_the_question_and_its_item() {
   let orderer = Orderer {
     room: Some(-3),
     requester: None,
@@ -254,11 +241,14 @@ fn a_question_past_its_due_time_is_an_instruction_in_its_orderer_s_room_carrying
     (&json!("job-question-due:9"), &json!(["job-question-due:#9"]), &json!(-3), &json!("job"))
   );
 
-  for word in ["#9", "#3", "harness", "which one?", "a / b"] {
-    assert!(order.contains(word), "{word} in {order}");
-  }
+  assert_eq!(order, "#9 on #3 still open past its due time");
+  assert_eq!(told["publisher"], "question", "a question's tag is its own, not the job's");
+  assert_eq!(told.get("whisper"), None);
 
-  assert_no_instruction(order);
+  let held = question_due(&json!({ "id": 9, "itemId": 3, "addressee": "supervisor" }), &orderer);
+
+  assert_eq!(held["said"]["order"], "#9 wait passed; at the next one its recommendation settles it");
+  assert_eq!(held["publisher"], "question");
 }
 
 #[test]
@@ -269,7 +259,7 @@ fn a_question_settled_on_its_recommendation_is_an_instruction_naming_the_answer_
     ordered_by: None,
   };
   let reply = json!({ "questionId": 40, "choice": "b", "text": "b", "why": "b keeps the contract" });
-  let told = question_settled(&reply, Some(&json!({ "id": 40, "itemId": 95 })), &orderer);
+  let told = question_settled(&reply, &orderer);
   let order = told["said"]["order"].as_str().unwrap();
 
   assert_eq!(
@@ -282,19 +272,15 @@ fn a_question_settled_on_its_recommendation_is_an_instruction_naming_the_answer_
     )
   );
 
-  for word in ["#40", "#95", ": b.", "b keeps the contract"] {
-    assert!(order.contains(word), "{word} in {order}");
-  }
+  assert_eq!(order, "#40 settled by recommendation: b");
+  assert_eq!(told["publisher"], "question");
 
-  assert_no_instruction(order);
-
-  // A free answer is told by its text; a question the service no longer holds names no item.
+  // A free answer is told by its text.
   let free =
     json!({ "questionId": 41, "choice": null, "text": "write it fresh", "why": "nothing to keep" });
-  let told = question_settled(&free, None, &Orderer::default());
-  let order = told["said"]["order"].as_str().unwrap();
+  let told = question_settled(&free, &Orderer::default());
 
-  assert!(order.contains("write it fresh") && !order.contains("item #"), "{order}");
+  assert_eq!(told["said"]["order"], "#41 settled by recommendation: write it fresh");
   assert_eq!(told["room"], Value::Null);
 }
 
@@ -358,13 +344,9 @@ async fn a_job_standing_starting_past_its_span_is_told_once_with_what_it_waits_f
 
   assert_eq!(kinds, [&json!("job-starting-long:51"), &json!("job-starting-long:52")], "{told:?}");
 
-  let first = told[0]["said"]["order"].as_str().unwrap();
-
-  assert!(
-    first.contains("it waits for a slot of the coder role") && first.contains("minutes"),
-    "{first}"
-  );
-  assert!(told[1]["said"]["order"].as_str().unwrap().contains("names nothing"), "{told:?}");
+  assert_eq!(told[0]["said"]["order"], "#51 starting 17m: it waits for a slot of the coder role");
+  assert_eq!(told[1]["said"]["order"], "#52 starting 16m: it names nothing it waits for");
+  assert_eq!(told[0]["whisper"], true, "{told:?}");
 
   // Each job is told once.
   assert_eq!(long_starts(scratch.db(), &vars).await.unwrap(), 0);
@@ -460,14 +442,11 @@ async fn a_review_standing_with_no_turn_is_told_again_then_raised_to_the_owner()
 
   assert_eq!(told.len(), 1, "{told:?}");
   assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-review-waiting:70"), &json!(-700)));
-  assert!(
-    told[0]["said"]["order"].as_str().unwrap().contains("stood under review for 20 minutes"),
-    "{told:?}"
+  assert_eq!(
+    told[0]["said"]["order"],
+    "#70 review of job 70 waits 20m with no turn running: its orderer's check is owed"
   );
-  assert!(
-    told[0]["said"]["order"].as_str().unwrap().contains("the check its orderer owes"),
-    "{told:?}"
-  );
+  assert_eq!(told[0]["whisper"], true, "{told:?}");
   assert_eq!(
     scratch
       .count(
@@ -494,6 +473,11 @@ async fn a_review_standing_with_no_turn_is_told_again_then_raised_to_the_owner()
 
   assert_eq!(told.len(), 2, "{told:?}");
   assert_eq!(told[1]["kind"], "job-review-waiting-long:70");
+  assert_eq!(
+    told[1]["said"]["order"],
+    "#70 review of job 70 still waits 40m: its orderer's check is owed"
+  );
+  assert_eq!(told[1].get("whisper"), None, "the owner is told, not whispered to");
   assert_eq!(told[1]["room"], Value::Null, "the owner's private room");
   assert_eq!(
     scratch
@@ -620,7 +604,10 @@ async fn a_review_waiting_past_its_park_span_gives_its_checkout_up_and_tells_its
     (&json!("job-review-held:72"), &json!(-720)),
     "the park's one notice goes to the orderer, not the retell or the raise as well"
   );
-  assert!(told[0]["said"]["order"].as_str().unwrap().contains("gave its checkout up"), "{told:?}");
+  assert_eq!(
+    told[0]["said"]["order"],
+    "#72 review of job 72 waited 70m: its orderer's check is owed; checkout and seat given up"
+  );
   assert_eq!(
     scratch
       .count(

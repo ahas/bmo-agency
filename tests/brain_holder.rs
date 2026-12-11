@@ -1,7 +1,7 @@
 //! What agency declares as its standing line in every agent's brain (`deploy/brain-holder.toml`), checked as the
 //! file the deployment declares: every memory says when it is recalled and what to do, and the line about work
 //! running in the background is there, since a notice about such work is worth nothing to its reader without the
-//! check it sends them to (docs/agent-control.md, 「Every queue notice says its next step」).
+//! check it sends them to (docs/agent-control.md, 「Every queue notice is one line」).
 
 use std::path::Path;
 

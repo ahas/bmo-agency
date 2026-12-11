@@ -1277,9 +1277,7 @@ async fn first_wait(
   worker: &str,
 ) -> Option<job_waits::Hold> {
   let Some((taken, entry)) = resolution.going() else {
-    let sentence = resolution.no_road.clone().unwrap_or_else(|| resolution.sentence());
-
-    return Some(job_waits::Hold::bare(job_waits::ROAD, sentence));
+    return Some(job_waits::Hold::bare(job_waits::ROAD, resolution.brief()));
   };
   // The ask its first turn makes (`OnSession::slot`), judged without being made: the same owner, road, agent
   // and checkout, and the same account: that of the agent its item named.
@@ -1314,13 +1312,7 @@ async fn first_wait(
   };
 
   match dispatch::first_ask_waits(ground, &asked, dispatch::JOB).await {
-    Ok(waits) => waits.then(|| {
-      job_waits::Hold::naming(
-        job_waits::SEAT,
-        agent,
-        format!("it waits for {}", seat_words(role, Some(agent))),
-      )
-    }),
+    Ok(waits) => waits.then(|| job_waits::Hold::naming(job_waits::SEAT, agent, format!("{role} slot"))),
     Err(why) => {
       eprintln!("job {id}: whether its first ask would wait was not judged: {why}");
       None
@@ -2495,7 +2487,7 @@ async fn wait_for_road(
   let mut moved = crate::order::quota_watch(ground);
   let sentence = resolution.no_road.clone().unwrap_or_else(|| resolution.sentence());
 
-  hold_job(ground, job.id, Some(job_waits::Hold::bare(job_waits::ROAD, sentence.clone())), true).await;
+  hold_job(ground, job.id, Some(job_waits::Hold::bare(job_waits::ROAD, resolution.brief())), true).await;
   // A role with no road to follow has no walk to report: the sentence is the whole of it.
   if resolution.no_road.is_none() {
     road::went(ground, resolution, None, &[]).await;
@@ -4257,7 +4249,7 @@ pub async fn job_seat(
       hold_job(
         ground,
         id,
-        Some(job_waits::Hold::naming(job_waits::SEAT, behind, format!("it waits for {seat}"))),
+        Some(job_waits::Hold::naming(job_waits::SEAT, behind, format!("{} slot", asked.wanted.role))),
         true,
       )
       .await;
@@ -4739,9 +4731,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
 
     if let Ok((member, _)) = job(&ground.db, id).await {
       if first {
-        let road = format!("{}/{}", taken.provider, taken.model);
-
-        crate::job_notices::tell_started(&ground.db, ground.vars(), &member, &road).await;
+        crate::job_notices::tell_started(&ground.db, ground.vars(), &member, &taken.model).await;
       }
 
       publish(ground, "job.changed", member);

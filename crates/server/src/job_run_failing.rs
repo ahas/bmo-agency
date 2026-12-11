@@ -18,7 +18,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
 use crate::door::tool_clock::FailingCommand;
-use crate::job_notices::told;
+use crate::job_notices::{tagged, told};
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::Orderer;
 
@@ -28,45 +28,31 @@ pub const FAILING_EVENT: &str = "job-run-failing";
 /// The instruction of one failing command: the task stands in its kind beside the item, so a second command of
 /// the same job is a notice of its own rather than one already owed.
 fn notice_of(item: i64, task: &str, orderer: &Orderer, summary: String, order: String) -> Value {
-  let order = told(FAILING_EVENT, order, orderer.room);
-
-  json!({
+  tagged(json!({
     "room": orderer.room,
-    "said": { "order": order },
+    "said": { "order": told(order) },
     "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("{FAILING_EVENT}:{item}:{task}"),
     "summary": summary,
     "events": [format!("{FAILING_EVENT}:#{item}")],
     "run": Value::Null,
-  })
+  }))
 }
 
-/// What an orderer is told of one command a resting job waits on: the job, its item, its worker, the command and
-/// how long it has run, and what its own log says.
+/// What an orderer is told of one command a resting job waits on: its item, the command and how long it has run,
+/// and what its own log counts; the log's last lines are read from the log.
 pub fn told_of(member: &Value, one: &FailingCommand, orderer: &Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let job = member["id"].as_i64().unwrap_or_default();
-  let worker = member["workerName"].as_str().unwrap_or_default();
   let counts = one.log.counts.unwrap_or_default();
-  let lines = match one.log.lines.is_empty() {
-    true => JOB_NOTICES.stalled_no_lines.clone(),
-    false => one.log.lines.join("\n"),
-  };
-  let passed = counts.passed.to_string();
-  let failed = counts.failed.to_string();
-  let grew = crate::run_clock::clock_time(one.log.grew_at);
   let marks = [
-    ("job", job.to_string()),
     ("item", item.to_string()),
-    ("worker", worker.to_owned()),
     ("command", one.command.clone()),
     ("minutes", one.minutes.max(1).to_string()),
-    ("passed", passed),
-    ("failed", failed),
+    ("passed", counts.passed.to_string()),
+    ("failed", counts.failed.to_string()),
     ("log", one.log.path.clone()),
-    ("grew", grew),
-    ("lines", lines),
   ];
   let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
   let order = fill_marks(&JOB_NOTICES.failing_order, &marks);

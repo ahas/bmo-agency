@@ -245,22 +245,15 @@ fn tell(events: &Bus, kind: &'static str, work: &BackgroundWork) {
   }
 }
 
-// The deployment's clock for a moment, as a person in the room reads it.
-fn clock(at: i64) -> String {
-  chrono::DateTime::from_timestamp_millis(at + 9 * 3_600_000)
-    .map_or_else(String::new, |at| at.format("%H:%M").to_string())
-}
-
 fn kind_of(task: &Task) -> &'static str {
   let words = &BACKGROUND_WORK.words;
 
   if task.launch.kind == "shell" { &words.shell } else { &words.subagent }
 }
 
-/// The order the room's supervisor is handed for a task, as it came to be.
+/// The line the room's supervisor is handed for a task, as it came to be.
 pub fn order(task: &Task, came: &Came, cuts: &[String]) -> String {
   let words = &BACKGROUND_WORK.words;
-  let launched = clock(task.launch.at);
   let cuts = cuts.concat();
   let description = if task.launch.description.is_empty() {
     task.launch.task.as_str()
@@ -269,29 +262,19 @@ pub fn order(task: &Task, came: &Came, cuts: &[String]) -> String {
   };
 
   match (came, &task.notice) {
-    (Came::Ended, Some(notice)) => {
-      let result = notice.result.as_deref().or(notice.summary.as_deref()).map_or_else(
-        || words.nothing_handed.clone(),
-        |result| crate::text::within(result, BACKGROUND_WORK.result_chars).to_string(),
-      );
-
-      fill_marks(
-        &words.ended,
-        &[
-          ("launched", &launched),
-          ("kind", kind_of(task)),
-          ("description", description),
-          ("status", notice.status.as_deref().unwrap_or_default()),
-          ("cuts", &cuts),
-          ("result", &result),
-          ("output", notice.output.as_deref().unwrap_or_default()),
-        ],
-      )
-    }
+    (Came::Ended, Some(notice)) => fill_marks(
+      &words.ended,
+      &[
+        ("id", &task.launch.task),
+        ("status", notice.status.as_deref().unwrap_or_default()),
+        ("description", description),
+        ("output", notice.output.as_deref().unwrap_or_default()),
+        ("cuts", &cuts),
+      ],
+    ),
     _ => fill_marks(
       &words.lost,
       &[
-        ("launched", &launched),
         ("kind", kind_of(task)),
         ("description", description),
         ("why", if *came == Came::Stopped { &words.stopped } else { &words.program_gone }),
