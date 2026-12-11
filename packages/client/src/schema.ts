@@ -4681,7 +4681,7 @@ export interface components {
             mostRuns: number | null;
             /**
              * Format: int64
-             * @description The user id the registration belongs to; null for the platform's.
+             * @description The user id the registration belongs to; null for the deployment's own.
              * @default null
              */
             account: number | null;
@@ -4873,7 +4873,7 @@ export interface components {
              */
             active: components["schemas"]["FallbackActive"] | null;
             /**
-             * @description The Claude accounts the caller reads, as they are registered: a person's own alone, and the platform's on
+             * @description The Claude accounts the caller reads, as they are registered: a person's own alone, and the deployment's own on
              *     the administrator's and the deployment's own calls.
              * @default []
              */
@@ -4956,7 +4956,7 @@ export interface components {
             basePrompt: string | null;
             /**
              * Format: int64
-             * @description The person it belongs to, or null for the platform's.
+             * @description The person it belongs to, or null for the deployment's own.
              * @default null
              */
             userId: number | null;
@@ -5978,7 +5978,7 @@ export interface components {
             basePrompt: string | null;
             /**
              * Format: int64
-             * @description The person it belongs to, or null for the platform's.
+             * @description The person it belongs to, or null for the deployment's own.
              * @default null
              */
             userId: number | null;

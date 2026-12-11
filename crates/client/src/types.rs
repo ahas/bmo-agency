@@ -879,7 +879,7 @@ pub struct Model {
   /// registration.
   #[serde(default)]
   pub most_runs: Option<i64>,
-  /// The user id the registration belongs to; null for the platform's.
+  /// The user id the registration belongs to; null for the deployment's own.
   #[serde(default)]
   pub account: Option<i64>,
   /// the organisation unit the registration is filed under; null where it is no unit's
@@ -1012,7 +1012,7 @@ pub struct Fallback {
   /// The agent serving the chat now and what it has used; null on a person's call.
   #[serde(default)]
   pub active: Option<FallbackActive>,
-  /// The Claude accounts the caller reads, as they are registered: a person's own alone, and the platform's on
+  /// The Claude accounts the caller reads, as they are registered: a person's own alone, and the deployment's own on
   /// the administrator's and the deployment's own calls.
   #[serde(default)]
   pub accounts: Vec<FallbackAccount>,
@@ -1498,7 +1498,7 @@ pub struct FallbackAccount {
   pub key_file: Option<String>,
   pub models: Option<EndpointModels>,
   pub base_prompt: Option<String>,
-  /// The person it belongs to, or null for the platform's.
+  /// The person it belongs to, or null for the deployment's own.
   #[serde(default)]
   pub user_id: Option<i64>,
   /// The organisation unit it belongs to in place of a person, where one does.
@@ -2250,7 +2250,7 @@ pub struct Account {
   pub models: Option<EndpointModels>,
   /// The base prompt a worker's run on it opens with.
   pub base_prompt: Option<String>,
-  /// The person it belongs to, or null for the platform's.
+  /// The person it belongs to, or null for the deployment's own.
   #[serde(default)]
   pub user_id: Option<i64>,
   /// The node a person's login stands on, or null.
