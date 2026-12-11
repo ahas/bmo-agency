@@ -1573,8 +1573,18 @@ pub async fn job_turn_ended(ground: &Ground, id: i64, end: agent_session::TurnEn
   }
 
   let ended = ended_of(ground, ledger, end).await;
+  let carried = Carrying::of(id);
+  let handed = finish(ground, Option::<crate::herdr_backend::Shared>::None, id, Ok(Some(ended))).await;
 
-  let _ = finish(ground, Option::<crate::herdr_backend::Shared>::None, id, Ok(Some(ended))).await;
+  // A stage moved to another seat while its turn was picked up goes on at the new seat, as a turn the process
+  // that launched it carried would have.
+  if let (Some(handed), Some(sessions)) = (handed, ground.sessions.shared()) {
+    tokio::spawn(async move {
+      let _carried = carried;
+
+      crate::job_review::carried_on(sessions.shared_ground(), sessions, id, handed).await;
+    });
+  }
 }
 
 // A job's turn picked up across agency's restart that ended on its road unable to serve now — the connection
@@ -1665,7 +1675,13 @@ async fn finish<S: Sessions + 'static>(
   ended: Result<Option<Ended>, String>,
 ) -> Option<crate::job_review::Handover> {
   let stop = crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten();
+  // A stop over the turn outranks a move of its stage's seat: the job ends, and nothing is handed back.
+  let moved = match stop {
+    Some(_) => None,
+    None => crate::queue::stops::job_move_reason(&ground.db, id).await.ok().flatten(),
+  };
   let _ = crate::queue::stops::clear_job_stop(&ground.db, id).await;
+  let _ = crate::queue::stops::clear_job_move(&ground.db, id).await;
   // The alike-call run the job's turns shared is let go with the job.
   let _ =
     crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
@@ -1682,6 +1698,10 @@ async fn finish<S: Sessions + 'static>(
 
   if ended_outside(ground, id).await {
     return None;
+  }
+
+  if let Some(why) = moved {
+    return moved_on(ground, id, ended, &why).await;
   }
 
   let (state, outcome, report, spent) = match (stop, ended) {
@@ -1738,6 +1758,88 @@ async fn finish<S: Sessions + 'static>(
   written_end(ground, id, &state, outcome, report, spent).await;
 
   None
+}
+
+// A job whose stage was asked to move to another seat while its turn was carried (docs/job-review.md, 「A stage
+// moved to another seat」): the turn's answer to the words that asked it to end, else the job's run log, is the
+// handoff noted on the item, and the job goes on at the same stage. The stage is handed back to be carried on its
+// new seat, a new session opening on the handoff ahead of the words the turn went out with, in the same checkout.
+async fn moved_on(
+  ground: &Ground,
+  id: i64,
+  ended: Result<Option<Ended>, String>,
+  why: &str,
+) -> Option<crate::job_review::Handover> {
+  let ended = ended.ok().flatten();
+  let answer = ended.as_ref().and_then(|(state, outcome, report, _)| {
+    (state == "ended" && outcome.is_none()).then_some(report.as_deref()).flatten()
+  });
+  let handoff = match crate::job_handoff::answered(answer) {
+    Some(handoff) => handoff,
+    None => crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.no_answer).await,
+  };
+
+  job_handoff_noted(ground, id, &handoff).await;
+  spent_added(&ground.db, id, ended.and_then(|(_, _, _, spent)| spent)).await;
+  hold_job(ground, id, None, false).await;
+
+  let (member, prompt) = job(&ground.db, id).await.ok()?;
+
+  // The cancellation raised over the turn's run to ask it to end is taken back, or the next turn's name would
+  // be refused.
+  if let Some(name) = member["runName"].as_str().filter(|name| !name.is_empty()) {
+    let _ = crate::queue::cancels::take_back(&ground.db, name).await;
+  }
+
+  let carried = kept_turn_words(&ground.db, id).await.unwrap_or(prompt);
+  let words = crate::job_handoff::ahead(&handoff.text, &carried);
+  // A turn that continued a session of its stage goes on in a new one on the job's record of that stage; a turn
+  // that opened its stage's session is opened again on its own words.
+  let fresh = one(&ground.db, r#"SELECT "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .ok()
+    .flatten()
+    .is_none_or(|row| row.try_get::<Option<String>>("", "review_session").ok().flatten().is_none());
+
+  keep_turn_words(&ground.db, id, Some(&words)).await;
+  noted_line(ground, id, why).await;
+  println!("job {id}: {why}");
+  publish(ground, "job.changed", member);
+
+  Some(crate::job_review::Handover {
+    words,
+    session: None,
+    fresh,
+  })
+}
+
+// What a turn spent added to its job's row, where the job goes on after it.
+async fn spent_added(db: &sea_orm::DatabaseConnection, id: i64, spent: Option<Spent>) {
+  let Some(spent) = spent else { return };
+
+  if let Err(why) = run(
+    db,
+    r#"UPDATE "jobs" SET "token_count" = COALESCE("token_count", 0) + $1,
+         "input_tokens" = CASE WHEN $2::bigint IS NULL THEN "input_tokens" ELSE COALESCE("input_tokens", 0) + $2 END,
+         "output_tokens" = CASE WHEN $3::bigint IS NULL THEN "output_tokens" ELSE COALESCE("output_tokens", 0) + $3 END,
+         "cache_read_tokens" = CASE WHEN $4::bigint IS NULL THEN "cache_read_tokens"
+           ELSE COALESCE("cache_read_tokens", 0) + $4 END,
+         "cache_write_tokens" = CASE WHEN $5::bigint IS NULL THEN "cache_write_tokens"
+           ELSE COALESCE("cache_write_tokens", 0) + $5 END
+       WHERE "id" = $6"#,
+    vec![
+      spent.total().into(),
+      spent.input_tokens.into(),
+      spent.output_tokens.into(),
+      spent.cache_read_tokens.into(),
+      spent.cache_write_tokens.into(),
+      id.into(),
+    ],
+  )
+  .await
+  {
+    eprintln!("job {id}: what its turn spent was not added: {why}");
+  }
 }
 
 // A handoff noted on the item of the job it was written for.
@@ -2305,10 +2407,17 @@ async fn ended_outside(ground: &Ground, id: i64) -> bool {
     .is_ok_and(|(member, _)| matches!(member["state"].as_str(), Some("ended" | "stopped")))
 }
 
-// Whether a job stopped from outside, or asked to stop, is to go no further while it waits.
+// Whether a job stopped from outside, asked to stop, or asked to move its stage to another seat is to go no
+// further while it waits: a stop ends the job, a move hands its stage back on the new seat.
 pub(crate) async fn called_off(ground: &Ground, id: i64) -> bool {
   ended_outside(ground, id).await
     || crate::queue::stops::job_stop_reason(&ground.db, id).await.ok().flatten().is_some()
+    || moved_away(ground, id).await
+}
+
+// Whether the job's stage was asked to move to another seat, its turn not yet handed back.
+async fn moved_away(ground: &Ground, id: i64) -> bool {
+  crate::queue::stops::job_move_reason(&ground.db, id).await.ok().flatten().is_some()
 }
 
 // A job waiting for a road: held with the closed road's sentence and asked again as quota or a road moves, and
@@ -2464,6 +2573,11 @@ pub async fn carry_job<C: Carrier>(
   keep_turn_words(&ground.db, job.id, Some(&prompt)).await;
 
   loop {
+    // A job whose stage was asked to move to another seat goes out on no road.
+    if moved_away(ground, job.id).await {
+      return Ok(None);
+    }
+
     let resolution = match &on_fallback {
       Some(fallback) => road::for_job_on(ground, role, fallback, &left, user).await?,
       None => road::for_job(ground, role, Some(job.worker), item, &left, asked_by, user).await?,
@@ -4056,7 +4170,7 @@ pub async fn job_seat(
     }
 
     if called_off(ground, id).await {
-      dispatch::finish(&ground.db, &ground.events, &held.token, "cancelled: the job was stopped", true)
+      dispatch::finish(&ground.db, &ground.events, &held.token, "cancelled: the job was called off", true)
         .await?;
 
       return Ok(None);
@@ -4562,8 +4676,12 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       })
       .await;
 
-    // The turn came back from its session, answered or not: its words are no longer the job's to go out with.
-    keep_turn_words(&ground.db, id, None).await;
+    // The turn came back from its session, answered or not: its words are no longer the job's to go out with,
+    // unless its stage was asked to move: the stage's new seat opens its session on them.
+    if !moved_away(ground, id).await {
+      keep_turn_words(&ground.db, id, None).await;
+    }
+
     self.ended(&session.id).await;
 
     let end = match sent {
@@ -4838,7 +4956,10 @@ pub async fn launched<S: Sessions + Send + Sync>(
       // added (docs/job-review.md, 「The turns the review asks for」). Every other turn continues its stage's
       // session, and opens on the record where that session cannot be resumed.
       if turn.fresh {
-        (words.clone(), None, Some(words))
+        // The first stage's words open the job's own prompt, which carries its checkout's bundle from the launch.
+        let carried = (member["review"]["stage"].as_i64() != Some(1)).then(|| words.clone());
+
+        (words, None, carried)
       } else {
         let carried = crate::job_review::carried(ground, &member, &prompt, &words).await;
 
@@ -5213,6 +5334,37 @@ pub async fn stop_job(
   publish(ground, "job.changed", member.clone());
 
   Ok(member)
+}
+
+/// A job's stage moved to another seat while its turn is carried, the turn asked to end the way a stop asks it: the
+/// sentence kept as the job's move mark and its run cancelled, with no wait on the turn's own ending, which hands
+/// the same stage back on the new seat (docs/job-review.md, 「A stage moved to another seat」). Answers whether a
+/// turn was asked; false where nothing carries the job, whose next turn then goes out on the new seat as it is.
+pub async fn move_turn(
+  ground: &Ground,
+  stops: &crate::queue::stops::Stops,
+  id: i64,
+  why: &str,
+) -> Result<bool, Refused> {
+  let db = &ground.db;
+  let (member, _) = job(db, id).await?;
+  let run_name = member["runName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned);
+  let kept = match &run_name {
+    Some(name) => crate::turn_pickup::kept(db, name).await,
+    None => false,
+  };
+
+  if !is_carrying(id) && !kept {
+    return Ok(false);
+  }
+
+  crate::queue::stops::mark_job_moved(db, id, why).await?;
+
+  if let Some(name) = &run_name {
+    stops.cancel(name).await?;
+  }
+
+  Ok(true)
 }
 
 /// A head pane that died: every job its worker is running ends failed with the pane's exit code and last

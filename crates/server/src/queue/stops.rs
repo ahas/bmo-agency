@@ -57,6 +57,30 @@ pub async fn clear_job_stop(db: &DatabaseConnection, job_id: i64) -> Result<(), 
   settings::forget(db, &job_stop_key(job_id)).await
 }
 
+// The settings key a job's move mark stands under.
+fn job_move_key(job_id: i64) -> String {
+  format!("job_move:{job_id}")
+}
+
+/// A job marked moved with the sentence that says where its stage goes, before its turn is asked to end: whoever
+/// closes that turn hands the same stage back on its new seat instead of ending the job (docs/api.md,
+/// 「assignments and jobs」, a job's move mark).
+pub async fn mark_job_moved(db: &DatabaseConnection, job_id: i64, why: &str) -> Result<(), Refusal> {
+  println!("job {job_id}: move queued: {}", why.trim());
+
+  settings::set(db, &job_move_key(job_id), why).await
+}
+
+/// The sentence a job was marked moved with, where it was.
+pub async fn job_move_reason(db: &DatabaseConnection, job_id: i64) -> Result<Option<String>, Refusal> {
+  settings::get(db, &job_move_key(job_id)).await
+}
+
+/// A job's move mark taken away with the turn it ended.
+pub async fn clear_job_move(db: &DatabaseConnection, job_id: i64) -> Result<(), Refusal> {
+  settings::forget(db, &job_move_key(job_id)).await
+}
+
 // The settings key a turn's cut stands under while its door has not read it.
 fn turn_cut_key(run: &str) -> String {
   format!("turn_cut:{run}")
@@ -67,7 +91,8 @@ fn turn_cut_key(run: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InterruptReach {
   /// A stop stands over the turn's run, as before: a run that is no job's, a job that has ended, or one
-  /// whose stop mark stands — the job's stop and its item moved to another coder both write that mark.
+  /// whose stop mark or move mark stands — the job's stop and its item moved to another coder write the one,
+  /// the move of its stage's seat the other.
   Stop,
   /// The turn of a job still at work, no stop marked on it: only a working turn is cut, and a program
   /// resting on its round is told and left resting, its session kept.
@@ -88,6 +113,7 @@ pub async fn interrupt_reach(db: &DatabaseConnection, run: &str) -> Result<Inter
 
   if !matches!(state.as_str(), "starting" | "running" | "reviewing")
     || job_stop_reason(db, id).await?.is_some()
+    || job_move_reason(db, id).await?.is_some()
   {
     return Ok(InterruptReach::Stop);
   }

@@ -54,7 +54,7 @@ use crate::places::branch::{self, BranchRun};
 use crate::places::home::Home;
 use crate::places::{Ground, locks};
 use crate::queue::orderer::JobService;
-use crate::queue::stops::job_stop_reason;
+use crate::queue::stops::{job_move_reason, job_stop_reason};
 use crate::road::Road;
 use crate::run_clock::CallAsks;
 use crate::run_log::lines::Line;
@@ -1145,14 +1145,15 @@ impl Attempting<'_, '_> {
     settled
   }
 
-  // Whether the turn's job was stopped: the owner's stop of its job, or a cancellation over its run or the
-  // unit it runs under.
+  // Whether the turn's job was stopped or its stage moved: the owner's stop of its job, the owner's move of its
+  // stage's seat, or a cancellation over its run or the unit it runs under.
   async fn stopped(&self) -> bool {
     let db = &self.asked.ground.db;
     let work = self.asked.work;
 
     if let Some(job) = self.asked.job
-      && job_stop_reason(db, job.job).await.ok().flatten().is_some()
+      && (job_stop_reason(db, job.job).await.ok().flatten().is_some()
+        || job_move_reason(db, job.job).await.ok().flatten().is_some())
     {
       return true;
     }

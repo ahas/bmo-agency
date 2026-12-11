@@ -676,6 +676,10 @@ statements below about either are kept for a rollback to the road a deployment l
     item moved to another coder, which stops the job the same way, are the only things that end a job's
     session: a session's interrupt of a job still at work only cuts its working turn or is told to
     a resting one, and ends nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
+  - **the owner moves the seat of the stage under way** (`docs/job-review.md`, 「A stage moved to another
+    seat」): the turn at work is asked to end with the stop's words, and its answer, or its run log where it gave
+    none, is the handoff; the job is not stopped, and the same stage's turn opens a new session on that handoff on
+    the stage's new seat;
   - **the job's session is handed over as the job ends:** the session is asked one more turn for its handoff
     before it is closed, as a review's moved session is.
 - **A session that cannot be asked leaves its run log instead:** an ask whose session's record is gone, whose

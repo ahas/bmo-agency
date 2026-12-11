@@ -465,6 +465,26 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   paragraph (`docs/agent-control.md`, 「Words for a running job」), so what the owner or the orderer added
   between stages reaches the next stage without a new job.
 
+## A stage moved to another seat
+
+- **Only the owner's word moves a stage, and nothing moves one by itself.** `POST /job-moves`
+  (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it; no failure of a
+  seat, wait or road does.
+- **A stage under way goes on at once, from its handoff.** The job is marked moved, and the turn at work is asked to
+  end the way a stop asks it: committed, with its handoff written. Every wait the job holds — for a seat in the
+  line, for a road, for supply — reads that mark as it reads a stop, and a turn picked up across a restart ends on
+  it. The call answers as the turn is asked, with `runningWork` `graceful-resume`, and does not wait for it.
+- **The turn's end hands the same stage back.** The job is not ended and its stage is not examined: the turn's
+  answer, or its run log where it gave none, is noted on the item as the stage's handoff
+  (`docs/sessions.md`, 「The handoff a job's session leaves」), what the turn spent is added to the job, and the
+  stage's turn goes out again on the stage's new seat, the seat of the old one given back as any stage's is. Its
+  session is a new one, opened on the handoff ahead of the words the turn went out with; where the turn had
+  continued the stage's session, those words follow the job's prompt and the stage's record, as a turn does whose
+  session cannot be resumed. It runs in the same checkouts on the same job branch, so the work already committed
+  is there and the investigation is not done again.
+- **A stop outranks a move,** the job then ending stopped as it does. A stage not yet under way, or a job no turn
+  carries, is moved by the seat alone, and its turn is asked on the new seat when it goes out.
+
 ## The record
 
 - **Every move is an entry of the item's review in the job service** (the job service's `docs/api.md`,

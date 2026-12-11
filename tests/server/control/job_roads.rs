@@ -1929,3 +1929,23 @@ async fn a_person_s_job_goes_out_on_their_organisation_s_login_where_their_own_c
     serving.abort();
   }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_stage_was_asked_to_move_goes_out_on_no_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = standing(&scratch, home.path()).await;
+  let mut carrier = Ends {
+    ends: VecDeque::from([TurnEnd::answered("job-7", "done")]),
+    turns: vec![],
+  };
+
+  agency_server::queue::stops::mark_job_moved(&ground.db, 7, "The owner moved the stage.")
+    .await
+    .unwrap();
+
+  let ended = carry_job(&ground, &job(), &mut carrier).await.unwrap();
+
+  assert!(ended.is_none(), "the job is handed back to its turn's end, which hands the stage on");
+  assert!(carrier.turns.is_empty(), "no turn went out");
+}

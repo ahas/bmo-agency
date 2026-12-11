@@ -102,9 +102,12 @@ labels that name the stage's seat; it does nothing else.
 bmo use agency/move_job --json '{"jobId": <id>, "stage": "implementation", "agent": "<agent>"}'
 ```
 
-Answer: `{"jobId", "itemId", "stage", "role", "agent", "model", "previousAgent", "previousModel", "underWay"}`. The
-stage's next turn goes out on the new seat; `underWay` says the stage is the one under way. A turn already working
-is not interrupted by this call.
+Answer: `{"jobId", "itemId", "stage", "role", "agent", "model", "previousAgent", "previousModel", "underWay",
+"runningWork"}`. `underWay` says the stage is the one under way. Where it is, and a turn carries it, that turn is
+asked to end with its handoff, as a stop asks it, and `runningWork` is `graceful-resume`: the same stage goes on at
+the new seat in a new session opened on the handoff, in the same checkout and on the same branch, with no new
+investigation. The call answers as the turn is asked and does not wait for it. A stage not yet under way is asked
+on the new seat when it comes.
 
 ## agency/review_job
 

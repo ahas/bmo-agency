@@ -34,7 +34,7 @@ impl Route for MoveJob {
       (None, Some(item)) => job_stops::running_job_of(call.store(), item).await?,
       _ => return Err(bad("a job's move names exactly one of jobId and itemId".to_owned())),
     };
-    let moved = moved(call.ground(), id, ask.stage.as_deref(), &seat).await?;
+    let moved = moved(call.ground(), &call.stops(), id, ask.stage.as_deref(), &seat).await?;
 
     Ok(answer(StatusCode::OK, serde_json::to_value(moved).unwrap_or_default()))
   }
@@ -77,6 +77,7 @@ fn numbers_of(key: &str, stages: i64) -> impl Iterator<Item = i64> + '_ {
 
 async fn moved(
   ground: &Ground,
+  stops: &crate::queue::stops::Stops,
   id: i64,
   stage: Option<&str>,
   wanted: &Wanted,
@@ -192,6 +193,18 @@ async fn moved(
 
   println!("job {id}: its {key} stage moved to {}", describe(&named));
 
+  // The stage under way goes on at its new seat now: the turn carrying it is asked to end with its handoff, and the
+  // same stage is handed back from it (docs/job-review.md, 「A stage moved to another seat」).
+  let under_way = !at_report && crate::job_review::stage_key(current) == Some(key);
+  let asked = under_way
+    && super::work::move_turn(
+      ground,
+      stops,
+      id,
+      &format!("The owner moved the {key} stage to {}.", describe(&named)),
+    )
+    .await?;
+
   Ok(JobMoved {
     job_id: id,
     item_id: item,
@@ -201,7 +214,8 @@ async fn moved(
     model: named.1,
     previous_agent: previous.as_ref().and_then(|seat| seat.agent.clone()),
     previous_model: previous.and_then(|seat| seat.model),
-    under_way: !at_report && crate::job_review::stage_key(current) == Some(key),
+    under_way,
+    running_work: asked.then(|| "graceful-resume".to_owned()),
   })
 }
 

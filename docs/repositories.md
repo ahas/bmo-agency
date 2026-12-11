@@ -211,7 +211,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   stage's seat, `POST /job-moves` (`docs/api.md`, 「assignments and jobs」): agency judges the seat as a launch
   judges it, rewrites the seats the job kept from its launch for that stage and the item's `agent-<stage>` and
   `model-<stage>` labels, letting those two keys go from its own lease for the write and holding them fixed
-  again after it, so the stage's next turn goes out on the new seat. The item's words, its title and brief, are the work rather than
+  again after it, so the stage goes on at the new seat, at once where it is under way (`docs/job-review.md`, 「A stage moved to another seat」). The item's words, its title and brief, are the work rather than
   the conditions it runs under and are not held. Every screen and answer that names a running job's agent names
   the job's own `agentName`, the agent of the stage under way, never the item's label.
 - **A model no seat runs is let go.** A model a running job's stage names, or one the job keeps from a seat it

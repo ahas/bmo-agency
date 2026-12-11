@@ -5660,8 +5660,16 @@ export interface components {
             previousAgent: string | null;
             /** @description The model the stage named before; none where it named an agent or nothing. */
             previousModel: string | null;
-            /** @description Whether the stage is the one under way, whose next turn goes out on the new seat. */
+            /**
+             * @description Whether the stage is the one under way, whose turn at work is asked to end with its handoff so the stage goes
+             *     on at the new seat.
+             */
             underWay: boolean;
+            /**
+             * @description What the turn at work does: `graceful-resume` where a turn was asked to end and the stage goes on at the new
+             *     seat from its handoff; left out where no turn carries the job, whose next turn goes out on the new seat.
+             */
+            runningWork?: string | null;
         };
         /**
          * @description JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named

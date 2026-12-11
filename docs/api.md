@@ -2964,8 +2964,10 @@ service.
     502 `upstream-failed`, with the job as it stood. A deployment naming no job service writes the job alone;
   - it answers 200 with `JobMoved`: the job, the item, the stage's `stage` key and `role`, the `agent` or `model`
     it names now, the `previousAgent` and `previousModel` it named, and `underWay`, whether the stage is the one
-    under way. The turn at work goes on as it was admitted; the stage's next turn is asked on the new seat
-    (`docs/change-branches.md`).
+    under way, and `runningWork`, `graceful-resume` where a turn carrying the stage was asked to end. The call
+    does not wait for that turn: it answers as the turn is asked, and the turn's end hands the same stage back on
+    the new seat (`docs/job-review.md`, 「A stage moved to another seat」, `docs/change-branches.md`). A stage not
+    yet under way is asked on the new seat when it comes.
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
   ends answered does not end the job: its report is written onto the item's review in the job service, and where

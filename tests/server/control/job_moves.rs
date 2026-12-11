@@ -5,9 +5,12 @@
 use std::sync::Arc;
 
 use agency_server::control::{Front, router};
+use agency_server::door::execution::cancelled;
 use agency_server::now_ms;
 use agency_server::places::Ground;
+use agency_server::queue::stops::job_move_reason;
 use agency_server::turn_marks::{self, Mark};
+use agency_server::turn_pickup::{InFlight, keep};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -363,5 +366,86 @@ async fn a_move_the_job_service_refuses_leaves_the_job_as_it_stood() {
 
   assert_eq!((status, code(&refused)), (502, Some("upstream-failed")), "{refused}");
   assert_eq!(kept(&scratch, 7).await, seats());
+  turn_marks::ended(agent, "run-1");
+}
+
+// A turn of job 7 kept in flight under the run `job-7`, as a program carrying it across agency's restart is.
+async fn carried_by_a_program(scratch: &Scratch) {
+  scratch.run(r#"UPDATE "jobs" SET "run_name" = 'job-7' WHERE "id" = 7"#, vec![]).await;
+  keep(
+    scratch.db(),
+    &InFlight {
+      session: "worker-7@worker".into(),
+      turn: 1,
+      run: "job-7".into(),
+      key: None,
+      agent: "worker-7".into(),
+      chat_id: None,
+      ledger: None,
+      job: Some(7),
+      started_at: now_ms() - 1_000,
+    },
+  )
+  .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_of_the_stage_under_way_asks_the_turn_carrying_it_to_end_and_no_other_move_does() {
+  let (scratch, peers, port) = stood().await;
+  let agent = "turn-moving-chat-agent";
+
+  running(&scratch, 7, 41, 9, Some(2)).await;
+  {
+    let mut held = peers.lock().unwrap();
+
+    held.items.insert(41, held_item(41, json!({ "agent-implementation": "coder-01" })));
+    held.leases.insert(9);
+  }
+  owner(agent);
+
+  // No turn carries the job: the seat is written and nothing is asked to end.
+  let (status, moved) =
+    job_move(port, json!({ "agentName": agent, "jobId": 7, "agent": "coder-02" })).await;
+
+  assert_eq!(status, 200, "{moved}");
+  assert_eq!((&moved["underWay"], &moved["runningWork"]), (&json!(true), &Value::Null));
+  assert_eq!(job_move_reason(scratch.db(), 7).await.unwrap(), None);
+  assert!(!cancelled(scratch.db(), &["job-7"]).await.unwrap());
+
+  carried_by_a_program(&scratch).await;
+
+  // A stage still to come, a turn at work on another: that turn goes on.
+  let (status, moved) = job_move(
+    port,
+    json!({ "agentName": agent, "jobId": 7, "stage": "verification", "model": "deepseek-flash" }),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{moved}");
+  assert_eq!((&moved["underWay"], &moved["runningWork"]), (&json!(false), &Value::Null));
+  assert_eq!(job_move_reason(scratch.db(), 7).await.unwrap(), None);
+  assert!(!cancelled(scratch.db(), &["job-7"]).await.unwrap());
+
+  // The stage under way: its turn is asked to end, marked moved and its run cancelled, the call not waiting on it.
+  let (status, moved) =
+    job_move(port, json!({ "agentName": agent, "jobId": 7, "agent": "coder-01" })).await;
+
+  assert_eq!(status, 200, "{moved}");
+  assert_eq!((&moved["underWay"], &moved["runningWork"]), (&json!(true), &json!("graceful-resume")));
+  assert!(
+    job_move_reason(scratch.db(), 7)
+      .await
+      .unwrap()
+      .is_some_and(|why| why.contains("coder-01")),
+    "the move mark says where the stage goes"
+  );
+  assert!(cancelled(scratch.db(), &["job-7"]).await.unwrap(), "the turn's run is cancelled");
+
+  let row = store::one(scratch.db(), r#"SELECT "state" FROM "jobs" WHERE "id" = 7"#, vec![])
+    .await
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(row.try_get::<String>("", "state").unwrap(), "running", "a move ends no job");
   turn_marks::ended(agent, "run-1");
 }

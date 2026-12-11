@@ -24,7 +24,7 @@ pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed alrea
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
 
 /// What `move_job` does, as its server and the document both say it.
-pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; the stage's next turn goes out on it.";
+pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.";
 
 /// What `review_job` does, as its server and the document both say it.
 pub const REVIEW_JOB: &str = "Answer the check due on a job\'s report under review: ask the worker, send the work back, pass it, or put it to the owner.";
