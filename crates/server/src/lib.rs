@@ -61,6 +61,7 @@ pub mod job_end;
 pub mod job_handoff;
 pub mod job_leases;
 pub mod job_notices;
+pub mod job_ports;
 pub mod job_review;
 pub mod job_review_moves;
 pub mod job_rows;

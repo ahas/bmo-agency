@@ -9,7 +9,8 @@ use harness_machine::members::{self, Member};
 
 use crate::claude_code::ClaudeCode;
 use crate::registered::Registered;
-use crate::{Machine, Reason};
+use crate::{Machine, Offered, OfferedModel, Reason};
+use policy::providers::Declared;
 
 /// One member of a road, with what a run on it is sized to.
 #[derive(Clone, Debug)]
@@ -135,4 +136,22 @@ fn usable(path: &Path) -> bool {
 
   std::fs::metadata(path)
     .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o777 == 0o600 && meta.len() > 0)
+}
+
+/// What a road of the deployment's own members offers: each member the road holds, in service, with every effort
+/// word the provider declares. The provider hands in its own declaration.
+pub fn offered_members(machine: &Machine, road: &str, declared: &Declared) -> Result<Offered, String> {
+  let efforts: Vec<Option<String>> =
+    declared.effort.vocabulary().into_iter().map(|word| word.map(str::to_owned)).collect();
+  let models = road_members(machine, road)?.into_iter().map(|one| OfferedModel {
+    id: one.member.name,
+    efforts: efforts.clone(),
+    free: None,
+    in_service: Some(true),
+  });
+
+  Ok(Offered {
+    models: models.collect(),
+    stale_read_at: None,
+  })
 }

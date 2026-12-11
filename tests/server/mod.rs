@@ -183,6 +183,7 @@ mod job_handoff;
 mod job_leases;
 mod job_list;
 mod job_notices;
+mod job_ports;
 mod job_run_failing;
 mod job_stall;
 mod job_waits;

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::claude_code::ClaudeCode;
 use crate::member;
-use crate::{Machine, Offered, OfferedModel, Offering, PlaceCache, Provider, Reading, Reason};
+use crate::{Machine, Offering, PlaceCache, Provider, Reading, Reason};
 
 pub struct Anthropic;
 
@@ -74,26 +74,7 @@ impl Provider for Anthropic {
     _config_dir: Option<&'a Path>,
     _now_ms: f64,
   ) -> Offering<'a> {
-    Box::pin(async move {
-      let efforts: Vec<Option<String>> = ANTHROPIC
-        .declared
-        .effort
-        .vocabulary()
-        .into_iter()
-        .map(|word| word.map(str::to_owned))
-        .collect();
-      let models = member::road_members(machine, self.name())?.into_iter().map(|one| OfferedModel {
-        id: one.member.name,
-        efforts: efforts.clone(),
-        free: None,
-        in_service: Some(true),
-      });
-
-      Ok(Offered {
-        models: models.collect(),
-        stale_read_at: None,
-      })
-    })
+    Box::pin(async move { member::offered_members(machine, self.name(), &ANTHROPIC.declared) })
   }
 
   fn claude_effort(&self, word: &str) -> Option<&'static str> {
