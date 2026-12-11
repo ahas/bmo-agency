@@ -1834,7 +1834,7 @@ async fn moved_on(
   });
   let handoff = match crate::job_handoff::answered(answer) {
     Some(handoff) => handoff,
-    None => crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.no_answer).await,
+    None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.no_answer).await,
   };
 
   job_handoff_noted(ground, id, &handoff).await;

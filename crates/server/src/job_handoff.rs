@@ -65,7 +65,7 @@ pub async fn from_log(ground: &Ground, job: i64, why: &str) -> Handoff {
   let record = Record::read(&ground.db, job).await;
   let sections: Vec<String> = [
     stood(&record),
-    waited(ground, job, &record).await,
+    waited(ground, job).await,
     left(ground, job, &record).await,
     reported(&record),
     said(&ground.db, job).await,
@@ -90,16 +90,10 @@ pub async fn from_log(ground: &Ground, job: i64, why: &str) -> Handoff {
 /// What a job's row says of where it stood.
 #[derive(Default)]
 struct Record {
-  state: String,
   stages: Vec<String>,
   stage: Option<i64>,
   round: i64,
   check: Option<String>,
-  held: Option<job_waits::Held>,
-  parked: bool,
-  question: Option<i64>,
-  run: Option<String>,
-  agent: Option<String>,
   assignment: i64,
   report: Option<String>,
   finding: Option<String>,
@@ -109,9 +103,8 @@ impl Record {
   async fn read(db: &DatabaseConnection, job: i64) -> Self {
     let row = one(
       db,
-      r#"SELECT "state", "review_stages", "review_stage", "review_round", "review_check", "held_kind",
-                "held_of", "wait_since", "review_parked", "review_question", "run_name", "item_agent",
-                "assignment_id", "report", "review_finding"
+      r#"SELECT "review_stages", "review_stage", "review_round", "review_check", "assignment_id", "report",
+                "review_finding"
          FROM "jobs" WHERE "id" = $1"#,
       vec![job.into()],
     )
@@ -128,22 +121,12 @@ impl Record {
     let text = |column: &str| row.try_get::<Option<String>>("", column).ok().flatten();
 
     Self {
-      state: row.try_get("", "state").unwrap_or_default(),
       stages: text("review_stages")
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default(),
       stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
       round: row.try_get("", "review_round").unwrap_or(1),
       check: text("review_check"),
-      held: text("held_kind").map(|kind| job_waits::Held {
-        kind,
-        of: text("held_of"),
-        since: row.try_get::<Option<i64>>("", "wait_since").ok().flatten(),
-      }),
-      parked: row.try_get("", "review_parked").unwrap_or(false),
-      question: row.try_get::<Option<i64>>("", "review_question").ok().flatten(),
-      run: text("run_name"),
-      agent: text("item_agent"),
       assignment: row.try_get::<Option<i64>>("", "assignment_id").ok().flatten().unwrap_or_default(),
       report: text("report"),
       finding: text("review_finding"),
@@ -230,20 +213,13 @@ fn since_of(at: Option<i64>) -> String {
     .map_or_else(String::new, |since| fill_marks(&JOB_HANDOFF.log.wait_since, &[("since", &since)]))
 }
 
-async fn waited(ground: &Ground, job: i64, record: &Record) -> Option<String> {
+async fn waited(ground: &Ground, job: i64) -> Option<String> {
   let log = &JOB_HANDOFF.log;
   let mut lines = Vec::new();
-  let waiting = job_waits::read_of(
-    &ground.roots.data,
-    &job_waits::Job {
-      state: record.state.clone(),
-      run: record.run.clone(),
-      agent: record.agent.clone(),
-      held: record.held.clone(),
-      parked: record.parked,
-      question: record.question,
-    },
-  );
+  let waiting = job_waits::marks(&ground.db, &[job])
+    .await
+    .and_then(|mut marks| marks.remove(&job))
+    .and_then(|marks| job_waits::read(&marks));
 
   if let Some(waiting) = waiting {
     let line = match (waiting.kind, waiting.question) {
