@@ -40,6 +40,7 @@ use super::looks::{
   GoneConfirm, Look, api_key_keys, folder_trust_keys, is_blocked, pane_listed, plugin_offer_keys, prompt,
   prompt_with_lead, screen_of, send_keys, status_of,
 };
+use super::local_take::LocalTake;
 use super::node_take::{NodeTake, Take};
 use super::place_run::{
   HookRecord, ProgramLogin, begin_run, end_run, foreground_rests, hand_run, hooks_file, last_stop_tasks,
@@ -836,6 +837,8 @@ struct Door<'a, W: Watch> {
   judge: Judge,
   // The bound a standing program on a node is held to until it takes the turn; none here and once it has.
   node_take: Option<NodeTake>,
+  // The bound a program on this machine is held to until it takes the turn; none on a node and once it has.
+  local_take: Option<LocalTake>,
   // How the turn's rounds read the turns its program opens on its own, as its line declares.
   notices: Notices,
   // When the run's window opens, clock ticks since boot: once its program stands, after any person's turn
@@ -966,10 +969,20 @@ impl<W: Watch> Door<'_, W> {
     self.tail.look()
   }
 
-  // The bound a program on a node is held to before it takes the turn, looked at once: the turn's waiting told, its
-  // log and agency's written, as the notice passes, and why the turn ends once the bound has; none here, within it
-  // and once the words are taken.
-  async fn node_overdue(&mut self) -> Option<String> {
+  // The bound a program is held to before it takes the turn, looked at once. On a node: the turn's waiting told, its
+  // log and agency's written, as the notice passes, and why the turn ends once the bound has. Here: why the turn
+  // ends once the record has gained no line for the bound. None within the bound and once the words are taken.
+  async fn take_overdue(&mut self) -> Option<String> {
+    if let Some(take) = self.local_take.as_mut() {
+      let lines = self.tail.count();
+      let why = take.look(lines, tokio::time::Instant::now())?;
+
+      eprintln!("{}: {why}", self.turn.name);
+      self.watch.note(&why).await;
+
+      return Some(why);
+    }
+
     let take = self.node_take.as_mut()?;
     let node = take.node().to_owned();
     let heard = crate::watches::links::link_heard(&self.ground.roots.data, &node);
@@ -1014,7 +1027,9 @@ impl<W: Watch> Door<'_, W> {
   }
 
   // The turn's words taken, or the turn ended: no bound reads the program any more, and a waiting told is cleared.
-  async fn node_settled(&mut self) {
+  async fn take_settled(&mut self) {
+    self.local_take = None;
+
     if self.node_take.take().is_some_and(|take| take.noticed()) {
       self.watch.waiting(None).await;
     }
@@ -1022,17 +1037,19 @@ impl<W: Watch> Door<'_, W> {
 
   // The turn ended on its program's bound: the program ended, so the next turn stands a new one, and the words that
   // never became a turn said so.
-  async fn node_cut(&mut self, pane: &str, why: String) -> Ending {
+  async fn take_cut(&mut self, pane: &str, why: String) -> Ending {
     // What the program stood at, read before it is ended: a login is marked waiting for its person only where the
     // screen asks for one.
-    let stood_at = self.screen(pane).await;
+    if self.node_take.is_some() {
+      let stood_at = self.screen(pane).await;
 
-    if crate::keepalive::logins::asks_for_login(&stood_at) {
-      crate::keepalive::logins::node_program_stood(self.ground, &self.turn.env).await;
+      if crate::keepalive::logins::asks_for_login(&stood_at) {
+        crate::keepalive::logins::node_program_stood(self.ground, &self.turn.env).await;
+      }
     }
 
     self.interrupt(pane, &Interrupt::EndProgram).await;
-    self.node_settled().await;
+    self.take_settled().await;
 
     let shown = self.screen(pane).await;
     let screen = self.kept_screen(&why, shown).await;
@@ -1512,7 +1529,7 @@ impl<W: Watch> Door<'_, W> {
     loop {
       self.check_launch().await?;
 
-      if let Some(why) = self.node_overdue().await {
+      if let Some(why) = self.take_overdue().await {
         return Ok(Rest::Overdue(why));
       }
 
@@ -1850,6 +1867,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
     program: None,
     judge: Judge::default(),
     node_take: None,
+    local_take: None,
     notices: Notices::of_line(&turn.line),
     began: 0,
   };
@@ -1859,6 +1877,11 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
     .as_ref()
     .and_then(|(place, _)| place.node())
     .map(|node| NodeTake::of_policy(&node));
+
+  if door.node_take.is_none() {
+    door.local_take = Some(LocalTake::of_policy());
+  }
+
   let opened = match &turn.seat {
     Seat::Standing(home) => stand(&mut door, home).await,
     Seat::Own(_) => open_own(&mut door).await,
@@ -1869,7 +1892,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
   let pane = match opened {
     Ok(pane) => pane,
     Err(why) => {
-      door.node_settled().await;
+      door.take_settled().await;
       door.close("launch-error").await;
       door.liveness.close(&ground.db, "failed", &why).await;
 
@@ -1903,7 +1926,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
 
   // The asks opened on the turn's calls close with it, and so does a wait it told.
   door.watch.call_ended(None).await;
-  door.node_settled().await;
+  door.take_settled().await;
 
   let watched = match watched {
     Ok(done) => Ok(done),
@@ -2019,7 +2042,7 @@ async fn stand<W: Watch>(door: &mut Door<'_, W>, home: &Home) -> Result<String, 
     tokio::select! {
       stood = &mut standing => break stood,
       () = tokio::time::sleep(turn.timings.poll) => {
-        if let Some(why) = door.node_overdue().await {
+        if let Some(why) = door.take_overdue().await {
           return Err(why);
         }
       }
@@ -2251,7 +2274,7 @@ async fn watch_turn<W: Watch>(
       Rest::Overdue(why) => {
         *ending = End::Cancelled;
 
-        return Ok(door.node_cut(pane, why).await);
+        return Ok(door.take_cut(pane, why).await);
       }
     };
 
@@ -2432,10 +2455,10 @@ async fn watch_turn<W: Watch>(
       return Ok(door.lost(pane, Lost::Program, "unsubmitted").await);
     }
 
-    if let Some(why) = door.node_overdue().await {
+    if let Some(why) = door.take_overdue().await {
       *ending = End::Cancelled;
 
-      return Ok(door.node_cut(pane, why).await);
+      return Ok(door.take_cut(pane, why).await);
     }
 
     door.watch.note(&DOOR_WORDS.notes.enter_pressed).await;
@@ -2446,7 +2469,7 @@ async fn watch_turn<W: Watch>(
   door.row.set("state", json!("running"));
   door.save().await;
   door.fed = Some(from);
-  door.node_settled().await;
+  door.take_settled().await;
   door.liveness.phase(Phase::Working);
   door.liveness.write(&door.ground.db).await;
 

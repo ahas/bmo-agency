@@ -1928,6 +1928,17 @@ impl HerdrSessions {
       .ok_or_else(|| fault(FaultKind::UnknownTurn, format!("no turn {turn} is going in {session}")))
   }
 
+  // Whether a stop stands over the run's own name that no other cause explains: not one this backend put to it, nor
+  // one a card taken put there. A turn that ended with no answer on such a stop was stopped, and is not a failure its
+  // caller would send again (docs/agent-control.md, 「Stopping one from a shell」).
+  async fn stopped_by_name(&self, run: &str) -> bool {
+    let interrupted = self.interrupted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(run);
+
+    !interrupted
+      && !crate::cards::was_taken(run)
+      && crate::door::execution::cancelled(&self.ground().db, &[run]).await.unwrap_or(false)
+  }
+
   // A stop stood over a turn's run, which the turn reads wherever it stands.
   async fn stop_turn(&self, running: &Running) -> Result<(), Fault> {
     let stops = crate::queue::stops::Stops::of(self.ground(), None);
@@ -2487,6 +2498,7 @@ impl HerdrSessions {
     let (reply, placement) = match asked {
       Ok(asked) if !overtaken::overtaken(&db, agent, began).await => asked,
       Ok(_) | Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
+      Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
       Err(no) => {
         let (reason, engine) = failure_of(no);
         let _ = sessions::mark_spent(&db, agent, chat_id, Spent::default()).await;

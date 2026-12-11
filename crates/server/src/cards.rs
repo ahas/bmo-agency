@@ -59,6 +59,11 @@ pub fn taken_from(run: &str) -> Option<String> {
   TAKEN_FROM.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run)
 }
 
+/// Whether the card of the turn of this run was taken and the turn stopped for it, its end not yet told.
+pub fn was_taken(run: &str) -> bool {
+  TAKEN_FROM.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(run)
+}
+
 /// The terms a rank and a pool make, as a caller names them.
 pub fn terms(rank: Option<u32>, pool: Option<(String, u32)>) -> CardTerms {
   CardTerms {

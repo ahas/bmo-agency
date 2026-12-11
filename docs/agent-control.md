@@ -4924,6 +4924,11 @@ what the target's kind is, the reach 「Stopping」 above holds.
   for a work order, its job marked stopped and its run stopped, and `--why '<reason>'` because the item
   carries that reason until it is taken up again. A word that is not a target is refused before anything is
   asked.
+- **A chat turn stopped so ends `stopped`, never `failed`.** The cancellation written over the turn's run name
+  ends a turn that had no answer yet as `stopped`, which the ledger closes as such and the caller does not send
+  again. A turn cut by an interrupt, by a card taken from it, by a reset that overtook it or by a guard's cut ends
+  as its own cause says, and a stop on an `execution:` target leaves no mark on the run's name, so that turn ends
+  as it always did.
 - **`--all` stops every target the reading names**, which is the owner's "stop every agent's running
   work" asked in one call, in the order the reading stands them.
 - **It says which of the two a stop got to.** Asked is the run told to end, confirmed is the run seen

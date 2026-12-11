@@ -395,6 +395,12 @@ side of a remote agent, the rotation, and what a dropped node does.
     (`docs/supply.md`, 「Signing a person's login in」).
   Once the words are taken the turn is the program's, and no clock of this kind reads it again. The two
   bounds are the resident turn's policy.
+- **A program on this machine is held to a bound too.** A program that stands here and never comes to rest to
+  take its words would otherwise keep its turn open for ever. The time it goes while not at rest and with its
+  record gaining no line is counted, and each new line of the record, which is a program at work, counts afresh.
+  Past five minutes the program is ended and the turn ends `unsubmitted` with the reason, which its caller reads
+  as the turn's failure. The bound is the resident turn's policy, and the same words end the turn at each of the
+  three places it waits before its words go in.
 - **A program on a node whose far end could not listen on a port it reaches home through is not waited on
   either.** Such a program can never reach the tool host, the gateway or the bridge, so while the link's state
   names a port its far end could not listen on (`docs/person-nodes.md`, 「The link over jake」), the turn's

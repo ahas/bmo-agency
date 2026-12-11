@@ -370,3 +370,162 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
     (&json!("round:-5:3"), &json!(6), &Value::Null)
   );
 }
+
+// A room's session on a herdr that stands no program: the turn waits for its program to come up, the state a
+// program that never comes to rest leaves it in.
+struct Waiting {
+  scratch: crate::integration::common::Scratch,
+  sessions: Arc<HerdrSessions>,
+  ground: Arc<Ground>,
+  session: agent_session::SessionId,
+  _herdr: crate::integration::common::herdr::HerdrModel,
+  _home: tempfile::TempDir,
+}
+
+impl Waiting {
+  async fn up() -> Self {
+    let scratch = crate::integration::common::Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let line = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+    crate::support::grounds::deepseek_balance(&line, 5.0).await;
+    crate::support::rows::own_key(scratch.db(), crate::support::rows::OWNER, "deepseek").await;
+    crate::support::relations::Stub::on(scratch.db(), &home.path().join("data")).await;
+    supervisor(
+      scratch.db(),
+      "chat-agent",
+      &[
+        ("provider", "deepseek".into()),
+        ("model", "deepseek-flash".into()),
+        ("serves_platform", 1i64.into()),
+        ("session_scope", "room".into()),
+      ],
+    )
+    .await;
+
+    let config = home.path().join("config");
+
+    std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+    let herdr = crate::integration::common::herdr::HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+    let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
+    let machine = harness_providers::Machine::with_env(
+      [
+        ("HOME".to_owned(), at(home.path())),
+        ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+        ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+        ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ],
+      home.path().join("data"),
+    );
+    let service = crate::integration::common::service(&scratch, &[]);
+    let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
+    let places = Places::new(ground, Arc::default());
+    let ground = places.ground.clone();
+    let sessions = Arc::new(HerdrSessions::new(places));
+    let session = sessions
+      .start(Start {
+        agent: "chat-agent".into(),
+        scope: Scope::Room("-5".into()),
+      })
+      .await
+      .unwrap()
+      .id;
+
+    Self {
+      scratch,
+      sessions,
+      ground,
+      session,
+      _herdr: herdr,
+      _home: home,
+    }
+  }
+
+  fn turn(&self) -> Turn {
+    Turn {
+      session: self.session.clone(),
+      prompt: "hello".into(),
+      context: TurnContext {
+        room: Some(RoomBlock {
+          chat_id: -5,
+          text: "the room's block".into(),
+          mark: "[a]".into(),
+        }),
+        round: Some("round:-5:1000:1".into()),
+        ..TurnContext::default()
+      },
+    }
+  }
+
+  // The turn sent and its run's name, once the turn stands.
+  async fn going(&self) -> (tokio::task::JoinHandle<Result<agent_session::TurnEnd, agent_session::Fault>>, String) {
+    let sessions = self.sessions.clone();
+    let turn = self.turn();
+    let sent = tokio::spawn(async move { sessions.send_turn(turn).await });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+
+    loop {
+      if let Some(run) = self.sessions.turn_run(&self.session) {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+
+        return (sent, run);
+      }
+
+      assert!(std::time::Instant::now() < deadline, "the turn stands");
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  }
+
+  async fn ledger_outcome(&self) -> Option<String> {
+    let runs = run_ledger::search(
+      self.scratch.db(),
+      &run_ledger::Search {
+        limit: 10,
+        round: Some("round:-5:1000:1".into()),
+        ..run_ledger::Search::default()
+      },
+    )
+    .await
+    .unwrap()
+    .runs;
+
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    runs[0].outcome.clone()
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_turn_stopped_by_its_run_name_before_its_program_stands_ends_stopped_and_is_not_sent_again() {
+  let waiting = Waiting::up().await;
+  let (sent, run) = waiting.going().await;
+
+  agency_server::queue::stops::Stops::of(&waiting.ground, None).cancel(&run).await.unwrap();
+
+  let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
+    .await
+    .expect("the stop ends the turn")
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(ended.outcome, agent_session::Outcome::Stopped, "{ended:?}");
+  assert_eq!(ended.ending.as_deref(), Some("stopped"));
+  assert_eq!(waiting.ledger_outcome().await.as_deref(), Some("stopped"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_turn_an_interrupt_stopped_is_told_as_it_always_was() {
+  let waiting = Waiting::up().await;
+  let (sent, _) = waiting.going().await;
+  let going = waiting.sessions.output(&waiting.session, None).await.unwrap();
+
+  waiting.sessions.interrupt(&waiting.session, going.turn).await.unwrap();
+
+  let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
+    .await
+    .expect("the interrupt ends the turn")
+    .unwrap()
+    .unwrap();
+
+  assert_eq!(ended.ending.as_deref(), Some("stopped"), "{ended:?}");
+}

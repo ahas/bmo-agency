@@ -92,7 +92,7 @@ resumed_words = "Agency restarted and the program carrying this turn ended befor
 
 # How long a program on a node may go without taking its turn — come up, come to rest and take the words — counted
 # while the node's link is heard, before the turn's waiting names it, and before the program is ended and the turn
-# ends unsubmitted (docs/work-nodes.md, 「When a node drops」). A program here is held to no such bound.
+# ends unsubmitted (docs/work-nodes.md, 「When a node drops」). A program here is held to the bound below.
 node_take_notice_ms = 60000
 node_take_bound_ms = 300000
 
@@ -100,6 +100,12 @@ node_take_bound_ms = 300000
 # bound does. {node} is the node, {seconds} how long the program stood there without taking the turn.
 node_take_waiting = "The program on {node} has stood {seconds} seconds without taking the turn"
 node_take_cut = "The program on {node} stood {seconds} seconds without taking the turn, so it was ended and the turn ends unsubmitted"
+
+# How long a program on this machine may go without taking its turn — not at rest, and its record gaining no line —
+# before it is ended and the turn ends unsubmitted (docs/work-nodes.md, 「When a node drops」). A record that grows is
+# a program at work, so each new line counts afresh. {seconds} is how long the program stood so.
+local_take_bound_ms = 300000
+local_take_cut = "The program stood {seconds} seconds without coming to rest or writing to its record, so it was ended and the turn ends unsubmitted"
 
 # How long a program on a person's PC is waited on while the link's far end there could not listen on a port the
 # program reaches home through, before the program is ended and the turn ends unsubmitted (docs/work-nodes.md,

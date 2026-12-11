@@ -149,6 +149,7 @@ mod door {
   mod guard;
   mod inbox;
   mod liveness;
+  mod local_take;
   mod looks;
   mod node_take;
   mod place_run;
