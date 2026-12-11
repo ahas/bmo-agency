@@ -19,6 +19,9 @@ use axum::routing::{post, put};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
+/// The key agency holds in a data root a stand-in is named to, where the test made none.
+const AGENCY_KEY: &str = "agency-test-key";
+
 /// The token the stand-in takes, unless the test names its own.
 const TOKEN: &str = "relations-token";
 
@@ -109,8 +112,29 @@ impl Stub {
     })
   }
 
-  /// The stand-in named as the account service in `data`'s `env/web.env`, the lines it held otherwise kept.
+  /// The stand-in named as the account service in `data`'s `env/web.env`, as a deployment's account service stands
+  /// once agency has declared its design: agency holds a key, which the stand-in knows, and the platform's supply and
+  /// secret space (`agency/supply:platform`, `agency/secret-space:platform`) as `relations.toml` gives them.
   pub fn name_to(&self, data: &Path) {
+    self.name_variables(data);
+
+    let file = data.join("env/identity/agency.token");
+
+    if !file.exists() {
+      std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+      std::fs::write(&file, format!("{AGENCY_KEY}\n")).unwrap();
+    }
+
+    let key = std::fs::read_to_string(&file).unwrap().trim().to_owned();
+
+    self.key(&key, "agency");
+    self.allow("agency", "viewer", "agency/supply:platform");
+    self.allow("agency", "viewer", "agency/secret-space:platform");
+  }
+
+  /// The stand-in named as the account service in `data`'s `env/web.env` and nothing more: no key of agency's, so no
+  /// row of its design stands.
+  pub fn name_variables(&self, data: &Path) {
     let file = data.join("env/web.env");
     let kept: Vec<String> = std::fs::read_to_string(&file)
       .unwrap_or_default()

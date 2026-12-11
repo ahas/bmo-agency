@@ -212,6 +212,12 @@ pub struct Recourse {
 }
 
 impl Refused {
+  /// A refusal of agency's own helpers answered under the status and the code it carries, where a plain conversion
+  /// says it as an unexpected failure.
+  pub fn kept(refusal: crate::Refusal) -> Self {
+    Self::new(refusal.status, refusal.detail).with_code(refusal.code)
+  }
+
   /// A refusal under the status the route gives it.
   pub fn new(status: StatusCode, error: impl Into<String>) -> Self {
     Self {
@@ -452,6 +458,20 @@ impl Call {
         Bearer::Run { .. } => Ok(false),
         Bearer::Caller { key, .. } => crate::designed::holds(&ground, &key.0, relation, &object).await,
       }
+    }
+  }
+
+  /// Whose key a read of the platform's own, its supply or its secret space, is made under: the control token's
+  /// holder is the deployment's own processes and asks under agency's key, a unit calling under its key under that
+  /// one; a run's program reads none and is refused 403.
+  pub fn asker(&self) -> Result<crate::platform_reads::Asker, Refused> {
+    match &self.bearer {
+      Bearer::Control => Ok(crate::platform_reads::Asker::Own),
+      Bearer::Caller { key, .. } => Ok(crate::platform_reads::Asker::Key(key.0.clone())),
+      Bearer::Run { .. } => Err(
+        Refused::new(StatusCode::FORBIDDEN, "A run's program reads no platform's own")
+          .with_code("forbidden"),
+      ),
     }
   }
 

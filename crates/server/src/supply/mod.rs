@@ -23,6 +23,7 @@ use store::{one, run};
 use crate::Refusal;
 use crate::control::claude_accounts::{Carrying, Judging, carried_for_user, moment_words, walk_for_user};
 use crate::places::Ground;
+use crate::platform_reads::Asker;
 pub use hook::Kind;
 
 /// The source of a person's own credential.
@@ -732,6 +733,9 @@ fn run_key(asked: &Asked<'_>) -> String {
 pub async fn choose(ground: &Ground, asked: &Asked<'_>) -> Result<Choice, Refusal> {
   let run = run_key(asked);
   let Some(account) = person(ground, asked.account).await? else {
+    // The deployment's own run goes out on the platform's supply, which agency's key must hold.
+    Asker::Own.holds(ground, "viewer", crate::platform_reads::SUPPLY).await?;
+
     return Ok(Choice::Go(Chosen::deployment(run, asked.provider, asked.model)));
   };
   let (order, units, withheld) = order_of(ground, asked, &run, account).await;
@@ -862,6 +866,7 @@ async fn next_walked_source(
   sources: &[String],
 ) -> Result<Result<(), Closed>, Refusal> {
   let Some(account) = chosen.account else {
+    Asker::Own.holds(ground, "viewer", crate::platform_reads::SUPPLY).await?;
     chosen.source = Source::Deployment;
     return Ok(Ok(()));
   };

@@ -2391,6 +2391,7 @@ async fn a_job_s_turn_read_in_its_hooks_place_goes_on_across_the_restart_while_i
 async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_on_its_session() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = Arc::new(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
   let checkout = home.path().join("worker-a");

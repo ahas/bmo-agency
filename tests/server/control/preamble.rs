@@ -236,6 +236,7 @@ async fn job_in(scratch: &Scratch, checkout: &str, id: i64, item: i64, title: &s
 async fn a_launch_carries_the_bundle_read_now_under_the_title_and_keeps_it_off_the_job_s_row() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let shop = home.path().join("shop");
@@ -396,6 +397,7 @@ async fn a_plain_clone_is_read_as_a_git_checkout_on_its_branch_with_the_origin_i
 async fn a_launch_on_a_support_not_made_yet_tells_the_worktree_it_makes_as_a_git_checkout() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let shop = home.path().join("shop");
@@ -431,6 +433,7 @@ async fn a_launch_on_a_support_not_made_yet_tells_the_worktree_it_makes_as_a_git
 async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while_its_words_carry_none() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let shop = home.path().join("shop");
@@ -503,6 +506,7 @@ async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while
 async fn a_launch_carries_the_owner_s_preamble_as_the_gate_read_it_into_the_worker_s_language() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let mut ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let shop = home.path().join("shop");
@@ -549,6 +553,7 @@ async fn a_launch_carries_the_owner_s_preamble_as_the_gate_read_it_into_the_work
 async fn opening(title: &str, gate: std::sync::Arc<dyn agency_server::peers::gate::Gate>) -> String {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let mut ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let shop = home.path().join("shop");
@@ -596,6 +601,7 @@ async fn a_launch_with_no_reading_of_its_title_opens_on_the_title_as_written_wit
 async fn a_seat_s_launch_works_for_the_supervisor_that_ordered_the_item() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let mut ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let reading = std::sync::Arc::new(crate::support::gates::Translator::reading(&[]));

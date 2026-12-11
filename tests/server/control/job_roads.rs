@@ -232,6 +232,7 @@ async fn job_notes(scratch: &Scratch) -> Vec<String> {
 async fn a_job_whose_first_account_answers_a_403_goes_out_on_the_next_with_the_refusal_named() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = two_logins(&scratch, home.path()).await;
   let mut carrier = Walks {
     ground: &ground,
@@ -313,6 +314,7 @@ async fn a_job_whose_first_account_answers_a_403_goes_out_on_the_next_with_the_r
 async fn a_job_every_claude_account_of_which_refuses_ends_on_the_login_failure_a_person_settles() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = two_logins(&scratch, home.path()).await;
   seat_holds_no_road(&scratch).await;
   let mut carrier = Walks {
@@ -482,6 +484,7 @@ fn job() -> Carried<'static> {
 async fn a_road_that_stopped_answering_leaves_the_job_s_run_log_as_the_handoff_the_next_road_opens_on() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = standing_naming(&scratch, home.path(), &vars).await;
   let mut log = RunLog::new(Target {
@@ -529,6 +532,7 @@ async fn a_road_that_stopped_answering_leaves_the_job_s_run_log_as_the_handoff_t
 async fn a_turn_whose_road_stopped_answering_goes_out_again_on_the_next_road_and_says_so() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let mut carrier = Ends {
     ends: VecDeque::from([limit(), TurnEnd::answered("job-7", "Done.")]),
@@ -575,6 +579,7 @@ async fn ended_with(answer: &str) -> (Option<String>, String) {
 async fn ended_as(end: TurnEnd) -> (Option<String>, String) {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let mut carrier = Ends {
     ends: VecDeque::from([end]),
@@ -630,6 +635,7 @@ async fn a_round_of_turns_ended_on_background_work_reports_its_last_turn_alone()
 async fn a_job_goes_out_at_most_once_on_each_provider_and_then_ends_as_its_last_turn_did() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let mut carrier = Ends {
     ends: VecDeque::from([limit(), limit(), TurnEnd::answered("job-7", "never asked")]),
@@ -647,6 +653,7 @@ async fn a_job_goes_out_at_most_once_on_each_provider_and_then_ends_as_its_last_
 async fn a_failure_of_the_work_itself_moves_nothing() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let mut carrier = Ends {
     ends: VecDeque::from([TurnEnd::failed("job-7", "the tests failed: 3 of 40", None)]),
@@ -690,6 +697,7 @@ async fn job_column(scratch: &Scratch, column: &str) -> Option<String> {
 async fn a_job_whose_item_names_its_model_goes_out_on_it_over_the_pin_and_never_moves_off_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let mut carrier = Ends {
     ends: VecDeque::from([limit(), TurnEnd::answered("job-7", "never asked")]),
@@ -744,6 +752,7 @@ async fn a_job_whose_item_s_model_cannot_answer_is_held_with_the_reason_and_neve
 async fn a_job_whose_road_cannot_answer_is_told_once_and_goes_out_as_its_road_reopens() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let _ = standing(&scratch, home.path()).await;
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = {
@@ -805,6 +814,7 @@ async fn a_job_whose_road_cannot_answer_is_told_once_and_goes_out_as_its_road_re
 async fn a_job_on_its_role_s_order_or_its_repository_s_pin_says_which_chose_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
   let answered = || Ends {
     ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
@@ -920,6 +930,7 @@ async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_s
 async fn a_job_whose_registered_road_answers_503_holds_and_goes_out_again_on_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = standing_naming(&scratch, home.path(), &vars).await;
   let busy = "API Error: 503 litellm.ServiceUnavailableError: DeepseekException - Service is too busy.";
@@ -998,6 +1009,7 @@ async fn a_job_whose_registered_road_answers_503_holds_and_goes_out_again_on_it(
 async fn a_job_whose_registered_road_s_block_opens_while_the_gateway_cannot_serve_holds_until_it_answers() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let status = Arc::new(AtomicU16::new(200));
   let looks = Arc::new(AtomicUsize::new(0));
@@ -1219,6 +1231,7 @@ impl Carrier for Standing {
 async fn a_first_launch_on_a_fresh_support_makes_its_worktree_before_the_pane_road_takes_the_turn() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (ground, base, cwd, head) = support_standing(&scratch, home.path()).await;
   let job = || Carried {
     id: 8,
@@ -1281,6 +1294,7 @@ async fn a_launch_on_a_worker_with_runs_writes_start() {
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = standing(&scratch, home.path()).await;
 
   agency_server::worker_session::records::record(
@@ -1320,6 +1334,7 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = standing_naming(&scratch, home.path(), &vars).await;
   let agent: String = store::one(
@@ -1416,6 +1431,7 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
 async fn a_job_goes_out_first_on_its_own_agent_s_road_for_its_item_s_model() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = two_logins(&scratch, home.path()).await;
 
   // Two agents of the role on the item's model: the first, by name, on the first login, whose road the item's
@@ -1475,6 +1491,7 @@ async fn a_job_goes_out_first_on_its_own_agent_s_road_for_its_item_s_model() {
 async fn a_job_on_its_agent_s_fallback_login_goes_out_on_it_again_on_its_next_turn() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = two_logins(&scratch, home.path()).await;
   let agent: String = store::one(
     scratch.db(),
@@ -1543,6 +1560,7 @@ async fn a_job_on_its_agent_s_fallback_login_goes_out_on_it_again_on_its_next_tu
 async fn a_job_whose_turn_its_provider_refused_for_spent_credit_goes_on_on_its_agent_s_fallback() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = standing_naming(&scratch, home.path(), &vars).await;
   let agent: String = store::one(
@@ -1608,6 +1626,7 @@ async fn a_job_whose_turn_its_provider_refused_for_spent_credit_goes_on_on_its_a
 async fn a_job_its_fallback_road_cannot_carry_waits_for_its_first_road_and_goes_on_there() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = two_logins(&scratch, home.path()).await;
   let agent: String = store::one(
     scratch.db(),
@@ -1870,6 +1889,7 @@ async fn a_person_s_job_goes_out_on_their_organisation_s_login_where_their_own_c
   for (sources, goes) in [(json!(["personal", "organisation"]), true), (json!(["personal"]), false)] {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
+    crate::support::grounds::standalone(&home.path().join("data"));
     let (address, serving) = crate::server::supply::organisation::account_service().await;
     let vars = std::collections::BTreeMap::from([
       ("WEB_ADDRESS".to_owned(), address),

@@ -5093,13 +5093,7 @@ struct CarriedRun {
 impl CarriedRun {
   // Opened in the ledger (docs/run-records.md, 「The run ledger」) with the round its context names and the
   // latest message it answers. A run the ledger would not take is said and never fails the turn.
-  async fn open(
-    self,
-    ground: &Ground,
-    agent: &str,
-    context: &TurnContext,
-    at: i64,
-  ) -> Option<i64> {
+  async fn open(self, ground: &Ground, agent: &str, context: &TurnContext, at: i64) -> Option<i64> {
     let opening = run_ledger::Opening {
       agent: agent.to_owned(),
       kind: self.kind,

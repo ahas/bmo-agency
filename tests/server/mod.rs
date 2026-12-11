@@ -209,6 +209,7 @@ mod catalogue;
 mod peers;
 mod person_nodes;
 mod personal_apps;
+mod platform_reads;
 
 mod lines {
   mod advisor;

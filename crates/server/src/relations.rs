@@ -187,9 +187,8 @@ pub async fn settle_run(ground: &Ground, run: i64) {
   let _held = ONE_AT_A_TIME.lock().await;
   let outcome = async {
     let wanted = pairs(&ground.db, &acting(Some(run))).await?;
-    let kept = format!(
-      r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" = 'agency/run:{run}'"#
-    );
+    let kept =
+      format!(r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" = 'agency/run:{run}'"#);
 
     settle(ground, &relations, wanted, &kept).await
   }

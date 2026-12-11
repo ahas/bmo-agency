@@ -2,6 +2,7 @@
 //! platform's beside it where the relations answer them `admin` on the platform, as the console's secret store keeps
 //! a platform administrator's secrets there; nothing is moved between the two.
 
+use agency_server::platform_reads::Asker;
 use agency_server::secret_spaces::{holding, named, of_owner, of_person};
 use tool_call::secret_space::SecretSpace;
 
@@ -32,14 +33,18 @@ async fn an_administrator_s_secret_is_read_from_their_own_space_then_the_platfor
   let spaces = of_person(&ground, "1").await;
 
   assert_eq!(spaces, [own.clone(), SecretSpace::Platform]);
-  assert_eq!(named(&spaces), SecretSpace::Platform);
-  assert_eq!(holding(&spaces, &data, "own-key"), own);
-  assert_eq!(holding(&spaces, &data, "kept-key"), SecretSpace::Platform);
-  assert_eq!(holding(&spaces, &data, "shared-key"), own, "their own space is read first");
-  assert_eq!(holding(&spaces, &data, "users/1/own-key"), own);
+  assert_eq!(named(&spaces), Some(SecretSpace::Platform));
+  assert_eq!(holding(&spaces, &data, "own-key"), Some(own.clone()));
+  assert_eq!(holding(&spaces, &data, "kept-key"), Some(SecretSpace::Platform));
+  assert_eq!(
+    holding(&spaces, &data, "shared-key"),
+    Some(own.clone()),
+    "their own space is read first"
+  );
+  assert_eq!(holding(&spaces, &data, "users/1/own-key"), Some(own.clone()));
   assert_eq!(
     holding(&spaces, &data, "missing"),
-    own,
+    Some(own.clone()),
     "a secret held nowhere is named in their own space"
   );
   assert_eq!(std::fs::read_to_string(data.join("env/kept-key")).unwrap(), "platform", "nothing moved");
@@ -48,11 +53,11 @@ async fn an_administrator_s_secret_is_read_from_their_own_space_then_the_platfor
   let person = of_person(&ground, "5").await;
 
   assert_eq!(person, [SecretSpace::Person("5".to_owned())]);
-  assert_eq!(named(&person), SecretSpace::Person("5".to_owned()));
-  assert_eq!(holding(&person, &data, "kept-key"), SecretSpace::Person("5".to_owned()));
+  assert_eq!(named(&person), Some(SecretSpace::Person("5".to_owned())));
+  assert_eq!(holding(&person, &data, "kept-key"), Some(SecretSpace::Person("5".to_owned())));
 
-  // What no account owns is the platform's.
-  assert_eq!(of_owner(&ground, None).await, [SecretSpace::Platform]);
+  // What a person owns is read as theirs, whoever asks.
+  assert_eq!(of_owner(&ground, Some(5), &Asker::Own).await.unwrap(), person);
 
   // A standing the account service does not answer leaves the administrator their own space alone.
   stub.answering(false);

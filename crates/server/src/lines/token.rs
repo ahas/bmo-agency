@@ -431,7 +431,7 @@ async fn issued_for(
 // personal tools for; the administrator's on this machine, under this deployment's node link, until such a link
 // stands; and any other account on a shared PC or with no PC is named no runner. The secret space is the
 // one 「Whose secret space」 answers, named under the `secrets` label as well; a record of the deployment's own names
-// none, its space being the platform's.
+// none, and agency reads no platform space for it.
 async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>) -> Result<(), Refusal> {
   let acting = acting_for(&ground.db, &ground.roots.data, caller, None).await?;
   let account = acting.account;
@@ -440,15 +440,14 @@ async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>
   // The space is agency's to name: a label the request came with never stands in for it.
   request.labels.remove(secret_space::LABEL);
 
-  if acting.unit.is_none() && account.is_none() {
-    return Ok(());
-  }
-
+  // A caller no account and no unit owns is named no space: agency reads none of the platform's for it.
   let space = match (acting.unit, &account) {
+    (Some(unit), _) => crate::secret_spaces::of_unit(unit),
     (None, Some(account)) => {
       crate::secret_spaces::named(&crate::secret_spaces::of_person(ground, account).await)
+        .ok_or_else(|| Refusal::failed("the person has no secret space"))?
     }
-    (unit, _) => crate::secret_spaces::of_unit(unit),
+    (None, None) => return Ok(()),
   };
 
   request.labels.insert(secret_space::LABEL.to_owned(), json!(space.to_string()));
@@ -563,6 +562,7 @@ pub async fn issue_screen_session(
     runner: Some(runner),
     secret_space: Some(
       crate::secret_spaces::named(&crate::secret_spaces::of_person(ground, account).await)
+        .ok_or_else(|| Refusal::failed("the person has no secret space"))?
         .folder(&ground.roots.data),
     ),
     labels,

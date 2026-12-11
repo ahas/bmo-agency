@@ -392,6 +392,7 @@ async fn own_change(
   ground: &crate::places::Ground,
   judging: Judging<'_>,
   acting: Acting,
+  asker: &crate::platform_reads::Asker,
   action: &str,
   body: &Value,
 ) -> Result<Option<Response>, Refused> {
@@ -418,7 +419,9 @@ async fn own_change(
         .with_secret_under(
           None,
           judging.data_root,
-          &crate::secret_spaces::of_owner(judging.ground, acting.person()).await,
+          &crate::secret_spaces::of_owner(judging.ground, acting.person(), asker)
+            .await
+            .map_err(Refused::kept)?,
         )
         .map_err(secret_refused)?;
 
@@ -452,7 +455,9 @@ async fn own_change(
         .with_secret_under(
           held.map(|one| one.credential.kind()),
           judging.data_root,
-          &crate::secret_spaces::of_owner(judging.ground, owner).await,
+          &crate::secret_spaces::of_owner(judging.ground, owner, asker)
+            .await
+            .map_err(Refused::kept)?,
         )
         .map_err(secret_refused)?;
       // The workspace an api-key account's requests are spent in, set, or taken away with null.
@@ -519,11 +524,12 @@ impl Route for FallbackChange {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call).await?;
+    let asker = call.asker()?;
     let body = call.body().await?;
     let action = body.get("action").and_then(Value::as_str).unwrap_or_default();
 
     if let Some(answered) =
-      own_change(call.ground(), Judging::of(call.ground()), acting, action, &body).await?
+      own_change(call.ground(), Judging::of(call.ground()), acting, &asker, action, &body).await?
     {
       return Ok(answered);
     }

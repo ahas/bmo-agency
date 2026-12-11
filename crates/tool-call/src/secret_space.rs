@@ -1,7 +1,8 @@
 //! Whose secret space a caller's secrets stand in (docs/tools.md, 「Whose secret space」), the console's secret
-//! store's own rule: a unit's caller its unit's space, a person their own space whatever their standing, and the
-//! platform space only for a caller no account owns. Every part of agency that reads or names a person's or a
-//! unit's secret asks it here.
+//! store's own rule: a unit's caller its unit's space and a person their own space whatever their standing. The
+//! platform's space is no caller's default: what no account and no unit owns reads it only for a key that holds
+//! `viewer` on `agency/secret-space:platform`. Every part of agency that reads or names a person's or a unit's secret
+//! asks it here.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -37,13 +38,13 @@ impl fmt::Display for Unreadable {
 impl std::error::Error for Unreadable {}
 
 impl SecretSpace {
-  /// The space a caller's secrets stand in: its unit's where it is filed under one; else the person's own; else
-  /// the platform's, for a caller no account owns.
-  pub fn of(unit: Option<i64>, account: Option<&str>) -> Self {
+  /// The space a caller's secrets stand in: its unit's where it is filed under one; else the person's own; none for a
+  /// caller no account and no unit owns, whose reading of the platform's space is a relation's to allow.
+  pub fn of(unit: Option<i64>, account: Option<&str>) -> Option<Self> {
     match (unit, account) {
-      (Some(unit), _) => Self::Unit(unit),
-      (None, Some(account)) => Self::Person(account.to_owned()),
-      (None, None) => Self::Platform,
+      (Some(unit), _) => Some(Self::Unit(unit)),
+      (None, Some(account)) => Some(Self::Person(account.to_owned())),
+      (None, None) => None,
     }
   }
 

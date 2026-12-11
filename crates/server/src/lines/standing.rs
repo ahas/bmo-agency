@@ -280,7 +280,13 @@ pub async fn gateway_command(
   let platform = chosen.as_ref().is_some_and(|chosen| chosen.source == crate::supply::Source::Deployment);
   let key_file = match account.filter(|_| !platform) {
     Some(account) => crate::call_keys::ensure(&ground.db, &ground.roots.data, account).await?,
-    None => Registered::key_file(machine),
+    // The road's own key is the platform's supply, read only where the unit's key holds it.
+    None => {
+      crate::platform_reads::Asker::Own
+        .holds(ground, "viewer", crate::platform_reads::SUPPLY)
+        .await?;
+      Registered::key_file(machine)
+    }
   };
   let claude_word = on.claude_effort.unwrap_or(if thinking { "medium" } else { "low" });
   let mut args = words(&name, claude_word, thinking, &settings)?;
