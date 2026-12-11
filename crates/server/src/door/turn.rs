@@ -36,11 +36,11 @@ use super::liveness::{
   Judge, Liveness, Lost, Peer, Phase, Program, Signals, own_peer, program_of_session, signals_of,
   standing_peer,
 };
+use super::local_take::LocalTake;
 use super::looks::{
   GoneConfirm, Look, api_key_keys, folder_trust_keys, is_blocked, pane_listed, plugin_offer_keys, prompt,
   prompt_with_lead, screen_of, send_keys, status_of,
 };
-use super::local_take::LocalTake;
 use super::node_take::{NodeTake, Take};
 use super::place_run::{
   HookRecord, ProgramLogin, begin_run, end_run, foreground_rests, hand_run, hooks_file, last_stop_tasks,

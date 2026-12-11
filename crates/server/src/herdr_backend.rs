@@ -1932,7 +1932,8 @@ impl HerdrSessions {
   // one a card taken put there. A turn that ended with no answer on such a stop was stopped, and is not a failure its
   // caller would send again (docs/agent-control.md, 「Stopping one from a shell」).
   async fn stopped_by_name(&self, run: &str) -> bool {
-    let interrupted = self.interrupted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(run);
+    let interrupted =
+      self.interrupted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(run);
 
     !interrupted
       && !crate::cards::was_taken(run)
@@ -2920,6 +2921,7 @@ impl HerdrSessions {
     let reply = match asked {
       Ok(reply) => reply,
       Err(NoAnswer::Overtaken | NoAnswer::Stopped(_)) => return Ok(Came::Stopped),
+      Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
       Err(no) => {
         let (reason, engine) = failure_of(no);
         let road = crate::supervisors::named(&db, agent).await.ok().flatten().and_then(|held| held.road);

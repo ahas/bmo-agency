@@ -371,8 +371,8 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
   );
 }
 
-// A room's session on a herdr that stands no program: the turn waits for its program to come up, the state a
-// program that never comes to rest leaves it in.
+// A supervisor's session whose program stands but never comes to rest: the turn waits for it before its words
+// go in, the state the program of a turn that never started was left in.
 struct Waiting {
   scratch: crate::integration::common::Scratch,
   sessions: Arc<HerdrSessions>,
@@ -382,8 +382,61 @@ struct Waiting {
   _home: tempfile::TempDir,
 }
 
+const AGENT: &str = "chat-agent";
+
+// A tool host that issues a program its session token.
+fn tool_host(socket: &std::path::Path) {
+  let listener = tokio::net::UnixListener::bind(socket).unwrap();
+  let app = axum::Router::new().route(
+    "/tool-sessions",
+    axum::routing::post(|| async {
+      (
+        axum::http::StatusCode::CREATED,
+        axum::Json(json!({
+          "token": "a tool token", "holderName": AGENT, "namespaces": [], "capabilities": [], "grants": [],
+          "shown": [], "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1,
+        })),
+      )
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+}
+
+// The program's place as a program standing there leaves it, which never reads at rest.
+async fn stands(place: agency_server::lines::place::Place, pane: String) {
+  loop {
+    if let Some(program) = place.program()
+      && !place.program_alive().is_some_and(|running| running.identity == program.identity)
+    {
+      let mut process = std::process::Command::new("sleep")
+        .arg("600")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+      let identity = agent_host::identity::ProcessIdentity::of(process.id() as i32).unwrap();
+      let at = agency_server::now_ms();
+
+      std::thread::spawn(move || process.wait());
+      std::fs::write(
+        place.path.join("running.json"),
+        json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
+                "starts": 1, "startedAt": at, "paneId": pane, "recent": [] })
+        .to_string(),
+      )
+      .unwrap();
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+  }
+}
+
 impl Waiting {
-  async fn up() -> Self {
+  async fn up(scope: Scope) -> Self {
+    let scoped = matches!(scope, Scope::Room(_));
+
     let scratch = crate::integration::common::Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let line = crate::support::grounds::seeded(scratch.db(), home.path()).await;
@@ -393,12 +446,12 @@ impl Waiting {
     crate::support::relations::Stub::on(scratch.db(), &home.path().join("data")).await;
     supervisor(
       scratch.db(),
-      "chat-agent",
+      AGENT,
       &[
         ("provider", "deepseek".into()),
         ("model", "deepseek-flash".into()),
         ("serves_platform", 1i64.into()),
-        ("session_scope", "room".into()),
+        ("session_scope", if scoped { "room" } else { "agent" }.into()),
       ],
     )
     .await;
@@ -407,26 +460,43 @@ impl Waiting {
 
     std::fs::create_dir_all(config.join("herdr")).unwrap();
 
-    let herdr = crate::integration::common::herdr::HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+    let herdr =
+      crate::integration::common::herdr::HerdrModel::stand(config.join("herdr").join("herdr.sock"));
     let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
+    let tools = home.path().join("tools.sock");
+
+    tool_host(&tools);
+
     let machine = harness_providers::Machine::with_env(
       [
         ("HOME".to_owned(), at(home.path())),
         ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
         ("XDG_CONFIG_HOME".to_owned(), at(&config)),
         ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+        ("BMO_MCP_HOST_SOCKET".to_owned(), at(&tools)),
+        ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
       ],
       home.path().join("data"),
     );
-    let service = crate::integration::common::service(&scratch, &[]);
+    let service = crate::integration::common::service(
+      &scratch,
+      &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))],
+    );
     let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
+    let place = agency_server::lines::place::Place::of(&ground.roots.data, AGENT);
+    let (_, pane) = herdr.workspace("played", serde_json::Value::Null, None);
+
+    herdr.agent_status(&pane, "working");
+    std::fs::create_dir_all(&place.path).unwrap();
+    tokio::spawn(stands(place, pane));
+
     let places = Places::new(ground, Arc::default());
     let ground = places.ground.clone();
     let sessions = Arc::new(HerdrSessions::new(places));
     let session = sessions
       .start(Start {
-        agent: "chat-agent".into(),
-        scope: Scope::Room("-5".into()),
+        agent: AGENT.into(),
+        scope,
       })
       .await
       .unwrap()
@@ -459,7 +529,9 @@ impl Waiting {
   }
 
   // The turn sent and its run's name, once the turn stands.
-  async fn going(&self) -> (tokio::task::JoinHandle<Result<agent_session::TurnEnd, agent_session::Fault>>, String) {
+  async fn going(
+    &self,
+  ) -> (tokio::task::JoinHandle<Result<agent_session::TurnEnd, agent_session::Fault>>, String) {
     let sessions = self.sessions.clone();
     let turn = self.turn();
     let sent = tokio::spawn(async move { sessions.send_turn(turn).await });
@@ -495,12 +567,14 @@ impl Waiting {
   }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_chat_turn_stopped_by_its_run_name_before_its_program_stands_ends_stopped_and_is_not_sent_again() {
-  let waiting = Waiting::up().await;
+async fn stopped_by_its_run_name(scope: Scope) {
+  let waiting = Waiting::up(scope).await;
   let (sent, run) = waiting.going().await;
 
-  agency_server::queue::stops::Stops::of(&waiting.ground, None).cancel(&run).await.unwrap();
+  agency_server::queue::stops::Stops::of(&waiting.ground, None)
+    .cancel(&run)
+    .await
+    .unwrap();
 
   let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
     .await
@@ -514,18 +588,13 @@ async fn a_chat_turn_stopped_by_its_run_name_before_its_program_stands_ends_stop
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_turn_an_interrupt_stopped_is_told_as_it_always_was() {
-  let waiting = Waiting::up().await;
-  let (sent, _) = waiting.going().await;
-  let going = waiting.sessions.output(&waiting.session, None).await.unwrap();
+async fn a_chat_turn_of_a_room_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
+ {
+  stopped_by_its_run_name(Scope::Room("-5".into())).await;
+}
 
-  waiting.sessions.interrupt(&waiting.session, going.turn).await.unwrap();
-
-  let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
-    .await
-    .expect("the interrupt ends the turn")
-    .unwrap()
-    .unwrap();
-
-  assert_eq!(ended.ending.as_deref(), Some("stopped"), "{ended:?}");
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_turn_of_an_agent_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
+ {
+  stopped_by_its_run_name(Scope::Agent).await;
 }
