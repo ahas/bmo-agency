@@ -167,7 +167,7 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 key = "investigation"
 role = "scout"
 examiner = "none"
-plan = "Settle where and how the goal is reached, deciding every choice it needs, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds. Leave to the implementation what it sees for itself as it writes. Write no code. What you hand a subagent you do not search again yourself."
+plan = "Settle where and how the goal is reached, deciding what shapes the change, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds. Leave to the implementation what it sees for itself as it writes. Write no code. What you hand a subagent you do not search again yourself."
 [[stage]]
 key = "implementation"
 role = "coder"

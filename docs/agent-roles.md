@@ -211,10 +211,13 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   — a fault traced to its cause, something new placed and shaped as the code around it is — reading until that is
   settled and no further, and leaves the to-do list the coder carries out: each step naming what changes, where,
   and the test that shows it holds. Each step names its ground — the file and line, or the document and its
-  section. Every choice the work needs is decided in the plan or put to the supervisor, never left open. A job goes
+  section. What shapes the change — the approach, the place, what moves with it, the structure it follows — is
+  decided in the plan or put to the supervisor, never left open; a value, a wording or a test's scaffolding is the
+  coder's. A job goes
   live as one, so the work is divided into the list's steps within it, carried out in one implementation and
   checked once: the scout names no parts, and a piece that has to be live before the rest is put to the
-  supervisor as an item of its own. A search too wide to read itself goes to subagents on a cheaper model. It runs
+  supervisor as an item of its own. A search too wide to read itself goes to subagents on a cheaper model, and its
+  report is the plan alone. It runs
   every job's investigation stage unless the item names another agent or model for it. Its line is the worker
   line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks the work against the plan and rules on it.** Seeded from `prompts/roles/verifier.md`, it
