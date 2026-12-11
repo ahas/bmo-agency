@@ -2783,8 +2783,11 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     starting or running job works in 404 `no-job`.
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the turn's end to take; a
     checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
-    close's turn 422 `close-names-no-check`. The parts are the investigation's alone: a word naming them at any
-    other stage is refused 409 `not-investigation`, and an empty part or a part named twice 400 `bad-request`.
+    close's turn 422 `close-names-no-check`. The checks go under the words wherever they are told to the orderer;
+    where the stage ran on unexamined, they are kept on the job, each stage's latest whole word standing, and
+    ride its final report (`docs/job-review.md`, 「A stage that is not examined runs on」). The parts are the
+    investigation's alone: a word naming them at any other stage is refused 409 `not-investigation`, and an
+    empty part or a part named twice 400 `bad-request`.
     It answers 201 with `jobId`, `heads`, each checkout's repository and commit, `liveChecks` and `parts`. On the
     verification stage the word is the verifier's ruling that the result passes; leaving it unsaid fails the stage
     and hands the implementation of that part the work again (`docs/job-review.md`, 「Stages」 and 「Parts」).

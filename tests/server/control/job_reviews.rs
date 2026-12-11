@@ -120,6 +120,20 @@ async fn owed_turn(scratch: &Scratch, job: i64) -> Value {
   }
 }
 
+// What the job's row keeps as the checks owed once the change is live that the word running a stage on named.
+async fn kept_checks(scratch: &Scratch, job: i64) -> Value {
+  store::one(
+    scratch.db(),
+    r#"SELECT "review_live_checks" AS "c" FROM "jobs" WHERE "id" = $1"#,
+    vec![job.into()],
+  )
+  .await
+  .unwrap()
+  .and_then(|row| row.try_get::<Option<String>>("", "c").ok().flatten())
+  .and_then(|text| serde_json::from_str(&text).ok())
+  .unwrap_or(Value::Null)
+}
+
 // What the job's row keeps as its plan, which a pass writes from the plan it read.
 async fn kept(scratch: &Scratch, job: i64) -> Value {
   let kept = store::one(
@@ -165,9 +179,9 @@ fn fixed_plan() -> Vec<&'static str> {
 }
 
 // A repository's checkout with one running job on an item in `stages` stages, its assignment running.
-// A job running on `worker`: given no stages, at the implementation stage of the plan every item runs in, whose
-// report the orderer examines; given stages, at the first of them. A test of the verifier's ruling or the close
-// names its stage with `running_at`.
+// A job running on `worker`: given no stages, at the implementation stage of the plan every item runs in, which
+// runs on on its turn's word that the step is done; given stages, at the first of them. A test of the verifier's
+// ruling or the close names its stage with `running_at`.
 async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &[&str]) {
   let fixed = fixed_plan();
   let (stages, stage): (&[&str], i64) = if stages.is_empty() {
@@ -3952,6 +3966,119 @@ async fn a_rework_of_a_stage_that_is_not_examined_is_asked_for_the_word_that_run
   // The rework goes out as a turn of the job; this ground stands no places, so it fails as it goes out.
   until_state(port, 86, "stopped").await;
   turn_marks::ended(agent, "run-rw");
+}
+
+// The checks owed once the change is live that the word running the implementation on named are kept on the job
+// and ride its final report to the orderer: the implementation is asked for them with the word that runs it on,
+// the verifier's own word keeps what stood before, and the close's report carries them under their heading
+// (docs/job-review.md, 「A stage that is not examined runs on」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let review = &policy::job_review::JOB_REVIEW;
+  let check = "Open the console's job page on the live system and read the new column.";
+
+  peers.lock().unwrap().items.insert(130, item(130, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-lc", 90, 130, &fixed_plan(), 2).await;
+
+  let opening = agency_server::job_review::opened(&ground, 90)
+    .await
+    .expect("the review keeps the stage the job stands at");
+
+  assert!(
+    opening.contains("--live-check"),
+    "the step that runs on is asked for the checks owed once the change is live: {opening}"
+  );
+
+  // A checkout standing on the item's branch, one commit ahead of its main.
+  let base = checkout_of(&scratch, home.path(), "worker-lc", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  crate::support::git::git(&["-C", &at, "checkout", "-q", "-b", "work/130"]);
+  std::fs::write(std::path::Path::new(&base).join("guard.txt"), "cut\n").unwrap();
+  crate::support::git::git(&["-C", &at, "add", "guard.txt"]);
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
+
+  // The implementation's turn says its step is done, naming the check owed once the change is live.
+  said_done(&ground, 90, &[check]).await;
+  agency_server::job_review::reported(&ground, 90, "The guard is cut and its test passes.", None, true)
+    .await;
+
+  assert_eq!(
+    kept_checks(&scratch, 90).await,
+    json!({ "2": [check] }),
+    "the run-on keeps its stage's check on the job"
+  );
+
+  // The verifier's turn rules the change passed, naming no check of its own.
+  said_done(&ground, 90, &[]).await;
+  agency_server::job_review::reported(&ground, 90, "The change passes every check.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 90).await,
+    json!({ "stage": null, "waits": "close", "turn": null }),
+    "the verifier passed, so the close is owed"
+  );
+  assert_eq!(
+    kept_checks(&scratch, 90).await,
+    json!({ "2": [check] }),
+    "the verifier's word names no checks and clears none of the implementation's"
+  );
+
+  // The close's turn merges and ends, naming no check.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_turn" = 'close', "state" = 'running' WHERE "id" = 90"#,
+      vec![],
+    )
+    .await;
+  said_done(&ground, 90, &[]).await;
+  agency_server::job_review::reported(&ground, 90, "The close merged its commit.", None, true).await;
+
+  let order = last_order(&peers).expect("the orderer told the close's report");
+
+  assert!(order.contains("The close merged its commit."), "{order}");
+  assert!(order.contains("## Checks owed once it is live"), "{order}");
+  assert!(order.contains(&format!("- {check}")), "the check rides the final report: {order}");
+  assert!(order.contains(review.report_heading.trim()), "{order}");
+}
+
+// The word that runs a stage on is the latest word of its checks owed once the change is live: a rework's own
+// word stands in place of what the stage's first turn named (docs/job-review.md, 「A stage that is not examined
+// runs on」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_latest_running_word_keeps_the_checks_owed_once_live() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let first = "Read the new column on the live console.";
+  let later = "Watch the mail go out on the live system.";
+
+  running_at(&scratch, "worker-lw", 91, 131, &fixed_plan(), 2).await;
+
+  said_done(&ground, 91, &[first]).await;
+  agency_server::job_review::reported(&ground, 91, "The guard is cut.", None, true).await;
+
+  assert_eq!(
+    kept_checks(&scratch, 91).await,
+    json!({ "2": [first] }),
+    "the run-on keeps its own word"
+  );
+
+  // The verifier fails the change, and the rework's word names a different check.
+  agency_server::job_review::reported(&ground, 91, "The guard still refuses a good command.", None, true)
+    .await;
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 91"#, vec![]).await;
+  said_done(&ground, 91, &[later]).await;
+  agency_server::job_review::reported(&ground, 91, "The guard now takes a good command.", None, true).await;
+
+  assert_eq!(
+    kept_checks(&scratch, 91).await,
+    json!({ "2": [later] }),
+    "the latest whole word of the stage stands"
+  );
 }
 
 // Once the verifier has sent the work back as often as the review's ceiling, its failed report goes to the orderer

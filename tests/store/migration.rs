@@ -10,13 +10,13 @@ use store::migration::{
   AGENT_NAMED_ONLY, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES,
   CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_EDITABLE,
   DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_ORDERED_BY,
-  JOB_RESUMED_FROM, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD,
-  JOB_WORD_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS,
-  OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
-  REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
-  RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG,
-  SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
-  TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
+  JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
+  JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS,
+  OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE,
+  QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
+  ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS,
+  SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
 };
 
 use crate::support::scratch::Scratch;
@@ -90,6 +90,8 @@ const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migrati
 const JOB_STAGE_TAKEN_SQL: &str = include_str!("../../crates/store/src/migration/job_stage_taken.sql");
 const JOB_RESUMED_FROM_SQL: &str = include_str!("../../crates/store/src/migration/job_resumed_from.sql");
 const JOB_WORD_TOLD_SQL: &str = include_str!("../../crates/store/src/migration/job_word_told.sql");
+const JOB_REVIEW_LIVE_CHECKS_SQL: &str =
+  include_str!("../../crates/store/src/migration/job_review_live_checks.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -352,6 +354,7 @@ fn every_run() -> Vec<String> {
       JOB_STAGE_TAKEN.to_owned(),
       JOB_RESUMED_FROM.to_owned(),
       JOB_WORD_TOLD.to_owned(),
+      JOB_REVIEW_LIVE_CHECKS.to_owned(),
     ])
     .collect()
 }
@@ -442,6 +445,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(JOB_STAGE_TAKEN_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_RESUMED_FROM_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_WORD_TOLD_SQL).await.unwrap();
+  laid.db().execute_unprepared(JOB_REVIEW_LIVE_CHECKS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

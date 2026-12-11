@@ -159,6 +159,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   once. No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
   running while nobody is told of it. A plan never ends on a step that is not examined, so a stage running
   on always has a stage behind it to hand over.
+- **The checks its word named ride the final report.** The checks owed once the change is live that the word
+  running a stage on named are kept on the job with the run-on, each stage's latest whole word standing, and go
+  under the close's report — the job's final report — to the orderer, who files each one («The worker's word that
+  the work is done»). A stage that runs on is asked for them with the word itself, since no examination of its
+  report carries them anywhere.
 - **Where the work is not whole, the orderer is told at once.** Without the word, where a checkout holds files no
   commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
   finished, the report is examined as an examined stage's report is: the check comes due and its instruction goes
@@ -278,7 +283,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   live were named as the work ended, and a check it names is refused.
 - **What the turn made of the word is kept with the words a check is told with,** so a restart between the turn's
   end and the review's move reads it as the end left it. The checks it named go under those words wherever they
-  are told, the orderer's own examination included.
+  are told, the orderer's own examination included. Where the stage ran on instead of being examined, its named
+  checks stand kept on the job, each stage's latest whole word standing, and ride the close's report to the
+  orderer («A stage that is not examined runs on»).
 
 - **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
   instruction and one verdict; a stage that is not examined runs on instead, its report written with no check

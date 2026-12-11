@@ -1,8 +1,8 @@
-# How a job's reports are examined by its orderer before the job goes on or ends (docs/job-review.md): how many
-# times the work is sent back before it may be put to the owner, how long the owner's question waits before the
-# job gives its checkout up, the name the record's own entries are written under, how a work order that cannot be
-# read is asked again, the check every report is examined by with what it requires, what the orderer is told, and
-# what each turn the review asks for is told. Each line names the marks it is filled with.
+# How a job's review goes (docs/job-review.md): the stages its plan runs and who examines each, how many times
+# the work is sent back before it may be put to the owner, how long the owner's question waits before the job
+# gives its checkout up, the name the record's own entries are written under, how a work order that cannot be
+# read is asked again, the check every examined report is examined by with what it requires, what the orderer is
+# told, and what each turn the review asks for is told. Each line names the marks it is filled with.
 escalate_after = 10
 owner_wait_seconds = 60
 # How long a job may stand under review with no turn running before its orderer is told again, how long before the
@@ -87,10 +87,11 @@ resumed_stage = "Job {job} stopped in this stage. Go on from where it left off: 
 # turn」): `{permitted}` names each repository and the commit the review permitted. The close is the review's own
 # turn, not a step of the plan: no other turn merges, and nothing is merged before the examination that permitted
 # it. `{stage}` and `{stages}` say where the plan stands.
-close_turn = "The review passed every stage that works before the merge and permitted {permitted} to merge. Close the change now, as this turn's own work: commit nothing new, run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
+close_turn = "Every stage that works before the merge is done, and the review permitted {permitted} to merge. Close the change now, as this turn's own work: commit nothing new, run the close the repository's documents give, naming every checkout the change spans, and end this turn with the report of what it merged. Nothing else on this job merges; where the close refuses, report what it refused and change nothing further."
 # What the turn of a stage that is not examined is told: the step runs on once the turn said with `bmo job done`
-# that it is done whole (docs/job-review.md, 「A stage that is not examined runs on」).
-run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit, then end this turn at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
+# that it is done whole, naming each check owed once the change is live; those checks are kept on the job and ride
+# its final report to the orderer (docs/job-review.md, 「A stage that is not examined runs on」).
+run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit, naming each check owed once the change is live with `--live-check '<what to check>'`: they go to your supervisor with the job's final report. Then end this turn at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
 # What the turn of a stage the verifier rules on is told (docs/job-review.md, 「Stages」): the result's pass is
 # its word with `bmo job done`, and a fail leaves the word unsaid and names what does not hold.
 verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the turn, since nothing of this turn's work is left but the next part or the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the turn with that report; the implementation of this part is handed the work again."

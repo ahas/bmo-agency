@@ -163,11 +163,16 @@ struct Standing {
   /// The job this one took up again at the stage it stopped at, whose plan, parts and finding its review opened on
   /// (docs/job-review.md, 「A stopped job resumed」).
   resumed_from: Option<i64>,
+  /// The checks owed once the change is live that the words running stages on named, by the stage whose word
+  /// named them, kept on the job so the final report carries them to the orderer
+  /// (docs/job-review.md, 「The worker's word that the work is done」).
+  live_checks: BTreeMap<i64, Vec<String>>,
 }
 
 const STANDING: &str = r#"SELECT "item_id", "worker_name", "state", "review_stages", "review_stage", "review_round",
   "review_check", "rejections", "review_question", "review_parked", "review_words", "review_session",
-  "review_turn", "review_waits", "assignment_id", "prompt", "review_parts", "review_finding", "resumed_from"
+  "review_turn", "review_waits", "assignment_id", "prompt", "review_parts", "review_finding", "resumed_from",
+  "review_live_checks"
   FROM "jobs" WHERE "id" = $1"#;
 
 async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused> {
@@ -201,6 +206,9 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     finding: text("review_finding"),
     found: Vec::new(),
     resumed_from: row.try_get("", "resumed_from")?,
+    live_checks: text("review_live_checks")
+      .and_then(|text| serde_json::from_str(&text).ok())
+      .unwrap_or_default(),
   })
 }
 
@@ -891,7 +899,9 @@ enum RanOut {
 // The report of a stage that ran on written with the next stage handed over, in one writing: the row stands at the
 // next stage, its turn kept with its words and the report and spend of the turn that ended, so a restart between
 // this writing and the turn going out leaves a job the pass over uncarried turns carries, and no report is heard
-// twice and no orderer told twice (docs/job-review.md, 「A stage that is not examined runs on」).
+// twice and no orderer told twice (docs/job-review.md, 「A stage that is not examined runs on」). Where `checks`
+// names what the turn's word owed once the change is live, they are kept on the job with the run-on, for the final
+// report to carry them to the orderer; where it names none, what the job kept before stands.
 #[allow(clippy::too_many_arguments)]
 async fn ran_out(
   ground: &Ground,
@@ -903,6 +913,7 @@ async fn ran_out(
   stages: &[String],
   content: &str,
   (code, who): (&str, &str),
+  checks: Option<&[String]>,
 ) -> RanOut {
   let moved = Standing {
     stage: Some(next),
@@ -917,6 +928,32 @@ async fn ran_out(
   // verification the report of the implementation it checks and the change's diff
   // (docs/job-review.md, 「The turns the review asks for」).
   let turned = stage_words(ground, &moved, next, content).await;
+  // The word that runs the stage on is the latest word of that stage's checks owed once the change is live;
+  // what the other stages named stands as it was.
+  let kept = checks.map(|checks| {
+    let mut held = standing.live_checks.clone();
+
+    held.insert(standing.stage.unwrap_or_default(), checks.to_vec());
+
+    serde_json::to_string(&held).unwrap_or_default()
+  });
+  let mut params = vec![
+    serde_json::to_string(stages).unwrap_or_default().into(),
+    next.into(),
+    turned.clone().into(),
+    spent.as_ref().map_or(0, Spent::total).into(),
+    words.to_owned().into(),
+    id.into(),
+    spent.as_ref().and_then(|spent| spent.input_tokens).into(),
+    spent.as_ref().and_then(|spent| spent.output_tokens).into(),
+    spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
+    spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
+    standing.finding.clone().into(),
+  ];
+
+  if let Some(kept) = &kept {
+    params.push(kept.clone().into());
+  }
 
   let written = run(
     &ground.db,
@@ -924,22 +961,11 @@ async fn ran_out(
       r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $2, "review_round" = 1, "review_waits" = NULL,
            "review_turn" = 'work', "review_check" = NULL, "review_words" = NULL, "review_told" = NULL,
            "turn_words" = $3, "report" = $5, "state" = 'running', "review_session" = NULL,
-           "review_finding" = $11, {SPENT_ADDED}
-         WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
+           "review_finding" = $11{live}, {SPENT_ADDED}
+         WHERE "id" = $6 AND "state" IN ('starting', 'running')"#,
+      live = if kept.is_some() { r#", "review_live_checks" = $12"# } else { "" }
     ),
-    vec![
-      serde_json::to_string(stages).unwrap_or_default().into(),
-      next.into(),
-      turned.clone().into(),
-      spent.as_ref().map_or(0, Spent::total).into(),
-      words.to_owned().into(),
-      id.into(),
-      spent.as_ref().and_then(|spent| spent.input_tokens).into(),
-      spent.as_ref().and_then(|spent| spent.output_tokens).into(),
-      spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
-      spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
-      standing.finding.clone().into(),
-    ],
+    params,
   )
   .await;
 
@@ -2048,17 +2074,39 @@ async fn heard_said(db: &DatabaseConnection, id: i64, standing: &Standing) -> Sa
   }
 }
 
-// The words a check is told with, and the checks owed once the change is live under them where the turn's word named
-// any, so that whoever examines them reads those too.
-fn with_live_checks(words: String, said: &Said) -> String {
-  match said {
-    Said::Stands { live_checks } if !live_checks.is_empty() => {
-      let checks = live_checks.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n");
+// The checks owed once the change is live that the words running stages on named: each stage's latest whole word
+// stands, told in the order the stages ran, and a check two stages named is told once.
+fn kept_checks(kept: &BTreeMap<i64, Vec<String>>) -> Vec<String> {
+  let mut all: Vec<String> = Vec::new();
 
-      format!("{words}{}", fill_marks(&JOB_REVIEW.live_checks_told, &[("checks", &checks)]))
+  for checks in kept.values() {
+    for check in checks {
+      if !all.contains(check) {
+        all.push(check.clone());
+      }
     }
-    _ => words,
   }
+
+  all
+}
+
+// The checks owed once the change is live that the turn's word named.
+fn named_checks(said: &Said) -> &[String] {
+  match said {
+    Said::Stands { live_checks } => live_checks,
+    _ => &[],
+  }
+}
+
+// The words a check is told with, and the checks owed once the change is live under them where any were named, so
+// that whoever examines them reads those too.
+fn with_live_checks(words: String, checks: &[String]) -> String {
+  if checks.is_empty() {
+    return words;
+  }
+  let checks = checks.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n");
+
+  format!("{words}{}", fill_marks(&JOB_REVIEW.live_checks_told, &[("checks", &checks)]))
 }
 
 /// The key a report entry's commit for one repository stands under. An entry's labels are the job service's
@@ -2321,6 +2369,7 @@ pub async fn reported(
           &stages,
           &content,
           (moves::RAN_ON, "agency"),
+          Some(named_checks(&said)),
         )
         .await
         {
@@ -2345,7 +2394,15 @@ pub async fn reported(
   // The words the check is told with are the ones it examines: the report as it stands, or the answer this turn
   // brought to the question, never the report again in the answer's place (docs/job-review.md, 「The checks」).
   let told = if asked { words.to_owned() } else { standing.words.clone().unwrap_or_default() };
-  let told = with_live_checks(told, &said);
+  // The checks owed once the change is live ride the final report to the orderer: the close's own turn names none,
+  // so those the work named as its stage ran on, kept on the job, go under it
+  // (docs/job-review.md, 「The worker's word that the work is done」).
+  let kept = kept_checks(&standing.live_checks);
+  let checks: &[String] = match standing.turn.as_deref() {
+    Some(CLOSE) => &kept,
+    _ => named_checks(&said),
+  };
+  let told = with_live_checks(told, checks);
   let written = run(
     db,
     &format!(
