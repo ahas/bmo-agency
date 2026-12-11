@@ -114,7 +114,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   passes passes the stage, and its report leaving the word unsaid fails it. A failed verification hands the
   last part's implementation the work again, with the verifier's grounds, counted as a sending back; the
   implementation's next run-on hands the verification the change again. The verification passing hands the close
-  over, and the job ends once the close's report passed.
+  over, and the job ends once the close's report passed. Where no commit stands outside its main, no close turn
+  can bring a report, so the verifier's own report is the final one: it is examined as the close's report is, with
+  the checks the work named under it, and the job ends once that passed.
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.
@@ -161,8 +163,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   on always has a stage behind it to hand over.
 - **The checks its word named ride the final report.** The checks owed once the change is live that the word
   running a stage on named are kept on the job with the run-on, each stage's latest whole word standing, and go
-  under the close's report — the job's final report — to the orderer, who files each one («The worker's word that
-  the work is done»). A stage that runs on is asked for them with the word itself, since no examination of its
+  under the job's final report — the close's report, or the verifier's where nothing is left to merge — to the
+  orderer, who files each one («The worker's word that the work is done»). Where agency examines the final report
+  itself, the checks make it the orderer's to examine: the close's word names none, so the checks kept on the job
+  stand as its word. A stage that runs on is asked for them with the word itself, since no examination of its
   report carries them anywhere.
 - **Where the work is not whole, the orderer is told at once.** Without the word, where a checkout holds files no
   commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
@@ -189,11 +193,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `open` phase of the item's record of closes, and only the caller the settings mark as supervising writes it:
   a job's own close merges nothing that no examination passed, whatever the job's own plan or its worker says
   (the job service's `docs/api.md`, 「Where its closes stand」).
-- **Where the job holds nothing its mains do not, no close is owed and the job ends at once.** A pass reaching
-  the close over checkouts that hold no commit their main branch does not — a job that only verified or read the
-  live system, or that changed nothing — ends the job there with the report its last turn left, recorded once.
-  The job's seat and its checkout are given back with its end, and no close turn is waited for, so no job stands
-  in the close's wait holding the seat of an agent another job waits on.
+- **Where the job holds nothing its mains do not, no close is owed and the verifier's report is the final one.**
+  A pass reaching the close over checkouts that hold no commit their main branch does not — a job that only
+  verified or read the live system, or that changed nothing — owes no close turn and waits for none, so no job
+  stands in the close's wait holding the seat of an agent another job waits on. The verifier's report is examined
+  as the close's report is, told to the orderer with the checks the work named under it, and the job ends with
+  that pass, recorded once, its seat and its checkout given back.
 - **Only a commit merges, so a work turn commits what it changed.** The work's turns are told to commit before
   they end, and an examined report is told to its examiner with the files its checkouts hold outside any commit.
   A pass that would carry the work past its last stage — to the close or to the job's end — over such files sends
@@ -284,7 +289,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **What the turn made of the word is kept with the words a check is told with,** so a restart between the turn's
   end and the review's move reads it as the end left it. The checks it named go under those words wherever they
   are told, the orderer's own examination included. Where the stage ran on instead of being examined, its named
-  checks stand kept on the job, each stage's latest whole word standing, and ride the close's report to the
+  checks stand kept on the job, each stage's latest whole word standing, and ride the final report to the
   orderer («A stage that is not examined runs on»).
 
 - **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one

@@ -3264,7 +3264,9 @@ async fn a_pass_over_a_folder_no_git_checkout_stands_in_is_not_sent_back() {
   said_done(&ground, 70, &[]).await;
   agency_server::job_review::reported(&ground, 70, "The host work is done.", None, true).await;
 
-  assert_eq!(waits(&scratch, 70).await, json!("close"), "the close is owed, not a rework");
+  // Nothing stands to merge, so the verifier's report is the final one, examined and not sent back.
+  assert_eq!(waits(&scratch, 70).await, Value::Null, "no close is owed and no rework went back");
+  assert_eq!(read(port, 70).await["review"]["check"], "promises");
   assert_eq!(read(port, 70).await["review"]["stage"], Value::Null);
 }
 
@@ -3612,7 +3614,8 @@ async fn the_verifier_passes_the_change_and_the_close_is_owed() {
 
   peers.lock().unwrap().items.insert(120, item(120, "leased", json!({ "roomId": -5 })));
   running_at(&scratch, "worker-vp", 80, 120, &fixed_plan(), 3).await;
-  checkout_of(&scratch, home.path(), "worker-vp", false, false).await;
+  let base = checkout_of(&scratch, home.path(), "worker-vp", false, false).await;
+  commit_ahead(&base, home.path(), "worker-vp", "work/120");
   said_done(&ground, 80, &[]).await;
 
   agency_server::job_review::reported(&ground, 80, "The change passes every check.", None, true).await;
@@ -3628,11 +3631,11 @@ async fn the_verifier_passes_the_change_and_the_close_is_owed() {
   assert_eq!(entries.last().unwrap()["kind"], "report", "{entries:?}");
 }
 
-// A verifier's pass over a checkout holding nothing its main does not leaves nothing to merge: the automatic pass
-// ends the job at once with the report the last turn left and gives its seat back, rather than standing in the
-// close's wait for a turn that can never be handed (docs/job-review.md, 「The close's turn」).
+// A verifier's pass over a checkout holding nothing its main does not leaves nothing to merge, so no close turn can
+// bring a report: the verifier's own is the final report, told to the orderer as the close's would be, and the job
+// ends with the orderer's pass, giving its seat back (docs/job-review.md, 「The close's turn」).
 #[tokio::test(flavor = "multi_thread")]
-async fn the_automatic_pass_ends_a_job_with_nothing_to_merge_and_gives_its_seat_back() {
+async fn the_verifier_s_report_is_the_final_one_where_there_is_nothing_to_merge() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
@@ -3646,33 +3649,151 @@ async fn the_automatic_pass_ends_a_job_with_nothing_to_merge_and_gives_its_seat_
 
   agency_server::job_review::reported(&ground, 83, "The change passes every check.", None, true).await;
 
-  assert_eq!(
-    stands(&scratch, 83).await,
-    json!({ "stage": null, "waits": "close", "turn": null }),
-    "the verifier passed, so the close is owed"
-  );
-  assert_eq!(seat_state(&scratch, 83).await, 1, "the job still holds its seat while it waits");
+  let member = read(port, 83).await;
 
+  assert_eq!(member["state"], "reviewing", "the final report waits for its examination: {member}");
+  assert_eq!(member["review"]["waits"], Value::Null, "no close is owed: {member}");
+  assert_eq!(member["review"]["check"], "promises", "{member}");
+  assert_eq!(seat_state(&scratch, 83).await, 1, "the job holds its seat until the orderer passed");
+
+  let order = last_order(&peers).expect("the orderer was told the final report");
+
+  assert!(order.contains("The change passes every check."), "{order}");
+  assert!(order.contains(policy::job_review::JOB_REVIEW.report_heading.trim()), "{order}");
+
+  // Nothing is left for the close's pass to wait on, so the pass that reads the waiting reviews ends nothing.
   agency_server::job_review::owed_turns(ground.clone(), None).await;
-  // A second read of the same wait records nothing again: the end is written once.
-  agency_server::job_review::owed_turns(ground.clone(), None).await;
+  assert_eq!(read(port, 83).await["state"], "reviewing");
+
+  let (status, ended) = call(port, reqwest::Method::POST, "/jobs/83/owner-pass", None).await;
+
+  assert_eq!(status, 200, "{ended}");
 
   let member = read(port, 83).await;
 
-  assert_eq!(member["state"], "ended", "nothing was left to merge: {member}");
+  assert_eq!(member["state"], "ended", "{member}");
   assert_eq!(member["report"], "The change passes every check.", "the end keeps the report: {member}");
-  assert_eq!(member["review"]["waits"], Value::Null, "{member}");
   assert_eq!(seat_state(&scratch, 83).await, 0, "the seat is given back with the end");
   assert_eq!(
     call(port, reqwest::Method::GET, "/assignments/83", None).await.1["state"],
     "released",
     "the assignment is released with the end"
   );
+}
 
-  let entries = peers.lock().unwrap().reviews[&123].clone();
-  let kinds: Vec<&str> = entries.iter().filter_map(|entry| entry["kind"].as_str()).collect();
+// Where nothing is left to merge, the checks the implementation named ride the verifier's final report to the
+// orderer, under their heading, as they ride the close's report (docs/job-review.md, 「The worker's word that the work
+// is done」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_checks_a_running_stage_named_ride_the_final_report_where_nothing_is_left_to_merge() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let check = "Read the new column on the live console.";
 
-  assert_eq!(kinds, vec!["report", "accepted"], "the end is recorded once: {entries:?}");
+  peers.lock().unwrap().items.insert(141, item(141, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pb", 95, 141, &fixed_plan(), 2).await;
+  checkout_of(&scratch, home.path(), "worker-pb", false, false).await;
+
+  said_done(&ground, 95, &[check]).await;
+  agency_server::job_review::reported(
+    &ground,
+    95,
+    "Nothing in the repository needed to change.",
+    None,
+    true,
+  )
+  .await;
+  said_done(&ground, 95, &[]).await;
+  agency_server::job_review::reported(&ground, 95, "The result passes.", None, true).await;
+
+  let order = last_order(&peers).expect("the orderer was told the final report");
+
+  assert!(order.contains("The result passes."), "{order}");
+  assert!(order.contains("## Checks owed once it is live"), "{order}");
+  assert!(order.contains(&format!("- {check}")), "the check rides the final report: {order}");
+}
+
+// Under agency's own review, a final report whose checks the implementation named goes to the orderer with them, and
+// one that names none is passed: the close's report is read as the word naming the checks the work kept
+// (docs/job-review.md, 「The checks」).
+#[tokio::test(flavor = "multi_thread")]
+async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to_the_orderer() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let review = &policy::job_review::JOB_REVIEW;
+  let check = "Open the console's job page on the live system and read the new column.";
+
+  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+    .await
+    .unwrap();
+  peers.lock().unwrap().items.insert(140, item(140, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pa", 94, 140, &fixed_plan(), 2).await;
+
+  let base = checkout_of(&scratch, home.path(), "worker-pa", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  crate::support::git::git(&["-C", &at, "checkout", "-q", "-b", "work/140"]);
+  std::fs::write(std::path::Path::new(&base).join("guard.txt"), "cut\n").unwrap();
+  crate::support::git::git(&["-C", &at, "add", "guard.txt"]);
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
+
+  said_done(&ground, 94, &[check]).await;
+  agency_server::job_review::reported(&ground, 94, "The guard is cut and its test passes.", None, true)
+    .await;
+  said_done(&ground, 94, &[]).await;
+  agency_server::job_review::reported(&ground, 94, "The change passes every check.", None, true).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_turn" = 'close', "state" = 'running' WHERE "id" = 94"#,
+      vec![],
+    )
+    .await;
+  said_done(&ground, 94, &[]).await;
+  agency_server::job_review::reported(&ground, 94, "The close merged its commit.", None, true).await;
+  agency_server::job_review::self_review(ground.clone(), None).await;
+
+  let order = last_order(&peers).expect("the orderer was handed the final report");
+
+  assert!(
+    order.contains(&format!("{}\n\nThe close merged its commit.", review.self_handed_live)),
+    "{order}"
+  );
+  assert!(order.contains(&format!("- {check}")), "{order}");
+  assert_eq!(read(port, 94).await["state"], "reviewing", "the orderer files the checks and passes");
+
+  // The same, where nothing is left to merge, and a report that names no check is passed by agency itself.
+  peers.lock().unwrap().items.insert(142, item(142, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pc", 96, 142, &fixed_plan(), 2).await;
+  checkout_of(&scratch, home.path(), "worker-pc", false, false).await;
+  said_done(&ground, 96, &[check]).await;
+  agency_server::job_review::reported(&ground, 96, "Nothing needed to change.", None, true).await;
+  said_done(&ground, 96, &[]).await;
+  agency_server::job_review::reported(&ground, 96, "The result passes.", None, true).await;
+  agency_server::job_review::self_review(ground.clone(), None).await;
+
+  let order = last_order(&peers).expect("the orderer was handed the final report");
+
+  assert!(order.contains(&format!("{}\n\nThe result passes.", review.self_handed_live)), "{order}");
+  assert!(order.contains(&format!("- {check}")), "{order}");
+  assert_eq!(read(port, 96).await["state"], "reviewing");
+
+  peers.lock().unwrap().items.insert(143, item(143, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pd", 97, 143, &fixed_plan(), 2).await;
+  checkout_of(&scratch, home.path(), "worker-pd", false, false).await;
+  said_done(&ground, 97, &[]).await;
+  agency_server::job_review::reported(&ground, 97, "Nothing needed to change.", None, true).await;
+  said_done(&ground, 97, &[]).await;
+  agency_server::job_review::reported(&ground, 97, "The result passes.", None, true).await;
+  agency_server::job_review::self_review(ground.clone(), None).await;
+
+  assert_eq!(
+    read(port, 97).await["state"],
+    "ended",
+    "no check was named, so agency passed the report"
+  );
 }
 
 // A stop that lands while the review writes the permission of its close ends the job and reads the item's record
@@ -4232,7 +4353,8 @@ async fn the_verification_s_pass_after_the_last_part_owes_the_close() {
 
   peers.lock().unwrap().items.insert(133, item(133, "leased", json!({ "roomId": -5 })));
   running_at(&scratch, "worker-pt4", 93, 133, &part_plan(), 4).await;
-  checkout_of(&scratch, home.path(), "worker-pt4", false, false).await;
+  let base = checkout_of(&scratch, home.path(), "worker-pt4", false, false).await;
+  commit_ahead(&base, home.path(), "worker-pt4", "work/133");
   said_done(&ground, 93, &[]).await;
 
   agency_server::job_review::reported(&ground, 93, "Part two passes every check.", None, true).await;
@@ -4474,4 +4596,16 @@ async fn the_route_keeps_the_parts_only_from_an_investigation_and_refuses_what_i
   .await;
 
   assert_eq!((said, answered["code"].as_str()), (409, Some("not-investigation")), "{answered}");
+}
+
+// A commit the checkout holds beyond its main on the item's branch, so the close is owed over it.
+fn commit_ahead(base: &str, home: &std::path::Path, worker: &str, branch: &str) {
+  use crate::support::git::{at, git};
+
+  let at = at(std::path::Path::new(base));
+
+  git(&["-C", &at, "checkout", "-q", "-b", branch]);
+  std::fs::write(home.join(worker).join("guard.txt"), "cut\n").unwrap();
+  git(&["-C", &at, "add", "guard.txt"]);
+  git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
 }

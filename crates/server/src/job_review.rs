@@ -1008,8 +1008,9 @@ async fn ran_out(
   })
 }
 
-/// The verifier's pass written as the stage's ruling: its report entered, and the close handed over, since the
-/// verification stands last and checks the whole work once (docs/job-review.md, 「Stages」).
+/// The verifier's pass written as the stage's ruling: its report entered, and the close owed where a commit stands
+/// outside its main, or the report put to the final examination where none does, since the verification stands
+/// last and checks the whole work once (docs/job-review.md, 「Stages」).
 async fn verifier_passed(
   ground: &Ground,
   id: i64,
@@ -1018,18 +1019,25 @@ async fn verifier_passed(
   spent: Option<Spent>,
 ) -> Option<Handover> {
   let db = &ground.db;
+  // Where nothing stands outside its main branch, no close turn will bring a report: the verifier's own is the final
+  // report, examined as the close's would be, with the checks the work named riding under it
+  // (docs/job-review.md, 「The close's turn」).
+  let merges = !unmerged(db, id, standing.assignment).await.is_empty();
+  let kept = kept_checks(&standing.live_checks);
+  let told = with_live_checks(words.to_owned(), &kept);
+  let check = (!merges).then(|| JOB_REVIEW.check.name.clone());
   let written = run(
     db,
     &format!(
       r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = NULL, "review_round" = 1,
-           "review_waits" = $2, "review_turn" = NULL, "review_check" = NULL, "review_words" = NULL,
-           "review_told" = NULL, "turn_words" = NULL, "report" = $3, "state" = 'reviewing',
+           "review_waits" = $2, "review_turn" = NULL, "review_check" = $11, "review_words" = $12,
+           "review_told" = $13, "turn_words" = NULL, "report" = $3, "state" = 'reviewing',
            "review_session" = NULL, {WAIT_BEGINS}, {SPENT_ADDED}
          WHERE "id" = $6 AND "state" IN ('starting', 'running')"#
     ),
     vec![
       serde_json::to_string(&standing.stages).unwrap_or_default().into(),
-      Some(WAIT_CLOSE).into(),
+      merges.then_some(WAIT_CLOSE).into(),
       words.to_owned().into(),
       spent.as_ref().map_or(0, Spent::total).into(),
       Option::<i64>::None.into(),
@@ -1038,6 +1046,19 @@ async fn verifier_passed(
       spent.as_ref().and_then(|spent| spent.output_tokens).into(),
       spent.as_ref().and_then(|spent| spent.cache_read_tokens).into(),
       spent.as_ref().and_then(|spent| spent.cache_write_tokens).into(),
+      check.clone().into(),
+      (!merges).then(|| words.to_owned()).into(),
+      (!merges)
+        .then(|| {
+          Told::now(
+            Heard::Report,
+            &told,
+            Said::Stands {
+              live_checks: kept.clone(),
+            },
+          )
+        })
+        .into(),
     ],
   )
   .await;
@@ -1056,10 +1077,31 @@ async fn verifier_passed(
 
   entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
   moves::moved(db, id, moves::VERIFIER_PASSED, "verifier", standing.stage, standing.round).await;
-  println!(
-    "job {id}: the verifier passed stage {}; the close is owed",
-    standing.stage.unwrap_or_default()
-  );
+
+  let stage = standing.stage.unwrap_or_default();
+
+  if merges {
+    println!("job {id}: the verifier passed stage {stage}; the close is owed");
+  } else {
+    println!(
+      "job {id}: the verifier passed stage {stage}; nothing is left to merge, so its report is the final one"
+    );
+
+    // Where agency examines the work itself, no orderer is told of the check (`self_review` takes it up).
+    if orderer_examines(db).await {
+      let due = Standing {
+        stage: None,
+        round: 1,
+        check,
+        words: Some(words.to_owned()),
+        waits: None,
+        turn: None,
+        ..standing.clone()
+      };
+
+      tell_check(db, ground.vars(), id, &due, Heard::Report, &told).await;
+    }
+  }
 
   if let Ok((member, _)) = job(db, id).await {
     publish(ground, "job.changed", member);
@@ -2403,6 +2445,13 @@ pub async fn reported(
     _ => named_checks(&said),
   };
   let told = with_live_checks(told, checks);
+  // The close's own word names no check, so what agency's review reads of it is the checks that ride under it.
+  let said = match (&said, standing.turn.as_deref()) {
+    (Said::Stands { .. }, Some(CLOSE)) => Said::Stands {
+      live_checks: kept.clone(),
+    },
+    _ => said,
+  };
   let written = run(
     db,
     &format!(
