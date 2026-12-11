@@ -12872,7 +12872,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
             409: components["responses"]["NoTurn"];
-            422: components["responses"]["StagePassed"];
+            422: components["responses"]["UnknownAgent"];
             502: components["responses"]["UpstreamFailed"];
         };
     };

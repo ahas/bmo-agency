@@ -141,7 +141,7 @@ async fn moved(
         .with_code("no-seats"),
     );
   };
-  let named = judged(ground, id, key, &role, &worker, &config, wanted).await?;
+  let named = judged(ground, id, item, key, &role, &worker, &config, wanted).await?;
   let previous = config.stages.get(key).cloned();
   let seat = StageSeat {
     agent: named.0.clone(),
@@ -217,6 +217,7 @@ fn stage_passed(id: i64, what: &str) -> Refused {
 async fn judged(
   ground: &Ground,
   id: i64,
+  item: i64,
   key: &str,
   role: &str,
   worker: &str,
@@ -233,7 +234,7 @@ async fn judged(
     .filter(|node| !node.trim().is_empty());
   let orderer = orderer_of_job(ground, id).await;
   let follow = orderer_has_road(ground, Some(orderer.as_str())).await;
-  let called = format!("Item #{id}");
+  let called = format!("Item #{item}");
   let refused =
     |status: StatusCode, code: &str, why: String| Refused::new(status, why).with_code(code.to_owned());
   let seats =

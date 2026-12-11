@@ -199,7 +199,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   `account` label's, else its ordering supervisor's owner's — whose road runs that model, and free; the choice and the
   job's writing are one step, so two launches at once take two different agents (`docs/role-agents.md`,
   「Which agent a run takes」). The agent taken is the job's as if the item had named it: nothing about its agent,
-  role or road changes after the launch.
+  role or road changes after the launch, except where the owner moves a stage of the running job with a
+  supervisor's `move_job` (`docs/api.md`, 「assignments and jobs」).
 - **A running job holds fixed what its launch read of its item.** Agency has the job service hold fixed, on the
   item's lease (bmo-job's `docs/api.md`, "While leased"), the labels `agent`, `role`, `model`, `repositories`
   and every stage's `agent-<stage>` and `model-<stage>`, the item's `assigneeName`, the repository its job runs

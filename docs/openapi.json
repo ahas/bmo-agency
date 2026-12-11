@@ -4308,7 +4308,7 @@
             "$ref": "#/components/responses/NoJob"
           },
           "422": {
-            "$ref": "#/components/responses/StagePassed"
+            "$ref": "#/components/responses/UnknownAgent"
           },
           "502": {
             "$ref": "#/components/responses/UpstreamFailed"

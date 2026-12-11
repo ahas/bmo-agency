@@ -199,7 +199,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   its jobs did.
 - **Which jobs name it:** every job's implementation stage runs as the coder unless the item names another
   agent or model for that stage. An item naming nothing for its stages runs the investigation as the scout and
-  the verification as the verifier. A job already launched keeps the seats its launch read; a new launch reads
+  the verification as the verifier. A job already launched keeps the seats its launch read, unless the owner moves a stage with a supervisor's
+  `move_job` (`docs/api.md`, 「assignments and jobs」); a new launch reads
   the plan's roles (`docs/repositories.md`, 「A job」).
 
 ## The scout and verifier roles

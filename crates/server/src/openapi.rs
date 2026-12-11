@@ -5938,6 +5938,8 @@ fn status_of(code: &str) -> u16 {
     | "seeded"
     | "running"
     | "no-turn"
+    | "stage-passed"
+    | "no-seats"
     | "turn-working"
     | "not-owner"
     | "worker-on-node"
