@@ -82,8 +82,8 @@ pub async fn keep_worker_job(db: &DatabaseConnection, worker: &str, job: Option<
   }
 }
 
-/// Every worker standing on this machine, its row naming no work node, with a run open in the executions or a
-/// job at work in it, by name, each with the job its turn named or the job at work there.
+/// Every worker standing on this machine, its row naming no work node, with a run open in the executions naming
+/// it or a job at work in it, by name, each with the job its turn named or the job at work there.
 pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
   let rows = all(
     db,
@@ -95,17 +95,25 @@ pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
     vec![WORKER_JOB.into()],
   )
   .await?;
+  let workers = crate::queue::workers::workers(db).await?;
   // A checkout standing on a work node is at work there, not on this machine.
-  let elsewhere: Vec<String> = crate::queue::workers::workers(db)
-    .await?
-    .into_iter()
+  let elsewhere: Vec<String> = workers
+    .iter()
     .filter(|worker| worker.node.is_some())
-    .map(|worker| worker.name)
+    .map(|worker| worker.name.clone())
+    .collect();
+  // Only a run naming a checkout of this machine says a job is at work: a run that names its own place — a
+  // job's thrown-away turn and its native child, a room's daemon, a role's agent — is no worker here, and the
+  // job's own row below counts its checkout once.
+  let here: Vec<String> = workers
+    .iter()
+    .filter(|worker| worker.node.is_none())
+    .map(|worker| worker.name.clone())
     .collect();
 
   let mut working = rows
     .iter()
-    .filter(|row| row.try_get::<String>("", "name").is_ok_and(|name| !elsewhere.contains(&name)))
+    .filter(|row| row.try_get::<String>("", "name").is_ok_and(|name| here.contains(&name)))
     .map(|row| {
       let job = row
         .try_get::<Option<String>>("", "job")?

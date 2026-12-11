@@ -189,6 +189,20 @@ async fn job_at(scratch: &Scratch, id: i64, item: i64, worker: &str, state: &str
     .await;
 }
 
+// An open execution naming its own place rather than a checkout, as a job's thrown-away turn, its native
+// child, a room's daemon or a role's run write it.
+async fn apart_run(scratch: &Scratch, id: &str, place: &str, line: &str) {
+  scratch
+    .run(
+      r#"INSERT INTO "agent_executions" ("id", "body") VALUES ($1, $2)"#,
+      vec![
+        id.into(),
+        json!({ "id": id, "agent": place, "line": line, "endedAt": null }).to_string().into(),
+      ],
+    )
+    .await;
+}
+
 /// a job the queue launched is at work in its checkout by its own row, though its execution names no agent
 #[tokio::test]
 async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
@@ -210,6 +224,100 @@ async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
     vec![("w1", None), ("w2", None), ("w3", Some(43))],
     "a job's row counts its checkout here, an ended job counts nothing, and a checkout on a work node is not here"
   );
+}
+
+/// a job's thrown-away turn and its native child name the job's place, not its checkout: the job's own row
+/// counts that checkout once, and the machine counts one job, not two
+#[tokio::test]
+async fn a_job_s_apart_turn_and_its_native_child_count_its_checkout_once() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  repository(db, "w1", "/checkouts/w1", &[]).await;
+  job_at(&scratch, 61, 1911, "w1", "running").await;
+  apart_run(&scratch, "a1", "apart-w1-run-61", "worker").await;
+  apart_run(&scratch, "a2", "apart-w1-run-61", "native-child").await;
+
+  assert_eq!(
+    at_work(db).await.unwrap(),
+    vec![AtWork {
+      worker: "w1".into(),
+      job: Some(JobMark {
+        job: 61,
+        item: Some(1911)
+      })
+    }],
+    "the thrown-away place names no checkout, so only the job's row counts its checkout, once"
+  );
+
+  let roomy = Machine {
+    standing: standing(reading(Some(1.0), 12.0, 10.0, 100.0)),
+    down: false,
+  };
+
+  assert_eq!(room(db, &roomy).await.unwrap().jobs, 1, "the job is counted once, not twice");
+}
+
+/// the same job resting on a seat wait or a review counts no room: with only checkout names standing, the
+/// resting filter reaches the job however its turn runs
+#[tokio::test]
+async fn a_resting_job_under_an_apart_name_counts_no_room() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  repository(db, "w1", "/checkouts/w1", &[]).await;
+  job_at(&scratch, 62, 1912, "w1", "running").await;
+  apart_run(&scratch, "a1", "apart-w1-run-62", "worker").await;
+
+  let roomy = Machine {
+    standing: standing(reading(Some(1.0), 12.0, 10.0, 100.0)),
+    down: false,
+  };
+
+  assert_eq!(room(db, &roomy).await.unwrap().jobs, 1, "a job going on counts");
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "held_kind" = 'seat', "held_for" = 'it waits for the seat' WHERE "id" = 62"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    room(db, &roomy).await.unwrap().jobs,
+    0,
+    "a job waiting for a seat holds no room, thrown-away turn or not"
+  );
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "held_kind" = NULL, "held_for" = NULL, "state" = 'reviewing' WHERE "id" = 62"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(room(db, &roomy).await.unwrap().jobs, 0, "a job under review holds no room");
+}
+
+/// a room's daemon and a role's thrown-away run are no jobs at work: with only their executions open, the
+/// machine counts none
+#[tokio::test]
+async fn a_room_daemon_and_a_role_apart_run_count_no_jobs() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  repository(db, "w1", "/checkouts/w1", &[]).await;
+  apart_run(&scratch, "d1", "own--tester_bmo", "chat").await;
+  apart_run(&scratch, "d2", "apart-transliterator-run-16487", "search").await;
+
+  assert_eq!(at_work(db).await.unwrap(), vec![], "a run naming its own place is no worker here");
+
+  let roomy = Machine {
+    standing: standing(reading(Some(1.0), 12.0, 10.0, 100.0)),
+    down: false,
+  };
+
+  assert_eq!(room(db, &roomy).await.unwrap().jobs, 0, "no job runs, so the machine counts none");
 }
 
 #[tokio::test]

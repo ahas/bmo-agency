@@ -3815,9 +3815,11 @@ them run a browser, and whose a place is.
   browsers run and the largest processes.
 - **The jobs, by agency:** every job at work on this machine — a job's run open in the executions, and a job
   whose own row stands starting, running or under a review that keeps its checkout, each checkout counted once,
-  whose repository's row names no work node. A job the queue launched runs as an execution that names no agent,
-  so its own row is what counts it. A job of a repository placed on a work node is that node's and is not counted
-  here.
+  whose repository's row names no work node. Only a run whose agent names a checkout of this machine is such a
+  run: a run that names its own place — a job's thrown-away turn and its native child, a room's daemon, a role's
+  agent's run — counts nothing, and the job such a turn belongs to is counted once by its own row. A job the
+  queue launched runs as an execution that names no agent, so its own row is what counts it. A job of a
+  repository placed on a work node is that node's and is not counted here.
 - **The jobs in progress, by agency:** of the jobs at work, those going on now. A checkout whose open jobs all rest
   is left out: a job held waiting for a road (its hold of kind `road`, as a provider answering 502 leaves it),
   one held waiting for a seat of its stage's role before that turn goes out (its hold of kind `seat`), one
