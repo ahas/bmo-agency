@@ -2959,7 +2959,7 @@ service.
   or road moves a stage.
   - an agent carrying no turn now moves nothing: 409 `no-turn`; a turn not wholly the owner's: 409 `not-owner`;
   - an item with no live job is 404 `no-job`, a job already ended 409, and a job that kept no stage seats from its
-    launch 409 `no-seats`;
+    launch, or whose kept seats cannot be read, 409 `no-seats`;
   - a stage the job has passed, or any stage once it stands at its final report, is 409 `stage-passed`; the
     `implementation` key stands for the implementation of every part, so it is taken while any part's is still
     to run;

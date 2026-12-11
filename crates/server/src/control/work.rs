@@ -1027,8 +1027,8 @@ impl Route for CreateJob {
     let first_role = stage_seat.as_ref().and_then(|seat| seat.role.clone()).unwrap_or(fallback_role);
     let first_seat = stage_seat.unwrap_or_else(|| stage_seats.first(&item, &first_role));
     let orderer = crate::queue::orderer::ordered_by_of(&item);
-    let follow = orderer_has_road(&call.shared_ground(), orderer.as_deref()).await
-      || orderer_has_road(&call.shared_ground(), Some(holder.as_str())).await;
+    let follow = orderer_has_road(&call.shared_ground(), orderer.as_deref()).await?
+      || orderer_has_road(&call.shared_ground(), Some(holder.as_str())).await?;
     let seat =
       item_seat(&call.shared_ground(), item_id, &item, &first_seat, &first_role, account, follow).await?;
     // A launch of the item opens where the last session that worked on it left off (docs/sessions.md, 「The
@@ -1283,7 +1283,13 @@ async fn first_wait(
   };
   // The ask its first turn makes (`OnSession::slot`), judged without being made: the same owner, road, agent
   // and checkout, and the same account: that of the agent its item named.
-  let agent_account = named_agent_account(&ground.db, agent).await;
+  let agent_account = match named_agent_account(&ground.db, agent).await {
+    Ok(account) => account,
+    Err(why) => {
+      eprintln!("job {id}: whether its first ask would wait was not judged: {why}");
+      return None;
+    }
+  };
   let asked = dispatch::Asked {
     request_key: format!("job-{id}-first"),
     owner: format!("{}{id}", dispatch::JOB_OWNER),
@@ -2519,8 +2525,8 @@ async fn wait_for_road(
     }
 
     let role = role_of_job(ground, job.id).await?;
-    let item = taken_model(ground, job.id, &role).await;
-    let orderer = orderer_of_job(ground, job.id).await;
+    let item = taken_model(ground, job.id, &role).await?;
+    let orderer = orderer_of_job(ground, job.id).await?;
     let asked_by = Some(orderer.as_str())
       .filter(|name| !name.is_empty())
       .or(Some(job.holder))
@@ -2568,7 +2574,7 @@ pub async fn carry_job<C: Carrier>(
   crate::places::checkouts::ensure_support_checkout(ground, job.worker).await?;
 
   let role = role_of_job(ground, job.id).await?;
-  let item = taken_model(ground, job.id, &role).await;
+  let item = taken_model(ground, job.id, &role).await?;
   let item = item.as_ref();
   // The fallback road of the job's agent the job moved onto, where it did, in this turn or an earlier one: it stays
   // there to its end, so a turn of a job that moved goes out on that road again without asking the road it left
@@ -2579,11 +2585,11 @@ pub async fn carry_job<C: Carrier>(
       if !seat_runs(
         ground,
         &role,
-        launch_account(ground, job.id).await,
+        launch_account(ground, job.id).await?,
         Some(&road.provider),
         &road.model,
       )
-      .await =>
+      .await? =>
     {
       println!(
         "job {}: no seat of the {role} role it may take runs the road {} {} it moved onto, so its turn goes out \
@@ -3302,46 +3308,49 @@ pub async fn item_agent_of_job(ground: &Ground, id: i64) -> Option<String> {
 /// orderer (docs/agent-ownership.md, 「What the supervisor's row carries」). The launcher is not the orderer: a
 /// launch the ordered take carried out names the seat it ran on as its holder
 /// (docs/agent-control.md, 「A free seat asks for the top item of its place」).
-pub async fn orderer_of_job(ground: &Ground, id: i64) -> String {
+pub async fn orderer_of_job(ground: &Ground, id: i64) -> Result<String, String> {
   let orderer = crate::job_words::ORDERER_SQL;
-
-  one(
+  let row = one(
     &ground.db,
     &format!(r#"SELECT {orderer} AS "orderer" FROM "jobs" j WHERE j."id" = $1"#),
     vec![id.into()],
   )
   .await
-  .ok()
-  .flatten()
-  .and_then(|row| row.try_get::<String>("", "orderer").ok())
-  .map(|orderer| orderer.trim().to_owned())
-  .filter(|orderer| !orderer.is_empty())
-  .unwrap_or_default()
+  .map_err(|why| format!("job {id}: its orderer could not be read: {why}"))?
+  .ok_or_else(|| format!("job {id}: the store holds no such job"))?;
+  let orderer = row
+    .try_get::<Option<String>>("", "orderer")
+    .map_err(|why| format!("job {id}: its orderer could not be read: {why}"))?;
+
+  Ok(orderer.map(|orderer| orderer.trim().to_owned()).unwrap_or_default())
 }
 
 /// Whether the supervisor that ordered a job names a road of its own: a stage's agent that names no road follows
 /// the road of the supervisor that asks the job (docs/role-agents.md, 「An agent that follows its asker」).
-pub(crate) async fn orderer_has_road(ground: &Ground, orderer: Option<&str>) -> bool {
+pub(crate) async fn orderer_has_road(ground: &Ground, orderer: Option<&str>) -> Result<bool, store::Fault> {
   let Some(orderer) = orderer.map(str::trim).filter(|orderer| !orderer.is_empty()) else {
-    return false;
+    return Ok(false);
   };
 
-  crate::supervisors::named(&ground.db, orderer)
-    .await
-    .ok()
-    .flatten()
-    .and_then(|supervisor| supervisor.road())
-    .is_some()
+  Ok(
+    crate::supervisors::named(&ground.db, orderer)
+      .await?
+      .and_then(|supervisor| supervisor.road())
+      .is_some(),
+  )
 }
 
 /// The model a job's turn goes out on as its row keeps it — its item's, or the one a stage of it was let in on —
 /// where a seat the job may take runs it; none where it names none, or where no such seat does, the turn then
 /// going out as its role on the roads of the role's seats (docs/repositories.md, 「A model no seat runs」).
-async fn taken_model(ground: &Ground, id: i64, role: &str) -> Option<Pin> {
-  let pin = item_model_of_job(ground, id).await?;
+async fn taken_model(ground: &Ground, id: i64, role: &str) -> Result<Option<Pin>, String> {
+  let Some(pin) = item_model_of_job(ground, id).await? else {
+    return Ok(None);
+  };
+  let account = launch_account(ground, id).await?;
 
-  if seat_runs(ground, role, launch_account(ground, id).await, Some(&pin.provider), &pin.model).await {
-    return Some(pin);
+  if seat_runs(ground, role, account, Some(&pin.provider), &pin.model).await? {
+    return Ok(Some(pin));
   }
 
   println!(
@@ -3349,22 +3358,26 @@ async fn taken_model(ground: &Ground, id: i64, role: &str) -> Option<Pin> {
     pin.provider, pin.model
   );
 
-  None
+  Ok(None)
 }
 
 /// Whether the role's seats still run this model for a job: true where no agent of the role stands on it at all,
 /// the model then walked as it is named, and otherwise only where one the job may take does — switched on, at
-/// work rather than at rest, of the account the job's launch was for — or one that follows its asker. A role that
-/// cannot be read is taken to run it, so a reading that fails moves no job off its model.
+/// work rather than at rest, of the account the job's launch was for — or one that follows its asker. A role the
+/// register holds none of is taken to run it (docs/repositories.md, 「A model no seat runs」); a role that cannot
+/// be read is an error naming it.
 async fn seat_runs(
   ground: &Ground,
   role: &str,
   account: Option<i64>,
   provider: Option<&str>,
   model: &str,
-) -> bool {
-  let Ok(Some(held)) = crate::agent_roles::named(&ground.db, role).await else {
-    return true;
+) -> Result<bool, String> {
+  let Some(held) = crate::agent_roles::named(&ground.db, role)
+    .await
+    .map_err(|why| format!("the {role} role could not be read: {}", why.detail))?
+  else {
+    return Ok(true);
   };
   let on_it = |agent: &crate::role_agents::RoleAgent| {
     agent
@@ -3374,44 +3387,48 @@ async fn seat_runs(
   };
 
   if !held.agents.iter().any(on_it) {
-    return true;
+    return Ok(true);
   }
 
-  held.agents.iter().any(|agent| {
+  Ok(held.agents.iter().any(|agent| {
     agent.enabled
       && !agent.rest
       && account.is_none_or(|account| agent.owner_account.is_none_or(|owner| owner == account))
       && (agent.entry().is_none() || on_it(agent))
-  })
+  }))
 }
 
-/// The account a job's launch was for, as its stage seats keep it; none where they keep none.
-async fn launch_account(ground: &Ground, id: i64) -> Option<i64> {
+/// The account a job's launch was for, as its stage seats keep it; none where they keep none, an error where the
+/// job or its stage seats cannot be read.
+async fn launch_account(ground: &Ground, id: i64) -> Result<Option<i64>, String> {
   let row = one(&ground.db, r#"SELECT "stage_seats" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
     .await
-    .ok()
-    .flatten()?;
-  let kept = row.try_get::<Option<String>>("", "stage_seats").ok().flatten();
+    .map_err(|why| format!("job {id}: its stage seats could not be read: {why}"))?
+    .ok_or_else(|| format!("job {id}: the store holds no such job"))?;
+  let kept = row
+    .try_get::<Option<String>>("", "stage_seats")
+    .map_err(|why| format!("job {id}: its stage seats could not be read: {why}"))?;
 
-  StageSeats::read(kept.as_deref())?.account
+  Ok(StageSeats::read(id, kept.as_deref())?.and_then(|config| config.account))
 }
 
 /// The model a job's item names, as its row keeps it from the launch (docs/repositories.md, 「A model an item
-/// names」); none where its item named none.
-pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
+/// names」); none where its item named none, an error where the row cannot be read.
+pub async fn item_model_of_job(ground: &Ground, id: i64) -> Result<Option<Pin>, String> {
+  let fault = |why: &dyn std::fmt::Display| format!("job {id}: its item's model could not be read: {why}");
   let row = one(
     &ground.db,
     r#"SELECT "item_provider", "item_model" FROM "jobs" WHERE "id" = $1"#,
     vec![id.into()],
   )
   .await
-  .ok()
-  .flatten()?;
+  .map_err(|why| fault(&why))?
+  .ok_or_else(|| format!("job {id}: the store holds no such job"))?;
 
-  Pin::of_parts(
-    row.try_get("", "item_provider").ok().flatten(),
-    row.try_get("", "item_model").ok().flatten(),
-  )
+  Ok(Pin::of_parts(
+    row.try_get::<Option<String>>("", "item_provider").map_err(|why| fault(&why))?,
+    row.try_get::<Option<String>>("", "item_model").map_err(|why| fault(&why))?,
+  ))
 }
 
 /// What every stage of a job's plan names for its seat, and the place and account its launch was for: kept on the
@@ -3474,9 +3491,15 @@ impl StageSeats {
     self.stages.get(key).map(|seat| (key, seat))
   }
 
-  /// What the job's row keeps, none where it keeps none or the text cannot be read.
-  pub(super) fn read(text: Option<&str>) -> Option<Self> {
-    serde_json::from_str(text?).ok()
+  /// What the job's row keeps, none where it keeps none; text that cannot be read is an error naming the job and
+  /// the column.
+  pub(super) fn read(id: i64, text: Option<&str>) -> Result<Option<Self>, String> {
+    text
+      .map(|text| {
+        serde_json::from_str(text)
+          .map_err(|why| format!("job {id}: its stage_seats could not be read: {why}"))
+      })
+      .transpose()
   }
 }
 
@@ -3499,12 +3522,13 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   let stage: Option<i64> = row.try_get("", "review_stage").map_err(|why| why.to_string())?;
   let Some(stage) = stage else { return Ok(true) };
   let kept: Option<String> = row.try_get("", "stage_seats").map_err(|why| why.to_string())?;
-  let Some(config) = StageSeats::read(kept.as_deref()) else { return Ok(true) };
-  let count = row
-    .try_get::<Option<String>>("", "review_stages")
-    .map_err(|why| why.to_string())?
-    .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-    .map_or(0, |stages| stages.len());
+  let Some(config) = StageSeats::read(id, kept.as_deref())? else { return Ok(true) };
+  let count = match row.try_get::<Option<String>>("", "review_stages").map_err(|why| why.to_string())? {
+    Some(text) => serde_json::from_str::<Vec<String>>(&text)
+      .map_err(|why| format!("job {id}: its review_stages could not be read: {why}"))?
+      .len(),
+    None => 0,
+  };
   let Some((key, seat)) = config.at(stage, count) else { return Ok(true) };
   let current_agent: Option<String> = row.try_get("", "item_agent").map_err(|why| why.to_string())?;
   let current_model: Option<String> = row.try_get("", "item_model").map_err(|why| why.to_string())?;
@@ -3514,7 +3538,9 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   // never let a turn waiting for it in, so the stage runs as its role, as a stage naming neither does
   // (docs/repositories.md, 「A model no seat runs」).
   let model = match seat.model.as_deref() {
-    Some(model) if seat.agent.is_none() && !seat_runs(ground, role, config.account, None, model).await => {
+    Some(model)
+      if seat.agent.is_none() && !seat_runs(ground, role, config.account, None, model).await? =>
+    {
       println!(
         "job {id}: no seat of the {role} role it may take runs {model}, so its stage {key} runs as its role"
       );
@@ -3555,8 +3581,8 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     .map_err(|why| why.detail)?
     .and_then(|worker| worker.node)
     .filter(|node| !node.trim().is_empty());
-  let orderer = orderer_of_job(ground, id).await;
-  let follow = orderer_has_road(ground, Some(orderer.as_str())).await;
+  let orderer = orderer_of_job(ground, id).await?;
+  let follow = orderer_has_road(ground, Some(orderer.as_str())).await.map_err(|why| why.detail)?;
   let seats = crate::role_agents::item_seats(
     ground,
     seat.agent.as_deref(),
@@ -3710,8 +3736,11 @@ async fn stage_taken_of(ground: &Ground, id: i64) -> Result<(), String> {
     return Ok(());
   };
   let kept: Option<String> = row.try_get("", "stage_taken").map_err(|why| why.to_string())?;
-  let mut taken: crate::job_review::TakenSeats =
-    kept.as_deref().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+  let mut taken: crate::job_review::TakenSeats = match kept.as_deref() {
+    Some(text) => serde_json::from_str(text)
+      .map_err(|why| format!("job {id}: its stage_taken could not be read: {why}"))?,
+    None => crate::job_review::TakenSeats::default(),
+  };
 
   taken.insert(
     stage,
@@ -4098,8 +4127,8 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
     // agent's seat. A stage naming no agent asks as the account its launch was for, whose seats alone it may be
     // let in on (docs/role-slots.md, 「Accounts」; docs/repositories.md, 「An agent an item names」).
     let agent_account = match self.agent {
-      Some(agent) => named_agent_account(&self.ground.db, agent).await,
-      None => item_account(self.ground, self.member).await,
+      Some(agent) => named_agent_account(&self.ground.db, agent).await?,
+      None => item_account(self.ground, id, self.member).await?,
     };
     let asked = dispatch::Asked {
       request_key: format!("job-{id}-{}-{}", self.began, self.roads),
@@ -4285,42 +4314,37 @@ async fn job_held(ground: &Ground, id: i64) -> bool {
 
 // The account a job's slot ask belongs to where its stage names no agent: the account its launch was for, kept on
 // its stage seats, else its holder's, the supervisor or the seat that launched it (docs/role-slots.md, 「Accounts」).
-async fn item_account(ground: &Ground, member: &Value) -> Option<String> {
-  if let Some(account) = member["review"]["stageSeats"]["account"].as_i64() {
-    return Some(account.to_string());
+async fn item_account(ground: &Ground, id: i64, member: &Value) -> Result<Option<String>, String> {
+  if let Some(account) = launch_account(ground, id).await? {
+    return Ok(Some(account.to_string()));
   }
 
   let holder = member["holderName"].as_str().unwrap_or_default();
 
   if holder.is_empty() {
-    return None;
+    return Ok(None);
   }
 
-  match crate::supervisors::named(&ground.db, holder).await {
-    Ok(Some(supervisor)) => supervisor.owner_account.map(|account| account.to_string()),
-    Ok(None) => crate::role_agents::named(&ground.db, holder)
+  let fault = |why: String| format!("the holder {holder}'s account could not be read: {why}");
+  let owner = match crate::supervisors::named(&ground.db, holder).await.map_err(|why| fault(why.detail))? {
+    Some(supervisor) => supervisor.owner_account,
+    None => crate::role_agents::named(&ground.db, holder)
       .await
-      .ok()
-      .flatten()
-      .and_then(|seat| seat.owner_account)
-      .map(|account| account.to_string()),
-    Err(why) => {
-      eprintln!("the holder {holder}'s account could not be read: {why}");
-      None
-    }
-  }
+      .map_err(|why| fault(why.detail))?
+      .and_then(|seat| seat.owner_account),
+  };
+
+  Ok(owner.map(|account| account.to_string()))
 }
 
 // The account of the agent an item named, none where it named none or the register holds it as the
-// deployment's own; a read that fails waits for the next ask rather than deciding anything.
-async fn named_agent_account<C: ConnectionTrait>(db: &C, agent: &str) -> Option<String> {
-  match crate::role_agents::named(db, agent).await {
-    Ok(held) => held.and_then(|held| held.owner_account).map(|account| account.to_string()),
-    Err(why) => {
-      eprintln!("the agent {agent}'s account could not be read: {why}");
-      None
-    }
-  }
+// deployment's own; a register that cannot be read is an error naming the agent.
+async fn named_agent_account<C: ConnectionTrait>(db: &C, agent: &str) -> Result<Option<String>, String> {
+  let held = crate::role_agents::named(db, agent)
+    .await
+    .map_err(|why| format!("the agent {agent}'s account could not be read: {}", why.detail))?;
+
+  Ok(held.and_then(|held| held.owner_account).map(|account| account.to_string()))
 }
 
 // Why a job waiting on the agent its item named can never be let in, if so: the register no longer holds
@@ -4654,7 +4678,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       .map_err(|fault| fault.message)?;
     // The stage of the plan this turn works, kept on the run it opens with, so every figure the turn leaves
     // is counted to a stage of the item (docs/run-records.md, 「The run ledger」).
-    let stage = crate::job_review::stage_worked(&ground.db, id).await;
+    let stage = crate::job_review::stage_worked(&ground.db, id).await?;
     let ledger = run_ledger::open(
       &ground.db,
       &Opening {
@@ -4818,8 +4842,11 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     answer_tokens: None,
     advisor: None,
   };
-  let orderer = orderer_of_job(ground, id).await;
-  let parts = match role_work_parts(ground, role, worker, &orderer, room, &name, &title, &entry).await {
+  let parts = match orderer_of_job(ground, id).await {
+    Ok(orderer) => role_work_parts(ground, role, worker, &orderer, room, &name, &title, &entry).await,
+    Err(why) => Err(why),
+  };
+  let parts = match parts {
     Ok(parts) => parts,
     Err(why) => {
       eprintln!("job {id}: the session it leaves could not be asked for its handoff: {why}");
@@ -4940,11 +4967,9 @@ pub async fn launched<S: Sessions + Send + Sync>(
     }
 
     // What the stage settled on is kept under its own number before its turn goes out, so the read the turn's
-    // words are made from answers this stage with this seat. A record that would not write costs the job
-    // nothing it can see: the read falls back to the seat the row holds, which is this stage's own.
-    if let Err(why) = stage_taken_of(ground, id).await {
-      eprintln!("job {id}: the seat of its stage was not kept: {why}");
-    }
+    // words are made from answers this stage with this seat. A record that cannot be read or written ends the
+    // stage's turn as an error naming the job.
+    stage_taken_of(ground, id).await?;
   }
 
   let (member, prompt) = job(&ground.db, id).await.map_err(|why| why.error)?;
@@ -4952,7 +4977,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
   let holder = member["holderName"].as_str().unwrap_or_default().to_owned();
   // Who the job works for, whose brain its prompt reads and whose account its program acts as, is the supervisor
   // that ordered its item; its holder, whose seat and supply carry the run, is whoever launched it.
-  let orderer = orderer_of_job(ground, id).await;
+  let orderer = orderer_of_job(ground, id).await?;
   let item = member["itemId"].as_i64().unwrap_or_default();
 
   println!("job {id}: starting on worker {worker_name} for item {item}");
@@ -5004,9 +5029,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
         } else {
           prompt
         };
-        let Some(opening) = crate::job_review::opened(ground, id).await else {
-          return Ok(None);
-        };
+        let opening = crate::job_review::opened(ground, id).await?;
 
         (format!("{prompt}\n\n{opening}"), None, None)
       }

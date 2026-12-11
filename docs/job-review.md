@@ -475,6 +475,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
   wrote in the order they came with the latest standing (`orderer_said`), and the diff of the job's branch against
   its main, one section per repository. The item's conversation is given to the investigation alone.
+  A review's kept plan, parts, session and taken seats that cannot be read, and the item's record, the reports, what
+  the orderer said or the branches a stage is given that cannot be read, end the read or the turn as an error naming
+  the job or item and the column; none of them is told as an empty plan, report, word or diff.
 - **A question, a correction, a rejection and the close go on in their stage's session:** the harness session the
   job's last turn answered on, named by the job, resumed whatever the role's own setting for keeping sessions and
   however long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road

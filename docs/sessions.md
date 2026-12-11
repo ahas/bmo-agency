@@ -16,6 +16,9 @@ statements below about either are kept for a rollback to the road a deployment l
 
 ## A restart hands the session over
 
+- **A turn whose record or pane cannot be read is left as it stands.** The pickup reads a kept turn's place and the
+  liveness row of its own pane; where either cannot be read, the turn is neither lost nor launched again, and the
+  error naming the run is logged.
 - **A deployment waits for agency's own quiet before its flip** (`testbed.toml`, `quiet`; the testbed's
   `docs/deploy.md`): `bmo-agency quiet`, run from the release, asks the running server what it holds that
   the next server could not pick up (`docs/api.md`, 「health」), and answers 1 with a line for each piece of

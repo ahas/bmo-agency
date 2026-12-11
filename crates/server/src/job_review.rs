@@ -67,31 +67,45 @@ const FINAL: &str = "final";
 /// question, the correction's work and the close's turn among them; the final report's turn stands past every
 /// stage and works the plan's last one, or its one where the item holds no plan of steps. None where the row
 /// stands at no stage and no final report, which no turn going out does.
-pub async fn stage_worked(db: &DatabaseConnection, id: i64) -> Option<i64> {
-  let Ok(Some(row)) = one(
+pub async fn stage_worked(db: &DatabaseConnection, id: i64) -> Result<Option<i64>, String> {
+  let fault =
+    |why: &dyn std::fmt::Display| format!("job {id}: where its review stands could not be read: {why}");
+  let Some(row) = one(
     db,
     r#"SELECT "review_stage" AS "stage", "review_turn" AS "turn", "review_stages" AS "stages"
          FROM "jobs" WHERE "id" = $1"#,
     vec![id.into()],
   )
   .await
+  .map_err(|why| fault(&why.detail))?
   else {
-    return None;
+    return Ok(None);
   };
 
-  match row.try_get::<Option<i64>>("", "stage").ok().flatten() {
-    Some(stage) => Some(stage),
-    None if row.try_get::<Option<String>>("", "turn").ok().flatten().as_deref() == Some(FINAL) => {
-      let stages: Vec<String> = row
-        .try_get::<Option<String>>("", "stages")
-        .ok()
-        .flatten()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+  match row.try_get::<Option<i64>>("", "stage").map_err(|why| fault(&why))? {
+    Some(stage) => Ok(Some(stage)),
+    None
+      if row.try_get::<Option<String>>("", "turn").map_err(|why| fault(&why))?.as_deref()
+        == Some(FINAL) =>
+    {
+      let stages: Vec<String> =
+        kept(row.try_get::<Option<String>>("", "stages").map_err(|why| fault(&why))?, "review_stages")
+          .map_err(|why| format!("job {id}: {why}"))?;
 
-      Some(i64::try_from(stages.len()).unwrap_or_default().max(1))
+      Ok(Some(i64::try_from(stages.len()).unwrap_or_default().max(1)))
     }
-    None => None,
+    None => Ok(None),
+  }
+}
+
+// What a column keeps as JSON, empty where it keeps nothing; text that cannot be read is an error naming the
+// column.
+fn kept<T: serde::de::DeserializeOwned + Default>(text: Option<String>, column: &str) -> Result<T, String> {
+  match text {
+    Some(text) => {
+      serde_json::from_str(&text).map_err(|why| format!("its {column} could not be read: {why}"))
+    }
+    None => Ok(T::default()),
   }
 }
 
@@ -180,14 +194,21 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     return Err(Refused::new(StatusCode::NOT_FOUND, format!("no job {id} stands")).with_code("no-job"));
   };
   let text = |column: &str| row.try_get::<Option<String>>("", column).ok().flatten();
+  let fail = |why: String| Refused::failed(format!("job {id}: {why}"));
+  let stages = kept(text("review_stages"), "review_stages").map_err(fail)?;
+  let session = text("review_session")
+    .map(|text| {
+      serde_json::from_str(&text)
+        .map_err(|why| fail(format!("its review_session could not be read: {why}")))
+    })
+    .transpose()?;
+  let parts = kept(text("review_parts"), "review_parts").map_err(fail)?;
 
   Ok(Standing {
     item: row.try_get("", "item_id")?,
     worker: row.try_get("", "worker_name")?,
     state: row.try_get("", "state")?,
-    stages: text("review_stages")
-      .and_then(|text| serde_json::from_str(&text).ok())
-      .unwrap_or_default(),
+    stages,
     stage: row.try_get("", "review_stage")?,
     round: row.try_get("", "review_round")?,
     check: text("review_check"),
@@ -195,14 +216,12 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
     question: row.try_get("", "review_question")?,
     parked: row.try_get("", "review_parked")?,
     words: text("review_words"),
-    session: text("review_session").and_then(|text| serde_json::from_str(&text).ok()),
+    session,
     turn: text("review_turn"),
     waits: text("review_waits"),
     assignment: row.try_get::<Option<i64>>("", "assignment_id")?.unwrap_or_default(),
     prompt: text("prompt"),
-    parts: text("review_parts")
-      .and_then(|text| serde_json::from_str(&text).ok())
-      .unwrap_or_default(),
+    parts,
     finding: text("review_finding"),
     found: Vec::new(),
     resumed_from: row.try_get("", "resumed_from")?,
@@ -277,19 +296,14 @@ fn stage_seats(stages: &[String], parts: &[String], taken: &TakenSeats) -> Vec<V
 
 /// Where a job's review stands, as every read of the job answers it (docs/api.md, 「assignments and jobs」).
 pub fn value(row: &sea_orm::QueryResult) -> Result<Value, sea_orm::DbErr> {
-  let stages: Vec<String> = row
-    .try_get::<Option<String>>("", "review_stages")?
-    .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or_default();
-  let parts: Vec<String> = row
-    .try_get::<Option<String>>("", "review_parts")?
-    .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or_default();
+  let fault = sea_orm::DbErr::Custom;
+  let stages: Vec<String> =
+    kept(row.try_get::<Option<String>>("", "review_stages")?, "review_stages").map_err(fault)?;
+  let parts: Vec<String> =
+    kept(row.try_get::<Option<String>>("", "review_parts")?, "review_parts").map_err(fault)?;
   let stage = row.try_get::<Option<i64>>("", "review_stage")?;
-  let mut taken: TakenSeats = row
-    .try_get::<Option<String>>("", "stage_taken")?
-    .and_then(|text| serde_json::from_str(&text).ok())
-    .unwrap_or_default();
+  let mut taken: TakenSeats =
+    kept(row.try_get::<Option<String>>("", "stage_taken")?, "stage_taken").map_err(fault)?;
 
   // The row holds the seat of the stage under way, written as that stage settled it and never written back, so
   // a stage that settled its seat before the job kept them one by one is answered from the row.
@@ -387,10 +401,10 @@ pub async fn head_of_job(
   db: &DatabaseConnection,
   job: i64,
   item: i64,
-) -> String {
-  let standing = standing(db, job).await.unwrap_or_default();
+) -> Result<String, String> {
+  let standing = standing(db, job).await.map_err(|why| why.error)?;
 
-  head(vars, item.max(standing.item), standing.stage, &standing.stages).await
+  Ok(head(vars, item.max(standing.item), standing.stage, &standing.stages).await)
 }
 
 // The head above the words that go out with it.
@@ -424,21 +438,20 @@ fn plan_told(standing: &Standing) -> String {
 // correction its orderer wrote, in the order they came, told to the verification with the plan, so a verifier weighs
 // the supervisor's newer word over the plan or an earlier word rather than failing work that followed it
 // (docs/job-review.md, 「The turns the review asks for」). Agency's own sendings back, the verifier's fails among them,
-// are no word of the supervisor's. Nothing where none was said or the record cannot be read.
-async fn orderer_said(ground: &Ground, id: i64, item: i64) -> String {
+// are no word of the supervisor's. Nothing where none was said or the deployment names no job service, an error
+// where the record cannot be read.
+async fn orderer_said(ground: &Ground, id: i64, item: i64) -> Result<String, String> {
   let Some(service) = service_of(ground.vars()) else {
-    return String::new();
+    return Ok(String::new());
   };
-  let Ok(page) = call(
+  let page = call(
     &service,
     reqwest::Method::GET,
     &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
     None,
   )
   .await
-  else {
-    return String::new();
-  };
+  .map_err(|why| format!("item {item}: what its supervisor said of the work could not be read: {why}"))?;
   let said: Vec<String> = page["items"]
     .as_array()
     .into_iter()
@@ -453,10 +466,10 @@ async fn orderer_said(ground: &Ground, id: i64, item: i64) -> String {
     .collect();
 
   if said.is_empty() {
-    return String::new();
+    return Ok(String::new());
   }
 
-  fill_marks(&JOB_REVIEW.orderer_said, &[("words", &said.join("\n\n"))])
+  Ok(fill_marks(&JOB_REVIEW.orderer_said, &[("words", &said.join("\n\n"))]))
 }
 
 fn step_of(standing: &Standing, stage: i64) -> &str {
@@ -1349,11 +1362,9 @@ pub fn carried_on<S: agent_session::Sessions + Send + Sync + 'static>(
 /// The review opened as a job is launched: its stages read from the item's work order and kept on the job, the
 /// first stage's task made current, the `opened` entry written, and the words the first prompt closes with. A
 /// review already opened, by the launch of a process before this one, is opened no second time: the words are
-/// those of the stages it kept. None where the job was stopped while its work order could not be read.
-pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
-  let Ok(standing) = standing(&ground.db, id).await else {
-    return Some(JOB_REVIEW.one_stage.clone());
-  };
+/// those of the stages it kept. An error where the job's row or its work order cannot be read.
+pub async fn opened(ground: &Ground, id: i64) -> Result<String, String> {
+  let standing = standing(&ground.db, id).await.map_err(|why| why.error)?;
 
   if standing.stage.is_some() || standing.turn.is_some() {
     let examiner = match standing.stage {
@@ -1363,7 +1374,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
       None => None,
     };
 
-    return Some(opening(ground, id, &standing, examiner).await);
+    return opening(ground, id, &standing, examiner).await;
   }
 
   // A permission the item still holds is no permission of this review: the job that held it ended, or was
@@ -1371,9 +1382,9 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
   crate::job_end::permission_withdrawn(ground.vars(), id, standing.item, "as its review opened").await;
 
   // A job resumed opens where the job it took up stood, with the plan, the parts and the finding that job kept; a
-  // job that took none up, or whose job cannot be read, opens on the first stage of the fixed plan.
+  // job that took none up opens on the first stage of the fixed plan, and one whose job cannot be read is an error.
   let stopped = match standing.resumed_from {
-    Some(from) => stopped_review(&ground.db, from).await,
+    Some(from) => stopped_review(&ground.db, from).await?,
     None => None,
   };
   let (stages, seed, parts, finding) = match stopped {
@@ -1434,7 +1445,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 
   let examiner = worked(ground.vars(), standing.item, seed, stages.len()).await.map(|step| step.examiner);
 
-  Some(opening(ground, id, &standing, examiner).await)
+  opening(ground, id, &standing, examiner).await
 }
 
 /// What a stopped job's review kept: the plan it ran, the stage it stopped at, and the parts and the finding the
@@ -1446,36 +1457,50 @@ struct Stopped {
   finding: Option<String>,
 }
 
-// The review a job resumed from kept, where its row can be read and it stopped past its first stage.
-async fn stopped_review(db: &DatabaseConnection, id: i64) -> Option<Stopped> {
-  let row = one(
+// The review a job resumed from kept, where it stopped past its first stage; none where it did not. A row that
+// cannot be read is an error naming the job.
+async fn stopped_review(db: &DatabaseConnection, id: i64) -> Result<Option<Stopped>, String> {
+  let fault = |why: &dyn std::fmt::Display| {
+    format!("job {id}: the review it is resumed from could not be read: {why}")
+  };
+  let Some(row) = one(
     db,
     r#"SELECT "review_stages", "review_stage", "review_parts", "review_finding" FROM "jobs" WHERE "id" = $1"#,
     vec![id.into()],
   )
   .await
-  .ok()
-  .flatten()?;
-  let text = |column: &str| row.try_get::<Option<String>>("", column).ok().flatten();
-  let stages: Vec<String> = serde_json::from_str(&text("review_stages")?).ok()?;
-  let stage = row
+  .map_err(|why| fault(&why))?
+  else {
+    return Err(format!("job {id}: the review it is resumed from stands in no job"));
+  };
+  let text = |column: &str| row.try_get::<Option<String>>("", column).map_err(|why| fault(&why));
+  let stages: Vec<String> =
+    kept(text("review_stages")?, "review_stages").map_err(|why| format!("job {id}: {why}"))?;
+  let Some(stage) = row
     .try_get::<Option<i64>>("", "review_stage")
-    .ok()
-    .flatten()
-    .filter(|stage| *stage > 1)?;
+    .map_err(|why| fault(&why))?
+    .filter(|stage| *stage > 1)
+  else {
+    return Ok(None);
+  };
 
-  (stage <= stages.len() as i64).then(|| Stopped {
+  Ok((stage <= stages.len() as i64).then_some(Stopped {
     stages,
     stage,
-    parts: text("review_parts"),
-    finding: text("review_finding"),
-  })
+    parts: text("review_parts")?,
+    finding: text("review_finding")?,
+  }))
 }
 
 // The words a job's first prompt closes with, from the stages its review keeps, and what its turn says once the
 // step it works is done: the run-on word where that step is not examined, the word that the work is done where the
 // orderer examines it, and the pass word where the verifier rules on it.
-async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option<Examiner>) -> String {
+async fn opening(
+  ground: &Ground,
+  id: i64,
+  standing: &Standing,
+  examiner: Option<Examiner>,
+) -> Result<String, String> {
   let vars = ground.vars();
   let stage = standing.stage.unwrap_or(1);
   let head = head(vars, standing.item, Some(stage), &standing.stages).await;
@@ -1491,12 +1516,12 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
       }
       _ => {
         let report =
-          last_report(ground, standing.resumed_from.unwrap_or(id), standing.item, stage - 1).await;
+          last_report(ground, standing.resumed_from.unwrap_or(id), standing.item, stage - 1).await?;
         let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
 
         content.push_str(&plan_told(standing));
-        content.push_str(&orderer_said(ground, standing.resumed_from.unwrap_or(id), standing.item).await);
-        content.push_str(&changed_diff(ground, standing.item).await);
+        content.push_str(&orderer_said(ground, standing.resumed_from.unwrap_or(id), standing.item).await?);
+        content.push_str(&changed_diff(ground, standing.item).await?);
         content
       }
     };
@@ -1506,13 +1531,13 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
     };
     let step = asked_on(vars, standing.item, stage, standing.stages.len(), step).await;
 
-    return under(head, format!("{content}\n\n{step}"));
+    return Ok(under(head, format!("{content}\n\n{step}")));
   }
 
   // The investigation is the job's first stage, and the only one given its item's background and conversation
   // (docs/job-review.md, 「Stages」).
   let content = match stage {
-    1 => first_stage_content(vars, standing.item).await,
+    1 => first_stage_content(vars, standing.item).await?,
     _ => String::new(),
   };
 
@@ -1522,7 +1547,7 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
       false => format!("{content}\n\n{}", JOB_REVIEW.one_stage),
     };
 
-    return under(head, words);
+    return Ok(under(head, words));
   }
 
   let step = fill_marks(
@@ -1535,7 +1560,7 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
   };
   let words = under(head, words);
 
-  match examiner {
+  Ok(match examiner {
     Some(Examiner::None) => {
       // The parts are the investigation's alone, so only its turn is asked to name them: a later stage that is not
       // examined works a step already written, and the route refuses a part named anywhere else
@@ -1552,44 +1577,47 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
     }
     Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
     _ => format!("{words}{}", JOB_REVIEW.done_ask),
-  }
+  })
 }
 
-// The last report the job's review recorded under `stage`, read from the job service; empty where none is kept or
-// the record cannot be read.
-async fn last_report(ground: &Ground, id: i64, item: i64, stage: i64) -> String {
+// The last report the job's review recorded under `stage`, read from the job service; empty where none is kept or the
+// deployment names no job service, an error where the record cannot be read.
+async fn last_report(ground: &Ground, id: i64, item: i64, stage: i64) -> Result<String, String> {
   let Some(service) = service_of(ground.vars()) else {
-    return String::new();
+    return Ok(String::new());
   };
-
-  call(
+  let page = call(
     &service,
     reqwest::Method::GET,
     &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
     None,
   )
   .await
-  .ok()
-  .and_then(|page| {
+  .map_err(|why| format!("item {item}: the reports its job's review kept could not be read: {why}"))?;
+
+  Ok(
     page["items"]
-      .as_array()?
-      .iter()
-      .rfind(|entry| entry["kind"] == "report" && entry["stage"].as_i64() == Some(stage))
-      .and_then(|entry| entry["body"].as_str().map(str::to_owned))
-  })
-  .unwrap_or_default()
+      .as_array()
+      .and_then(|entries| {
+        entries
+          .iter()
+          .rfind(|entry| entry["kind"] == "report" && entry["stage"].as_i64() == Some(stage))
+          .and_then(|entry| entry["body"].as_str().map(str::to_owned))
+      })
+      .unwrap_or_default(),
+  )
 }
 
 // What stands around the work and the words it was asked in, read from the item's record: the investigation's own
 // content, said under its own headings and nowhere else (docs/job-review.md, 「Stages」). A record that cannot be
-// read, or one carrying neither, says nothing.
-async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> String {
+// read is an error naming the item; one carrying neither, or a deployment naming no job service, says nothing.
+async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> Result<String, String> {
   let Some(service) = service_of(vars) else {
-    return String::new();
+    return Ok(String::new());
   };
-  let Ok(body) = call(&service, reqwest::Method::GET, &format!("/items/{item}"), None).await else {
-    return String::new();
-  };
+  let body = call(&service, reqwest::Method::GET, &format!("/items/{item}"), None)
+    .await
+    .map_err(|why| format!("item {item}: its record could not be read for the investigation: {why}"))?;
   let texts = &policy::job_prompt::JOB_PROMPT.texts;
   let mut said = Vec::new();
 
@@ -1615,7 +1643,7 @@ async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> Stri
     said.push(format!("{}\n\n{lines}", texts.conversation));
   }
 
-  said.join("\n\n")
+  Ok(said.join("\n\n"))
 }
 
 // The words a stage handed over opens its new session on: the job's own prompt, the head naming where the work
@@ -1648,8 +1676,8 @@ async fn handover_content(
   next: i64,
   count: usize,
   report: &str,
-) -> String {
-  match stage_key(next, count) {
+) -> Result<String, String> {
+  Ok(match stage_key(next, count) {
     Some("implementation") => {
       if stage_key(next - 1, count) == Some("investigation") {
         standing.finding = Some(report.to_owned());
@@ -1663,9 +1691,9 @@ async fn handover_content(
       let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", report)]);
 
       content.push_str(&plan_told(standing));
-      content.push_str(&orderer_said(ground, id, standing.item).await);
+      content.push_str(&orderer_said(ground, id, standing.item).await?);
 
-      let diff = changed_diff(ground, standing.item).await;
+      let diff = changed_diff(ground, standing.item).await?;
 
       if !diff.is_empty() {
         content.push_str(&diff);
@@ -1674,16 +1702,16 @@ async fn handover_content(
       content
     }
     _ => fill_marks(&JOB_REVIEW.stage_report, &[("report", report)]),
-  }
+  })
 }
 
 // The diff of the job's branch against its main, one section per repository: what the verification stage is given
 // of the change the stages before it built (docs/job-review.md, 「The turns the review asks for」). A reading that
-// cannot be made says nothing.
-async fn changed_diff(ground: &Ground, item: i64) -> String {
-  let Ok(readings) = crate::places::workspace::branches(ground, item).await else {
-    return String::new();
-  };
+// cannot be made is an error naming the item.
+async fn changed_diff(ground: &Ground, item: i64) -> Result<String, String> {
+  let readings = crate::places::workspace::branches(ground, item)
+    .await
+    .map_err(|why| format!("item {item}: the change its job's branches hold could not be read: {why}"))?;
   let mut parts = Vec::new();
 
   for reading in readings {
@@ -1703,7 +1731,7 @@ async fn changed_diff(ground: &Ground, item: i64) -> String {
     ));
   }
 
-  parts.join("\n")
+  Ok(parts.join("\n"))
 }
 
 /// The role the plan's first stage runs as; the role a job runs as where the plan names no stage
@@ -2456,31 +2484,36 @@ pub async fn reported(
       }
       Ran::On { next, stages } => {
         let left = standing.stage.unwrap_or_default();
-        let content = handover_content(ground, id, &mut standing, next, stages.len(), words).await;
 
-        match ran_out(
-          ground,
-          id,
-          &standing,
-          words,
-          spent,
-          next,
-          &stages,
-          &content,
-          (moves::RAN_ON, "agency"),
-          Some(named_checks(&said)),
-        )
-        .await
-        {
-          RanOut::Handed(handed) => {
-            parts_entry(ground.vars(), id, &standing, left).await;
+        match handover_content(ground, id, &mut standing, next, stages.len(), words).await {
+          // What the next stage is to be given could not be read: the report is examined as an examined stage's
+          // would, and the orderer is told.
+          Err(why) => eprintln!("job {id}: its next stage was not handed over: {why}"),
+          Ok(content) => match ran_out(
+            ground,
+            id,
+            &standing,
+            words,
+            spent,
+            next,
+            &stages,
+            &content,
+            (moves::RAN_ON, "agency"),
+            Some(named_checks(&said)),
+          )
+          .await
+          {
+            RanOut::Handed(handed) => {
+              parts_entry(ground.vars(), id, &standing, left).await;
 
-            return Some(handed);
-          }
-          // A job stopped meanwhile is examined by nobody and its report was not written: the turn ends here.
-          RanOut::Stopped => return None,
-          // The row would not move: the report is examined as an examined stage's would, and the orderer is told.
-          RanOut::Unwritten => {}
+              return Some(handed);
+            }
+            // A job stopped meanwhile is examined by nobody and its report was not written: the turn ends here.
+            RanOut::Stopped => return None,
+            // The row would not move: the report is examined as an examined stage's would, and the orderer is
+            // told.
+            RanOut::Unwritten => {}
+          },
         }
       }
     }
@@ -2931,7 +2964,9 @@ async fn passed(
       standing.round = 1;
       standing.waits = None;
       let report = standing.words.clone().unwrap_or_default();
-      let content = handover_content(&ground, id, &mut standing, next, plan.steps.len(), &report).await;
+      let content = handover_content(&ground, id, &mut standing, next, plan.steps.len(), &report)
+        .await
+        .map_err(Refused::failed)?;
       let words = stage_words(&ground, &standing, next, &content).await;
 
       carried_on_new(ground.clone(), sessions, id, &standing, words).await?;

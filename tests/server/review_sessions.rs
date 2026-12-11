@@ -199,6 +199,43 @@ async fn a_job_on_a_registered_road_keeps_its_session_and_the_review_resumes_it(
   assert_eq!(kept["session"].as_str(), Some("s-1"), "{kept}");
 }
 
+// A stage's turn whose kept seats cannot be read ends as an error naming the job and the column, rather than going
+// out on a seat the job did not take.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_whose_kept_seats_cannot_be_read_ends_naming_the_column() {
+  for column in ["stage_seats", "stage_taken"] {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let (_peers, vars) = crate::support::peers::stand().await;
+    let ground = seeded_with(scratch.db(), home.path(), &vars).await;
+
+    standing_on_registered(&scratch, home.path(), 43, 430).await;
+    scratch
+      .run(
+        &format!(r#"UPDATE "jobs" SET "review_stage" = 2, "{column}" = 'not json' WHERE "id" = 43"#),
+        vec![],
+      )
+      .await;
+
+    let sessions = StandIn::answering(&[("Never asked.", "s-1")]);
+    let why = launched(
+      &ground,
+      Some(sessions.clone()),
+      43,
+      Some(ReviewTurn {
+        words: "Do stage two now.".into(),
+        resume: None,
+        fresh: true,
+      }),
+    )
+    .await
+    .expect_err("the turn is refused");
+
+    assert!(why.contains("job 43") && why.contains(column), "{column}: {why}");
+    assert!(sessions.started.lock().unwrap().is_empty(), "{column}: nothing went out");
+  }
+}
+
 // A job that goes out again after agency's restart keeps the session its program worked in, read off the
 // execution row and the transcript it left, and its next turn names it again (docs/sessions.md, 「A restart
 // hands the session over」).

@@ -231,7 +231,7 @@ pub async fn filed_agent(
   let account = crate::supervisors::named(&ground.db, &ask.agent_name)
     .await?
     .and_then(|supervisor| supervisor.owner_account);
-  let follow = super::work::orderer_has_road(ground, Some(&ask.agent_name)).await;
+  let follow = super::work::orderer_has_road(ground, Some(&ask.agent_name)).await?;
 
   match crate::role_agents::item_seats(ground, label, model, &role, account, &ask.queue_name, follow)
     .await?

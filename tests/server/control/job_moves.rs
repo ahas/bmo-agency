@@ -449,3 +449,27 @@ async fn a_move_of_the_stage_under_way_asks_the_turn_carrying_it_to_end_and_no_o
   assert_eq!(row.try_get::<String>("", "state").unwrap(), "running", "a move ends no job");
   turn_marks::ended(agent, "run-1");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_kept_stage_seats_cannot_be_read_is_refused_naming_the_column() {
+  let (scratch, _peers, port) = stood().await;
+  let agent = "unreadable-chat-agent";
+
+  running(&scratch, 7, 41, 0, Some(2)).await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "stage_seats" = 'not json' WHERE "id" = 7"#, vec![])
+    .await;
+  owner(agent);
+
+  let (status, refused) =
+    job_move(port, json!({ "agentName": agent, "jobId": 7, "agent": "coder-02" })).await;
+
+  assert_eq!((status, code(&refused)), (409, Some("no-seats")), "{refused}");
+  assert!(
+    refused["error"]
+      .as_str()
+      .is_some_and(|why| why.contains("job 7") && why.contains("stage_seats")),
+    "{refused}"
+  );
+  turn_marks::ended(agent, "run-1");
+}

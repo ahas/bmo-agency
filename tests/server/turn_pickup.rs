@@ -1812,9 +1812,27 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
 
   assert!(row.is_some(), "the launch's row outlives its process");
   assert_eq!(
-    own_pane(scratch.db(), "job-80").await.map(|found| (found.execution, found.pane)),
+    own_pane(scratch.db(), "job-80")
+      .await
+      .unwrap()
+      .map(|found| (found.execution, found.pane)),
     Some(("own-80".to_owned(), Some(pane.clone())))
   );
+  // A liveness row whose records cannot be read is an error naming the run, never a turn with no pane.
+  scratch
+    .run(r#"UPDATE "turn_liveness" SET "records" = 'not json' WHERE "run" = 'job-80'"#, vec![])
+    .await;
+
+  let why = own_pane(scratch.db(), "job-80").await.expect_err("the records cannot be read");
+
+  assert!(why.contains("job-80") && why.contains("records"), "{why}");
+  scratch
+    .run(
+      r#"UPDATE "turn_liveness" SET "records" = $1 WHERE "run" = 'job-80'"#,
+      vec![json!([transcript]).to_string().into()],
+    )
+    .await;
+
   assert_eq!(at_start(&ground).await.unwrap(), 1);
 
   // The next process holds no thrown-away session of its own, and still answers the carried one's state by
@@ -2382,7 +2400,7 @@ async fn a_job_s_turn_read_in_its_hooks_place_goes_on_across_the_restart_while_i
 
   let (place, transcript, payload) = job_in_a_pane_of_its_own(&scratch, &ground, 91, program.id()).await;
 
-  assert!(program_stands(&place, own_pane(scratch.db(), "job-91").await.as_ref()));
+  assert!(program_stands(&place, own_pane(scratch.db(), "job-91").await.unwrap().as_ref()));
   assert_eq!(at_start(&ground).await.unwrap(), 1);
 
   // The place records no program, so a wait reading it there would end the turn within the looks a gone
@@ -2443,7 +2461,7 @@ async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_o
   program.kill().unwrap();
   program.wait().unwrap();
 
-  assert!(!program_stands(&place, own_pane(scratch.db(), "job-92").await.as_ref()));
+  assert!(!program_stands(&place, own_pane(scratch.db(), "job-92").await.unwrap().as_ref()));
   assert_eq!(at_start(&ground).await.unwrap(), 1);
 
   // The turn is no longer kept, and the job, still running, keeps the session its program worked in and the

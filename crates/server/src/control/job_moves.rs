@@ -138,7 +138,9 @@ async fn moved(
     .find(|held| held.key == key)
     .map(|held| held.role.clone())
     .unwrap_or_default();
-  let Some(mut config) = StageSeats::read(kept.as_deref()) else {
+  let Some(mut config) = StageSeats::read(id, kept.as_deref())
+    .map_err(|why| Refused::new(StatusCode::CONFLICT, why).with_code("no-seats"))?
+  else {
     return Err(
       Refused::new(StatusCode::CONFLICT, format!("job {id} kept no stage seats from its launch"))
         .with_code("no-seats"),
@@ -272,8 +274,8 @@ async fn judged(
     .await?
     .and_then(|worker| worker.node)
     .filter(|node| !node.trim().is_empty());
-  let orderer = orderer_of_job(ground, id).await;
-  let follow = orderer_has_road(ground, Some(orderer.as_str())).await;
+  let orderer = orderer_of_job(ground, id).await.map_err(Refused::failed)?;
+  let follow = orderer_has_road(ground, Some(orderer.as_str())).await?;
   let called = format!("Item #{item}");
   let refused =
     |status: StatusCode, code: &str, why: String| Refused::new(status, why).with_code(code.to_owned());

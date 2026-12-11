@@ -220,6 +220,11 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   The stage then runs as its role, a free agent of it on that agent's own road, rather than waiting for that model
   for good; the journal says so for the job. A model no agent of the role stands on at all is walked as it is
   named.
+- **A row or a role that cannot be read is an error, never a default.** The job's kept stage seats and taken seats,
+  its launch account, its item's model, its orderer and the role's seats are read before a turn goes out; one that
+  cannot be read ends the turn or the launch naming the job and the column, and a job is never launched on the
+  deployment's own account, taken to run a model, or judged to follow no road in its place. A row that names
+  nothing names none, as before.
 - **A launch whose agent is busy is refused** 409 `agent-busy` at once, its sentence naming the rule, one run
   at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
   each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing

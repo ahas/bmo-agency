@@ -94,7 +94,7 @@ async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &
 // The stage the job's next turn works, as its row stands: what the runner keeps on the run it opens with
 // (crates/server/src/control/work.rs).
 async fn worked(scratch: &Scratch, job: i64) -> Value {
-  json!(agency_server::job_review::stage_worked(scratch.db(), job).await)
+  json!(agency_server::job_review::stage_worked(scratch.db(), job).await.expect("the row reads"))
 }
 
 // A stage that ran on hands the next one over in the same writing, and the row stands at that stage before
@@ -171,6 +171,28 @@ async fn a_row_standing_at_no_turn_works_no_stage_and_a_job_of_no_plan_works_its
     )
     .await;
   assert_eq!(worked(&scratch, 92).await, json!(4));
+}
+
+// A plan the row keeps in a form that cannot be read is no plan of one stage: the read says which column and which
+// job.
+#[tokio::test]
+async fn a_final_report_over_an_unreadable_plan_works_no_stage() {
+  let scratch = Scratch::new().await;
+
+  running(&scratch, "worker-x", 93, 93, &[]).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = NULL, "review_turn" = 'final', "review_stages" = 'not json'
+         WHERE "id" = 93"#,
+      vec![],
+    )
+    .await;
+
+  let why = agency_server::job_review::stage_worked(scratch.db(), 93)
+    .await
+    .expect_err("it cannot be read");
+
+  assert!(why.contains("job 93") && why.contains("review_stages"), "{why}");
 }
 
 fn opening(unit: &str, stage: Option<i64>, started_at: i64) -> Opening {

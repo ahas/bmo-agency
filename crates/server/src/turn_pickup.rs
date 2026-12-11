@@ -527,8 +527,9 @@ pub struct OwnPane {
 
 /// The pane of its own a kept turn went out in, found through the open execution its run opened and that
 /// execution's liveness row; none where the run opened no such execution. The program is the one the row
-/// names, else the process whose command line carries the session.
-pub async fn own_pane(db: &sea_orm::DatabaseConnection, run: &str) -> Option<OwnPane> {
+/// names, else the process whose command line carries the session. A row that cannot be read is an error naming
+/// the run.
+pub async fn own_pane(db: &sea_orm::DatabaseConnection, run: &str) -> Result<Option<OwnPane>, String> {
   let row = one(
     db,
     r#"SELECT l."execution", l."pane", l."session", l."records", l."program_pid", l."program_birth",
@@ -540,27 +541,45 @@ pub async fn own_pane(db: &sea_orm::DatabaseConnection, run: &str) -> Option<Own
     vec![run.into()],
   )
   .await
-  .ok()
-  .flatten()?;
-  let text = |column: &str| row.try_get::<Option<String>>("", column).ok().flatten();
-  let records: Vec<String> = text("records").and_then(|records| serde_json::from_str(&records).ok())?;
-  let body: Value = text("body").and_then(|body| serde_json::from_str(&body).ok())?;
-  let session = text("session").unwrap_or_default();
-  let pid = row.try_get::<Option<i64>>("", "program_pid").ok().flatten();
+  .map_err(|why| format!("run {run}: its pane could not be read: {}", why.detail))?;
+  let Some(row) = row else {
+    return Ok(None);
+  };
+  let fault =
+    |what: &str, why: &dyn std::fmt::Display| format!("run {run}: its {what} could not be read: {why}");
+  let text = |column: &str| row.try_get::<Option<String>>("", column).map_err(|why| fault(column, &why));
+  let Some(records) = text("records")? else {
+    return Ok(None);
+  };
+  let records: Vec<String> = serde_json::from_str(&records).map_err(|why| fault("records", &why))?;
+  let Some(body) = text("body")? else {
+    return Ok(None);
+  };
+  let body: Value = serde_json::from_str(&body).map_err(|why| fault("body", &why))?;
+  let session = text("session")?.unwrap_or_default();
+  let pid = row
+    .try_get::<Option<i64>>("", "program_pid")
+    .map_err(|why| fault("program_pid", &why))?;
   let program = match pid.and_then(|pid| i32::try_from(pid).ok()) {
     Some(pid) => Some(crate::door::liveness::Program {
       pid,
-      birth: text("program_birth"),
+      birth: text("program_birth")?,
     }),
     None => crate::door::liveness::program_of_session(&session),
   };
 
   let named = |key: &str| body.get(key).and_then(Value::as_str).map(str::to_owned);
 
-  Some(OwnPane {
-    execution: text("execution")?,
-    pane: text("pane"),
-    transcript: records.first().map(std::path::PathBuf::from)?,
+  let (Some(execution), Some(transcript)) =
+    (text("execution")?, records.first().map(std::path::PathBuf::from))
+  else {
+    return Ok(None);
+  };
+
+  Ok(Some(OwnPane {
+    execution,
+    pane: text("pane")?,
+    transcript,
     session,
     program: program.clone(),
     started_at: body.get("startedAt").and_then(Value::as_i64).unwrap_or_default(),
@@ -570,7 +589,7 @@ pub async fn own_pane(db: &sea_orm::DatabaseConnection, run: &str) -> Option<Own
     role: named("role"),
     line: named("line"),
     cwd: program.and_then(|program| program_cwd(program.pid)),
-  })
+  }))
 }
 
 // The folder a program stands in, as its own process names it.
@@ -1020,12 +1039,26 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       ground.turn_keys.stand(&turn.session, key);
     }
 
-    let (now, pane) = found(ground, &place, &turn).await;
+    // A turn whose record cannot be read is left as it stands, its job's turn neither lost nor launched again,
+    // and the reason is logged.
+    let (now, pane) = match found(ground, &place, &turn).await {
+      Ok(found) => found,
+      Err(why) => {
+        eprintln!("turn {}: where it stands could not be read, so it is left as it is: {why}", turn.run);
+        continue;
+      }
+    };
     // The pane of its own the turn went out in, closed once its end is handed back, though the turn is read
     // in its place: a job's turn has its hooks write into a place of its own and stands in a pane of its own.
     let own = match &pane {
       Some(pane) => Some(pane.clone()),
-      None => own_pane(&ground.db, &turn.run).await,
+      None => match own_pane(&ground.db, &turn.run).await {
+        Ok(own) => own,
+        Err(why) => {
+          eprintln!("turn {}: its pane could not be read, so it is left as it is: {why}", turn.run);
+          continue;
+        }
+      },
     };
     // A turn read going in the place its hooks write into has lost its program where the program of its pane
     // of its own no longer runs.
@@ -1176,7 +1209,11 @@ pub fn resumed_from(own: &OwnPane) -> crate::job_review::Resumed {
 
 // Where a kept turn stands as the pickup reads it: in its place's record, else in a pane of its own, which a
 // turn no place names may have gone out in.
-async fn found(ground: &Ground, place: &Place, turn: &InFlight) -> (Standing, Option<OwnPane>) {
+async fn found(
+  ground: &Ground,
+  place: &Place,
+  turn: &InFlight,
+) -> Result<(Standing, Option<OwnPane>), String> {
   let now = standing(place, turn);
 
   // A job's turn still in its place's inbox, with no program recorded there and no pane of its own, was never taken:
@@ -1186,19 +1223,19 @@ async fn found(ground: &Ground, place: &Place, turn: &InFlight) -> (Standing, Op
     && turn.job.is_some()
     && place.running().is_none()
     && waiting_in_inbox(&place.path, &turn.run)
-    && own_pane(&ground.db, &turn.run).await.is_none()
+    && own_pane(&ground.db, &turn.run).await?.is_none()
   {
-    return (Standing::Lost, None);
+    return Ok((Standing::Lost, None));
   }
 
   if now != Standing::Lost {
-    return (now, None);
+    return Ok((now, None));
   }
 
-  match own_pane(&ground.db, &turn.run).await {
+  Ok(match own_pane(&ground.db, &turn.run).await? {
     Some(pane) => (standing_in_pane(&pane), Some(pane)),
     None => (Standing::Lost, None),
-  }
+  })
 }
 
 /// The turns this process carries that a restart would cut (docs/sessions.md, 「A restart hands the session
@@ -1218,7 +1255,7 @@ pub async fn unresumable(ground: &Ground) -> Result<Vec<InFlight>, Refusal> {
 
     // A turn waiting for its node's link has started nothing, and the next server ends it with why
     // (docs/sessions.md, 「A restart hands the session over」), so the deployment waits on none.
-    if found(ground, &place, &turn).await.0 == Standing::Lost
+    if found(ground, &place, &turn).await.map_err(Refusal::failed)?.0 == Standing::Lost
       && node_waited(&ground.db, &turn.run).await.is_none()
     {
       cut.push(turn);
@@ -2191,8 +2228,15 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   // the session over」).
   let worked = match turn.job {
     Some(_) => match own_pane(db, &turn.run).await {
-      Some(pane) => Some(resumed_from(&pane)),
-      None => resident_worked(&rows),
+      Ok(Some(pane)) => Some(resumed_from(&pane)),
+      Ok(None) => resident_worked(&rows),
+      Err(why) => {
+        eprintln!(
+          "turn {}: its pane could not be read, so no session is kept for its job: {why}",
+          turn.run
+        );
+        None
+      }
     },
     None => None,
   };

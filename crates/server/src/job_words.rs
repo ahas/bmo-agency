@@ -524,7 +524,7 @@ pub async fn note_added(
 
   // The head the job's other words open with stands above the note too: it says which item and which step the
   // note has joined (docs/job-review.md, 「The head every word opens with」).
-  let head = crate::job_review::head_of_job(vars, db, job.id, note.item).await;
+  let head = crate::job_review::head_of_job(vars, db, job.id, note.item).await?;
   // A note that reaches the plan asks no work of it: what it asks is named in the plan for the stages after it.
   let words = match crate::job_review::plans_now(vars, db, job.id, note.item).await {
     true => &WORKER_WORDS.job.note_planning,

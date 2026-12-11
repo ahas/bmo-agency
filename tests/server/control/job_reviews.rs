@@ -657,6 +657,32 @@ async fn the_verification_stage_is_given_the_implementation_report_and_the_diff(
   turn_marks::ended(agent, "run-v1");
 }
 
+// A review whose kept plan cannot be read opens no prompt on a plan of one stage: the error names the job and the
+// column.
+#[tokio::test]
+async fn a_review_over_an_unreadable_plan_opens_no_prompt() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let now = now_ms();
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "review_stages")
+         VALUES (64, 109, 0, 'harness', 64, 'worker-b', 'starting', $1, '# Mend the guard', 'worker-01',
+           'not json')"#,
+      vec![now.into()],
+    )
+    .await;
+
+  let why = agency_server::job_review::opened(&ground, 64)
+    .await
+    .expect_err("the plan cannot be read");
+
+  assert!(why.contains("job 64") && why.contains("review_stages"), "{why}");
+}
+
 // The investigation is the one stage given the item's background, what was found before filing it and the words it
 // was asked in (docs/job-review.md, 「The turns the review asks for」).
 #[tokio::test]
