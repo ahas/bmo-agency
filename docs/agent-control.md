@@ -4250,7 +4250,9 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   names the reason as `server-concurrency`, and a screen has fixed words of its own for that code (the console's
   `WORDING.md`).
 - **A job already going that meets the ceiling waits, and keeps everything.** It is not failed, not sent back and
-  not moved to another model: one job never changes the road it was launched on. It holds its lease, its
+  not moved to another model: no wait of its own changes the road it was launched on. Only the owner's word does,
+  a supervisor's `move_job` (`docs/api.md`, 「assignments and jobs」), which changes the seat of a stage that is
+  still to run or under way, never the road a turn already went out on. It holds its lease, its
   checkout, its assignment and its session, and its `heldFor` carries the server's concurrency as its reason; the
   one that has waited longest goes first when a slot frees, and the gateway's own queue keeps the order of the
   requests it holds past the ceiling. Where the engine refuses a call itself, a refusal read as the runs at once

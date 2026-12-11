@@ -2649,6 +2649,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and, where every message of that turn is that person's, raised as that person's own word. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
+| POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/jobs/{jobId}/owner-pass` | The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close. |
 | GET | `/items/{itemId}/workspace` | An item's workspace: its job branch in every repository it stands in, the item's jobs and its overlaps with other items at work (`docs/worker-slots.md`, 「An item's workspace」). |
@@ -2818,11 +2819,14 @@ service.
   `role`, `model` and `repositories` and its fields `assigneeName` and `scope`, with the reason naming the job and the agent it
   runs on, so the job service refuses a change of any of them while the job runs. A renewal of a lease whose
   job has ended sets `frozen` to null, so what the item's next launch reads is changed freely. A lease the
-  job service could not be asked to hold is said in agency's log, and the next pass asks again.
+  job service could not be asked to hold is said in agency's log, and the next pass asks again. The owner's move
+  of a stage's seat (`POST /job-moves`) is the one change it lets through: for that write the renewal leaves that
+  stage's `agent-<stage>` and `model-<stage>` out of `frozen`, the item's labels are merged with `PATCH /items`,
+  and the lease is renewed again with every key held.
 
 
 - **The turn a supervisor's call answers for is the turn of the program it came from.** `POST /item-filings`,
-  `POST /item-rewrites`, `POST /job-stops` and `POST /job-reviews` each take, beside the
+  `POST /item-rewrites`, `POST /job-stops`, `POST /job-moves` and `POST /job-reviews` each take, beside the
   `agentName`, an optional `place`: the key of the place the calling program stands in, which its harness plugin
   was started for, or which the tool host's record of the program names. agency keeps each program's room turn by
   that place (`docs/supervisors.md`, 「A room with a program of its own」), so a call from a room's own program
@@ -2935,6 +2939,33 @@ service.
   - a turn the receiver did not mark privileged stops nothing: 409 `not-owner`;
   - an item with no job `starting` or `running` is 404 `no-job`, and a job already ended or stopped 409.
   The stop is the one below, and its answer is that stop's.
+
+- **A supervisor moves a job's stage to another seat on the owner's word,** `POST /job-moves`. It takes the
+  `agentName` its harness plugin was started for; exactly one of `jobId` and `itemId`, the item whose `starting`,
+  `running` or `reviewing` job it moves; `stage`, a key of the job's plan (`investigation`, `implementation` or
+  `verification`), the stage under way where left out; and exactly one of `agent`, a key or label of an agent, and
+  `model`. The turn's privilege decides as for a stop, and nothing happens by itself: no failure of a seat, wait
+  or road moves a stage.
+  - an agent carrying no turn now moves nothing: 409 `no-turn`; a turn not wholly the owner's: 409 `not-owner`;
+  - an item with no live job is 404 `no-job`, a job already ended 409, and a job that kept no stage seats from its
+    launch 409 `no-seats`;
+  - a stage the job has passed, or any stage once it stands at its final report, is 409 `stage-passed`; the
+    `implementation` key stands for the implementation of every part, so it is taken while any part's is still
+    to run;
+  - the seat is judged as a launch judges one for the job's own account and place and the role the stage runs as
+    (`docs/role-agents.md`, 「Which agent a run takes」): 422 `unknown-agent`, `seat-refused` or `agent-ambiguous`
+    as a launch's; 422 `wrong-role` for an agent of another role than the stage's; 422 `agent-names-no-road` for
+    an agent that follows a supervisor's road where the supervisor that ordered the job names none; 422
+    `agent-elsewhere` for an agent standing on another node than the job's checkout; 422 `no-candidate` for a
+    model no agent of the role that stands on the checkout's node runs; the job is left as it stood;
+  - the job's record of its stages' seats is rewritten for that stage, and the item's `agent-<stage>` and
+    `model-<stage>` labels with it, through the job service on the lease the job holds: the lease lets those two
+    keys go for the write and holds them fixed again after it. The job service's refusal or failure of the write is
+    502 `upstream-failed`, with the job as it stood. A deployment naming no job service writes the job alone;
+  - it answers 200 with `JobMoved`: the job, the item, the stage's `stage` key and `role`, the `agent` or `model`
+    it names now, the `previousAgent` and `previousModel` it named, and `underWay`, whether the stage is the one
+    under way. The turn at work goes on as it was admitted; the stage's next turn is asked on the new seat
+    (`docs/change-branches.md`).
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
   ends answered does not end the job: its report is written onto the item's review in the job service, and where
@@ -3656,6 +3687,7 @@ as a failure. The jobs tool on a node answers the same way.
   `repositories` naming every repository it reaches.
 - `stop_job` calls `POST /job-stops` the same way, naming the agent its server was started for, and is
   listed beside `file_item` only where the server was started for one.
+- `move_job` calls `POST /job-moves` the same way, and is listed beside them on the same terms.
 - `review_job` calls `POST /job-reviews` the same way, and is listed beside them on the same terms. Its
   description names the four actions and that `escalate` is refused before the review policy's ceiling.
 - `assign_worker` calls `POST /assignments`, naming the repository and the role.
@@ -3690,7 +3722,9 @@ pocket, testbed, gate and chat through their clients, and cache-warmer through t
 sends and reads the types `bmo-job-client` holds, so a body is shaped by the contract it is handed to rather than by
 a copy of it kept here, and a body the route cannot read is never written by accident. These routes below it are
 called: as a job is written, and with each renewal
-while it runs, the job service's lease is set to hold fixed what its launch read; as a job is stopped, the
+while it runs, the job service's lease is set to hold fixed what its launch read, and as the owner moves a stage's
+seat the lease is renewed without that stage's two label keys and the item's labels are merged with `PATCH /items`
+before it is held again; as a job is stopped, the
 job service's lease is given back, and while an ended job's lease stands for its item's close it is renewed; as a
 job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, and as a job's work moves to
 another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, its

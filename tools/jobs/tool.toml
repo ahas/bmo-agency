@@ -1,4 +1,4 @@
-# The supervisor's own filing, stopping, reviewing and planning, for a supervisor whose program stands on a node,
+# The supervisor's own filing, stopping, moving, reviewing and planning, for a supervisor whose program stands on a node,
 # which holds neither agency's address nor its token (docs/tools.md, 「The job tools on a node」). Each entry is
 # shown under the name the supervisor's own server gives it at home, and each call asks agency's server here for
 # the supervisor the session's record is held by.
@@ -37,6 +37,15 @@ input = "stop_job.json"
 manual = "manual.md"
 capabilities = ["jobs.file"]
 hints = { destructive = true }
+
+[[entry]]
+namespace = "agency"
+name = "move_job"
+title = "Move a job's stage to another seat"
+description = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; the stage's next turn goes out on it."
+input = "move_job.json"
+manual = "manual.md"
+capabilities = ["jobs.file"]
 
 [[entry]]
 namespace = "agency"

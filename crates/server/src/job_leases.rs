@@ -34,6 +34,12 @@ const LAUNCH_FIELDS: [&str; 2] = ["assigneeName", "scope"];
 /// What of its item a running job's lease holds fixed (docs/repositories.md, 「An agent an item names」): the labels
 /// and fields its launch read, with the job and the agent it runs on as the job service's reason for a refusal.
 pub fn launch_frozen(job: i64, agent: Option<&str>) -> Value {
+  launch_frozen_without(job, agent, &[])
+}
+
+// The same, the label keys in `loosened` left out: the keys a move of a stage's seat writes while the lease lets
+// them go.
+fn launch_frozen_without(job: i64, agent: Option<&str>, loosened: &[String]) -> Value {
   let runs_on =
     agent.map_or_else(|| "the agent its first stage took".to_owned(), |agent| format!("the agent {agent}"));
   let mut labels: Vec<String> = [AGENT_LABEL, ROLE_LABEL, MODEL_LABEL, REPOSITORIES_LABEL]
@@ -48,13 +54,54 @@ pub fn launch_frozen(job: i64, agent: Option<&str>) -> Value {
     labels.push(crate::repositories::stage_model_label(&stage.key));
   }
 
+  labels.retain(|label| !loosened.contains(label));
+
   json!({
     "fields": LAUNCH_FIELDS,
     "labels": labels,
     "reason": format!(
-      "job {job} runs on {runs_on} with what its launch read for every stage; stop the job, and the change reaches the item's next launch"
+      "job {job} runs on {runs_on} with what its launch read for every stage; the owner moves a stage's seat through agency's job move, and any other change reaches the item's next launch once the job has stopped"
     ),
   })
+}
+
+/// One stage's seat labels written on a running job's item, for the owner's move of that stage's seat: the lease
+/// lets those label keys go for the write and holds them fixed again once it has been made, so a move is the one
+/// change a lease's launch reading admits. `labels` are merged as the job service merges them, a key given `None`
+/// taken off. False where the deployment names no job service and nothing was written; an error is the job
+/// service's own refusal or failure, and nothing stands changed.
+pub async fn move_stage_labels(
+  vars: &BTreeMap<String, String>,
+  job: i64,
+  item: i64,
+  lease: i64,
+  agent: Option<&str>,
+  labels: &[(String, Option<String>)],
+) -> Result<bool, String> {
+  let Some(found) = JobService::of(vars) else {
+    return Ok(false);
+  };
+  let client = crate::transport_road::client(&found.url);
+  let service = Service {
+    url: &found.url,
+    token: &found.token,
+    client: &client,
+  };
+  let loosened: Vec<String> = labels.iter().map(|(key, _)| key.clone()).collect();
+  let merge: Vec<(&str, Option<&str>)> =
+    labels.iter().map(|(key, value)| (key.as_str(), value.as_deref())).collect();
+
+  service.renew(lease, &launch_frozen_without(job, agent, &loosened)).await?;
+
+  let written = found.merge_labels(&[item], &merge).await;
+
+  // The hold is put back whether the write was made or not; a lease that could not be asked is held again by the
+  // next pass, which renews every running job's lease with what its launch read.
+  if let Err(why) = service.renew(lease, &launch_frozen(job, agent)).await {
+    eprintln!("job {job}: its launch's labels were not held fixed again on lease {lease}: {why}");
+  }
+
+  written.map(|()| true)
 }
 
 /// A launched job's lease set to hold fixed what its launch read, at once rather than at the next pass. A lease the

@@ -3250,13 +3250,13 @@ pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
 /// job as its launch read the item, so a stage's turn resolves the same seat after a restart
 /// (docs/repositories.md, 「An agent an item names」).
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct StageSeats {
+pub(super) struct StageSeats {
   /// The place the item stood in, whose seats a candidate taken for a model belongs to.
-  place: String,
+  pub(super) place: String,
   /// The account the launch was for, none for the deployment's own.
-  account: Option<i64>,
+  pub(super) account: Option<i64>,
   /// Each stage's seat by its key.
-  stages: BTreeMap<String, StageSeat>,
+  pub(super) stages: BTreeMap<String, StageSeat>,
 }
 
 impl StageSeats {
@@ -3306,7 +3306,7 @@ impl StageSeats {
   }
 
   /// What the job's row keeps, none where it keeps none or the text cannot be read.
-  fn read(text: Option<&str>) -> Option<Self> {
+  pub(super) fn read(text: Option<&str>) -> Option<Self> {
     serde_json::from_str(text?).ok()
   }
 }
@@ -3494,7 +3494,7 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
 
 /// The candidates that stand where the job's checkout does, the rest left to a stage on another node: an agent
 /// that names no home stands wherever its run is placed (docs/role-agents.md, 「What an agent is」).
-fn standing(
+pub(super) fn standing(
   candidates: Vec<crate::role_agents::Seated>,
   node: Option<&str>,
 ) -> Vec<crate::role_agents::RoleAgent> {

@@ -9,11 +9,11 @@ use bmo_agency_client::{
   AGENT_ROAD_ADD, AGENT_ROAD_MOVE, AGENT_ROAD_REMOVE, AGENT_ROAD_SET, AddRoad, AddSupervisorAccount,
   AgencyClient, Answer, AssignWorker, Assignment, AssignmentChange, AssignmentState, ClientFailure,
   FILE_ITEM, FallbackMove, FileItem, ItemFiled, ItemFilingAsk, ItemRewrite, ItemRewriteAsk, ItemRewritten,
-  Job, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts, Method, MoveRoad, REVIEW_JOB,
-  REWRITE_ITEM, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount, ReviewJob, RoadAdd, RoleAgent, RunJob,
-  STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST, SUPERVISOR_ACCOUNT_REMOVE,
-  SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob, SupervisorAccount,
-  SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
+  Job, JobMoveAsk, JobMoved, JobReviewAsk, JobReviewed, JobStopAsk, ListSupervisorAccounts, MOVE_JOB,
+  Method, MoveJob, MoveRoad, REVIEW_JOB, REWRITE_ITEM, ReleaseWorker, RemoveRoad, RemoveSupervisorAccount,
+  ReviewJob, RoadAdd, RoleAgent, RunJob, STOP_JOB, SUPERVISOR_ACCOUNT_ADD, SUPERVISOR_ACCOUNT_LIST,
+  SUPERVISOR_ACCOUNT_REMOVE, SUPERVISOR_ACCOUNT_SET, SetRoad, SetSupervisorAccount, StopJob,
+  SupervisorAccount, SupervisorAccountChange, SupervisorAccountRemoved, SupervisorAccounts,
 };
 use rmcp::model::{
   CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeResult,
@@ -139,9 +139,10 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   let place = place.map(str::to_owned);
 
   if let Some(agent) = agent.map(str::to_owned) {
-    let (filed_in, rewritten_in, stopped_in, reviewed_in) =
-      (place.clone(), place.clone(), place.clone(), place.clone());
+    let (filed_in, rewritten_in, stopped_in, moved_in, reviewed_in) =
+      (place.clone(), place.clone(), place.clone(), place.clone(), place.clone());
     let stopper = agent.clone();
+    let mover = agent.clone();
     let reviewer = agent.clone();
     let rewriter = agent.clone();
 
@@ -202,6 +203,25 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
         };
 
         async move { client.relayed(Method::POST, &["job-stops"], Some(&ask)).await }
+      },
+    ));
+
+    tools.push(tool::<MoveJob, JobMoved, _, _>(
+      "move_job",
+      MOVE_JOB,
+      "POST /job-moves",
+      move |client, change: MoveJob| {
+        let ask = JobMoveAsk {
+          agent_name: mover.clone(),
+          place: moved_in.clone(),
+          job_id: change.job_id,
+          item_id: change.item_id,
+          stage: change.stage,
+          agent: change.agent,
+          model: change.model,
+        };
+
+        async move { client.relayed(Method::POST, &["job-moves"], Some(&ask)).await }
       },
     ));
 

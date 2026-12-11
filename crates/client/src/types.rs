@@ -1974,6 +1974,76 @@ pub struct ReviewJob {
   pub report: Option<String>,
 }
 
+/// JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named
+/// by its id or by its item; the agent is the one its harness plugin was started for, and whether the owner asked
+/// for the move is agency's to read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobMoveAsk {
+  pub agent_name: String,
+  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub place: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub job_id: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub item_id: Option<i64>,
+  /// The stage's key in the job's plan; left out, the stage under way.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub stage: Option<String>,
+  /// The agent the stage runs on from now, a key or a label of an agent of the stage's role.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agent: Option<String>,
+  /// The model the stage runs on from now, where it names no agent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
+}
+
+/// MoveJob: a stage's seat to change as the supervisor asks it, everything but the agent its plugin was started for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveJob {
+  /// The job, where the move names it by its id.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub job_id: Option<i64>,
+  /// The item whose starting, running or reviewing job is moved, where the move names it by its item.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub item_id: Option<i64>,
+  /// The stage's key in the job's plan (`investigation`, `implementation` or `verification`); left out, the stage
+  /// under way. The key of a stage the job has passed is refused.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub stage: Option<String>,
+  /// The agent the stage runs on from now, a key or a label of an agent of the stage's role. Name this or `model`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agent: Option<String>,
+  /// The model the stage runs on from now, on a free agent of the stage's role. Name this or `agent`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
+}
+
+/// JobMoved: what a job's stage names for its seat after a move, and what it named before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobMoved {
+  pub job_id: i64,
+  pub item_id: i64,
+  /// The stage's key.
+  pub stage: String,
+  /// The role the stage runs as.
+  pub role: String,
+  /// The agent the stage now names; none where it names a model.
+  pub agent: Option<String>,
+  /// The model the stage now names; none where it names an agent.
+  pub model: Option<String>,
+  /// The agent the stage named before; none where it named a model or nothing.
+  pub previous_agent: Option<String>,
+  /// The model the stage named before; none where it named an agent or nothing.
+  pub previous_model: Option<String>,
+  /// Whether the stage is the one under way, whose next turn goes out on the new seat.
+  pub under_way: bool,
+}
+
 /// JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
 /// one its harness plugin was started for, and whether the owner asked for the stop is agency's to read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

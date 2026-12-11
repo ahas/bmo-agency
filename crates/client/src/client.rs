@@ -826,6 +826,11 @@ impl AgencyClient {
     Self::answered(self.request(Method::POST, &["job-stops"]).json(body)).await
   }
 
+  /// `POST /job-moves`: Change the seat one stage of a running job runs on, for the turn an agent is carrying now.
+  pub async fn create_job_moves(&self, body: &JobMoveAsk) -> Answer<JobMoved> {
+    Self::answered(self.request(Method::POST, &["job-moves"]).json(body)).await
+  }
+
   /// `POST /job-reviews`: Examine a job's report under review, for the turn an agent is carrying now.
   pub async fn create_job_reviews(&self, body: &JobReviewAsk) -> Answer<JobReviewed> {
     Self::answered(self.request(Method::POST, &["job-reviews"]).json(body)).await

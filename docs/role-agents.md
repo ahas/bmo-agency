@@ -315,6 +315,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   differs, and the turn opens a fresh session on the handoff, since the road it leaves is not the one it goes on
   (`docs/sessions.md`, 「The handoff a job's session leaves」). An agent that names no road follows the road of
   the supervisor that ordered the job, which asks the stage (`docs/repositories.md`, 「An agent an item names」).
+  The seats are fixed only until the owner moves one: on his word a supervisor's `move_job` (`POST /job-moves`)
+  changes the agent or model one stage names, a stage the job has not passed, judged as a launch judges a seat
+  and of the stage's own role, and that stage's next turn is asked on it.
 - **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
   candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
   start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When

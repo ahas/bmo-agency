@@ -1,11 +1,12 @@
-//! `jobs`: the supervisor's own filing, stopping and reviewing, served by the tool host for a supervisor
+//! `jobs`: the supervisor's own filing, stopping, moving and reviewing, served by the tool host for a supervisor
 //! whose program stands on a node, which holds neither agency's address nor its token (docs/tools.md, 「The job
 //! tools on a node」). Each call is one route of agency's server, asked at home for the supervisor the session's
 //! record is held by, as the supervisor's own server asks it for the agent it was started for.
 
 use bmo_agency_client::{
-  AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, ItemRewrite, ItemRewriteAsk,
-  JobReviewAsk, JobStopAsk, Method, REVIEW_JOB, REWRITE_ITEM, ReviewJob, STOP_JOB, StopJob,
+  AgencyClient, ClientFailure, FILE_ITEM, FileItem, ItemFilingAsk, ItemRewrite, ItemRewriteAsk, JobMoveAsk,
+  JobReviewAsk, JobStopAsk, MOVE_JOB, Method, MoveJob, REVIEW_JOB, REWRITE_ITEM, ReviewJob, STOP_JOB,
+  StopJob,
 };
 use serde_json::{Value, json};
 use tool_call::{Answer, Asked, Control, Handed, Session};
@@ -26,7 +27,7 @@ pub struct Entry {
 }
 
 /// The entries the manifest declares, in its order.
-pub const ENTRIES: [Entry; 4] = [
+pub const ENTRIES: [Entry; 5] = [
   Entry {
     name: "file_item",
     title: "File an item",
@@ -44,6 +45,12 @@ pub const ENTRIES: [Entry; 4] = [
     title: "Stop a job",
     description: STOP_JOB,
     input: "stop_job.json",
+  },
+  Entry {
+    name: "move_job",
+    title: "Move a job's stage to another seat",
+    description: MOVE_JOB,
+    input: "move_job.json",
   },
   Entry {
     name: "review_job",
@@ -139,6 +146,22 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
         };
 
         relayed(&client, "job-stops", &ask).await
+      }
+      Err(refused) => return refused,
+    },
+    Some("move_job") => match read::<MoveJob>(arguments) {
+      Ok(change) => {
+        let ask = JobMoveAsk {
+          agent_name: agent,
+          place,
+          job_id: change.job_id,
+          item_id: change.item_id,
+          stage: change.stage,
+          agent: change.agent,
+          model: change.model,
+        };
+
+        relayed(&client, "job-moves", &ask).await
       }
       Err(refused) => return refused,
     },

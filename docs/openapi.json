@@ -4277,6 +4277,73 @@
         }
       }
     },
+    "/job-moves": {
+      "post": {
+        "operationId": "createJobMoves",
+        "tags": [
+          "assignments-and-jobs"
+        ],
+        "summary": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobMoved"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoTurn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoJob"
+          },
+          "422": {
+            "$ref": "#/components/responses/StagePassed"
+          },
+          "502": {
+            "$ref": "#/components/responses/UpstreamFailed"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-turn",
+          "not-owner",
+          "no-job",
+          "conflict",
+          "stage-passed",
+          "no-seats",
+          "unknown-agent",
+          "seat-refused",
+          "agent-ambiguous",
+          "wrong-role",
+          "agent-names-no-road",
+          "agent-elsewhere",
+          "no-candidate",
+          "upstream-failed"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobMoveAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/job-reviews": {
       "post": {
         "operationId": "createJobReviews",
@@ -20007,6 +20074,125 @@
         ],
         "description": "JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the\none its harness plugin was started for, and whether the owner asked for the stop is agency's to read."
       },
+      "JobMoved": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage's key."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role the stage runs as."
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the stage now names; none where it names a model."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the stage now names; none where it names an agent."
+          },
+          "previousAgent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the stage named before; none where it named a model or nothing."
+          },
+          "previousModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the stage named before; none where it named an agent or nothing."
+          },
+          "underWay": {
+            "type": "boolean",
+            "description": "Whether the stage is the one under way, whose next turn goes out on the new seat."
+          }
+        },
+        "required": [
+          "jobId",
+          "itemId",
+          "stage",
+          "role",
+          "agent",
+          "model",
+          "previousAgent",
+          "previousModel",
+          "underWay"
+        ],
+        "description": "JobMoved: what a job's stage names for its seat after a move, and what it named before."
+      },
+      "JobMoveAsk": {
+        "type": "object",
+        "properties": {
+          "agentName": {
+            "type": "string"
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the place the calling program stands in, which its harness plugin was started for: a room's own\nprogram names it, so the call answers for that program's turn; left out, the supervisor's main program."
+          },
+          "jobId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage's key in the job's plan; left out, the stage under way."
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the stage runs on from now, a key or a label of an agent of the stage's role."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the stage runs on from now, where it names no agent."
+          }
+        },
+        "required": [
+          "agentName"
+        ],
+        "description": "JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named\nby its id or by its item; the agent is the one its harness plugin was started for, and whether the owner asked\nfor the move is agency's to read."
+      },
       "JobReviewed": {
         "type": "object",
         "properties": {
@@ -29631,6 +29817,49 @@
         ],
         "description": "StopJob: a job to stop as the supervisor asks it, everything but the agent its plugin was started for."
       },
+      "MoveJob": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The job, where the move names it by its id."
+          },
+          "itemId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The item whose starting, running or reviewing job is moved, where the move names it by its item."
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage's key in the job's plan (`investigation`, `implementation` or `verification`); left out, the stage\nunder way. The key of a stage the job has passed is refused."
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent the stage runs on from now, a key or a label of an agent of the stage's role. Name this or `model`."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the stage runs on from now, on a free agent of the stage's role. Name this or `agent`."
+          }
+        },
+        "description": "MoveJob: a stage's seat to change as the supervisor asks it, everything but the agent its plugin was started for."
+      },
       "ReviewJob": {
         "type": "object",
         "properties": {
@@ -30006,6 +30235,16 @@
       },
       "AgentBusy": {
         "description": "agent-busy",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentElsewhere": {
+        "description": "agent-elsewhere",
         "content": {
           "application/json": {
             "schema": {
@@ -30554,6 +30793,16 @@
           }
         }
       },
+      "NoSeats": {
+        "description": "no-seats",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoSignIn": {
         "description": "no-sign-in",
         "content": {
@@ -30954,6 +31203,16 @@
           }
         }
       },
+      "StagePassed": {
+        "description": "stage-passed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "Stopping": {
         "description": "stopping",
         "content": {
@@ -31193,6 +31452,16 @@
             }
           }
         }
+      },
+      "WrongRole": {
+        "description": "wrong-role",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -31236,6 +31505,17 @@
         "$ref": "#/components/schemas/Job"
       },
       "route": "POST /job-stops"
+    },
+    {
+      "name": "move_job",
+      "description": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; the stage's next turn goes out on it.",
+      "input": {
+        "$ref": "#/components/schemas/MoveJob"
+      },
+      "output": {
+        "$ref": "#/components/schemas/JobMoved"
+      },
+      "route": "POST /job-moves"
     },
     {
       "name": "review_job",

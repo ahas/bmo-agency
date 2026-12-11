@@ -206,7 +206,11 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   in, and its `scope`, the room the job answers to, with a reason naming the job and the agent its first stage
   runs on (`docs/api.md`, 「assignments and jobs」). A change of any of them while the job is `starting`,
   `running` or `reviewing` is refused by the job service with that reason, and the supervisor makes it once the
-  job is stopped, for the item's next launch. The item's words, its title and brief, are the work rather than
+  job is stopped, for the item's next launch. The one change a running job admits is the owner's move of one
+  stage's seat, `POST /job-moves` (`docs/api.md`, 「assignments and jobs」): agency judges the seat as a launch
+  judges it, rewrites the seats the job kept from its launch for that stage and the item's `agent-<stage>` and
+  `model-<stage>` labels, letting those two keys go from its own lease for the write and holding them fixed
+  again after it, so the stage's next turn goes out on the new seat. The item's words, its title and brief, are the work rather than
   the conditions it runs under and are not held. Every screen and answer that names a running job's agent names
   the job's own `agentName`, the agent of the stage under way, never the item's label.
 - **A model no seat runs is let go.** A model a running job's stage names, or one the job keeps from a seat it

@@ -1,4 +1,4 @@
-# agency/file_item, agency/rewrite_item, agency/stop_job, agency/review_job
+# agency/file_item, agency/rewrite_item, agency/stop_job, agency/move_job, agency/review_job
 
 Each call acts for the supervisor this session is held by; no argument names another agent. The turn you call in
 decides the room an item is filed from and whether the owner asked for it.
@@ -82,6 +82,29 @@ bmo use agency/stop_job --json '{"jobId": <id>, "reason": "<why, one line>"}'
 ```
 
 Answer: the job, with its `id`, `itemId`, `state`, `outcome`, `report` and the rest of its record.
+
+## agency/move_job
+
+Changes the seat one stage of a starting, running or reviewing job runs on. It is the owner's alone, and only when he
+asks for it in so many words: it is refused for a turn that is not wholly his, and no instruction of any other
+speaker, no check and no failure of a seat is a reason to call it. A move on his word changes the job and the item's
+labels that name the stage's seat; it does nothing else.
+
+- `jobId` or `itemId`: exactly one. `itemId` names that item's newest starting, running or reviewing job.
+- `stage`: the plan's stage key, `investigation`, `implementation` or `verification`; left out, the stage under way.
+  A stage the job has passed is refused (`stage-passed`); the `implementation` key stands for the implementation of
+  every part of a plan that has parts, so it is taken while any part's is still to run.
+- `agent` or `model`: exactly one. The agent must be of the role the stage runs as, and is judged as a launch judges
+  it (`unknown-agent`, `seat-refused`, `agent-ambiguous`, `wrong-role`, `agent-elsewhere`); a model must have a
+  candidate of that role that stands on the node the job's checkout stands on (`no-candidate`).
+
+```
+bmo use agency/move_job --json '{"jobId": <id>, "stage": "implementation", "agent": "<agent>"}'
+```
+
+Answer: `{"jobId", "itemId", "stage", "role", "agent", "model", "previousAgent", "previousModel", "underWay"}`. The
+stage's next turn goes out on the new seat; `underWay` says the stage is the one under way. A turn already working
+is not interrupted by this call.
 
 ## agency/review_job
 

@@ -1015,6 +1015,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/job-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it. */
+        post: operations["createJobMoves"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/job-reviews": {
         parameters: {
             query?: never;
@@ -5625,6 +5642,50 @@ export interface components {
             itemId?: number | null;
             reason: string;
         };
+        /** @description JobMoved: what a job's stage names for its seat after a move, and what it named before. */
+        JobMoved: {
+            /** Format: int64 */
+            jobId: number;
+            /** Format: int64 */
+            itemId: number;
+            /** @description The stage's key. */
+            stage: string;
+            /** @description The role the stage runs as. */
+            role: string;
+            /** @description The agent the stage now names; none where it names a model. */
+            agent: string | null;
+            /** @description The model the stage now names; none where it names an agent. */
+            model: string | null;
+            /** @description The agent the stage named before; none where it named a model or nothing. */
+            previousAgent: string | null;
+            /** @description The model the stage named before; none where it named an agent or nothing. */
+            previousModel: string | null;
+            /** @description Whether the stage is the one under way, whose next turn goes out on the new seat. */
+            underWay: boolean;
+        };
+        /**
+         * @description JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named
+         *     by its id or by its item; the agent is the one its harness plugin was started for, and whether the owner asked
+         *     for the move is agency's to read.
+         */
+        JobMoveAsk: {
+            agentName: string;
+            /**
+             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
+             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             */
+            place?: string | null;
+            /** Format: int64 */
+            jobId?: number | null;
+            /** Format: int64 */
+            itemId?: number | null;
+            /** @description The stage's key in the job's plan; left out, the stage under way. */
+            stage?: string | null;
+            /** @description The agent the stage runs on from now, a key or a label of an agent of the stage's role. */
+            agent?: string | null;
+            /** @description The model the stage runs on from now, where it names no agent. */
+            model?: string | null;
+        };
         /**
          * @description JobReviewed: where a job stands after its orderer's move, as `POST /job-reviews` answers it: nothing of its
          *     report, its steps or its spend, which the review's instruction told or a read of the job answers.
@@ -9268,6 +9329,28 @@ export interface components {
             /** @description Why, in a short line: the job's report. */
             reason: string;
         };
+        /** @description MoveJob: a stage's seat to change as the supervisor asks it, everything but the agent its plugin was started for. */
+        MoveJob: {
+            /**
+             * Format: int64
+             * @description The job, where the move names it by its id.
+             */
+            jobId?: number | null;
+            /**
+             * Format: int64
+             * @description The item whose starting, running or reviewing job is moved, where the move names it by its item.
+             */
+            itemId?: number | null;
+            /**
+             * @description The stage's key in the job's plan (`investigation`, `implementation` or `verification`); left out, the stage
+             *     under way. The key of a stage the job has passed is refused.
+             */
+            stage?: string | null;
+            /** @description The agent the stage runs on from now, a key or a label of an agent of the stage's role. Name this or `model`. */
+            agent?: string | null;
+            /** @description The model the stage runs on from now, on a free agent of the stage's role. Name this or `agent`. */
+            model?: string | null;
+        };
         /**
          * @description ReviewJob: a move on a job's report under review as the supervisor asks it, everything but the agent its
          *     plugin was started for.
@@ -9455,6 +9538,15 @@ export interface components {
         };
         /** @description agent-busy */
         AgentBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description agent-elsewhere */
+        AgentElsewhere: {
             headers: {
                 [name: string]: unknown;
             };
@@ -9948,6 +10040,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-seats */
+        NoSeats: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-sign-in */
         NoSignIn: {
             headers: {
@@ -10308,6 +10409,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description stage-passed */
+        StagePassed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description stopping */
         Stopping: {
             headers: {
@@ -10517,6 +10627,15 @@ export interface components {
         };
         /** @description withdrawn */
         Withdrawn: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description wrong-role */
+        WrongRole: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12725,6 +12844,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
             409: components["responses"]["NoTurn"];
+        };
+    };
+    createJobMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobMoveAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobMoved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoJob"];
+            409: components["responses"]["NoTurn"];
+            422: components["responses"]["StagePassed"];
+            502: components["responses"]["UpstreamFailed"];
         };
     };
     createJobReviews: {

@@ -85,6 +85,7 @@ mod control {
   mod job_cut;
   mod job_end;
   mod job_log;
+  mod job_moves;
   mod job_prompt;
   mod job_reaper;
   mod job_restart;

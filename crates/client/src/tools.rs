@@ -23,6 +23,9 @@ pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed alrea
 /// What `stop_job` does, as its server and the document both say it.
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
 
+/// What `move_job` does, as its server and the document both say it.
+pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; the stage's next turn goes out on it.";
+
 /// What `review_job` does, as its server and the document both say it.
 pub const REVIEW_JOB: &str = "Answer the check due on a job\'s report under review: ask the worker, send the work back, pass it, or put it to the owner.";
 
@@ -52,7 +55,7 @@ pub const SUPERVISOR_ACCOUNT_REMOVE: &str =
   "Remove a supervisor's own account on a chat service; the saved secret it named stays.";
 
 /// The tools the agency's MCP server lists.
-pub const TOOLS: [Tool; 15] = [
+pub const TOOLS: [Tool; 16] = [
   Tool {
     name: "file_item",
     description: FILE_ITEM,
@@ -73,6 +76,13 @@ pub const TOOLS: [Tool; 15] = [
     input: "StopJob",
     output: "Job",
     route: "POST /job-stops",
+  },
+  Tool {
+    name: "move_job",
+    description: MOVE_JOB,
+    input: "MoveJob",
+    output: "JobMoved",
+    route: "POST /job-moves",
   },
   Tool {
     name: "review_job",

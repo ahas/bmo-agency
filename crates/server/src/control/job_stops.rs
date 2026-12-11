@@ -27,25 +27,7 @@ impl Route for StopJob {
       return Err(bad("a job's stop: reason says why, in a short line".to_owned()));
     }
 
-    let Some(mark) = turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()) else {
-      return Err(
-        Refused::new(
-          StatusCode::CONFLICT,
-          format!("{} is carrying no turn to stop a job for", ask.agent_name),
-        )
-        .with_code("no-turn"),
-      );
-    };
-
-    if !mark.privileged {
-      return Err(
-        Refused::new(
-          StatusCode::CONFLICT,
-          format!("{}'s turn is not the owner's alone, and only the owner stops a job", ask.agent_name),
-        )
-        .with_code("not-owner"),
-      );
-    }
+    owner_turn(&ask.agent_name, ask.place.as_deref(), "stop")?;
 
     let id = match (ask.job_id, ask.item_id) {
       (Some(job), None) => job,
@@ -58,8 +40,32 @@ impl Route for StopJob {
   }
 }
 
-// The newest job of an item that is starting or running.
-async fn running_job_of(db: &sea_orm::DatabaseConnection, item: i64) -> Result<i64, Refused> {
+/// Whether the turn the named agent carries now is the owner's alone: refused 409 `no-turn` for an agent carrying
+/// none and 409 `not-owner` for one whose turn holds a message of anyone else's. `verb` is what the call does to
+/// a job, in the sentences of those refusals.
+pub(super) fn owner_turn(agent: &str, place: Option<&str>, verb: &str) -> Result<(), Refused> {
+  let Some(mark) = turn_marks::of_caller(agent, place) else {
+    return Err(
+      Refused::new(StatusCode::CONFLICT, format!("{agent} is carrying no turn to {verb} a job for"))
+        .with_code("no-turn"),
+    );
+  };
+
+  if !mark.privileged {
+    return Err(
+      Refused::new(
+        StatusCode::CONFLICT,
+        format!("{agent}'s turn is not the owner's alone, and only the owner may {verb} a job"),
+      )
+      .with_code("not-owner"),
+    );
+  }
+
+  Ok(())
+}
+
+// The newest job of an item that is starting, running or reviewing.
+pub(super) async fn running_job_of(db: &sea_orm::DatabaseConnection, item: i64) -> Result<i64, Refused> {
   let row = one(
     db,
     r#"SELECT "id" FROM "jobs" WHERE "item_id" = $1 AND "state" IN ('starting', 'running', 'reviewing')

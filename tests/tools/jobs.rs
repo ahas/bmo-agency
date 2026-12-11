@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use axum::extract::Path as Route;
 use axum::http::StatusCode;
 use axum::{Json, Router};
-use bmo_agency_client::{FileItem, ItemRewrite, ReviewJob, StopJob};
+use bmo_agency_client::{FileItem, ItemRewrite, MoveJob, ReviewJob, StopJob};
 use jobs_tool::{CAPABILITY, ENTRIES, NAMESPACE, call_with, full_name};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
@@ -180,6 +180,7 @@ fn the_manifest_declares_each_entry_as_the_tool_answers_it_and_each_schema_is_it
   for (name, schema) in [
     ("file_item.json", generated::<FileItem>()),
     ("stop_job.json", generated::<StopJob>()),
+    ("move_job.json", generated::<MoveJob>()),
     ("review_job.json", generated::<ReviewJob>()),
     ("rewrite_item.json", generated::<ItemRewrite>()),
   ] {

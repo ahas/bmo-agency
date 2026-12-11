@@ -234,7 +234,7 @@ reached the way the node already reaches the tool host: over the link, behind th
 
   | Capability | Left out of the configuration | Handed in its place | The record holds |
   |---|---|---|---|
-  | `jobs.file` | `job`, `agency` | the tool host's `agency` namespace, agency's own job tools — `file_item`, `stop_job`, `review_job` (`docs/tools.md`, 「The job tools on a node」) — with the job service's queue readings `bmo/todo_list` and `bmo/todo_show` shown by name | `jobs.file` |
+  | `jobs.file` | `job`, `agency` | the tool host's `agency` namespace, agency's own job tools — `file_item`, `stop_job`, `move_job`, `review_job` (`docs/tools.md`, 「The job tools on a node」) — with the job service's queue readings `bmo/todo_list` and `bmo/todo_show` shown by name | `jobs.file` |
   | `web.pages` | `explorer` | the tool host's `web` namespace, the explorer service's `web_search` and `web_fetch` | `web.read` |
   | `documents.file` | `artifact` | the tool host's `artifact` namespace, the artifact service's own entries of its harness tools (the artifact service's `docs/api.md`) | `documents.file` |
 
