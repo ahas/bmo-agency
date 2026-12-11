@@ -691,8 +691,10 @@ statements below about either are kept for a rollback to the road a deployment l
   - what it waited on: the kind of its wait and since when, as the job's own read of its wait gives it
     (`job_waits`), the question where its log has a confirmation line naming one the session did nothing after,
     and the count of words kept from a turn that waited on a person's answer;
-  - what it left: for each checkout the job holds, the branch, the commits main lacks and the files no commit took;
-  - its last report, and, once the plan is past its investigation, the finding the plan settled;
+  - what it left: for each checkout the job holds, the branch, the commits main lacks and the files no commit took,
+    the checkouts sharing a bound of their own so that the report after them is not cut away;
+  - its last report, and, once the plan is past its investigation, the finding the plan settled, unless it is the
+    report's own text again;
   - last, the session's own text lines, repeats in a row told once with their count. The notes agency itself
     writes into the log, a word's outcome or a road's change among them, are no part of it.
 

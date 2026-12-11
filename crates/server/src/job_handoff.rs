@@ -281,7 +281,7 @@ async fn waited(ground: &Ground, job: i64, record: &Record) -> Option<String> {
   let stayed = one(
     &ground.db,
     r#"SELECT count(*) AS "count" FROM "job_words"
-       WHERE "job_id" = $1 AND "handed_at" IS NULL AND "told" = 'waiting'"#,
+       WHERE "job_id" = $1 AND "handed_at" IS NULL HAVING bool_or("told" = 'waiting')"#,
     vec![job.into()],
   )
   .await
@@ -345,7 +345,7 @@ async fn confirmation(db: &DatabaseConnection, job: i64) -> Option<String> {
 
 async fn left(ground: &Ground, job: i64, record: &Record) -> Option<String> {
   let log = &JOB_HANDOFF.log;
-  let mut checkouts = Vec::new();
+  let mut held_blocks = Vec::new();
 
   for (repository, path) in crate::job_review::held_checkouts(&ground.db, job, record.assignment).await {
     let Some(held) = outside(&path).await else { continue };
@@ -354,10 +354,11 @@ async fn left(ground: &Ground, job: i64, record: &Record) -> Option<String> {
       continue;
     }
 
-    let mut lines = vec![fill_marks(
+    let head = fill_marks(
       &log.checkout,
       &[("repository", &repository), ("branch", held.branch.as_deref().unwrap_or("(none)"))],
-    )];
+    );
+    let mut lines = Vec::new();
 
     for commit in held.commits.iter().take(log.commits) {
       lines.push(fill_marks(&log.commit, &[("commit", &cut(commit, log.commit_chars))]));
@@ -389,8 +390,20 @@ async fn left(ground: &Ground, job: i64, record: &Record) -> Option<String> {
       lines.push(fill_marks(&log.files_line, &[("files", &files)]));
     }
 
-    checkouts.push(lines.join("\n"));
+    held_blocks.push((head, lines.join("\n")));
   }
+
+  // The checkouts share `left_chars` equally, each keeping its repository and branch line whole, so one that
+  // holds a lot does not crowd out the others or the report after them.
+  let share = log.left_chars / held_blocks.len().max(1);
+  let checkouts = held_blocks
+    .into_iter()
+    .map(|(head, details)| {
+      let room = share.saturating_sub(head.chars().count() + 1);
+
+      format!("{head}\n{}", cut_text(&details, room))
+    })
+    .collect::<Vec<_>>();
 
   (!checkouts.is_empty()).then(|| fill_marks(&log.left, &[("checkouts", &checkouts.join("\n"))]))
 }
@@ -468,11 +481,15 @@ fn reported(record: &Record) -> Option<String> {
     sections.push(fill_marks(&log.report, &[("report", &cut_text(report, log.report_chars))]));
   }
 
+  // The first stage's end keeps its report as the plan's finding too, so a finding the report already says
+  // is told once.
+  let said_already = record.report.as_deref().map(str::trim);
+
   if let Some(finding) = record
     .finding
     .as_deref()
     .map(str::trim)
-    .filter(|finding| !finding.is_empty() && record.past_plan())
+    .filter(|finding| !finding.is_empty() && record.past_plan() && Some(*finding) != said_already)
   {
     sections.push(fill_marks(&log.finding, &[("finding", &cut_text(finding, log.finding_chars))]));
   }

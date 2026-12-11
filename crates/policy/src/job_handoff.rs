@@ -37,6 +37,8 @@ pub struct Log {
   pub question_chars: usize,
   pub report_chars: usize,
   pub finding_chars: usize,
+  /// The most characters the checkouts' commits and files take together, shared equally among the checkouts.
+  pub left_chars: usize,
   /// The commits outside main named under a checkout, and the characters of each.
   pub commits: usize,
   pub commit_chars: usize,

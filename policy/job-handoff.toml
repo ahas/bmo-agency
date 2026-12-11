@@ -38,6 +38,9 @@ check_chars = 200
 question_chars = 200
 report_chars = 1200
 finding_chars = 800
+# How many characters the commits and files of all the held checkouts take together, shared equally among
+# them, so the report after them is not cut away.
+left_chars = 1200
 # How many commits outside main stand under a checkout, and how many characters of each; and how many files
 # outside a commit, and how many characters of each.
 commits = 8

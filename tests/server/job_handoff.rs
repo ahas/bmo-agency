@@ -158,12 +158,14 @@ async fn a_session_that_cannot_be_asked_leaves_what_its_job_stood_on_and_not_its
     )
     .await;
 
-  for word in ["Please also cover the empty case.", "And keep the old name working."] {
+  // The pass stops at the first word no turn took, so only that one is marked waiting and the word after it is
+  // kept without a mark of its own; both stayed out.
+  for (word, told) in [("Please also cover the empty case.", "waiting"), ("And keep the old name working.", "kept")] {
     log.write(scratch.db(), said("prompt", word)).await;
     scratch
       .run(
-        r#"INSERT INTO "job_words" ("job_id", "text", "said_by", "said_at", "told") VALUES (7, $1, 'owner', 0, 'waiting')"#,
-        vec![word.into()],
+        r#"INSERT INTO "job_words" ("job_id", "text", "said_by", "said_at", "told") VALUES (7, $1, 'owner', 0, $2)"#,
+        vec![word.into(), told.into()],
       )
       .await;
   }
@@ -907,4 +909,79 @@ async fn a_review_turn_whose_prefix_moved_mid_job_asks_its_session_for_the_hando
 
   assert_eq!(kept["session"], "fresh-1");
   assert_eq!(kept["prefix"], "the prefix every command stands under now");
+}
+
+// The first stage's end writes its report as the plan's finding too, so a job at its second stage holds one text
+// in both; the handoff tells it once.
+#[tokio::test]
+async fn a_finding_that_is_the_report_again_is_told_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+  let stages = ["Investigate", "Part 1, implementation", "Part 1, verification"];
+
+  job_row(&scratch, 9, "helper", &home.path().join("nowhere").to_string_lossy(), &stages, 2).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "report" = 'The plan: change the reader first.',
+           "review_finding" = E'The plan: change the reader first.\n' WHERE "id" = 9"#,
+      vec![],
+    )
+    .await;
+
+  let text = from_log(&ground, 9, &JOB_HANDOFF.why.failed).await.text;
+
+  assert_eq!(text.matches("The plan: change the reader first.").count(), 1, "{text}");
+  assert!(text.contains("### Its last report") && !text.contains("### What its plan settled"), "{text}");
+}
+
+// A job that holds a second checkout lent to it does not have the first one's commits fill the part: each
+// checkout names its repository and branch, and the report after them stands whole.
+#[tokio::test]
+async fn a_job_holding_several_checkouts_leaves_each_one_named_and_its_report_whole() {
+  use crate::support::git::git;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+  let own = checkout_ahead(home.path(), "helper");
+  let lent = checkout_ahead(home.path(), "lender");
+  let stages = ["Investigate", "Part 1, implementation", "Part 1, verification"];
+  let report = format!("Part 1 is written. {}", "It reads the field in each place. ".repeat(20));
+
+  for (base, worker) in [(&own, "helper"), (&lent, "lender")] {
+    for number in 0..8 {
+      let name = format!("extra_{number}.rs");
+
+      std::fs::write(home.path().join(worker).join(&name), "more\n").unwrap();
+      git(&["-C", base, "add", &name]);
+      git(&["-C", base, "commit", "-q", "-m", &format!("{worker} commit {number}: {}", "x".repeat(90))]);
+    }
+  }
+
+  job_row(&scratch, 10, "helper", &own, &stages, 2).await;
+  repository(scratch.db(), "lender", &lent, &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+           "changed_at")
+         VALUES (90, 43, 'job:10', 'lender', 'held', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "jobs" SET "report" = $1 WHERE "id" = 10"#, vec![report.clone().into()])
+    .await;
+
+  let text = from_log(&ground, 10, &JOB_HANDOFF.why.failed).await.text;
+  let left = text
+    .split("### What it left in its checkouts")
+    .nth(1)
+    .and_then(|rest| rest.split("###").next())
+    .unwrap_or_else(|| panic!("{text}"));
+
+  assert!(text.contains("helper, branch work/42") && text.contains("lender, branch work/42"), "{text}");
+  assert!(left.contains("lender commit 7"), "the lent checkout names a commit too: {text}");
+  assert!(left.chars().count() < JOB_HANDOFF.log.left_chars + 200, "{} characters", left.chars().count());
+  assert!(text.contains(report.trim()), "the report stands whole: {text}");
 }
