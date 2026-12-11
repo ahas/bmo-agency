@@ -246,6 +246,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   (`docs/agent-control.md`, 「A free seat asks for the top item of its place」). A job named for it is launched on it
   all the same, at once, and when that job ends the seat is resting again with its switch untouched: a one-off
   order for an urgent fix runs on a resting seat exactly as any other named launch.
+- **Its road comes last.** A role's roads are read with its seats at work first, the free before the busy, and its
+  seats at rest after them, so a run asking as the role goes out on a road a seat at work stands on wherever one
+  does, rather than on a resting seat's that no other seat stands on.
 - **Rest is per place, and is not `enabled`.** A seat's rest belongs to the place it stands in, so resting the
   global seat of a model rests no project's seat of it, and resting one project's rests nothing else. A seat
   switched off takes no run at all and counts for nothing, which is another thing: a project put away switches its

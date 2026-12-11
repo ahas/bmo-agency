@@ -109,16 +109,24 @@ impl AgentRole {
 
   /// The role with its agents: how many of its runs go at once is the number of them switched on, and the
   /// roads its runs go out on are theirs, each once, in the order a run looks for a free agent — the agents
-  /// that carry no run first, `carrying` naming the ones that do, so a run reading the role's roads finds
-  /// the first free agent's. A role whose agents name no road follows the supervisor that asks it.
+  /// at work that carry no run first, `carrying` naming the ones that do, and the agents at rest last, since a
+  /// seat at rest takes no new run — so a run reading the role's roads finds the first free working agent's.
+  /// A role whose agents name no road follows the supervisor that asks it.
   pub fn seated(self, agents: Vec<RoleAgent>, carrying: &[String]) -> Self {
     let on: Vec<&RoleAgent> = agents.iter().filter(|agent| agent.enabled).collect();
+    let (working, resting): (Vec<&RoleAgent>, Vec<&RoleAgent>) =
+      on.iter().copied().partition(|agent| !agent.rest);
     let (free, busy): (Vec<&RoleAgent>, Vec<&RoleAgent>) =
-      on.iter().copied().partition(|agent| !carrying.contains(&agent.name));
+      working.iter().copied().partition(|agent| !carrying.contains(&agent.name));
     let mut entries: Vec<Entry> = vec![];
     let mut road_agents: Vec<String> = vec![];
 
-    for (agent, entry) in free.iter().chain(busy.iter()).filter_map(|agent| Some((agent, agent.entry()?))) {
+    for (agent, entry) in free
+      .iter()
+      .chain(busy.iter())
+      .chain(resting.iter())
+      .filter_map(|agent| Some((agent, agent.entry()?)))
+    {
       if !entries.iter().any(|held| held.provider == entry.provider && held.model == entry.model) {
         entries.push(entry);
         road_agents.push(agent.name.clone());

@@ -123,6 +123,38 @@ async fn a_run_that_holds_no_seat_goes_out_as_the_agent_its_road_was_taken_from(
   assert_eq!(taken(&busy, "claude-sonnet-5"), Some(("tr-b".to_owned(), "fable".to_owned())));
 }
 
+// A seat at rest takes no new run, so its road comes after every working seat's, a busy one's among them: a run
+// reading the role's roads first goes out on a road a working seat stands on (docs/role-agents.md, 「A seat at
+// rest」).
+#[tokio::test]
+async fn a_resting_agents_road_comes_after_every_working_agents() {
+  let scratch = Scratch::new().await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at",
+           "updated_at", "line", "provider_order", "fold_ratio")
+         VALUES ('translating', 'Translating', '[]', 1, 0, 1, 1, 'translate', '[]', 0.5)"#,
+      vec![],
+    )
+    .await;
+
+  let role = named(scratch.db(), "translating").await.unwrap().unwrap();
+  let mut resting = advised("tr-rest", "claude-opus-5-5", "fable");
+
+  resting.rest = true;
+
+  let seated =
+    role.seated(vec![resting, advised("tr-work", "claude-sonnet-5", "opus")], &["tr-work".to_owned()]);
+  let models: Vec<&str> = seated.order.entries.iter().map(|entry| entry.model.as_str()).collect();
+
+  assert_eq!(
+    models,
+    ["claude-sonnet-5", "claude-opus-5-5"],
+    "the busy working agent's road leads, and the free resting agent's comes last"
+  );
+}
+
 // A launch takes the seats its account may take, and the deployment's own, of no account, the seats of no account
 // alone; an agent on the model it may not take is named with why, one of another road is not (docs/role-agents.md,
 // 「Which agent a run takes」).
