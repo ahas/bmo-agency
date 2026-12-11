@@ -714,6 +714,45 @@ pub fn run_header(name: &str, title: &str, at: i64) -> String {
   format!("[{name} · {title} · {clock}]")
 }
 
+/// A moment as the line grammar shows it: month-day and hour-minute on the deployment's clock (UTC+9).
+pub fn line_time(at: i64) -> String {
+  let seoul = FixedOffset::east_opt(9 * 3600).expect("a fixed offset");
+
+  seoul
+    .timestamp_millis_opt(at)
+    .single()
+    .map_or_else(String::new, |at| at.format("%m-%d %H:%M").to_string())
+}
+
+/// Words put into a chat's working turn as the one line the chat page reads, which goes in at `at`.
+pub fn chat_line(words: &str, at: i64) -> String {
+  fill_marks(&DOOR_WORDS.chat.line, &[("time", &line_time(at)), ("words", words)])
+}
+
+impl Turn {
+  /// Whether the turn is the chat line's, whose words the door puts in as lines of the chat page's grammar.
+  pub fn on_chat(&self) -> bool {
+    self.line == crate::lines::chat::LINE
+  }
+
+  /// The words the door puts into this working turn: the job's own where the turn is no chat's, else the chat's
+  /// one line, `chat` standing for the words of the chat's keys.
+  pub fn spoken(&self, job: &str, chat: &str) -> String {
+    if self.on_chat() { chat_line(chat, now_ms()) } else { job.to_owned() }
+  }
+
+  /// The words of the turn's line, not yet put in: the job's own, or the chat's key's. `push_word` and the sites
+  /// that type words wrap a chat's in its line.
+  pub fn spoken_words(&self, job: &str, chat: &str) -> String {
+    if self.on_chat() { chat.to_owned() } else { job.to_owned() }
+  }
+
+  /// Words already worded for this turn, in the chat's line where the turn is a chat's.
+  pub fn wrapped(&self, words: &str) -> String {
+    if self.on_chat() { chat_line(words, now_ms()) } else { words.to_owned() }
+  }
+}
+
 /// The login a program runs under, as its environment names it: the configuration home it reads its
 /// login from, and a fingerprint of a token it was handed instead — a digest cut short, from which no
 /// token can be made back. A call a program on a node made through its home bridge names the node's login:
@@ -1644,7 +1683,7 @@ impl<W: Watch> Door<'_, W> {
         message: DOOR_WORDS.agent_view.stuck.clone(),
       })
     } else {
-      prompt_with_lead(self.herdr, pane, &self.turn.lead, text).await
+      prompt_with_lead(self.herdr, pane, &self.turn.lead, &self.turn.wrapped(text)).await
     };
 
     if said.is_err() {
@@ -2384,10 +2423,13 @@ async fn watch_turn<W: Watch>(
     let sent = if turn.prompt.starts_with('/') {
       prompt(door.herdr, pane, &turn.prompt).await
     } else if door.standing.is_some() {
-      // A resident program's turn is typed behind the line naming the run. A round's lead is nothing, so
-      // the head line is the whole of what is typed before its words are pasted.
-      let header = run_header(&turn.name, &turn.title, prompted_at);
-      let lead = if turn.lead.is_empty() { header } else { format!("{header} {}", turn.lead) };
+      // A resident program's turn is typed behind the line naming the run. A chat round's lead is nothing and
+      // so is its head: the lines it pastes are all it is handed.
+      let lead = if turn.lead.is_empty() {
+        String::new()
+      } else {
+        format!("{} {}", run_header(&turn.name, &turn.title, prompted_at), turn.lead)
+      };
 
       prompt_with_lead(door.herdr, pane, &lead, &turn.prompt).await
     } else {
@@ -2527,7 +2569,7 @@ async fn watch_turn<W: Watch>(
         compact_said = boundaries;
 
         if takes_words_mid_turn(&turn.provider) {
-          let words = DOOR_WORDS.notes.compacted.clone();
+          let words = turn.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted);
           let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &words).await {
             Ok(_) => format!("{}: its session was compacted, its words put into the turn", turn.name),
             Err(fault) => format!(
@@ -2550,7 +2592,7 @@ async fn watch_turn<W: Watch>(
       // the record as they went in.
       while let Some(cut) = watching.take_in_process_cut() {
         if takes_words_mid_turn(&turn.provider) {
-          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &cut.words).await {
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &turn.wrapped(&cut.words)).await {
             Ok(_) => format!(
               "{}: the call {} was cut, its words put into the turn: {}",
               turn.name, cut.tool, cut.words
@@ -2599,7 +2641,7 @@ async fn watch_turn<W: Watch>(
         if let Some(words) = answered.words
           && takes_words_mid_turn(&turn.provider)
         {
-          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &words).await {
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &turn.wrapped(&words)).await {
             Ok(_) => format!(
               "{}: the call {} was cut on its ask, its words put into the turn: {words}",
               turn.name, silent.tool
@@ -2675,10 +2717,14 @@ async fn watch_turn<W: Watch>(
 
         if takes_words_mid_turn(&turn.provider) {
           let words = policy::fill_marks(
-            &policy::tool_clock::TOOL_CLOCK.stall.repeat_words,
+            if turn.on_chat() {
+              &TOOL_CLOCK.chat.repeat_words
+            } else {
+              &TOOL_CLOCK.stall.repeat_words
+            },
             &[("count", &count.to_string())],
           );
-          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &words).await {
+          let said = match prompt_with_lead(door.herdr, pane, &turn.lead, &turn.wrapped(&words)).await {
             Ok(_) => format!("{}: {count} alike tool calls in a row told in its turn: {words}", turn.name),
             Err(fault) => format!(
               "{}: the alike-call words did not go in: {}: {}",
@@ -2708,7 +2754,7 @@ async fn watch_turn<W: Watch>(
     if door.watch.stopping() || door.cancelled().await {
       let now = now_ms();
       let seen = *stop_seen_at.get_or_insert(now);
-      let asks_first = turn.line != "chat";
+      let asks_first = !turn.on_chat();
 
       // A call blocked on a read or a write cannot take the stop's words; its processes are cut so the
       // words are read at the next boundary. A call still burning processor time is left to the bound.
@@ -2757,8 +2803,13 @@ async fn watch_turn<W: Watch>(
             return Err(why);
           }
 
-          let _ =
-            prompt_with_lead(door.herdr, pane, &turn.lead, &policy::run_stop::RUN_STOP.instruction).await;
+          let _ = prompt_with_lead(
+            door.herdr,
+            pane,
+            &turn.lead,
+            &turn.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop),
+          )
+          .await;
           tokio::time::sleep(every).await;
           continue;
         }
@@ -3014,7 +3065,12 @@ async fn watch_turn<W: Watch>(
       door.check_launch().await?;
       door.hand(true);
 
-      let told = prompt_with_lead(door.herdr, pane, &turn.lead, &owed).await;
+      let owed = if turn.on_chat() {
+        fill_marks(&DOOR_WORDS.chat.refused, &[("what", &owed)])
+      } else {
+        owed
+      };
+      let told = prompt_with_lead(door.herdr, pane, &turn.lead, &turn.wrapped(&owed)).await;
 
       door.questions.paid();
 
@@ -3271,7 +3327,8 @@ async fn watch_turn<W: Watch>(
         }
         RestStep::Wake => {
           let woke = wake_line(&owed, ended);
-          let went_in = match door.push_word(pane, from, &TOOL_CLOCK.round.wake_words).await {
+          let wake = door.turn.spoken_words(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words);
+          let went_in = match door.push_word(pane, from, &wake).await {
             Ok(_) => {
               let said = format!("{}: {woke}", turn.name);
 
@@ -3613,7 +3670,11 @@ async fn rest_watch<W: Watch>(
     let counts = one.log.counts.unwrap_or_default();
     let lines = resting_lines(&one.log.lines);
     let words = fill_marks(
-      &TOOL_CLOCK.round.failing_words,
+      if door.turn.on_chat() {
+        &TOOL_CLOCK.chat.failing_words
+      } else {
+        &TOOL_CLOCK.round.failing_words
+      },
       &[
         ("command", &one.command),
         ("minutes", &one.minutes.max(1).to_string()),
@@ -3689,7 +3750,8 @@ async fn stop_while_resting<W: Watch>(
     }
     None => {
       let at = door.lines().len();
-      let went_in = match door.push_word(pane, from, &policy::run_stop::RUN_STOP.instruction).await {
+      let stop = door.turn.spoken_words(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop);
+      let went_in = match door.push_word(pane, from, &stop).await {
         Ok(_) => {
           let said = format!(
             "{}: stopped while it rests, so its stop words were put into the program for a turn of its own",

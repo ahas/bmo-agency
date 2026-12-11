@@ -143,6 +143,7 @@ mod data_move;
 mod door {
   mod apart;
   mod aside;
+  mod chat_words;
   mod confirm;
   mod endpoint;
   mod execution;

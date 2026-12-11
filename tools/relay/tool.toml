@@ -1,5 +1,5 @@
 # One BMO hands a line to another person's BMO, and opens a chat into that person's room (docs/relays.md):
-# the receiver's own BMO answers it as another agent's word, never the person's, and may refuse it. Both
+# the receiver's own BMO answers it as another agent's word, never the person's, and may decline it in its answer. Both
 # sides read who sent what from the record.
 [tool]
 name = "relay"

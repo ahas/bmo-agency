@@ -876,14 +876,14 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **A run** in a supervisor's resident pane is one turn the bot put in — a round, a keepalive, a
   fold — and a run of a role is the turn its own pane carries. **A session** is the program's own
   conversation, which runs across many of them.
-- **Where a run starts.** The first line of every prompt the bot puts in names the run: its run
-  name, what it is — the room, the job and its item, a keepalive — and the time it went in. On a
-  Claude Code program that line is typed with `pane.send_text`, and the turn's words are pasted after
-  it (「The order for putting in one turn and waiting for it to end」). A job's, an upkeep turn's and a
-  run apart's words are pasted behind a typed lead that vouches for them; a room's round is pasted
-  behind the head line alone, with no lead. The transcript holds it at the head of that turn, and the
-  screen draws the whole prompt, first line included, rather than a paste marker (measured, a 42-line
-  prompt).
+- **Where a run starts.** The first line of every prompt the bot puts in a resident program for a job, an
+  upkeep turn or a run apart names the run: its run name, what it is — the job and its item, a keepalive — and
+  the time it went in. On a Claude Code program that line is typed with `pane.send_text`, and the turn's words
+  are pasted after it (「The order for putting in one turn and waiting for it to end」). Those words are pasted
+  behind a typed lead that vouches for them. A room's round has neither line nor lead: nothing is typed before
+  it, and each of its lines opens with its own tag, which the chat's page reads (`prompts/agents/chat/system.md`).
+  The transcript holds the prompt at the head of the turn, and the screen draws the whole prompt rather than a
+  paste marker (measured, a 42-line prompt).
 - **Where a run ends** is the program's own end of the turn on its screen, and the status line
   turning to rest. A run that spans more than one turn of the program — a word handed over after
   the model's last tool call opens a turn of its own — ends with the last of them: the end of a turn
@@ -1336,11 +1336,12 @@ turn reads」 says, the job's turn among them, unchanged.
   only what that round asks, since the notice reaches its own room as below.
 - **A notice's submit is no person's line.** A submit whose prompt opens on `<task-notification>` opens no
   person's turn in the place, and on a line that composes typed lines it is handed no composition.
-- **A notice's submit is marked as the program's own,** on every line: the submit hook answers it with added
-  context saying it is the harness's word that background work the agent started has ended, not a new
-  instruction nor a person's line, so the agent reads its result and goes on with the work already in hand
-  (`policy/background-work.toml`, `notice_mark`). A notice taken up inside a working turn comes with no
-  submit, so it carries no mark.
+- **A notice's submit is marked as the program's own,** on every line that carries its background in the
+  turn: the submit hook answers it with added context saying it is the harness's word that background work the
+  agent started has ended, not a new instruction nor a person's line, so the agent reads its result and goes on
+  with the work already in hand (`policy/background-work.toml`, `notice_mark`). On the chat line, which carries
+  its background apart, the hook is recorded and answers nothing: the chat's page says once what a
+  `<task-notification>` is. A notice taken up inside a working turn comes with no submit, so it carries no mark.
 - **The launch is written down with its room.** On a line that carries its background apart, the stop hook
   appends to the place's background record, `background.jsonl`, each task its stop names running that the
   record does not hold yet, under the run standing in the place: the task's id, kind and description, its
@@ -3097,10 +3098,10 @@ The measured, fixed order.
      ask it to (measured: a job's prompt put in by paste alone was read and answered with a question
      back). A job's, an upkeep turn's and a run apart's words carry a typed lead that names whose they
      are; the harness opening, `prompts/harness.md`, says such words are read and acted on, and a line on
-     a base prompt has it from the worker's standing rules. A room's round carries none: its typed line
-     is the head line naming the run, and the program's own instructions say how a round is read.
-     Measured with the lead gone, a round pasted behind the head line alone was still acted on: the
-     program ran the shell command the round gave and answered as it asked.
+     a base prompt has it from the worker's standing rules. A room's round carries none, and no head line
+     either: its lines are pasted alone, each opening with its own tag, and the chat's system page says how
+     they are read. Measured with the lead gone, a round pasted behind a head line alone was still acted on:
+     the program ran the shell command the round gave and answered as it asked.
    - **Why the paste.** Typed text is cut: 37,548 characters sent with `pane.send_text` reached the
      program as their last 430 (measured). The same text pasted after a typed lead reached it whole,
      38,929 characters with the lead, and was acted on. A 10,582-character prompt pastes in about 415ms.
@@ -3112,11 +3113,17 @@ The measured, fixed order.
    - Every word the bot puts into a Claude Code program goes in this way — a job's stop request and
      the words handed in mid-turn included — except a command of the program's own, such as the fold
      word, which is read as a command only when it stands alone.
+   - **A chat's words are lines.** What the door puts into a chat's working turn — the compaction, a stop, a refusal
+     of a command, a call the clock cut, an alike call repeated, background work unread or failing — goes in as one
+     line `[session][whisper][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
+     `policy/tool-clock.toml`, a person's typed line the hook cannot compose as `[typed][time:…]: <line>`, and
+     another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says what each calls for. A job's
+     turn keeps its sentences. A task's finished notice the chat line carries apart is told as the line
+     `[agency]` and is marked with nothing: the page says once what a `<task-notification>` is.
    - **What the lead grants follows whose words they are.** A job's and an upkeep turn's lead says the
      paste is the owner's own words. A run apart's lead says the paste is the run's task. A room's round
      has no lead at all: a round is not the owner's, it grants nothing, and what a round is and how it is
-     answered stand in the program's own instructions. Nothing is typed before a round but the head line
-     naming the run.
+     answered stand in the chat's system page. Nothing is typed before a round.
 3. See that the prompt was submitted, not only pasted. A prompt `agent.prompt` accepted can still stand in
    the input box unsent, and a program at rest with words in its box looks exactly like one that finished,
    so without this look the turn would wait on a program that was never told anything. Submitted is the
@@ -3320,8 +3327,8 @@ altogether.
 - **A prompt refused twice is never a question.** The second refusal ends the round as `unsubmitted`
   — its words never became a turn — and never as waiting on a person: nothing on the screen asks
   anybody anything, and an item held for an answer nobody is asked for stays held. A resident
-  program is started again with its box empty on the way out, since the typed line — a lead, or a
-  round's head line — is still in it.
+  program is started again with its box empty on the way out, since the typed line — a lead or
+  a job's head line — is still in it.
   The note on the run's log names what the call answered, so the cause is read there rather than
   guessed from the screen.
 - **One reset and one retry per round, never a loop.** The same wedge met again after the reset is the

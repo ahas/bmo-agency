@@ -206,9 +206,14 @@ fn wording_hold(place: &Path, payload: &Value, code_tree: &Path) -> Option<Strin
   Some(said.join(" "))
 }
 
-fn missing(why: &str) -> String {
-  format!(
-    "The owner typed this turn's line straight into this program. The round of the owner's private chat it would go with could not be composed ({why}), so it goes on as typed."
+// A typed line as the chat page reads it where the service could not compose it: the line, marked as the owner's own
+// typing, with why it goes on as typed kept on the hook's error stream.
+fn missing(text: &str, why: &str) -> String {
+  eprintln!("agent-status: the typed line was not composed: {why}");
+
+  policy::fill_marks(
+    &policy::door_words::DOOR_WORDS.chat.typed,
+    &[("time", &crate::door::turn::line_time(crate::now_ms())), ("words", text.trim())],
   )
 }
 
@@ -218,7 +223,7 @@ fn missing(why: &str) -> String {
 /// waited for however long the composing takes.
 pub async fn typed_hook_output(text: &str, session: &str, port: u16, token: Option<&str>) -> String {
   let context = match token {
-    None => missing(&format!("the program has no {CONTROL_TOKEN} to ask agency with")),
+    None => missing(text, &format!("the program has no {CONTROL_TOKEN} to ask agency with")),
     Some(token) => {
       let asked = reqwest::Client::new()
         .post(format!("http://127.0.0.1:{port}/turn-contexts"))
@@ -228,22 +233,25 @@ pub async fn typed_hook_output(text: &str, session: &str, port: u16, token: Opti
         .await;
 
       match asked {
-        Err(why) => missing(&why.to_string()),
+        Err(why) => missing(text, &why.to_string()),
         Ok(answer) => {
           let status = answer.status();
           let body: Value = answer.json().await.unwrap_or(Value::Null);
 
           match body.get("context").and_then(Value::as_str) {
             Some(context) if status.is_success() => context.to_owned(),
-            _ => missing(&format!(
-              "agency answered {}{}",
-              status.as_u16(),
-              body
-                .get("error")
-                .and_then(Value::as_str)
-                .map(|error| format!(": {error}"))
-                .unwrap_or_default()
-            )),
+            _ => missing(
+              text,
+              &format!(
+                "agency answered {}{}",
+                status.as_u16(),
+                body
+                  .get("error")
+                  .and_then(Value::as_str)
+                  .map(|error| format!(": {error}"))
+                  .unwrap_or_default()
+              ),
+            ),
           }
         }
       }
@@ -416,7 +424,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
       eprintln!("agent-status: {why}");
     }
 
-    return vec![notice_mark_output()];
+    // The notice's words reach the chat as the line `[agency]` tells; nothing is added to the turn here.
+    return vec![];
   }
 
   if kind == "stop"

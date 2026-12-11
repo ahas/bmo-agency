@@ -489,8 +489,7 @@ both. `road-verbs` is what agency asks a room's road, for a caller that holds it
   person's account id where the sender names one. The receiving BMO's own session is started or taken up and
   the line goes into it as a turn, marked as another BMO's word and never privileged.
 - **The answer is the record,** `{ "relay": Relay, "answer": <the receiving BMO's answer or null> }`, 201
-  where the line was taken. A receiving BMO that answers the refusal marker is answered 409 `relay-refused`, a
-  BMO in a turn 409 `relay-busy`, and a turn that failed 422 `relay-failed`; each is also recorded with the
+  where the line was taken. A receiving BMO in a turn is answered 409 `relay-busy`, and a turn that failed 422 `relay-failed`; each is also recorded with the
   state it came to. An unknown receiving BMO is 404 `unknown-supervisor`, an unknown sender 422
   `unknown-sender`, a line to itself 409 `relay-to-self`, a line to another supervisor of the same person 422
   `relay-to-supervisor` (the two meet in a room one of them answers, by the name that wakes the other), and a

@@ -1,8 +1,7 @@
 # bmo/relay, bmo/chat
 
 Both hand a line from you to another person's BMO. The sender is always the agent whose turn makes the call; no
-argument names it. The receiving BMO reads the line as another agent's word, never its person's, and may refuse
-it. Every line is recorded for both sides, whatever came of it. A call waits until the receiving BMO's turn ends. Neither reaches another
+argument names it. The receiving BMO reads the line as another agent's word, never its person's, and may decline it in its answer. Every line is recorded for both sides, whatever came of it. A call waits until the receiving BMO's turn ends. Neither reaches another
 supervisor of your own person: say the line in a room it answers, by the name that wakes it.
 
 ## bmo/relay
@@ -47,6 +46,5 @@ An answer with `isError: true` is a refusal; its text says why.
 | `<BMO> is another supervisor of the same person` | Say the line in a room that supervisor answers, by the name that wakes it, instead. |
 | `No supervisor named <BMO> is held` | Check the BMO's name and call again with the exact name. |
 | `<BMO> is not the BMO of the person named` | Leave `person` out, or pass that BMO's person's account id. |
-| `<BMO> refused the line` | The receiving BMO would not take it; tell the asker, and do not send it again unasked. |
 | `<BMO> did not take the line: ...` | Its session could not take it (busy or failed); tell the asker, and call again later if they still want it sent. |
 | `agency stands no places to carry sessions on`, `agency could not be asked ...` | Agency cannot carry the line now; tell the asker it was not sent. |

@@ -13,6 +13,7 @@ use harness_providers::claude_code::ClaudeCode;
 use policy::fill_marks;
 use policy::handoff::HANDOFF;
 use policy::providers::Turns;
+use policy::resident_turn::RESIDENT_TURN;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
 use serde_json::{Value, json};
 use store::all;
@@ -136,6 +137,8 @@ pub struct Watched<'a> {
   pub cut: Option<String>,
   /// Where the answer's text goes while the turn runs, for a reader of the session.
   pub shown: Option<OutputWatch<'a>>,
+  /// Whether the turn is the chat line's, whose clock words are the one lines its page reads.
+  pub chat: bool,
 }
 
 impl<'a> Watched<'a> {
@@ -207,7 +210,11 @@ impl Watch for Watched<'_> {
   }
 
   fn tool_clock(&self) -> Option<crate::door::tool_clock::ToolClock> {
-    Some(crate::door::tool_clock::ToolClock::from(&policy::tool_clock::TOOL_CLOCK.call))
+    Some(if self.chat {
+      crate::door::tool_clock::ToolClock::chat()
+    } else {
+      crate::door::tool_clock::ToolClock::from(&policy::tool_clock::TOOL_CLOCK.call)
+    })
   }
 
   // Kept as the turn's waiting for its read and published as `turn.changed`, as a card's wait is.
@@ -619,6 +626,7 @@ pub async fn run_turn(
     bound: bound.map(|bound| (bound, carried.ms)),
     cut: None,
     shown,
+    chat: line == crate::lines::chat::LINE,
   };
   let resident = harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
@@ -643,7 +651,11 @@ pub async fn run_turn(
       },
       line: line.to_owned(),
       provider: provider.to_owned(),
-      lead: pasted_lead(),
+      lead: if line == crate::lines::chat::LINE {
+        RESIDENT_TURN.round_lead.clone()
+      } else {
+        pasted_lead()
+      },
       trusts_folder: true,
       ends_what_it_starts: false,
       clock: None,

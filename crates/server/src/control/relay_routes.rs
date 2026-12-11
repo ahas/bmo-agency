@@ -147,13 +147,6 @@ async fn carry(call: Call, ask: Ask, kind: &str) -> Result<Response, Refused> {
         Verdict::Delivered => {
           Ok(answer(StatusCode::CREATED, json!({ "relay": record, "answer": end.answer })))
         }
-        Verdict::Refused => Err(
-          Refused::new(
-            StatusCode::CONFLICT,
-            format!("{} refused the line: the receiving BMO would not take it", line.to),
-          )
-          .with_code("relay-refused"),
-        ),
         Verdict::Failed(reason) => Err(
           Refused::new(
             StatusCode::UNPROCESSABLE_ENTITY,

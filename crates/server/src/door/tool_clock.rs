@@ -134,6 +134,20 @@ impl From<&CallClock> for ToolClock {
   }
 }
 
+impl ToolClock {
+  /// The clock a chat's turn is held to: the same bounds, and the words put into the turn where a call is cut as the
+  /// one lines the chat page reads (`policy/tool-clock.toml`, `[chat]`).
+  pub fn chat() -> Self {
+    let words = &policy::tool_clock::TOOL_CLOCK.chat;
+    let mut clock = Self::from(&policy::tool_clock::TOOL_CLOCK.call);
+
+    clock.in_process_cut = words.in_process_cut.clone();
+    clock.silent.cut = words.cut.clone();
+    clock.silent.cut_background = words.cut_background.clone();
+    clock
+  }
+}
+
 /// One tool call as the record names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUse {

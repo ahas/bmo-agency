@@ -112,3 +112,22 @@ person = "typed in directly · started {at}"
 running = "running · {name} · {title} · started {at}"
 rested_after_person = "resting · since {at} · last was typed in directly"
 rested_after_run = "resting · since {at} · last run {name}"
+
+# What the door puts into a chat's working turn, each as one line the chat page reads (prompts/agents/chat/system.md,
+# 「Tags」): `line` is the system line every such word stands in, `{time}` the moment it went in as the deployment's
+# clock reads it and `{words}` one of the words below; the chat's turns carry no typed lead or head line before them.
+# The words a job's turn is put into keep their texts above.
+[chat]
+line = "[session][whisper][time:{time}]: {words}"
+# Put in beside a compaction boundary, once the record shows one.
+compacted = "compacted"
+# Put in where a turn is stopped from outside: the page says how the session ends then.
+stop = "stop"
+# A command that stopped on a confirmation and was refused: `{what}` is the words the refusal was given.
+refused = "refused: {what}"
+# The line a person's typed line stands in where the service cannot compose it: `{time}` and `{words}` as above.
+typed = "[typed][time:{time}]: {words}"
+# The line another person's BMO's words stand in where they go into a turn of this one (docs/relays.md): `{from}` is
+# the sending BMO, `{time}` and `{words}` as above. The page says the words are another supervisor's, never a
+# person's.
+relay = "[bmo:{from}][time:{time}]: {words}"

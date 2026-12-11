@@ -113,6 +113,24 @@ pub struct BackgroundStop {
   pub left: String,
 }
 
+/// What the door puts into a chat's working turn, each as one line of the chat page's grammar.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatWords {
+  /// The line every such word stands in; `{time}` and `{words}` are filled.
+  pub line: String,
+  /// Put in beside a compaction boundary.
+  pub compacted: String,
+  /// Put in where a turn is stopped from outside.
+  pub stop: String,
+  /// A command that stopped on a confirmation and was refused; `{what}` is filled.
+  pub refused: String,
+  /// The line a person's typed line stands in where it could not be composed; `{time}` and `{words}` are filled.
+  pub typed: String,
+  /// The line another person's BMO's words stand in; `{from}`, `{time}` and `{words}` are filled.
+  pub relay: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DoorWords {
@@ -126,6 +144,7 @@ pub struct DoorWords {
   pub agent_view: AgentView,
   pub background_stop: BackgroundStop,
   pub status_line: StatusLine,
+  pub chat: ChatWords,
 }
 
 crate::part!(pub DOOR_WORDS: DoorWords = "door-words.toml");

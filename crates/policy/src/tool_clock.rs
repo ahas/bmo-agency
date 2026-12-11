@@ -10,6 +10,7 @@ pub struct ToolClock {
   pub turn: TurnClock,
   pub round: RoundClock,
   pub stall: StallClock,
+  pub chat: ChatClock,
 }
 
 #[derive(Debug, Deserialize)]
@@ -136,6 +137,26 @@ pub struct StallClock {
   pub repeat_stop: usize,
   /// Why the job stopped then, its end's reason told to its orderer: `{count}`.
   pub repeat_stop_why: String,
+}
+
+/// The words put into a chat's working turn where the clock acts on its calls, each as the one line the chat page
+/// reads under the session tag.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatClock {
+  /// A call with no process of its own was cut; `{tool}` and `{seconds}` are filled.
+  pub in_process_cut: String,
+  /// A silent call was cut on the supervisor's verdict; `{tool}`, `{seconds}` and `{why}` are filled.
+  pub cut: String,
+  /// The background command a resting round waits on was cut; the marks of `cut`.
+  pub cut_background: String,
+  /// A call was made again and again; `{count}` is filled.
+  pub repeat_words: String,
+  /// The notice of the turn's background work never went into a turn of the session.
+  pub wake_words: String,
+  /// A background command's own log keeps reporting failures; `{command}`, `{minutes}`, `{failed}`, `{passed}` and
+  /// `{log}` are filled.
+  pub failing_words: String,
 }
 
 crate::part!(pub TOOL_CLOCK: ToolClock = "tool-clock.toml");

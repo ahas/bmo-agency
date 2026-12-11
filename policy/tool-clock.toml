@@ -176,3 +176,16 @@ repeat_say = 5
 repeat_stop = 20
 repeat_stop_why = "stopped: {count} of its tool calls were the same call answered the same, so it was looping."
 repeat_words = "{count} of your tool calls were the same call, each answered the same. Doing it again will not change the answer: read what it answered, then do something else, or say what blocks you."
+
+# The words put into a chat's working turn where the clock acts on its calls, each in the one-line shape the chat
+# page reads under the session tag (policy/door-words.toml `[chat]`). `{tool}` is the call, `{seconds}` its age at the
+# cut, `{why}` the supervisor's reason, `{count}` how many alike calls ran in a row; a failing command's marks are
+# those of the job's words above. What each calls for is the page's.
+[chat]
+in_process_cut = "call cut: {tool} after {seconds}s, no process of its own and no answer"
+cut = "call cut: {tool} after {seconds}s, no new output: {why}"
+cut_background = "call cut: background {tool} after {seconds}s, no new output: {why}"
+repeat_words = "repeated call ×{count}"
+wake_words = "background unread: the notice of your background work has not gone into a turn of yours"
+failing_words = "background failing: {command}, {minutes}m, {failed} failed, {passed} passed, log {log}"
+

@@ -763,17 +763,9 @@ async fn a_typed_line_goes_on_with_a_line_saying_why_where_the_service_cannot_co
   // A port nothing listens on: one bound and let go.
   let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
 
-  assert!(
-    context(typed_hook_output("plan", SESSION, gone, None).await)
-      .contains("could not be composed (the program has no AGENCY_CONTROL_TOKEN to ask agency with)")
-  );
-  assert!(
-    context(typed_hook_output("plan", SESSION, refused, Some("t")).await)
-      .contains("(agency answered 501: no consumer composes a typed line)")
-  );
-  assert!(
-    context(typed_hook_output("plan", SESSION, gone, Some("t")).await).ends_with("so it goes on as typed.")
-  );
+  assert!(context(typed_hook_output("plan", SESSION, gone, None).await).starts_with("[typed][time:"));
+  assert!(context(typed_hook_output("plan", SESSION, refused, Some("t")).await).ends_with("]: plan"));
+  assert!(context(typed_hook_output("plan", SESSION, gone, Some("t")).await).ends_with("]: plan"));
 }
 
 /// lets through a shell command that reaches a unit's port, its store or its token files: the machine is the
@@ -830,6 +822,18 @@ fn a_dsh_shell_refuses_before_it_runs_and_runs_every_other_command() {
 
 const NOTICE: &str = "<task-notification>\n<task-id>a60</task-id>\n<status>completed</status>\n<result>Six sets.</result>\n</task-notification>";
 
+/// a notice the program hands itself on a line that carries nothing apart is marked as the harness's own word,
+/// where the chat line's page says it once instead
+#[tokio::test]
+async fn a_notice_on_a_line_carrying_nothing_apart_is_marked_as_the_harness_s_own() {
+  let hook = Hook::new();
+  let notice = json!({ "session_id": "s", "prompt": NOTICE });
+
+  begin_run(hook.path(), "job:1", "a job", now(), BTreeMap::new()).unwrap();
+
+  assert_eq!(hook.call("submit", &[], &notice).await, [notice_mark_output()]);
+}
+
 /// on a line that carries its background apart, a stop writes each task it names running under the room of the
 /// run standing in the place, once; the notice's submit is written beside it and is the program's own turn,
 /// opening no person's turn and composing nothing; and the run closes at the stop with the work still running
@@ -861,10 +865,9 @@ async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice
 
   let notice = json!({ "session_id": "s", "prompt": NOTICE });
 
-  assert_eq!(
-    hook.call("submit", &carry, &notice).await,
-    [notice_mark_output()],
-    "a notice is composed nothing and marked as the harness's own"
+  assert!(
+    hook.call("submit", &carry, &notice).await.is_empty(),
+    "a notice is composed nothing and marked nothing: the page says what a task notification is"
   );
 
   let run = read_run(hook.path()).unwrap();
