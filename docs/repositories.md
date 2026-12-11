@@ -209,6 +209,12 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   job is stopped, for the item's next launch. The item's words, its title and brief, are the work rather than
   the conditions it runs under and are not held. Every screen and answer that names a running job's agent names
   the job's own `agentName`, the agent of the stage under way, never the item's label.
+- **A model no seat runs is let go.** A model a running job's stage names, or one the job keeps from a seat it
+  was let in on or a road of its agent it moved onto, whose agents in the stage's role are all switched off, at
+  rest or of another account than the launch was for — none following its asker — is never taken up by the line.
+  The stage then runs as its role, a free agent of it on that agent's own road, rather than waiting for that model
+  for good; the journal says so for the job. A model no agent of the role stands on at all is walked as it is
+  named.
 - **A launch whose agent is busy is refused** 409 `agent-busy` at once, its sentence naming the rule, one run
   at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
   each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing

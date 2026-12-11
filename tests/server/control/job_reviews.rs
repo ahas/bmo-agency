@@ -1266,6 +1266,170 @@ async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
   );
 }
 
+// A stage naming a model whose seats of its role are all switched off is seated as its role: the line would never
+// let a turn waiting for that model in, so the stage takes a free agent of its role on that agent's own road
+// (docs/repositories.md, 「A model no seat runs」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_naming_a_model_no_seat_runs_takes_a_free_agent_of_its_role() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+
+  deepseek_balance(&ground, 5.0).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled")
+         VALUES ('switched-off', 'worker', 'registered', 'model-no-seat-runs', 0)"#,
+      vec![],
+    )
+    .await;
+  running(&scratch, "worker-m", 57, 117, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "todo",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": null, "model": null, "role": "worker" },
+      "implementation": { "agent": null, "model": "model-no-seat-runs", "role": "worker" },
+      "verification": { "agent": null, "model": null, "role": "worker" }
+    }
+  });
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = 'scout-01', "role" = 'scout',
+           "item_provider" = 'deepseek', "item_model" = 'example-one' WHERE "id" = 57"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground.clone(),
+    Some(sessions),
+    57,
+    agency_server::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+      fresh: false,
+    },
+  )
+  .await;
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "item_agent", "item_model" FROM "jobs" WHERE "id" = 57"#,
+    vec![57.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let agent = row.try_get::<Option<String>>("", "item_agent").unwrap();
+  let model = row.try_get::<Option<String>>("", "item_model").unwrap();
+
+  assert!(
+    agent.as_deref().is_some_and(|agent| agent.starts_with("worker-")),
+    "the stage takes a free agent of its role: {agent:?}"
+  );
+  assert!(
+    model.as_deref().is_some_and(|model| model != "model-no-seat-runs"),
+    "the stage goes out on the agent's own road, not the model no seat runs: {model:?}"
+  );
+
+  // The stage's next turn reads the let-go model as a stage naming neither does: it keeps the road it went out on.
+  work::carry_review_turn(
+    ground,
+    Some(StandIn::answering(&[("The stage is done again.", "s-2")])),
+    57,
+    agency_server::job_review::Turn {
+      words: "Do this stage again.".into(),
+      resume: None,
+      fresh: false,
+    },
+  )
+  .await;
+
+  let again =
+    store::one(scratch.db(), r#"SELECT "item_model" FROM "jobs" WHERE "id" = 57"#, vec![57.into()])
+      .await
+      .unwrap()
+      .unwrap()
+      .try_get::<Option<String>>("", "item_model")
+      .unwrap();
+
+  assert_eq!(again, model, "the next turn of the stage keeps the road its first turn went out on");
+}
+
+// A job whose row keeps a model whose seats of its role are all switched off — one a stage of it was let in on
+// before that seat was switched off — goes out as its role rather than waiting for that model for good
+// (docs/repositories.md, 「A model no seat runs」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_kept_on_a_model_no_seat_runs_goes_out_as_its_role() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+
+  deepseek_balance(&ground, 5.0).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled")
+         VALUES ('switched-off', 'worker', 'registered', 'model-no-seat-runs', 0)"#,
+      vec![],
+    )
+    .await;
+  running(&scratch, "worker-m", 58, 118, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "todo",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": null, "model": null, "role": "worker" },
+      "implementation": { "agent": null, "model": null, "role": "worker" },
+      "verification": { "agent": null, "model": null, "role": "worker" }
+    }
+  });
+
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = NULL, "role" = 'worker',
+           "item_provider" = 'registered', "item_model" = 'model-no-seat-runs' WHERE "id" = 58"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground,
+    Some(sessions),
+    58,
+    agency_server::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+      fresh: false,
+    },
+  )
+  .await;
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "item_agent", "item_model" FROM "jobs" WHERE "id" = 58"#,
+    vec![58.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let model = row.try_get::<Option<String>>("", "item_model").unwrap();
+
+  assert!(
+    model.as_deref().is_some_and(|model| model != "model-no-seat-runs"),
+    "the turn is let in on a seat of its role and goes out on that seat's road: {model:?}"
+  );
+}
+
 // A job's turn asking for a seat of its role, on the road its turn goes out on; `agent` names the one seat it
 // asks for alone where it names one (docs/role-agents.md, 「Which agent a run takes」).
 fn stage_ask<'a>(job: i64, agent: Option<&'a str>) -> Asked<'a> {

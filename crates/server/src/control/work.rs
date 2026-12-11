@@ -2345,7 +2345,8 @@ async fn wait_for_road(
       continue;
     }
 
-    let item = item_model_of_job(ground, job.id).await;
+    let role = role_of_job(ground, job.id).await;
+    let item = taken_model(ground, job.id, &role).await;
     let orderer = orderer_of_job(ground, job.id).await;
     let asked_by = Some(orderer.as_str())
       .filter(|name| !name.is_empty())
@@ -2354,7 +2355,7 @@ async fn wait_for_road(
 
     if road::for_job(
       ground,
-      Some(&role_of_job(ground, job.id).await),
+      Some(&role),
       Some(job.worker),
       item.as_ref(),
       &[],
@@ -2394,14 +2395,35 @@ pub async fn carry_job<C: Carrier>(
   crate::places::checkouts::ensure_support_checkout(ground, job.worker).await?;
 
   let role = role_of_job(ground, job.id).await;
-  let role = Some(role.as_str());
-  let asked_by = Some(job.holder).filter(|name| !name.is_empty());
-  let item = item_model_of_job(ground, job.id).await;
+  let item = taken_model(ground, job.id, &role).await;
   let item = item.as_ref();
   // The fallback road of the job's agent the job moved onto, where it did, in this turn or an earlier one: it stays
   // there to its end, so a turn of a job that moved goes out on that road again without asking the road it left
-  // (docs/role-agents.md, 「An agent's roads」).
-  let standing = standing_road(ground, job.id).await;
+  // (docs/role-agents.md, 「An agent's roads」) — unless no seat the job may take runs it any longer, when the
+  // turn goes out as its role (docs/repositories.md, 「A model no seat runs」).
+  let standing = match standing_road(ground, job.id).await {
+    Some(road)
+      if !seat_runs(
+        ground,
+        &role,
+        launch_account(ground, job.id).await,
+        Some(&road.provider),
+        &road.model,
+      )
+      .await =>
+    {
+      println!(
+        "job {}: no seat of the {role} role it may take runs the road {} {} it moved onto, so its turn goes out \
+         as its role",
+        job.id, road.provider, road.model
+      );
+
+      None
+    }
+    standing => standing,
+  };
+  let role = Some(role.as_str());
+  let asked_by = Some(job.holder).filter(|name| !name.is_empty());
   // The model the job was asked on, written back on its row where it leaves a fallback that cannot carry it; none
   // where the job stood on a fallback before this carrying began, whose row names that fallback's alone.
   let asked_on = item.filter(|_| standing.is_none()).cloned();
@@ -3134,6 +3156,68 @@ pub(crate) async fn orderer_has_road(ground: &Ground, orderer: Option<&str>) -> 
     .is_some()
 }
 
+/// The model a job's turn goes out on as its row keeps it — its item's, or the one a stage of it was let in on —
+/// where a seat the job may take runs it; none where it names none, or where no such seat does, the turn then
+/// going out as its role on the roads of the role's seats (docs/repositories.md, 「A model no seat runs」).
+async fn taken_model(ground: &Ground, id: i64, role: &str) -> Option<Pin> {
+  let pin = item_model_of_job(ground, id).await?;
+
+  if seat_runs(ground, role, launch_account(ground, id).await, Some(&pin.provider), &pin.model).await {
+    return Some(pin);
+  }
+
+  println!(
+    "job {id}: no seat of the {role} role it may take runs {} {}, so its turn goes out as its role",
+    pin.provider, pin.model
+  );
+
+  None
+}
+
+/// Whether the role's seats still run this model for a job: true where no agent of the role stands on it at all,
+/// the model then walked as it is named, and otherwise only where one the job may take does — switched on, at
+/// work rather than at rest, of the account the job's launch was for — or one that follows its asker. A role that
+/// cannot be read is taken to run it, so a reading that fails moves no job off its model.
+async fn seat_runs(
+  ground: &Ground,
+  role: &str,
+  account: Option<i64>,
+  provider: Option<&str>,
+  model: &str,
+) -> bool {
+  let Ok(Some(held)) = crate::agent_roles::named(&ground.db, role).await else {
+    return true;
+  };
+  let on_it = |agent: &crate::role_agents::RoleAgent| {
+    agent
+      .roads()
+      .iter()
+      .any(|road| road.model == model && provider.is_none_or(|provider| road.provider == provider))
+  };
+
+  if !held.agents.iter().any(on_it) {
+    return true;
+  }
+
+  held.agents.iter().any(|agent| {
+    agent.enabled
+      && !agent.rest
+      && account.is_none_or(|account| agent.owner_account.is_none_or(|owner| owner == account))
+      && (agent.entry().is_none() || on_it(agent))
+  })
+}
+
+/// The account a job's launch was for, as its stage seats keep it; none where they keep none.
+async fn launch_account(ground: &Ground, id: i64) -> Option<i64> {
+  let row = one(&ground.db, r#"SELECT "stage_seats" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .ok()
+    .flatten()?;
+  let kept = row.try_get::<Option<String>>("", "stage_seats").ok().flatten();
+
+  StageSeats::read(kept.as_deref())?.account
+}
+
 /// The model a job's item names, as its row keeps it from the launch (docs/repositories.md, 「A model an item
 /// names」); none where its item named none.
 pub async fn item_model_of_job(ground: &Ground, id: i64) -> Option<Pin> {
@@ -3241,10 +3325,24 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   let current_agent: Option<String> = row.try_get("", "item_agent").map_err(|why| why.to_string())?;
   let current_model: Option<String> = row.try_get("", "item_model").map_err(|why| why.to_string())?;
   let current_role: String = row.try_get("", "role").map_err(|why| why.to_string())?;
-  let same = match (&seat.agent, &seat.model) {
+  let role = seat.role.as_deref().unwrap_or(&current_role);
+  // A model the stage names whose seats of its role are all off is let go before anything is judged: the line would
+  // never let a turn waiting for it in, so the stage runs as its role, as a stage naming neither does
+  // (docs/repositories.md, 「A model no seat runs」).
+  let model = match seat.model.as_deref() {
+    Some(model) if seat.agent.is_none() && !seat_runs(ground, role, config.account, None, model).await => {
+      println!(
+        "job {id}: no seat of the {role} role it may take runs {model}, so its stage {key} runs as its role"
+      );
+
+      None
+    }
+    model => model,
+  };
+  let same = match (&seat.agent, model) {
     (Some(agent), _) => current_agent.as_deref() == Some(agent.as_str()),
     (None, Some(model)) => {
-      current_model.as_deref() == Some(model.as_str())
+      current_model.as_deref() == Some(model)
         && seat.role.as_deref().is_none_or(|role| role == current_role)
     }
     // A stage naming neither runs as its role: the same role keeps the seat it has, and another role asks for a
@@ -3265,7 +3363,6 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     return Ok(true);
   }
 
-  let role = seat.role.as_deref().unwrap_or(&current_role);
   // The node the job's checkout stands on, where it stands on one: a run works in that checkout, so a stage's
   // agent must stand where it does (docs/role-agents.md, 「What an agent is」).
   let worker: String = row.try_get("", "worker_name").map_err(|why| why.to_string())?;
@@ -3279,7 +3376,7 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   let seats = crate::role_agents::item_seats(
     ground,
     seat.agent.as_deref(),
-    seat.model.as_deref(),
+    model,
     role,
     config.account,
     &config.place,
