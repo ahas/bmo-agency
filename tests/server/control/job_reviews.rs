@@ -4299,6 +4299,80 @@ async fn a_rework_after_a_failed_verification_runs_on_to_the_verification() {
   assert!(held.instructed().is_empty(), "nothing was told to the orderer: {:?}", held.instructed());
 }
 
+// A verification handed back to its implementation and run on again writes the change's files anew from what the
+// branches hold then: a repository whose diff is mended has the new content in its file, and one whose change is
+// gone leaves no file in the folder and no name in the instruction, the rest still passing the bound
+// (docs/job-review.md, 「The turns the review asks for」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rework_after_a_failed_verification_hands_the_change_over_again_as_files_written_anew() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(133, item(133, "leased", json!({ "roomId": -5 })));
+  running(&scratch, "worker-rw", 86, 133, &fixed_plan()).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 86"#, vec![]).await;
+
+  let kept = changed_repository(&scratch, home.path(), "worker-rw", 133, 3_000).await;
+  let gone = changed_repository(&scratch, home.path(), "other-rw", 133, 3_000).await;
+  let folder = change_files(&ground, "worker-rw", 133);
+
+  said_done(&ground, 86, &[]).await;
+
+  let first = agency_server::job_review::reported(&ground, 86, "The change is made.", None, true)
+    .await
+    .expect("the implementation ran on to the verification");
+
+  assert!(first.words.contains("stage 3 of 3"), "{}", first.words);
+  assert!(folder.join("worker-rw.diff").exists() && folder.join("other-rw.diff").exists());
+  assert!(first.words.contains("other-rw.diff"), "{}", first.words);
+
+  // The verifier's report fails the change: it goes back to the implementation.
+  agency_server::job_review::reported(&ground, 86, "The change does not hold.", None, true).await;
+
+  assert_eq!(
+    stands(&scratch, 86).await,
+    json!({ "stage": 2, "waits": null, "turn": "work" }),
+    "the failed change went back to the implementation"
+  );
+
+  // The rework mends one repository and takes the other's change away.
+  let at = crate::support::git::at(std::path::Path::new(&kept));
+
+  std::fs::OpenOptions::new()
+    .append(true)
+    .open(std::path::Path::new(&kept).join("big.txt"))
+    .and_then(|mut file| std::io::Write::write_all(&mut file, b"mended line\n"))
+    .unwrap();
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-a", "-m", "mend"]);
+  crate::support::git::git(&["-C", &gone, "checkout", "-q", "main"]);
+  crate::support::git::git(&["-C", &gone, "branch", "-q", "-D", "work/133"]);
+
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 86"#, vec![]).await;
+  said_done(&ground, 86, &[]).await;
+
+  let again = agency_server::job_review::reported(&ground, 86, "The change is mended.", None, true)
+    .await
+    .expect("the rework ran on to the verification again");
+
+  assert!(again.words.contains("stage 3 of 3"), "{}", again.words);
+
+  let mended = std::fs::read_to_string(folder.join("worker-rw.diff")).unwrap();
+
+  assert!(mended.contains("+mended line"), "the file holds the new content");
+  assert!(
+    mended.len() > policy::job_review::JOB_REVIEW.stage_diff_most,
+    "the rest still passes the bound"
+  );
+  assert!(again.words.contains("worker-rw.diff"), "{}", again.words);
+  assert!(!folder.join("other-rw.diff").exists(), "a repository with no change leaves no file");
+  assert!(
+    !again.words.contains("other-rw"),
+    "its name stands nowhere in the instruction: {}",
+    again.words
+  );
+}
+
 // Where a stage that is not examined could not run on and its report reached the orderer, the rework the orderer
 // sends back is closed with that stage's own word as well, so the mended work runs on to the stage behind it instead
 // of coming back for a second examination of a report nobody is asked to read
