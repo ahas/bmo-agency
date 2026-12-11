@@ -172,7 +172,8 @@ async fn a_role_s_run_on_the_gateway_goes_out_on_the_call_key_of_the_seat_it_is_
   }
 
   let key_of = |settings: String| {
-    let read: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(settings).unwrap()).unwrap();
+    let read: serde_json::Value =
+      serde_json::from_str(&std::fs::read_to_string(settings).unwrap()).unwrap();
 
     read["apiKeyHelper"].as_str().unwrap().to_owned()
   };
