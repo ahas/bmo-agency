@@ -434,7 +434,7 @@ async fn stands(place: agency_server::lines::place::Place, pane: String) {
 }
 
 impl Waiting {
-  async fn up(scope: Scope) -> Self {
+  async fn up(scope: Scope, arbiter: Option<&str>) -> Self {
     let scoped = matches!(scope, Scope::Room(_));
 
     let scratch = crate::integration::common::Scratch::new().await;
@@ -478,10 +478,13 @@ impl Waiting {
       ],
       home.path().join("data"),
     );
-    let service = crate::integration::common::service(
-      &scratch,
-      &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))],
-    );
+    let mut variables = vec![("AGENCY_SOURCE_DIR", at(&home.path().join("source")))];
+
+    if let Some(arbiter) = arbiter {
+      variables.push(("AGENCY_ARBITER_URL", arbiter.to_owned()));
+    }
+
+    let service = crate::integration::common::service(&scratch, &variables);
     let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
     let place = agency_server::lines::place::Place::of(&ground.roots.data, AGENT);
     let (_, pane) = herdr.workspace("played", serde_json::Value::Null, None);
@@ -568,7 +571,7 @@ impl Waiting {
 }
 
 async fn stopped_by_its_run_name(scope: Scope) {
-  let waiting = Waiting::up(scope).await;
+  let waiting = Waiting::up(scope, None).await;
   let (sent, run) = waiting.going().await;
 
   agency_server::queue::stops::Stops::of(&waiting.ground, None)
@@ -597,4 +600,62 @@ async fn a_chat_turn_of_a_room_session_stopped_by_its_run_name_before_its_progra
 async fn a_chat_turn_of_an_agent_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
  {
   stopped_by_its_run_name(Scope::Agent).await;
+}
+
+// An arbiter that holds each demand's answer open until a better rank takes its card, then says so.
+async fn arbiter(taken: Arc<std::sync::atomic::AtomicBool>) -> String {
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let app = axum::Router::new().route(
+    "/demands/{id}",
+    axum::routing::get(move |axum::extract::Path(id): axum::extract::Path<i64>| {
+      let taken = taken.clone();
+
+      async move {
+        let gone = taken.load(std::sync::atomic::Ordering::Acquire);
+
+        if !gone {
+          tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+
+        axum::Json(json!({
+          "id": id, "serviceName": "arena", "cards": [], "state": "waiting",
+          "taken": if gone { json!("agency a-better-rank") } else { Value::Null }, "outranked": gone,
+        }))
+      }
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  base
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_turn_whose_card_was_taken_ends_failed_and_the_ledger_does_not_close_it_stopped() {
+  let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+  let waiting = Waiting::up(Scope::Room("-5".into()), Some(&arbiter(taken.clone()).await)).await;
+  let (sent, run) = waiting.going().await;
+  let held = agency_server::cards::Held {
+    demand: 1,
+    node: "n1".into(),
+    service: "arena".into(),
+    asked: false,
+    within: None,
+    lent: false,
+    context_tokens: None,
+  };
+  let watching = agency_server::cards::watch_turn(&waiting.ground, &held, &run);
+
+  taken.store(true, std::sync::atomic::Ordering::Release);
+
+  let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
+    .await
+    .expect("the taken card ends the turn")
+    .unwrap()
+    .unwrap();
+
+  watching.finish(&waiting.ground).await;
+  assert_ne!(ended.outcome, agent_session::Outcome::Stopped, "{ended:?}");
+  assert_eq!(ended.ending.as_deref(), Some(agency_server::cards::CARD_TAKEN), "{ended:?}");
+  assert_ne!(waiting.ledger_outcome().await.as_deref(), Some("stopped"));
 }
