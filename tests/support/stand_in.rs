@@ -18,6 +18,8 @@ pub struct StandIn {
   pub sent: Mutex<Vec<Turn>>,
   pub answers: Mutex<VecDeque<(String, String)>>,
   pub prefix: Mutex<Option<String>>,
+  /// A job whose stage is marked moved as the first turn handed is going out, so the move lands on a turn at work.
+  pub moving: Mutex<Option<(sea_orm::DatabaseConnection, i64)>>,
 }
 
 impl StandIn {
@@ -86,6 +88,14 @@ impl Sessions for StandIn {
     });
 
     self.sent.lock().unwrap().push(turn);
+
+    let moving = self.moving.lock().unwrap().take();
+
+    if let Some((db, job)) = moving {
+      agency_server::queue::stops::mark_job_moved(&db, job, "The owner moved the stage.")
+        .await
+        .unwrap();
+    }
 
     if moved {
       return Ok(TurnEnd::of("job-run", Outcome::Reprepared));

@@ -81,6 +81,30 @@ pub async fn clear_job_move(db: &DatabaseConnection, job_id: i64) -> Result<(), 
   settings::forget(db, &job_move_key(job_id)).await
 }
 
+// The settings key the mark of a job's turn that went out on words of its own stands under.
+fn job_whole_key(job_id: i64) -> String {
+  format!("job_turn_whole:{job_id}")
+}
+
+/// A job's turn marked as gone out on words that open a session of their own, or as one that went on in its stage's
+/// session or on the record of it: a move of the stage hands the same stage back opened accordingly.
+pub async fn mark_turn_whole(db: &DatabaseConnection, job_id: i64, whole: bool) -> Result<(), Refusal> {
+  match whole {
+    true => settings::set(db, &job_whole_key(job_id), "1").await,
+    false => settings::forget(db, &job_whole_key(job_id)).await,
+  }
+}
+
+/// Whether a job's turn went out on words that open a session of their own.
+pub async fn turn_was_whole(db: &DatabaseConnection, job_id: i64) -> Result<bool, Refusal> {
+  Ok(settings::get(db, &job_whole_key(job_id)).await?.is_some())
+}
+
+/// A job's mark of its turn's words taken away with the turn it ended.
+pub async fn clear_turn_whole(db: &DatabaseConnection, job_id: i64) -> Result<(), Refusal> {
+  settings::forget(db, &job_whole_key(job_id)).await
+}
+
 // The settings key a turn's cut stands under while its door has not read it.
 fn turn_cut_key(run: &str) -> String {
   format!("turn_cut:{run}")

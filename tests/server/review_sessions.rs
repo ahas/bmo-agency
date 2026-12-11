@@ -394,6 +394,64 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
   );
 }
 
+// A stage moved while its handed-over turn is at work goes on in a new session opened on the handoff ahead of the
+// words the turn went out with, once, though the turn itself ended naming a session of its own (docs/job-review.md,
+// 「A stage moved to another seat」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_stage_opens_its_new_session_on_the_handoff_ahead_of_its_words_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+  let review = &policy::job_review::JOB_REVIEW;
+  let handoff = "The schema is migrated; the handler tests are what is left.";
+  let words = "# item 450\n\nDo the work.\n\nStage two: write the handlers.";
+
+  standing_on_registered(&scratch, home.path(), 45, 450).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'running', "review_turn" = 'work', "review_stages" = $1, "review_stage" = 2,
+           "review_round" = 1
+         WHERE "id" = 45"#,
+      vec![json!(review.stage.iter().map(|stage| stage.plan.clone()).collect::<Vec<_>>())
+        .to_string()
+        .into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[(handoff, "s-1"), ("Carrying on.", "s-2")]);
+
+  *sessions.moving.lock().unwrap() = Some((scratch.db().clone(), 45));
+  agency_server::control::work::carry_review_turn(
+    ground.clone(),
+    Some(sessions.clone()),
+    45,
+    ReviewTurn {
+      words: words.into(),
+      resume: None,
+      fresh: true,
+    },
+  )
+  .await;
+
+  let turns = sessions.turns();
+
+  assert_eq!(turns.len(), 2, "the moved stage's turn went out again: {turns:?}");
+
+  let again = &turns[1];
+
+  assert_eq!(again.1, None, "the new seat's session resumes none");
+  assert!(again.2.contains(handoff), "the new session opens on the handoff: {}", again.2);
+  assert!(
+    again.2.find(handoff) < again.2.find("Stage two: write the handlers."),
+    "the handoff stands ahead of the words: {}",
+    again.2
+  );
+  assert_eq!(again.2.matches("Do the work.").count(), 1, "the job's prompt stands once: {}", again.2);
+  assert_eq!(again.2.matches("Stage two: write the handlers.").count(), 1, "{}", again.2);
+  assert!(!again.2.contains("could not be resumed"), "{}", again.2);
+}
+
 // The registration the tests' jobs run on, offered at one node, the worker role's order put on it at the
 // effort its turns are composed at, and the job of the item pinned to it, under review.
 async fn standing_on_registered(scratch: &Scratch, home: &std::path::Path, id: i64, item: i64) {

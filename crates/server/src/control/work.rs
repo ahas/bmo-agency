@@ -1680,8 +1680,11 @@ async fn finish<S: Sessions + 'static>(
     Some(_) => None,
     None => crate::queue::stops::job_move_reason(&ground.db, id).await.ok().flatten(),
   };
+  let whole = crate::queue::stops::turn_was_whole(&ground.db, id).await.unwrap_or(false);
+
   let _ = crate::queue::stops::clear_job_stop(&ground.db, id).await;
   let _ = crate::queue::stops::clear_job_move(&ground.db, id).await;
+  let _ = crate::queue::stops::clear_turn_whole(&ground.db, id).await;
   // The alike-call run the job's turns shared is let go with the job.
   let _ =
     crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
@@ -1701,7 +1704,7 @@ async fn finish<S: Sessions + 'static>(
   }
 
   if let Some(why) = moved {
-    return moved_on(ground, id, ended, &why).await;
+    return moved_on(ground, id, ended, &why, whole).await;
   }
 
   let (state, outcome, report, spent) = match (stop, ended) {
@@ -1769,6 +1772,7 @@ async fn moved_on(
   id: i64,
   ended: Result<Option<Ended>, String>,
   why: &str,
+  whole: bool,
 ) -> Option<crate::job_review::Handover> {
   let ended = ended.ok().flatten();
   let answer = ended.as_ref().and_then(|(state, outcome, report, _)| {
@@ -1793,13 +1797,9 @@ async fn moved_on(
 
   let carried = kept_turn_words(&ground.db, id).await.unwrap_or(prompt);
   let words = crate::job_handoff::ahead(&handoff.text, &carried);
-  // A turn that continued a session of its stage goes on in a new one on the job's record of that stage; a turn
-  // that opened its stage's session is opened again on its own words.
-  let fresh = one(&ground.db, r#"SELECT "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
-    .await
-    .ok()
-    .flatten()
-    .is_none_or(|row| row.try_get::<Option<String>>("", "review_session").ok().flatten().is_none());
+  // A turn that went out on words of its own, which carry the job's prompt, goes on in a new session opened on those
+  // words; a turn that continued a session of its stage goes on in a new one on the job's record of that stage.
+  let fresh = whole;
 
   keep_turn_words(&ground.db, id, Some(&words)).await;
   noted_line(ground, id, why).await;
@@ -4917,6 +4917,7 @@ pub async fn launched<S: Sessions + Send + Sync>(
   // The gate's reading goes with a job's first prompt whenever the supervisor the job works for has both switches
   // on, whatever the instruction says; a job working for nobody stands as it was. The first prompt closes
   // with what the review opens with; a turn the review asks for goes out with its own words instead.
+  let whole = turn.as_ref().is_none_or(|turn| turn.fresh);
   let (prompt, resume, carried) = match turn {
     // A first turn launched again after agency's restart goes out with the words it kept, its reference and its
     // review's opening already in them.
@@ -4967,6 +4968,10 @@ pub async fn launched<S: Sessions + Send + Sync>(
       }
     }
   };
+  if let Err(why) = crate::queue::stops::mark_turn_whole(&ground.db, id, whole).await {
+    eprintln!("job {id}: the words its turn went out on were not marked: {}", why.detail);
+  }
+
   let item_agent = item_agent_of_job(ground, id).await;
   let mut carrier = OnSession {
     ground,
