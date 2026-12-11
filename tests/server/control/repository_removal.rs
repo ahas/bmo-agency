@@ -183,6 +183,40 @@ async fn a_removal_answers_what_goes_and_removes_only_at_the_call_naming_its_tok
   assert!(said(&gone).contains("There is no repository free."), "{}", said(&gone));
 }
 
+// A run of each agent open in the ledger, and the tuple that stands for it as its owner's.
+async fn open_runs(scratch: &Scratch, stub: &crate::support::relations::Stub, agents: &[&str]) {
+  use agency_server::relations::{Relation, Subject, Tuple};
+
+  for agent in agents {
+    let id = agency_server::run_ledger::open(
+      scratch.db(),
+      &agency_server::run_ledger::Opening {
+        agent: (*agent).to_owned(),
+        kind: agency_server::run_log::AgentKind::Supervisor,
+        chat_id: None,
+        work_unit: format!("unit-{agent}"),
+        depth: 0,
+        cap_ms: None,
+        started_at: agency_server::now_ms(),
+        started_by: None,
+        search_id: None,
+        round: None,
+        message_id: None,
+        title: None,
+        stage: None,
+        carried: false,
+      },
+    )
+    .await
+    .unwrap();
+    let owner = scratch
+      .count(r#"SELECT "owner_account" FROM "runs" WHERE "id" = $1"#, vec![id.into()])
+      .await;
+
+    stub.grant(Tuple::new(Subject::Run(id), Relation::ActFor, format!("agency/user:{owner}")));
+  }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_owner_removes_a_repository() {
   let scratch = Scratch::new().await;
@@ -193,7 +227,9 @@ async fn only_the_owner_removes_a_repository() {
   std::fs::create_dir_all(&data).unwrap();
   session_host(&host);
   // Account 1 a platform administrator in the relations the account service answers.
-  crate::support::relations::Stub::on(scratch.db(), &data).await.admin(1);
+  let stub = crate::support::relations::Stub::on(scratch.db(), &data).await;
+
+  stub.admin(1);
   repository(scratch.db(), "kept", "/checkouts/kept", &[]).await;
   repository(scratch.db(), "mine", "/checkouts/mine", &[]).await;
   scratch
@@ -212,6 +248,12 @@ async fn only_the_owner_removes_a_repository() {
   );
   let (port, home, data) = (server.port, home.path(), data.as_path());
 
+  // The supervisors the tokens stand for each have a run open that acts for its owner, as the run's opening writes it.
+  crate::support::rows::supervisor(scratch.db(), "owner-supervisor", &[]).await;
+  crate::support::rows::supervisor(scratch.db(), "platform-bmo", &[]).await;
+  crate::support::rows::supervisor(scratch.db(), "person-bmo", &[("owner_account", 5i64.into())]).await;
+  open_runs(&scratch, &stub, &["owner-supervisor", "platform-bmo", "person-bmo"]).await;
+
   // A job's session holds no capability to remove, and is told who may and what to do.
   let job = remove(port, home, data, Some("job-token"), &["kept"]);
 
@@ -226,9 +268,6 @@ async fn only_the_owner_removes_a_repository() {
   // A supervisor's record keeps what it was issued with, so the holder is read again: a platform administrator's
   // supervisor whose record was issued before the capability existed is answered the confirmation, and a person's
   // is refused.
-  crate::support::rows::supervisor(scratch.db(), "platform-bmo", &[]).await;
-  crate::support::rows::supervisor(scratch.db(), "person-bmo", &[("owner_account", 5i64.into())]).await;
-
   let stale = remove(port, home, data, Some("stale-token"), &["kept"]);
 
   assert!(said(&stale).contains("--confirm "), "{}", said(&stale));
@@ -260,7 +299,7 @@ async fn only_the_owner_removes_a_repository() {
   // calls one: account 5 claiming the role is refused even its own repository. Account 9, whatever it claims, is
   // answered the confirmation for the platform's repository and for another account's, a platform administrator
   // governing every row as the account service's rules say.
-  crate::support::relations::Stub::on(scratch.db(), data).await.admin(9);
+  stub.admin(9);
 
   let asked = |name: &'static str, key: &'static str, role: &'static str| async move {
     let answer = reqwest::Client::new()

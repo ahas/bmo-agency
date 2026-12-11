@@ -11,6 +11,8 @@ use policy::job_review::JOB_REVIEW;
 use store::one;
 
 use super::{Bearer, Call, Refused, Route, answer};
+use crate::relations::{Kind, Relation};
+use crate::run_acting::{self, Needs};
 
 fn refused(status: StatusCode, code: &str, error: String) -> Refused {
   Refused::new(status, error).with_code(code)
@@ -80,7 +82,7 @@ impl Route for SayDone {
     let ground = call.ground();
     let job = one(
       &ground.db,
-      r#"SELECT "id", "worker_name" FROM "jobs"
+      r#"SELECT "id", "worker_name", "holder_name", "run_id" FROM "jobs"
          WHERE "run_name" = $1 AND "state" IN ('starting', 'running')
          ORDER BY "id" DESC LIMIT 1"#,
       vec![run_name.into()],
@@ -98,6 +100,19 @@ impl Route for SayDone {
         "not-this-job",
         format!("the session token is {holder}'s, and the job working in {run_name} runs in {own}"),
       ));
+    }
+
+    // A run's program says it only for a run that is open and stands for an owner who edits the job's holder.
+    if matches!(call.bearer(), Bearer::Run { .. }) {
+      let holder: String = job.try_get("", "holder_name")?;
+      let kind = match crate::supervisors::named(&ground.db, &holder).await? {
+        Some(_) => Kind::Supervisor,
+        None => Kind::Agent,
+      };
+      let runs =
+        run_acting::of_job(ground, job.try_get("", "run_id").ok().flatten(), &own, run_name).await?;
+
+      run_acting::judge(ground, &runs, &Needs::on(Relation::Editor, &kind.object(&holder))).await?;
     }
 
     let heads = crate::job_review::say_done(ground, job_id, live_checks.clone(), parts.clone()).await?;

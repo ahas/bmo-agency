@@ -16,6 +16,8 @@ use super::loans::{Borrower, Lending, loan_watch, next_look};
 use super::{Bearer, Call, Refused, Route, answer};
 use crate::queue::holds::release_ended;
 use crate::queue::workers::workers;
+use crate::relations::{Kind, Relation};
+use crate::run_acting::{self, Needs};
 
 /// The variable a deployment names, in milliseconds, how long a borrowing that waits holds its ask, in place of
 /// the policy's seconds.
@@ -47,7 +49,7 @@ impl Route for Borrow {
     let ground = call.ground();
     let job = one(
       &ground.db,
-      r#"SELECT "id", "worker_name", "holder_name" FROM "jobs"
+      r#"SELECT "id", "worker_name", "holder_name", "run_id" FROM "jobs"
          WHERE "run_name" = $1 AND "state" IN ('starting', 'running')
          ORDER BY "id" DESC LIMIT 1"#,
       vec![run_name.into()],
@@ -65,6 +67,15 @@ impl Route for Borrow {
         "not-this-job",
         format!("the session token is {holder}'s, and the job working in {run_name} runs in {own}"),
       ));
+    }
+
+    // A run's program borrows only while its run is open and stands for an owner who edits the repository.
+    if matches!(call.bearer(), Bearer::Run { .. }) {
+      let runs =
+        run_acting::of_job(ground, job.try_get("", "run_id").ok().flatten(), &own, run_name).await?;
+
+      run_acting::judge(ground, &runs, &Needs::on(Relation::Editor, &Kind::Repository.object(repository)))
+        .await?;
     }
 
     // A job borrows only a repository its holder's work may stand on (docs/api.md, 「assignments and jobs」).

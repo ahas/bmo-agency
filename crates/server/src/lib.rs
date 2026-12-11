@@ -114,6 +114,7 @@ pub mod repositories;
 pub mod rest;
 pub mod road;
 pub mod rooms;
+pub mod run_acting;
 pub mod run_clock;
 pub mod run_groups;
 pub mod run_ledger;

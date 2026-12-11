@@ -116,6 +116,7 @@ mod control {
   mod repository_removal;
   mod resources;
   mod room_session_reads;
+  mod run_acting;
   mod run_ground_routes;
   mod run_launch;
   mod service_keys;
