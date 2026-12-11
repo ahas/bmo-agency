@@ -22,6 +22,13 @@
       ],
       "description": "What stands around the work, where the goal cannot hold it all; left out, the item has no background."
     },
+    "found": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What you found of the work before filing it, as far as you looked: a fault's cause, the place it stands (file and line where you saw it), what you checked it against, a choice you already made. The investigation starts from it instead of finding it again. Write what you saw, not guesses; left out, you found nothing."
+    },
     "conversation": {
       "type": "array",
       "items": {

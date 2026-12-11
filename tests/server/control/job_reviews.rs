@@ -639,8 +639,8 @@ async fn the_verification_stage_is_given_the_implementation_report_and_the_diff(
   turn_marks::ended(agent, "run-v1");
 }
 
-// The investigation is the one stage given the item's background and the words it was asked in
-// (docs/job-review.md, 「The turns the review asks for」).
+// The investigation is the one stage given the item's background, what was found before filing it and the words it
+// was asked in (docs/job-review.md, 「The turns the review asks for」).
 #[tokio::test]
 async fn the_investigation_is_given_the_item_s_background_and_conversation() {
   let scratch = Scratch::new().await;
@@ -657,6 +657,7 @@ async fn the_investigation_is_given_the_item_s_background_and_conversation() {
       json!({
         "goal": "The guard refuses a good command.",
         "background": "The guard was written before the reader stood.",
+        "found": "The guard reads the old field at src/guard.rs:40; its test passes the old field too.",
         "conversation": [
           { "speakerName": "the owner", "text": "The guard turns a good command away." },
           { "speakerName": "the supervisor", "text": "Mend it in the reader." }
@@ -682,6 +683,11 @@ async fn the_investigation_is_given_the_item_s_background_and_conversation() {
     "the background stands under its heading: {opening}"
   );
   assert!(opening.contains("The guard was written before the reader stood."), "{opening}");
+  assert!(
+    opening.contains(policy::job_prompt::JOB_PROMPT.texts.found.as_str()),
+    "what was found stands under its heading: {opening}"
+  );
+  assert!(opening.contains("The guard reads the old field at src/guard.rs:40"), "{opening}");
   assert!(
     opening.contains(policy::job_prompt::JOB_PROMPT.texts.conversation.as_str()),
     "the conversation stands under its heading: {opening}"

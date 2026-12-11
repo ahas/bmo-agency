@@ -27,6 +27,11 @@ pub fn background(item: &Value) -> Option<&str> {
   filled(item, "background")
 }
 
+/// What was found of the item's work before it was filed; none where nothing was.
+pub fn found(item: &Value) -> Option<&str> {
+  filled(item, "found")
+}
+
 /// The words the item was asked in: each piece's speaker and text, in the order it was said. Empty where the item
 /// carries no conversation, and pieces with nothing said are left out.
 pub fn conversation(item: &Value) -> Vec<(&str, &str)> {

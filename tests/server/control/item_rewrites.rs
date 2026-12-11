@@ -16,6 +16,7 @@ fn ask(named: &[(&str, &str)]) -> ItemRewriteAsk {
     item_id: 4546,
     goal: words("goal"),
     background: words("background"),
+    found: words("found"),
     conversation: vec![],
   }
 }

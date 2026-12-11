@@ -5147,6 +5147,11 @@ export interface components {
             goal: string;
             /** @description What stands around the work; left out, the item has no background. */
             background?: string | null;
+            /**
+             * @description What was found of the work before filing it, as far as the filer looked: a fault's cause, the place, what it
+             *     was checked against. The investigation starts from it; left out, nothing was found.
+             */
+            found?: string | null;
             /** @description The words the item was asked in, in the order they were said; left out, the turn's own messages stand. */
             conversation?: components["schemas"]["ConversationPiece"][];
             queueName: string;
@@ -5207,6 +5212,8 @@ export interface components {
             goal?: string | null;
             /** @description What stands around the work, rewritten; left out, the background stands as it stood. */
             background?: string | null;
+            /** @description What was found of the work, rewritten; left out, what stood stands. */
+            found?: string | null;
             /** @description The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand. */
             conversation?: components["schemas"]["ConversationPiece"][];
         };
@@ -9290,6 +9297,12 @@ export interface components {
             /** @description What stands around the work, where the goal cannot hold it all; left out, the item has no background. */
             background?: string | null;
             /**
+             * @description What you found of the work before filing it, as far as you looked: a fault's cause, the place it stands (file
+             *     and line where you saw it), what you checked it against, a choice you already made. The investigation starts
+             *     from it instead of finding it again. Write what you saw, not guesses; left out, you found nothing.
+             */
+            found?: string | null;
+            /**
              * @description The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with
              *     who said it and when, as they were said. Name it only for words standing in no message of that turn.
              */
@@ -9332,6 +9345,8 @@ export interface components {
             goal?: string | null;
             /** @description What stands around the work; left out, the background stands. */
             background?: string | null;
+            /** @description What was found of the work, rewritten as it now stands; left out, what stood stands. */
+            found?: string | null;
             /**
              * @description The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each
              *     with who said it and when, as they were said.

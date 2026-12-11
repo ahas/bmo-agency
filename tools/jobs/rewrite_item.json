@@ -23,6 +23,13 @@
       ],
       "description": "What stands around the work, rewritten; left out, the background stands as it stood, and it is\nnever cleared."
     },
+    "found": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What was found of the work, rewritten as it now stands; left out, what stood stands."
+    },
     "conversation": {
       "type": "array",
       "items": {

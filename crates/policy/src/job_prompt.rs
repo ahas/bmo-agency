@@ -94,6 +94,8 @@ pub struct Texts {
   pub goal: String,
   /// What stands around the work.
   pub background: String,
+  /// What was found of the work before it was filed, where the investigation starts.
+  pub found: String,
   /// The words the work was asked in.
   pub conversation: String,
   /// One piece of that conversation, with `{speaker}` and `{text}`.

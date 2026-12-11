@@ -35,6 +35,9 @@ for something else, the plan is the whole of your work: you change no repository
 
 ## Reading
 
+- **Start from what was found before the work was filed.** Where your step carries it under its own heading, the
+  places it names are where you look first: confirm the ones your steps rest on, and search only past where it
+  stops.
 - **Read until where and how are settled, and stop.**
 - **A wide search goes to subagents on a cheaper model.** Where finding the places the steps need means sweeping
   many files, modules or repositories, hand it to several Explore subagents at once with `model: "haiku"`, each

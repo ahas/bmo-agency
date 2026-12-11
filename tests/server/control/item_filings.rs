@@ -21,6 +21,7 @@ fn ask(labels: &[(&str, &str)]) -> ItemFilingAsk {
     title: "Mend the guard".to_owned(),
     goal: "The guard refuses a good command again, once.".to_owned(),
     background: None,
+    found: None,
     conversation: vec![],
     brief: None,
     queue_name: "todo".to_owned(),

@@ -18947,6 +18947,13 @@
             ],
             "description": "What stands around the work; left out, the item has no background."
           },
+          "found": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was found of the work before filing it, as far as the filer looked: a fault's cause, the place, what it\nwas checked against. The investigation starts from it; left out, nothing was found."
+          },
           "conversation": {
             "type": "array",
             "items": {
@@ -19087,6 +19094,13 @@
               "null"
             ],
             "description": "What stands around the work, rewritten; left out, the background stands as it stood."
+          },
+          "found": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was found of the work, rewritten; left out, what stood stands."
           },
           "conversation": {
             "type": "array",
@@ -29729,6 +29743,13 @@
             ],
             "description": "What stands around the work, where the goal cannot hold it all; left out, the item has no background."
           },
+          "found": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What you found of the work before filing it, as far as you looked: a fault's cause, the place it stands (file\nand line where you saw it), what you checked it against, a choice you already made. The investigation starts\nfrom it instead of finding it again. Write what you saw, not guesses; left out, you found nothing."
+          },
           "conversation": {
             "type": "array",
             "items": {
@@ -29806,6 +29827,13 @@
               "null"
             ],
             "description": "What stands around the work; left out, the background stands."
+          },
+          "found": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was found of the work, rewritten as it now stands; left out, what stood stands."
           },
           "conversation": {
             "type": "array",

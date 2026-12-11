@@ -70,6 +70,10 @@ pub fn save_of(actor: &str, ask: &ItemRewriteAsk, pieces: &[ConversationPiece]) 
     body["background"] = json!(background);
   }
 
+  if let Some(found) = ask.found.as_deref() {
+    body["found"] = json!(found);
+  }
+
   if !pieces.is_empty() {
     body["conversation"] = json!(pieces);
   }
@@ -99,7 +103,8 @@ impl Route for RewriteItem {
       );
     };
 
-    if ask.goal.is_none() && ask.background.is_none() && ask.conversation.is_empty() {
+    if ask.goal.is_none() && ask.background.is_none() && ask.found.is_none() && ask.conversation.is_empty()
+    {
       return Err(unsaid(ask.item_id));
     }
 
@@ -111,7 +116,8 @@ impl Route for RewriteItem {
 
     // An instruction that arrived as room words and whose words could not be read has nothing left to save: the
     // item is left standing and the orderer is told which reading failed.
-    let nothing_else = pieces.is_empty() && ask.goal.is_none() && ask.background.is_none();
+    let nothing_else =
+      pieces.is_empty() && ask.goal.is_none() && ask.background.is_none() && ask.found.is_none();
 
     if let (Some(why), true) = (words_refused.as_deref(), nothing_else) {
       return Err(

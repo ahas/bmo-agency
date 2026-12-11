@@ -1472,6 +1472,12 @@ async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> Stri
     said.push(format!("{}\n\n{background}", texts.background));
   }
 
+  // What the supervisor found before filing the work is where the investigation starts (docs/job-review.md,
+  // 「Stages」).
+  if let Some(found) = crate::item_words::found(&body) {
+    said.push(format!("{}\n\n{found}", texts.found));
+  }
+
   let pieces = crate::item_words::conversation(&body);
 
   if !pieces.is_empty() {

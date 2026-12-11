@@ -89,6 +89,10 @@ pub fn item_of(
     item["background"] = json!(background);
   }
 
+  if let Some(found) = ask.found.as_deref().map(str::trim).filter(|said| !said.is_empty()) {
+    item["found"] = json!(found);
+  }
+
   if !conversation.is_empty() {
     item["conversation"] = json!(conversation);
   }

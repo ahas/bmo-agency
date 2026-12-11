@@ -106,6 +106,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           title: item.title,
           goal: item.goal,
           background: item.background,
+          found: item.found,
           conversation: item.conversation,
           brief: item.brief,
           queue_name: item.queue_name,
@@ -128,6 +129,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
           item_id: rewrite.item_id,
           goal: rewrite.goal,
           background: rewrite.background,
+          found: rewrite.found,
           conversation: rewrite.conversation,
         };
 

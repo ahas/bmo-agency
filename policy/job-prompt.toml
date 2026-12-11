@@ -18,6 +18,9 @@ item_database = "bmo_item_"
 [texts]
 goal = "## Goal"
 background = "## Background"
+# What the supervisor found of the work before filing it, as far as it looked: the investigation starts from it
+# rather than finding it again.
+found = "## Found before filing: start from it"
 conversation = "## Conversation"
 conversation_line = "- {speaker}: {text}"
 

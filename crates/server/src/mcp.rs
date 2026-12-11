@@ -157,6 +157,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           title: item.title,
           goal: item.goal,
           background: item.background,
+          found: item.found,
           conversation: item.conversation,
           brief: item.brief,
           queue_name: item.queue_name,
@@ -182,6 +183,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
           item_id: rewrite.item_id,
           goal: rewrite.goal,
           background: rewrite.background,
+          found: rewrite.found,
           conversation: rewrite.conversation,
         };
 

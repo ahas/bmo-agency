@@ -442,8 +442,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **A stage handed over opens a new session of its own,** on the job's prompt, the head naming where the work
   stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
   `stage_diff`). The session of the stage before is never continued: what a stage is to know of the stage before it
-  is that stage's report, and nothing else of it. The investigation is given its item's goal, background and
-  conversation; the implementation its goal and the investigation's report, or its own part of it; the
+  is that stage's report, and nothing else of it. The investigation is given its item's goal, background, what was
+  found before filing it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the report of the implementation it checks, the investigation's report as the plan the
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
   wrote in the order they came with the latest standing (`orderer_said`), and the diff of the job's branch against

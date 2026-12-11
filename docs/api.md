@@ -2840,7 +2840,8 @@ service.
 - **An item a supervisor files goes through agency,** `POST /item-filings`, so what the item says of where it
   was asked and who asked is agency's reading of the turn rather than anything the model writes. It takes the
   `agentName` its harness plugin was started for — never one the model names — and the item's `title`, its `goal`
-  and, where there is more to the work than the goal holds, its `background`, with its `queueName`, and where they
+  and, where there is more to the work than the goal holds, its `background`, what the filer already `found` of
+  the work, with its `queueName`, and where they
   apply `repository`, `priority`, `assigneeName`, `requesterName` and `labels`, and raises it in the job service
   (`POST /items`) on the chat's own caller token where the deployment names one:
   - **an item says three things of itself, and agency writes the one of them the turn says.** `goal` is what the
@@ -2909,7 +2910,7 @@ service.
 
 - **A further instruction on an item filed already is one rewrite,** `POST /item-rewrites` (bmo-job's `docs/api.md`,
   Items, 「Its three texts」). It takes the `agentName` its harness plugin was started for, never one the model
-  names; `itemId`; `background` and `goal` where the instruction moves them; `conversation`, the pieces this
+  names; `itemId`; `background`, `goal` and `found` where the instruction moves them; `conversation`, the pieces this
   instruction adds, each as a filing gives them. A field the call leaves out stands as it stands, and a call naming
   no word of its own is 400 `bad-request`, which would change nothing.
   - **the words the turn was said in are added as they were said.** Where the call names no conversation, the

@@ -18,6 +18,10 @@ approver approves it.
   knows, and words quoted from them stand under that part: the job that reads them knows no one by name.
 - `background`: what stands around the work — the situation, the constraint, the passage of the room's talk that a
   reader needs and the goal cannot hold. Leave it out where there is nothing to add.
+- `found`: what you found of the work before filing it, as far as you looked — a fault's cause, the place it stands
+  (file and line where you saw it), what you checked it against, a choice you already made. The investigation
+  starts from it instead of finding it again, so write what you saw, not guesses. Leave it out where you looked
+  into nothing.
 - `conversation`: the words the item was asked in, left out in almost every filing: agency writes the messages of
   the turn you call in, each with who said it and when, as they were said. Name pieces only for words that stand in
   no message of that turn, such as a document's own terms or a word handed to you outside the room.
@@ -54,6 +58,7 @@ condition is added to work already filed — that is what moves the goal, not a 
   as a filing does, and say nothing of the words it replaces — those stand in the item's history, which is never
   handed to the work.
 - `background`: what stands around the work now; left out, it stands.
+- `found`: what was found of the work, as it now stands; left out, it stands.
 - `conversation`: the pieces this instruction adds, standing behind the conversation that stood. Leave it out and
   agency adds the messages of the turn you call in, as they were said.
 - Name at least one of `goal`, `background` and `conversation`.

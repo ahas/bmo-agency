@@ -1588,6 +1588,10 @@ pub struct ItemFilingAsk {
   /// What stands around the work; left out, the item has no background.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background: Option<String>,
+  /// What was found of the work before filing it, as far as the filer looked: a fault's cause, the place, what it
+  /// was checked against. The investigation starts from it; left out, nothing was found.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub found: Option<String>,
   /// The words the item was asked in, in the order they were said; left out, the turn's own messages stand.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
@@ -1627,6 +1631,11 @@ pub struct FileItem {
   /// What stands around the work, where the goal cannot hold it all; left out, the item has no background.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background: Option<String>,
+  /// What you found of the work before filing it, as far as you looked: a fault's cause, the place it stands (file
+  /// and line where you saw it), what you checked it against, a choice you already made. The investigation starts
+  /// from it instead of finding it again. Write what you saw, not guesses; left out, you found nothing.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub found: Option<String>,
   /// The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with
   /// who said it and when, as they were said. Name it only for words standing in no message of that turn.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1705,6 +1714,9 @@ pub struct ItemRewriteAsk {
   /// What stands around the work, rewritten; left out, the background stands as it stood.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background: Option<String>,
+  /// What was found of the work, rewritten; left out, what stood stands.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub found: Option<String>,
   /// The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
@@ -1724,6 +1736,9 @@ pub struct ItemRewrite {
   /// What stands around the work; left out, the background stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub background: Option<String>,
+  /// What was found of the work, rewritten as it now stands; left out, what stood stands.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub found: Option<String>,
   /// The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each
   /// with who said it and when, as they were said.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
