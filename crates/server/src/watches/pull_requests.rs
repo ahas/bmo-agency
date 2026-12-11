@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use store::all;
 
-use crate::job_end::{address, token};
+use crate::job_end::{address, service_token, token};
 
 /// The variable naming the webhook secret, and the one naming the file it stands in.
 pub const SECRET: &str = "BMO_GITHUB_WEBHOOK_SECRET";
@@ -199,7 +199,7 @@ impl Jobs {
   fn of(vars: &BTreeMap<String, String>) -> Option<Self> {
     Some(Self {
       url: address(vars, "BMO_JOB_URL")?,
-      token: token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")?,
+      token: service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")?,
       client: reqwest::Client::new(),
     })
   }

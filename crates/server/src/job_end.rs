@@ -44,6 +44,19 @@ pub(crate) fn token(vars: &BTreeMap<String, String>, variable: &str, file: &str)
     .filter(|token| !token.is_empty())
 }
 
+/// The credential a unit of the migrated set is called with (the receiver, the job service's shared caller): agency's own
+/// key, `service:agency`, where the data root holds one, else the token the deployment names for it. A ground a test
+/// stands reaches no peer.
+pub(crate) fn service_token(vars: &BTreeMap<String, String>, variable: &str, file: &str) -> Option<String> {
+  if test_ground(vars) {
+    return None;
+  }
+
+  setting(vars, "BMO_DATA_DIR")
+    .and_then(|root| tool_call::account_service::identity_key(std::path::Path::new(root)))
+    .or_else(|| token(vars, variable, file))
+}
+
 pub(crate) fn address(vars: &BTreeMap<String, String>, variable: &str) -> Option<String> {
   if test_ground(vars) {
     eprintln!("{variable}: a test ground reaches no peer; the call is not made");
@@ -183,7 +196,7 @@ async fn return_lease(vars: &BTreeMap<String, String>, member: &Value) {
   }
 
   let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
+    (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
   else {
     eprintln!("job {}: its lease {lease} was not returned: no job service is named", id_of(member));
     return;

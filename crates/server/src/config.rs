@@ -126,6 +126,27 @@ impl Config {
     })
   }
 
+  /// The same configuration with agency's own key, `service:agency`, as the credential of each service of the migrated
+  /// set it calls (the node service, the brain, the gate, the arbiter's master) in place of the token the deployment
+  /// names; none leaves the tokens as they stand.
+  pub fn under_key(mut self, key: Option<&str>) -> Self {
+    let Some(key) = key.map(str::to_owned) else { return self };
+
+    for peer in [&mut self.peers.node, &mut self.peers.brain].into_iter().flatten() {
+      peer.token = Some(key.clone());
+    }
+
+    if let Some(gate) = &mut self.peers.gate {
+      gate.token = Some(key.clone());
+    }
+
+    if let Some(master) = &mut self.peers.arbiter {
+      master.token = Some(key);
+    }
+
+    self
+  }
+
   /// The brain repository: the folder the deployment names, else `brain` under the data root.
   pub fn brain_root(&self, data_root: &Path) -> PathBuf {
     self.brain.clone().unwrap_or_else(|| data_root.join(BRAIN_UNDER_DATA))

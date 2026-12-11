@@ -7,7 +7,7 @@
 //! A test whose account service answers other routes too serves them beside the relations on one port
 //! (`Stub::serving`). It is spawned on the test's runtime and goes with it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -35,6 +35,13 @@ struct Shared {
   db: Option<DatabaseConnection>,
   answering: Arc<Mutex<bool>>,
   token: String,
+  /// The keys the stand-in knows, each the namespace it belongs to.
+  keys: Arc<Mutex<BTreeMap<String, String>>>,
+  /// What a caller was granted by its declaration or by the test: the unit, the relation and the object.
+  granted: Arc<Mutex<BTreeSet<(String, String, String)>>>,
+  /// The declarations made, each with the key it came under, and whether the stand-in refuses them.
+  declared: Arc<Mutex<Vec<(String, Value)>>>,
+  refusing_declarations: Arc<Mutex<bool>>,
 }
 
 impl Stub {
@@ -64,11 +71,17 @@ impl Stub {
       db,
       answering: Arc::new(Mutex::new(true)),
       token: token.to_owned(),
+      keys: Arc::default(),
+      granted: Arc::default(),
+      declared: Arc::default(),
+      refusing_declarations: Arc::default(),
     };
     let app = axum::Router::new()
       .route("/relations/check", post(check))
       .route("/relations/checks", post(checks))
       .route("/relations", put(write).delete(remove))
+      .route("/relations/designed", put(declare))
+      .route("/callers/check", post(caller_check))
       .with_state(state.clone())
       .merge(routes);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -130,6 +143,32 @@ impl Stub {
     self.state.written.lock().unwrap().clone()
   }
 
+  /// A key of the unit `namespace`, which the stand-in knows from now on.
+  pub fn key(&self, key: &str, namespace: &str) -> &Self {
+    self.state.keys.lock().unwrap().insert(key.to_owned(), namespace.to_owned());
+    self
+  }
+
+  /// A relation the unit `namespace` holds on `object`, as its declaration would give it.
+  pub fn allow(&self, namespace: &str, relation: &str, object: &str) -> &Self {
+    self.state.granted.lock().unwrap().insert((
+      namespace.to_owned(),
+      relation.to_owned(),
+      object.to_owned(),
+    ));
+    self
+  }
+
+  /// The relations declared, as the lines of each declaration with the key it came under.
+  pub fn declared(&self) -> Vec<(String, Value)> {
+    self.state.declared.lock().unwrap().clone()
+  }
+
+  /// Whether the stand-in refuses a declaration 400, as it does a line it does not take.
+  pub fn refusing_declarations(&self, refusing: bool) {
+    *self.state.refusing_declarations.lock().unwrap() = refusing;
+  }
+
   /// Whether the stand-in answers; one that does not answers every call 503.
   pub fn answering(&self, answering: bool) {
     *self.state.answering.lock().unwrap() = answering;
@@ -151,6 +190,8 @@ fn tuple_of(body: &Value) -> Option<Tuple> {
   let subject = match body["subject"].as_str()?.split_once(':')? {
     ("user", id) => Subject::User(id.parse().ok()?),
     ("unit", id) => Subject::Unit(id.parse().ok()?),
+    ("system", "root") => Subject::System,
+    ("agency/run", id) => Subject::Run(id.parse().ok()?),
     _ => return None,
   };
   let relation = match body["relation"].as_str()? {
@@ -159,6 +200,7 @@ fn tuple_of(body: &Value) -> Option<Tuple> {
     "viewer" => Relation::Viewer,
     "editor" => Relation::Editor,
     "admin" => Relation::Admin,
+    "act_for" => Relation::ActFor,
     _ => return None,
   };
 
@@ -258,4 +300,74 @@ async fn remove(
   state.written.lock().unwrap().remove(&tuple_of(&body).ok_or(StatusCode::BAD_REQUEST)?);
 
   Ok(Json(json!({})))
+}
+
+// `PUT /relations/designed`: the unit's declaration, taken under a key the stand-in knows.
+async fn declare(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Json(body): Json<Value>,
+) -> Result<StatusCode, StatusCode> {
+  authorised(&state, &headers)?;
+
+  let key = headers
+    .get("caller-key")
+    .and_then(|value| value.to_str().ok())
+    .ok_or(StatusCode::UNAUTHORIZED)?;
+  let namespace = state.keys.lock().unwrap().get(key).cloned().ok_or(StatusCode::UNAUTHORIZED)?;
+
+  if *state.refusing_declarations.lock().unwrap() {
+    return Err(StatusCode::BAD_REQUEST);
+  }
+
+  let lines = body["relations"].as_array().cloned().unwrap_or_default();
+
+  for line in &lines {
+    let (Some(subject), Some(relation), Some(object)) =
+      (line["subject"].as_str(), line["relation"].as_str(), line["object"].as_str())
+    else {
+      return Err(StatusCode::BAD_REQUEST);
+    };
+
+    if let Some(caller) = subject.strip_prefix("service:") {
+      state
+        .granted
+        .lock()
+        .unwrap()
+        .insert((caller.to_owned(), relation.to_owned(), object.to_owned()));
+    }
+  }
+
+  state.declared.lock().unwrap().push((namespace, body));
+
+  Ok(StatusCode::NO_CONTENT)
+}
+
+// Whether the unit holds `relation` on `object`: given on the object or on its whole kind, `editor` holding `viewer`.
+fn caller_holds(state: &Shared, caller: &str, relation: &str, object: &str) -> bool {
+  let kind = object.rsplit_once(':').map(|(kind, _)| format!("{kind}:*"));
+  let given = |wanted: &str| {
+    state.granted.lock().unwrap().iter().any(|(unit, held, on)| {
+      unit == caller && held == wanted && (on == object || kind.as_deref() == Some(on.as_str()))
+    })
+  };
+
+  given(relation) || relation == "viewer" && given("editor")
+}
+
+// `POST /callers/check`: the unit a key belongs to, and whether it holds what was asked.
+async fn caller_check(
+  State(state): State<Shared>,
+  headers: HeaderMap,
+  Json(body): Json<Value>,
+) -> Result<Json<Value>, StatusCode> {
+  authorised(&state, &headers)?;
+
+  let caller = body["key"].as_str().and_then(|key| state.keys.lock().unwrap().get(key).cloned());
+  let holds = match (&caller, body["relation"].as_str(), body["object"].as_str()) {
+    (Some(caller), Some(relation), Some(object)) => caller_holds(&state, caller, relation, object),
+    _ => false,
+  };
+
+  Ok(Json(json!({ "caller": caller, "holds": holds })))
 }

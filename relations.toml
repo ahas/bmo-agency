@@ -1,0 +1,267 @@
+# What agency's design allows, as relations (bmo-chat's `docs/chain.md`, 「The relations a unit designs」). The server
+# declares this file to the account service under its key, `service:agency`, as it starts; the account service keeps
+# each line as a tuple. Every object stands in `agency/`.
+#
+# A route is a door of its own: the call's key must hold `viewer` (a GET) or `editor` (any other method) on
+# `agency/route:<the route's first path segment>`, and a call that acts for a person, naming `Owner-Key`, must also
+# hold `act_for` on `agency/user:<that person>` (docs/api.md, 「Who a caller acts for」). The rows of one person,
+# unit or the platform are judged by the owner relations agency writes at run time (`relations::reconcile`): an
+# owner `user:<id>` or `unit:<id>` on each owned row, `system:root` on each row no one owns, and for each open run
+# `(agency/run:<id>, act_for, agency/user:<owner>)` for as long as the run is open.
+
+# --- The callers of the control port
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "agency/route:*"
+why = "The console reaches every route and names the signed-in person on each call it relays."
+
+[[relation]]
+subject = "service:web"
+relation = "act_for"
+object = "agency/user:*"
+why = "The console acts for the person it names with Owner-Key; the row-level relations then judge what that person reaches."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "agency/node:*"
+why = "A console call naming no person sets or clears any node record of the deployment."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "agency/route:*"
+why = "Agency's own processes (harness, herdr, pane head, agent host, tool host, the MCP servers, the verbs and the ordered take) call its server under the one key of the unit."
+
+[[relation]]
+subject = "service:agency"
+relation = "act_for"
+object = "agency/user:*"
+why = "A tool or a verb of a run acts for the person the run works for."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "agency/node:*"
+why = "The deployment's own setup sets and clears any person node record."
+
+[[relation]]
+subject = "service:agency"
+relation = "viewer"
+object = "agency/supply:platform"
+why = "A run of no account goes out on the platform's own supply."
+
+[[relation]]
+subject = "service:agency"
+relation = "viewer"
+object = "agency/secret-space:platform"
+why = "A row no one owns reads the platform's secret space."
+
+[[relation]]
+subject = "service:agency"
+relation = "editor"
+object = "agency/gateway:*"
+why = "The deployment's own runs reach every member of the model gateway no one owns."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:sessions"
+why = "The receiver carries turns into sessions, pushes words into a working turn, folds and ends them."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:supervisors"
+why = "The receiver registers, ends and starts afresh the supervisors it wakes."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:hooks"
+why = "The receiver registers the hooks it answers."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:rooms"
+why = "The receiver has a room forgotten or moved."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:roles"
+why = "The receiver reads the roles of the agents it wakes."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:repositories"
+why = "The receiver reads the repositories."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:events"
+why = "The receiver reads the event stream and the kept events."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:log-lines"
+why = "The receiver reads a run's log lines."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:reset-point"
+why = "The receiver, the rooms' consumer, reads any agent's reset point."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:runs"
+why = "The receiver reads the run ledger."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:jobs"
+why = "The job service reads the jobs of its items and has one ended or stopped."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:assignments"
+why = "The job service's harness holds an item's worker and releases it."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:stop-marks"
+why = "The job consumer puts, reads and clears a job's stop mark."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:road-blocks"
+why = "The job consumer puts, reads and clears a road's block."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:rest"
+why = "The job consumer reads and writes an account's rest."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:item-filings"
+why = "A job's tools file items on agency's queue."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:item-rewrites"
+why = "A job's tools rewrite an item through agency."
+
+[[relation]]
+subject = "service:job"
+relation = "editor"
+object = "agency/route:job-stops"
+why = "A job's tools stop a job."
+
+[[relation]]
+subject = "service:job"
+relation = "viewer"
+object = "agency/route:item-states"
+why = "The job service reads an item's state."
+
+[[relation]]
+subject = "service:job"
+relation = "viewer"
+object = "agency/route:rooms"
+why = "A job's tools read a room's messages through agency."
+
+[[relation]]
+subject = "service:node"
+relation = "viewer"
+object = "agency/route:nodes"
+why = "The node service asks who owns a node and who reaches it."
+
+[[relation]]
+subject = "service:node"
+relation = "viewer"
+object = "agency/route:person-nodes"
+why = "The node service reads the records of the people's nodes."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "agency/route:person-nodes"
+why = "The calendar reads the node agency records as an account's own machine."
+
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "agency/route:health"
+why = "The testbed reads readiness and version behind a key, since the route is no open one."
+
+[[relation]]
+subject = "service:testbed"
+relation = "viewer"
+object = "agency/route:runs"
+why = "The testbed's wait reads a run of the ledger until it leaves a going state."
+
+[[relation]]
+subject = "service:cache-siren"
+relation = "viewer"
+object = "agency/quota:root"
+why = "The cache siren reads the quota source agency stands on a loopback port of its own."
+
+# --- What every person reads, and what the platform keeps
+
+[[relation]]
+subject = "user:*"
+relation = "viewer"
+object = "agency/declaration:platform"
+why = "The platform's own declarations are listed to every person; a unit's only to whoever its chain lets read the unit."
+
+[[relation]]
+subject = "system:root"
+relation = "owner"
+object = "agency/platform:root"
+why = "The platform owns the declarations it gives every person, the roles' presets and the seeds, which no person or unit owns."
+
+# --- No relation: an access that is no relation between two principals, or one another unit declares
+
+# no relation: the control port binds the loopback alone; what reaches it is a credential, not a relation.
+# no relation: the webhook of a pull request is let in on the HMAC of the deployment's webhook secret, an external
+# caller that holds no key; the call is relayed to agency by the console under service:web above.
+# no relation: a Claude Code folder trust, the approved API key in a program's configuration and a permission
+# question answered on a pane happen inside one run's own program, between the run and its own configuration.
+# no relation: bypassPermissions, --dangerously-skip-permissions and danger-full-access are a program's own
+# permission gates switched off in the program, not an access between principals.
+# no relation: the agent host's socket (0600), the shared bridge and herdr sockets (0666), the node link's control
+# socket and the loopback port of a person's local AI are OS file modes and loopback reach.
+# no relation: the HMAC credential per agent of the node hub is a service-local credential rule of the hub.
+# no relation: the model gateway's call to its LiteLLM child, and the child's cost hook, run inside one process the
+# gateway spawns under the gateway's own key.
+# no relation: a provider's usage endpoint and the OpenRouter model listing are external services.
+# no relation: a run's tool-host token is a record the tool host keeps and revokes for the run; the run's right to
+# act for its owner is the tuple `(agency/run:<id>, act_for, agency/user:<owner>)` agency writes while the run is open.
+# no relation: the capabilities a line gives its runs (policy/run-lines.toml), the placed tools' `room.tools` and
+# `platform.payment` grants and the administrator's grants are capabilities of the tool host's records, issued by
+# agency and kept by pocket; the platform administrator's own standing is `admin` on `platform:root`, which the
+# account service holds.
+# no relation: a personal screen's session token is a record the tool host keeps for one account's own runner.
+# no relation: the platform rule `app.<key>.offered` is a value of the delegation chain, not a relation.
+# no relation: a client that is handed a bearer (packages/client) passes whatever it is given; the caller it stands
+# for is the key it carries.
+# no relation: agency's calls to other units (brain, node, gate, job, receiver, artifact, explorer, the tool host's
+# issuer, the arbiter's master, mail) are `service:agency` lines in each callee's own relations.toml; none can be
+# declared here, since a unit declares objects in its own namespace alone.
+# no relation: a consumer's hook that agency calls with the bearer the consumer registered it with is the consumer's
+# own credential for its own route.

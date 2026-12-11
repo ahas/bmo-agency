@@ -9,7 +9,7 @@ use std::time::Duration;
 use policy::handoff::HANDOFF;
 use serde_json::{Value, json};
 
-use crate::job_end::{address, token};
+use crate::job_end::{address, service_token};
 
 /// What the ask for a handoff came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,7 +118,7 @@ impl Asking<'_> {
 pub async fn tell(vars: &BTreeMap<String, String>, agent: &str, asking: Asking<'_>) {
   let (Some(url), Some(token)) = (
     address(vars, "BMO_RECEIVER_URL"),
-    token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
+    service_token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
   ) else {
     return;
   };
@@ -150,7 +150,7 @@ pub async fn ask(
 ) -> Handed {
   let (Some(url), Some(token)) = (
     address(vars, "BMO_RECEIVER_URL"),
-    token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
+    service_token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
   ) else {
     return Handed::NoReceiver;
   };

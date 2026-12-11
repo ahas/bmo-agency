@@ -9,7 +9,9 @@ const DEFAULT_PORT: u16 = 3220;
 const PORT: &str = "AGENCY_CONTROL_PORT";
 const TOKEN: &str = "AGENCY_CONTROL_TOKEN";
 
-/// Where agency's control routes answer, and the token they are asked with.
+/// Where agency's control routes answer, and the credential they are asked with: the key every process of agency
+/// calls under (`service:agency`) where the data root holds one, else the control token the deployment still
+/// accepts beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Control {
   pub port: u16,
@@ -32,12 +34,14 @@ impl Control {
 
     Self {
       port: named(PORT).and_then(|port| port.parse().ok()).unwrap_or(DEFAULT_PORT),
-      // The token by value, else the file its `_FILE` variable names.
-      token: named(TOKEN).or_else(|| {
-        named(&format!("{TOKEN}_FILE"))
-          .and_then(|file| std::fs::read_to_string(file).ok())
-          .map(|token| token.trim().to_owned())
-          .filter(|token| !token.is_empty())
+      // The key, else the token by value, else the file its `_FILE` variable names.
+      token: crate::account_service::identity_key(data_root).or_else(|| {
+        named(TOKEN).or_else(|| {
+          named(&format!("{TOKEN}_FILE"))
+            .and_then(|file| std::fs::read_to_string(file).ok())
+            .map(|token| token.trim().to_owned())
+            .filter(|token| !token.is_empty())
+        })
       }),
     }
   }

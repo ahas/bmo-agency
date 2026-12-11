@@ -107,6 +107,7 @@ async fn standalone_allows_every_check_and_writes_nothing_without_asking_the_ser
     Relations::new(AccountService {
       address,
       token: "token".to_owned(),
+      key: None,
       mode: Mode::Standalone,
     })
   };

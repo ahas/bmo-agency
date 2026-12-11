@@ -14,7 +14,7 @@ use sea_orm::{DatabaseConnection, QueryResult};
 use serde_json::{Value, json};
 use store::{Fault, all, one, run};
 
-use crate::job_end::{address, token};
+use crate::job_end::{address, service_token};
 
 /// The receiver as the notices reach it: its address and token.
 #[derive(Clone, Debug)]
@@ -28,7 +28,7 @@ impl Receiver {
   pub fn of(vars: &BTreeMap<String, String>) -> Option<Self> {
     let (Some(url), Some(token)) = (
       address(vars, "BMO_RECEIVER_URL"),
-      token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
+      service_token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
     ) else {
       return None;
     };

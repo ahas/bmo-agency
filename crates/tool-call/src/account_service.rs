@@ -15,6 +15,19 @@ pub const ENV_FILE: &str = "env/web.env";
 /// The file under the data root the install keeps the platform mode in, the bare word.
 pub const MODE_FILE: &str = "env/platform-mode";
 
+/// The namespace agency's objects stand in and the key every process of agency calls under is named by: the file
+/// `env/identity/<namespace>.token` of the data root, made by the testbed's `identity` step.
+pub const NAMESPACE: &str = "agency";
+
+/// The key agency calls under, read from the data root: none where the file is missing or empty, in which case a
+/// call carries no `Caller-Key` and stands on the service token alone.
+pub fn identity_key(data_root: &Path) -> Option<String> {
+  std::fs::read_to_string(data_root.join("env/identity").join(format!("{NAMESPACE}.token")))
+    .ok()
+    .map(|key| key.trim().to_owned())
+    .filter(|key| !key.is_empty())
+}
+
 /// How permissions are judged: `Standalone` judges none, every check allowed with no account service asked;
 /// `Console` allows only what an explicit relation tuple of the account service says, and nothing it cannot ask.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,12 +58,14 @@ impl Mode {
   }
 }
 
-/// The account service as a caller reaches it: its base address and its token, and the mode its permissions are
-/// judged in.
+/// The account service as a caller reaches it: its base address and its token, the key agency calls under, and the
+/// mode its permissions are judged in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AccountService {
   pub address: String,
   pub token: String,
+  /// The key every call carries as `Caller-Key`, none where the deployment made none.
+  pub key: Option<String>,
   pub mode: Mode,
 }
 
@@ -75,6 +90,7 @@ impl AccountService {
     Self {
       address: named(ADDRESS_VARIABLE).unwrap_or_default().trim_end_matches('/').to_owned(),
       token: token.unwrap_or_default(),
+      key: identity_key(data_root),
       mode,
     }
   }

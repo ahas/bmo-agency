@@ -13,7 +13,7 @@ use policy::job_notices::JOB_NOTICES;
 use serde_json::Value;
 
 use crate::control::item_filings::ORDERED_BY;
-use crate::job_end::{address, token};
+use crate::job_end::{address, service_token, token};
 
 /// The label naming the item whose job raised an item, by its number.
 pub const RAISED_BY: &str = "raised-by";
@@ -86,7 +86,7 @@ impl JobService {
   /// The job service the deployment names; none where it names none, or the ground is a test's.
   pub fn of(vars: &BTreeMap<String, String>) -> Option<Self> {
     let (Some(url), Some(token)) =
-      (address(vars, "BMO_JOB_URL"), token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
+      (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
     else {
       return None;
     };

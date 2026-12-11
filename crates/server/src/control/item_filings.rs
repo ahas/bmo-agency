@@ -16,7 +16,7 @@ use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer};
-use crate::job_end::{address, token};
+use crate::job_end::{address, service_token, token};
 use crate::places::Ground;
 use crate::role_agents::ItemSeats;
 use crate::turn_marks;
@@ -404,7 +404,7 @@ impl Route for FileItem {
     let (Some(url), Some(bearer)) = (
       address(vars, "BMO_JOB_URL"),
       token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE")
-        .or_else(|| token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")),
+        .or_else(|| service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")),
     ) else {
       return Err(Refused::failed("no job service is named").with_code("upstream-failed"));
     };

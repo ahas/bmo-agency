@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use store::{all, run};
 
 use crate::Refusal;
-use crate::job_end::{address, token};
+use crate::job_end::{address, service_token};
 use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::queue::orderer::{JobService, Orderer};
@@ -61,7 +61,7 @@ pub fn launch_frozen(job: i64, agent: Option<&str>) -> Value {
 /// job service could not be asked to hold is said in the log, and the next pass asks again.
 pub async fn hold_launch(vars: &BTreeMap<String, String>, job: i64, lease: i64, agent: Option<&str>) {
   let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
+    (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
   else {
     return;
   };
@@ -109,7 +109,7 @@ pub async fn pass(
   vars: &BTreeMap<String, String>,
 ) -> Result<Vec<(i64, Kept)>, Refusal> {
   let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
+    (address(vars, "BMO_JOB_URL"), service_token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
   else {
     return Ok(vec![]);
   };

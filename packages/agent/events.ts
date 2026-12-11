@@ -62,9 +62,10 @@ function tokenFromFile(path: string | null): string | null {
 }
 
 /**
- * Agency's server as this process reaches it: the port and the token its environment names, else those
- * the data root's `env/agency.env` names (docs/api.md, 「The control port」), the token by value or in the
- * file `AGENCY_CONTROL_TOKEN_FILE` names; none where neither names a token.
+ * Agency's server as this process reaches it: the port its environment names, else the one the data root's
+ * `env/agency.env` names (docs/api.md, 「The control port」), and the credential agency's processes call under: the
+ * key of the data root's `env/identity/agency.token`, else the control token by value or in the file
+ * `AGENCY_CONTROL_TOKEN_FILE` names; none where none is named.
  */
 export function controlServer(): { port: number; token: string } | null {
   let file: Record<string, string | undefined> = {};
@@ -80,7 +81,10 @@ export function controlServer(): { port: number; token: string } | null {
 
     return value === "" ? null : value;
   };
-  const token = named("AGENCY_CONTROL_TOKEN") ?? tokenFromFile(named("AGENCY_CONTROL_TOKEN_FILE"));
+  const token =
+    tokenFromFile(dataPath("env", "identity", "agency.token")) ??
+    named("AGENCY_CONTROL_TOKEN") ??
+    tokenFromFile(named("AGENCY_CONTROL_TOKEN_FILE"));
   const port = Number(named("AGENCY_CONTROL_PORT") ?? defaultControlPort);
 
   return token === null || !Number.isInteger(port) ? null : { port, token };

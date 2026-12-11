@@ -195,6 +195,15 @@ impl Places {
         }
       });
 
+      let designing = self.clone();
+
+      // The relations the unit's design holds (relations.toml), declared under its own key as soon as the account
+      // service answers.
+      tokio::spawn(async move {
+        crate::designed::declare(&crate::apps::service(&designing.ground), &designing.ground.roots.data)
+          .await;
+      });
+
       let linking = self.clone();
 
       tokio::spawn(paced("node links' clock", LINKS_PASS, move || {

@@ -136,6 +136,7 @@ mod control {
 }
 mod conversational;
 mod data_move;
+mod designed;
 mod doctor;
 
 mod door {
