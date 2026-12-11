@@ -1913,7 +1913,7 @@ the caller's rows — a person's own, or the platform's for the platform's and t
 `account`, that person's rows, for the platform's or the administrator's call and refused 403 for another person's,
 or, with `unit`, that unit's declarations, its head's or the platform's call, refused 403 otherwise; naming both is
 refused 422. It answers `holder`
-(`platform`, `person` or `unit`), `account`, `unit`, `units`, the units whose credentials it may name, `order`, the
+(`none` for the deployment's own rows, `person` or `unit`), `account`, `unit`, `units`, the units whose credentials it may name, `order`, the
 sources a person's supply order holds now, and `items`: every Claude account and gateway key it may name, each
 `reference` a road names it by, `provider`, `kind`, `name`, `place`, `state` (`open`, `off`, `refused`
 or `needs-login`), `owner` — `person` with `ownerAccount`, `unit` with `ownerUnit`, or `none` for one no one owns,

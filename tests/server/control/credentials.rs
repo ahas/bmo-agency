@@ -123,6 +123,10 @@ async fn each_holder_reads_the_credentials_it_may_name_and_a_person_whether_thei
 
   assert_eq!(status, 200, "{theirs}");
   assert_eq!((&theirs["holder"], references(&theirs)), (&json!("person"), references(&persons)));
+  let (status, platform_read) = read(port, "/credentials", None).await;
+
+  assert_eq!(status, 200, "{platform_read}");
+  assert_eq!(platform_read["holder"], json!("none"));
   assert_eq!(read(port, "/credentials?account=7", Some("8")).await.0, 403);
   assert_eq!(read(port, "/credentials?account=7&unit=4", None).await.0, 422);
 

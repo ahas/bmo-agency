@@ -21521,7 +21521,7 @@
         "properties": {
           "holder": {
             "type": "string",
-            "description": "Whose rows the read stands for: `platform`, `person` or `unit`."
+            "description": "Whose rows the read stands for: `none` for the deployment's own, `person` or `unit`."
           },
           "account": {
             "type": [
@@ -21607,7 +21607,7 @@
           },
           "owner": {
             "type": "string",
-            "description": "`platform`, `person` or `unit`."
+            "description": "`none`, `person` or `unit`."
           },
           "ownerAccount": {
             "type": [

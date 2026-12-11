@@ -6195,7 +6195,7 @@ export interface components {
         };
         /** @description Every credential a row's owner may name on a road (docs/supply.md, 「A road naming a credential」). */
         Credentials: {
-            /** @description Whose rows the read stands for: `platform`, `person` or `unit`. */
+            /** @description Whose rows the read stands for: `none` for the deployment's own, `person` or `unit`. */
             holder: string;
             /**
              * Format: int64
@@ -6230,7 +6230,7 @@ export interface components {
             place: number;
             /** @description `open`, `off`, `refused` or `needs-login`. */
             state: string;
-            /** @description `platform`, `person` or `unit`. */
+            /** @description `none`, `person` or `unit`. */
             owner: string;
             /** Format: int64 */
             ownerAccount: number | null;

@@ -118,8 +118,8 @@ impl Owner {
 /// unit with its own path, itself first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Holder {
-  /// The deployment's own row.
-  Platform,
+  /// The deployment's own row, which no one owns.
+  Nobody,
   /// A person's row.
   Person {
     account: i64,
@@ -136,8 +136,8 @@ impl Holder {
   /// of no one's, which the deployment's own rows alone name (docs/supply.md, 「Who owns a login」).
   pub fn may_name(&self, owner: Owner) -> bool {
     match (self, owner) {
-      (Self::Platform, Owner::Nobody) => true,
-      (Self::Platform, _) => false,
+      (Self::Nobody, Owner::Nobody) => true,
+      (Self::Nobody, _) => false,
       (Self::Person { account, .. }, Owner::Person(person)) => *account == person,
       (Self::Person { units, .. } | Self::Unit { units }, Owner::Unit(unit)) => units.contains(&unit),
       (Self::Unit { .. }, Owner::Person(_)) => false,
@@ -217,7 +217,7 @@ pub fn keyed_road(provider: &str) -> bool {
   provider != crate::supply::CLAUDE_CODE && provider != crate::supply::REGISTERED
 }
 
-/// The holder a row of `owner` or `unit` stands for: the platform for a row of neither, a person with their path, or
+/// The holder a row of `owner` or `unit` stands for: no one for a row of neither, a person with their path, or
 /// a unit with its own.
 pub async fn holder(ground: &crate::places::Ground, owner: Option<i64>, unit: Option<i64>) -> Holder {
   if let Some(unit) = unit {
@@ -231,6 +231,6 @@ pub async fn holder(ground: &crate::places::Ground, owner: Option<i64>, unit: Op
       account,
       units: crate::supply::sources::path_for(ground, account).await,
     },
-    None => Holder::Platform,
+    None => Holder::Nobody,
   }
 }

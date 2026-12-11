@@ -193,7 +193,7 @@ impl Route for CredentialList {
     }
 
     let (kind, units) = match &holder {
-      Holder::Platform => ("platform", Vec::new()),
+      Holder::Nobody => ("none", Vec::new()),
       Holder::Person { units, .. } => ("person", units.clone()),
       Holder::Unit { units } => ("unit", units.clone()),
     };

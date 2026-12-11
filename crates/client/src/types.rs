@@ -1222,7 +1222,7 @@ pub struct SupplySources {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Credentials {
-  /// Whose rows the read stands for: `platform`, `person` or `unit`.
+  /// Whose rows the read stands for: `none` for the deployment's own, `person` or `unit`.
   pub holder: String,
   /// The person, where the read stands for one.
   pub account: Option<i64>,
@@ -1251,7 +1251,7 @@ pub struct CredentialItem {
   pub place: i64,
   /// `open`, `off`, `refused` or `needs-login`.
   pub state: String,
-  /// `platform`, `person` or `unit`.
+  /// `none`, `person` or `unit`.
   pub owner: String,
   pub owner_account: Option<i64>,
   pub owner_unit: Option<i64>,
