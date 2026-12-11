@@ -281,6 +281,13 @@ describe("a turn of the registry's Claude Code on the gateway, by either side", 
 
     expect(typed.filter((text) => text.startsWith("[chat:20"))).toHaveLength(0);
     expect(typed.filter((text) => text.includes("The text pasted after this line")).every((text) => !text.startsWith("[chat:20"))).toBe(true);
+
+    // Nothing the door puts into a turn carries a `<<` marker, and a word it tells the room's turn is one line of
+    // the session tag with its moment.
+    const said = seen.put.filter((one) => one.method === "agent.prompt" || one.method === "pane.send_text").map((one) => String(one.params.text));
+
+    expect(said.filter((text) => /<<[A-Z]/.test(text))).toEqual([]);
+    expect(said.filter((text) => text.startsWith("[session]")).every((text) => /^\[session\]\[whisper\]\[time:\d\d-\d\d \d\d:\d\d\]: [^\n]+$/.test(text))).toBe(true);
   }, 300_000);
 
   test("a turn that wrote the program's own error is that error", async () => {

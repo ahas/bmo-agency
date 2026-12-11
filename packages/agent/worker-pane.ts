@@ -151,6 +151,20 @@ export function runHeader(name: string, title: string, at: number): string {
   return `[${name} · ${title} · ${clock}]`;
 }
 
+// A moment as the line grammar shows it: month-day and hour-minute on the deployment's clock, which is fixed at
+// UTC+9 whatever the machine's zone is (the door's `line_time`).
+export function lineTime(at: number): string {
+  return new Date(at + 9 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
+}
+
+// Words the door puts into a chat's working turn, as the one line the chat's page reads: whispered under the
+// session tag, with the moment they went in (the door's `chat_line`); words on several lines are joined into one.
+export function chatLine(words: string, at: number): string {
+  const one = words.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "").join(" ");
+
+  return fillMarks(turnWords.chat.line, { time: lineTime(at), words: one });
+}
+
 // What the typed lead says about the paste after it. Claude Code records what arrives by paste as
 // pasted material and, on its default system prompt, acts on an instruction inside it only where the
 // person's own words ask it to; typed text is cut once it is long, so the words go in pasted behind a
@@ -1230,7 +1244,9 @@ export async function runTurnInPane(options: {
         await checkLaunch();
         // Typed into a program at rest, the words are a prompt of their own, and the run's all the same.
         if (resident !== null) handPlaceRun(resident.place);
-        const told = await promptWithLead(pane, lead, questions.owed, where);
+        // A chat's turn is told the refusal as its one line; a job's keeps the words as they were given.
+        const owed = options.line === "chat" ? chatLine(fillMarks(turnWords.chat.refused, { what: questions.owed }), Date.now()) : questions.owed;
+        const told = await promptWithLead(pane, lead, owed, where);
 
         questions.paid();
 

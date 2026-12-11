@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { transcriptPath } from "@agency/agent/freshstart";
 import { scratchDir } from "@agency/test-support/scratch";
 
-import { folderTrustKeys, lastActivityOf, pluginOfferKeys, newLines, pastedLead, personTurnDone, promptedSince, readTurn, residentOf, runTurnInPane, spendSince } from "@agency/agent/worker-pane";
+import { chatLine, folderTrustKeys, lastActivityOf, lineTime, pluginOfferKeys, newLines, pastedLead, personTurnDone, promptedSince, readTurn, residentOf, roundLead, runTurnInPane, spendSince } from "@agency/agent/worker-pane";
 import type { TurnOverdue } from "@agency/agent/overtime-clock";
 import type { RunLog } from "@agency/agent/runlog";
 import { recordCall } from "@agency/agent/agent-place";
@@ -1121,6 +1121,7 @@ describe("a turn driven over a socket", () => {
     screen: string | ((read: number) => string),
     confirm: Parameters<typeof runTurnInPane>[0]["confirm"],
     afterKeys: string[] | ((sent: number) => string[]) = ["working", "idle"],
+    turned: Partial<Parameters<typeof runTurnInPane>[0]> = {},
   ) => {
     const herdr = herdrLike(name, {
       statuses: ["idle", "working", "blocked"],
@@ -1143,6 +1144,7 @@ describe("a turn driven over a socket", () => {
       redrawMs: 30,
       confirm,
       socket: herdr.path,
+      ...turned,
     });
 
     return { herdr, turn };
@@ -1188,6 +1190,51 @@ describe("a turn driven over a socket", () => {
     expect(typed.map((one) => one.params.keys ?? one.params.text)).toEqual([`${pastedLead} `, ["down", "tab"], "Refused. Guard the variable.", ["enter"]]);
     // The refusal went in the command's place; nothing was prompted after it.
     expect(herdr.asked.filter((one) => one.method === "agent.prompt")).toHaveLength(1);
+  });
+
+  // The refusal the screen could not carry (the question closed with the escape key) is owed to the turn and put
+  // in once the program rests: a job's as it was given, a chat's as the one line the chat's page reads.
+  const refusedWords = "Refused.\nGuard the variable.";
+  const refusing = (name: string, turned: Partial<Parameters<typeof runTurnInPane>[0]>) =>
+    midTurn(
+      name,
+      removalScreen.replace(" · Tab to amend", ""),
+      async () => ({ allow: false, reason: refusedWords }),
+      ["working", "idle"],
+      turned,
+    );
+  const promptsOf = (herdr: Driven) => herdr.asked.filter((one) => one.method === "agent.prompt").map((one) => String(one.params.text));
+
+  test("a moment is shown as month-day and hour-minute on the fixed clock, and words are one tagged line", () => {
+    // 2026-12-11 07:09:00 UTC, which the deployment's clock (UTC+9) reads as 16:09 the same day.
+    const at = 1_796_972_940_000;
+
+    expect(lineTime(at)).toBe("12-11 16:09");
+    expect(chatLine("stop", at)).toBe("[session][whisper][time:12-11 16:09]: stop");
+    expect(chatLine("refused: a\n  b \r\n\nc", at)).toBe("[session][whisper][time:12-11 16:09]: refused: a b c");
+  });
+
+  test("a chat's turn is told its refusal as one tagged line with no lead", async () => {
+    const chat = refusing("owed-chat", { line: "chat", lead: roundLead });
+
+    expect((await chat.turn).outcome).toBe("answered");
+
+    const told = promptsOf(chat.herdr);
+
+    expect(told[0]).toBe("the work");
+    expect(told).toHaveLength(2);
+    expect(told[1]).toMatch(/^\[session\]\[whisper\]\[time:\d\d-\d\d \d\d:\d\d\]: refused: Refused\. Guard the variable\.$/);
+    expect(told[1]).not.toMatch(/<<[A-Z]/);
+    expect(told[1]).not.toContain(pastedLead);
+    expect(chat.herdr.asked.filter((one) => one.method === "pane.send_text").map((one) => String(one.params.text))).toEqual([]);
+  });
+
+  test("a job's turn is told its refusal as it was given, behind the typed lead", async () => {
+    const job = refusing("owed-job", {});
+
+    expect((await job.turn).outcome).toBe("answered");
+    expect(promptsOf(job.herdr)).toEqual(["the work", refusedWords]);
+    expect(job.herdr.asked.filter((one) => one.method === "pane.send_text").map((one) => one.params.text)).toContain(`${pastedLead} `);
   });
 
   // A turn working past a short clock, with its last line a timestamped tool call.
