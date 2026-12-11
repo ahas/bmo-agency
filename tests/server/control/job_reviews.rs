@@ -2491,10 +2491,15 @@ async fn the_close_s_turn_says_it_merged_and_names_no_check() {
     .run(r#"UPDATE "jobs" SET "review_turn" = 'close' WHERE "id" = 49"#, vec![])
     .await;
 
-  let refused =
-    agency_server::job_review::say_done(&ground, 49, vec!["Read the live column.".to_owned()], Vec::new())
-      .await
-      .expect_err("a check named in the close's turn is refused");
+  let refused = agency_server::job_review::say_done(
+    &ground,
+    49,
+    vec!["Read the live column.".to_owned()],
+    Vec::new(),
+    None,
+  )
+  .await
+  .expect_err("a check named in the close's turn is refused");
 
   assert_eq!(refused.code.as_deref(), Some("close-names-no-check"), "{}", refused.error);
   said_done(&ground, 49, &[]).await;
@@ -2865,6 +2870,7 @@ async fn said_done_in(ground: &Arc<Ground>, job: i64, live_checks: &[&str], part
     job,
     live_checks.iter().map(|check| (*check).to_owned()).collect(),
     parts.iter().map(|part| (*part).to_owned()).collect(),
+    None,
   )
   .await
   .expect("the word that the work is done is kept");
@@ -3121,7 +3127,7 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
   running(&scratch, "worker-o", 64, 104, &["Cut the guard", "Verify the guard"]).await;
   checkout_of(&scratch, home.path(), "worker-o", false, true).await;
 
-  let refused = agency_server::job_review::say_done(&ground, 64, Vec::new(), Vec::new())
+  let refused = agency_server::job_review::say_done(&ground, 64, Vec::new(), Vec::new(), None)
     .await
     .expect_err("work left outside a commit is not said to be done");
 
@@ -4341,6 +4347,91 @@ async fn a_failed_verification_sends_back_the_last_part_s_implementation() {
     1,
     "the verifier's fail is counted"
   );
+}
+
+// A verification that finds no change to the code can make the work pass says so, and the work goes to the orderer
+// at once with what stands in its way, never back to its implementation to come round again (docs/job-review.md,
+// 「Stages」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_verification_that_finds_the_work_cannot_pass_hands_it_to_the_orderer_at_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(137, item(137, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt8", 97, 137, &part_plan(), 4).await;
+  checkout_of(&scratch, home.path(), "worker-pt8", false, false).await;
+
+  agency_server::job_review::say_done(
+    &ground,
+    97,
+    Vec::new(),
+    Vec::new(),
+    Some("The nodes answer images:false, so the live check cannot pass whatever the code does.".to_owned()),
+  )
+  .await
+  .expect("the verification's word is kept");
+  agency_server::job_review::reported(
+    &ground,
+    97,
+    "The live check cannot pass on these nodes.",
+    None,
+    true,
+  )
+  .await;
+
+  assert_eq!(
+    stands(&scratch, 97).await,
+    json!({ "stage": 4, "waits": null, "turn": null }),
+    "the work stays at its verification, examined by the orderer, and is not sent back"
+  );
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "state", "review_check", "review_words" FROM "jobs" WHERE "id" = 97"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+  let words = row.try_get::<Option<String>>("", "review_words").unwrap().unwrap_or_default();
+
+  assert_eq!(row.try_get::<String>("", "state").unwrap(), "reviewing");
+  assert!(
+    row.try_get::<Option<String>>("", "review_check").unwrap().is_some(),
+    "a check is owed the orderer"
+  );
+  assert!(words.contains("images:false, so the live check cannot pass"), "{words}");
+  assert!(
+    words.contains("The live check cannot pass on these nodes."),
+    "the report rides under it: {words}"
+  );
+}
+
+// Only the verification rules on the work, so a word from any other stage that the work cannot pass is refused,
+// and that stage puts what stands in its way to its supervisor instead (docs/job-review.md, 「Stages」).
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_verification_says_the_work_cannot_pass() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+
+  peers.lock().unwrap().items.insert(138, item(138, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-pt9", 98, 138, &part_plan(), 3).await;
+  checkout_of(&scratch, home.path(), "worker-pt9", false, false).await;
+
+  let refused = agency_server::job_review::say_done(
+    &ground,
+    98,
+    Vec::new(),
+    Vec::new(),
+    Some("The nodes cannot read pictures.".to_owned()),
+  )
+  .await
+  .expect_err("an implementation does not rule that its work cannot pass");
+
+  assert_eq!(refused.code.as_deref(), Some("not-verification"), "{}", refused.error);
+  assert!(refused.error.contains("bmo job ask"), "{}", refused.error);
 }
 
 // The verification stands after the last part and checks the whole: its pass owes the close

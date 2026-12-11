@@ -3263,6 +3263,10 @@ pub struct WorkDoneAsk {
   /// the parts an investigation divides its work into, each in a sentence; two or more split the work
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub parts: Vec<String>,
+  /// a verification's word that the work cannot pass by any change to its code, and what stands outside the code
+  /// in its way; the work goes to the supervisor at once instead of back to its implementation
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub blocked: Option<String>,
 }
 
 /// The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks
@@ -3276,6 +3280,9 @@ pub struct WorkDone {
   pub live_checks: Vec<String>,
   #[serde(default)]
   pub parts: Vec<String>,
+  /// what stands outside the code in the work's way, where the verification said it cannot pass
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub blocked: Option<String>,
 }
 
 /// The body that releases an assignment the harness will not run.

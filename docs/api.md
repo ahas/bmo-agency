@@ -2777,7 +2777,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   run it works in, `liveChecks`, the checks owed once the change is live, each a sentence, at most
   `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
   the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
-  characters, else 400 `bad-request`.
+  characters, and `blocked`, a verification's word that no change to the code makes the work pass, naming what
+  stands in its way, given with no check and no part and never empty, else 400 `bad-request`.
   - **Who may say it:** the control token's holder for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
     starting or running job works in 404 `no-job`.
@@ -2787,7 +2788,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     where the stage ran on unexamined, they are kept on the job, each stage's latest whole word standing, and
     ride its final report (`docs/job-review.md`, 「A stage that is not examined runs on」). The parts are the
     investigation's alone: a word naming them at any other stage is refused 409 `not-investigation`, and an
-    empty part or a part named twice 400 `bad-request`.
+    empty part or a part named twice 400 `bad-request`. `blocked` is the verification's alone, refused at any
+    other stage 409 `not-verification`; the turn's end then hands the work to the orderer at once instead of back
+    to its implementation (`docs/job-review.md`, 「Stages」).
     It answers 201 with `jobId`, `heads`, each checkout's repository and commit, `liveChecks` and `parts`. On the
     verification stage the word is the verifier's ruling that the result passes; leaving it unsaid fails the stage
     and hands the implementation of that part the work again (`docs/job-review.md`, 「Stages」 and 「Parts」).

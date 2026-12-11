@@ -19,7 +19,11 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
 
 /// The lines saying the word was kept: for which job, where each checkout stood, the checks owed once the change is
 /// live, and the parts the investigation named.
-pub async fn run(live_checks: Vec<String>, parts: Vec<String>) -> Result<Vec<String>, VerbError> {
+pub async fn run(
+  live_checks: Vec<String>,
+  parts: Vec<String>,
+  blocked: Option<String>,
+) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
   let Some(run_name) = super::turn_variable("BMO_RUN_NAME") else {
     return Err(refused("only a job says its work is done, and this is not run inside one"));
@@ -31,6 +35,7 @@ pub async fn run(live_checks: Vec<String>, parts: Vec<String>) -> Result<Vec<Str
     run_name,
     live_checks,
     parts,
+    blocked,
   };
   let body = serde_json::to_value(&ask).map_err(refused)?;
   let (status, answered) = control_call(&token, Method::POST, "/work-done", Some(&body))
@@ -46,10 +51,18 @@ pub async fn run(live_checks: Vec<String>, parts: Vec<String>) -> Result<Vec<Str
   let said: WorkDone = answered
     .and_then(|said| serde_json::from_value(said).ok())
     .ok_or_else(|| refused(format!("agency's server answered {status} with no word kept")))?;
-  let mut lines = vec![format!(
-    "done: job {} said its work is done; the review takes it as this turn ends, unless a checkout moves before then.",
-    said.job_id
-  )];
+  let mut lines = vec![match &said.blocked {
+    Some(why) => format!(
+      "done: job {} said its work cannot pass by any change to its code; it goes to the supervisor as this turn \
+       ends, not back to its implementation: {why}",
+      said.job_id
+    ),
+    None => format!(
+      "done: job {} said its work is done; the review takes it as this turn ends, unless a checkout moves before \
+       then.",
+      said.job_id
+    ),
+  }];
 
   for (repository, head) in &said.heads {
     lines.push(format!("  {repository} at {head}"));
@@ -64,7 +77,8 @@ pub async fn run(live_checks: Vec<String>, parts: Vec<String>) -> Result<Vec<Str
     [part] => lines.push(policy::fill_marks(&JOB_REVIEW.part_alone, &[("part", part)])),
     parts => {
       lines.push(format!(
-        "the work runs in {} parts, each with its own implementation and verification:",
+        "the work runs in {} parts, each with its own implementation, and one verification of the whole after the \
+         last:",
         parts.len()
       ));
 

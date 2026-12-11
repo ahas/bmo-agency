@@ -117,6 +117,13 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   over, and the job ends once the close's report passed. Where no commit stands outside its main, no close turn
   can bring a report, so the verifier's own report is the final one: it is examined as the close's report is, with
   the checks the work named under it, and the job ends once that passed.
+- **Work no change to its code can make pass goes to the orderer at once.** A verifier that finds what stands in
+  the way outside the code, such as a live environment that lacks something, a decision only a person makes or
+  another item that has to go live first, says so with `bmo job done --blocked '<what stands in the way>'`. The
+  stage is not passed and the implementation is not handed the work again, since it would only come back to the
+  same finding until the rounds ran out: the orderer examines the verification's report at once, told what stands
+  in the way, and settles it, puts it to the owner or holds the item. Only the verification says it; any other
+  stage puts what stands in its way to its supervisor with `bmo job ask`.
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.

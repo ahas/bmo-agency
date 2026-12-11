@@ -22631,6 +22631,13 @@
               "type": "string"
             },
             "default": []
+          },
+          "blocked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "what stands outside the code in the work's way, where the verification said it cannot pass"
           }
         },
         "required": [
@@ -22660,6 +22667,13 @@
               "type": "string"
             },
             "description": "the parts an investigation divides its work into, each in a sentence; two or more split the work"
+          },
+          "blocked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "a verification's word that the work cannot pass by any change to its code, and what stands outside the code\nin its way; the work goes to the supervisor at once instead of back to its implementation"
           }
         },
         "required": [

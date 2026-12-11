@@ -126,6 +126,10 @@ rejection_turn = "The supervisor examining your report sent the work back:\n\n{w
 # The work the verifier's failed verdict hands back to the implementation (docs/job-review.md, 「Stages」):
 # `{words}`, the verifier's grounds.
 verifier_rejection = "The verifier checked the change and it does not pass:\n\n{words}\n\nMend what it found in this checkout, commit every change, and end this turn with your report naming the commits."
+# What the orderer is told where the verification said no change to the code makes the work pass (`bmo job done
+# --blocked`): `{why}`, what stands outside the code in its way, and `{words}`, the verification's report. The work
+# comes to the orderer at once instead of back to its implementation.
+verifier_blocked = "The verification found that no change to the code makes this work pass, so it was not sent back to its implementation: {why}\n\nSettle what stands in its way, or put it to the owner, then send the work on or hold the item.\n\n{words}"
 # The work sent back by agency itself where a pass would carry it past its last stage, to the close or to the job's
 # end, while a checkout of the job holds files no commit took (docs/job-review.md, 「The close's turn」): `{found}`.
 uncommitted_turn = "The review cannot take the work as it stands: files of it stand in no commit, and only a commit is ever merged, so the work was sent back.\n\n{found}\n\nCommit every change that belongs to the work in the checkout it stands in, take out what does not belong to it, and end this turn with your report naming the commits. No later turn commits for you: the close is handed over only for commits that already stand."

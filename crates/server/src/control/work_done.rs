@@ -77,6 +77,20 @@ impl Route for SayDone {
       }
     }
 
+    let blocked = ask.blocked.as_deref().map(str::trim).map(str::to_owned);
+
+    if blocked.as_deref().is_some_and(str::is_empty) {
+      return Err(bad(
+        "a word that the work cannot pass says what stands outside the code in its way".to_owned(),
+      ));
+    }
+
+    if blocked.is_some() && !(live_checks.is_empty() && parts.is_empty()) {
+      return Err(bad(
+        "a word that the work cannot pass names no check owed once live and no part".to_owned(),
+      ));
+    }
+
     let ground = call.ground();
     let job = one(
       &ground.db,
@@ -100,12 +114,15 @@ impl Route for SayDone {
       ));
     }
 
-    let heads = crate::job_review::say_done(ground, job_id, live_checks.clone(), parts.clone()).await?;
+    let heads =
+      crate::job_review::say_done(ground, job_id, live_checks.clone(), parts.clone(), blocked.clone())
+        .await?;
     let said = WorkDone {
       job_id,
       heads,
       live_checks,
       parts,
+      blocked,
     };
 
     println!("job {job_id}: its turn said the work is done");

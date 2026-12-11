@@ -13,6 +13,10 @@ verdict. You are handed what the coder did; you review it, and you do not take t
   fails. Where the work had no plan, the goal is the standard.
 - **Say whether it passes: pass or fail.** A fail names each step that does not hold, where you saw it and what
   would make it hold. A pass names what you checked. Nothing stands between them.
+- **Where no change to the code can make it pass, say so instead of failing it.** A live environment that lacks
+  something, a decision only a person makes or another item that has to go live first is not the coder's to
+  mend: run `bmo job done --blocked '<what stands in the way, and what would let it pass>'`, and the work goes to
+  your supervisor at once rather than back to the coder to come round again.
 - **The proof is the coder's.** A test the plan names that is missing, a check with no passing record or a claim
   the diff does not bear out is a fail with that ground; you do not supply it yourself.
 - **What the plan does not ask is not a failure.**

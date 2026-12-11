@@ -137,6 +137,8 @@ pub struct JobReview {
   pub verifier_ask: String,
   /// The work sent back to the implementation on the verifier's failed verdict: `{words}`.
   pub verifier_rejection: String,
+  /// What the orderer is told where the verification said no change to the code makes the work pass.
+  pub verifier_blocked: String,
   /// A question of the review.
   pub question_turn: String,
   /// The product's own sentences the examiner would have put in word for word.

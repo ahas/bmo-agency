@@ -689,8 +689,13 @@ enum Ran {
   Examined,
   /// The step is done whole: stage `next` of the plan `stages` goes out at once in a new session of its own.
   On { next: i64, stages: Vec<String> },
-  /// The verifier ruled on the change: whether it passes, and what the job's checkouts hold that does not.
-  Verdict { pass: bool, found: Vec<String> },
+  /// The verifier ruled on the change: whether it passes, what the job's checkouts hold that does not, and what
+  /// stands outside the code where it said no change to the code can make it pass.
+  Verdict {
+    pass: bool,
+    found: Vec<String>,
+    blocked: Option<String>,
+  },
   /// The work is not whole, or the way on is not agency's to take: what was found, told with the report.
   Short(Vec<String>),
 }
@@ -723,8 +728,16 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
   if step.examiner == Examiner::Verifier {
     let found = open_work(ground, id, standing).await;
     let pass = matches!(said, Said::Stands { .. }) && found.is_empty();
+    let blocked = match said {
+      Said::Blocked { why } => Some(why.clone()),
+      _ => None,
+    };
 
-    return Ran::Verdict { pass, found };
+    return Ran::Verdict {
+      pass,
+      found,
+      blocked,
+    };
   }
 
   let mut found = Vec::new();
@@ -732,7 +745,8 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
   match said {
     Said::Stands { .. } => {}
     Said::Moved => found.push(JOB_REVIEW.run_on_moved.clone()),
-    Said::Unsaid => found.push(JOB_REVIEW.run_on_unsaid.clone()),
+    // Only a verification says its work cannot pass, so no other stage's turn stands on that word.
+    Said::Unsaid | Said::Blocked { .. } => found.push(JOB_REVIEW.run_on_unsaid.clone()),
   }
 
   found.extend(open_work(ground, id, standing).await);
@@ -1123,6 +1137,7 @@ async fn verifier_failed(
   standing: &Standing,
   words: &str,
   spent: Option<Spent>,
+  blocked: Option<String>,
 ) -> Option<Handover> {
   // The verification checks the whole work once, after the last implementation, so the stage before it takes the
   // work again (docs/job-review.md, 「Parts」); a verification with no implementation before it is no stage this
@@ -1132,6 +1147,14 @@ async fn verifier_failed(
 
   if stage_key(implementation, standing.stages.len()) != Some("implementation") {
     return None;
+  }
+
+  // Work that no change to its code can make pass goes to the orderer at once: sent back, it would only come round
+  // again to the same finding until the rounds ran out (docs/job-review.md, 「Stages」).
+  if let Some(why) = blocked {
+    let told = fill_marks(&JOB_REVIEW.verifier_blocked, &[("why", &why), ("words", words)]);
+
+    return verifier_examined(ground, id, standing, &told, spent).await;
   }
 
   let rejections = standing.rejections + 1;
@@ -1992,6 +2015,8 @@ struct SaidDone {
   heads: BTreeMap<String, String>,
   #[serde(default)]
   live_checks: Vec<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  blocked: Option<String>,
 }
 
 /// What a turn's end made of the word that its work is done (docs/job-review.md, 「The worker's word that the work
@@ -2006,6 +2031,10 @@ enum Said {
   Stands {
     live_checks: Vec<String>,
   },
+  /// A verification's word that no change to the code makes the work pass, and what stands in its way.
+  Blocked {
+    why: String,
+  },
 }
 
 /// The word that the step the job's turn works is done, said with `bmo job done` (docs/job-review.md, 「The
@@ -2017,8 +2046,23 @@ pub async fn say_done(
   id: i64,
   live_checks: Vec<String>,
   parts: Vec<String>,
+  blocked: Option<String>,
 ) -> Result<BTreeMap<String, String>, Refused> {
   let standing = standing(&ground.db, id).await?;
+
+  // Only the verification rules on the work, so only it says the work cannot pass whatever its code does.
+  if blocked.is_some()
+    && stage_key(standing.stage.unwrap_or_default(), standing.stages.len()) != Some("verification")
+  {
+    return Err(refused(
+      StatusCode::CONFLICT,
+      "not-verification",
+      format!(
+        "job {id} is not at its verification, so it does not rule that its work cannot pass: put what stands in \
+         the work's way to your supervisor with `bmo job ask`, or say the word without --blocked"
+      ),
+    ));
+  }
 
   // Only the investigation divides the work: the parts are what its report hands every implementation after it.
   if !parts.is_empty() && standing.stage != Some(1) {
@@ -2075,6 +2119,7 @@ pub async fn say_done(
   let said = SaidDone {
     heads: heads.clone(),
     live_checks,
+    blocked,
   };
   let kept = serde_json::to_string(&said).map_err(Refused::failed)?;
 
@@ -2113,6 +2158,10 @@ async fn heard_said(db: &DatabaseConnection, id: i64, standing: &Standing) -> Sa
 
   if held_heads(db, id, standing).await != said.heads {
     return Said::Moved;
+  }
+
+  if let Some(why) = said.blocked {
+    return Said::Blocked { why };
   }
 
   Said::Stands {
@@ -2396,10 +2445,14 @@ pub async fn reported(
       Ran::Verdict { pass: true, .. } => {
         return verifier_passed(ground, id, &standing, words, spent).await;
       }
-      Ran::Verdict { pass: false, found } => {
+      Ran::Verdict {
+        pass: false,
+        found,
+        blocked,
+      } => {
         standing.found = found;
 
-        return verifier_failed(ground, id, &standing, words, spent).await;
+        return verifier_failed(ground, id, &standing, words, spent, blocked).await;
       }
       Ran::On { next, stages } => {
         let left = standing.stage.unwrap_or_default();
@@ -3145,7 +3198,7 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<crate::herdr_back
         &JOB_REVIEW.self_handed_moved,
         "its turn said the work is done and a checkout moved after it, so its orderer examines the answer",
       )),
-      (Heard::Answer, Said::Unsaid) => Some((
+      (Heard::Answer, Said::Unsaid | Said::Blocked { .. }) => Some((
         &JOB_REVIEW.self_handed_unsaid,
         "its turn did not say the work is done, so its orderer examines the answer",
       )),

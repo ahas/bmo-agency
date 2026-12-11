@@ -6698,6 +6698,8 @@ export interface components {
             liveChecks: string[];
             /** @default [] */
             parts: string[];
+            /** @description what stands outside the code in the work's way, where the verification said it cannot pass */
+            blocked?: string | null;
         };
         /**
          * @description The body that says, from a running job, that the step its turn works is done: the job named by the run it works
@@ -6709,6 +6711,11 @@ export interface components {
             liveChecks?: string[];
             /** @description the parts an investigation divides its work into, each in a sentence; two or more split the work */
             parts?: string[];
+            /**
+             * @description a verification's word that the work cannot pass by any change to its code, and what stands outside the code
+             *     in its way; the work goes to the supervisor at once instead of back to its implementation
+             */
+            blocked?: string | null;
         };
         /** @description A checkout lent to a job: the checkout's name, where it stands, and the assignment held in the job's name. */
         Borrowing: {
