@@ -12,6 +12,8 @@ use agency_server::door::stand::Interrupt;
 use agency_server::door::tool_clock::ToolClock;
 use agency_server::door::turn::{Seat, Timings, Turn, chat_line, line_time};
 use policy::door_words::DOOR_WORDS;
+use policy::fill_marks;
+use policy::resident_turn::RESIDENT_TURN;
 use policy::tool_clock::TOOL_CLOCK;
 
 // 2026-12-11 07:09:00 UTC, which the deployment's clock (UTC+9) reads as 16:09 the same day.
@@ -74,9 +76,13 @@ fn a_chat_takes_the_chat_key_of_a_word_and_a_job_keeps_its_own() {
   let job = turn_on("worker");
 
   assert!(chat.on_chat() && !job.on_chat());
-  assert_eq!(chat.spoken_words(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted), "compacted");
+  assert!(
+    chat
+      .spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted)
+      .ends_with("]: compacted")
+  );
   assert_eq!(
-    job.spoken_words(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted),
+    job.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted),
     DOOR_WORDS.notes.compacted
   );
   assert!(chat.wrapped("call cut: x").starts_with("[session][whisper][time:"));
@@ -105,5 +111,80 @@ fn the_call_clock_of_a_chat_words_its_cuts_as_lines() {
     &TOOL_CLOCK.chat.failing_words,
   ] {
     assert!(!words.contains('\n') && !words.contains("<<"), "{words}");
+  }
+}
+
+// The sentence a job's turn is told in, up to its first mark: what no word put into a chat's turn may carry.
+fn lead_of(template: &str) -> &str {
+  template.split('{').next().unwrap_or_default().trim()
+}
+
+// One line the chat page reads under the session tag: whispered, with its moment as month-day and hour-minute.
+fn is_one_tagged_line(line: &str) -> bool {
+  let Some(rest) = line.strip_prefix("[session][whisper][time:") else { return false };
+  let Some((moment, words)) = rest.split_once("]: ") else { return false };
+  let digits = |text: &str| text.len() == 2 && text.bytes().all(|byte| byte.is_ascii_digit());
+  let shaped = moment.split_once(' ').is_some_and(|(day, clock)| {
+    day.split_once('-').is_some_and(|(month, day)| digits(month) && digits(day))
+      && clock.split_once(':').is_some_and(|(hour, minute)| digits(hour) && digits(minute))
+  });
+
+  shaped && !words.is_empty() && !line.contains('\n')
+}
+
+/// every word the door types into a chat's working turn is exactly one tagged line with its moment, and none of
+/// them carries a job's sentence, the typed lead or a `<<` marker
+#[test]
+fn no_word_put_into_a_chat_carries_a_lead_sentence_or_a_marker() {
+  let chat = turn_on("chat");
+  let marks = [
+    ("tool", "Bash"),
+    ("seconds", "42"),
+    ("why", "no output"),
+    ("count", "6"),
+    ("command", "cargo test"),
+    ("minutes", "9"),
+    ("failed", "3"),
+    ("passed", "40"),
+    ("log", "/tmp/run.log"),
+    ("what", "the command was refused"),
+  ];
+  let said = [
+    chat.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted),
+    chat.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop),
+    chat.spoken(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words),
+    chat.wrapped(&fill_marks(&DOOR_WORDS.chat.refused, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.in_process_cut, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.cut, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.cut_background, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.repeat_words, &marks)),
+    chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.failing_words, &marks)),
+  ];
+  let old = [
+    lead_of(&RESIDENT_TURN.pasted_lead),
+    lead_of(&DOOR_WORDS.notes.compacted),
+    lead_of(&policy::run_stop::RUN_STOP.instruction),
+    lead_of(&TOOL_CLOCK.round.wake_words),
+    lead_of(&TOOL_CLOCK.round.failing_words),
+    lead_of(&TOOL_CLOCK.stall.repeat_words),
+    lead_of(&TOOL_CLOCK.call.in_process_cut),
+    lead_of(&TOOL_CLOCK.call.silent.cut),
+    lead_of(&TOOL_CLOCK.call.silent.cut_background),
+  ];
+
+  for line in &said {
+    assert!(is_one_tagged_line(line), "not one tagged line with its moment: {line}");
+    assert!(!line.contains("[time:") || line.matches("[time:").count() == 1, "{line}");
+    assert!(
+      !line
+        .as_bytes()
+        .windows(3)
+        .any(|at| at[0] == b'<' && at[1] == b'<' && at[2].is_ascii_uppercase()),
+      "a marker stands in {line}"
+    );
+
+    for lead in old.iter().filter(|lead| !lead.is_empty()) {
+      assert!(!line.contains(lead), "the sentence {lead:?} stands in {line}");
+    }
   }
 }

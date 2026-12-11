@@ -724,9 +724,17 @@ pub fn line_time(at: i64) -> String {
     .map_or_else(String::new, |at| at.format("%m-%d %H:%M").to_string())
 }
 
-/// Words put into a chat's working turn as the one line the chat page reads, which goes in at `at`.
+/// Words put into a chat's working turn as the one line the chat page reads, which goes in at `at`: words that
+/// stand on several lines are joined into one.
 pub fn chat_line(words: &str, at: i64) -> String {
-  fill_marks(&DOOR_WORDS.chat.line, &[("time", &line_time(at)), ("words", words)])
+  let one = words
+    .lines()
+    .map(str::trim)
+    .filter(|line| !line.is_empty())
+    .collect::<Vec<_>>()
+    .join(" ");
+
+  fill_marks(&DOOR_WORDS.chat.line, &[("time", &line_time(at)), ("words", &one)])
 }
 
 impl Turn {
@@ -739,12 +747,6 @@ impl Turn {
   /// one line, `chat` standing for the words of the chat's keys.
   pub fn spoken(&self, job: &str, chat: &str) -> String {
     if self.on_chat() { chat_line(chat, now_ms()) } else { job.to_owned() }
-  }
-
-  /// The words of the turn's line, not yet put in: the job's own, or the chat's key's. `push_word` and the sites
-  /// that type words wrap a chat's in its line.
-  pub fn spoken_words(&self, job: &str, chat: &str) -> String {
-    if self.on_chat() { chat.to_owned() } else { job.to_owned() }
   }
 
   /// Words already worded for this turn, in the chat's line where the turn is a chat's.
@@ -1657,7 +1659,9 @@ impl<W: Watch> Door<'_, W> {
     }
   }
 
-  // A word pushed into the working turn. herdr's working can trail the turn's real end by a look, and
+  // A word pushed into the working turn, typed as it is handed: the door's own words are worded for the turn's line
+  // by their callers (`Turn::spoken`, `Turn::wrapped`), and a room's words are lines of the room's own already.
+  // herdr's working can trail the turn's real end by a look, and
   // making the push takes seconds more, so whether the turn still works is read again just before the
   // keys go: off the place, whose stop hook closes the run at the end, and off the record. The run is
   // marked as handed the word first, so an end landing between that reading and the keys still finds
@@ -1683,7 +1687,7 @@ impl<W: Watch> Door<'_, W> {
         message: DOOR_WORDS.agent_view.stuck.clone(),
       })
     } else {
-      prompt_with_lead(self.herdr, pane, &self.turn.lead, &self.turn.wrapped(text)).await
+      prompt_with_lead(self.herdr, pane, &self.turn.lead, text).await
     };
 
     if said.is_err() {
@@ -1711,9 +1715,11 @@ impl<W: Watch> Door<'_, W> {
     listening: Option<&aside::Listening>,
   ) -> Result<(), String> {
     let offered = listening.and_then(aside::Listening::take);
+    // A word offered from outside is typed as the consumer composed it, a room's lines among them; the watch's
+    // own words are worded for the turn's line.
     let words = match &offered {
       Some(offered) => Some(offered.words.clone()),
-      None => self.watch.words().await,
+      None => self.watch.words().await.map(|words| self.turn.wrapped(&words)),
     };
 
     let Some(words) = words else { return Ok(()) };
@@ -3327,7 +3333,7 @@ async fn watch_turn<W: Watch>(
         }
         RestStep::Wake => {
           let woke = wake_line(&owed, ended);
-          let wake = door.turn.spoken_words(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words);
+          let wake = door.turn.spoken(&TOOL_CLOCK.round.wake_words, &TOOL_CLOCK.chat.wake_words);
           let went_in = match door.push_word(pane, from, &wake).await {
             Ok(_) => {
               let said = format!("{}: {woke}", turn.name);
@@ -3586,7 +3592,7 @@ async fn rest_finished<W: Watch>(
 ) {
   while let Some(done) = resting.take_finished() {
     if let Some(looping) = door.watch.run_finished(&done).await {
-      let said = match door.push_word(pane, from, &looping.words()).await {
+      let said = match door.push_word(pane, from, &door.turn.wrapped(&looping.words())).await {
         Ok(_) => format!("{name}: {}, its words put into the program", looping.note()),
         Err(fault) => format!(
           "{name}: the words on its looping check did not go in: {}: {}",
@@ -3641,7 +3647,7 @@ async fn rest_watch<W: Watch>(
     }
 
     if let Some(words) = answered.words {
-      let said = match door.push_word(pane, from, &words).await {
+      let said = match door.push_word(pane, from, &door.turn.wrapped(&words)).await {
         Ok(_) => {
           format!("{name}: its background command was cut on its ask, its words put into the program")
         }
@@ -3689,7 +3695,7 @@ async fn rest_watch<W: Watch>(
 
     // The command runs on: what the telling is there to stop is the program waiting it out in silence without
     // ever reading what its own log says, so the words go into the resting round with the orderer told.
-    let said = match door.push_word(pane, from, &words).await {
+    let said = match door.push_word(pane, from, &door.turn.wrapped(&words)).await {
       Ok(_) => format!(
         "{name}: its failing background run was told to its orderer, its words put into the program"
       ),
@@ -3750,7 +3756,7 @@ async fn stop_while_resting<W: Watch>(
     }
     None => {
       let at = door.lines().len();
-      let stop = door.turn.spoken_words(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop);
+      let stop = door.turn.spoken(&policy::run_stop::RUN_STOP.instruction, &DOOR_WORDS.chat.stop);
       let went_in = match door.push_word(pane, from, &stop).await {
         Ok(_) => {
           let said = format!(

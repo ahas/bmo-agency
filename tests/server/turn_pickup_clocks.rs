@@ -24,9 +24,11 @@ use agency_server::run_log::{RunLog, Target};
 use agency_server::turn_pickup::{InFlight, holds_call_clock, over_bound, watch_tools};
 use agent_session::TurnEnd;
 use harness_providers::Machine;
+use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::herdr::HerdrModel;
 
 struct Program {
   child: Child,
@@ -529,4 +531,170 @@ async fn a_turn_resumed_through_the_pickup_is_cut_and_handed_back() {
     .unwrap();
 
   assert_eq!(job.try_get::<String>("", "state").unwrap(), "reviewing");
+}
+
+// A picked-up turn of a room or of a role, its program blocked on a call with no process of its own, carried
+// through the pickup with a herdr of the test's own taking the words put into the pane; answers every prompt
+// put in once the first has, and the words offered to the turn from outside as they were typed.
+async fn words_put_into(run: &str, chat_id: Option<i64>, offered: &str) -> Vec<String> {
+  use agency_server::door::aside;
+  use agency_server::lines::place::Place;
+  use agency_server::turn_pickup::waited;
+  use agent_host::identity::ProcessIdentity;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("herdr.sock");
+  let herdr = HerdrModel::stand(socket.clone());
+  let (_, pane) = herdr.workspace("round", Value::Null, None);
+  let ground = {
+    let variables: HashMap<String, String> = HashMap::new();
+    let service =
+      Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+    let machine = Machine::with_env(
+      [
+        ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
+        ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ],
+      home.path().join("data"),
+    );
+
+    std::sync::Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(socket))))
+  };
+  let data = home.path().join("data");
+  let place = data.join("agent-places").join("worker");
+  let transcript = home.path().join("session-5.jsonl");
+  let program = Program::spawn("sleep 600");
+  let identity = ProcessIdentity::of(program.pid).unwrap();
+  let began = now_ms();
+
+  wrote(
+    &place.join("running.json"),
+    &json!({
+      "identity": "cut", "pid": identity.pid, "birth": identity.birth,
+      "loop": identity, "starts": 1, "startedAt": 1, "paneId": pane, "recent": [],
+    }),
+  );
+  wrote(
+    &place.join("run.json"),
+    &json!({ "name": run, "title": "a talk", "person": false, "startedAt": began, "endedAt": null }),
+  );
+  hooked(
+    &place.join("hooks.jsonl"),
+    began + 1,
+    "submit",
+    json!({ "session_id": "session-5", "transcript_path": transcript }),
+  );
+  {
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&transcript).unwrap();
+    writeln!(file, "{}", used("t1", "a-command-no-process-runs", began + 2)).unwrap();
+  }
+  herdr.agent_status(&pane, "working");
+
+  let turn = InFlight {
+    session: "bmo@5".into(),
+    turn: 1,
+    run: run.into(),
+    key: None,
+    agent: "agent-a".into(),
+    chat_id,
+    ledger: None,
+    job: None,
+    started_at: began,
+  };
+  // The turn's own clock, with its bounds short for the test and the words it carries as it carries them.
+  let clock = ToolClock {
+    in_process_cut: turn.clock().in_process_cut,
+    ..clock()
+  };
+  let waiting = {
+    let ground = ground.clone();
+    let turn = turn.clone();
+    let data = data.clone();
+
+    tokio::spawn(async move {
+      let place = Place::of(&data, "worker");
+
+      waited(&ground, &place, None, None, &turn, clock).await;
+    })
+  };
+
+  let mut offer = None;
+
+  for _ in 0..200 {
+    if offer.is_none() && aside::listens(run) {
+      offer = aside::offer(run, offered);
+    }
+
+    if herdr.prompts().len() >= 2 {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
+
+  waiting.abort();
+
+  let _ = waiting.await;
+
+  herdr.prompts().into_iter().map(|(_, words)| words).collect()
+}
+
+// A room's turn picked up is told what the clock cut as one line of the chat page's grammar, with its moment, and
+// the words offered to it from outside go in as their speaker composed them; a role's turn keeps the clock's
+// sentence, and no line carries a lead or a marker. The two go in as the look that can take each comes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_room_s_picked_up_turn_is_told_the_cut_as_one_tagged_line() {
+  let room_line = "[chat:5][user:7][message:9][time:12-11 16:09]: look at this";
+  let typed = words_put_into("round-5", Some(5), room_line).await;
+
+  assert_eq!(typed.len(), 2, "the cut and the offered line were typed: {typed:?}");
+  assert!(
+    typed.iter().any(|words| words == room_line),
+    "a room's words go in as the room's line: {typed:?}"
+  );
+
+  let cut = typed.iter().find(|words| *words != room_line).unwrap();
+
+  assert!(
+    cut.starts_with("[session][whisper][time:") && cut.contains("]: call cut: "),
+    "the cut is one whispered session line: {cut}"
+  );
+  assert!(!cut.contains('\n'), "{cut}");
+  assert!(!cut.contains("<<"), "{cut}");
+  assert!(!cut.contains("go on without it"), "no old sentence stands in it: {cut}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_s_picked_up_turn_keeps_the_clock_s_sentence() {
+  let typed = words_put_into("role-5", None, "words said to the role").await;
+
+  assert_eq!(typed.len(), 2, "{typed:?}");
+  assert!(typed.iter().any(|words| words == "words said to the role"), "{typed:?}");
+
+  let cut = typed.iter().find(|words| *words != "words said to the role").unwrap();
+
+  assert!(cut.starts_with("The tool call ") && !cut.contains("[session]"), "{cut}");
+}
+
+#[test]
+fn a_picked_up_turn_is_a_chat_s_where_it_is_carried_for_a_room_and_no_job() {
+  let room = carried("bmo@5".into(), "round-5", None);
+  let room = InFlight {
+    chat_id: Some(5),
+    ..room
+  };
+  let job = InFlight {
+    chat_id: Some(5),
+    ..carried(apart_id("worker", 8).0, "job-41", Some(41))
+  };
+  let role = carried(apart_id("doer", 7).0, "role-doer-1", None);
+
+  assert!(room.on_chat() && !job.on_chat() && !role.on_chat());
+  assert_eq!(room.clock().in_process_cut, TOOL_CLOCK.chat.in_process_cut);
+  assert_eq!(role.clock().in_process_cut, TOOL_CLOCK.call.in_process_cut);
+  assert!(room.wrapped("x").starts_with("[session][whisper][time:") && room.wrapped("x").ends_with("]: x"));
+  assert_eq!(role.wrapped("x"), "x");
+  assert_eq!(job.spoken("job words", "chat words"), "job words");
+  assert!(room.spoken("job words", "chat words").ends_with("]: chat words"));
 }

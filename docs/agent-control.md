@@ -1816,7 +1816,9 @@ it names a job.
   into the turn, and a turn past its bound is marked stopped and cut, so its item and
   assignment are released and the queue behind it moves. A role session's turn and a supervisor's turn
   picked up are held to the call clock and the stop the same way, with no ask and no bound, as their live
-  turns are.
+  turns are. The words put into a room's turn picked up — a cut call's, an alike call's, a resting command's cut or
+  failing — are the chat's one lines (「The order for putting in one turn and waiting for it to end」, a chat's words
+  are lines), a job's and a role's keep their sentences.
 
 ### A command the round rests on is held to the same clock
 
@@ -3117,7 +3119,13 @@ The measured, fixed order.
      of a command, a call the clock cut, an alike call repeated, background work unread or failing — goes in as one
      line `[session][whisper][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
      `policy/tool-clock.toml`, a person's typed line the hook cannot compose as `[typed][time:…]: <line>`, and
-     another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says what each calls for. A job's
+     another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says what each calls for. Words that
+     stand on several lines are joined into one, so each word is exactly one line, and none carries a lead, a
+     sentence of a job's turn or a `<<` marker. The moment is the deployment's fixed clock, UTC+9, whatever the
+     machine's zone. A turn picked up across a restart is told the same: a room's turn is held to the chat's call
+     clock and its words are worded from the chat keys, and the Bun side of the door tells a chat's turn the
+     refusal it owes as the same line. The words offered to a working turn from outside are typed as their speaker
+     composed them, a room's lines among them, and are never wrapped again. A job's
      turn keeps its sentences. A task's finished notice the chat line carries apart is told as the line
      `[agency]` and is marked with nothing: the page says once what a `<task-notification>` is.
    - **What the lead grants follows whose words they are.** A job's and an upkeep turn's lead says the

@@ -82,6 +82,38 @@ pub struct InFlight {
   pub started_at: i64,
 }
 
+impl InFlight {
+  /// Whether the turn is a room's chat turn, whose words the door puts in as lines of the chat page's grammar
+  /// (docs/agent-control.md, 「A chat's words are lines」): a turn carried for a room and for no job.
+  pub fn on_chat(&self) -> bool {
+    self.chat_id.is_some() && self.job.is_none()
+  }
+
+  /// The words put into this turn, in the chat's own one line where it is a chat's.
+  pub fn wrapped(&self, words: &str) -> String {
+    if self.on_chat() {
+      crate::door::turn::chat_line(words, now_ms())
+    } else {
+      words.to_owned()
+    }
+  }
+
+  /// The words put into this turn: the job's own where it is no chat's, else the chat's one line built from the
+  /// words of the chat's keys.
+  pub fn spoken(&self, job: &str, chat: &str) -> String {
+    if self.on_chat() {
+      crate::door::turn::chat_line(chat, now_ms())
+    } else {
+      job.to_owned()
+    }
+  }
+
+  /// The call clock the turn is held to: the chat's, whose cuts are worded as lines, or the call clock's.
+  pub fn clock(&self) -> ToolClock {
+    if self.on_chat() { ToolClock::chat() } else { ToolClock::from(&TOOL_CLOCK.call) }
+  }
+}
+
 /// A turn kept while it goes; a store that would not take it is said and never fails the turn.
 pub async fn keep(db: &sea_orm::DatabaseConnection, turn: &InFlight) {
   let text = serde_json::to_string(turn).unwrap_or_default();
@@ -1295,7 +1327,7 @@ async fn attach(
   {
     let _held = hold(agent_lock_path(&ground.roots.data, name)).await;
 
-    waited(ground, &place, pane.as_ref(), own.as_ref(), &turn, ToolClock::from(&TOOL_CLOCK.call)).await;
+    waited(ground, &place, pane.as_ref(), own.as_ref(), &turn, turn.clock()).await;
   }
 
   close_pane(ground, own.as_ref()).await;
@@ -1498,7 +1530,9 @@ async fn followed(
 
         if takes_words_mid_turn(provider) {
           if let (Some(herdr), Some(target)) = (&ground.herdr, target.as_deref()) {
-            let _ = herdr.call("agent.prompt", json!({ "target": target, "text": cut.words }), None).await;
+            let _ = herdr
+              .call("agent.prompt", json!({ "target": target, "text": turn.wrapped(&cut.words) }), None)
+              .await;
           }
         } else {
           surface_interrupt(ground, &turn.run, own).await;
@@ -1527,7 +1561,9 @@ async fn followed(
         if let (Some(words), true, Some(herdr), Some(target)) =
           (answered.words, takes_words_mid_turn(provider), &ground.herdr, target.as_deref())
         {
-          let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
+          let _ = herdr
+            .call("agent.prompt", json!({ "target": target, "text": turn.wrapped(&words) }), None)
+            .await;
         }
       }
 
@@ -1563,10 +1599,16 @@ async fn followed(
           (takes_words_mid_turn(provider), &ground.herdr, target.as_deref())
         {
           let words = fill_marks(
-            &policy::tool_clock::TOOL_CLOCK.stall.repeat_words,
+            if turn.on_chat() {
+              &TOOL_CLOCK.chat.repeat_words
+            } else {
+              &TOOL_CLOCK.stall.repeat_words
+            },
             &[("count", &count.to_string())],
           );
-          let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
+          let _ = herdr
+            .call("agent.prompt", json!({ "target": target, "text": turn.wrapped(&words) }), None)
+            .await;
           println!("{}: {count} alike tool calls in a row told in its turn", turn.run);
         }
       }
@@ -1806,7 +1848,9 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
 
 // The words offered to a picked-up turn typed into its program wherever a word goes in — at work, or at rest on
 // background work of the round's own that still goes — one offer a look, each answered with what became of it.
-// An offer this look cannot put in is answered by it, so the speaker waits a look and not the turn's end.
+// An offer this look cannot put in is answered by it, so the speaker waits a look and not the turn's end. An
+// offer is typed as its speaker composed it, a room's lines among them; only the door's own words are worded for
+// the turn's line.
 async fn took_words(
   ground: &Ground,
   place: &Place,
@@ -1941,7 +1985,9 @@ async fn rest_tools(
       if takes_words_mid_turn(told.provider)
         && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
       {
-        let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
+        let _ = herdr
+          .call("agent.prompt", json!({ "target": target, "text": turn.wrapped(&words) }), None)
+          .await;
       }
     }
   }
@@ -1965,7 +2011,11 @@ async fn rest_tools(
     let counts = one.log.counts.unwrap_or_default();
     let lines = crate::door::turn::resting_lines(&one.log.lines);
     let words = fill_marks(
-      &TOOL_CLOCK.round.failing_words,
+      if turn.on_chat() {
+        &TOOL_CLOCK.chat.failing_words
+      } else {
+        &TOOL_CLOCK.round.failing_words
+      },
       &[
         ("command", &one.command),
         ("minutes", &one.minutes.max(1).to_string()),
@@ -1988,7 +2038,9 @@ async fn rest_tools(
     if takes_words_mid_turn(told.provider)
       && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
     {
-      let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
+      let _ = herdr
+        .call("agent.prompt", json!({ "target": target, "text": turn.wrapped(&words) }), None)
+        .await;
     }
   }
 }
@@ -2032,7 +2084,11 @@ async fn told_looping(
     && let (Some(herdr), Some(target)) = (&ground.herdr, target)
   {
     let _ = herdr
-      .call("agent.prompt", json!({ "target": target, "text": looping.words() }), None)
+      .call(
+        "agent.prompt",
+        json!({ "target": target, "text": turn.wrapped(&looping.words()) }),
+        None,
+      )
       .await;
   }
 }
