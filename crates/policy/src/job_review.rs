@@ -165,6 +165,9 @@ pub struct JobReview {
   /// What a review line says of words whose turn said that the work is done and named checks owed once it is live:
   /// `{checks}`, joined by a semicolon.
   pub self_handed_live: String,
+  /// The checks owed once the change is live, written under the final report in the job's record: `{checks}`, a
+  /// line each.
+  pub live_checks_told: String,
   /// How many checks owed once the change is live one word that the work is done may name.
   pub live_checks_most: usize,
   /// How many characters one such check may hold.

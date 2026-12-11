@@ -152,6 +152,9 @@ close_done_ask = "\n\nOnce the close merged, run `bmo job done` in this job's sh
 self_handed_unsaid = ", its turn did not say the work is done"
 self_handed_moved = ", a checkout moved after its turn said the work is done"
 self_handed_live = ", its turn named checks owed once it is live: {checks}"
+# The checks owed once the change is live, written under the final report in the job's record, so whoever reads
+# the report there reads them: `{checks}`, a line each.
+live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n{checks}"
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600

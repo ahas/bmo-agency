@@ -2140,8 +2140,9 @@ async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
   assert_eq!(of("correction")[0]["labels"]["corrects"], "report");
   assert_eq!(
     of("report")[0]["body"],
-    "Done. The guard refuses it now.",
-    "the worker's own words stand"
+    "Done. The guard refuses it now.\n\n## What was found\n\n- Its turn did not say with `bmo job done` that the \
+     step is done, so the step is not taken as done whole.",
+    "the worker's own words stand, with what was found beside them"
   );
   assert_eq!(read(port, 41).await["review"]["stage"], json!(3));
 
@@ -2231,6 +2232,19 @@ async fn answered_to_agency(
 
   agency_server::job_review::reported(ground, job, answer, None, true).await;
   agency_server::job_review::self_review(ground.clone(), None).await;
+}
+
+// The body of the last report written into an item's review record, where one was written.
+fn last_report(peers: &Peers, item: i64) -> Option<String> {
+  peers
+    .lock()
+    .unwrap()
+    .reviews
+    .get(&item)?
+    .iter()
+    .rev()
+    .find(|entry| entry["kind"] == "report")
+    .and_then(|entry| entry["body"].as_str().map(str::to_owned))
 }
 
 // The order the orderer was last told, where it was told one.
@@ -3680,8 +3694,12 @@ async fn the_verifier_s_report_is_the_final_one_where_there_is_nothing_to_merge(
 
   let order = last_order(&peers).expect("the orderer was told the final report");
 
-  assert!(order.contains("The change passes every check."), "{order}");
-  assert!(order.contains(policy::job_review::JOB_REVIEW.report_heading.trim()), "{order}");
+  assert_eq!(order, "#123 review: job 83, stage final, round 1, check promises");
+  assert_eq!(
+    last_report(&peers, 123).as_deref(),
+    Some("The change passes every check."),
+    "the report stands in the record, and no check was named"
+  );
 
   // Nothing is left for the close's pass to wait on, so the pass that reads the waiting reviews ends nothing.
   agency_server::job_review::owed_turns(ground.clone(), None).await;
@@ -3731,9 +3749,17 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_where_nothing_is
 
   let order = last_order(&peers).expect("the orderer was told the final report");
 
-  assert!(order.contains("The result passes."), "{order}");
-  assert!(order.contains("## Checks owed once it is live"), "{order}");
-  assert!(order.contains(&format!("- {check}")), "the check rides the final report: {order}");
+  assert_eq!(
+    order,
+    format!(
+      "#141 review: job 95, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+    )
+  );
+  assert_eq!(
+    last_report(&peers, 141).as_deref(),
+    Some(format!("The result passes.\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n- {check}").as_str()),
+    "the check rides the final report in the record"
+  );
 }
 
 // Under agency's own review, a final report whose checks the implementation named goes to the orderer with them, and
@@ -3745,7 +3771,6 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
   let port = front(ground.clone()).await;
-  let review = &policy::job_review::JOB_REVIEW;
   let check = "Open the console's job page on the live system and read the new column.";
 
   settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
@@ -3779,11 +3804,17 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
 
   let order = last_order(&peers).expect("the orderer was handed the final report");
 
-  assert!(
-    order.contains(&format!("{}\n\nThe close merged its commit.", review.self_handed_live)),
-    "{order}"
+  assert_eq!(
+    order,
+    format!(
+      "#140 review: job 94, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+    )
   );
-  assert!(order.contains(&format!("- {check}")), "{order}");
+  assert_eq!(
+    last_report(&peers, 140).as_deref(),
+    Some(format!("The close merged its commit.\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n- {check}").as_str()),
+    "the check rides the close's report in the record"
+  );
   assert_eq!(read(port, 94).await["state"], "reviewing", "the orderer files the checks and passes");
 
   // The same, where nothing is left to merge, and a report that names no check is passed by agency itself.
@@ -3798,8 +3829,17 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
 
   let order = last_order(&peers).expect("the orderer was handed the final report");
 
-  assert!(order.contains(&format!("{}\n\nThe result passes.", review.self_handed_live)), "{order}");
-  assert!(order.contains(&format!("- {check}")), "{order}");
+  assert_eq!(
+    order,
+    format!(
+      "#142 review: job 96, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+    )
+  );
+  assert_eq!(
+    last_report(&peers, 142).as_deref(),
+    Some(format!("The result passes.\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n- {check}").as_str()),
+    "the check rides the verifier's final report in the record"
+  );
   assert_eq!(read(port, 96).await["state"], "reviewing");
 
   peers.lock().unwrap().items.insert(143, item(143, "leased", json!({ "roomId": -5 })));
@@ -4120,7 +4160,6 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
-  let review = &policy::job_review::JOB_REVIEW;
   let check = "Open the console's job page on the live system and read the new column.";
 
   peers.lock().unwrap().items.insert(130, item(130, "leased", json!({ "roomId": -5 })));
@@ -4182,10 +4221,17 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
 
   let order = last_order(&peers).expect("the orderer told the close's report");
 
-  assert!(order.contains("The close merged its commit."), "{order}");
-  assert!(order.contains("## Checks owed once it is live"), "{order}");
-  assert!(order.contains(&format!("- {check}")), "the check rides the final report: {order}");
-  assert!(order.contains(review.report_heading.trim()), "{order}");
+  assert_eq!(
+    order,
+    format!(
+      "#130 review: job 90, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+    )
+  );
+  assert_eq!(
+    last_report(&peers, 130).as_deref(),
+    Some(format!("The close merged its commit.\n\n## Checks owed once it is live\n\nThe worker named these with `bmo job done`:\n- {check}").as_str()),
+    "the check rides the close's report in the record"
+  );
 }
 
 // The word that runs a stage on is the latest word of its checks owed once the change is live: a rework's own

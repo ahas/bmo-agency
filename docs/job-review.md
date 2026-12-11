@@ -171,10 +171,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The checks its word named ride the final report.** The checks owed once the change is live that the word
   running a stage on named are kept on the job with the run-on, each stage's latest whole word standing, and go
   under the job's final report — the close's report, or the verifier's where nothing is left to merge — to the
-  orderer, who files each one («The worker's word that the work is done»). Where agency examines the final report
-  itself, the checks make it the orderer's to examine: the close's word names none, so the checks kept on the job
-  stand as its word. A stage that runs on is asked for them with the word itself, since no examination of its
-  report carries them anywhere.
+  orderer, who files each one («The worker's word that the work is done»). The review line for that report names
+  the checks owed once the change is live, and the report in the job's record carries them under the policy's
+  heading, so the orderer reads them there. Where agency examines the final report itself, the checks make it the
+  orderer's to examine: the close's word names none, so the checks kept on the job stand as its word. A stage
+  that runs on is asked for them with the word itself, since no examination of its report carries them anywhere.
 - **Where the work is not whole, the orderer is told at once.** Without the word, where a checkout holds files no
   commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
   finished, the report is examined as an examined stage's report is: the check comes due and its instruction goes
@@ -336,8 +337,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `whisper`: the verdict is the `review_job` call alone, and nothing is said in the room for it (「What the
   orderer may do」). The supervisor writes its own questions from what it read; nothing composes them for it.
 - **The words under review are the job's record's,** told by their number: the report stands on the job once a
-  round, and an answer to a question and the owner's word are written into the review's record as they come.
-  Nothing of them is copied into the line, and nothing of the result language is said in it: the page tells the
+  round, and an answer to a question and the owner's word are written into the review's record as they come, a
+  report or an answer whose turn named checks owed once the change is live with those checks under it. Nothing of
+  the words is copied into the line, and nothing of the result language is said in it: the page tells the
   supervisor to read a report in the language it was written and to send nothing back for its language alone
   (`docs/worker-language.md`, 「A model that writes only some languages」).
 - **The check due stays owed until the orderer moves.** Its instruction is a standing notice

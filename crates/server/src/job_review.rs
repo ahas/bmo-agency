@@ -1102,7 +1102,10 @@ async fn verifier_passed(
   let mut labels = json!({});
   tell_heads(&mut labels, held_heads(db, id, standing).await);
 
-  entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
+  // Where the verifier's report is the final one, the checks the work named ride under it in the record.
+  let written_words = if merges { words.to_owned() } else { with_live_checks(words.to_owned(), &kept) };
+
+  entry(ground.vars(), id, standing, "report", &written_words, &standing.worker, labels).await;
   moves::moved(db, id, moves::VERIFIER_PASSED, "verifier", standing.stage, standing.round).await;
 
   let stage = standing.stage.unwrap_or_default();
@@ -1126,7 +1129,11 @@ async fn verifier_passed(
         ..standing.clone()
       };
 
-      tell_check(db, ground.vars(), id, &due, Heard::Report, &told).await;
+      let said = Said::Stands {
+        live_checks: kept.clone(),
+      };
+
+      tell_check(db, ground.vars(), id, &due, Heard::Report, &said, None).await;
     }
   }
 
@@ -2192,6 +2199,17 @@ fn named_checks(said: &Said) -> &[String] {
   }
 }
 
+// The words written into the job's record, and the checks owed once the change is live under them where any were
+// named, so that whoever reads the report there reads those too.
+fn with_live_checks(words: String, checks: &[String]) -> String {
+  if checks.is_empty() {
+    return words;
+  }
+  let checks = checks.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n");
+
+  format!("{words}{}", fill_marks(&JOB_REVIEW.live_checks_told, &[("checks", &checks)]))
+}
+
 /// The key a report entry's commit for one repository stands under. An entry's labels are the job service's
 /// metadata of strings, which refuses any other value, so what the review holds per repository takes a key of its
 /// own rather than a structure (docs/job-review.md, 「The record」).
@@ -2542,8 +2560,10 @@ pub async fn reported(
 
   tell_heads(&mut labels, heads);
 
-  // What was found beside the report is written with it, since the line the orderer is told names no words.
+  // What was found beside the report, and the checks owed once the change is live, are written with it, since the
+  // line the orderer is told names no words.
   let written_words = if asked { words.to_owned() } else { told_with(words, &standing.found) };
+  let written_words = with_live_checks(written_words, named_checks(&said));
 
   entry(
     ground.vars(),
