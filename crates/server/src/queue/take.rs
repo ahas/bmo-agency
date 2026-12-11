@@ -1182,14 +1182,9 @@ async fn carried_answer(
   }
 
   // A job of the seat that went out after the answer — taken by hand or on a `start` — ends the run.
-  if one(
-    db,
-    r#"SELECT 1 AS "one" FROM "jobs" WHERE "item_agent" = $1 AND "started_at" >= $2 LIMIT 1"#,
-    vec![seat.into(), answered.unwrap_or_default().into()],
-  )
-  .await
-  .map_err(|why| why.detail)?
-  .is_some()
+  if crate::job_rows::went_out_for(db, seat, answered.unwrap_or_default())
+    .await
+    .map_err(|why| why.detail)?
   {
     return Ok(None);
   }
@@ -1211,15 +1206,7 @@ fn waiting_said(item: &Open) -> String {
 /// repository, so its repository is read off the store's checkout of that name (docs/worker-slots.md, 「Names and
 /// places」).
 async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> Result<String, String> {
-  let rows = all(
-    db,
-    r#"SELECT "id", "item_agent", "state", "worker_name", "machine_turn", "run_name" FROM "jobs"
-       WHERE "state" IN ('starting', 'running', 'reviewing') AND "item_id" <> $1
-       ORDER BY "id""#,
-    vec![item.into()],
-  )
-  .await
-  .map_err(|why| why.detail)?;
+  let rows = crate::job_rows::live_beside(db, item).await.map_err(|why| why.detail)?;
   let of = checkout_repositories(db).await?;
   let lines: Vec<String> = rows
     .iter()
@@ -1617,17 +1604,7 @@ async fn wait_come(
 /// Whether a job of `seat` stands: one of its rows is `starting`, `running` or `reviewing`, read by the seat name
 /// the job carries, which is not the checkout the job runs in.
 async fn seat_job_standing(db: &DatabaseConnection, seat: &str) -> Result<bool, String> {
-  Ok(
-    one(
-      db,
-      r#"SELECT count(*) AS "n" FROM "jobs"
-         WHERE "item_agent" = $1 AND "state" IN ('starting', 'running', 'reviewing')"#,
-      vec![seat.into()],
-    )
-    .await
-    .map_err(|why| why.detail)?
-    .is_some_and(|row| row.try_get::<i64>("", "n").unwrap_or_default() > 0),
-  )
+  crate::job_rows::agent_at_work(db, seat).await.map_err(|why| why.detail)
 }
 
 /// The seat whose ask carried out with a `wait` stands behind `item`'s waits now: the agent of the last such ask,
@@ -1659,22 +1636,7 @@ fn ended(item: &Value) -> bool {
 /// is no end at all however many of its item's earlier runs closed: a job handed to another session or relaunched
 /// goes on working, and a wait for the item's work waits with it.
 async fn job_ended(db: &DatabaseConnection, item: i64, since: i64) -> Result<bool, String> {
-  Ok(
-    one(
-      db,
-      r#"SELECT
-           count(*) FILTER (WHERE "state" NOT IN ('ended', 'stopped')) AS "open",
-           count(*) FILTER (WHERE "state" IN ('ended', 'stopped') AND "ended_at" >= $2) AS "closed"
-         FROM "jobs" WHERE "item_id" = $1"#,
-      vec![item.into(), since.into()],
-    )
-    .await
-    .map_err(|why| why.detail)?
-    .is_some_and(|row| {
-      row.try_get::<i64>("", "open").unwrap_or(1) == 0
-        && row.try_get::<i64>("", "closed").unwrap_or_default() > 0
-    }),
-  )
+  crate::job_rows::item_jobs_ended(db, item, since).await.map_err(|why| why.detail)
 }
 
 /// Whether a merged item's commit still waits for its repository's batch deployment.
@@ -1925,20 +1887,7 @@ async fn running(
   since: Option<i64>,
 ) -> Result<bool, String> {
   // Where a moment is named the question is what has ended since it; where none is, what runs now.
-  let lived = match since {
-    Some(_) => r#""ended_at" >= $1"#,
-    None => r#""state" IN ('starting', 'running', 'reviewing')"#,
-  };
-  let rows = all(
-    db,
-    &format!(
-      r#"SELECT "worker_name", "item_agent" FROM "jobs"
-         WHERE {lived} AND (COALESCE($2, '') = '' OR "item_agent" = $2)"#
-    ),
-    vec![since.unwrap_or_default().into(), seat.unwrap_or_default().to_owned().into()],
-  )
-  .await
-  .map_err(|why| why.detail)?;
+  let rows = crate::job_rows::of_agent(db, since, seat).await.map_err(|why| why.detail)?;
 
   let Some(repository) = repository else { return Ok(!rows.is_empty()) };
   let of = checkout_repositories(db).await?;

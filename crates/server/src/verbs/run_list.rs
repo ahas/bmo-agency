@@ -147,13 +147,7 @@ async fn open_runs(db: &sea_orm::DatabaseConnection) -> Result<Vec<RunRow>, Refu
 }
 
 async fn open_jobs(db: &sea_orm::DatabaseConnection) -> Result<Vec<JobRow>, Refusal> {
-  let rows = all(
-    db,
-    r#"SELECT "id", "item_id", "worker_name", "state", "started_at", "run_name" FROM "jobs"
-       WHERE "state" IN ('starting', 'running') ORDER BY "started_at""#,
-    vec![],
-  )
-  .await?;
+  let rows = crate::job_rows::starting_or_running(db).await?;
 
   Ok(
     rows

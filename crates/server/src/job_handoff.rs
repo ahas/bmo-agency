@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::job_waits;
 use crate::places::Ground;
 use crate::queue::orderer::JobService;
-use store::{all, one};
+use store::one;
 
 /// Where a handoff's words came from, as its note's `source` label says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,28 +283,9 @@ async fn confirmation(db: &DatabaseConnection, job: i64) -> Option<String> {
     return None;
   }
 
-  let row = one(
-    db,
-    r#"SELECT "id", "at", "text" FROM "agent_log"
-       WHERE "job_id" = $1 AND "kind" = 'note' AND starts_with("text", $2) ORDER BY "id" DESC LIMIT 1"#,
-    vec![job.into(), prefix.to_owned().into()],
-  )
-  .await
-  .ok()
-  .flatten()?;
-  let id: i64 = row.try_get("", "id").ok()?;
-  let text: String = row.try_get("", "text").ok()?;
-  let question = text.strip_prefix(prefix)?.trim();
-  let moved_on = one(
-    db,
-    r#"SELECT 1 AS "found" FROM "agent_log"
-       WHERE "job_id" = $1 AND "id" > $2 AND "kind" IN ('text', 'tool', 'tool-result') LIMIT 1"#,
-    vec![job.into(), id.into()],
-  )
-  .await
-  .ok()
-  .flatten()
-  .is_some();
+  let note = crate::run_log::reads::latest_note(db, job, prefix).await.ok().flatten()?;
+  let question = note.text.strip_prefix(prefix)?.trim();
+  let moved_on = crate::run_log::reads::went_on_after(db, job, note.id).await.unwrap_or(false);
 
   if question.is_empty() || moved_on {
     return None;
@@ -312,10 +293,7 @@ async fn confirmation(db: &DatabaseConnection, job: i64) -> Option<String> {
 
   Some(fill_marks(
     &log.wait_confirmation,
-    &[
-      ("since", &clock(row.try_get("", "at").unwrap_or_default())),
-      ("question", &cut(question, log.question_chars)),
-    ],
+    &[("since", &clock(note.at)), ("question", &cut(question, log.question_chars))],
   ))
 }
 
@@ -476,19 +454,13 @@ fn reported(record: &Record) -> Option<String> {
 // The session's own last text lines, oldest first, a line said again and again in a row told once with its count.
 async fn said(db: &DatabaseConnection, job: i64) -> Option<String> {
   let log = &JOB_HANDOFF.log;
-  let rows = all(
-    db,
-    r#"SELECT "text" FROM "agent_log"
-       WHERE "job_id" = $1 AND "kind" = 'text' AND "text" <> '' ORDER BY "id" DESC LIMIT $2"#,
-    vec![job.into(), (log.tail_scan as i64).into()],
-  )
-  .await
-  .unwrap_or_default();
+  let rows = crate::run_log::reads::latest_words(db, job, log.tail_scan as i64)
+    .await
+    .unwrap_or_default();
   let mut runs: Vec<(String, usize)> = Vec::new();
 
   // The rows come newest first, so the runs are built from the newest line backwards and turned after.
-  for row in &rows {
-    let Ok(text) = row.try_get::<String>("", "text") else { continue };
+  for text in &rows {
     let line = cut(text.trim(), log.tail_chars);
 
     match runs.last_mut() {

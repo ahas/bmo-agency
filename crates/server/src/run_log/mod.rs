@@ -8,6 +8,7 @@ pub mod json;
 pub mod lines;
 pub mod pane_calls;
 pub mod prune;
+pub mod reads;
 pub mod secrets;
 pub mod spans;
 

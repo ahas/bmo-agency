@@ -1170,3 +1170,10 @@ pub async fn sessions_at<C: ConnectionTrait>(
 ) -> Result<Sessions, Fault> {
   Ok(seated_at(db, Some(role), path).await?.map_or(Sessions::Fresh, |agent| agent.sessions))
 }
+
+/// A role agent's row locked for the rest of the transaction, so two seatings of the same agent go one after the other.
+pub async fn lock<C: ConnectionTrait>(db: &C, name: &str) -> Result<(), Fault> {
+  one(db, r#"SELECT 1 FROM "role_agents" WHERE "name" = $1 FOR UPDATE"#, vec![name.into()]).await?;
+
+  Ok(())
+}

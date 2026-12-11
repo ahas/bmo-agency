@@ -219,16 +219,9 @@ const JOB_LEASE_GRACE_MS: i64 = 600_000;
 // Whether a job of agency's is at work on the item, or ended on it lately enough that a move of its lease is the
 // job's own.
 async fn job_holds(db: &DatabaseConnection, item: i64) -> Result<bool, String> {
-  let row = store::one(
-    db,
-    r#"SELECT 1 AS "held" FROM "jobs" WHERE "item_id" = $1
-         AND ("state" IN ('starting', 'running', 'reviewing') OR "ended_at" >= $2) LIMIT 1"#,
-    vec![item.into(), (crate::now_ms() - JOB_LEASE_GRACE_MS).into()],
-  )
-  .await
-  .map_err(|why| why.detail)?;
-
-  Ok(row.is_some())
+  crate::job_rows::holds_item(db, item, crate::now_ms() - JOB_LEASE_GRACE_MS)
+    .await
+    .map_err(|why| why.detail)
 }
 
 // An item's move from `was` told to its orderer where it opens the item or moves its lease (docs/agent-control.md,

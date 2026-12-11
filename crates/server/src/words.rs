@@ -563,13 +563,7 @@ async fn open_jobs(ground: &Ground, checkouts: &[Checkout]) -> Result<Vec<JobAt>
   let mut jobs = vec![];
 
   for checkout in checkouts {
-    let rows = all(
-      &ground.db,
-      r#"SELECT "id", "worker_name", "room_id" FROM "jobs"
-         WHERE "worker_name" = $1 AND "state" IN ('starting', 'running', 'reviewing') ORDER BY "id" DESC"#,
-      vec![checkout.name.clone().into()],
-    )
-    .await?;
+    let rows = crate::job_rows::live_in_checkout(&ground.db, &checkout.name).await?;
 
     for row in rows {
       jobs.push(JobAt::of(&row)?);
@@ -602,13 +596,7 @@ async fn checkouts_of(ground: &Ground, repository: &str) -> Result<Vec<Checkout>
 
 // The job whose turn a session carries, where one does.
 async fn job_of_session(ground: &Ground, session: &str) -> Result<Option<JobAt>, Refused> {
-  let row = one(
-    &ground.db,
-    r#"SELECT "id", "worker_name", "session_id", "room_id" FROM "jobs"
-       WHERE "session_id" = $1 ORDER BY "id" DESC LIMIT 1"#,
-    vec![session.into()],
-  )
-  .await?;
+  let row = crate::job_rows::latest_of_session(&ground.db, session).await?;
 
   Ok(row.as_ref().map(JobAt::of).transpose()?)
 }

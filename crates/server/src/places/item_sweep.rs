@@ -29,16 +29,11 @@ pub async fn open_items(ground: &Ground) -> Result<Option<BTreeSet<i64>>, Refusa
   let Some(service) = JobService::of(ground.vars()) else {
     return Ok(None);
   };
-  let mut open: BTreeSet<i64> = all(
-    &ground.db,
-    r#"SELECT DISTINCT "item_id" FROM "jobs" WHERE "item_id" > 0
-         AND ("state" IN ('starting', 'running', 'reviewing') OR ("state" = 'ended' AND "lease_kept"))"#,
-    vec![],
-  )
-  .await?
-  .iter()
-  .filter_map(|row| row.try_get::<i64>("", "item_id").ok())
-  .collect();
+  let mut open: BTreeSet<i64> = crate::job_rows::items_held(&ground.db)
+    .await?
+    .iter()
+    .filter_map(|row| row.try_get::<i64>("", "item_id").ok())
+    .collect();
 
   match service.every_page("/items", &[("state", UNFINISHED)]).await {
     Ok(items) => open.extend(items.iter().filter_map(|item| item["id"].as_i64())),

@@ -1104,20 +1104,15 @@ pub async fn held(
   // An item a job of agency's is still at work on waits on nothing, its lease run out or not. The seat a job of
   // its own holds it off by is read from the name the job carries (`item_agent`), which is not the checkout the
   // job runs in (`worker_name`): the two stand under different names on the live machine.
-  let standing_jobs: Vec<(i64, Option<String>)> = all(
-    db,
-    r#"SELECT "item_id", "item_agent" FROM "jobs"
-        WHERE "state" IN ('starting', 'running', 'reviewing')"#,
-    vec![],
-  )
-  .await?
-  .iter()
-  .filter_map(|row| {
-    let seat = row.try_get::<Option<String>>("", "item_agent").ok()?.filter(|seat| !seat.is_empty());
+  let standing_jobs: Vec<(i64, Option<String>)> = crate::job_rows::live_items(db)
+    .await?
+    .iter()
+    .filter_map(|row| {
+      let seat = row.try_get::<Option<String>>("", "item_agent").ok()?.filter(|seat| !seat.is_empty());
 
-    Some((row.try_get::<i64>("", "item_id").ok()?, seat))
-  })
-  .collect();
+      Some((row.try_get::<i64>("", "item_id").ok()?, seat))
+    })
+    .collect();
   let working: Vec<i64> = standing_jobs.iter().map(|(item, _)| *item).collect();
   // A `wait` the seat was answered with, naming the seat itself, holds that seat off while a job of its own
   // stands: it takes no second job, so it asks for nothing more until the job it holds ends, and the items
@@ -1164,37 +1159,30 @@ pub async fn held(
   // with it instead (docs/agent-control.md, 「When an agent is idle with a job of its own resting」). Which part
   // of the machine's turn holds it is read off this server's own watches, as the mark on its row was written
   // by them; a mark no watch of this process names stands as the machine's turn simply.
-  let resting: BTreeMap<String, Resting> = all(
-    db,
-    r#"SELECT "id", "item_id", "item_agent", "run_name" FROM "jobs"
-         WHERE "machine_turn" AND "state" = 'running'
-           AND "item_agent" IS NOT NULL AND "item_agent" <> ''
-         ORDER BY "id""#,
-    vec![],
-  )
-  .await?
-  .iter()
-  .filter_map(|row| {
-    Some((
-      row.try_get::<String>("", "item_agent").ok()?,
-      Resting {
-        job: row.try_get("", "id").ok()?,
-        item: row.try_get("", "item_id").ok()?,
-        holding: row
-          .try_get::<Option<String>>("", "run_name")
-          .ok()
-          .flatten()
-          .as_deref()
-          .and_then(crate::watches::machine_turn::holding)
-          .unwrap_or(crate::watches::machine_turn::HOLDING_MARKED),
-      },
-    ))
-  })
-  .fold(BTreeMap::new(), |mut held, (agent, one)| {
-    held.entry(agent).or_insert(one);
+  let resting: BTreeMap<String, Resting> = crate::job_rows::resting_in_machine_turn(db)
+    .await?
+    .iter()
+    .filter_map(|row| {
+      Some((
+        row.try_get::<String>("", "item_agent").ok()?,
+        Resting {
+          job: row.try_get("", "id").ok()?,
+          item: row.try_get("", "item_id").ok()?,
+          holding: row
+            .try_get::<Option<String>>("", "run_name")
+            .ok()
+            .flatten()
+            .as_deref()
+            .and_then(crate::watches::machine_turn::holding)
+            .unwrap_or(crate::watches::machine_turn::HOLDING_MARKED),
+        },
+      ))
+    })
+    .fold(BTreeMap::new(), |mut held, (agent, one)| {
+      held.entry(agent).or_insert(one);
 
-    held
-  });
+      held
+    });
 
   let agents = crate::role_agents::every(db).await?;
   let roles = crate::agent_roles::names(db).await?;

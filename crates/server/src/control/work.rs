@@ -2040,19 +2040,8 @@ async fn live_execution(
   started_at: i64,
 ) -> Result<bool, Refused> {
   Ok(
-    one(
-      db,
-      r#"SELECT "id" FROM "agent_executions"
-         WHERE ("body"::jsonb)->>'agent' = $1
-           AND ("body"::jsonb)->>'line' = 'worker'
-           AND (("body"::jsonb)->>'endedAt') IS NULL
-           AND (("body"::jsonb)->>'startedAt')::bigint >= $2
-           AND (("body"::jsonb)->>'startedAt')::bigint <= $3
-         LIMIT 1"#,
-      vec![worker.to_owned().into(), (started_at - 1_000).into(), (started_at + 60_000).into()],
-    )
-    .await?
-    .is_some(),
+    crate::door::execution::worker_open_between(db, worker, started_at - 1_000, started_at + 60_000)
+      .await?,
   )
 }
 
@@ -3795,12 +3784,7 @@ impl Seat {
     let Seat { candidates, asked } = self;
 
     for agent in &candidates {
-      one(
-        db,
-        r#"SELECT 1 FROM "role_agents" WHERE "name" = $1 FOR UPDATE"#,
-        vec![agent.name.clone().into()],
-      )
-      .await?;
+      crate::role_agents::lock(db, &agent.name).await?;
     }
 
     let carried = crate::agent_capacity::carried(db, None).await?;
@@ -4386,17 +4370,9 @@ async fn never_let_in(ground: &Ground, held: &Request, wanted: &str) -> Option<S
 
 /// The seat a job holds now, kept from an earlier turn: its newest slot request still let in.
 async fn kept_seat(ground: &Ground, id: i64) -> Result<Option<Request>, String> {
-  let row = one(
-    &ground.db,
-    r#"SELECT "token" FROM "role_slot_requests" WHERE "owner" = $1 AND "state" = 'active'
-       ORDER BY "sequence" DESC LIMIT 1"#,
-    vec![format!("{}{id}", dispatch::JOB_OWNER).into()],
-  )
-  .await
-  .map_err(|why| why.to_string())?;
-  let Some(token) = row
-    .map(|row| row.try_get::<String>("", "token"))
-    .transpose()
+  let owner = format!("{}{id}", dispatch::JOB_OWNER);
+  let Some(token) = dispatch::newest_token(&ground.db, &owner, "active")
+    .await
     .map_err(|why| why.to_string())?
   else {
     return Ok(None);
@@ -4413,15 +4389,11 @@ async fn waiting_seat(
   id: i64,
   asked: &dispatch::Asked<'_>,
 ) -> Result<Option<Request>, String> {
-  let row = one(
-    &ground.db,
-    r#"SELECT "token" FROM "role_slot_requests" WHERE "owner" = $1 AND "state" = 'waiting'
-       ORDER BY "sequence" DESC LIMIT 1"#,
-    vec![format!("{}{id}", dispatch::JOB_OWNER).into()],
-  )
-  .await
-  .map_err(|why| why.to_string())?;
-  let Some(token) = row.and_then(|row| row.try_get::<String>("", "token").ok()) else {
+  let owner = format!("{}{id}", dispatch::JOB_OWNER);
+  let Some(token) = dispatch::newest_token(&ground.db, &owner, "waiting")
+    .await
+    .map_err(|why| why.to_string())?
+  else {
     return Ok(None);
   };
   let Some(waiting) = dispatch::request(&ground.db, &token).await? else {

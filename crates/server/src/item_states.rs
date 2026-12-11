@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 use futures_util::future::join_all;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
-use store::all;
 
 use crate::job_end;
 use crate::job_waits;
@@ -732,20 +731,7 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
 
   let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
 
-  match all(
-    db,
-    r#"SELECT "id", "item_id", "state", "review_stages", "review_stage", "review_waits", "held_for", "held_kind",
-              "held_of", "wait_since", "run_name", "item_agent", "review_parked", "review_question",
-              "review_check", "review_turn", "review_since",
-              COALESCE(NULLIF("ordered_by", ''), "holder_name") AS "orderer"
-       FROM "jobs"
-       WHERE "state" IN ('starting', 'running', 'reviewing')
-         AND "item_id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)
-       ORDER BY "id""#,
-    vec![format!("[{asked}]").into()],
-  )
-  .await
-  {
+  match crate::job_rows::live_of_items(db, &format!("[{asked}]")).await {
     Ok(rows) => Some(
       rows
         .iter()
@@ -766,10 +752,12 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
               stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
               waits: row.try_get::<Option<String>>("", "review_waits").ok().flatten(),
               held: row.try_get::<Option<String>>("", "held_for").ok().flatten().is_some(),
-              kind: row.try_get::<Option<String>>("", "held_kind").ok().flatten().map(|kind| job_waits::Held {
-                kind,
-                of: row.try_get("", "held_of").ok().flatten(),
-                since: row.try_get("", "wait_since").ok().flatten(),
+              kind: row.try_get::<Option<String>>("", "held_kind").ok().flatten().map(|kind| {
+                job_waits::Held {
+                  kind,
+                  of: row.try_get("", "held_of").ok().flatten(),
+                  since: row.try_get("", "wait_since").ok().flatten(),
+                }
               }),
               run: row.try_get("", "run_name").ok().flatten(),
               agent: row.try_get("", "item_agent").ok().flatten(),
@@ -803,17 +791,7 @@ async fn last_ends(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i6
 
   let asked = items.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
 
-  match all(
-    db,
-    r#"SELECT DISTINCT ON ("item_id") "item_id", "state"
-       FROM "jobs"
-       WHERE "state" NOT IN ('starting', 'running', 'reviewing')
-         AND "item_id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)
-       ORDER BY "item_id", "ended_at" DESC NULLS LAST, "id" DESC"#,
-    vec![format!("[{asked}]").into()],
-  )
-  .await
-  {
+  match crate::job_rows::last_ended_of_items(db, &format!("[{asked}]")).await {
     Ok(rows) => Some(
       rows
         .iter()

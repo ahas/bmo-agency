@@ -427,3 +427,27 @@ pub fn native_child(parent: &Row, native: &str) -> Row {
 
   Row { body }
 }
+
+/// Whether a worker has an open execution on the worker line begun within `from` and `to`, the moments as
+/// milliseconds.
+pub async fn worker_open_between(
+  db: &DatabaseConnection,
+  worker: &str,
+  from: i64,
+  to: i64,
+) -> Result<bool, store::Fault> {
+  let row = one(
+    db,
+    r#"SELECT "id" FROM "agent_executions"
+       WHERE ("body"::jsonb)->>'agent' = $1
+         AND ("body"::jsonb)->>'line' = 'worker'
+         AND (("body"::jsonb)->>'endedAt') IS NULL
+         AND (("body"::jsonb)->>'startedAt')::bigint >= $2
+         AND (("body"::jsonb)->>'startedAt')::bigint <= $3
+       LIMIT 1"#,
+    vec![worker.to_owned().into(), from.into(), to.into()],
+  )
+  .await?;
+
+  Ok(row.is_some())
+}

@@ -6,7 +6,6 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{Workspace, WorkspaceCleaned, WorkspaceJob, WorkspaceOverlaps};
 use serde_json::json;
-use store::all;
 
 use super::{Call, Refused, Route, answer};
 use crate::places::Ground;
@@ -46,32 +45,27 @@ impl Route for WorkspaceRead {
     let item = item_of(&call)?;
     let ground = call.shared_ground();
     let ground = ground.as_ref();
-    let jobs = all(
-      &ground.db,
-      r#"SELECT "id", "state", "worker_name", "review_stage", "review_stages" FROM "jobs" WHERE "item_id" = $1
-           ORDER BY "id" DESC LIMIT 20"#,
-      vec![item.into()],
-    )
-    .await?
-    .iter()
-    .filter_map(|row| {
-      let state: String = row.try_get("", "state").ok()?;
-      let stage = row.try_get::<Option<i64>>("", "review_stage").ok().flatten().unwrap_or(0);
-      let stages = row
-        .try_get::<Option<String>>("", "review_stages")
-        .ok()
-        .flatten()
-        .and_then(|stages| serde_json::from_str::<Vec<serde_json::Value>>(&stages).ok())
-        .map_or(1, |stages| stages.len().max(1) as i64);
+    let jobs = crate::job_rows::latest_of_item(&ground.db, item)
+      .await?
+      .iter()
+      .filter_map(|row| {
+        let state: String = row.try_get("", "state").ok()?;
+        let stage = row.try_get::<Option<i64>>("", "review_stage").ok().flatten().unwrap_or(0);
+        let stages = row
+          .try_get::<Option<String>>("", "review_stages")
+          .ok()
+          .flatten()
+          .and_then(|stages| serde_json::from_str::<Vec<serde_json::Value>>(&stages).ok())
+          .map_or(1, |stages| stages.len().max(1) as i64);
 
-      Some(WorkspaceJob {
-        id: row.try_get("", "id").ok()?,
-        last_stage: state == "reviewing" && stage >= stages,
-        state,
-        worker_name: row.try_get("", "worker_name").ok()?,
+        Some(WorkspaceJob {
+          id: row.try_get("", "id").ok()?,
+          last_stage: state == "reviewing" && stage >= stages,
+          state,
+          worker_name: row.try_get("", "worker_name").ok()?,
+        })
       })
-    })
-    .collect();
+      .collect();
     let overlaps = workspace::overlaps(ground)
       .await?
       .into_iter()

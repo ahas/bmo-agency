@@ -54,16 +54,7 @@ pub fn rule() -> String {
 /// slot request let in on it that is at work and that no such job owns, so a job and its own request count once.
 pub async fn carried<C: ConnectionTrait>(db: &C, agent: Option<&str>) -> Result<Carried, Fault> {
   let named = agent.map(str::to_owned);
-  let jobs = all(
-    db,
-    r#"SELECT "id", "item_id", "item_agent" FROM "jobs"
-       WHERE "item_agent" IS NOT NULL AND "item_agent" <> '' AND NOT "close_merged"
-         AND ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
-         AND ($1::text IS NULL OR "item_agent" = $1)
-       ORDER BY "id""#,
-    vec![named.clone().into()],
-  )
-  .await?;
+  let jobs = crate::job_rows::carried_by(db, named.clone()).await?;
   let mut carried: BTreeMap<String, Vec<String>> = BTreeMap::new();
   let mut owners = BTreeSet::new();
 

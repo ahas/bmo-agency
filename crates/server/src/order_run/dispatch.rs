@@ -2528,3 +2528,20 @@ pub async fn release_owner_for(
 
   Ok(done)
 }
+
+/// The token of an owner's newest slot request standing in `state`, where one does.
+pub async fn newest_token(
+  db: &DatabaseConnection,
+  owner: &str,
+  state: &str,
+) -> Result<Option<String>, store::Fault> {
+  let row = one(
+    db,
+    r#"SELECT "token" FROM "role_slot_requests" WHERE "owner" = $1 AND "state" = $2
+       ORDER BY "sequence" DESC LIMIT 1"#,
+    vec![owner.into(), state.into()],
+  )
+  .await?;
+
+  Ok(row.and_then(|row| row.try_get::<String>("", "token").ok()))
+}

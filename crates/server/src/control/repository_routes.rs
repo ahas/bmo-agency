@@ -29,13 +29,7 @@ pub(super) fn not_found(name: &str) -> Refused {
 
 /// The job holding a checkout now, where one does: its id, its item and the role it runs as.
 async fn holder(ground: &Ground, checkout: &str) -> Result<Option<Value>, Refused> {
-  let rows = all(
-    &ground.db,
-    r#"SELECT "id", "item_id", "role" FROM "jobs" WHERE "worker_name" = $1 AND "state" IN ('starting', 'running', 'reviewing')
-       ORDER BY "id" DESC LIMIT 1"#,
-    vec![checkout.into()],
-  )
-  .await?;
+  let rows = crate::job_rows::latest_live_in_checkout(&ground.db, checkout).await?;
 
   Ok(rows.first().map(|row| {
     json!({
