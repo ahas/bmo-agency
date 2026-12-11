@@ -337,7 +337,7 @@ pub(super) fn assert_profile_as_planted(root: &Path) {
 /// A payer on a throwaway profile under `root`'s `firefox`, with a browser that stands nowhere and a platform
 /// nothing listens on: a call that reached the browser would fail there, not pay.
 fn nowhere(root: &Path) -> Payer {
-  let mut payer = Payer::of(root);
+  let mut payer = Payer::at(root, Some(root.as_os_str().to_owned())).unwrap();
   let place = &mut payer.platform.place;
 
   place.profiles = root.join("firefox");
@@ -425,6 +425,9 @@ async fn a_call_naming_no_amount_is_refused_and_reaches_nothing() {
 #[tokio::test]
 async fn a_call_handed_no_arguments_or_a_card_is_refused_before_anything_is_read() {
   let root = saved_root();
+
+  std::fs::write(root.path().join("env").join("agency.env"), "AGENCY_CONTROL_TOKEN=control\n").unwrap();
+
   let handed = |arguments: Value| Handed {
     protocol: PROTOCOL,
     asked: Asked::Call {
@@ -881,4 +884,38 @@ fn a_run_sweeps_what_killed_runs_left_past_the_hour_by_its_prefix_alone() {
   }
 
   drop(throwaway);
+}
+
+#[tokio::test]
+async fn a_call_where_no_control_token_is_named_is_refused_naming_it_before_anything_is_read() {
+  let root = saved_root();
+  let handed = Handed {
+    protocol: PROTOCOL,
+    asked: Asked::Call {
+      entry: deepseek_top_up_tool::entry(),
+      arguments: json!({ "amount": 10 }),
+    },
+    session: Session {
+      variables: [("BMO_DATA_DIR".to_owned(), root.path().display().to_string())].into(),
+      ..Session::default()
+    },
+  };
+  let refused = answer(handed).await.unwrap();
+
+  assert_eq!(refused["isError"], true);
+  assert!(
+    refused["content"][0]["text"].as_str().unwrap().contains("AGENCY_CONTROL_TOKEN"),
+    "{refused}"
+  );
+}
+
+#[test]
+fn a_payer_without_a_home_is_refused_naming_it() {
+  let root = tempfile::tempdir().unwrap();
+
+  for home in [None, Some(std::ffi::OsString::new())] {
+    let why = Payer::at(root.path(), home).err().expect("a payer with no home is refused");
+
+    assert!(why.contains("HOME"), "{why}");
+  }
 }

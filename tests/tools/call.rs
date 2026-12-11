@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use tool_call::{Answer, Asked, Session, Turn, prompts_tree, read_handed};
+use tool_call::{Answer, Asked, Session, Turn, prompts_tree, prompts_tree_in, read_handed};
 
 fn request(asked: serde_json::Value) -> String {
   let mut said = json!({
@@ -40,7 +40,7 @@ fn a_request_reads_as_the_host_writes_it_and_a_field_no_tool_reads_is_passed_ove
   );
   assert_eq!(call.session.line(), "chat");
   assert_eq!(call.session.archive(), "postgres:///s");
-  assert_eq!(call.session.data_root(), std::path::PathBuf::from("/d"));
+  assert_eq!(call.session.data_root(), Ok(std::path::PathBuf::from("/d")));
   assert!(call.session.capabilities.contains("room.tools"));
 
   let read =
@@ -140,7 +140,7 @@ fn the_tree_is_the_nearest_folder_above_holding_prompts() {
   std::fs::create_dir_all(tree.path().join("prompts").join("agents")).unwrap();
   std::fs::create_dir_all(&placed).unwrap();
 
-  assert_eq!(prompts_tree(&placed), tree.path());
+  assert_eq!(prompts_tree(&placed).unwrap(), tree.path());
 }
 
 #[test]
@@ -156,6 +156,33 @@ fn a_prompts_folder_of_another_shape_is_passed_by() {
   std::fs::create_dir_all(agency.join("prompts").join("agents").join("chat")).unwrap();
   std::fs::create_dir_all(agency.join("tools").join("worker_ask")).unwrap();
 
-  assert_ne!(prompts_tree(&copy), data, "the data root's personas are no prompt tree of agency's");
-  assert_eq!(prompts_tree(&agency.join("tools").join("worker_ask")), agency);
+  assert_ne!(
+    prompts_tree(&copy).unwrap(),
+    data,
+    "the data root's personas are no prompt tree of agency's"
+  );
+  assert_eq!(prompts_tree(&agency.join("tools").join("worker_ask")).unwrap(), agency);
+}
+
+#[test]
+fn a_record_naming_no_data_root_is_refused_naming_the_variable() {
+  let mut session = Session::default();
+
+  assert!(session.data_root().unwrap_err().contains("BMO_DATA_DIR"));
+
+  session.variables.insert("BMO_DATA_DIR".to_owned(), "  ".to_owned());
+
+  assert!(session.data_root().unwrap_err().contains("BMO_DATA_DIR"));
+}
+
+#[test]
+fn a_tree_named_nowhere_is_refused_naming_the_deploy_folder_and_home() {
+  let here = tempfile::tempdir().unwrap();
+  let named = prompts_tree_in(here.path(), Some("/deploy".into()), None).unwrap();
+  let homed = prompts_tree_in(here.path(), Some("".into()), Some("/home/a".into())).unwrap();
+  let why = prompts_tree_in(here.path(), None, Some("".into())).unwrap_err();
+
+  assert_eq!(named, std::path::PathBuf::from("/deploy"));
+  assert_eq!(homed, std::path::PathBuf::from("/home/a/.local/share/bmo-agency/deploy"));
+  assert!(why.contains("BMO_DEPLOY_DIR") && why.contains("HOME"), "{why}");
 }

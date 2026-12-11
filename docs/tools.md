@@ -92,6 +92,8 @@ here.
   `BMO_DEPLOY_DIR` names; else agency's deploy link, `$HOME/.local/share/bmo-agency/deploy`. A `prompts/` of
   another shape is passed by: the tool host runs a tool from its copy under the data root, whose own `prompts/`
   holds the personas, so the copy finds agency's deploy link.
+  Where none of those names a tree, because `BMO_DEPLOY_DIR` and `HOME` are both unset, the call is refused
+  naming them.
 
 ## The apps a person reaches
 
@@ -200,6 +202,11 @@ here.
   variable is not set. A placed tool's environment holds neither, since the tool host hands it a
   clean one, so it reads them from `env/agency.env` under the record's data root, the file the server's
   unit takes its environment from; a variable its own environment holds stands first.
+- **A tool that cannot name the server or its data root refuses the call,** naming what is missing, and asks
+  nothing of agency: a record whose variables hold no `BMO_DATA_DIR`; an `env/agency.env` that stands and cannot be
+  read, whose path is named (a file that is not there names nothing); an `AGENCY_CONTROL_PORT` that is no number; a
+  token named by neither `AGENCY_CONTROL_TOKEN` nor `AGENCY_CONTROL_TOKEN_FILE`, or a token file that cannot be read
+  or holds none. The port is 3220 where no variable names one, the one default; there is no tokenless call.
 
 ## The secret request
 
@@ -411,7 +418,8 @@ here.
 - **`tools/deepseek_top_up`** declares `bmo/deepseek_top_up` to a session holding `room.tools`: the supervisor
   tops the DeepSeek balance up by the amount the owner names, paying with the platform's card on DeepSeek's own
   web platform, in the owner's own Firefox on this machine, on his own profile and its sign-in, out of his sight;
-  the platform's DeepSeek login signs in only where DeepSeek asks for a sign-in. Its words, the kinds and fields of its two
+  the platform's DeepSeek login signs in only where DeepSeek asks for a sign-in. The profiles are read under
+  `$HOME`; a call with no `HOME` is refused naming it. Its words, the kinds and fields of its two
   secrets, its caps, its waits and the words it finds the platform's controls by stand in the `top_up` table of
   `policy/providers/deepseek.toml`. Which secrets hold the card and the login are agency's settings
   `deepseekCardSecret` and `deepseekLoginSecret` (`docs/api.md`, 「settings」), the owner's to change with no

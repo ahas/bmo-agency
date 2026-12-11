@@ -54,12 +54,6 @@ pub fn secret_name(name: &str) -> bool {
     && name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '_' | '-'))
 }
 
-/// The folder the session's secrets are saved into: the space its record names (docs/tools.md, 「Whose secret
-/// space」), none where the record names no space agency knows.
-pub fn space(session: &Session) -> Result<PathBuf, Unreadable> {
-  session.secret_space().map(|space| space.folder(&session.data_root()))
-}
-
 fn owner(session: &Session) -> Option<&str> {
   session.owner_account.as_deref().map(str::trim).filter(|account| !account.is_empty())
 }
@@ -101,7 +95,11 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
        known missing. The space is named again when this session is next issued."
     ));
   };
-  let saved = space.folder(&session.data_root()).join(name);
+  let data_root = match session.data_root() {
+    Ok(root) => root,
+    Err(why) => return Answer::failure(why),
+  };
+  let saved = space.folder(&data_root).join(name);
 
   if saved.is_file() {
     return Answer::text(format!(
@@ -219,7 +217,11 @@ fn unit_request(
 
 /// The answer to one request, the console's address read from this process and agency's settings.
 pub fn request(session: &Session, input: &RequestInput) -> Answer {
-  let console = console_address(&session.data_root(), |name| std::env::var(name).ok());
+  let data_root = match session.data_root() {
+    Ok(root) => root,
+    Err(why) => return Answer::failure(why),
+  };
+  let console = console_address(&data_root, |name| std::env::var(name).ok());
 
   request_with(session, input, console.as_deref())
 }

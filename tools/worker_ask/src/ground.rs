@@ -71,7 +71,7 @@ impl Reach {
       return Ok(Self::Machine);
     }
 
-    if platform_administrator(session, environment).await {
+    if platform_administrator(session, environment).await? {
       return Ok(Self::Machine);
     }
 
@@ -81,7 +81,7 @@ impl Reach {
          cannot be read"
       )
     })?;
-    let (address, token) = receiver(session, environment).ok_or_else(|| {
+    let (address, token) = receiver(session, environment)?.ok_or_else(|| {
       format!(
         "{UNKNOWN}: the receiver is named nowhere this call reads, so whose folders are the caller's own cannot \
          be read; it stands in {RECEIVER_FILE} under the data root, or in {RECEIVER_ADDRESS} and {RECEIVER_TOKEN}"
@@ -247,17 +247,17 @@ fn turn_agent(session: &Session, environment: &Environment) -> Option<String> {
 /// answer, the service read where the record's variables, the environment or the web unit's env file under the
 /// data root name it, in the platform mode the data root keeps. In console mode a service named nowhere or not
 /// answering answers no: the call is then judged on the account's own folders; in standalone mode it answers yes.
-async fn platform_administrator(session: &Session, environment: &Environment) -> bool {
+async fn platform_administrator(session: &Session, environment: &Environment) -> Result<bool, String> {
   let Some(user) = session.owner_account.as_deref().and_then(|account| account.trim().parse::<i64>().ok())
   else {
-    return false;
+    return Ok(false);
   };
-  let data_root = session.data_root();
+  let data_root = session.data_root()?;
   let service =
     AccountService::read(&data_root, Mode::read(&data_root), |name| variable(session, environment, name));
   let relations = Relations::new(service);
 
-  relations.is_admin(user).await.unwrap_or(false)
+  Ok(relations.is_admin(user).await.unwrap_or(false))
 }
 
 /// Whether a marker of the call's own stands.
@@ -268,18 +268,18 @@ fn stands(session: &Session, environment: &Environment, name: &str) -> bool {
 /// The receiver's boundary, as a placed tool finds it: the record's variables, then the environment, then
 /// this file under the call's data root. Each line's value is taken after its first `=` as it stands, since a
 /// token holds `#` and `$`.
-fn receiver(session: &Session, environment: &Environment) -> Option<(String, String)> {
-  let kept = env_file(&session.data_root().join(RECEIVER_FILE));
+fn receiver(session: &Session, environment: &Environment) -> Result<Option<(String, String)>, String> {
+  let kept = env_file(&session.data_root()?.join(RECEIVER_FILE));
   let named = |name: &str| {
     variable(session, environment, name)
       .or_else(|| kept.get(name).cloned())
       .filter(|value| !value.trim().is_empty())
   };
 
-  match (named(RECEIVER_ADDRESS), named(RECEIVER_TOKEN)) {
+  Ok(match (named(RECEIVER_ADDRESS), named(RECEIVER_TOKEN)) {
     (Some(address), Some(token)) => Some((address, token)),
     _ => None,
-  }
+  })
 }
 
 /// The `KEY=VALUE` lines of one file, empty where the file does not stand.

@@ -67,7 +67,13 @@ pub fn full_name(name: &str) -> String {
 
 /// One call against agency's server as the record's data root describes it.
 pub async fn call(session: &Session, entry: &str, arguments: Value) -> Answer {
-  let control = Control::read(&session.data_root(), |name| std::env::var(name).ok());
+  let control = match session
+    .data_root()
+    .and_then(|root| Control::read(&root, |name| std::env::var(name).ok()))
+  {
+    Ok(control) => control,
+    Err(why) => return Answer::failure(why),
+  };
 
   call_with(&control, session, entry, arguments).await
 }
@@ -84,7 +90,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
     );
   }
 
-  let client = match AgencyClient::new(&control.base(), control.token.clone().unwrap_or_default()) {
+  let client = match AgencyClient::new(&control.base(), control.token.clone()) {
     Ok(client) => client,
     Err(why) => return Answer::failure(format!("agency's server cannot be named: {why}")),
   };

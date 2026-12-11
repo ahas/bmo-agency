@@ -78,12 +78,21 @@ pub struct Payer {
 impl Payer {
   /// The platform, the owner's Firefox under `$HOME` and the waits, as the policy holds them; the mail service as
   /// `data_root` names it.
-  pub fn of(data_root: &Path) -> Self {
+  pub fn of(data_root: &Path) -> Result<Self, String> {
+    Self::at(data_root, std::env::var_os("HOME"))
+  }
+
+  /// `of` with the home folder given, for a test that sets no process variable; a home that is not named is
+  /// refused, naming `HOME`.
+  pub fn at(data_root: &Path, home: Option<std::ffi::OsString>) -> Result<Self, String> {
     let policy = &DEEPSEEK.top_up;
     let waits = &policy.waits;
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let home = home
+      .filter(|home| !home.is_empty())
+      .map(std::path::PathBuf::from)
+      .ok_or("HOME is not set: the owner's Firefox profiles are read under it")?;
 
-    Self {
+    Ok(Self {
       platform: Platform {
         address: policy.platform.address.clone(),
         top_up_path: policy.platform.top_up_path.clone(),
@@ -111,7 +120,7 @@ impl Payer {
       },
       balance_wait: Duration::from_secs(waits.balance),
       balance_look: Duration::from_secs(waits.balance_look),
-    }
+    })
   }
 }
 
@@ -346,11 +355,11 @@ pub async fn top_up_with(
 }
 
 async fn top_up(session: &Session, input: &TopUpInput) -> Result<Answer, String> {
-  let data_root = session.data_root();
-  let control = Control::read(&data_root, |name| std::env::var(name).ok());
-  let agency = AgencyClient::new(&control.base(), control.token.unwrap_or_default())?;
+  let data_root = session.data_root()?;
+  let control = Control::read(&data_root, |name| std::env::var(name).ok())?;
+  let agency = AgencyClient::new(&control.base(), control.token)?;
 
-  top_up_with(&agency, &data_root, &Payer::of(&data_root), input).await
+  top_up_with(&agency, &data_root, &Payer::of(&data_root)?, input).await
 }
 
 /// The tool's entry point: one call, answered. A call that does not read is refused by a fixed sentence, never

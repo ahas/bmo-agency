@@ -78,7 +78,7 @@ async fn agency(asked: Asked) -> Control {
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
   Control {
     port,
-    token: Some("control".to_owned()),
+    token: "control".to_owned(),
   }
 }
 

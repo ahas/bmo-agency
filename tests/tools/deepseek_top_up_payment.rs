@@ -457,7 +457,7 @@ struct Firefox {
 /// Firefox Playwright keeps, as on a machine whose browser tests run on Playwright's, with its profiles in the
 /// temporary folder. None where the machine holds neither, as a placed test machine holding no browser build does.
 fn machine_firefox(root: &std::path::Path) -> Option<Firefox> {
-  let place = Payer::of(root).platform.place;
+  let place = Payer::of(root).ok()?.platform.place;
 
   if std::path::Path::new(&place.firefox).is_file()
     && place.profiles.is_dir()
@@ -504,7 +504,7 @@ async fn payer(
   confirm: Duration,
   firefox: &Firefox,
 ) -> Payer {
-  let mut payer = Payer::of(root);
+  let mut payer = Payer::at(root, Some(root.as_os_str().to_owned())).unwrap();
 
   payer.platform.mail.service = Some(mail_service(fake).await);
   payer.platform.mail.senders = vec!["example.test".to_owned(), "127.0.0.1".to_owned()];

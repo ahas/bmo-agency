@@ -34,7 +34,13 @@ pub struct PutInput {
 
 /// One call against the server the record's data root describes.
 pub async fn put(session: &Session, input: PutInput) -> Answer {
-  let control = Control::read(&session.data_root(), |name| std::env::var(name).ok());
+  let control = match session
+    .data_root()
+    .and_then(|root| Control::read(&root, |name| std::env::var(name).ok()))
+  {
+    Ok(control) => control,
+    Err(why) => return Answer::failure(why),
+  };
 
   put_with(&control, session, input).await
 }
@@ -56,10 +62,7 @@ pub async fn put_with(control: &Control, session: &Session, input: PutInput) -> 
     "remove" => reqwest::Client::new().delete(address),
     other => return Answer::failure(format!("{other} is no action: one of {}", ACTIONS.join(", "))),
   };
-  let request = match &control.token {
-    Some(token) => request.bearer_auth(token),
-    None => request,
-  };
+  let request = request.bearer_auth(&control.token);
   let answered = match request.send().await {
     Ok(answered) => answered,
     Err(why) => {

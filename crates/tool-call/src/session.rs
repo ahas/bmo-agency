@@ -96,9 +96,18 @@ impl Session {
     &self.labels.line
   }
 
-  /// The data root the run reads, as its variables name it.
-  pub fn data_root(&self) -> PathBuf {
-    self.variables.get(DATA_ROOT_VARIABLE).map_or_else(PathBuf::new, PathBuf::from)
+  /// The data root the run reads, as its variables name it; a record whose variables name none is refused,
+  /// naming the variable.
+  pub fn data_root(&self) -> Result<PathBuf, String> {
+    self
+      .variables
+      .get(DATA_ROOT_VARIABLE)
+      .map(|root| root.trim())
+      .filter(|root| !root.is_empty())
+      .map(PathBuf::from)
+      .ok_or_else(|| {
+        format!("the session record names no data root: its variables hold no {DATA_ROOT_VARIABLE}")
+      })
   }
 
   /// The secret space the record names for its caller: the platform's for a record of the deployment's own, which

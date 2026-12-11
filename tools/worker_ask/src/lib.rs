@@ -78,10 +78,12 @@ fn app_of(session: &Session, input: &AskInput) -> Result<Option<(String, String)
     ));
   }
 
-  let tree = tool_call::prompts_tree(&std::env::current_dir().unwrap_or_default());
+  let here =
+    std::env::current_dir().map_err(|why| format!("the tool's working folder cannot be read: {why}"))?;
+  let tree = tool_call::prompts_tree(&here)?;
   let guide = std::fs::read_to_string(tree.join(GUIDE))
     .map_err(|why| format!("the guide {GUIDE} could not be read: {why}"))?;
-  let folder = session.data_root().join(MY_APPS).join(app);
+  let folder = session.data_root()?.join(MY_APPS).join(app);
 
   Ok(Some((folder.to_string_lossy().into_owned(), guide)))
 }
@@ -96,25 +98,23 @@ pub struct Api {
 
 impl Api {
   /// The server the call's data root describes, each variable this process holds standing first.
-  pub fn from_record(session: &Session) -> Self {
-    Self::read(&session.data_root(), |name| std::env::var(name).ok())
+  pub fn from_record(session: &Session) -> Result<Self, String> {
+    Self::read(&session.data_root()?, |name| std::env::var(name).ok())
   }
 
   /// The server the data root's `env/agency.env` describes, each variable `variable` answers standing first.
-  pub fn read(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Self {
-    Self {
-      control: Control::read(data_root, variable),
+  pub fn read(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+    Ok(Self {
+      control: Control::read(data_root, variable)?,
       pace: LOOK_EVERY,
-    }
+    })
   }
 
   // A read answered whenever agency answers: no timeout cuts the wait.
   async fn get(&self, path: &str) -> Result<(reqwest::StatusCode, Value), String> {
     let mut request = reqwest::Client::new().get(format!("{}{path}", self.control.base()));
 
-    if let Some(token) = &self.control.token {
-      request = request.bearer_auth(token);
-    }
+    request = request.bearer_auth(&self.control.token);
 
     let answered =
       request.send().await.map_err(|why| format!("agency could not be asked {path}: {why}"))?;
@@ -142,9 +142,7 @@ impl Api {
       .request(method, format!("{}{path}", self.control.base()))
       .json(&body);
 
-    if let Some(token) = &self.control.token {
-      request = request.bearer_auth(token);
-    }
+    request = request.bearer_auth(&self.control.token);
 
     let answered =
       request.send().await.map_err(|why| format!("agency could not be asked {path}: {why}"))?;
@@ -166,7 +164,7 @@ fn workspace(session: &Session, folder: Option<&str>, reach: Option<&Reach>) -> 
     };
   }
 
-  let path = tool_call::agent_workspace(&session.data_root(), &asker(session));
+  let path = tool_call::agent_workspace(&session.data_root()?, &asker(session));
 
   made_plainly(&path.to_string_lossy())
 }
@@ -204,7 +202,12 @@ fn changed(lines: &[Value], folder: &Path) -> Vec<String> {
 
 /// One worker ask, answered with the run's words and the files it changed.
 pub async fn ask(session: &Session, input: AskInput) -> Answer {
-  ask_with(&Api::from_record(session), &process_environment, session, input).await
+  let api = match Api::from_record(session) {
+    Ok(api) => api,
+    Err(why) => return Answer::failure(why),
+  };
+
+  ask_with(&api, &process_environment, session, input).await
 }
 
 /// The same ask against the server the caller names, reading what the record does not name from `environment`

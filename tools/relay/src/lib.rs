@@ -49,24 +49,22 @@ pub struct Api {
 
 impl Api {
   /// The server the call's data root describes, each variable this process holds standing first.
-  pub fn from_record(session: &Session) -> Self {
-    Self::read(&session.data_root(), |name| std::env::var(name).ok())
+  pub fn from_record(session: &Session) -> Result<Self, String> {
+    Self::read(&session.data_root()?, |name| std::env::var(name).ok())
   }
 
   /// The server the data root's `env/agency.env` describes, each variable `variable` answers standing first.
-  pub fn read(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Self {
-    Self {
-      control: Control::read(data_root, variable),
-    }
+  pub fn read(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+    Ok(Self {
+      control: Control::read(data_root, variable)?,
+    })
   }
 
   // A call answered once agency answers, however long the receiving BMO's turn takes.
   async fn post(&self, path: &str, body: Value) -> Result<(reqwest::StatusCode, Value), String> {
     let mut request = reqwest::Client::new().post(format!("{}{path}", self.control.base())).json(&body);
 
-    if let Some(token) = &self.control.token {
-      request = request.bearer_auth(token);
-    }
+    request = request.bearer_auth(&self.control.token);
 
     let answered =
       request.send().await.map_err(|why| format!("agency could not be asked {path}: {why}"))?;
@@ -183,7 +181,7 @@ pub async fn send_with(
 }
 
 async fn send(session: &Session, input: RelayInput, chat: bool) -> Result<Answer, String> {
-  let api = Api::from_record(session);
+  let api = Api::from_record(session)?;
 
   send_with(&api, session, input, chat).await
 }

@@ -312,6 +312,7 @@ async fn a_turn_that_names_no_supervisor_is_refused_without_asking() {
   let (stand, variables) = receiver(ground.answer()).await;
   let mut held = variables;
   held.remove("BMO_TURN_AGENT");
+  held.insert("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()));
   let session = Session {
     owner_account: Some("60".to_owned()),
     variables: held,
