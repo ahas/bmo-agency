@@ -341,11 +341,11 @@ fn a_round_hands_on_each_turns_answer_with_what_opened_the_turn() {
     words("ROUND"),
     step("a"),
     queue("enqueue"),
-    response("b", "<<SEND>> the reply"),
+    response("b", "the first reply"),
     end(),
     queue("dequeue"),
     words("MORE FOR THIS TURN."),
-    response("c", "<<SKIP: nothing new>>"),
+    response("c", "the second reply"),
     end(),
     notice,
     response("d", "the task finished"),
@@ -353,16 +353,16 @@ fn a_round_hands_on_each_turns_answer_with_what_opened_the_turn() {
   ];
   let round = read_round(&lines, Notices::Joined);
 
-  assert_eq!(round.text, "<<SKIP: nothing new>>\n\nthe task finished");
+  assert_eq!(round.text, "the second reply\n\nthe task finished");
   assert_eq!(
     round.answers,
     [
       agent_session::TurnAnswer {
-        text: "<<SEND>> the reply".into(),
+        text: "the first reply".into(),
         opened: agent_session::Opened::Handed,
       },
       agent_session::TurnAnswer {
-        text: "<<SKIP: nothing new>>".into(),
+        text: "the second reply".into(),
         opened: agent_session::Opened::Handed,
       },
       agent_session::TurnAnswer {

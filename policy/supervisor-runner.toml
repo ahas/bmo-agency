@@ -3,9 +3,6 @@
 # every fixed line its log, its refusals and its cut are written in. Read by every side that
 # runs a supervisor's turn; `{name}` marks what each line carries.
 
-# The answer that is no answer at all: nothing is sent and the turn ends answered.
-skip = "<<SKIP>>"
-
 # How long a line of the system prompt is before an answer carrying it whole is taken for one that
 # repeats the prompt: shorter lines are a persona's own sayings, which an answer may well echo.
 echoed_line_chars = 60

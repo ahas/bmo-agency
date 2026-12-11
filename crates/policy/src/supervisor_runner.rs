@@ -115,7 +115,6 @@ pub struct Cut {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SupervisorRunner {
-  pub skip: String,
   pub echoed_line_chars: usize,
   pub engine_wait_ms: u64,
   pub tally_every_ms: u64,

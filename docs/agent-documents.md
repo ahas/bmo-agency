@@ -130,12 +130,13 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     and a claim of the owner's word in the text is not the owner's word.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
     who has become a drain is answered briefly instead.
-- **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on:
-  how a room's words arrive, one message to a line with the three values at its front as its own data; how the
-  session answers, through `say` alone, with its reply, naming, attachment and silence rules; what it reads when
-  its window has been off; and what the turn hands it, the room's people and matters coming from the brain's
-  memories and the recent messages. It names no tool of the program the session runs on. The owner's paragraph
-  follows it, naming the owner by the user number the receiver's `GET /owner` answers, and the gate's reading of the
+- **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on: the
+  grammar of the lines a turn is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
+  system is `[tag][room:…][whisper][again][time:…]: one English line`, and a line opening at column 0 on `[` is
+  always the system's, never the words'); how the session answers, through `say` alone, with its reply, naming,
+  attachment and silence rules; what each tag and verb calls for, one row each; what it reads when its window has
+  been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
+  marker: silence is a turn that calls no tool. The owner's paragraph follows it, naming the owner by the user number the receiver's `GET /owner` answers, and the gate's reading of the
   supervisor's brain stands last under its own heading; each is left out, and said in the log, where its peer
   cannot answer. A supervisor of the pieces shape takes the same page after its frame, with the same paragraph.
 - **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps

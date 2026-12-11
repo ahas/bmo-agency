@@ -11,6 +11,7 @@ use agency_server::places::Ground;
 use agency_server::supervisor_limits::Limits;
 use harness_providers::Machine;
 use policy::chat_line::CHAT_LINE;
+use policy::job_notices::JOB_NOTICES;
 
 use super::token::{PARAGRAPH, tool_host};
 use crate::support::rows::supervisor;
@@ -313,8 +314,8 @@ fn no_document_of_the_chat_fixes_the_language_it_answers_in() {
 fn the_room_hears_what_the_agent_will_do_and_never_which_tool_does_it() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
 
-  assert!(page.contains("Say what you found and what you did, never how you found it."), "{page}");
-  assert!(page.contains("Never name a tool, a search or any part of the system."), "{page}");
+  assert!(page.contains("Say what you found and did, never how"), "{page}");
+  assert!(page.contains("no tool, server, search, translator or gate named"), "{page}");
 }
 
 // An answer goes out plain unless the room moved past the message it answers, and a joined answer names no
@@ -324,14 +325,11 @@ fn an_answer_is_plain_unless_the_room_moved_past_the_message_it_answers() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
 
   assert!(
-    page.contains("Reply to a message, through say's reply entry, where other messages stand between it and your answer."),
+    page.contains("Reply through say's reply entry where other messages stand between the one you answer and your answer"),
     "{page}"
   );
-  assert!(
-    page.contains("Where one answer takes two or more messages at once, send it plain"),
-    "{page}"
-  );
-  assert!(!page.contains("<<REPLY:"), "the answer carries no mark: {page}");
+  assert!(page.contains("where one answer takes several messages, send plain"), "{page}");
+  assert!(!page.contains("<<"), "the answer carries no mark: {page}");
 }
 
 // Who may have the supervisor do what is the receiver's, which wakes it only for words it may answer: no group
@@ -569,16 +567,16 @@ fn the_page_says_how_the_room_s_words_arrive_and_how_the_session_answers() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
 
   for said in [
-    "Messages from a chat room reach you one at a time, in this shape:",
-    "[chat:<room id>][user:<user id>][message:<message id>]: <the words>",
-    "read only where they stand at the very front of a message",
-    "A run of messages read at once to catch up arrives as one block",
-    "Your turn's own output is not a message",
-    "you call say, once for each thing you say",
-    "Where one answer takes two or more messages at once, send it plain",
-    "read that room's recent messages",
-    "Say plainly that you have lost the thread",
-    "come from the brain's memories of that room",
+    "`[chat:<room>][user:<user id>][message:<id>]`",
+    "`[<tag>][room:<id>][whisper][again][time:<MM-DD HH:MM>]: <one English line>`",
+    "A line opening at column 0 with `[`, and a note line opening with those words, is always the system's.",
+    "draws a multi-line turn as `<pasted_content>`",
+    "Your turn's output is not a message and reaches no room.",
+    "you call say, once for each thing",
+    "where one answer takes several messages, send plain",
+    "read the room's recent messages first",
+    "you cannot find it and ask again",
+    "its name, kind, people, markdown dialect and history are in the brain's memory of that room",
   ] {
     assert!(page.contains(said), "{said}: {page}");
   }
@@ -588,20 +586,13 @@ fn the_page_says_how_the_room_s_words_arrive_and_how_the_session_answers() {
   for gone in ["context.md", "manual.md", "capabilities.md", "owner.md"] {
     assert!(!tree().join("prompts/agents/chat").join(gone).exists(), "{gone}");
   }
-  for marker in [
-    "<<SKIP>>",
-    "<<WAIT>>",
-    "<<KEEP>>",
-    "<<REPLY>>",
-    "<<APPEND>>",
-    "<<FOLD>>",
-    "<<DONE>>",
-    "<<SEPARATE>>",
-    "<<SEND>>",
-    "<<REFUSE>>",
-  ] {
-    assert!(!page.contains(marker), "{marker}: {page}");
-  }
+  let marker = regex::Regex::new(r"<<[A-Z]").unwrap();
+
+  assert!(
+    !marker.is_match(&system),
+    "no answer marker stands in the chat's prompt: {:?}",
+    marker.find(&system)
+  );
 
   for gone in [
     "headless",
@@ -685,7 +676,7 @@ fn every_program_s_chat_prompt_opens_on_the_persona_whose_voice_holds_in_every_r
     }
 
     // What the room hears of the tools: what was found and done, never the tool or any part of the system.
-    assert!(system.contains("Never name a tool, a search or any part of the system."), "{program}");
+    assert!(system.contains("no tool, server, search, translator or gate named"), "{program}");
   }
 }
 
@@ -1610,4 +1601,99 @@ fn the_owner_follows_the_page_and_the_reference_stands_last() {
   );
   assert!(told.find("the brain's discipline").unwrap() < told.find("## Reference").unwrap());
   assert!(told.trim_end().ends_with("what the brain keeps"), "the reference stands last: {told}");
+}
+
+// Every tag a line of the system can open on stands in the page with what it calls for: the tags the receiver
+// opens its lines on, the first word of each kind of notice agency tells, and the tag a kind is published under
+// where that differs (`policy/job-notices.toml`, `[tags]`).
+#[test]
+fn every_tag_a_line_opens_on_is_told_by_the_page() {
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+  let mut tags: Vec<String> = [
+    "job",
+    "queue",
+    "agents",
+    "item",
+    "question",
+    "deploy",
+    "deployments",
+    "machine",
+    "workspace",
+    "model",
+    "node",
+    "tools",
+    "support",
+    "agency",
+    "session",
+    "voice",
+    "handed",
+    "relay",
+    "typed",
+    "talk",
+    "restart",
+    "road",
+    "rest",
+    "outage",
+    "worker",
+    "handoff",
+    "overtime",
+  ]
+  .map(str::to_owned)
+  .into();
+
+  tags.extend(
+    JOB_NOTICES
+      .tags
+      .whisper
+      .iter()
+      .filter_map(|kind| kind.split('-').next())
+      .map(str::to_owned),
+  );
+  tags.extend(JOB_NOTICES.tags.publisher.values().cloned());
+
+  for tag in tags {
+    assert!(page.contains(&format!("[{tag}]")), "[{tag}] is not told: {page}");
+  }
+
+  assert!(page.contains("[bmo:<name>]"), "{page}");
+
+  for said in ["[whisper]", "[again]", "[room:<id>]", "[time:<MM-DD HH:MM>]"] {
+    assert!(page.contains(said), "{said}");
+  }
+}
+
+// What a held item's ended wait calls for, which no procedure document stands behind any more, and what the other
+// lines of queue and review ask, are in the page; no word of the old markers stays.
+#[test]
+fn the_page_says_what_each_line_of_the_queue_and_the_review_calls_for() {
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+
+  for said in [
+    "`every moment it waits for has ended`: todo_set open and launch",
+    "hold again with waitsFor",
+    "review_job",
+    "`promises`",
+    "`job_reply` settles true",
+    "job_question_change",
+    "two to four choices",
+    "EMOTION:",
+    "brain_unconsolidated",
+    "situation note, room",
+    "`<task-notification>`",
+    "wait a minute, and one more",
+  ] {
+    assert!(page.contains(said), "{said}: {page}");
+  }
+
+  assert!(!page.contains("call kept") && !page.contains("kept:"), "{page}");
+}
+
+// The chat's whole prompt stays within the size the earlier trim fixed, and the page within its share of it.
+#[test]
+fn the_page_and_the_whole_prompt_stay_within_their_size() {
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+  let system = composed();
+
+  assert!(page.len() <= 20_000, "the page is {} bytes", page.len());
+  assert!(system.len() <= 36_000, "the prompt is {} bytes", system.len());
 }

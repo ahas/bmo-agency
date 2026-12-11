@@ -484,7 +484,14 @@ fn an_organisation_s_agent_s_prompt_names_nothing_of_the_platform_s_own() {
   };
   let composed =
     supervisor_prompt::system(&roots, supervisor, &Composition::default(), None, true, &layers).unwrap();
-  let lowered = composed.to_lowercase();
+  // The chat's one page, which every supervisor shares, quotes the system's own lines word for word, so it is
+  // read out before the rest is held to name none of the platform's units.
+  let page = std::fs::read_to_string(checkout().join("prompts/agents/chat/system.md")).unwrap();
+  let own = composed.replace(page.trim(), "");
+
+  assert!(own.len() < composed.len(), "the page stands in the pieces role's prompt");
+
+  let lowered = own.to_lowercase();
   let platform_s_own = regex::Regex::new(r"\bbmo-[a-z<]").unwrap();
 
   for named in [
