@@ -671,10 +671,13 @@ async fn rework_on(
   vars: &BTreeMap<String, String>,
   item: i64,
   stage: Option<i64>,
+  count: usize,
   words: String,
 ) -> String {
   match stage {
-    Some(stage) if asks_mark(vars, item, stage).await => asked_on(vars, item, stage, words).await,
+    Some(stage) if asks_mark(vars, item, stage, count).await => {
+      asked_on(vars, item, stage, count, words).await
+    }
     _ => words,
   }
 }
@@ -1142,7 +1145,8 @@ async fn verifier_failed(
   let body = fill_marks(&JOB_REVIEW.verifier_rejection, &[("words", &grounds)]);
   let turned = under(
     head(ground.vars(), standing.item, Some(implementation), &standing.stages).await,
-    rework_on(ground.vars(), standing.item, Some(implementation), body.clone()).await,
+    rework_on(ground.vars(), standing.item, Some(implementation), standing.stages.len(), body.clone())
+      .await,
   );
   let written = run(
     db,
@@ -2743,7 +2747,7 @@ async fn acted(
       standing.round += 1;
       standing.check = None;
       let words = fill_marks(&JOB_REVIEW.correction_turn, &[("words", text)]);
-      let words = rework_on(ground.vars(), item, standing.stage, words).await;
+      let words = rework_on(ground.vars(), item, standing.stage, standing.stages.len(), words).await;
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
 
@@ -2758,7 +2762,7 @@ async fn acted(
       standing.round += 1;
       standing.check = None;
       let words = fill_marks(&JOB_REVIEW.rejection_turn, &[("words", text)]);
-      let words = rework_on(ground.vars(), item, standing.stage, words).await;
+      let words = rework_on(ground.vars(), item, standing.stage, standing.stages.len(), words).await;
 
       carried_out(ground.clone(), sessions, id, &standing, WORK, words).await?;
 
