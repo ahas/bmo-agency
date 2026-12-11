@@ -100,6 +100,14 @@ is and which one a run takes is `docs/role-agents.md`.
     the line's own, which counts no time.
   - **A request ahead of the asker stands in its way while its owner is asking:** a reservation's slot
     always does, and any other request does where its owner has asked since the asker's own last ask.
+  - **A job's request goes back to the agent it last held in the role before any other request:** where the
+    job gave that agent back and asks the role again, the agent is its own while the request waits, however long
+    another request has waited, ahead of it or behind it, and whichever of them asks first. Only a reservation's
+    slot and another job's request going back to the same agent stand in its way. The agent is its own only as
+    far as its request stands in the line as an ask finds it, as above: the same account, its owner asking since
+    the other's last ask, its place key not taken, no road lacking quota, and the agent one it could take
+    again; and only while it waits, so a free agent is held for no job that has not asked. It makes no one's
+    cap, reservation or place key wait on it. An owner that is no job's has no such priority.
   - **A request whose owner is not asking keeps its place and is passed over, never dropped.** It leaves the
     line only by its token's release or cancel, or where the evidence below shows its owner ended.
   - **A request whose provider has no quota is passed over** while it has none, keeping its place, so a run

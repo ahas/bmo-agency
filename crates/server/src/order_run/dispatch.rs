@@ -1164,23 +1164,20 @@ async fn admission<C: ConnectionTrait>(
 
   let since = ask(db, token).await?;
   let judged = judge(db, &held, role, &seats, since).await?;
-  // Where every agent it may take is busy it says nothing; where the free ones' roads cannot answer it says why;
-  // once a free agent's road answers it says nothing more.
+  // Where the free agents' roads cannot answer it says why; where every agent it may take is busy, or a free
+  // agent's road answers, it says nothing.
   let held_for = match &judged {
-    Judged::NoSeat(None) => None,
-    Judged::NoSeat(Some(why)) => Some(Some(why.clone())),
-    Judged::HeldBack | Judged::LetIn { .. } => Some(None),
+    Judged::NoSeat(Some(why)) => Some(why.clone()),
+    Judged::NoSeat(None) | Judged::HeldBack | Judged::LetIn { .. } => None,
   };
 
-  if let Some(held_for) = held_for {
-    run(
-      db,
-      r#"UPDATE "role_slot_requests" SET "held_for" = $2 WHERE "token" = $1"#,
-      vec![token.into(), held_for.into()],
-    )
-    .await
-    .map_err(faulted)?;
-  }
+  run(
+    db,
+    r#"UPDATE "role_slot_requests" SET "held_for" = $2 WHERE "token" = $1"#,
+    vec![token.into(), held_for.into()],
+  )
+  .await
+  .map_err(faulted)?;
 
   let Judged::LetIn {
     agent,
@@ -1237,14 +1234,31 @@ async fn judge<C: ConnectionTrait>(
   seats: &[Seat],
   since: Option<i64>,
 ) -> Result<Judged, Fault> {
-  // The first agent it may take that is free and whose road answers now is its seat.
+  // The agent a job's request goes back to is its seat where it is free and its road answers now; else the first
+  // agent it may take that is free and whose road answers now, one kept for a job's request that is going back to
+  // it passed over (docs/role-slots.md, 「The line」).
   let busy = crate::role_agents::busy(db, &held.role).await.map_err(faulted)?;
   let free: Vec<&Seat> = seats.iter().filter(|seat| !busy.contains(&seat.agent)).collect();
+  let home = returning_seat(db, held).await?;
+  let kept = kept_for_returning(db, held, role, since).await?;
+  let answers = |seat: &&Seat| seat.road.as_ref().ok().map(|entry| (seat.agent.clone(), entry.clone()));
   let picked = free
     .iter()
-    .find_map(|seat| seat.road.as_ref().ok().map(|entry| (seat.agent.clone(), entry.clone())));
+    .filter(|seat| home.as_deref() == Some(seat.agent.as_str()))
+    .find_map(answers)
+    .or_else(|| free.iter().filter(|seat| !kept.contains(&seat.agent)).find_map(answers));
   let Some((agent, entry)) = picked else {
-    return Ok(Judged::NoSeat(free.first().and_then(|seat| seat.road.as_ref().err()).cloned()));
+    if free.iter().any(|seat| kept.contains(&seat.agent) && seat.road.is_ok()) {
+      return Ok(Judged::HeldBack);
+    }
+
+    return Ok(Judged::NoSeat(
+      free
+        .iter()
+        .find(|seat| !kept.contains(&seat.agent))
+        .and_then(|seat| seat.road.as_ref().err())
+        .cloned(),
+    ));
   };
 
   if place_taken(db, held.place_key.as_deref()).await? {
@@ -1277,30 +1291,26 @@ async fn judge<C: ConnectionTrait>(
   }
 
   // A request ahead stands in this one's way only where it could take the agent this one is let in on.
-  let seat_of = role.agent(&agent);
   let takes = |provider: &str, model: &str, asked_by: Option<&str>, wanted: Option<&str>| {
-    let Some(seat) = seat_of else { return true };
-
-    // One that names an agent could take this agent only where it is the one it names.
-    if let Some(wanted) = wanted {
-      return wanted == seat.name;
-    }
-
-    match provider.is_empty() {
-      true => seat.entry().is_some() || asked_by.is_some(),
-      false => {
-        seat.on(provider, model)
-          || (seat.entry().is_none()
-            && !role.agents.iter().any(|other| other.enabled && other.on(provider, model)))
-      }
-    }
+    could_take(role, &agent, provider, model, asked_by, wanted)
   };
-  let inherits =
-    match in_the_way(db, &held.role, held.account.as_deref(), held.sequence, since, Some(&takes)).await? {
-      None => None,
-      Some((first, Some(_), owner)) if owner == held.owner => Some(first),
-      Some(_) => return Ok(Judged::HeldBack),
-    };
+  // One going back to its seat is held up there by a reservation and by another going back to the same seat alone.
+  let returning = home.as_deref().filter(|home| *home == agent);
+  let inherits = match in_the_way(
+    db,
+    &held.role,
+    held.account.as_deref(),
+    held.sequence,
+    since,
+    Some(&takes),
+    returning,
+  )
+  .await?
+  {
+    None => None,
+    Some((first, Some(_), owner)) if owner == held.owner => Some(first),
+    Some(_) => return Ok(Judged::HeldBack),
+  };
 
   if used(db, &held.role, held.account.as_deref()).await? >= role.cap_for(held.account.as_deref()) {
     return Ok(Judged::HeldBack);
@@ -1312,6 +1322,128 @@ async fn judge<C: ConnectionTrait>(
     reserved: None,
     inherits,
   })
+}
+
+// Whether a request naming this provider and model (each empty where it names none), the supervisor that asked it
+// and the agent it names could take `agent` of the role.
+fn could_take(
+  role: &AgentRole,
+  agent: &str,
+  provider: &str,
+  model: &str,
+  asked_by: Option<&str>,
+  wanted: Option<&str>,
+) -> bool {
+  let Some(seat) = role.agent(agent) else { return true };
+
+  // One that names an agent could take this agent only where it is the one it names.
+  if let Some(wanted) = wanted {
+    return wanted == seat.name;
+  }
+
+  match provider.is_empty() {
+    true => seat.entry().is_some() || asked_by.is_some(),
+    false => {
+      seat.on(provider, model)
+        || (seat.entry().is_none()
+          && !role.agents.iter().any(|other| other.enabled && other.on(provider, model)))
+    }
+  }
+}
+
+// The agent a waiting request of a job is going back to: the one its owner last held in this role and gave back,
+// ahead of this request. The same query, over the alias `waiting`, is `HOME` below.
+async fn returning_seat<C: ConnectionTrait>(db: &C, held: &Request) -> Result<Option<String>, Fault> {
+  if !held.owner.starts_with(JOB_OWNER) {
+    return Ok(None);
+  }
+
+  Ok(
+    one(
+      db,
+      r#"SELECT CASE WHEN "prior"."state" IN ('released', 'cancelled') THEN "prior"."seat" END AS "home"
+         FROM "role_slot_requests" AS "prior"
+         WHERE "prior"."owner" = $1 AND "prior"."role" = $2 AND "prior"."seat" IS NOT NULL
+           AND "prior"."sequence" < $3
+         ORDER BY "prior"."sequence" DESC LIMIT 1"#,
+      vec![held.owner.clone().into(), held.role.clone().into(), held.sequence.into()],
+    )
+    .await
+    .map_err(faulted)?
+    .map(|row| row.try_get::<Option<String>>("", "home"))
+    .transpose()
+    .map_err(faulted)?
+    .flatten(),
+  )
+}
+
+// The agent each waiting request of a job in the line is going back to, read for a row aliased `waiting`.
+const HOME: &str = r#"(SELECT CASE WHEN "prior"."state" IN ('released', 'cancelled') THEN "prior"."seat" END
+  FROM "role_slot_requests" AS "prior"
+  WHERE "prior"."owner" = "waiting"."owner" AND "prior"."role" = "waiting"."role"
+    AND "prior"."seat" IS NOT NULL AND "prior"."sequence" < "waiting"."sequence"
+  ORDER BY "prior"."sequence" DESC LIMIT 1)"#;
+
+// The agents kept for a job's request going back to them: each one of which another owner's waiting request of a job
+// in this role, standing in the line as an ask judged now finds it (the same account, its owner asking since `since`,
+// its place key not taken, no word of why it waits), could take it again. Such a request keeps its agent from every
+// other request while it waits, behind it or ahead (docs/role-slots.md, 「The line」).
+async fn kept_for_returning<C: ConnectionTrait>(
+  db: &C,
+  held: &Request,
+  role: &AgentRole,
+  since: Option<i64>,
+) -> Result<Vec<String>, Fault> {
+  let rows = all(
+    db,
+    &format!(
+      r#"SELECT {HOME} AS "home", "provider", "model", "asked_by", "agent_wanted"
+         FROM "role_slot_requests" AS "waiting"
+         WHERE "role" = $1 AND "state" = 'waiting' AND "class" = 'foreground' AND "held_for" IS NULL
+           AND "reservation" IS NULL AND "owner" <> $2 AND "token" <> $3
+           AND starts_with("owner", '{JOB_OWNER}')
+           AND ("place_key" IS NULL OR NOT EXISTS (SELECT 1 FROM "role_slot_requests" AS "taken"
+             WHERE "taken"."place_key" = "waiting"."place_key" AND "taken"."state" = 'active'))
+           AND ($4::bigint IS NULL OR "asked" > $4::bigint)
+           AND "account" IS NOT DISTINCT FROM $5"#
+    ),
+    vec![
+      held.role.clone().into(),
+      held.owner.clone().into(),
+      held.token.clone().into(),
+      since.into(),
+      held.account.clone().into(),
+    ],
+  )
+  .await
+  .map_err(faulted)?;
+  let mut kept = vec![];
+
+  for row in rows {
+    let Some(home) = row.try_get::<Option<String>>("", "home").map_err(faulted)? else {
+      continue;
+    };
+    let provider: Option<String> = row.try_get("", "provider").map_err(faulted)?;
+    let model: Option<String> = row.try_get("", "model").map_err(faulted)?;
+    let asked_by: Option<String> = row.try_get("", "asked_by").map_err(faulted)?;
+    let wanted: Option<String> = row
+      .try_get::<Option<String>>("", "agent_wanted")
+      .map_err(faulted)?
+      .filter(|name| !name.is_empty());
+
+    if could_take(
+      role,
+      &home,
+      provider.as_deref().unwrap_or_default(),
+      model.as_deref().unwrap_or_default(),
+      asked_by.as_deref(),
+      wanted.as_deref(),
+    ) {
+      kept.push(home);
+    }
+  }
+
+  Ok(kept)
 }
 
 /// Whether a request asked so would wait at its first ask, as the line judges it now (docs/role-slots.md, 「The
@@ -1434,7 +1566,9 @@ type Takes<'a> = &'a (dyn Fn(&str, &str, Option<&str>, Option<&str>) -> bool + S
 // ahead where it has not asked before. A request whose owner has not asked since, whose place key is taken
 // or whose road has no quota is passed over and keeps its place; so is one that could not take the agent the
 // asking request is let in on, as `takes` judges it by the road it names and the supervisor that asked it —
-// a reservation's slot holds a seat by count, so it stands in the way whatever the agent.
+// a reservation's slot holds a seat by count, so it stands in the way whatever the agent. Where the asking request
+// is a job's going back to its agent `returning`, only a reservation's slot and another job's request going back to
+// that agent stand in its way.
 pub(crate) async fn in_the_way<C: ConnectionTrait>(
   db: &C,
   role: &str,
@@ -1442,18 +1576,22 @@ pub(crate) async fn in_the_way<C: ConnectionTrait>(
   sequence: i64,
   since: Option<i64>,
   takes: Option<Takes<'_>>,
+  returning: Option<&str>,
 ) -> Result<Option<(String, Option<String>, String)>, Fault> {
   let rows = all(
     db,
-    r#"SELECT "token", "reservation", "owner", "provider", "model", "asked_by", "agent_wanted"
-       FROM "role_slot_requests" AS "waiting"
-       WHERE "role" = $1 AND "state" = 'waiting' AND "class" = 'foreground' AND "held_for" IS NULL
-         AND "sequence" < $2
-         AND ("place_key" IS NULL OR NOT EXISTS (SELECT 1 FROM "role_slot_requests" AS "held"
-           WHERE "held"."place_key" = "waiting"."place_key" AND "held"."state" = 'active'))
-         AND ("reservation" IS NOT NULL OR $3::bigint IS NULL OR "asked" > $3::bigint)
-         AND "account" IS NOT DISTINCT FROM $4
-       ORDER BY "sequence""#,
+    &format!(
+      r#"SELECT "token", "reservation", "owner", "provider", "model", "asked_by", "agent_wanted",
+           CASE WHEN starts_with("owner", '{JOB_OWNER}') THEN {HOME} END AS "home"
+         FROM "role_slot_requests" AS "waiting"
+         WHERE "role" = $1 AND "state" = 'waiting' AND "class" = 'foreground' AND "held_for" IS NULL
+           AND "sequence" < $2
+           AND ("place_key" IS NULL OR NOT EXISTS (SELECT 1 FROM "role_slot_requests" AS "held"
+             WHERE "held"."place_key" = "waiting"."place_key" AND "held"."state" = 'active'))
+           AND ("reservation" IS NOT NULL OR $3::bigint IS NULL OR "asked" > $3::bigint)
+           AND "account" IS NOT DISTINCT FROM $4
+         ORDER BY "sequence""#
+    ),
     vec![role.into(), sequence.into(), since.into(), account.map(str::to_owned).into()],
   )
   .await
@@ -1468,14 +1606,16 @@ pub(crate) async fn in_the_way<C: ConnectionTrait>(
       .try_get::<Option<String>>("", "agent_wanted")
       .map_err(faulted)?
       .filter(|name| !name.is_empty());
-    let could = takes.is_none_or(|takes| {
-      takes(
-        provider.as_deref().unwrap_or_default(),
-        model.as_deref().unwrap_or_default(),
-        asked_by.as_deref(),
-        wanted.as_deref(),
-      )
-    });
+    let home: Option<String> = row.try_get("", "home").map_err(faulted)?;
+    let could = returning.is_none_or(|agent| home.as_deref() == Some(agent))
+      && takes.is_none_or(|takes| {
+        takes(
+          provider.as_deref().unwrap_or_default(),
+          model.as_deref().unwrap_or_default(),
+          asked_by.as_deref(),
+          wanted.as_deref(),
+        )
+      });
 
     if reservation.is_some() || could {
       return Ok(Some((
@@ -1782,7 +1922,7 @@ pub async fn promote_role<C: ConnectionTrait>(db: &C, role: &str, now: i64) -> R
     let cap = held_role.cap_for(account.as_deref());
 
     // Each account's line and cap stand apart: one account's full cap holds back none of another's.
-    if in_the_way(db, role, account.as_deref(), sequence, since, None).await?.is_some()
+    if in_the_way(db, role, account.as_deref(), sequence, since, None, None).await?.is_some()
       || used(db, role, account.as_deref()).await? >= cap
     {
       continue;

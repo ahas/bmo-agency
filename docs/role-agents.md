@@ -303,7 +303,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job keeps the agent of its stage from that stage's first turn to its pass.** The seat a stage's first
   turn is let in on stays the job's through every turn of the stage and every wait between them, and is given
   back only as the job ends, stopped, failed or done, as its review pauses it (`docs/job-review.md`, 「The
-  owner's word」), or as the next stage runs as another role or on another road. A stage naming no agent of its
+  owner's word」), or as the next stage runs as another role or on another road; a job that asks the role it left
+  again goes back to that agent before the requests that waited longer (`docs/role-slots.md`, 「The line」). A stage naming no agent of its
   own names none on the job either: as its turn begins the job asks the line for a free seat of the stage's role,
   and the seat it is let in on, with the provider and model it goes out on, is written on the job for that stage.
   The first of the role's seats that is free and whose road answers is given, so a stage is never held to one
@@ -353,8 +354,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   first agent standing on it that carries no run, else the first that does (`docs/launch-lines.md`, 「Translate
   runner」). A second agent of the translator role on the same road as an earlier one is never the one a
   translation goes out as, so its effort and advisor reach no translation.
-- **A run waits where no agent of its role is free for it,** in its role's line, in the order asked
-  (`docs/role-slots.md`, 「The line」). Where the only agents free are ones whose provider cannot answer, the
+- **A run waits where no agent of its role is free for it,** in its role's line, in the order asked, a job's
+  request going back to the agent it left before the others (`docs/role-slots.md`, 「The line」). Where the only agents free are ones whose provider cannot answer, the
   request says why it waits, with the provider's own sentence.
 - **The slot request names its agent,** as its `seat`, from the moment it is let in, with the provider, model
   and effort it goes out on, and keeps them to its end; a job's stage writes that seat on the job's row.
