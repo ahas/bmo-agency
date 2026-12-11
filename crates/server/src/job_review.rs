@@ -3387,8 +3387,8 @@ async fn unmerged(db: &DatabaseConnection, job: i64, assignment: i64) -> Vec<clo
 }
 
 // The checkouts the job holds, each with the repository name its close writes under: the name its testbed
-// declaration gives, else the name of the repository row its path stands on.
-pub(crate) async fn held_checkouts(
+// declaration gives, else the name of the repository row its checkout stands for.
+pub async fn held_checkouts(
   db: &DatabaseConnection,
   job: i64,
   assignment: i64,
@@ -3400,7 +3400,7 @@ pub(crate) async fn held_checkouts(
       continue;
     };
     let path = std::path::PathBuf::from(&path);
-    let repository = crate::watches::machine_turn::declared_name(&path).unwrap_or_else(|| name.clone());
+    let repository = repository_name(db, &name, &path).await;
 
     held.push((repository, path));
   }
@@ -3708,11 +3708,22 @@ async fn reclaimed(ground: &Ground, id: i64, assignment: i64, worker: &str) -> b
   true
 }
 
-// The repository a checkout stands for: the name its testbed declaration gives, else the checkout's own name.
+// The repository a checkout stands for: the name its testbed declaration gives, else the name of its repository
+// row, else the checkout's own name.
 async fn checkout_repository(db: &DatabaseConnection, worker: &str) -> String {
   match crate::worker_session::records::checkout_path(db, worker).await {
-    Ok(Some(path)) => crate::watches::machine_turn::declared_name(std::path::Path::new(&path))
-      .unwrap_or_else(|| worker.to_owned()),
+    Ok(Some(path)) => repository_name(db, worker, std::path::Path::new(&path)).await,
+    _ => worker.to_owned(),
+  }
+}
+
+async fn repository_name(db: &DatabaseConnection, worker: &str, path: &std::path::Path) -> String {
+  if let Some(declared) = crate::watches::machine_turn::declared_name(path) {
+    return declared;
+  }
+
+  match crate::queue::workers::repository_of(db, worker).await {
+    Ok(Some(row)) => row.name,
     _ => worker.to_owned(),
   }
 }

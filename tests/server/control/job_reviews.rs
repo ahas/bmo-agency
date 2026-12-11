@@ -1000,6 +1000,45 @@ async fn the_close_reads_a_seat_s_two_jobs_apart_and_each_job_s_loans_as_its_own
   assert_eq!(second, vec!["mail-b".to_owned()], "{second:?}");
 }
 
+// A job's close reads the merge permission by the name of the repository, never by the name of the support
+// checkout the job stands in: the checkout `<repository>-w2` is held under `<repository>` unless its testbed
+// declaration gives another name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_support_checkout_without_a_declaration_is_held_under_its_repository_s_name() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let base = home.path().join("tool-repo");
+  let support = home.path().join("tool-repo-w2");
+
+  std::fs::create_dir_all(&base).unwrap();
+  std::fs::create_dir_all(&support).unwrap();
+  repository(scratch.db(), "tool-repo", base.to_str().unwrap(), &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "support_checkouts" ("repository", "slot", "made_at") VALUES ('tool-repo', 2, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+           "changed_at")
+         VALUES (3101, 4600, 'example-01', 'tool-repo-w2', 'running', $1, $1)"#,
+      vec![now_ms().into()],
+    )
+    .await;
+
+  let held = agency_server::job_review::held_checkouts(scratch.db(), 908600, 3101).await;
+
+  assert_eq!(held, vec![("tool-repo".to_owned(), support.clone())], "{held:?}");
+
+  std::fs::write(support.join("testbed.toml"), "name = \"declared-name\"\n").unwrap();
+
+  let held = agency_server::job_review::held_checkouts(scratch.db(), 908600, 3101).await;
+
+  assert_eq!(held, vec![("declared-name".to_owned(), support)], "{held:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_owner_s_word_holds_the_review_gives_the_checkout_up_past_its_wait_and_comes_back_as_a_check() {
   let scratch = Scratch::new().await;
