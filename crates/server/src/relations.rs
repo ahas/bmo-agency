@@ -110,12 +110,16 @@ const OWNED: &str = r#"
     FROM "custom_providers"
 "#;
 
-// The right each open run holds to act for its owner: the person's object and the run as its subject. A run of no
-// account acts for no one.
-const ACTING: &str = r#"
-  SELECT 'agency/user:' || "owner_account"::text AS "object", 'agency/run:' || "id"::text AS "subject"
-    FROM "runs" WHERE "finished_at" IS NULL AND "owner_account" IS NOT NULL
-"#;
+// The right each open run holds to act for its owner, or of the one run named: the person's object and the run as its
+// subject. A run of no account acts for no one.
+fn acting(run: Option<i64>) -> String {
+  let only = run.map_or_else(String::new, |id| format!(r#" AND "id" = {id}"#));
+
+  format!(
+    r#"SELECT 'agency/user:' || "owner_account"::text AS "object", 'agency/run:' || "id"::text AS "subject"
+         FROM "runs" WHERE "finished_at" IS NULL AND "owner_account" IS NOT NULL{only}"#
+  )
+}
 
 // One pass writes at a time, so a write of a run's right and a reconcile never take each other's pair twice.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -142,7 +146,7 @@ pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
   let db = &ground.db;
   let mut wanted = pairs(db, OWNED).await?;
 
-  wanted.extend(pairs(db, ACTING).await?);
+  wanted.extend(pairs(db, &acting(None)).await?);
 
   settle(ground, &relations, wanted, r#"SELECT "object", "subject" FROM "relation_writes""#).await
 }
@@ -158,7 +162,7 @@ pub async fn reconcile_runs(ground: &Ground) -> Result<Reconciled, String> {
   }
 
   let _held = ONE_AT_A_TIME.lock().await;
-  let wanted = pairs(&ground.db, ACTING).await?;
+  let wanted = pairs(&ground.db, &acting(None)).await?;
 
   settle(
     ground,
@@ -167,6 +171,33 @@ pub async fn reconcile_runs(ground: &Ground) -> Result<Reconciled, String> {
     r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" LIKE 'agency/run:%'"#,
   )
   .await
+}
+
+/// Sets the right of one run to act for its owner right against the store, as the run is opened or closed: written
+/// where the run is open and its agent is an account's, taken away where it has ended. What it cannot write the beat
+/// of `reconcile_runs` writes again, so a run is never left without or with a right it should not hold for longer
+/// than that beat.
+pub async fn settle_run(ground: &Ground, run: i64) {
+  let relations = of(ground);
+
+  if !relations.judges() || !relations.named() {
+    return;
+  }
+
+  let _held = ONE_AT_A_TIME.lock().await;
+  let outcome = async {
+    let wanted = pairs(&ground.db, &acting(Some(run))).await?;
+    let kept = format!(
+      r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" = 'agency/run:{run}'"#
+    );
+
+    settle(ground, &relations, wanted, &kept).await
+  }
+  .await;
+
+  if let Err(why) = outcome {
+    eprintln!("agency: the right of run {run} to act for its owner was not set right: {why}");
+  }
 }
 
 // Writes each pair wanted that the writes read by `kept` do not hold, and removes each of those that is no longer

@@ -271,3 +271,60 @@ async fn an_open_run_acts_for_its_owner_for_as_long_as_it_is_open() {
 
   assert!(!stub.written().contains(&acts(run)));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_acts_for_its_owner_from_the_moment_it_opens_to_the_moment_it_ends() {
+  use agency_server::run_ledger::{Closing, Opening, end, start};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(db.clone(), home.path());
+
+  rows::supervisor(db, "tester", &[("owner_account", 8i64.into())]).await;
+  rows::supervisor(db, "ownerless", &[("owner_account", Option::<i64>::None.into())]).await;
+
+  let opening = |agent: &str, unit: &str| Opening {
+    agent: agent.to_owned(),
+    kind: agency_server::run_log::AgentKind::Supervisor,
+    chat_id: None,
+    work_unit: unit.to_owned(),
+    depth: 0,
+    cap_ms: None,
+    started_at: agency_server::now_ms(),
+    started_by: None,
+    search_id: None,
+    round: None,
+    message_id: None,
+    title: None,
+    stage: None,
+    carried: false,
+  };
+  let acts = |run: i64| Tuple::new(Subject::Run(run), Relation::ActFor, "agency/user:8");
+  let run = start(&ground, &opening("tester", "unit-a")).await.unwrap();
+  let none = start(&ground, &opening("ownerless", "unit-b")).await.unwrap();
+
+  // No beat has passed: the opening itself wrote the right, and a run of no account got none.
+  assert!(stub.written().contains(&acts(run)), "{:?}", stub.written());
+  assert!(!stub.written().iter().any(|tuple| tuple.subject == Subject::Run(none)));
+
+  let closing = Closing {
+    finished_at: agency_server::now_ms(),
+    outcome: "done".to_owned(),
+    context_tokens: None,
+    spent: None,
+  };
+
+  end(&ground, run, &closing).await.unwrap();
+
+  assert!(!stub.written().contains(&acts(run)), "{:?}", stub.written());
+  assert_eq!(scratch.count(r#"SELECT count(*) FROM "relation_writes""#, vec![]).await, 0);
+
+  // A run closed again keeps its closing and has no right left to take.
+  assert!(end(&ground, run, &closing).await.is_err());
+  assert!(!stub.written().contains(&acts(run)));
+}

@@ -2189,7 +2189,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
       spend_told(ground, turn, reply).await;
     }
 
-    close_turn_run(db, turn.ledger, &end, spent, None).await;
+    close_turn_run(ground, turn.ledger, &end, spent, None).await;
   }
 
   if end.ending.is_none() {

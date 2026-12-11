@@ -1990,7 +1990,7 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
         spent: None,
       };
 
-      if let Err(why) = run_ledger::close(&ground.db, run_id, &closing).await {
+      if let Err(why) = run_ledger::end(ground, run_id, &closing).await {
         println!("job {id}: its run {run_id} was not closed: {why:?}");
       }
     }
@@ -4350,8 +4350,8 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
     // The stage of the plan this turn works, kept on the run it opens with, so every figure the turn leaves
     // is counted to a stage of the item (docs/run-records.md, 「The run ledger」).
     let stage = crate::job_review::stage_worked(&ground.db, id).await;
-    let ledger = run_ledger::open(
-      &ground.db,
+    let ledger = run_ledger::start(
+      ground,
       &Opening {
         agent: self.worker.to_owned(),
         kind: AgentKind::Checkout,
@@ -4806,7 +4806,7 @@ async fn closed(
     spent,
   };
 
-  if let Err(NotClosed::Store(why)) = run_ledger::close(&ground.db, ledger, &closing).await {
+  if let Err(NotClosed::Store(why)) = run_ledger::end(ground, ledger, &closing).await {
     eprintln!("run {ledger}: the job's run could not be closed in the ledger: {}", why.detail);
   }
 }

@@ -84,7 +84,7 @@ pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
       spent: None,
     };
 
-    match run_ledger::close(&ground.db, id, &closing).await {
+    match run_ledger::end(ground, id, &closing).await {
       Ok(()) => {}
       Err(NotClosed::Store(why)) => return Err(why),
       Err(_) => continue,
