@@ -49,16 +49,37 @@ every node shares are `docs/work-nodes.md`.
   idempotent write and removal of a tuple, each on the account service's own token. The server reaches it through
   `crate::relations`, which turns a check the service did not answer into a 503 `access-unchecked`: nothing is
   allowed on an unanswered check, and in console mode a person's call where no account service is named is refused
-  so (「The platform mode」). Only the platform's own call, which names no person, is judged by no check.
-- **A row is never the administrator's by being ownerless.** A row filed under no account and no unit is the
-  platform's, reached by the platform's own call and by a person standing `admin` on the platform; no account
-  reaches it otherwise, and no seed or route files it under one.
+  so (「The platform mode」). A call that names no person is the calling service's, judged at the front by its
+  credential (「A unit's key」).
+- **A row is never the administrator's by being ownerless.** A row filed under no account and no unit is owned by
+  `system:root`, which `relations::reconcile` writes as the row's `owner`; a person reaches it by standing `admin` on
+  the platform, and no seed or route files it under an account.
 - **Agency writes the owner relation of every row it files under an account or a unit,** and removes the ones it
   wrote once the row is gone or moved: `relations::reconcile` sets the service right against the store after each
   change a route made, on a beat of `policy/organisation.toml`'s `relations.reconcile_seconds` and once as the
   server starts, which is the backfill of the rows a store already holds. The tuples it wrote stand in the store's
   `relation_writes` (`docs/store.md`), so it removes only its own. A write the service does not take is tried on the
   next pass.
+- **A run acts for its owner as long as it is open:** `(agency/run:<id>, act_for, agency/user:<owner>)` is written for
+  every open run whose agent is filed under an account and taken away when the run closes, on a beat of its own
+  (`relations.run_seconds`); a run of no account acts for no one.
+
+## A unit's key
+
+- **Agency calls under one key, `service:agency`,** the file `env/identity/agency.token` of the data root, which the
+  deploy step `identity` makes before the flip. Every process of agency (the server, the harness, the tools, the tool
+  hosts' MCP servers) sends it as `Caller-Key` on a call to the account service and as the bearer to the units that
+  take a key; where the file stands not, the token the deployment names is what a call carries.
+- **`relations.toml` is agency's design as relations,** compiled into the server and declared to the account service
+  under the key as the server starts, again after a pause until the service answers; a refusal is said once and the
+  declaration stops. Each line names its subject, relation, object and why, and every object stands in `agency/`; what
+  agency allows another unit to do in that unit's namespace is the other unit's file.
+- **A key is judged by the door of the route,** the first segment of its path: `agency/route:<segment>`, `viewer` for a
+  read and `editor` for any other method, and, where the call names a person with `Owner-Key`, `act_for` on
+  `agency/user:<id>`. A key the account service holds nothing for is refused 403, a bearer with no account service
+  named 401, and a service that does not answer 503. The control token stays accepted beside the keys.
+- **A change of a node record by a service** asks `editor` on `agency/node:<name>` as well, the route's door being
+  only the way in.
 - **A notice about a row goes to its owner's room:** a job's report to the room its item names, else the private
   room of the account owning the supervisor that ordered it; a model's or a node's availability change to its
   owning account's room (`docs/agent-control.md`, 「An item's change is told to its orderer」). A notice of the

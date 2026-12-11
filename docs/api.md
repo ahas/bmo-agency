@@ -48,6 +48,11 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   holds. `POST /borrowings`, `POST /work-done` and `DELETE /repositories/{repositoryName}` are the three such routes. A
   session token on any other route, one the host does not know, or one the host cannot be asked about is
   answered 401.
+- **A unit also calls under its key,** `Authorization: Bearer <key>`: the account service answers which unit the key
+  belongs to and whether it holds `viewer` (a GET) or `editor` (any other method) on `agency/route:<first path
+  segment>`, and, where the call names a person with `Owner-Key`, `act_for` on that person's `agency/user:<id>`.
+  Agency declares what each unit holds in its `relations.toml`. A key it holds nothing for is answered 403, one that
+  cannot be judged 503.
 - Both variables stand in the data root's `env/agency.env`. A verb whose environment names no port reads the
   port there, under the data root `BMO_DATA_DIR` names: a job's own program is handed neither variable
   (`docs/agent-control.md`, 「A run apart is handed the launcher's `HOME` by name」), and a verb it runs reaches
@@ -87,9 +92,10 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 
 - **The console names the signed-in person on a call** with `Owner-Key`, the account's user id, and
   `Owner-Role`, `administrator` or `member`, the same headers it sets on every call it relays.
-- **A caller carrying neither header is the deployment's own** — a unit, a tool, a job, the shell — and keeps
-  every route's present behaviour. It alone is the platform's call, which reaches every row.
-- **A call the server makes on its own boundary is that platform call,** made on the control token it answers its
+- **A caller carrying neither header is a service of the deployment** — a unit under its key, a tool, a job, the shell —
+  and keeps every route's present behaviour on the routes its key holds the door of (`docs/account-isolation.md`,
+  「A unit's key」). It reaches every row of such a route; no call is the platform's by naming no one.
+- **A call the server makes on its own boundary is the service's call,** made on the control token it answers its
   callers with and judged as any outside caller's would be. Its refusal comes back with the machine-read code the
   route answered by, beside its sentence, so the calling module can act on which rule stopped it — the ordered take
   telling a block that will pass from an answer that cannot be taken (`docs/agent-control.md`, 「A kept answer is
