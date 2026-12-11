@@ -59,22 +59,11 @@ async fn a_run_that_keeps_failing_is_told_whole_before_it_ends_and_let_go_as_the
 
   let order = told[0]["said"]["order"].as_str().unwrap();
 
-  for said in [
-    "job 913",
-    "item #56",
-    "w1",
-    "bmo-testbed cargo test --workspace",
-    "9 minutes",
-    "1 failed",
-    "122 passed",
-    "/tmp/runs/cargo-suite.log",
-    "test result: FAILED. 122 passed; 1 failed; 0 ignored",
-    "error: some tests failed",
-    "\nNext: open that log and read the failures themselves",
-  ] {
-    assert!(order.contains(said), "{said:?} in {order}");
-  }
-
+  assert_eq!(
+    order,
+    "#56 run failing: bmo-testbed cargo test --workspace, 9m, 1 failed, 122 passed, log /tmp/runs/cargo-suite.log"
+  );
+  assert!(!order.contains('\n'), "the notice is one line: {order}");
   assert_no_instruction(order);
 
   // A second command of the same job is a notice of its own, not one already owed.
@@ -130,7 +119,7 @@ async fn a_resting_job_s_watch_tells_its_failing_run_from_its_row_once() {
     (&told[0]["kind"], &told[0]["room"]),
     (&json!("job-run-failing:57:bcheck"), &json!(-570))
   );
-  assert!(told[0]["said"]["order"].as_str().unwrap().contains("job 914 of item #57 on w2"));
+  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#57 run failing:"));
 
   watch.ended(scratch.db(), &vars).await;
 

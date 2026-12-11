@@ -178,15 +178,11 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
 
   assert_eq!((ask.run.as_str(), ask.agent.as_str()), ("job-run-7/call/toolu_1", "worker-one"));
   assert!(
-    ask.what.contains("job 7 (item #2807)") && ask.what.contains(&call.tool) && ask.what.contains("0.4%"),
-    "the ask names the job, its item, the command and its share: {}",
+    ask.what.starts_with("#2807 ") && ask.what.contains(&call.tool) && ask.what.contains("0.4%"),
+    "the ask names the item, the command and its share: {}",
     ask.what
   );
-  assert!(
-    ask.what.contains("silent and idle for 25 minutes,"),
-    "and how long it was silent: {}",
-    ask.what
-  );
+  assert!(ask.what.contains("silent 25m:"), "and how long it was silent: {}", ask.what);
   assert_eq!(ask.started_at, call.started_at, "how long it has run");
   assert_eq!(ask.bound_ms, 300_000);
   assert_eq!(ask.last_activity_at, Some(call.output_changed_at), "when its output last grew");
@@ -311,7 +307,7 @@ async fn a_silent_call_is_not_asked_about_while_the_job_s_question_waits_and_is_
 
   assert_eq!(ask.run, "job-run-8/call/toolu_1");
   assert!(
-    ask.what.contains(&format!("silent and idle for 1 minutes since {since},")),
+    ask.what.contains(&format!("silent 1m since {since}:")),
     "the ask says the silence it was opened by and what the call waited on: {}",
     ask.what
   );
@@ -338,7 +334,7 @@ async fn a_silent_call_is_not_asked_about_while_the_job_s_question_waits_and_is_
   let since = format!("the job's own work writing /tmp/check.log was last seen moving at {at}");
 
   assert!(
-    ask.what.contains(&format!("silent and idle for 6 minutes since {since},")),
+    ask.what.contains(&format!("silent 6m since {since}:")),
     "the ask says what the poll waited on and since when: {}",
     ask.what
   );
@@ -451,23 +447,15 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
 
   assert_eq!(ask.run.as_str(), "job-run-17/call/rest/bcheck", "one clocked run of its own");
   assert!(
-    ask.what.contains("the background command") && ask.what.contains("its resting turn waits on"),
-    "the ask says what kind of call it is: {}",
+    ask.what.contains(
+      "silent 10m: Bash bmo-testbed cargo test --workspace, cpu 0.2%, log /tmp/runs/cargo-suite.log"
+    ),
+    "the ask says what kind of call it is, by its log: {}",
     ask.what
   );
-  assert!(
-    ask.what.contains("job 17 (item #2900)"),
-    "and the job and item it belongs to: {}",
-    ask.what
-  );
+  assert!(ask.what.starts_with("#2900 "), "and the item it belongs to: {}", ask.what);
 
-  for said in [
-    "its own log /tmp/runs/cargo-suite.log",
-    "last grew at",
-    "122 passed, 1 failed",
-    "open the log its output really reaches",
-    "The run being alive is never an answer by itself",
-  ] {
+  for said in ["log /tmp/runs/cargo-suite.log", "122 passed, 1 failed"] {
     assert!(
       ask.what.contains(said),
       "the ask carries what its reader has to check: {said:?} in {}",
@@ -487,13 +475,13 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
   let second = asked_events.ready().expect("its ask was published");
 
   assert!(
-    second.what.contains("the tool call") && !second.what.contains("background command"),
-    "the working road's words stand as they were: {}",
+    second.what.contains("silent 10m: ") && !second.what.contains(", log "),
+    "the working road's line carries no log: {}",
     second.what
   );
   assert!(
-    !second.what.contains("/tmp/runs/cargo-suite.log") && !second.what.contains("The run being alive"),
-    "a call the turn works is told by no log and by no step of its own: {}",
+    !second.what.contains("/tmp/runs/cargo-suite.log"),
+    "a call the turn works is told by no log: {}",
     second.what
   );
 }

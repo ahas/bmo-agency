@@ -52,17 +52,11 @@ async fn a_stalled_job_is_told_once_withdrawn_as_it_moves_and_told_again_as_it_s
 
   let order = told[0]["said"]["order"].as_str().unwrap();
 
-  for said in [
-    "job 908",
-    "item #51",
-    "w1",
-    "16 minutes",
-    "/tmp/run-clip.txt",
-    "asking again every minute",
-  ] {
-    assert!(order.contains(said), "{said:?} in {order}");
-  }
-
+  assert_eq!(
+    order,
+    "#51 stalled 16m since 20:06:40: tool call Bash until rg -q '^exit ' /tmp/run-clip.txt; do sleep 30; done"
+  );
+  assert!(!order.contains('\n'), "the notice is one line: {order}");
   assert_no_instruction(order);
 
   withdraw(scratch.db(), &vars, 51).await;
@@ -74,7 +68,10 @@ async fn a_stalled_job_is_told_once_withdrawn_as_it_moves_and_told_again_as_it_s
 
   assert_eq!(told.len(), 2, "the next stall is told again: {told:?}");
   assert!(
-    told[1]["said"]["order"].as_str().unwrap().contains("no tool call"),
+    told[1]["said"]["order"]
+      .as_str()
+      .unwrap()
+      .contains("no tool call, the model's own turn wrote nothing new"),
     "a stall with no call running says the model's turn stands: {}",
     told[1]["said"]["order"]
   );
@@ -113,16 +110,10 @@ async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
   let told = peers.lock().unwrap().instructed();
   let order = told[0]["said"]["order"].as_str().unwrap();
 
-  for said in [
-    "the background command bmo-testbed cargo test --workspace",
-    "running 26 minutes",
-    "its log /tmp/runs/cargo-suite.log last written",
-    "122 passed, 1 failed",
-    "test result: FAILED. 122 passed; 1 failed",
-    "\nNext: read for yourself what each thing it waits on says",
-  ] {
-    assert!(order.contains(said), "{said:?} in {order}");
-  }
+  assert_eq!(
+    order,
+    "#54 stalled 20m since 20:06:40: background bmo-testbed cargo test --workspace 26m, log /tmp/runs/cargo-suite.log grew 20:06:40 (122 passed, 1 failed)"
+  );
 
   // The same command where its tree writes no log of its own: its age is all the notice can tell of it.
   let bare = Waits {
@@ -142,8 +133,10 @@ async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
   let told = peers.lock().unwrap().instructed();
   let order = told[1]["said"]["order"].as_str().unwrap();
 
-  assert!(order.contains("running 12 minutes"), "its age stands: {order}");
-  assert!(order.contains("with no log of its own to read"), "and nothing else of it: {order}");
+  assert!(
+    order.contains("background bmo wait log /tmp/never-printed.log --for READY 12m, no log of its own"),
+    "{order}"
+  );
   assert!(!order.contains("passed"), "no counts are claimed where none were read: {order}");
 }
 
@@ -184,7 +177,7 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_stall_once_and_lets_it_go_as
 
   assert_eq!(told.len(), 1, "{told:?}");
   assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-stalled:52"), &json!(-520)));
-  assert!(told[0]["said"]["order"].as_str().unwrap().contains("job 908 of item #52 on w2"));
+  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#52 stalled 16m since"));
 
   watch.heard(scratch.db(), &vars, &StallChange::Resumed).await;
   watch.ended(scratch.db(), &vars).await;

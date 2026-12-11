@@ -242,11 +242,17 @@ async fn bodies() -> (Arc<Mutex<Vec<Value>>>, u16) {
 
     async move {
       let path = request.uri().path().to_owned();
+
+      // Composing a prompt asks who the owner is; that is no handoff the stand-in records.
+      if path == "/owner" {
+        return axum::Json(json!({ "sender": 7 })).into_response();
+      }
+
       let bytes = axum::body::to_bytes(request.into_body(), 1 << 20).await.unwrap();
       let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
 
       kept.lock().unwrap().push(json!({ "path": path, "body": body }));
-      axum::http::StatusCode::NO_CONTENT
+      axum::http::StatusCode::NO_CONTENT.into_response()
     }
   });
 
@@ -321,6 +327,10 @@ async fn receiver() -> (Asked, u16) {
     let kept = kept.clone();
 
     async move {
+      if request.uri().path() == "/owner" {
+        return axum::Json(json!({ "sender": 7 })).into_response();
+      }
+
       let agent = request.uri().path().rsplit('/').next().unwrap_or_default().to_owned();
 
       kept.lock().unwrap().push((agent, Instant::now()));

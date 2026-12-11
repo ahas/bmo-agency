@@ -39,22 +39,7 @@ async fn a_job_woken_to_take_its_notice_up_is_told_with_what_its_record_counted(
 
   let order = told[0]["said"]["order"].as_str().unwrap();
 
-  for said in [
-    "job 908",
-    "item #51",
-    "w1",
-    "30 minutes",
-    "turns owed 2",
-    "entries queued 1",
-    "Agency put its own words into the session",
-  ] {
-    assert!(order.contains(said), "{said:?} in {order}");
-  }
-
-  assert!(
-    order.contains("\nNext: see whether what the job runs in the background really reaches its session"),
-    "the notice says its next step: {order}"
-  );
+  assert_eq!(order, "#51 woken after 30m on a background notice no turn took: turns owed 2, queued 1");
   assert_no_instruction(order);
 
   // The silence past the wake is told again under the same kind, in the wake's place.
@@ -67,8 +52,7 @@ async fn a_job_woken_to_take_its_notice_up_is_told_with_what_its_record_counted(
 
   let order = told[1]["said"]["order"].as_str().unwrap();
 
-  assert!(order.contains("15 minutes"), "{order}");
-  assert!(order.contains("answered nothing") || order.contains("written nothing"), "{order}");
+  assert!(order.starts_with("#51 silent 15m since its wake:"), "{order}");
 
   withdraw(scratch.db(), &vars, 51).await;
   assert_eq!(
@@ -114,7 +98,7 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_wake_and_lets_it_go_as_the_t
 
   assert_eq!(told.len(), 2, "{told:?}");
   assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-woken:52"), &json!(-520)));
-  assert!(told[0]["said"]["order"].as_str().unwrap().contains("job 908 of item #52 on w2"));
+  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#52 woken after"));
 
   watch.ended(scratch.db(), &vars).await;
   assert_eq!(peers.lock().unwrap().withdrawn(), ["2"], "the standing copy is withdrawn once");

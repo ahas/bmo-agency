@@ -205,7 +205,7 @@ async fn a_turn_resolves_its_place_s_apps_again_and_says_what_changed() {
     }
   );
   assert_eq!(apps::read(&file).unwrap().apps, Some(keys(&["almanac"])));
-  assert!(apps::changed_fact(&changed).contains("turned off: almanac; turned on: none"));
+  assert!(apps::changed_fact(&changed).contains("apps changed: off almanac; on none"));
 
   let instruction = apps::changed_instruction("u7", 42, &changed);
 

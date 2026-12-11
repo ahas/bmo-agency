@@ -422,13 +422,10 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
   );
 
   let told: Value = serde_json::from_str(&kept("review_told").await).unwrap_or(Value::Null);
-  let words = told["words"].as_str().unwrap_or_default();
 
-  assert!(words.starts_with("Nothing is left."), "{told}");
-  assert!(
-    !words.contains("rebase onto main"),
-    "the answer after that report tells them no more: {words}"
-  );
+  // The review line names what was heard and not the words themselves, which the report holds whole.
+  assert_eq!(told["heard"], "answer", "{told}");
+  assert!(told.get("words").is_none(), "the told record carries no words: {told}");
 }
 
 // A stage moved while its handed-over turn is at work goes on in a new session opened on the handoff ahead of the
