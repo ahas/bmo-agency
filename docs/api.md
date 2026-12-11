@@ -3226,6 +3226,16 @@ service.
   last lines and what the runner counted; the resting program is put the same facts, while the run goes on until the
   orderer or the job itself ends it. The instruction is withdrawn once the turn ends
   (`docs/agent-control.md`, 「A command the round rests on is held to the same clock」).
+- **A job that makes no progress says so.** Beside `jobWaiting`, every read of a live job and the item's state answer
+  `jobStalled` and `jobLooping`, each null where none stands. `jobStalled` is `{ since }`: the epoch milliseconds
+  the turn's progress stopped, which its orderer was told as `job-stalled`; it clears once the turn moves or ends.
+  `jobLooping` marks a job whose turn holds its seat over one check failing again while no checkout it holds
+  changed (`docs/agent-control.md`, 「A check run again over a checkout that did not change」): `command`, the
+  check's command line before its first pipe; `runs`, how many failed runs of it stand together; `failed`, the
+  cases the last of them counted failed, null where its runner counts none; `since`, when the first of those runs
+  began; and `changedAt`, when a checkout last changed. Its orderer is told the standing notice `job-looping:<item>`
+  with the event `job-looping:#<item>`; the mark and the notice clear once a checkout changes, the check passes or
+  the turn ends, and the job is never stopped for it.
 - **A job that will wait is written waiting.** `POST /jobs` judges, as it writes the job, the wait its first
   turn will begin with, and writes that wait as its `heldFor` in the same write, so the `201` answer, the
   `job.created` event and every read of the job carry it from the start: where no road of its walk answers,
@@ -3462,6 +3472,8 @@ The facts beside the code:
   of the other kinds). A job that stands under review with no turn going out never answers null. The
   facts of a run standing in the machine's turn are read of this server's own watches, so a wait held of a place on
   a node, or of a mark no watch of this server names, is answered with its kind alone and no items;
+- `jobStalled` and `jobLooping`, the two marks of the job of it under way that makes no progress, the same objects
+  `GET /jobs` answers under the same keys (「assignments and jobs」 above) and null where none stands;
 - `heldBy`, the caller who holds it, named by the job service;
 - `at`, the moment the state was reached where agency reads one — an ended item's end, or a hold's moment —
   else the moment the item last moved, as the job service answers it, in epoch milliseconds.

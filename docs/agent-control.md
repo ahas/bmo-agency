@@ -1894,6 +1894,36 @@ and a turn picked up across a restart.
   named it and its command, and every ask, keep, cut and verdict line follows as the call clock writes them; the
   command's end is its notice's own line of the record, not a line of this clock.
 
+### A check run again over a checkout that did not change
+
+A turn can hold its seat for hours over one check failing the same way: the call clock reads output that grows, a
+resting run that burns processor time and a record that moves, and none of them asks whether the files the check
+reads have changed. So each finished check of a job is kept (`crates/server/src/job_checks.rs`).
+
+- **What is kept.** Every shell command of a job's turn that ends — one run in the turn, whose record answers it, or
+  one the round rested on, whose call retires — and that is a check: its runner counted cases in its output, or its
+  command line holds a word `policy/job-checks.toml` names. Kept are its command, what it came to — the runner's
+  counts, else whether its program counted it an error — and the state of every checkout the job holds, its own and
+  those lent to it: the head, the time of the head's commit, and the files that differ from it or stand untracked
+  with their sizes and times. A checkout git cannot answer about leaves the run uncounted, never counted as
+  unchanged. A resting command carries no exit status the clock reads, so its outcome is what its log counted, read
+  once more as the command retires: a runner prints its summary as it ends, after the last look found its
+  processes standing, which is why a rested run's failures went unread while it ran.
+- **The same check** is the command line before its first pipe, read the way the shell splits it, so a tail or a
+  filter put behind a run is no other check, while another test file or another flag is.
+- **When a job is marked.** Failed runs of one check count while the checkouts stay as they were; a checkout that
+  changed begins every count again. At `looping_runs` failed runs spread over at least `looping_minutes` minutes the
+  job is marked once: its item's orderer is told the standing notice `job-looping` with the command, how many runs,
+  how many cases the last one failed, when the first began, when a checkout last changed and the checkouts as they
+  stood; the turn is put the same facts where its provider takes words mid-turn; and the job's log keeps a line. The
+  job is never stopped for it.
+- **What clears it.** A checkout that changed, the marked check passing, or the turn ending. The notice is
+  withdrawn with the mark. What the job kept of its checks stands in its settings row, so a restart of agency does
+  not lose the count, and goes with the turn.
+- **Where it is answered.** `jobLooping` (the command, `runs`, `failed`, `since` and `changedAt`) and `jobStalled`
+  (`since`, the moment the turn's progress stopped, which is the `job-stalled` notice's mark) stand beside
+  `jobWaiting` on every read of a live job and on the item's state, each null where none stands.
+
 ### What standing costs
 
 Measured on this machine: two resident programs stood up in throwaway workspaces, a chat line's and a
@@ -4506,6 +4536,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's turn that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the turn's own watch, told once a stall and kept until the turn makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
 | A job's program resting on a background task's notice that never went into a turn of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the turn's own watch, told at the wake and again at the end of the silence past it, kept until the turn ends | `job-woken:<item>`, `job-woken:#<item>` |
 | A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the turn ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
+| A job whose same check failed again past the policy's runs and minutes over checkouts that did not change (「A check run again over a checkout that did not change」) | the orderer | instruction, from the job's checks, standing until a checkout changes, the check passes or the turn ends | `job-looping:<item>`, `job-looping:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |

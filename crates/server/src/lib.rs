@@ -57,6 +57,7 @@ pub mod hooks;
 pub mod host_run;
 pub mod item_states;
 pub mod item_words;
+pub mod job_checks;
 pub mod job_end;
 pub mod job_handoff;
 pub mod job_leases;

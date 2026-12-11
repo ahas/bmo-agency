@@ -1670,6 +1670,16 @@ async fn finish<S: Sessions + 'static>(
   let _ =
     crate::queue::settings::forget(&ground.db, &crate::job_run::claude::turn::job_clock_key(id)).await;
 
+  // What it kept of its checks is let go with it, and a mark put on it is cleared.
+  let item = one(&ground.db, r#"SELECT "item_id" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .ok()
+    .flatten()
+    .and_then(|row| row.try_get::<i64>("", "item_id").ok())
+    .unwrap_or_default();
+
+  crate::job_checks::ended(&ground.db, ground.vars(), id, item).await;
+
   if ended_outside(ground, id).await {
     return None;
   }
@@ -5104,6 +5114,21 @@ pub(crate) async fn carry_waiting(ground: &Ground, members: &mut [Value]) {
   let marks = job_waits::marks(&ground.db, &ids).await.unwrap_or_default();
 
   job_waits::carry(&marks, members);
+
+  // The two marks of a job that makes no progress: its turn standing still, and its check failing again over
+  // checkouts nobody changed, each with its moment (docs/api.md, 「assignments and jobs」).
+  let held = crate::job_checks::Marks::read(&ground.db).await;
+
+  for member in members.iter_mut() {
+    let live = matches!(member["state"].as_str(), Some("starting" | "running" | "reviewing"));
+    let (stalled, looping) = match live {
+      true => held.carried(member["itemId"].as_i64().unwrap_or_default()),
+      false => (Value::Null, Value::Null),
+    };
+
+    member["jobStalled"] = stalled;
+    member["jobLooping"] = looping;
+  }
 }
 
 // How often a stop looks again whether the job's turn has ended.

@@ -26,13 +26,11 @@ use serde_json::{Value, json};
 
 use super::super::stall::{StallChange, StallClock};
 use super::{
-  Answered, Call, CallVerdict, ClockEvent, ClockNote, LogRead, Progress, SilentCall, ToolClock, ToolUse,
-  awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity, scan, work_progress,
+  Answered, Call, CallVerdict, ClockEvent, ClockNote, FinishedRun, LogRead, Progress, SHELL, SilentCall,
+  ToolClock, ToolUse, awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity,
+  scan, work_progress,
 };
 use crate::watches::machine_turn::LogFacts;
-
-/// Every background command of a program is its command line, run by its shell.
-const SHELL: &str = "Bash";
 
 /// One command a resting round waits on, as its record names it: the task the program runs it under, the
 /// command it runs, and the moment the call that moved it into the background was made.
@@ -84,6 +82,9 @@ pub struct RestClock {
   // to be carried out.
   told: HashSet<String>,
   failing: VecDeque<FailingCommand>,
+  // The commands whose runs came to their end while the round rested, to hand to the caller's record of the
+  // job's checks.
+  finished: VecDeque<FinishedRun>,
 }
 
 impl RestClock {
@@ -95,6 +96,7 @@ impl RestClock {
       watch: super::Watch::stalling(clock, Progress::taken_up(stall)),
       told: HashSet::new(),
       failing: VecDeque::new(),
+      finished: VecDeque::new(),
     }
   }
 
@@ -147,6 +149,24 @@ impl RestClock {
         self.watch.progress.forget(path);
       }
 
+      // What the run counted is read once more as it goes: a runner prints its summary as it ends, after the
+      // last look found its processes standing, so the counts the looks kept are those of a run still going.
+      if let Some(command) = &call.command {
+        let counts = call
+          .log_watch
+          .last_counts(call.last_written.as_deref(), self.watch.progress.clock().chars)
+          .or_else(|| call.log.as_ref().and_then(|log| log.counts));
+
+        self.finished.push_back(FinishedRun {
+          command: command.clone(),
+          started_at: call.started_at,
+          at: now,
+          rested: true,
+          errored: None,
+          counts,
+        });
+      }
+
       false
     });
 
@@ -159,6 +179,7 @@ impl RestClock {
       self.watch.calls.entry(used.id.clone()).or_insert_with(|| Call {
         name: SHELL.to_owned(),
         summary: used.summary(),
+        command: Some(handed.command.clone()),
         asked_as: format!("{SHELL} {}", used.summary_of(self.watch.clock.silent.ask_chars))
           .trim_end()
           .to_owned(),
@@ -274,6 +295,11 @@ impl RestClock {
   /// answer goes back through [`RestClock::answer`].
   pub fn take_silent(&mut self) -> Option<SilentCall> {
     self.watch.take_silent()
+  }
+
+  /// The next command of the round that came to its end while it rested, oldest first.
+  pub fn take_finished(&mut self) -> Option<FinishedRun> {
+    self.finished.pop_front()
   }
 
   /// A command whose own log keeps reporting failures, once over this rest, to tell before its run ends.

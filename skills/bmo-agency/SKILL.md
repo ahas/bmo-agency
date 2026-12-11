@@ -156,6 +156,12 @@ The same holds where you are told only that an agent stands idle while its job i
 that run before you answer, and never answer by its being alive. A run can grow its log and burn processor time
 while it fails every case it runs.
 
+A fourth notice, `job-looping`, says a job's turn has run one check again and again with no checkout of the job
+changed since: it names the check, how many times it failed, when the first of those runs began, when a checkout
+last changed and the checkouts as they stood. Nothing was stopped. Open the last run's log, see why the same
+failure stands, then tell the job what to change, take the check out of its hands, or stop it with the reason; it
+clears by itself once a checkout changes, the check passes or its turn ends.
+
 ## A job's end and its close
 
 - Relay a run's end in a few lines in the item's room, in the asker's language: its outcome, the commit or

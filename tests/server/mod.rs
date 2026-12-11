@@ -172,6 +172,7 @@ mod herdr_backend;
 mod hooks;
 mod host_run;
 mod item_states;
+mod job_checks;
 mod job_handoff;
 
 // The job run members built so far; the reset stands beside this and is declared with its module.

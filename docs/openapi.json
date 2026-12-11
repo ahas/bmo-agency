@@ -19139,6 +19139,30 @@
             ],
             "description": "What the job of it under way waits on; none where it waits on nothing, or where the answer gives no facts of\nit (docs/api.md, 「item states」)."
           },
+          "jobStalled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStalled"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when the job of it under way has made no progress, where it has made none for the stall span.",
+            "default": null
+          },
+          "jobLooping": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobLooping"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The check the job of it under way keeps running again over checkouts nobody changed, where one is marked.",
+            "default": null
+          },
           "heldBy": {
             "type": [
               "string",
@@ -19167,6 +19191,8 @@
           "waitingCommits",
           "wait",
           "jobWaiting",
+          "jobStalled",
+          "jobLooping",
           "heldBy",
           "at"
         ],
@@ -19425,6 +19451,57 @@
         ],
         "description": "JobWait: one thing a job under way stands on, as the record of the program that made it says: its `id` and\n`kind` (a shell, a subagent, or whatever else the program named it), the `description` its program gave it,\nthe `command` it runs, its own `since`, and, where the run says them, how far it has come (`passed`,\n`failed`) and when its log last grew (`last_wrote_at`). A runner that prints no counts is no run with nothing\nfailing, so the counts stay null."
       },
+      "JobStalled": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds."
+          }
+        },
+        "required": [
+          "since"
+        ],
+        "description": "JobStalled: a job whose turn has made no progress for the stall span while it still works. `since` is the epoch\nmilliseconds the progress stopped; the mark clears once the turn moves or ends (docs/api.md, 「assignments and\njobs」)."
+      },
+      "JobLooping": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds."
+          },
+          "changedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds."
+          }
+        },
+        "required": [
+          "command",
+          "runs",
+          "failed",
+          "since",
+          "changedAt"
+        ],
+        "description": "JobLooping: a job whose turn holds its seat over one check failing again while no checkout it holds changed\n(docs/agent-control.md, 「A check run again over a checkout that did not change」). `command` is the check's\ncommand line before its first pipe, `runs` how many failed runs of it stand together, `failed` the cases the\nlast of them counted failed (null where its runner counts none), `since` when the first of them began and\n`changed_at` when a checkout last changed, both in epoch milliseconds. The mark clears once a checkout changes,\nthe check passes or the turn ends."
+      },
       "Job": {
         "type": "object",
         "properties": {
@@ -19565,6 +19642,30 @@
             "description": "What the job waits on, as one kind and its facts; none where it waits on nothing, or where the answer holds\nno facts of the wait (docs/api.md, 「assignments and jobs」).",
             "default": null
           },
+          "jobStalled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobStalled"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when its turn has made no progress, where it has made none for the stall span while it still works\n(docs/api.md, 「assignments and jobs」).",
+            "default": null
+          },
+          "jobLooping": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobLooping"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The check it keeps running again over checkouts nobody changed, where one is marked.",
+            "default": null
+          },
           "endCause": {
             "type": [
               "string",
@@ -19625,6 +19726,8 @@
           "roads",
           "heldFor",
           "jobWaiting",
+          "jobStalled",
+          "jobLooping",
           "endCause",
           "chosenBy",
           "review",

@@ -159,6 +159,7 @@ impl Job {
 /// What one read of a page holds in common: the checkouts its deployments are looked up in, where an item a wait
 /// names is read (every one the page names came in one call, or none did), and the moment the read was made.
 struct Page<'a> {
+  marks: &'a crate::job_checks::Marks,
   checkouts: &'a BTreeMap<String, PathBuf>,
   named: Named<'a>,
   at: i64,
@@ -184,6 +185,10 @@ pub struct Standing {
   pub wait_reason: Option<String>,
   /// What the job of it under way waits on, where it waits on anything: its kind and its facts.
   pub waiting: Option<job_waits::Waiting>,
+  /// Since when the job of it under way has made no progress, and the check it keeps failing over checkouts that
+  /// did not change, where either mark stands.
+  pub stalled: Option<i64>,
+  pub looping: Option<crate::job_checks::Looping>,
 }
 
 /// A standing holding nothing of an item, the jobs read as the store answers them. A read that could not reach the
@@ -198,6 +203,8 @@ impl Default for Standing {
       wait: Value::Null,
       wait_reason: None,
       waiting: None,
+      stalled: None,
+      looping: None,
     }
   }
 }
@@ -219,6 +226,8 @@ fn row(item: i64, state: &str) -> Value {
     "wait": Value::Null,
     "waitReason": Value::Null,
     "jobWaiting": Value::Null,
+    "jobStalled": Value::Null,
+    "jobLooping": Value::Null,
     "heldBy": Value::Null,
     "at": Value::Null,
   })
@@ -274,6 +283,8 @@ pub fn answer(item: i64, standing: &Standing, carried: &BTreeMap<i64, Value>) ->
     answer["waitReason"] = standing.wait_reason.clone().map_or(Value::Null, Value::String);
   }
   answer["jobWaiting"] = standing.waiting.as_ref().map(job_waits::Waiting::carried).unwrap_or(Value::Null);
+  answer["jobStalled"] = standing.stalled.map_or(Value::Null, |since| json!({ "since": since }));
+  answer["jobLooping"] = standing.looping.as_ref().map_or(Value::Null, crate::job_checks::Looping::carried);
   answer
 }
 
@@ -525,7 +536,9 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let jobs_read = under_way.is_some();
   let jobs = under_way.unwrap_or_default();
   let named = named_items(service.as_ref(), &held).await;
+  let marks = crate::job_checks::Marks::read(&ground.db).await;
   let page = Page {
+    marks: &marks,
     checkouts: &checkouts,
     named: Named::Gathered(named.as_ref()),
     at: read_at,
@@ -627,6 +640,8 @@ async fn standing(
     .map(str::to_owned)
     .or_else(|| ended.and_then(|ends| ends.get(&item)).map(|state| job_end::reason_of(state).to_owned()));
   let waiting = job.and_then(|job| job_waits::read(&job.waiting()));
+  let stalled = job.and_then(|_| page.marks.stalled.get(&item).copied());
+  let looping = job.and_then(|_| page.marks.looping.get(&item).cloned());
 
   Standing {
     item: member.cloned(),
@@ -636,6 +651,8 @@ async fn standing(
     wait,
     wait_reason,
     waiting,
+    stalled,
+    looping,
   }
 }
 

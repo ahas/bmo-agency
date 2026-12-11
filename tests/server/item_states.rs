@@ -753,3 +753,30 @@ fn an_item_whose_review_waits_the_owners_word_keeps_its_review_and_says_the_ques
   assert_eq!(row["jobWaiting"]["question"], 91, "{row}");
   assert_eq!(row["jobWaiting"]["parked"], true, "{row}");
 }
+
+#[test]
+fn a_job_that_makes_no_progress_answers_the_moment_of_each_mark_and_clears_with_it() {
+  let marked = Standing {
+    job: Some(job(9, "running", 0, None)),
+    stalled: Some(1_800),
+    looping: Some(agency_server::job_checks::Looping {
+      command: "bmo check".to_owned(),
+      runs: 6,
+      failed: Some(1),
+      since: 1_000,
+      changed_at: 900,
+    }),
+    ..read(item(9, "leased", json!({})))
+  };
+  let row = judged(9, marked, &[]);
+
+  assert_eq!(row["jobStalled"], json!({ "since": 1_800 }));
+  assert_eq!(
+    row["jobLooping"],
+    json!({ "command": "bmo check", "runs": 6, "failed": 1, "since": 1_000, "changedAt": 900 })
+  );
+
+  let clear = judged(9, read(item(9, "leased", json!({}))), &[]);
+
+  assert_eq!((&clear["jobStalled"], &clear["jobLooping"]), (&json!(null), &json!(null)));
+}

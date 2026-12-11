@@ -1,0 +1,43 @@
+# The checks a job runs, kept so a check that fails again over checkouts nobody changed is noticed
+# (docs/agent-control.md, 「A check run again over a checkout that did not change」).
+
+# A check is a shell command whose output carries a runner's counts, or whose command line holds one of these
+# words, each standing between spaces of the line.
+check_words = [
+  "bmo check", "bmo-testbed", "cargo test", "cargo check", "cargo clippy", "cargo fmt", "cargo build",
+  "bun test", "bun run test", "bunx tsc", "bunx playwright", "bunx vitest", "playwright test", "vitest",
+  "npm test", "npm run test", "pnpm test", "pytest", "go test", "vue-tsc", "tsc",
+]
+
+# A check is the same check when its command line before its first pipe reads the same, so a tail or a filter put
+# behind a run does not make it another one. A run of it counts while it fails over checkouts that did not change;
+# the job is marked once this many such runs, spread over at least this many minutes, stand together. The runs
+# of a flaky case a job tries again two or three times are below the count, and a failing browser run that takes
+# minutes crosses the span after its fifth.
+looping_runs = 5
+looping_minutes = 10
+
+# How many last lines of a shell command's answer are read for the runner's counts, and how many characters of
+# each.
+output_lines = 400
+line_chars = 300
+
+# How long the git reading of one checkout may take before the checkout is read as unread.
+git_seconds = 20
+
+# The notice a job marked as looping is told to its item's orderer with, kept until the mark is cleared:
+# `{job}`, `{item}`, `{worker}`, `{command}`, `{runs}`, `{failed}`, `{since}`, `{changed}` and `{checkouts}`, each
+# checkout a line as `looping_checkout` gives it.
+looping_order = "The job {job} of item #{item} on {worker} has run the check {command} {runs} times since {since}, and it failed every time ({failed} failed cases counted in the last run), while no checkout it holds changed since {changed}. It keeps its seat and goes on running the same check over the same files. The checkouts as they stood at the last run:\n{checkouts}\nThe job is not stopped. Read the last run's own log, see why the same failure stands, then tell the job what to change, take the check out of its hands, or stop it with the reason."
+looping_checkout = "{name}: head {head}, {state}"
+looping_clean = "working tree clean"
+looping_dirty = "working tree changed"
+looping_unread = "not readable"
+looping_no_count = "no count"
+
+# What the job's own turn is told where it is marked, put into the working turn: `{command}`, `{runs}`, `{since}`
+# and `{changed}`.
+looping_words = "You have run {command} {runs} times since {since}, and it failed every time while nothing in your checkouts changed since {changed}. Running it again will not change what it says. Read the last failure itself, find what the cause really is, change the code or the test, or say in one line what stops you."
+
+# What the job's log says where it is marked: `{command}`, `{runs}` and `{since}`.
+looping_note = "The check {command} failed {runs} times since {since} with no checkout changed; the job is marked as looping and its orderer told."

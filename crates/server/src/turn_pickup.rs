@@ -43,6 +43,7 @@ use crate::door::turn::{
   AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_turn,
 };
 use crate::herdr_backend::{RoadWalked, TurnEnded, close_turn_run, spent_of};
+use crate::job_checks::{JobChecks, Looping};
 use crate::job_run_failing::JobFailing;
 use crate::job_stall::JobStall;
 use crate::lines::place::Place;
@@ -1317,6 +1318,7 @@ pub async fn waited(
     .map(|job| CallAsks::new(&turn.run, &turn.agent, job, JobService::of(ground.vars())));
   let mut stall = turn.job.map(JobStall::new);
   let mut failing = turn.job.map(JobFailing::new);
+  let mut checks = turn.job.map(JobChecks::new);
 
   followed(
     ground,
@@ -1328,6 +1330,7 @@ pub async fn waited(
     asks.as_mut(),
     stall.as_mut(),
     failing.as_mut(),
+    checks.as_mut(),
   )
   .await;
 
@@ -1355,6 +1358,7 @@ async fn followed(
   mut asks: Option<&mut CallAsks>,
   mut stall: Option<&mut JobStall>,
   mut failing: Option<&mut JobFailing>,
+  mut checks: Option<&mut JobChecks>,
 ) {
   let every = Duration::from_millis(RESIDENT_TURN.inbox_poll_ms);
   let mut unseen = 0u32;
@@ -1541,6 +1545,16 @@ async fn followed(
           stall.heard(&ground.db, ground.vars(), &change).await;
         }
       }
+
+      // A check that came to its end is kept with the state of the job's checkouts, and its turn is told where
+      // it failed again over checkouts nobody changed.
+      while let Some(done) = watch.take_finished() {
+        if let Some(checks) = checks.as_deref_mut()
+          && let Some(looping) = checks.finished(&ground.db, ground.vars(), &done).await
+        {
+          told_looping(ground, turn, &mut following.log, provider, target.as_deref(), &looping).await;
+        }
+      }
     }
 
     if let Some((job, count)) = looped.take() {
@@ -1669,6 +1683,7 @@ async fn followed(
             asks: asks.as_deref_mut(),
             stall: stall.as_deref_mut(),
             failing: failing.as_deref_mut(),
+            checks: checks.as_deref_mut(),
             log: &mut following.log,
             target: target.as_deref(),
             provider,
@@ -1840,6 +1855,7 @@ struct RestTold<'a> {
   asks: Option<&'a mut CallAsks>,
   stall: Option<&'a mut JobStall>,
   failing: Option<&'a mut JobFailing>,
+  checks: Option<&'a mut JobChecks>,
   log: &'a mut RunLog,
   target: Option<&'a str>,
   provider: &'a str,
@@ -1897,6 +1913,14 @@ async fn rest_tools(
     }
   }
 
+  while let Some(done) = resting.take_finished() {
+    if let Some(checks) = told.checks.as_deref_mut()
+      && let Some(looping) = checks.finished(&ground.db, ground.vars(), &done).await
+    {
+      told_looping(ground, turn, told.log, told.provider, told.target, &looping).await;
+    }
+  }
+
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
     let lines = crate::door::turn::resting_lines(&one.log.lines);
@@ -1926,6 +1950,30 @@ async fn rest_tools(
     {
       let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
     }
+  }
+}
+
+// A job marked for a check it runs again over checkouts nobody changed: the log keeps the line and the turn is told
+// the same facts where its provider takes words mid-turn.
+async fn told_looping(
+  ground: &Ground,
+  turn: &InFlight,
+  log: &mut RunLog,
+  provider: &str,
+  target: Option<&str>,
+  looping: &Looping,
+) {
+  let line = format!("{}: {}", turn.run, looping.note());
+
+  println!("{line}");
+  log.write(&ground.db, Line::note(&line)).await;
+
+  if takes_words_mid_turn(provider)
+    && let (Some(herdr), Some(target)) = (&ground.herdr, target)
+  {
+    let _ = herdr
+      .call("agent.prompt", json!({ "target": target, "text": looping.words() }), None)
+      .await;
   }
 }
 

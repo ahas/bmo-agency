@@ -2249,3 +2249,112 @@ async fn a_cut_on_a_resting_command_stops_its_processes_and_says_the_resting_roa
     "the clock's line says who cut it: {lines:?}"
   );
 }
+
+// A shell call's answer carrying text, as the record holds one.
+fn answered_with(id: &str, at: i64, is_error: bool, text: &str) -> Value {
+  json!({
+    "type": "user", "timestamp": stamp(at),
+    "message": { "content": [
+      { "type": "tool_result", "tool_use_id": id, "is_error": is_error, "content": text }
+    ] }
+  })
+}
+
+/// A shell command of the turn that came to its end is handed over with its whole command line, whether its
+/// program counted it an error and what its runner counted in its answer, for the job's record of its checks.
+#[tokio::test]
+async fn a_shell_command_that_ended_is_handed_over_with_its_outcome_and_the_runners_counts() {
+  let mut watch = ToolWatch::new(clock(60_000, 60_000, 100));
+  let began = agency_server::now_ms();
+  let command = "bmo-testbed cargo test -p agency-server 2>&1 | tail -20";
+  let mut records = vec![used("t1", command, began)];
+
+  watch
+    .look("job-41", &records, 0, std::process::id() as i32, began + 100, &mut NoQuestion)
+    .await;
+  assert!(watch.take_finished().is_none(), "a call still open has not ended");
+
+  records.push(answered_with(
+    "t1",
+    began + 900,
+    true,
+    "running 3 tests\ntest result: FAILED. 120 passed; 2 failed; 0 ignored; 0 measured\n",
+  ));
+  watch
+    .look("job-41", &records, 0, std::process::id() as i32, began + 1_000, &mut NoQuestion)
+    .await;
+
+  let done = watch.take_finished().expect("the ended command is handed over");
+
+  assert_eq!(done.command, command, "the whole line, not the line the log cuts");
+  assert_eq!((done.rested, done.errored), (false, Some(true)));
+  assert_eq!(
+    done.counts,
+    Some(Counts {
+      passed: 120,
+      failed: 2
+    })
+  );
+  assert!(done.failed() && !done.passed());
+  assert!(watch.take_finished().is_none(), "handed over once");
+
+  // A command with no tool of a shell's name is no command.
+  let plain = [
+    json!({ "type": "assistant", "timestamp": stamp(began), "message": { "content": [
+      { "type": "tool_use", "id": "t2", "name": "Read", "input": { "file_path": "/tmp/x" } }
+    ] } }),
+    answered_with("t2", began + 10, false, "text"),
+  ];
+  let mut other = ToolWatch::new(clock(60_000, 60_000, 100));
+
+  other
+    .look("job-41", &plain[..1], 0, std::process::id() as i32, began + 5, &mut NoQuestion)
+    .await;
+  other
+    .look("job-41", &plain, 0, std::process::id() as i32, began + 20, &mut NoQuestion)
+    .await;
+  assert!(other.take_finished().is_none());
+}
+
+/// A command the round rested on is read once more as its call retires: a runner prints its summary as it ends,
+/// after the last look found its processes standing, so the counts the looks kept are those of a run still going.
+/// Its outcome is what its log counted, since the program's own notice of it holds no exit status.
+#[tokio::test]
+async fn a_rested_command_that_ended_is_handed_over_with_what_its_log_counted_at_the_end() {
+  let dir = tempfile::tempdir().unwrap();
+  let log = dir.path().join("browser-run.log");
+  let script = format!("exec 3>{}; printf 'running the suite\\n' >&3; sleep 1000", log.display());
+  let program = with_tasks(dir.path(), &[("bbrowser", &script)]);
+  let began = agency_server::now_ms();
+  let calls = [rested("bbrowser", "bmo-testbed bun test tests/browser/todo.test.ts", began)];
+  let mut resting = resting(i64::MAX / 4, i64::MAX / 4);
+  let mut now = began;
+
+  for _ in 0..30 {
+    resting.look("job-42", program.pid, &calls, now).await;
+    now += 100;
+  }
+
+  assert!(resting.take_finished().is_none(), "a command still going has not ended");
+
+  std::fs::OpenOptions::new()
+    .append(true)
+    .open(&log)
+    .and_then(|mut file| file.write_all(b"0 pass\n2 fail\n"))
+    .unwrap();
+
+  resting.look("job-42", program.pid, &[], now + 100).await;
+
+  let done = resting.take_finished().expect("the retired command is handed over");
+
+  assert_eq!(done.command, "bmo-testbed bun test tests/browser/todo.test.ts");
+  assert_eq!((done.rested, done.errored), (true, None));
+  assert_eq!(
+    done.counts,
+    Some(Counts {
+      passed: 0,
+      failed: 2
+    })
+  );
+  assert!(done.failed());
+}

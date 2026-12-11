@@ -127,6 +127,22 @@ impl LogWatch {
   }
 }
 
+impl LogWatch {
+  /// What the runner counted in the command's log as it stands now, read of the file its tree was seen writing
+  /// most, else of `fallback`: for a run that has ended, whose processes no read can find any more. None where no
+  /// log is known or it holds no summary.
+  pub fn last_counts(&self, fallback: Option<&str>, chars: usize) -> Option<Counts> {
+    let path = self
+      .files
+      .iter()
+      .max_by_key(|(path, (size, grew))| (*size, *grew, path.len()))
+      .map(|(path, _)| path.as_str())
+      .or(fallback)?;
+
+    counts_in(&tail(path, chars)).filter(|counts| !counts.untouched())
+  }
+}
+
 /// The end of a log as its lines, oldest first: each trimmed, its control characters taken out and cut at `chars`,
 /// empty lines let go; none where the file cannot be read.
 fn tail(path: &str, chars: usize) -> Vec<String> {

@@ -1799,6 +1799,12 @@ pub struct ItemState {
   /// What the job of it under way waits on; none where it waits on nothing, or where the answer gives no facts of
   /// it (docs/api.md, 「item states」).
   pub job_waiting: Option<JobWaiting>,
+  /// Since when the job of it under way has made no progress, where it has made none for the stall span.
+  #[serde(default)]
+  pub job_stalled: Option<JobStalled>,
+  /// The check the job of it under way keeps running again over checkouts nobody changed, where one is marked.
+  #[serde(default)]
+  pub job_looping: Option<JobLooping>,
   /// The caller holding the item, as the job service names it.
   pub held_by: Option<String>,
   /// epoch milliseconds: the moment the state was reached where agency reads one — an ended item's end, a hold's
@@ -1865,6 +1871,34 @@ pub struct JobWaiting {
   #[serde(default)]
   pub owes: Option<String>,
   pub waits: Vec<JobWait>,
+}
+
+/// JobStalled: a job whose turn has made no progress for the stall span while it still works. `since` is the epoch
+/// milliseconds the progress stopped; the mark clears once the turn moves or ends (docs/api.md, 「assignments and
+/// jobs」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobStalled {
+  /// epoch milliseconds.
+  pub since: i64,
+}
+
+/// JobLooping: a job whose turn holds its seat over one check failing again while no checkout it holds changed
+/// (docs/agent-control.md, 「A check run again over a checkout that did not change」). `command` is the check's
+/// command line before its first pipe, `runs` how many failed runs of it stand together, `failed` the cases the
+/// last of them counted failed (null where its runner counts none), `since` when the first of them began and
+/// `changed_at` when a checkout last changed, both in epoch milliseconds. The mark clears once a checkout changes,
+/// the check passes or the turn ends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobLooping {
+  pub command: String,
+  pub runs: i64,
+  pub failed: Option<i64>,
+  /// epoch milliseconds.
+  pub since: i64,
+  /// epoch milliseconds.
+  pub changed_at: i64,
 }
 
 /// JobWait: one thing a job under way stands on, as the record of the program that made it says: its `id` and
@@ -2940,6 +2974,13 @@ pub struct Job {
   /// no facts of the wait (docs/api.md, 「assignments and jobs」).
   #[serde(default)]
   pub job_waiting: Option<JobWaiting>,
+  /// Since when its turn has made no progress, where it has made none for the stall span while it still works
+  /// (docs/api.md, 「assignments and jobs」).
+  #[serde(default)]
+  pub job_stalled: Option<JobStalled>,
+  /// The check it keeps running again over checkouts nobody changed, where one is marked.
+  #[serde(default)]
+  pub job_looping: Option<JobLooping>,
   /// Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or
   /// `loop` for a job stopped for its loop; none where its turns ended as they should.
   #[serde(default)]

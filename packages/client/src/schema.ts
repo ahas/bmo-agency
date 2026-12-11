@@ -5256,6 +5256,16 @@ export interface components {
              *     it (docs/api.md, 「item states」).
              */
             jobWaiting: components["schemas"]["JobWaiting"] | null;
+            /**
+             * @description Since when the job of it under way has made no progress, where it has made none for the stall span.
+             * @default null
+             */
+            jobStalled: components["schemas"]["JobStalled"] | null;
+            /**
+             * @description The check the job of it under way keeps running again over checkouts nobody changed, where one is marked.
+             * @default null
+             */
+            jobLooping: components["schemas"]["JobLooping"] | null;
             /** @description The caller holding the item, as the job service names it. */
             heldBy: string | null;
             /**
@@ -5363,6 +5373,43 @@ export interface components {
             /** Format: int64 */
             failed: number | null;
         };
+        /**
+         * @description JobStalled: a job whose turn has made no progress for the stall span while it still works. `since` is the epoch
+         *     milliseconds the progress stopped; the mark clears once the turn moves or ends (docs/api.md, 「assignments and
+         *     jobs」).
+         */
+        JobStalled: {
+            /**
+             * Format: int64
+             * @description epoch milliseconds.
+             */
+            since: number;
+        };
+        /**
+         * @description JobLooping: a job whose turn holds its seat over one check failing again while no checkout it holds changed
+         *     (docs/agent-control.md, 「A check run again over a checkout that did not change」). `command` is the check's
+         *     command line before its first pipe, `runs` how many failed runs of it stand together, `failed` the cases the
+         *     last of them counted failed (null where its runner counts none), `since` when the first of them began and
+         *     `changed_at` when a checkout last changed, both in epoch milliseconds. The mark clears once a checkout changes,
+         *     the check passes or the turn ends.
+         */
+        JobLooping: {
+            command: string;
+            /** Format: int64 */
+            runs: number;
+            /** Format: int64 */
+            failed: number | null;
+            /**
+             * Format: int64
+             * @description epoch milliseconds.
+             */
+            since: number;
+            /**
+             * Format: int64
+             * @description epoch milliseconds.
+             */
+            changedAt: number;
+        };
         /** @description Job: itemId and leaseId are the harness's references, kept as given: the harness renews the lease, and reports and closes the item in the job service from report and outcome. */
         Job: {
             /** Format: int64 */
@@ -5431,6 +5478,17 @@ export interface components {
              * @default null
              */
             jobWaiting: components["schemas"]["JobWaiting"] | null;
+            /**
+             * @description Since when its turn has made no progress, where it has made none for the stall span while it still works
+             *     (docs/api.md, 「assignments and jobs」).
+             * @default null
+             */
+            jobStalled: components["schemas"]["JobStalled"] | null;
+            /**
+             * @description The check it keeps running again over checkouts nobody changed, where one is marked.
+             * @default null
+             */
+            jobLooping: components["schemas"]["JobLooping"] | null;
             /**
              * @description Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or
              *     `loop` for a job stopped for its loop; none where its turns ended as they should.

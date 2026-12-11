@@ -2989,7 +2989,7 @@ async fn unmerged(db: &DatabaseConnection, job: i64, assignment: i64) -> Vec<clo
 
 // The checkouts the job holds, each with the repository name its close writes under: the name its testbed
 // declaration gives, else the name of the repository row its path stands on.
-async fn held_checkouts(
+pub(crate) async fn held_checkouts(
   db: &DatabaseConnection,
   job: i64,
   assignment: i64,

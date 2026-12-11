@@ -317,6 +317,16 @@ pub trait Watch {
     async {}
   }
 
+  /// A shell command of the turn that came to its end, in the turn or while its round rested on it: the caller
+  /// that keeps a job's checks keeps it, and answers the mark its check put where the same check failed again over
+  /// checkouts that did not change, for the turn to be told.
+  fn run_finished(
+    &mut self,
+    _run: &super::tool_clock::FinishedRun,
+  ) -> impl Future<Output = Option<crate::job_checks::Looping>> + Send {
+    async { None }
+  }
+
   /// The alike-call run an earlier turn of the caller's job left, so the clock counts on from it across the
   /// job's turns and its restarts; none where the caller keeps no job.
   fn carried_calls(&self) -> impl Future<Output = Option<super::stall::CallRun>> + Send {
@@ -2590,6 +2600,26 @@ async fn watch_turn<W: Watch>(
         door.watch.stalled(&change).await;
       }
 
+      // A check that came to its end is kept with the state of the job's checkouts; one that failed again over
+      // checkouts nobody changed marks the job, and its turn is told the same facts.
+      while let Some(done) = watching.take_finished() {
+        if let Some(looping) = door.watch.run_finished(&done).await {
+          let said = match takes_words_mid_turn(&turn.provider) {
+            true => match prompt_with_lead(door.herdr, pane, &turn.lead, &looping.words()).await {
+              Ok(_) => format!("{}: {}, its words put into the turn", turn.name, looping.note()),
+              Err(fault) => format!(
+                "{}: the words on its looping check did not go in: {}: {}",
+                turn.name, fault.code, fault.message
+              ),
+            },
+            false => format!("{}: {}", turn.name, looping.note()),
+          };
+
+          println!("{said}");
+          door.watch.note(&said).await;
+        }
+      }
+
       // The alike-call run goes back to its job whenever a pair moved it, so the count stands across the
       // job's turns and across a restart taken up.
       if let Some(run) = watching.take_call_run() {
@@ -3516,6 +3546,21 @@ async fn rest_watch<W: Watch>(
 
   while let Some(change) = resting.take_stall() {
     door.watch.stalled(&change).await;
+  }
+
+  while let Some(done) = resting.take_finished() {
+    if let Some(looping) = door.watch.run_finished(&done).await {
+      let said = match door.push_word(pane, from, &looping.words()).await {
+        Ok(_) => format!("{name}: {}, its words put into the program", looping.note()),
+        Err(fault) => format!(
+          "{name}: the words on its looping check did not go in: {}: {}",
+          fault.code, fault.message
+        ),
+      };
+
+      println!("{said}");
+      door.watch.note(&said).await;
+    }
   }
 
   while let Some(one) = resting.take_failing() {

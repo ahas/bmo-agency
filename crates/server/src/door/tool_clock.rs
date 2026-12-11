@@ -68,6 +68,9 @@ const TERM_GRACE: Duration = Duration::from_millis(250);
 /// How much of the end of a silent call's output is read for its last line.
 const TAIL_BYTES: u64 = 4_096;
 
+/// The tool a shell command is called by: every command of a program is its command line, run by its shell.
+const SHELL: &str = "Bash";
+
 /// How many characters of a call's command its lines carry.
 const LINE_CHARS: usize = 160;
 
@@ -147,6 +150,20 @@ impl ToolUse {
     self.summary_of(LINE_CHARS)
   }
 
+  /// The whole command line a shell call was handed; none for any other tool.
+  pub fn command(&self) -> Option<String> {
+    if self.name != SHELL {
+      return None;
+    }
+
+    self
+      .input
+      .get("command")
+      .and_then(Value::as_str)
+      .filter(|one| !one.trim().is_empty())
+      .map(str::to_owned)
+  }
+
   /// The summary cut at `chars` characters.
   pub fn summary_of(&self, chars: usize) -> String {
     let field = |name: &str| self.input.get(name).and_then(Value::as_str).filter(|one| !one.is_empty());
@@ -209,6 +226,8 @@ enum Asking {
 struct Call {
   name: String,
   summary: String,
+  // The whole command line of a shell call, as its record names it; none for any other tool.
+  command: Option<String>,
   // What an ask carries of the call: its tool and its command, cut to the ask's length.
   asked_as: String,
   started_at: i64,
@@ -380,11 +399,39 @@ impl QuestionWait for NoQuestion {
   }
 }
 
+/// One shell command of a job's turn that came to its end, as the record or the rest's log says how: what it
+/// ran, when it ended and what it came to. A run read in the turn says whether its program counted it an error
+/// (a nonzero exit) and what the runner counted in the output; a command the round rested on says only what its
+/// log counted, since the program's own notice of it holds no status the clock reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FinishedRun {
+  pub command: String,
+  pub started_at: i64,
+  pub at: i64,
+  pub rested: bool,
+  pub errored: Option<bool>,
+  pub counts: Option<Counts>,
+}
+
+impl FinishedRun {
+  /// Whether the run failed: its program counted it an error, or its runner counted a failed case.
+  pub fn failed(&self) -> bool {
+    self.errored == Some(true) || self.counts.is_some_and(|counts| counts.failed > 0)
+  }
+
+  /// Whether the run passed: nothing failed, and either its runner counted passed cases or its program counted
+  /// it no error. A run that says neither is read as neither.
+  pub fn passed(&self) -> bool {
+    !self.failed() && (self.counts.is_some() || self.errored == Some(false))
+  }
+}
+
 /// A turn's tool calls watched over a turn.
 #[derive(Debug)]
 pub struct Watch {
   clock: ToolClock,
   calls: BTreeMap<String, Call>,
+  finished: VecDeque<FinishedRun>,
   last_look: i64,
   in_process: VecDeque<InProcessCut>,
   silent: VecDeque<SilentCall>,
@@ -409,6 +456,7 @@ impl Watch {
     Self {
       clock,
       calls: BTreeMap::new(),
+      finished: VecDeque::new(),
       last_look: i64::MIN / 2,
       in_process: VecDeque::new(),
       silent: VecDeque::new(),
@@ -421,6 +469,11 @@ impl Watch {
   /// What became of the turn's progress since this was last asked: a stall, or a move after one.
   pub fn take_stall(&mut self) -> Option<StallChange> {
     self.progress.take()
+  }
+
+  /// The next shell command of the turn that came to its end, oldest first.
+  pub fn take_finished(&mut self) -> Option<FinishedRun> {
+    self.finished.pop_front()
   }
 
   /// The next run of alike tool calls to tell in the turn, by how many it holds.
@@ -558,6 +611,7 @@ impl Watch {
   ) -> Vec<ClockNote> {
     let uses = tool_uses(records, from);
     let results = tool_results(records, from);
+    let outputs = shell_outputs(records, from);
     let mut lines = vec![];
 
     self.progress.records(records, from, now);
@@ -569,6 +623,7 @@ impl Watch {
           Call {
             name: used.name.clone(),
             summary: used.summary(),
+            command: used.command(),
             asked_as: format!("{} {}", used.name, used.summary_of(self.clock.silent.ask_chars))
               .trim_end()
               .to_owned(),
@@ -605,6 +660,17 @@ impl Watch {
       };
 
       lines.push(call.note(name, id, Some(now - call.started_at), ClockEvent::Ended(outcome)));
+
+      if let (Some(command), Some(output)) = (&call.command, outputs.get(id)) {
+        self.finished.push_back(FinishedRun {
+          command: command.clone(),
+          started_at: call.started_at,
+          at: now,
+          rested: false,
+          errored: Some(output.errored),
+          counts: runlog::counts_in(&output.lines),
+        });
+      }
 
       false
     });
@@ -1298,6 +1364,54 @@ fn tool_results(records: &[Value], from: usize) -> HashMap<String, bool> {
   }
 
   results
+}
+
+/// What a shell call's answer holds in the record: whether the program counted it an error, and its last lines.
+struct ShellOutput {
+  errored: bool,
+  lines: Vec<String>,
+}
+
+// The answer of every call the record holds after `from`, by the call it answers: its text read as lines, trimmed,
+// the last of them kept up to the policy's bound, which is what the runner's summary stands in.
+fn shell_outputs(records: &[Value], from: usize) -> HashMap<String, ShellOutput> {
+  let mut outputs = HashMap::new();
+  let keep = policy::job_checks::JOB_CHECKS.output_lines;
+  let chars = policy::job_checks::JOB_CHECKS.line_chars;
+
+  for record in records.get(from..).unwrap_or_default() {
+    for block in blocks(record) {
+      if block.get("type").and_then(Value::as_str) != Some("tool_result") {
+        continue;
+      }
+      let Some(id) = block.get("tool_use_id").and_then(Value::as_str) else { continue };
+      let text = match block.get("content") {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => parts
+          .iter()
+          .filter_map(|part| part.get("text").and_then(Value::as_str))
+          .collect::<Vec<_>>()
+          .join("\n"),
+        _ => String::new(),
+      };
+      let lines: Vec<String> = text
+        .lines()
+        .map(|line| line.trim().chars().filter(|one| !one.is_control()).take(chars).collect::<String>())
+        .filter(|line| !line.is_empty())
+        .collect();
+      let skip = lines.len().saturating_sub(keep);
+
+      outputs.insert(
+        id.to_owned(),
+        ShellOutput {
+          errored: block.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+          lines: lines.into_iter().skip(skip).collect(),
+        },
+      );
+    }
+  }
+
+  outputs
 }
 
 fn blocks(record: &Value) -> &[Value] {

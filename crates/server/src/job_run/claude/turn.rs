@@ -36,8 +36,10 @@ use crate::door::confirm::{Asking, Confirmation};
 use crate::door::execution::{cancelled, execution_root};
 use crate::door::record::Reply;
 use crate::door::stall::{CallRun, StallChange};
-use crate::door::tool_clock::{CallVerdict, ClockNote, FailingCommand, SilentCall, ToolClock};
+use crate::door::tool_clock::{CallVerdict, ClockNote, FailingCommand, FinishedRun, SilentCall, ToolClock};
 use crate::door::turn::{Ending, Overrun, Overtime, RoundStanding, Turn, Watch, put};
+use crate::job_checks::JobChecks;
+use crate::job_checks::Looping;
 use crate::job_run_failing::JobFailing;
 use crate::job_stall::JobStall;
 use crate::job_wake::JobWake;
@@ -847,6 +849,7 @@ impl Attempting<'_, '_> {
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
       wake: self.asked.job.map(|job| JobWake::new(job.job)),
       failing: self.asked.job.map(|job| JobFailing::new(job.job)),
+      checks: self.asked.job.map(|job| JobChecks::new(job.job)),
     };
     let ending = apart::run(
       ground,
@@ -958,6 +961,7 @@ impl Attempting<'_, '_> {
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
       wake: self.asked.job.map(|job| JobWake::new(job.job)),
       failing: self.asked.job.map(|job| JobFailing::new(job.job)),
+      checks: self.asked.job.map(|job| JobChecks::new(job.job)),
     };
     let ending = apart::run(
       ground,
@@ -1108,6 +1112,7 @@ impl Attempting<'_, '_> {
       stall: self.asked.job.map(|job| JobStall::new(job.job)),
       wake: self.asked.job.map(|job| JobWake::new(job.job)),
       failing: self.asked.job.map(|job| JobFailing::new(job.job)),
+      checks: self.asked.job.map(|job| JobChecks::new(job.job)),
     };
     let ending = put(ground, &turn, &mut watch).await.map_err(Failure::error)?;
     let settled = match ending {
@@ -1206,6 +1211,8 @@ struct WorkWatch<'w> {
   wake: Option<JobWake>,
   /// What is told of a background command the round rests on whose own log keeps failing while it goes.
   failing: Option<JobFailing>,
+  /// The checks the job's turn runs, kept with the state of its checkouts.
+  checks: Option<JobChecks>,
 }
 
 impl Watch for WorkWatch<'_> {
@@ -1287,6 +1294,11 @@ impl Watch for WorkWatch<'_> {
     if let Some(failing) = self.failing.as_mut() {
       failing.heard(&self.ground.db, self.ground.vars(), one).await;
     }
+  }
+
+  // A shell command that ended is kept as a check where it is one; the mark it puts is the turn's to be told.
+  async fn run_finished(&mut self, run: &FinishedRun) -> Option<Looping> {
+    self.checks.as_mut()?.finished(&self.ground.db, self.ground.vars(), run).await
   }
 
   // A call with no process of its own that did not take its cut within the grace: the job is marked
