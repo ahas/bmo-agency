@@ -294,3 +294,89 @@ async fn a_turn_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_f
   assert!(said.contains("foreign-machine"), "{said}");
   assert!(said.contains(&seat) && said.contains("unit 4"), "{said}");
 }
+
+// A role session's turn on a person's seat chooses its supply as a supervisor's turn does (docs/supply.md,
+// 「Choosing a source as a run starts」): a closed order fails the turn with the one sentence that says so, an
+// open one is kept under the seat's name, and a turn on no person's seat or a job's goes as it went.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_session_s_turn_on_a_person_s_seat_chooses_its_supply_and_keeps_it_under_the_seat() {
+  use super::supply::{Consumer, PERSON, organisation_ground};
+
+  for (sources, closed) in [(json!([]), true), (json!(["personal"]), false)] {
+    let scratch = Scratch::new().await;
+    let home = tempfile::tempdir().unwrap();
+    let (ground, serving) = organisation_ground(&scratch, home.path()).await;
+    let data = ground.roots.data.clone();
+    let consumer = Consumer::stand().await;
+    let login = home.path().join("login");
+
+    // The person's own login, signed in with a credential an hour from its moment.
+    std::fs::create_dir_all(&login).unwrap();
+    std::fs::write(
+      login.join(agency_server::control::claude_accounts::CREDENTIAL_FILE),
+      json!({ "claudeAiOauth": {
+        "accessToken": "a", "refreshToken": "r", "expiresAt": agency_server::now_ms() + 3_600_000,
+      } })
+      .to_string(),
+    )
+    .unwrap();
+    scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+    scratch
+      .run(
+        r#"INSERT INTO "claude_accounts"
+             ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+           VALUES ('mine', 'mine', 1, 1, 'directory', $1, 0, $2)"#,
+        vec![login.to_string_lossy().into_owned().into(), PERSON.into()],
+      )
+      .await;
+    consumer.register(&ground);
+    consumer.answers("order", json!({ "sources": sources }));
+    scratch
+      .run(
+        r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ('helper-p', $1, $2)"#,
+        vec![ROLE.into(), PERSON.into()],
+      )
+      .await;
+
+    let sessions = HerdrSessions::new(Places::new(ground, Arc::default()));
+    let session = sessions
+      .start(Start {
+        agent: ROLE.into(),
+        scope: Scope::Apart(Apart {
+          provider: "claude-code".into(),
+          model: "claude-sonnet-5".into(),
+          cwd: home.path().to_string_lossy().into_owned(),
+          role: Some(ROLE.into()),
+          seat: Some("helper-p".into()),
+          ..Apart::default()
+        }),
+      })
+      .await
+      .unwrap()
+      .id;
+    let ended = sessions
+      .send_turn(Turn {
+        session,
+        prompt: "Draw the figures.".into(),
+        context: TurnContext {
+          work: Some(asked("role-tester-1", None)),
+          ..TurnContext::default()
+        },
+      })
+      .await;
+
+    if closed {
+      assert!(format!("{ended:?}").contains("No supply is left"), "{ended:?}");
+      assert!(agency_server::supply::chosen_for(&data, "helper-p").is_none());
+    } else {
+      let chosen = agency_server::supply::chosen_for(&data, "helper-p")
+        .unwrap_or_else(|| panic!("the seat's choice is kept: {ended:?}"));
+
+      assert_eq!(chosen.source, agency_server::supply::Source::Personal);
+      assert!(agency_server::supply::chosen_for(&data, ROLE).is_none(), "never under the agent's name");
+    }
+
+    consumer.down().await;
+    serving.abort();
+  }
+}

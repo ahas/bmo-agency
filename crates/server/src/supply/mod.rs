@@ -1021,6 +1021,18 @@ pub async fn judged_logins(
   }
 }
 
+/// The logins a run of a role seat walks as the supply judges it, reserving nothing: the seat's owner's, which a
+/// person's seat swaps for their organisation's where their own carry none and their order takes it; any other
+/// owner's as the seat names them (docs/supply.md, 「Who owns a login」).
+pub async fn seat_logins(ground: &Ground, seat: &crate::role_agents::RoleAgent) -> Carrying {
+  match seat.carrying() {
+    Carrying::Own(account) => judged_logins(ground, account, &seat.name, Kind::Turn, 0)
+      .await
+      .unwrap_or(Carrying::Own(account)),
+    other => other,
+  }
+}
+
 /// The Claude logins a run would walk if it started now, or why none is left, judged as a run's start walks its
 /// order but reserving nothing (docs/api.md, 「supervisors」): a person's those of the first source of their order
 /// that holds a credential for the road, a source the hook reserves counted as taking it; none for a run no person

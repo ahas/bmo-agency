@@ -326,6 +326,10 @@ platform pays for takes it.
   - **with nothing left,** the run is stopped (「Running out mid-turn」), saying why (「Why none is left」).
 - **The order is asked afresh for every run,** so a personal login that reopens is taken again from the next
   run.
+- **A role run on a person's seat chooses a source as a supervisor's turn does,** except a job's, which chose its
+  own. The choice is kept under the seat's name, so two people's runs of one role never read each other's, and
+  the run's login is walked from it. Where the person holds no login of their own, a seat's road judgement
+  (a request's road, the queue's idle ask, a start's road) walks their organisation's, as their run would.
 - **With no hook registered, or one that does not answer,** the order is personal supply alone.
 - **What the run went out on is its source:** `personal`, `organisation`, or `platform` for a run of no account,
   which reserved nothing. It is kept on the run and its job (「The ledger」).

@@ -1002,7 +1002,7 @@ pub async fn on_seat(
   let order = if asker_roads.is_empty() { &held.order } else { &followed };
   // The run is its seat's owner's where it names a seat, else its asking supervisor's owner's, and walks their logins.
   let user = match (&seat, &asker) {
-    (Some(seat), _) => seat.carrying(),
+    (Some(seat), _) => crate::supply::seat_logins(ground, seat).await,
     (None, Some(asker)) => crate::control::claude_accounts::Carrying::of_account(asker.account.as_deref()),
     (None, None) => crate::control::claude_accounts::Carrying::Nobody,
   };

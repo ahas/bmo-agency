@@ -200,6 +200,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
   let home = tempfile::tempdir().unwrap();
   let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
   let seat = "blocked-seat";
+  let session = SessionId("blocked-seat@run:1".to_owned());
   let apart = |model: &str| Apart {
     provider: "deepseek".into(),
     model: model.into(),
@@ -209,6 +210,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
   left_blocked(
     &ground,
     seat,
+    &session,
     &apart("flash-outage"),
     "run-1",
     &TurnEnd::failed("run-1", "API Error: 503 litellm.ServiceUnavailableError: Service is too busy.", None),
@@ -226,6 +228,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
   left_blocked(
     &ground,
     seat,
+    &session,
     &apart("flash-shape"),
     "run-1",
     &TurnEnd::failed(
@@ -255,6 +258,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
   left_blocked(
     &ground,
     seat,
+    &session,
     &apart("flash-key"),
     "run-1",
     &TurnEnd::failed("run-1", "Please run /login", None),
@@ -271,6 +275,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
   left_blocked(
     &ground,
     seat,
+    &session,
     &apart("flash-platform"),
     "run-1",
     &TurnEnd::failed("run-1", "Please run /login", None),
@@ -279,5 +284,36 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
   assert!(
     stands(&ground, "flash-platform").await,
     "the platform's credential refused blocks its road"
+  );
+
+  agency_server::queue::routes::clear_route_block(&ground.db, "deepseek::flash-platform")
+    .await
+    .unwrap();
+
+  // A run stands on its seat's own choice where the turn names a seat: the person's own source it chose for the
+  // seat is what the refusal is read against, not the platform's one kept under the agent's name.
+  agency_server::supply::remember(
+    &ground.roots.data,
+    "person-seat",
+    &Chosen {
+      source: Source::Personal,
+      ..Chosen::deployment("run-2".into(), "deepseek", "flash-seat")
+    },
+  );
+  left_blocked(
+    &ground,
+    seat,
+    &session,
+    &Apart {
+      seat: Some("person-seat".into()),
+      ..apart("flash-seat")
+    },
+    "run-2",
+    &TurnEnd::failed("run-2", "Please run /login", None),
+  )
+  .await;
+  assert!(
+    !stands(&ground, "flash-seat").await,
+    "the seat's person's own credential refused blocks no road, whatever the agent's name was kept as"
   );
 }

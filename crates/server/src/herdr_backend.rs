@@ -649,7 +649,7 @@ async fn supplied_turn<F>(
 where
   F: std::future::Future<Output = Result<Came, Fault>> + Unpin,
 {
-  use crate::supply::meter::{self, Reading};
+  use crate::supply::meter::Reading;
 
   let supervisor = crate::supervisors::named(&ground.db, agent).await.ok().flatten();
   let Some((supervisor, road)) =
@@ -669,84 +669,225 @@ where
     supervisor: Some(agent),
     room,
   };
-  let told = crate::supply::told::Told {
-    supervisor: Some(agent.to_owned()),
-    room,
+  let supplying = Supplying {
+    kept_as: agent,
+    owner: supervisor.owner_account,
+    told: crate::supply::told::Told {
+      supervisor: Some(agent.to_owned()),
+      room,
+    },
+    run,
+    ledger,
   };
-  // A source that ran out is told to its supervisor's room the same way, whether the choice or the meter found
-  // it so.
-  let tell_closed = |closed| {
-    let told = &told;
-    let road = &road;
-
-    async move {
-      crate::supply::told::closed(
-        ground,
-        run,
-        supervisor.owner_account,
-        None,
-        &road.provider,
-        &road.model,
-        told,
-        &closed,
-      )
-      .await;
-
-      Came::Failed(closed.sentence, None)
-    }
+  let chosen = match supplying.choose(ground, &asked).await {
+    Ok(chosen) => chosen,
+    Err(sentence) => return Ok(Came::Failed(sentence, None)),
   };
-  let chosen = match crate::supply::choose(ground, &asked).await {
-    Ok(crate::supply::Choice::Go(chosen)) => chosen,
-    Ok(crate::supply::Choice::Closed(closed)) => return Ok(tell_closed(closed).await),
-    Err(refused) => return Ok(Came::Failed(refused.detail, None)),
-  };
+  let claude = road.provider == "claude-code";
 
-  crate::supply::settle_choice(ground, agent, &chosen, None, &told).await;
+  supplying
+    .carry(
+      ground,
+      chosen,
+      &asked,
+      |since| match claude {
+        true => Reading::StatusLine {
+          place: ground.roots.place(agent),
+          since,
+        },
+        false => Reading::Gateway {
+          run: agent.to_owned(),
+          since,
+        },
+      },
+      turn,
+    )
+    .await
+}
 
-  if let Some(ledger) = ledger
-    && let Err(why) = run_ledger::mark_supply(&ground.db, ledger, chosen.source.word()).await
-  {
-    eprintln!("{run}: its supply source was not kept: {why}");
-  }
+// A role session's turn that stands on a person's seat, carried on the supply its road takes as a supervisor's
+// turn is (docs/supply.md, 「Choosing a source as a run starts」): the choice is kept under the seat's name, so two
+// people's runs of one role never read each other's. A turn no person's seat stands behind, and a job's turn,
+// which chose its own as it began, go as they went.
+#[allow(clippy::too_many_arguments)]
+async fn seat_turn<F>(
+  ground: &Ground,
+  seat: &crate::role_agents::RoleAgent,
+  apart: &Apart,
+  agent: &str,
+  session: &SessionId,
+  run: &str,
+  ledger: Option<i64>,
+  turn: F,
+) -> Result<Came, Fault>
+where
+  F: std::future::Future<Output = Result<Came, Fault>> + Unpin,
+{
+  use crate::supply::meter::Reading;
 
-  let since = now_ms();
-  let reading = if road.provider == "claude-code" {
-    Reading::StatusLine {
-      place: ground.roots.place(agent),
-      since,
-    }
-  } else {
-    Reading::Gateway {
-      run: agent.to_owned(),
-      since,
-    }
-  };
-  let Some(shared) = meter::metered(&chosen, reading, agent, None, room) else {
+  let Some(owner) = seat.owner_account.filter(|_| seat.owner_unit.is_none()) else {
     return turn.await;
   };
-  let watch = meter::watch(ground, shared.clone());
-
-  let mut turn = turn;
-  let watch = Box::pin(watch);
-
-  tokio::pin!(watch);
-
-  let came = tokio::select! {
-    came = &mut turn => came,
-    closed = &mut watch => {
-      let _ = crate::queue::stops::Stops::of(ground, None).cancel(run).await;
-      let came = turn.await;
-      let failed = tell_closed(closed).await;
-
-      came.map(|_| failed)
-    }
+  let asked = crate::supply::Asked {
+    kind: crate::supply::Kind::Turn,
+    id: ledger.unwrap_or_else(now_ms),
+    agent: &seat.name,
+    account: Some(owner),
+    provider: &apart.provider,
+    model: &apart.model,
+    credential: None,
+    job: None,
+    supervisor: None,
+    room: None,
   };
+  let supplying = Supplying {
+    kept_as: &seat.name,
+    owner: Some(owner),
+    told: crate::supply::told::Told {
+      supervisor: None,
+      room: None,
+    },
+    run,
+    ledger,
+  };
+  let chosen = match supplying.choose(ground, &asked).await {
+    Ok(chosen) => chosen,
+    Err(sentence) => return Ok(Came::Failed(sentence, None)),
+  };
+  let claude = apart.provider == "claude-code";
 
-  if let Err(why) = meter::finish(ground, &shared).await {
-    eprintln!("{run}: its supply reservation was not settled: {why}");
+  supplying
+    .carry(
+      ground,
+      chosen,
+      &asked,
+      |since| match claude {
+        true => Reading::StatusLine {
+          place: ground.roots.place(&crate::apart_places::place_name(session)),
+          since,
+        },
+        false => Reading::Gateway {
+          run: agent.to_owned(),
+          since,
+        },
+      },
+      turn,
+    )
+    .await
+}
+
+// Whom a turn's supply is chosen for and what it is kept and told under.
+struct Supplying<'a> {
+  // The name the choice is kept under, which the turn's own program reads it by.
+  kept_as: &'a str,
+  owner: Option<i64>,
+  told: crate::supply::told::Told,
+  run: &'a str,
+  ledger: Option<i64>,
+}
+
+impl Supplying<'_> {
+  // The source the turn goes out on, or the one sentence that says why none is left, told once.
+  async fn choose(
+    &self,
+    ground: &Ground,
+    asked: &crate::supply::Asked<'_>,
+  ) -> Result<crate::supply::Chosen, String> {
+    match crate::supply::choose(ground, asked).await {
+      Ok(crate::supply::Choice::Go(chosen)) => Ok(chosen),
+      Ok(crate::supply::Choice::Closed(closed)) => {
+        crate::supply::told::closed(
+          ground,
+          self.run,
+          self.owner,
+          None,
+          asked.provider,
+          asked.model,
+          &self.told,
+          &closed,
+        )
+        .await;
+        Err(closed.sentence)
+      }
+      Err(refused) => Err(refused.detail),
+    }
   }
 
-  came
+  // The turn carried on the source chosen for it: the choice kept, a reserved source metered while the turn goes
+  // and the turn cancelled once it ran out, settled as it ends.
+  async fn carry<F>(
+    &self,
+    ground: &Ground,
+    chosen: crate::supply::Chosen,
+    asked: &crate::supply::Asked<'_>,
+    reading: impl FnOnce(i64) -> crate::supply::meter::Reading,
+    turn: F,
+  ) -> Result<Came, Fault>
+  where
+    F: std::future::Future<Output = Result<Came, Fault>> + Unpin,
+  {
+    use crate::supply::meter;
+
+    let (run, room) = (self.run, self.told.room);
+
+    crate::supply::settle_choice(ground, self.kept_as, &chosen, None, &self.told).await;
+
+    if let Some(ledger) = self.ledger
+      && let Err(why) = run_ledger::mark_supply(&ground.db, ledger, chosen.source.word()).await
+    {
+      eprintln!("{run}: its supply source was not kept: {why}");
+    }
+
+    let Some(shared) = meter::metered(&chosen, reading(now_ms()), self.kept_as, None, room) else {
+      return turn.await;
+    };
+    let watch = meter::watch(ground, shared.clone());
+
+    let mut turn = turn;
+    let watch = Box::pin(watch);
+
+    tokio::pin!(watch);
+
+    let came = tokio::select! {
+      came = &mut turn => came,
+      closed = &mut watch => {
+        let _ = crate::queue::stops::Stops::of(ground, None).cancel(run).await;
+        let came = turn.await;
+
+        crate::supply::told::closed(
+          ground,
+          run,
+          self.owner,
+          None,
+          asked.provider,
+          asked.model,
+          &self.told,
+          &closed,
+        )
+        .await;
+        came.map(|_| Came::Failed(closed.sentence, None))
+      }
+    };
+
+    if let Err(why) = meter::finish(ground, &shared).await {
+      eprintln!("{run}: its supply reservation was not settled: {why}");
+    }
+
+    came
+  }
+}
+
+// The seat a role's turn goes out as: that of the slot its session was started on, or the one its start named
+// outright.
+async fn turn_seat<C: sea_orm::ConnectionTrait>(
+  db: &C,
+  session: &SessionId,
+  apart: &Apart,
+) -> Result<Option<String>, store::Fault> {
+  match crate::role_agents::session_seat(db, &session.0).await {
+    Ok(None) => Ok(apart.seat.clone()),
+    read => read,
+  }
 }
 
 /// A role session's turn that its provider would not answer leaves its road blocked for the span the
@@ -755,7 +896,14 @@ where
 /// a refused credential or a limit met is that source's to wait for: the run takes its next source, and the
 /// road stands open for every other run (`docs/supply.md`, 「Running out mid-turn」). A turn that failed for
 /// anything else, its own request refused for its shape or the work having nothing to say, blocks nothing.
-pub async fn left_blocked(ground: &Ground, agent: &str, apart: &Apart, run: &str, end: &TurnEnd) {
+pub async fn left_blocked(
+  ground: &Ground,
+  agent: &str,
+  session: &SessionId,
+  apart: &Apart,
+  run: &str,
+  end: &TurnEnd,
+) {
   use crate::road::{BlockKind, Road};
 
   let Some(stopped) = crate::road::stopped_answering(end, run) else {
@@ -766,8 +914,10 @@ pub async fn left_blocked(ground: &Ground, agent: &str, apart: &Apart, run: &str
     model: apart.model.clone(),
     account: None,
   };
-  let holder =
-    crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned());
+  let seat = turn_seat(&ground.db, session, apart).await.ok().flatten();
+  let holder = seat.unwrap_or_else(|| {
+    crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned())
+  });
   let on_own_source = crate::supply::chosen_for(&ground.roots.data, &holder)
     .is_some_and(|chosen| chosen.source.is_persons_own());
 
@@ -3601,10 +3751,7 @@ impl HerdrSessions {
           // cannot be read ends the turn refused, as any other turn refused once it began.
           // The seat the run goes out as: that of the slot its session was started on, or the one its start
           // named outright, a run that holds no slot (docs/role-agents.md, 「What a run reads off its agent」).
-          let seat = match crate::role_agents::session_seat(db, &turn.session.0).await {
-            Ok(None) => Ok(apart.seat.clone()),
-            read => read,
-          };
+          let seat = turn_seat(db, &turn.session, apart).await;
           let seated = match seat.as_ref().ok().cloned().flatten() {
             Some(name) => crate::role_agents::named(db, &name).await.ok().flatten(),
             None => None,
@@ -3685,10 +3832,16 @@ impl HerdrSessions {
           // The turn runs as the seat of the slot its session was started on, whatever folder it works in
           // (docs/role-agents.md, 「What a run reads off its agent」), so a slot asked with no path still goes out
           // on its seat's account and node.
-          let came = match seat {
-            Ok(Some(seat)) => crate::role_agents::composed_as(seat, going).await,
-            Ok(None) => going.await,
-            Err(why) => Err(fault(FaultKind::Refused, why.to_string())),
+          let came = match (seat, &seated) {
+            (Ok(Some(seat)), Some(seated)) if turn.context.job.is_none() => {
+              let supplied =
+                seat_turn(self.ground(), seated, apart, &agent, &turn.session, &run, ledger, going);
+
+              crate::role_agents::composed_as(seat, supplied).await
+            }
+            (Ok(Some(seat)), _) => crate::role_agents::composed_as(seat, going).await,
+            (Ok(None), _) => going.await,
+            (Err(why), _) => Err(fault(FaultKind::Refused, why.to_string())),
           };
 
           if turn.context.job.is_some() {
@@ -3864,7 +4017,7 @@ impl HerdrSessions {
         // moves the job to the next road, and a supervisor's road never moves
         // (`docs/provider-order.md`, 「A road that fails」).
         if let (Scope::Apart(apart), None) = (&scope, turn.context.job) {
-          left_blocked(self.ground(), &agent, apart, &run, &end).await;
+          left_blocked(self.ground(), &agent, &turn.session, apart, &run, &end).await;
         }
 
         close_turn_run(&self.ground().db, ledger, &end, spent, context).await;

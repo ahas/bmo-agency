@@ -351,10 +351,22 @@ async fn a_person_without_a_login_of_their_own_walks_their_organisation_s_where_
     )
     .await;
 
+    scratch
+      .run(
+        r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ('translator-p', 'translator', $1)"#,
+        vec![PERSON.into()],
+      )
+      .await;
+
+    let seat = agency_server::role_agents::named(scratch.db(), "translator-p").await.unwrap().unwrap();
+    let seated = agency_server::supply::seat_logins(&ground, &seat).await;
+
     if reaches {
       assert_eq!(walked, Some(Carrying::Organisation(4)), "{sources}");
+      assert_eq!(seated, Carrying::Organisation(4), "the person's seat walks them too: {sources}");
     } else {
       assert_eq!(walked, None, "the person's own then stand: {sources}");
+      assert_eq!(seated, Carrying::Own(PERSON), "the person's seat stands on their own: {sources}");
     }
 
     consumer.down().await;

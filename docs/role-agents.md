@@ -190,6 +190,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   active at the folder the run works in — a job's checkout, a worker ask's folder, a place — the newest
   where more than one stands there. A run that names no folder, a translation among them, takes the seat of
   its role's only active request. A run whose seat neither tells stands on its role's preset alone.
+- **Its supply:** a run on a person's seat chooses its source as it starts and keeps the choice under the seat's
+  name (`docs/supply.md`, 「Choosing a source as a run starts」); a job's run chose its own.
 - **Its prompt:** the agent's `prompt` stands in the place the role's prompt takes in the run's system
   prompt (`docs/agent-roles.md`, 「A role's prompt」). A system prompt is a word of the run's command, so an
   agent with a prompt of its own keeps a session of its own (`docs/sessions.md`, 「A role's session」).

@@ -261,7 +261,9 @@ pub async fn gateway_command(
   // stands on its seat's owner's node, which is handed that account's call key and never the gateway's own.
   let run_agent =
     crate::apart_places::session_agent(&ground.roots.data, on.agent).unwrap_or_else(|| on.agent.to_owned());
-  let chosen = crate::supply::chosen_for(&ground.roots.data, &run_agent);
+  let chosen = crate::role_agents::composed_seat()
+    .and_then(|seat| crate::supply::chosen_for(&ground.roots.data, &seat))
+    .or_else(|| crate::supply::chosen_for(&ground.roots.data, &run_agent));
   let account = match &chosen {
     Some(chosen) => chosen.account,
     None => crate::supply::account_of(ground, on.agent).await?,

@@ -754,13 +754,15 @@ async fn seats_on(
         continue;
       }
 
+      let carrying = crate::supply::seat_logins(ground, agent).await;
+
       let mut refusals: Vec<String> = vec![];
       let mut taken: Option<Entry> = None;
       let mut asker_refused: Option<String> = None;
       let mut fell_back: Option<String> = None;
 
       if let Some(asker) = &asker {
-        match answers_now(ground, role, asker, agent.carrying(), &mut judged).await? {
+        match answers_now(ground, role, asker, carrying, &mut judged).await? {
           Ok(()) => taken = Some(asker.clone()),
           Err(refused) => {
             asker_refused = Some(refused.why.clone());
@@ -779,7 +781,7 @@ async fn seats_on(
             break;
           }
 
-          let answered = match answers_now(ground, role, road, agent.carrying(), &mut judged).await? {
+          let answered = match answers_now(ground, role, road, carrying, &mut judged).await? {
             // An agent's road that answers but stands blocked for a refused access or a limit gives way to its
             // fallback where it holds one; an outage block gives way to nothing.
             Ok(()) if !agent.fallbacks.is_empty() && at + 1 < roads.len() => {
@@ -889,13 +891,14 @@ async fn seats_on(
       continue;
     }
 
+    let carrying = crate::supply::seat_logins(ground, agent).await;
     let mut refusals: Vec<String> = vec![];
     let mut chosen: Option<Entry> = None;
     let mut fell_back: Option<String> = None;
     let mut before: Option<(String, String)> = None;
 
     for (at, road) in own.iter().enumerate() {
-      match answers_now(ground, role, road, agent.carrying(), &mut judged).await? {
+      match answers_now(ground, role, road, carrying, &mut judged).await? {
         Ok(()) => {
           if let (true, Some((road_words, why))) = (at > 0, &before) {
             fell_back = Some(format!(
