@@ -969,6 +969,11 @@ fn whitespace() -> &'static Regex {
   &PATTERN
 }
 
+/// Whether a call's answer announces a background launch rather than the end of what the call ran.
+pub(crate) fn announces_launch(answer: &str) -> bool {
+  launch_in(answer).is_some()
+}
+
 // A background launch a call's answer announces, and the task it now runs as where the answer names one.
 struct Launch<'a> {
   task: Option<&'a str>,

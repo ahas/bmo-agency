@@ -134,41 +134,7 @@ impl RestClock {
         .collect(),
     );
 
-    self.watch.calls.retain(|id, call| {
-      if uses.iter().any(|used| used.id == *id) {
-        return true;
-      }
-
-      // The command's notice came, or its round is over: whatever stood asked about on it is closed as ended,
-      // and what it wrote is no longer read as the round's progress.
-      if call.asked {
-        self.watch.closed_asks.push(id.clone());
-      }
-
-      for path in call.outputs.keys() {
-        self.watch.progress.forget(path);
-      }
-
-      // What the run counted is read once more as it goes: a runner prints its summary as it ends, after the
-      // last look found its processes standing, so the counts the looks kept are those of a run still going.
-      if let Some(command) = &call.command {
-        let counts = call
-          .log_watch
-          .last_counts(call.last_written.as_deref(), self.watch.progress.clock().chars)
-          .or_else(|| call.log.as_ref().and_then(|log| log.counts));
-
-        self.finished.push_back(FinishedRun {
-          command: command.clone(),
-          started_at: call.started_at,
-          at: now,
-          rested: true,
-          errored: None,
-          counts,
-        });
-      }
-
-      false
-    });
+    self.retire(calls, now);
 
     for (used, handed) in uses.iter().zip(calls) {
       // A command whose record names no moment it was moved, as the hooks' reading of a picked-up round leaves
@@ -289,6 +255,48 @@ impl RestClock {
     self.watch.judge_stall(&uses, now);
 
     lines
+  }
+
+  /// The commands the round no longer rests on are over: what stood asked about on each is closed, and each is
+  /// handed over as a finished run with what its log counted. Called with the commands the round still rests on,
+  /// also where the round no longer rests at all, so a run that ended while the program woke is handed over
+  /// then rather than at some later rest.
+  pub fn retire(&mut self, calls: &[RestCall], now: i64) {
+    self.watch.calls.retain(|id, call| {
+      if calls.iter().any(|handed| handed.id() == *id) {
+        return true;
+      }
+
+      // The command's notice came, or its round is over: whatever stood asked about on it is closed as ended,
+      // and what it wrote is no longer read as the round's progress.
+      if call.asked {
+        self.watch.closed_asks.push(id.clone());
+      }
+
+      for path in call.outputs.keys() {
+        self.watch.progress.forget(path);
+      }
+
+      // What the run counted is read once more as it goes: a runner prints its summary as it ends, after the
+      // last look found its processes standing, so the counts the looks kept are those of a run still going.
+      if let Some(command) = &call.command {
+        let counts = call
+          .log_watch
+          .last_counts(call.last_written.as_deref(), self.watch.progress.clock().chars)
+          .or_else(|| call.log.as_ref().and_then(|log| log.counts));
+
+        self.finished.push_back(FinishedRun {
+          command: command.clone(),
+          started_at: call.started_at,
+          at: now,
+          rested: true,
+          errored: None,
+          counts,
+        });
+      }
+
+      false
+    });
   }
 
   /// A command gone silent and idle, or one whose ask stands, to hand to the caller's overtime policy; its

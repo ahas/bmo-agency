@@ -661,7 +661,11 @@ impl Watch {
 
       lines.push(call.note(name, id, Some(now - call.started_at), ClockEvent::Ended(outcome)));
 
-      if let (Some(command), Some(output)) = (&call.command, outputs.get(id)) {
+      // A call answered with its launch into the background has not ended what it ran: that run is handed over
+      // where the round rests on it, once it ends, and never as a pass here.
+      if let (Some(command), Some(output)) = (&call.command, outputs.get(id))
+        && !output.launched
+      {
         self.finished.push_back(FinishedRun {
           command: command.clone(),
           started_at: call.started_at,
@@ -1369,6 +1373,8 @@ fn tool_results(records: &[Value], from: usize) -> HashMap<String, bool> {
 /// What a shell call's answer holds in the record: whether the program counted it an error, and its last lines.
 struct ShellOutput {
   errored: bool,
+  // The answer announces a background launch: the call is answered but what it ran has not ended.
+  launched: bool,
   lines: Vec<String>,
 }
 
@@ -1405,6 +1411,7 @@ fn shell_outputs(records: &[Value], from: usize) -> HashMap<String, ShellOutput>
         id.to_owned(),
         ShellOutput {
           errored: block.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+          launched: super::record::announces_launch(&text),
           lines: lines.into_iter().skip(skip).collect(),
         },
       );

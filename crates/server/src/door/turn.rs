@@ -3217,6 +3217,11 @@ async fn watch_turn<W: Watch>(
         && let (Some(resting), Some(program)) = (resting.as_mut(), program)
       {
         rest_watch(door, pane, &turn.name, from, program, &shells, resting).await;
+      } else if let Some(resting) = resting.as_mut() {
+        // A command that ended while the program woke, or with nothing of the round going, is over: it is
+        // handed over now, since no later rest may come to look.
+        resting.retire(&shells, now_ms());
+        rest_finished(door, pane, &turn.name, from, resting).await;
       }
 
       // A subagent or workflow the round launched writes into a record of its own while it goes, and a shell it
@@ -3304,6 +3309,12 @@ async fn watch_turn<W: Watch>(
       }
 
       tokio::time::sleep(every).await;
+    }
+
+    // The round is over: whatever it still rested on has come to its end, and is handed over.
+    if let Some(resting) = resting.as_mut() {
+      resting.retire(&[], now_ms());
+      rest_finished(door, pane, &turn.name, from, resting).await;
     }
   }
 
@@ -3484,6 +3495,31 @@ fn rest_shells(round: &[Value]) -> Vec<RestCall> {
     .collect()
 }
 
+// The commands the round rested on that came to their end, kept with the job's checks; one that failed again over
+// checkouts nobody changed marks the job, and the resting program is told the same facts.
+async fn rest_finished<W: Watch>(
+  door: &mut Door<'_, W>,
+  pane: &str,
+  name: &str,
+  from: usize,
+  resting: &mut RestClock,
+) {
+  while let Some(done) = resting.take_finished() {
+    if let Some(looping) = door.watch.run_finished(&done).await {
+      let said = match door.push_word(pane, from, &looping.words()).await {
+        Ok(_) => format!("{name}: {}, its words put into the program", looping.note()),
+        Err(fault) => format!(
+          "{name}: the words on its looping check did not go in: {}: {}",
+          fault.code, fault.message
+        ),
+      };
+
+      println!("{said}");
+      door.watch.note(&said).await;
+    }
+  }
+}
+
 // The round's background commands read once, and what came of it carried out: its lines to the log, each
 // command due for an ask handed to the caller's overtime policy, the verdict answered, the round's stall told to
 // whoever the caller tells, and each command whose own log keeps failing told before its run ends. A cut on an
@@ -3548,20 +3584,7 @@ async fn rest_watch<W: Watch>(
     door.watch.stalled(&change).await;
   }
 
-  while let Some(done) = resting.take_finished() {
-    if let Some(looping) = door.watch.run_finished(&done).await {
-      let said = match door.push_word(pane, from, &looping.words()).await {
-        Ok(_) => format!("{name}: {}, its words put into the program", looping.note()),
-        Err(fault) => format!(
-          "{name}: the words on its looping check did not go in: {}: {}",
-          fault.code, fault.message
-        ),
-      };
-
-      println!("{said}");
-      door.watch.note(&said).await;
-    }
-  }
+  rest_finished(door, pane, name, from, resting).await;
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();

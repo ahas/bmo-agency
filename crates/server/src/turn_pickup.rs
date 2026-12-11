@@ -1650,23 +1650,28 @@ async fn followed(
     // A round resting on a command of its own holds that command to the same clock as its calls before its own
     // rest rule is read: the ask, the stall telling, and nothing cut but what a verdict cuts (docs/agent-control.md,
     // 「A command the round rests on is held to the same clock」).
-    if let (Some(resting), Some(program)) = (resting.as_mut(), program) {
+    if let Some(resting) = resting.as_mut() {
       let waited = round
         .as_ref()
         .filter(|_| looked.as_ref().is_some_and(|looked| looked.at_rest()))
         .filter(|round| round.work_going());
+      let shells: Vec<RestCall> = round
+        .as_ref()
+        .filter(|round| round.work_going())
+        .map(|round| {
+          shells_left(&round.lines)
+            .into_iter()
+            .map(|shell| RestCall {
+              task: shell.task,
+              command: shell.command,
+              description: shell.description,
+              started_at: shell.at,
+            })
+            .collect()
+        })
+        .unwrap_or_default();
 
-      if let Some(HookedRound { lines, .. }) = waited {
-        let shells: Vec<RestCall> = shells_left(lines)
-          .into_iter()
-          .map(|shell| RestCall {
-            task: shell.task,
-            command: shell.command,
-            description: shell.description,
-            started_at: shell.at,
-          })
-          .collect();
-
+      if let (Some(HookedRound { lines, .. }), Some(program)) = (waited, program) {
         resting.note_records(lines, 0, now);
 
         if let Some(record) = following.tail.as_ref().map(Tail::path) {
@@ -1689,6 +1694,20 @@ async fn followed(
             provider,
           },
           now,
+        )
+        .await;
+      } else if round.is_some() {
+        // A command that ended while the program woke, or with nothing of the round going, is handed over now,
+        // since no later rest may come to look.
+        resting.retire(&shells, now);
+        rest_finished(
+          ground,
+          turn,
+          resting,
+          checks.as_deref_mut(),
+          &mut following.log,
+          target.as_deref(),
+          provider,
         )
         .await;
       }
@@ -1913,13 +1932,8 @@ async fn rest_tools(
     }
   }
 
-  while let Some(done) = resting.take_finished() {
-    if let Some(checks) = told.checks.as_deref_mut()
-      && let Some(looping) = checks.finished(&ground.db, ground.vars(), &done).await
-    {
-      told_looping(ground, turn, told.log, told.provider, told.target, &looping).await;
-    }
-  }
+  rest_finished(ground, turn, resting, told.checks.as_deref_mut(), told.log, told.target, told.provider)
+    .await;
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
@@ -1949,6 +1963,26 @@ async fn rest_tools(
       && let (Some(herdr), Some(target)) = (&ground.herdr, told.target)
     {
       let _ = herdr.call("agent.prompt", json!({ "target": target, "text": words }), None).await;
+    }
+  }
+}
+
+// The commands the round rested on that came to their end, kept with the job's checks; the turn is told where one
+// failed again over checkouts nobody changed.
+async fn rest_finished(
+  ground: &Ground,
+  turn: &InFlight,
+  resting: &mut RestClock,
+  mut checks: Option<&mut JobChecks>,
+  log: &mut RunLog,
+  target: Option<&str>,
+  provider: &str,
+) {
+  while let Some(done) = resting.take_finished() {
+    if let Some(checks) = checks.as_deref_mut()
+      && let Some(looping) = checks.finished(&ground.db, ground.vars(), &done).await
+    {
+      told_looping(ground, turn, log, provider, target, &looping).await;
     }
   }
 }

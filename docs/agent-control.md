@@ -1908,7 +1908,11 @@ reads have changed. So each finished check of a job is kept (`crates/server/src/
   with their sizes and times. A checkout git cannot answer about leaves the run uncounted, never counted as
   unchanged. A resting command carries no exit status the clock reads, so its outcome is what its log counted, read
   once more as the command retires: a runner prints its summary as it ends, after the last look found its
-  processes standing, which is why a rested run's failures went unread while it ran.
+  processes standing, which is why a rested run's failures went unread while it ran. A command sent to the
+  background is answered at once with its launch, which ends nothing: that answer is no run and no pass, and the run
+  is kept once, when the round no longer rests on it. The round hands its finished commands over at every look —
+  also where the program has woken on the command's notice or nothing of the round is going — and once more as the
+  round ends, so a run is kept when it ends, not at some later rest.
 - **The same check** is the command line before its first pipe, read the way the shell splits it, so a tail or a
   filter put behind a run is no other check, while another test file or another flag is.
 - **When a job is marked.** Failed runs of one check count while the checkouts stay as they were; a checkout that
