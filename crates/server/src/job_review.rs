@@ -231,14 +231,14 @@ fn role_of(key: &str) -> Option<String> {
 // what it took as its seat once its turn opened. The array is as long as the plan, so a stage the job has not
 // reached is answered too, with its role alone and `taken` false (docs/api.md, 「assignments and jobs」).
 fn stage_seats(stages: &[String], parts: &[String], taken: &TakenSeats) -> Vec<Value> {
-  // The parts are named only where the plan runs them: a job of n parts runs the investigation and a pair of an
-  // implementation and a verification for each, and the fixed plan of three stages where it runs none
+  // The parts are named only where the plan runs them: a job of n parts runs the investigation, an implementation
+  // for each part and one verification, and the fixed plan of three stages where it runs none
   // (docs/job-review.md, 「Parts」).
-  let divided = parts.len() > 1 && stages.len() == 1 + parts.len() * 2;
-  // Every part's implementation and verification stand after the investigation, a pair per part in the order
-  // the parts were named, so the part a stage works is the number of the pair it belongs to.
+  let divided = parts.len() > 1 && stages.len() == parts.len() + 2;
+  // Every part's implementation stands after the investigation in the order the parts were named, so the part a
+  // stage works is its number less the investigation's; the verification after them works none.
   let part_of = |number: i64| {
-    let index = number / 2;
+    let index = number - 1;
 
     divided.then_some(index).filter(|index| *index > 0).and_then(|index| {
       usize::try_from(index - 1).ok().and_then(|at| parts.get(at).map(|part| (index, part)))
@@ -248,7 +248,7 @@ fn stage_seats(stages: &[String], parts: &[String], taken: &TakenSeats) -> Vec<V
   (1..=i64::try_from(stages.len()).unwrap_or_default())
     .map(|number| {
       let seat = taken.get(&number);
-      let key = stage_key(number).unwrap_or_default();
+      let key = stage_key(number, stages.len()).unwrap_or_default();
       let part = part_of(number);
 
       json!({
@@ -399,6 +399,18 @@ async fn item_goal(vars: &BTreeMap<String, String>, item: i64) -> Option<String>
   (!goal.is_empty()).then(|| goal.to_owned())
 }
 
+// The plan the investigation left, told to the verification with the report before it, so the verifier checks the
+// work against the plan itself and not only against what the coder's report says of it (docs/job-review.md, 「The
+// turns the review asks for」). Nothing where the investigation left no report.
+fn plan_told(standing: &Standing) -> String {
+  standing
+    .finding
+    .as_deref()
+    .filter(|plan| !plan.trim().is_empty())
+    .map(|plan| fill_marks(&JOB_REVIEW.plan_told, &[("plan", plan)]))
+    .unwrap_or_default()
+}
+
 fn step_of(standing: &Standing, stage: i64) -> &str {
   usize::try_from(stage - 1)
     .ok()
@@ -530,21 +542,25 @@ struct Worked {
   examiner: Examiner,
 }
 
-/// The policy stage a numbered stage works (docs/job-review.md, 「Parts」): the investigation alone first, then a
-/// pair of an implementation and a verification for each part. `None` for a number no stage stands at.
-pub fn stage_key(stage: i64) -> Option<&'static str> {
+/// The policy stage a numbered stage of a plan of `count` stages works (docs/job-review.md, 「Parts」): the
+/// investigation first, then the implementation of each part in the order the parts were named, and the
+/// verification last, once over the whole work. `None` for a number no stage stands at.
+pub fn stage_key(stage: i64, count: usize) -> Option<&'static str> {
+  let count = i64::try_from(count).unwrap_or(i64::MAX);
+
   match stage {
     ..=0 => None,
     1 => Some("investigation"),
-    stage if (stage - 2) % 2 == 0 => Some("implementation"),
-    _ => Some("verification"),
+    stage if stage > count => None,
+    stage if stage == count && count > 2 => Some("verification"),
+    _ => Some("implementation"),
   }
 }
 
 // The task of one stage, as the policy names the stage its number stands at: no item carries steps of its own.
 // A stage the policy does not name is examined, as every part after the investigation is.
-async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64) -> Option<Worked> {
-  let key = stage_key(stage)?;
+async fn worked(_vars: &BTreeMap<String, String>, _item: i64, stage: i64, count: usize) -> Option<Worked> {
+  let key = stage_key(stage, count)?;
   let held = JOB_REVIEW.stage.iter().find(|held| held.key == key)?;
 
   Some(Worked {
@@ -564,23 +580,32 @@ pub async fn plans_now(
     Ok(Standing {
       item: held,
       stage: Some(stage),
+      stages,
       ..
-    }) => asks_mark(vars, item.max(held), stage).await,
+    }) => asks_mark(vars, item.max(held), stage, stages.len()).await,
     _ => false,
   }
 }
 
 /// Whether the turn of a stage works a step whose work is not examined, so that it runs on once the turn said its
 /// step is done.
-pub async fn asks_mark(vars: &BTreeMap<String, String>, item: i64, stage: i64) -> bool {
-  worked(vars, item, stage).await.is_some_and(|step| step.examiner == Examiner::None)
+pub async fn asks_mark(vars: &BTreeMap<String, String>, item: i64, stage: i64, count: usize) -> bool {
+  worked(vars, item, stage, count)
+    .await
+    .is_some_and(|step| step.examiner == Examiner::None)
 }
 
 // The words a stage is handed with, closed with what its turn says once the step is done: a step that is not
 // examined runs on on that word, an examined one passes on it with no question, and a step the verifier rules on
 // says with it that the result passes.
-async fn asked_on(vars: &BTreeMap<String, String>, item: i64, stage: i64, words: String) -> String {
-  match worked(vars, item, stage).await.map(|step| step.examiner) {
+async fn asked_on(
+  vars: &BTreeMap<String, String>,
+  item: i64,
+  stage: i64,
+  count: usize,
+  words: String,
+) -> String {
+  match worked(vars, item, stage, count).await.map(|step| step.examiner) {
     Some(Examiner::None) => format!("{words}{}", JOB_REVIEW.run_on_ask),
     Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
     _ => format!("{words}{}", JOB_REVIEW.done_ask),
@@ -614,7 +639,7 @@ async fn runs_on(ground: &Ground, id: i64, standing: &Standing, said: &Said, car
     return Ran::Examined;
   }
 
-  let Some(step) = worked(ground.vars(), standing.item, stage).await else {
+  let Some(step) = worked(ground.vars(), standing.item, stage, standing.stages.len()).await else {
     return Ran::Short(vec![JOB_REVIEW.run_on_unread.clone()]);
   };
 
@@ -897,8 +922,8 @@ async fn ran_out(
   })
 }
 
-/// The verifier's pass written as the stage's ruling: its report entered, and the close handed over where the
-/// verification stands last, or the next stage handed on where it does not (docs/job-review.md, 「Stages」).
+/// The verifier's pass written as the stage's ruling: its report entered, and the close handed over, since the
+/// verification stands last and checks the whole work once (docs/job-review.md, 「Stages」).
 async fn verifier_passed(
   ground: &Ground,
   id: i64,
@@ -906,25 +931,6 @@ async fn verifier_passed(
   words: &str,
   spent: Option<Spent>,
 ) -> Option<Handover> {
-  let stages = i64::try_from(standing.stages.len()).unwrap_or(1);
-  let stage = standing.stage.unwrap_or(stages);
-
-  if stage < stages {
-    // The next stage is the implementation of the next part, given the investigation's report again rather than
-    // the verifier's pass, which adds nothing of what the part is to do (docs/job-review.md, 「Parts」).
-    let content =
-      fill_marks(&JOB_REVIEW.stage_report, &[("report", standing.finding.as_deref().unwrap_or_default())]);
-
-    let verdict = (moves::VERIFIER_PASSED, "verifier");
-
-    return match ran_out(ground, id, standing, words, spent, stage + 1, &standing.stages, &content, verdict)
-      .await
-    {
-      RanOut::Handed(handed) => Some(handed),
-      RanOut::Stopped | RanOut::Unwritten => None,
-    };
-  }
-
   let db = &ground.db;
   let written = run(
     db,
@@ -964,7 +970,10 @@ async fn verifier_passed(
 
   entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
   moves::moved(db, id, moves::VERIFIER_PASSED, "verifier", standing.stage, standing.round).await;
-  println!("job {id}: the verifier passed stage {stage}; the close is owed");
+  println!(
+    "job {id}: the verifier passed stage {}; the close is owed",
+    standing.stage.unwrap_or_default()
+  );
 
   if let Ok((member, _)) = job(db, id).await {
     publish(ground, "job.changed", member);
@@ -984,12 +993,13 @@ async fn verifier_failed(
   words: &str,
   spent: Option<Spent>,
 ) -> Option<Handover> {
-  // The implementation of the part this verification checks is the stage before it (docs/job-review.md, 「Parts」);
-  // a verification with no implementation before it is no stage this review runs.
+  // The verification checks the whole work once, after the last implementation, so the stage before it takes the
+  // work again (docs/job-review.md, 「Parts」); a verification with no implementation before it is no stage this
+  // review runs.
   let stage = standing.stage?;
   let implementation = stage - 1;
 
-  if stage_key(implementation) != Some("implementation") {
+  if stage_key(implementation, standing.stages.len()) != Some("implementation") {
     return None;
   }
 
@@ -1192,7 +1202,9 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 
   if standing.stage.is_some() || standing.turn.is_some() {
     let examiner = match standing.stage {
-      Some(stage) => worked(ground.vars(), standing.item, stage).await.map(|step| step.examiner),
+      Some(stage) => worked(ground.vars(), standing.item, stage, standing.stages.len())
+        .await
+        .map(|step| step.examiner),
       None => None,
     };
 
@@ -1265,7 +1277,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
     task_moved(ground.vars(), standing.item, seed, "current").await;
   }
 
-  let examiner = worked(ground.vars(), standing.item, seed).await.map(|step| step.examiner);
+  let examiner = worked(ground.vars(), standing.item, seed, stages.len()).await.map(|step| step.examiner);
 
   Some(opening(ground, id, &standing, examiner).await)
 }
@@ -1314,11 +1326,11 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
   let head = head(vars, standing.item, Some(stage), &standing.stages).await;
 
   // A stage after the investigation is given what a stage handed over is: the investigation's finding to an
-  // implementation, the report of the implementation it checks and the change so far to a verification, under the
-  // words of a stage that goes on from where a stopped job left off (docs/job-review.md, 「A stopped job
+  // implementation, the report of the implementation it checks, the plan and the change so far to a verification,
+  // under the words of a stage that goes on from where a stopped job left off (docs/job-review.md, 「A stopped job
   // resumed」).
   if stage > 1 && standing.stages.len() > 1 {
-    let content = match stage_key(stage) {
+    let content = match stage_key(stage, standing.stages.len()) {
       Some("implementation") => {
         fill_marks(&JOB_REVIEW.stage_report, &[("report", standing.finding.as_deref().unwrap_or_default())])
       }
@@ -1327,6 +1339,7 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
           last_report(ground, standing.resumed_from.unwrap_or(id), standing.item, stage - 1).await;
         let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
 
+        content.push_str(&plan_told(standing));
         content.push_str(&changed_diff(ground, standing.item).await);
         content
       }
@@ -1335,7 +1348,7 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
       Some(from) => fill_marks(&JOB_REVIEW.resumed_stage, &[("job", &from.to_string())]),
       None => fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(standing, stage))]),
     };
-    let step = asked_on(vars, standing.item, stage, step).await;
+    let step = asked_on(vars, standing.item, stage, standing.stages.len(), step).await;
 
     return under(head, format!("{content}\n\n{step}"));
   }
@@ -1440,7 +1453,7 @@ async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> Stri
 async fn stage_words(ground: &Ground, standing: &Standing, stage: i64, content: &str) -> String {
   let head = head(ground.vars(), standing.item, Some(stage), &standing.stages).await;
   let step = fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(standing, stage))]);
-  let step = asked_on(ground.vars(), standing.item, stage, step).await;
+  let step = asked_on(ground.vars(), standing.item, stage, standing.stages.len(), step).await;
   let body = match content.trim().is_empty() {
     true => step,
     false => format!("{content}\n\n{step}"),
@@ -1512,20 +1525,18 @@ fn fixed_plan() -> Plan {
 }
 
 // The plan a job runs in as the parts its investigation named leave it (docs/job-review.md, 「Parts」): the
-// investigation, then one implementation and one verification for each part; the fixed plan where fewer than two
-// parts were named, since one part is the work as one line.
+// investigation, then one implementation for each part in the order they were named, so a coder is handed a part
+// of the work at a time, and one verification of the whole work after the last; the fixed plan where fewer than
+// two parts were named, since one part is the work as one line.
 fn plan_of_job(standing: &Standing) -> Plan {
   if standing.parts.len() < 2 {
     return fixed_plan();
   }
 
   let count = standing.parts.len();
-  let mut steps: Vec<String> = JOB_REVIEW
-    .stage
-    .iter()
-    .find(|stage| stage.key == "investigation")
-    .map(|stage| vec![stage.plan.clone()])
-    .unwrap_or_default();
+  let policy =
+    |key: &str| JOB_REVIEW.stage.iter().find(|stage| stage.key == key).map(|stage| stage.plan.clone());
+  let mut steps: Vec<String> = policy("investigation").into_iter().collect();
 
   for (at, part) in standing.parts.iter().enumerate() {
     let index = (at + 1).to_string();
@@ -1533,8 +1544,9 @@ fn plan_of_job(standing: &Standing) -> Plan {
     let fills = [("index", index.as_str()), ("count", count.as_str()), ("part", part.as_str())];
 
     steps.push(fill_marks(&JOB_REVIEW.part_work, &fills));
-    steps.push(fill_marks(&JOB_REVIEW.part_check, &fills));
   }
+
+  steps.extend(policy("verification"));
 
   Plan {
     steps,
@@ -2182,12 +2194,27 @@ pub async fn reported(
       Ran::On { next, stages } => {
         let left = standing.stage.unwrap_or_default();
 
-        // The investigation's report is the finding every part's implementation is handed.
+        // The investigation's report is the finding every part's implementation and the verification are handed.
         if left == 1 {
           standing.finding = Some(words.to_owned());
         }
 
-        let content = fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]);
+        // A part's implementation after another is handed the plan again rather than the report of the part before
+        // it, and the verification is handed the plan the work was to follow with the report before it.
+        let content = match stage_key(next, stages.len()) {
+          Some("implementation") if left > 1 => fill_marks(
+            &JOB_REVIEW.stage_report,
+            &[("report", standing.finding.as_deref().unwrap_or_default())],
+          ),
+          Some("verification") => {
+            format!(
+              "{}{}",
+              fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
+              plan_told(&standing)
+            )
+          }
+          _ => fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
+        };
 
         match ran_out(
           ground,
@@ -2643,23 +2670,27 @@ async fn passed(
       standing.stage = Some(next);
       standing.round = 1;
       standing.waits = None;
-      // An implementation is given the investigation's report and its part's step; a verification the report of
-      // the implementation it checks, and the change so far as well (docs/job-review.md, 「The turns the review
-      // asks for」). The investigation's report is kept as the finding, since every part's implementation is
-      // handed it.
+      // An implementation is given the investigation's report and its part's step; the verification the report of
+      // the implementation before it, the plan the work was to follow and the change so far (docs/job-review.md,
+      // 「The turns the review asks for」). The investigation's report is kept as the finding, since every part's
+      // implementation and the verification are handed it.
       let report = standing.words.clone().unwrap_or_default();
-      let content = match stage_key(next) {
-        Some("implementation") => {
-          if stage == 1 {
-            standing.finding = Some(report.clone());
-          }
 
+      if stage == 1 {
+        standing.finding = Some(report.clone());
+      }
+
+      let content = match stage_key(next, plan.steps.len()) {
+        Some("implementation") => {
           let finding = standing.finding.clone().unwrap_or_default();
 
           fill_marks(&JOB_REVIEW.stage_report, &[("report", &finding)])
         }
         _ => {
           let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
+
+          content.push_str(&plan_told(&standing));
+
           let diff = changed_diff(&ground, standing.item).await;
 
           if !diff.is_empty() {

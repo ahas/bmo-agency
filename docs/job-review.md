@@ -120,22 +120,24 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Parts
 
-- **An investigation names no parts.** A job goes live as one, so its work runs as one line, carried out in one
-  implementation and checked once: the policy's `parts_most` is 0, and the route refuses a word that names a part.
-  A job whose record holds parts runs them as below, the investigation's report kept on the job as its finding.
-- **The plan then runs the investigation, then one implementation and one verification for each part, in the
-  order they were named.** A job of n parts runs 1 + 2n stages, numbered in that order. Each part's
-  implementation is examined by the orderer and each verification ruled on by the verifier, as every
-  implementation and verification is. A verification's fail sends back the implementation of its own part; its
-  pass hands the next part's implementation over, or the close once the last part passed. No part is skipped,
-  and the close is reached only after every part passed.
-- **What a part's turns are given:** its implementation the investigation's report and its part's step; its
-  verification the report of that part's implementation and the diff of the job's checkouts against their mains.
-  A part may change any repository the job holds, its own and those lent to it, and the implementation commits
-  in every checkout it changed.
-- **A part's implementation runs as the coder and its verification as the verifier,** so `agent-implementation`,
-  `model-implementation`, `agent-verification` and `model-verification` name the seat of every part's stage of
-  that kind (`docs/repositories.md`, 「An agent an item names」).
+- **Parts hand the coder the work a piece at a time.** The coder runs on a cheaper model, which keeps to a short
+  instruction better than a long one, so an investigation whose list is more than one coder turn carries well
+  divides it into parts: its turn names each with `bmo job done --part '<the steps it covers>'`, two or more, at
+  most the policy's `parts_most`, each at most `part_chars`. One part, or none, is the work as one line. The parts
+  are the investigation's alone; no later stage names or changes one. The report the parts were named with is kept
+  on the job as its finding.
+- **The plan then runs the investigation, one implementation for each part in the order they were named, and one
+  verification of the whole work.** A job of n parts runs n + 2 stages. Each part's implementation is examined as
+  every implementation is, and its pass hands the next part's implementation over. The verifier rules once, after
+  the last part: its fail sends the last part's implementation the work again with its grounds, and its pass
+  hands over the close.
+- **What a part's turns are given:** each implementation the investigation's report and its part's step; the
+  verification the report of the last implementation, the investigation's report as the plan, and the diff of the
+  job's checkouts against their mains. A part may change any repository the job holds, its own and those lent to
+  it, and the implementation commits in every checkout it changed.
+- **A part's implementation runs as the coder and the verification as the verifier,** so `agent-implementation`
+  and `model-implementation` name the seat of every part's implementation, and `agent-verification` and
+  `model-verification` the verification's (`docs/repositories.md`, 「An agent an item names」).
 
 ## A stage that is not examined runs on
 
@@ -442,8 +444,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   `stage_diff`). The session of the stage before is never continued: what a stage is to know of the stage before it
   is that stage's report, and nothing else of it. The investigation is given its item's goal, background and
   conversation; the implementation its goal and the investigation's report, or its own part of it; the
-  verification its goal, the report of the implementation it checks and the diff of the job's branch against its
-  main, one section per repository. The item's conversation is given to the investigation alone.
+  verification its goal, the report of the implementation it checks, the investigation's report as the plan the
+  work was to follow (`plan_told`), and the diff of the job's branch against its main, one section per
+  repository. The item's conversation is given to the investigation alone.
 - **A question, a correction, a rejection and the close go on in their stage's session:** the harness session the
   job's last turn answered on, named by the job, resumed whatever the role's own setting for keeping sessions and
   however long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road
@@ -495,8 +498,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   and finding, with the round at 1, and its `resumedFrom` names that job. It runs in the item's checkouts on the same
   job branch, so what was committed is there, and the stopped job's handoff stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
-  finding; a verification the last report the stopped job's review recorded for the stage before it, and the change
-  so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
+  finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as
+  the plan, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
   request the stage's step ends with. The investigation is not done again.
 - **The seat is the stage's seat as the item's labels name it now.** Changing the stage's `agent-<stage>` or
   `model-<stage>` label before the call resumes the stage on another seat.

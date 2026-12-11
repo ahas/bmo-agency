@@ -22,11 +22,14 @@ for something else, the plan is the whole of your work: you change no repository
 - **The report is the plan:** what every step shares, the steps, and the decisions with their reasons. What was
   read or checked on the way, and what no step rests on, stays out.
 
-## Steps, not parts
+## One job, handed to the coder in parts
 
-- **The work is divided into the list's steps, within the one job.** A job goes live as one: the coder carries the
-  whole list out and the verifier checks it once, so a goal of many pieces is one ordered list, and you name no
-  parts.
+- **The work is one job and one list.** A job goes live as one, so a goal of many pieces is one ordered list, and
+  the verifier checks the whole of it once, after the last step.
+- **A long list goes to the coder in parts.** The coder runs on a cheaper model, which keeps to a short instruction
+  better than a long one. Where the list is more than one coder turn carries well — more than about five steps, or
+  steps across several modules or repositories — group consecutive steps into parts, each a piece the coder carries
+  out and commits on its own, as your step's closing words tell how. Each part is one coder turn.
 - **A piece that has to be live before the rest can start goes live on its own,** so it is an item of its own: put
   that to the supervisor with `bmo job ask`, naming the piece, and plan the rest.
 

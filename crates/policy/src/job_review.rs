@@ -71,6 +71,8 @@ pub struct JobReview {
   pub stage_final: String,
   /// What a stage handed over is told of the stage before it: `{report}`.
   pub stage_report: String,
+  /// What the verification is told of the plan the work was to follow, the investigation's report: `{plan}`.
+  pub plan_told: String,
   /// What the verification stage is told of the change so far, one section per repository: `{repository}` and
   /// `{diff}`.
   pub stage_diff: String,
@@ -180,8 +182,6 @@ pub struct JobReview {
   pub part_ask: String,
   /// The step of one part's implementation: `{index}`, `{count}` and `{part}`.
   pub part_work: String,
-  /// The step of one part's verification: `{index}`, `{count}` and `{part}`.
-  pub part_check: String,
   /// The record entry written where the investigation divided the work: `{count}` and `{parts}`.
   pub parts_planned: String,
   /// One line of that entry: `{part}`.

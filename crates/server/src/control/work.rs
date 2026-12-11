@@ -928,10 +928,10 @@ pub fn under_title(prompt: &str, section: &str) -> String {
 /// The job of an item a resume takes up, and the stage it stopped at: the newest job that ended short past its first
 /// stage, which no job that ended with an answer has come after (docs/job-review.md, 「A stopped job resumed」).
 /// Refused 409 `nothing-to-resume` where the item has none, since a job launched from the first stage is no resume.
-async fn resumable(db: &sea_orm::DatabaseConnection, item_id: i64) -> Result<(i64, i64), Refused> {
+async fn resumable(db: &sea_orm::DatabaseConnection, item_id: i64) -> Result<(i64, i64, usize), Refused> {
   let row = one(
     db,
-    r#"SELECT "id", "review_stage" FROM "jobs"
+    r#"SELECT "id", "review_stage", "review_stages" FROM "jobs"
        WHERE "item_id" = $1 AND "review_stage" > 1
          AND ("state" = 'stopped' OR ("state" = 'ended' AND "outcome" IS NOT NULL))
          AND "id" > COALESCE(
@@ -942,7 +942,16 @@ async fn resumable(db: &sea_orm::DatabaseConnection, item_id: i64) -> Result<(i6
   .await?;
 
   match row {
-    Some(row) => Ok((row.try_get("", "id")?, row.try_get("", "review_stage")?)),
+    // The plan's length, so the stage resumed reads its seat as that plan lays its stages out
+    // (docs/job-review.md, 「Parts」).
+    Some(row) => {
+      let count = row
+        .try_get::<Option<String>>("", "review_stages")?
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        .map_or(0, |stages| stages.len());
+
+      Ok((row.try_get("", "id")?, row.try_get("", "review_stage")?, count))
+    }
     None => Err(
       Refused::new(
         StatusCode::CONFLICT,
@@ -1010,9 +1019,11 @@ impl Route for CreateJob {
     // (docs/repositories.md, 「An agent an item names」).
     let resumed = if resume { Some(resumable(db, item_id).await?) } else { None };
     let stage_seats = StageSeats::of(&item, account);
-    let first_stage = resumed.map_or(1, |(_, stage)| stage);
+    let first_stage = resumed.map_or(1, |(_, stage, _)| stage);
     let fallback_role = crate::job_review::first_stage_role();
-    let stage_seat = resumed.and_then(|(_, stage)| stage_seats.at(stage)).map(|(_, seat)| seat.clone());
+    let stage_seat = resumed
+      .and_then(|(_, stage, count)| stage_seats.at(stage, count))
+      .map(|(_, seat)| seat.clone());
     let first_role = stage_seat.as_ref().and_then(|seat| seat.role.clone()).unwrap_or(fallback_role);
     let first_seat = stage_seat.unwrap_or_else(|| stage_seats.first(&item, &first_role));
     let orderer = crate::queue::orderer::ordered_by_of(&item);
@@ -1099,7 +1110,7 @@ impl Route for CreateJob {
         orderer.into(),
         serde_json::to_string(&stage_seats).ok().into(),
         taken.into(),
-        resumed.map(|(from, _)| from).into(),
+        resumed.map(|(from, _, _)| from).into(),
       ],
     )
     .await?
@@ -3454,10 +3465,11 @@ impl StageSeats {
       .unwrap_or_else(|| crate::repositories::stage_seat(&item["labels"], "", role, true))
   }
 
-  /// What the stage at `stage`, counted from 1, names for its seat: every part's implementation runs as the
-  /// implementation's seat and every verification as the verification's (docs/job-review.md, 「Parts」).
-  fn at(&self, stage: i64) -> Option<(&str, &StageSeat)> {
-    let key = crate::job_review::stage_key(stage)?;
+  /// What the stage at `stage`, counted from 1, of a plan of `count` stages names for its seat: every part's
+  /// implementation runs as the implementation's seat and the verification as the verification's
+  /// (docs/job-review.md, 「Parts」).
+  fn at(&self, stage: i64, count: usize) -> Option<(&str, &StageSeat)> {
+    let key = crate::job_review::stage_key(stage, count)?;
 
     self.stages.get(key).map(|seat| (key, seat))
   }
@@ -3477,7 +3489,7 @@ impl StageSeats {
 async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   let row = one(
     &ground.db,
-    r#"SELECT "review_stage", "stage_seats", "item_agent", "item_model", "role", "worker_name"
+    r#"SELECT "review_stage", "review_stages", "stage_seats", "item_agent", "item_model", "role", "worker_name"
        FROM "jobs" WHERE "id" = $1"#,
     vec![id.into()],
   )
@@ -3488,7 +3500,12 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   let Some(stage) = stage else { return Ok(true) };
   let kept: Option<String> = row.try_get("", "stage_seats").map_err(|why| why.to_string())?;
   let Some(config) = StageSeats::read(kept.as_deref()) else { return Ok(true) };
-  let Some((key, seat)) = config.at(stage) else { return Ok(true) };
+  let count = row
+    .try_get::<Option<String>>("", "review_stages")
+    .map_err(|why| why.to_string())?
+    .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+    .map_or(0, |stages| stages.len());
+  let Some((key, seat)) = config.at(stage, count) else { return Ok(true) };
   let current_agent: Option<String> = row.try_get("", "item_agent").map_err(|why| why.to_string())?;
   let current_model: Option<String> = row.try_get("", "item_model").map_err(|why| why.to_string())?;
   let current_role: String = row.try_get("", "role").map_err(|why| why.to_string())?;

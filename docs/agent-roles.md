@@ -214,21 +214,20 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   and the test that shows it holds. Each step names its ground — the file and line, or the document and its
   section. What shapes the change — the approach, the place, what moves with it, the structure it follows — is
   decided in the plan or put to the supervisor, never left open; a value, a wording or a test's scaffolding is the
-  coder's. A job goes
-  live as one, so the work is divided into the list's steps within it, carried out in one implementation and
-  checked once: the scout names no parts, and a piece that has to be live before the rest is put to the
-  supervisor as an item of its own. A search too wide to read itself goes to subagents on a cheaper model, and its
+  coder's. A job goes live as one, so the work is the list's steps within it, checked once by the verifier after
+  the last of it; a list longer than one coder turn carries well is handed to the coder in parts, one coder turn
+  each, and a piece that has to be live before the rest is put to the supervisor as an item of its own. A search too wide to read itself goes to subagents on a cheaper model, and its
   report is the plan alone. It runs
   every job's investigation stage unless the item names another agent or model for it. Its line is the worker
   line, and its bundles are the worker's: `queue.read`, `web.read` and `brain.lessons`.
 - **The verifier checks the work against the plan and rules on it.** Seeded from `prompts/roles/verifier.md`, it
-  reads the plan's to-do list the coder's report quotes, or a part's step, against the diff, and confirms each
+  reads the plan the investigation left, handed to it with the coder's report, against the diff, and confirms each
   step was carried out as written with the test it names, and each check the report names passed in its record.
   It runs, writes and investigates nothing: the tests are the coder's, and a test the plan names that is missing
-  or a check with no passing record is a fail. It runs every job's verification stage, and every part's verification where the
-  investigation divided the work, unless the item names another agent or model for it; its pass hands the next
-  part's implementation or the close over, and its fail hands that part's implementation the work again. It
-  changes nothing and commits nothing. Its line and bundles are the scout's.
+  or a check with no passing record is a fail. It runs every job's verification stage, once over the whole work
+  after the last part where the investigation divided it, unless the item names another agent or model for it;
+  its pass hands the close over, and its fail hands the last implementation the work again. It changes nothing and
+  commits nothing. Its line and bundles are the scout's.
 - **Each is seeded with one agent, on no road,** so a run of it a supervisor asks goes out on that supervisor's
   own provider, model and effort until the owner sets the agent a road (「A role whose agents name no road
   follows the supervisor that asks it」). A job's stage is asked by the supervisor that ordered it, so a stage

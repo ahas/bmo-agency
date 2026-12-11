@@ -72,7 +72,9 @@ fn said(text: Option<&str>) -> Option<&str> {
 
 // The stage numbers a plan of `stages` steps holds for `key`, counted from 1 (docs/job-review.md, 「Parts」).
 fn numbers_of(key: &str, stages: i64) -> impl Iterator<Item = i64> + '_ {
-  (1..=stages).filter(move |number| crate::job_review::stage_key(*number) == Some(key))
+  let count = usize::try_from(stages).unwrap_or_default();
+
+  (1..=stages).filter(move |number| crate::job_review::stage_key(*number, count) == Some(key))
 }
 
 async fn moved(
@@ -121,7 +123,7 @@ async fn moved(
         keys.join(", ")
       ))
     })?,
-    None => crate::job_review::stage_key(current)
+    None => crate::job_review::stage_key(current, usize::try_from(total).unwrap_or_default())
       .filter(|_| !at_report)
       .ok_or_else(|| stage_passed(id, "the stage under way"))?,
   };
@@ -195,7 +197,8 @@ async fn moved(
 
   // The stage under way goes on at its new seat now: the turn carrying it is asked to end with its handoff, and the
   // same stage is handed back from it (docs/job-review.md, 「A stage moved to another seat」).
-  let under_way = !at_report && crate::job_review::stage_key(current) == Some(key);
+  let under_way = !at_report
+    && crate::job_review::stage_key(current, usize::try_from(total).unwrap_or_default()) == Some(key);
   let asked = under_way
     && super::work::move_turn(
       ground,

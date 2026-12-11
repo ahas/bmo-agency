@@ -63,6 +63,9 @@ first_stage = "Do this stage alone."
 one_stage = "## Review\n\nEnd this turn with your report. The supervisor that ordered the work examines it, and may question you, send the work back or pass it, each as a new turn in this same session."
 # What a stage handed over is told of the stage before it: that stage's report, `{report}`.
 stage_report = "\n\n## The stage before\n\n{report}"
+# What the verification is told of the plan the work was to follow, the investigation's report: `{plan}`. It checks
+# the work against the plan itself, and not only against what the coder's report says of it.
+plan_told = "\n\n## The plan\n\n{plan}"
 # What the verification stage is told of the change so far: the diff of the job's branch against its main, one
 # section per repository, with `{repository}` and `{diff}`.
 stage_diff = "\n\n## The change so far in {repository}\n\n{diff}"
@@ -85,14 +88,13 @@ run_on_ask = "\n\nThis step is not examined: no supervisor reads its report befo
 # What the turn of a stage the verifier rules on is told (docs/job-review.md, 「Stages」): the result's pass is
 # its word with `bmo job done`, and a fail leaves the word unsaid and names what does not hold.
 verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the turn, since nothing of this turn's work is left but the next part or the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the turn with that report; the implementation of this part is handed the work again."
-# What the investigation is told of parts, closed after its own step: `{parts_most}` may be named.
-part_ask = "\n\nName no parts: the work runs as one line, carried out in one implementation and checked once. A piece that has to be live before the rest can start is an item of its own: put that to your supervisor with `bmo job ask` before you end this turn."
+# What the investigation is told of parts, closed after its own step: `{parts_most}` may be named. Parts hand a
+# coder one piece of the work at a time; the verification checks the whole once, after the last part.
+part_ask = "\n\nThe list is carried out by a coder on a cheaper model, which keeps to a short instruction better than a long one. Where it is more than one coder turn carries well, more than about five steps or steps across several modules or repositories, group the steps in order into parts, each a piece the coder carries out and commits on its own, and name each with `bmo job done --part '<the steps it covers>'`, at most {parts_most}. Each part is one coder turn; the verifier checks the whole work once, after the last. A piece that has to be live before the rest can start is an item of its own: put that to your supervisor with `bmo job ask` before you end this turn."
 # The step of one part's implementation, in the head and the plan: `{index}`, `{count}` and `{part}`.
 part_work = "Implementation, part {index} of {count}: {part}. Do this part alone, commit every change it makes in its checkout, and end with its report."
-# The step of one part's verification: `{index}`, `{count}` and `{part}`.
-part_check = "Verification, part {index} of {count}: {part}. Check this part against the goal, change nothing and commit nothing, and report whether it passes; add nothing the goal does not ask."
 # The record entry written where the investigation divided the work: `{count}` and `{parts}`, a line each.
-parts_planned = "The investigation divided the work into {count} parts, each in its own implementation and verification:\n{parts}"
+parts_planned = "The investigation divided the work into {count} parts, each in its own implementation, and one verification of the whole after the last:\n{parts}"
 # One line of that entry: `{part}`.
 parts_planned_line = "- {part}"
 # What a word that names one part only says: the work still runs as one line, `{part}` its words.
@@ -145,10 +147,8 @@ live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600
-# How many parts one investigation may name: none, since a job goes live as one and its work runs as one line,
-# carried out in one implementation and checked once (docs/job-review.md, 「Parts」); and how many characters one
-# part's words may hold.
-parts_most = 0
+# How many parts one investigation may name, and how many characters one part's words may hold.
+parts_most = 8
 part_chars = 600
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.

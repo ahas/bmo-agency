@@ -2792,8 +2792,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   store holds, `worker` where it names none, and refuses another 422 `unknown-role`; an assignment answers it as
   `roleName`. A job's stages run as the plan's roles, the scout, the coder and the verifier
   (`policy/job-review.toml`), and its own `roleName` is the role of the stage under way; where the investigation
-  divided the work, each part's implementation runs as the coder and its verification as the verifier
-  (`docs/job-review.md`, 「Parts」). Each stage's run holds a
+  divided the work, each part's implementation runs as the coder and the one verification after them as the
+  verifier (`docs/job-review.md`, 「Parts」). Each stage's run holds a
   slot of that role keyed by the checkout, goes out on the stage's model, the repository's pin or the road of an
   agent of that role (「A job goes out on the road of an agent of its role」 below), in a session of that role's
   started for each turn and ended with it, and resumes the session the role keeps at that checkout on that
@@ -3023,8 +3023,8 @@ service.
   stage passes, a part's implementation and verification among them, empty for a job of one stage; `stageSeats`,
   each of those steps in the same order, each with the `role` it runs as and the `agent`, `provider` and `model`
   its own turn went out on — `taken` says whether that turn has settled its seat, and where the investigation
-  divided the work `parts` says how many parts there are, `part` names the one the stage works and `partIndex`
-  its place among them (`docs/job-review.md`, 「Stages」); a
+  divided the work `parts` says how many parts there are, and on each part's implementation `part` names the one
+  it works and `partIndex` its place among them (`docs/job-review.md`, 「Stages」); a
   stage the job has not reached answers with the role its plan names and `taken` false, and the array is empty
   for a job of one stage; `stage`, the stage under way counted from 1, or null for the final report; `round`;
   `check`, the check due now, kept while a question of it is out and null while a work turn runs or its
@@ -3146,8 +3146,8 @@ service.
   what its work is to reach, or the one text of an item raised before a goal was one of its fields. The
   investigation stage's turn carries two words more of the item, each under its own heading: what stands around
   its work, and the words it was asked in. The stages after it are given the goal and the report of the stage
-  before — each part's implementation the investigation's report, and its verification that implementation's
-  report — and the verification the change's diff as well; the item's background and conversation reach no other
+  before — each part's implementation the investigation's report, and the verification the last implementation's
+  report with the investigation's report as the plan — and the verification the change's diff as well; the item's background and conversation reach no other
   stage (`docs/job-review.md`, 「The turns the review asks for」 and 「Parts」). No work order is written into a prompt, and the
   item's rewrites and notes reach no launch. A note the item gains while its job runs is carried to the job by the
   road below, never by its prompt; the report trailer every job is held to is no part of the prompt and stands in
