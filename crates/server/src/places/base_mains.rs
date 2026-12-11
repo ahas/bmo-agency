@@ -1,8 +1,9 @@
 //! An idle base checkout's main brought up to the remote's (docs/worker-slots.md, 「The base checkout's main
-//! brought up to the remote's」): the close moves the remote's main alone, and the base is what other
-//! repositories build against and what a new support worktree is detached at. Only a fast-forward moves it,
-//! and only where nothing holds the base. A base left on a job's branch that main already holds is put back on
-//! main, so what builds against it by path sees what landed.
+//! brought up to the remote's」): the close moves the remote's main alone, and main read off the base is what a
+//! new support worktree is detached at. Only a fast-forward moves it, and only where nothing holds the base. A
+//! base left on a job's branch that main already holds is put back on main. Beside it each repository's main copy
+//! is kept on the remote's main whatever its base stands on (「The main copies」): what other repositories build
+//! against by path in their job trees.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -22,12 +23,13 @@ pub enum Remote {
 }
 
 /// What one pass did, by repository: the bases whose main it moved, those it put back on main from a job's
-/// branch, and those git refused to move.
+/// branch, those git refused to move, and the main copies it made or moved.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Pass {
   pub moved: Vec<String>,
   pub returned: Vec<String>,
   pub refused: Vec<String>,
+  pub copied: Vec<String>,
 }
 
 // What became of one base's main.
@@ -47,10 +49,18 @@ struct Brought {
 /// holds, and each refusal said on the error stream.
 pub async fn pass(ground: &Ground, remote: Remote) -> Result<Pass, String> {
   let mut pass = Pass::default();
+  let every = repositories::every(&ground.db).await.map_err(|fault| fault.to_string())?;
+  let root = super::job_trees::mirrored_root(&every);
 
-  for repository in repositories::every(&ground.db).await.map_err(|fault| fault.to_string())? {
+  for repository in every {
     if repository.umbrella || repository.node.as_deref().is_some_and(|node| !node.is_empty()) {
       continue;
+    }
+
+    match keep_copy(ground, &repository, root.as_deref(), remote).await {
+      Ok(true) => pass.copied.push(repository.name.clone()),
+      Ok(false) => {}
+      Err(why) => eprintln!("{}: its main copy was not kept on the remote's main: {why}", repository.name),
     }
 
     match bring_up(ground, &repository, remote).await {
@@ -75,6 +85,10 @@ pub async fn pass(ground: &Ground, remote: Remote) -> Result<Pass, String> {
 
   for name in &pass.returned {
     println!("{name}: its base checkout put back on main from a landed job's branch");
+  }
+
+  for name in &pass.copied {
+    println!("{name}: its main copy stands on the remote's main");
   }
 
   Ok(pass)
@@ -135,6 +149,82 @@ async fn bring_up(ground: &Ground, repository: &Repository, remote: Remote) -> R
   .map_err(|why| why.to_string())?
 }
 
+// A repository's main copy kept on the remote's main (「The main copies」): made where it is missing, moved where
+// the remote's main moved, and set up as every checkout agency moves under its installs is. It takes none of the
+// base's locks and asks nothing of what holds the base, since it is a worktree of its own that only this pass
+// moves: what people or jobs leave open in the base, or the branch it stands on, never reaches it. Answers whether
+// it was made or moved.
+async fn keep_copy(
+  ground: &Ground,
+  repository: &Repository,
+  root: Option<&Path>,
+  remote: Remote,
+) -> Result<bool, String> {
+  let base = crate::queue::paths::resolve(&repository.path);
+
+  if !base.join(".git").exists() {
+    return Ok(false);
+  }
+
+  let Some(copy) = root.and_then(|root| super::job_trees::main_copy_path(&ground.roots.data, &base, root))
+  else {
+    return Ok(false);
+  };
+  let base = base.to_string_lossy().into_owned();
+  let installers = Installers::of(ground);
+
+  tokio::task::spawn_blocking(move || {
+    let Some((main, follows)) = remote_main(&base) else { return Ok(false) };
+
+    if remote == Remote::Fetched {
+      git_at(&base, &["fetch", "--quiet", &follows, &main])?;
+    }
+
+    keep_main_copy(&base, &copy, &installers)
+  })
+  .await
+  .map_err(|why| why.to_string())?
+}
+
+/// The main copy of the base at `base` standing at `copy`, detached at the remote's main: a worktree of the base
+/// made where none stands, its head moved to the remote's main where that moved and what was left in it put away,
+/// and the repository's setup run after either. A folder standing there that is no worktree is somebody's and is
+/// left. Answers whether the copy was made or moved.
+pub fn keep_main_copy(base: &str, copy: &Path, installers: &Installers) -> Result<bool, String> {
+  let Some((main, follows)) = remote_main(base) else { return Ok(false) };
+  let Ok(theirs) = git_at(
+    base,
+    &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/{follows}/{main}^{{commit}}")],
+  ) else {
+    return Ok(false);
+  };
+  let at = copy.to_string_lossy().into_owned();
+
+  if copy.join(".git").exists() {
+    if git_at(&at, &["rev-parse", "HEAD"]).is_ok_and(|head| head == theirs) {
+      return Ok(false);
+    }
+
+    git_at(&at, &["checkout", "--detach", "--force", "--quiet", &theirs])?;
+  } else {
+    if std::fs::read_dir(copy).is_ok_and(|mut entries| entries.next().is_some()) {
+      return Err(format!("{at} stands and is no main copy, so none is made there"));
+    }
+
+    if let Some(parent) = copy.parent() {
+      std::fs::create_dir_all(parent).map_err(|why| format!("{}: {why}", parent.display()))?;
+    }
+
+    git_at(base, &["worktree", "add", "--detach", "--quiet", &at, &theirs])?;
+  }
+
+  if let Err(why) = set_up(copy, installers, false) {
+    eprintln!("{at}: its main copy moved, and its setup failed: {why}");
+  }
+
+  Ok(true)
+}
+
 // The repository's main and the remote it follows, else `origin`, where the base is a checkout and that
 // remote is one it has.
 pub(super) fn main_and_remote(base: &str) -> Option<(String, String)> {
@@ -149,6 +239,26 @@ pub(super) fn main_and_remote(base: &str) -> Option<(String, String)> {
     .unwrap_or_else(|| "origin".to_owned());
 
   git_at(base, &["remote", "get-url", &follows]).ok().map(|_| (main, follows))
+}
+
+// The repository's main as its remote names it, whatever branch the base stands on: the remote's own `HEAD`, else
+// its `main`, else its `master`, else main as read off the base; with the remote that main follows, else `origin`.
+// None where the base is no checkout or names no remote.
+fn remote_main(base: &str) -> Option<(String, String)> {
+  let (fallback, follows) = main_and_remote(base)?;
+  let known = |branch: &str| {
+    git_at(base, &["rev-parse", "--verify", "--quiet", &format!("refs/remotes/{follows}/{branch}")]).is_ok()
+  };
+  let named =
+    git_at(base, &["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{follows}/HEAD")])
+      .ok()
+      .and_then(|head| head.split_once('/').map(|(_, branch)| branch.to_owned()))
+      .filter(|branch| !branch.is_empty());
+  let main = named
+    .or_else(|| ["main", "master"].into_iter().find(|branch| known(branch)).map(str::to_owned))
+    .unwrap_or(fallback);
+
+  Some((main, follows))
 }
 
 // The remote's main fetched into what git here knows of it.

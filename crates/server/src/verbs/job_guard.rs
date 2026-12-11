@@ -18,6 +18,7 @@ use crate::command_reading::writes::{
   Checkouts, DeployTree, ForeignCheckout, STRUCTURE_DOCUMENT, SealedTree,
 };
 use crate::control::claude_accounts::{accounts, machine_config_dir};
+use crate::places::job_trees::MAINS;
 use crate::queue::holds::JOB_HOLDER;
 use crate::queue::paths::resolve;
 use crate::queue::workers::{Worker, job_tree_of, workers};
@@ -266,9 +267,54 @@ impl JobGround for StoreGround {
         job_tree_of(&checkout.cwd, &base.cwd)
       })
       .collect();
+    let bases: Vec<(String, String)> = known
+      .iter()
+      .filter(|base| {
+        base.name == base.repository() && base.node.is_none() && !base.cwd.is_empty() && !base.umbrella
+      })
+      .map(|base| (base.repository().to_owned(), path(base)))
+      .collect();
+    let checkouts = with_main_copies(checkouts, &trees, &bases);
 
     through_trees(checkouts, &trees)
   }
+}
+
+/// The checkouts with the main copies a job's trees link their sibling repositories to, each guarded as another
+/// worker's checkout by its own spelling (docs/worker-slots.md, 「The main copies」): the copy of every base below a
+/// tree's mirrored folder stands at that path under its workbench's main copies, and a job borrows the repository to
+/// change it, as it borrows any checkout. Each `(top, mirrored)` is a job tree's top and the folder it mirrors, and
+/// each base is its repository with its path.
+pub fn with_main_copies(
+  mut checkouts: Checkouts,
+  trees: &[(PathBuf, PathBuf)],
+  bases: &[(String, String)],
+) -> Checkouts {
+  for (top, mirrored) in trees {
+    let Some(mains) = top.parent().and_then(Path::parent).map(|workbench| workbench.join(MAINS)) else {
+      continue;
+    };
+
+    for (repository, base) in bases {
+      let Ok(below) = Path::new(base).strip_prefix(mirrored) else { continue };
+
+      if below.as_os_str().is_empty() {
+        continue;
+      }
+
+      let cwd = mains.join(below).to_string_lossy().into_owned();
+
+      if !checkouts.foreign.iter().any(|checkout| checkout.cwd == cwd) {
+        checkouts.foreign.push(ForeignCheckout {
+          worker: format!("{repository} (main copy)"),
+          repository: repository.clone(),
+          cwd,
+        });
+      }
+    }
+  }
+
+  checkouts
 }
 
 // The checkouts again as a job tree's links spell them (docs/worker-slots.md, 「Names and places」): the sibling

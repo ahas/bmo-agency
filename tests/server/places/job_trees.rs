@@ -1,6 +1,7 @@
 //! A job tree's links to what its job holds (docs/worker-slots.md, 「A checkout lent to a job」): a consumer's tree
 //! reaches a lent library's checkout where it reaches the library, the library's tree reaches the consumer's, and
-//! both read their base checkouts again once nothing is held, the base checkouts themselves untouched.
+//! both read their base checkouts again once nothing is held, the base checkouts themselves untouched; a base with a
+//! main copy is read at the copy, and a leftover worktree is left unlinked (「The main copies」).
 
 use std::path::{Path, PathBuf};
 
@@ -140,4 +141,80 @@ fn a_checkout_standing_in_no_job_tree_is_left_as_it_stands() {
 
   assert!(layout.real.join("bmo/base/chat").symlink_metadata().unwrap().is_dir());
   assert_eq!(std::fs::read_to_string(layout.real.join("bmo/base/chat/who")).unwrap(), "base");
+}
+
+// A main copy standing for `below` under the workbench's main copies: a worktree's `.git` file and a file saying
+// which it is.
+fn main_copy(layout: &Layout, below: &str) -> PathBuf {
+  let copy = layout.root.path().join("mains").join(below);
+
+  std::fs::create_dir_all(&copy).unwrap();
+  std::fs::write(copy.join(".git"), "gitdir: elsewhere\n").unwrap();
+  std::fs::write(copy.join("who"), "main").unwrap();
+
+  copy
+}
+
+#[test]
+fn a_sibling_with_a_main_copy_is_read_at_its_main_copy() {
+  let layout = Layout::new();
+  let copy = main_copy(&layout, "bmo/base/chat");
+
+  wire(&shown(&layout.consumer), &layout.base("bmo/services/receiver"), &[]).unwrap();
+
+  let base = layout.consumer.join("../../base");
+
+  assert!(
+    !base.symlink_metadata().unwrap().file_type().is_symlink(),
+    "a folder holding a copy is real"
+  );
+  assert_eq!(linked(&base.join("chat")), Some(copy));
+  assert_eq!(linked(&base.join("sdk")), Some(layout.real.join("bmo/base/sdk")), "no copy, the base");
+  assert_eq!(std::fs::read_to_string(base.join("chat/who")).unwrap(), "main");
+}
+
+#[test]
+fn a_lent_checkout_is_read_over_its_main_copy() {
+  let layout = Layout::new();
+
+  main_copy(&layout, "bmo/base/chat");
+  wire(
+    &shown(&layout.consumer),
+    &layout.base("bmo/services/receiver"),
+    &[layout.held_library()],
+  )
+  .unwrap();
+
+  assert_eq!(linked(&layout.consumer.join("../../base/chat")), Some(layout.library.clone()));
+
+  wire(&shown(&layout.consumer), &layout.base("bmo/services/receiver"), &[]).unwrap();
+
+  assert_eq!(
+    std::fs::read_to_string(layout.consumer.join("../../base/chat/who")).unwrap(),
+    "main",
+    "given back, the copy again"
+  );
+}
+
+#[test]
+fn a_leftover_worktree_is_left_unlinked() {
+  let layout = Layout::new();
+  let leftover = layout.real.join("bmo/services/receiver-old");
+
+  std::fs::create_dir_all(&leftover).unwrap();
+  std::fs::write(leftover.join(".git"), "gitdir: elsewhere\n").unwrap();
+  std::os::unix::fs::symlink(&leftover, layout.consumer.join("../receiver-old")).unwrap();
+
+  wire(&shown(&layout.consumer), &layout.base("bmo/services/receiver"), &[]).unwrap();
+
+  assert!(
+    layout.consumer.join("../receiver-old").symlink_metadata().is_err(),
+    "no link to a leftover worktree"
+  );
+  assert_eq!(
+    linked(&layout.consumer.join("../telegram")),
+    Some(layout.real.join("bmo/services/telegram")),
+    "a base no copy stands for is read as it stands"
+  );
+  assert!(leftover.join(".git").exists(), "the leftover itself is untouched");
 }

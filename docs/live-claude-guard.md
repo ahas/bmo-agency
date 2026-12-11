@@ -165,8 +165,9 @@
   checkout's that holds it, so a write in the job's own checkout is never read as the enclosing one's. A job's
   own checkout or one it borrowed that stands in a job tree under the data root reaches the other checkouts and
   umbrellas through the tree's links (`docs/worker-slots.md`, 「Names and places」), so each of those is also
-  read as spelled through the tree, beside its own path. A program that is no job's, or a store the hook cannot read, makes no checkout
-  another worker's.
+  read as spelled through the tree, beside its own path. The main copies the tree's links name are other workers'
+  checkouts too, each read by its own path as its repository's (`docs/worker-slots.md`, 「The main copies」). A
+  program that is no job's, or a store the hook cannot read, makes no checkout another worker's.
 - **What it refuses of a shell command** that names such a checkout, read the way the shell splits it —
   behind assignments and runners, and inside the text handed to a shell's `-c` or to `eval`:
   - a redirect into it;

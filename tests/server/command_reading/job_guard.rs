@@ -8,7 +8,7 @@ use agency_server::command_reading::job_guard::JobGround;
 use agency_server::command_reading::testbed::Classified;
 use agency_server::command_reading::writes::{Checkouts, DeployTree, ForeignCheckout, SealedTree};
 use agency_server::verbs::agent_status::{CLOSED_INPUT, Refuses, shell_hook};
-use agency_server::verbs::job_guard::through_trees;
+use agency_server::verbs::job_guard::{through_trees, with_main_copies};
 use serde_json::{Value, json};
 
 const HOME: &str = "/home/tester";
@@ -376,6 +376,39 @@ async fn a_write_through_a_job_tree_s_link_is_a_write_in_the_checkout_it_names()
   assert!(
     refused(answered("echo x > /home/tester/repos/web/a.md", JOB, &stand).await).contains("web's checkout")
   );
+}
+
+// The main copies a job tree links its sibling repositories to are another worker's checkouts by their own spelling
+// too (docs/worker-slots.md, 「The main copies」): a write there is refused, naming the repository to borrow, while the
+// job's own worktree stays its own.
+#[tokio::test]
+async fn a_write_in_a_main_copy_is_a_write_in_another_worker_s_checkout() {
+  let tree = "/home/tester/data/workbench/agency-w2/tree";
+  let checkouts = Checkouts {
+    own: vec![format!("{tree}/agency")],
+    foreign: vec![],
+    sealed: vec![],
+  };
+  let trees = [(tree.into(), "/home/tester/repos".into())];
+  let bases = [
+    ("web".to_owned(), "/home/tester/repos/web".to_owned()),
+    ("agency".to_owned(), "/home/tester/repos/agency".to_owned()),
+  ];
+  let stand = Stand {
+    checkouts: through_trees(with_main_copies(checkouts, &trees, &bases), &trees),
+    ..Stand::default()
+  };
+  let reason = refused(answered("echo x > /home/tester/data/workbench/mains/web/a.md", JOB, &stand).await);
+
+  assert!(reason.contains("web (main copy)'s checkout"), "{reason}");
+  assert!(reason.contains("bmo job borrow web"), "{reason}");
+
+  let reason = file_answer("Edit", "/home/tester/data/workbench/mains/web/src/a.ts", &stand)
+    .await
+    .unwrap();
+
+  assert!(reason.contains("it edits a file there"), "{reason}");
+  assert_eq!(file_answer("Write", &format!("{tree}/agency/src/a.rs"), &stand).await, None);
 }
 
 #[tokio::test]

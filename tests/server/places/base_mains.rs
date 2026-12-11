@@ -1,16 +1,26 @@
 //! An idle base checkout's main brought up to the remote's (docs/worker-slots.md, 「The base checkout's main
 //! brought up to the remote's」): fast-forwarded in place where the base has it checked out, the branch alone
 //! where nothing does, and left where something holds the base, an open file stands in the way, or main is
-//! ahead of the remote's; and a base on a job's branch main already holds put back on main.
+//! ahead of the remote's; a base on a job's branch main already holds put back on main; and each repository's main
+//! copy kept on the remote's main whatever its base stands on (「The main copies」).
 
 use std::path::Path;
 
-use agency_server::places::base_mains::{Pass, Remote, pass};
+use agency_server::places::Ground;
+use agency_server::places::base_mains::{Pass, Remote};
 
 use crate::support::git::{at, git};
 use crate::support::grounds::ground_on;
 use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
+
+// One pass, read for what it did to the bases alone: the main copies it keeps beside them are read on their own.
+async fn pass(ground: &Ground, remote: Remote) -> Result<Pass, String> {
+  agency_server::places::base_mains::pass(ground, remote).await.map(|done| Pass {
+    copied: vec![],
+    ..done
+  })
+}
 
 // A base checkout on main with one commit, following a bare remote that holds the same.
 fn base_with_remote(home: &Path) -> (String, String) {
@@ -76,6 +86,7 @@ async fn a_close_from_a_support_worktree_moves_the_idle_base_checkout_unless_som
       moved: vec!["repo".into()],
       returned: vec![],
       refused: vec![],
+      copied: vec![],
     }
   );
   assert_eq!(
@@ -96,6 +107,7 @@ async fn a_close_from_a_support_worktree_moves_the_idle_base_checkout_unless_som
       moved: vec![],
       returned: vec![],
       refused: vec!["repo".into()],
+      copied: vec![],
     }
   );
   assert_eq!(main_of(&base), landed);
@@ -139,6 +151,7 @@ async fn a_push_from_elsewhere_is_fetched_and_a_base_on_a_landed_jobs_branch_com
       moved: vec!["repo".into()],
       returned: vec!["repo".into()],
       refused: vec![],
+      copied: vec![],
     },
     "what the job's own push recorded moves main, and the spent branch gives the base back"
   );
@@ -160,6 +173,7 @@ async fn a_push_from_elsewhere_is_fetched_and_a_base_on_a_landed_jobs_branch_com
       moved: vec!["repo".into()],
       returned: vec![],
       refused: vec![],
+      copied: vec![],
     }
   );
   assert_eq!(main_of(&base), far, "main is brought up once fetched");
@@ -212,6 +226,47 @@ async fn a_base_on_a_branch_that_is_not_spent_or_not_a_jobs_stays_where_it_stand
     "work/8-0123abcd",
     "work main does not hold keeps the base on its branch"
   );
+}
+
+// A repository's main copy stands on the remote's main whatever its base stands on: made at the first pass, moved
+// when the remote's main moves though the base is on another branch with a file open, and left where nothing moved
+// (docs/worker-slots.md, 「The main copies」).
+#[tokio::test]
+async fn a_main_copy_follows_the_remote_s_main_whatever_its_base_stands_on() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground_on(scratch.db().clone(), home.path());
+  let (base, remote) = base_with_remote(home.path());
+  let elsewhere = at(&home.path().join("elsewhere"));
+  let root = Path::new(&base).parent().unwrap().to_path_buf();
+  let copy =
+    agency_server::places::job_trees::main_copy_path(&ground.roots.data, Path::new(&base), &root).unwrap();
+  let head = |at: &Path| git(&["-C", &at.to_string_lossy(), "rev-parse", "HEAD"]);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+
+  let first = agency_server::places::base_mains::pass(&ground, Remote::AsKnown).await.unwrap();
+
+  assert_eq!(first.copied, vec!["repo".to_owned()], "the first pass makes the copy");
+  assert_eq!(head(&copy), main_of(&base), "the copy stands on the remote's main");
+
+  // The base left on a branch of someone's with a file open, and main moved from elsewhere.
+  on_job_branch(&base, "feature");
+  std::fs::write(Path::new(&base).join("draft.txt"), "open\n").unwrap();
+  git(&["clone", "-q", &remote, &elsewhere]);
+
+  let far = pushed(&elsewhere, "far.txt");
+  let moved = agency_server::places::base_mains::pass(&ground, Remote::Fetched).await.unwrap();
+
+  assert_eq!(moved.copied, vec!["repo".to_owned()], "{moved:?}");
+  assert_eq!(head(&copy), far, "the copy follows the remote's main");
+  assert!(copy.join("far.txt").exists(), "the copy's tree is main's");
+  assert!(!copy.join("draft.txt").exists(), "what is open in the base never reaches the copy");
+  assert_eq!(standing(&base), "feature", "the base stays where it stands");
+
+  let still = agency_server::places::base_mains::pass(&ground, Remote::Fetched).await.unwrap();
+
+  assert!(still.copied.is_empty(), "a copy on the remote's main is left: {still:?}");
 }
 
 // The base put on a new branch where it stands, its main written down beside it as a launch writes it.

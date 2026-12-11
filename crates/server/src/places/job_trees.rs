@@ -1,7 +1,8 @@
 //! A support checkout's job tree under the data root's workbench (docs/worker-slots.md, 「Names and places」): the
 //! folder each launch's worktree is made in, the sibling repositories its code reaches by relative paths standing
-//! beside it as links to their base checkouts, or to the checkouts its job holds of them (「A checkout lent to a
-//! job」), and the whole tree taken away once its job has ended (「A support checkout after its job」).
+//! beside it as links to their main copies, else their base checkouts, or to the checkouts its job holds of them
+//! (「A checkout lent to a job」), and the whole tree taken away once its job has ended (「A support checkout after
+//! its job」).
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -29,6 +30,18 @@ pub fn mirrored_root(repositories: &[Repository]) -> Option<PathBuf> {
   }
 
   Some(root)
+}
+
+/// The folder the repositories' main copies stand in under a workbench (docs/worker-slots.md, 「The main copies」),
+/// each at the path its base stands at below the mirrored root, so a job tree reads them where it reads the bases.
+pub const MAINS: &str = "mains";
+
+/// Where the main copy of the base at `base` stands: under the data root's workbench, at the base's path below the
+/// mirrored root; none for a base outside it.
+pub fn main_copy_path(data_root: &Path, base: &Path, root: &Path) -> Option<PathBuf> {
+  let below = base.strip_prefix(root).ok()?;
+
+  (below.components().next().is_some()).then(|| data_root.join("workbench").join(MAINS).join(below))
 }
 
 /// The folder a new support checkout of `repository` is made at: under the data root's workbench, by its name.
@@ -85,13 +98,15 @@ pub struct Held {
 }
 
 /// The links of a checkout's job tree set to what its job holds now (docs/worker-slots.md, 「A checkout lent to a
-/// job」): the folder of each held checkout's base reached through a link to that checkout, the folders above it made
-/// real folders of links where they were one link, and every other entry linked to the real one again, a folder of
-/// links nothing held stands below folded back into one link. Each entry is settled from what is held, so a link an
-/// earlier job left goes; a link is never followed, nor anything but a link removed. Nothing for a checkout that
-/// stands in no job tree.
+/// job」): the folder of each held checkout's base reached through a link to that checkout, a base with a main copy
+/// reached through a link to that copy (「The main copies」), the folders above either made real folders of links
+/// where they were one link, a worktree no main copy stands for left unlinked, and every other entry linked to the
+/// real one again, a folder of links nothing held or copied stands below folded back into one link. Each entry is
+/// settled from what is held and copied, so a link an earlier job left goes; a link is never followed, nor anything
+/// but a link removed. Nothing for a checkout that stands in no job tree.
 pub fn wire(cwd: &str, base_cwd: &str, held: &[Held]) -> Result<(), String> {
   let Some((top, real)) = job_tree_of(cwd, base_cwd) else { return Ok(()) };
+  let mains = top.parent().and_then(Path::parent).map(|workbench| workbench.join(MAINS));
   let own = crate::queue::paths::resolve(cwd);
   let own = own.strip_prefix(&top).map_err(|why| why.to_string())?.to_path_buf();
   let wanted: Vec<(PathBuf, PathBuf)> = held
@@ -104,17 +119,19 @@ pub fn wire(cwd: &str, base_cwd: &str, held: &[Held]) -> Result<(), String> {
     })
     .collect();
 
-  settle(&top, &real, Path::new(""), &own, &wanted)
+  settle(&top, &real, Path::new(""), &own, &wanted, mains.as_deref())
 }
 
 // One real folder of a job tree settled against the folder it mirrors: `below` is its path under the tree's top,
-// `own` the worktree's, and `wanted` each held checkout's path there with its folder.
+// `own` the worktree's, `wanted` each held checkout's path there with its folder, and `mains` the folder of the main
+// copies standing for the mirrored one, where there is one.
 fn settle(
   at: &Path,
   mirrored: &Path,
   below: &Path,
   own: &Path,
   wanted: &[(PathBuf, PathBuf)],
+  mains: Option<&Path>,
 ) -> Result<(), String> {
   let names: BTreeSet<OsString> = [mirrored, at]
     .iter()
@@ -127,6 +144,7 @@ fn settle(
     let standing = link.symlink_metadata().ok();
     let is_link = standing.as_ref().is_some_and(|meta| meta.file_type().is_symlink());
     let is_folder = standing.as_ref().is_some_and(|meta| meta.is_dir());
+    let copy = mains.map(|mains| mains.join(&name));
 
     if path == own {
       continue;
@@ -134,7 +152,7 @@ fn settle(
 
     if own.starts_with(&path) {
       if is_folder {
-        settle(&link, &real, &path, own, wanted)?;
+        settle(&link, &real, &path, own, wanted, copy.as_deref())?;
       }
 
       continue;
@@ -158,7 +176,47 @@ fn settle(
       }
 
       if standing.is_none() || is_link || is_folder {
-        settle(&link, &real, &path, own, wanted)?;
+        settle(&link, &real, &path, own, wanted, copy.as_deref())?;
+      }
+
+      continue;
+    }
+
+    // A base read at its main copy, not at the checkout people and jobs work in (「The main copies」).
+    if let Some(copy) = copy.as_deref().filter(|copy| copy.join(".git").exists()) {
+      if is_folder && !is_link {
+        if !only_links(&link) {
+          continue;
+        }
+
+        std::fs::remove_dir_all(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+      }
+
+      point(&link, copy)?;
+
+      continue;
+    }
+
+    // A folder holding main copies below it: a real folder of links, settled entry by entry.
+    if let Some(copy) = copy.as_deref().filter(|copy| copy.is_dir()) {
+      if is_link {
+        std::fs::remove_file(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+      }
+
+      if standing.is_none() || is_link {
+        std::fs::create_dir(&link).map_err(|why| format!("{}: {why}", link.display()))?;
+      }
+
+      settle(&link, &real, &path, own, wanted, Some(copy))?;
+
+      continue;
+    }
+
+    // A worktree no main copy stands for is a leftover of someone's work, no repository's code: left unlinked, so
+    // a search through the tree never reads it for the repository it was cut from.
+    if real.join(".git").is_file() {
+      if is_link {
+        std::fs::remove_file(&link).map_err(|why| format!("{}: {why}", link.display()))?;
       }
 
       continue;
@@ -173,7 +231,7 @@ fn settle(
         std::fs::remove_file(&link).map_err(|why| format!("{}: {why}", link.display()))?;
       }
     } else if is_folder {
-      settle(&link, &real, &path, own, &[])?;
+      settle(&link, &real, &path, own, &[], None)?;
 
       if real.is_dir() && only_links(&link) {
         std::fs::remove_dir_all(&link).map_err(|why| format!("{}: {why}", link.display()))?;

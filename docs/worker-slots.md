@@ -106,8 +106,11 @@
     machine stands in — umbrellas, node bases and bases that are no checkout passed over — and the worktree
     stands at the base's path below it, so `tree/services/<name>` for a base at `<root>/services/<name>`. Every
     other entry of each folder on the way down is a link to the real one, so the sibling repositories a
-    repository reaches by relative paths stand where it looks for them, and read as their base checkouts but
-    where its job holds a checkout of theirs (「A checkout lent to a job」);
+    repository reaches by relative paths stand where it looks for them. A sibling reads as its main copy
+    (「The main copies」), else as its base checkout, but where its job holds a checkout of it (「A checkout lent
+    to a job」); a worktree standing among them that no main copy stands for, a leftover of someone's work, is
+    left unlinked, so no search through the tree reads it for the repository it was cut from. The links are
+    settled again at every launch;
   - **for a base that is no checkout,** the `tree` folder itself, empty.
 
   The folder is written on the slot's record when the slot is first made, so the root is read once.
@@ -424,8 +427,9 @@
 ## The base checkout's main brought up to the remote's
 
 - **The close moves the remote's main alone,** so the repository's main on this machine is agency's to bring
-  up. The base checkout is what other repositories build against by path, and main read off it is what a new
-  support worktree is detached at (「Names and places」), so a main left behind breaks both.
+  up. Main read off the base checkout is what a new support worktree is detached at (「Names and places」), so a
+  main left behind hands a job old code; what other repositories build against by path is the main copy
+  (「The main copies」), kept apart from the base.
 - **What moves:** the repository's main branch, read off the base checkout (「A job's own checkout」), brought
   up to the same branch on the remote that branch follows, else `origin`, by a fast-forward alone. A main
   ahead of the remote's, or gone apart from it, is left as it stands.
@@ -450,6 +454,23 @@
   a close run here pushes from a checkout of the same repository and git records the remote's main as it
   pushes; and every ten minutes on a clock of its own, with the remote's main fetched first, which brings what
   was pushed from elsewhere, a node's checkout among it. Only on agency's own data root.
+
+## The main copies
+
+- **Each repository whose base is a git checkout on this machine has a main copy:** a worktree of its base,
+  detached at its remote's main — the remote's `HEAD`, else its `main`, else its `master` — standing under the
+  workbench's `mains` folder at the path its base stands at below the folder the job trees mirror. An umbrella and
+  a base on a node have none.
+- **It is what other repositories read and build against by path.** A job tree links each sibling repository
+  to its main copy where one stands (「Names and places」), so a job compiles and tests against what landed,
+  whatever the base checkout holds: people and harness sessions work in the base, on any branch and with files
+  open, and none of it reaches a job.
+- **Only the pass that brings the bases' mains up moves it** (「The base checkout's main brought up to the
+  remote's」): made where it is missing, moved to the remote's main where that moved, what was left in it put
+  away, and the repository's setup run after either. It takes none of the base's locks and asks nothing of what
+  holds the base. A folder standing where a copy goes that is no worktree is somebody's and is left.
+- **No job writes in one.** The job guard reads every main copy as another worker's checkout, by its own path as
+  well as through the trees, and names the repository to borrow (`docs/live-claude-guard.md`).
 
 ## Checkouts on the nodes
 
