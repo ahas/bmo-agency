@@ -325,7 +325,13 @@ async fn offered_now(
   let outcome = offered.iter().find(|(id, _)| *id == word).map(|(_, outcome)| *outcome);
   let note = account(outcome);
 
-  line(db, job, &run, "note", &note).await;
+  for (id, outcome) in &offered {
+    tell(db, job, &run, *id, Some(*outcome)).await;
+  }
+
+  if outcome.is_none() {
+    tell(db, job, &run, word, None).await;
+  }
 
   Ok(Said {
     outcome,
@@ -333,6 +339,31 @@ async fn offered_now(
     run,
     note,
   })
+}
+
+/// The outcome of a word as its row keeps it: what its log last said became of it.
+fn told_as(outcome: Option<AsideOutcome>) -> &'static str {
+  match outcome {
+    Some(AsideOutcome::Delivered) => "taken",
+    Some(AsideOutcome::Waiting) => "waiting",
+    Some(AsideOutcome::Refused) | None => "kept",
+  }
+}
+
+// The line for what became of a word written once its outcome differs from the one its row says was written
+// last, so a word offered again by every minute pass leaves one line while its outcome stands.
+async fn tell(db: &DatabaseConnection, job: &Job, under: &str, word: i64, outcome: Option<AsideOutcome>) {
+  let changed = run(
+    db,
+    r#"UPDATE "job_words" SET "told" = $2 WHERE "id" = $1 AND "told" IS DISTINCT FROM $2"#,
+    vec![word.into(), told_as(outcome).into()],
+  )
+  .await
+  .is_ok_and(|changed| changed == 1);
+
+  if changed {
+    line(db, job, under, "note", &account(outcome)).await;
+  }
 }
 
 /// The line written under a word for what became of it.
@@ -543,8 +574,8 @@ pub async fn offer_kept(db: &DatabaseConnection, gate: &Arc<dyn Gate>) {
 
     tokio::spawn(async move {
       if let Ok(offered) = offer(&db, gate.as_ref(), &job, &turn).await {
-        for (_, outcome) in offered {
-          line(&db, &job, &turn.run, "note", &account(Some(outcome))).await;
+        for (word, outcome) in offered {
+          tell(&db, &job, &turn.run, word, Some(outcome)).await;
         }
       }
     });

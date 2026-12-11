@@ -11,6 +11,7 @@ use store::migration::{
   CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_EDITABLE,
   DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_ORDERED_BY,
   JOB_RESUMED_FROM, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD,
+  JOB_WORD_TOLD,
   MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP,
   PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST,
   REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED,
@@ -89,6 +90,7 @@ const JOB_REVIEW_PARTS_SQL: &str = include_str!("../../crates/store/src/migratio
 const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migration/review_wait_clock.sql");
 const JOB_STAGE_TAKEN_SQL: &str = include_str!("../../crates/store/src/migration/job_stage_taken.sql");
 const JOB_RESUMED_FROM_SQL: &str = include_str!("../../crates/store/src/migration/job_resumed_from.sql");
+const JOB_WORD_TOLD_SQL: &str = include_str!("../../crates/store/src/migration/job_word_told.sql");
 
 async fn tables(scratch: &Scratch) -> Vec<String> {
   let rows = store::all(
@@ -350,6 +352,7 @@ fn every_run() -> Vec<String> {
       REVIEW_WAIT_CLOCK.to_owned(),
       JOB_STAGE_TAKEN.to_owned(),
       JOB_RESUMED_FROM.to_owned(),
+      JOB_WORD_TOLD.to_owned(),
     ])
     .collect()
 }
@@ -439,6 +442,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(REVIEW_WAIT_CLOCK_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_STAGE_TAKEN_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_RESUMED_FROM_SQL).await.unwrap();
+  laid.db().execute_unprepared(JOB_WORD_TOLD_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

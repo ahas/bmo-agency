@@ -449,6 +449,77 @@ async fn a_word_that_cannot_go_in_now_is_answered_at_once_with_when_it_will_be_t
   stood.ended().await;
 }
 
+// A word the turn cannot take stays kept and the minute pass offers it again, but the log says what became of it
+// once: passes that find the same outcome write nothing, and the outcome that changes is written when it does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_offered_again_by_the_minute_pass_leaves_one_line_while_its_outcome_stands() {
+  let job = 92;
+  let words = "mend the run";
+  let stood = stood_up(job).await;
+  let notes = |like: &'static str| {
+    let scratch = &stood.scratch;
+
+    async move {
+      scratch
+        .count(
+          r#"SELECT COUNT(*) FROM "agent_log" WHERE "job_id" = $1 AND "kind" = 'note' AND "text" LIKE $2"#,
+          vec![job.into(), like.into()],
+        )
+        .await
+    }
+  };
+
+  until("the turn is never read resting on its own background work", || {
+    machine_turn::parked().contains(&format!("job-{job}"))
+  })
+  .await;
+  stood.reads("blocked");
+
+  let said = tokio::time::timeout(ANSWERED, stood.say(job, words))
+    .await
+    .expect("the speaker was left without an answer");
+
+  assert_eq!(said.outcome, Some(AsideOutcome::Waiting));
+
+  for _ in 0..5 {
+    job_words::offer_kept(stood.scratch.db(), &crate::support::gates::none()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+  }
+
+  assert_eq!(
+    notes("The turn waits on a person%").await,
+    1,
+    "the waiting is said once however many passes offered the word again"
+  );
+
+  // The person answers: the next pass's offer is taken, and that is the one line more.
+  stood.reads("idle");
+
+  let unhanded = || async {
+    stood
+      .scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "job_words" WHERE "job_id" = $1 AND "handed_at" IS NULL"#,
+        vec![job.into()],
+      )
+      .await
+  };
+
+  for _ in 0..800 {
+    if unhanded().await == 0 {
+      break;
+    }
+
+    job_words::offer_kept(stood.scratch.db(), &crate::support::gates::none()).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
+
+  assert_eq!(unhanded().await, 0, "the word was never taken once the turn could");
+  assert_eq!(notes("The turn took the words.").await, 1);
+  assert_eq!(notes("The turn waits on a person%").await, 1);
+  stood.ended().await;
+}
+
 /// Every provider of this machine's order runs a standing program in a pane and takes words put in while a
 /// turn works, so each of them is carried through the one watch a resting turn waits in, and none of them has
 /// a watch of its own that could take a word at rest.

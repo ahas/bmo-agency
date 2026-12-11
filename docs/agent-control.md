@@ -1469,8 +1469,13 @@ takes them, however the job stands when they arrive.
   each time it is offered or carried, or goes in as said under a mark where no translation came back in time
   (`docs/worker-language.md`, 「What agency translates on the way in」).
 - **The record and the report.** Each word stands in the job's log as said, a `prompt` line named `word`, with a
-  `note` line saying whether a turn took it or it was kept, and a line as a later turn takes what was kept; the
-  job's report ends with them (「Words that arrive while a turn is working」 above).
+  `note` line saying whether a turn took it, it waits on a person's answer or it was kept, and a line as a later
+  turn takes what was kept; the job's report ends with them (「Words that arrive while a turn is working」
+  above).
+- **A word's outcome is written once while it stands.** The minute pass offers what stayed kept again and again,
+  so a `note` line is written for a word only where its outcome — taken, waiting or kept — differs from the one
+  last written for it. The last one is kept on the word's row (`job_words.told`), so a restart writes no repeat,
+  and the same rule holds for the word said now and for each earlier word the same offer reached.
 
 ### Words said to a worker
 

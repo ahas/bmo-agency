@@ -174,7 +174,8 @@ seeds. The other crates and the server reach the store only through it.
     newest of its item's notes that prompt carried, and the words of the turn it carries until that turn ends, which a server that starts launches a job whose turn had not gone out again from (`docs/sessions.md`, 「A restart hands the session over」);
     `job_sessions`, one row a session a turn of a job started, with the job and when; `job_words`, one row a word
     for a job that runs — said to it or a note added to its item — with who said it, the note it came from, when
-    it was kept and when a turn of the job took it (`docs/agent-control.md`, 「Words for a running job」); and what a session carries: `session_work`, its item and results, and `session_loads`,
+    it was kept, when a turn of the job took it and which outcome — taken, waiting or kept — the job's log last
+    said of it (`docs/agent-control.md`, 「Words for a running job」); and what a session carries: `session_work`, its item and results, and `session_loads`,
     the documents loaded into it (`docs/api.md`, 「Assignments and jobs」);
   - the run ledger: `runs`, one row a run — its supervisor or its role and path, its title, its room, its `work_unit`, the
     account or unit its agent was seated on when it opened (`owner_account` and `owner_unit`, below), how deep

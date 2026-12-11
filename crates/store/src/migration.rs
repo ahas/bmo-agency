@@ -61,6 +61,7 @@ mod m20271221_000001_job_review_parts;
 mod m20271222_000001_review_wait_clock;
 mod m20271223_000001_job_stage_taken;
 mod m20271224_000001_job_resumed_from;
+mod m20271225_000001_job_word_told;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -214,6 +215,8 @@ pub const REVIEW_WAIT_CLOCK: &str = m20271222_000001_review_wait_clock::NAME;
 /// The migration that keeps what each stage of a job's plan actually ran on.
 pub const JOB_STAGE_TAKEN: &str = m20271223_000001_job_stage_taken::NAME;
 pub const JOB_RESUMED_FROM: &str = m20271224_000001_job_resumed_from::NAME;
+/// The migration that keeps what a job's log last said became of each word kept for it.
+pub const JOB_WORD_TOLD: &str = m20271225_000001_job_word_told::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -481,6 +484,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271222_000001_review_wait_clock::Migration),
       Box::new(m20271223_000001_job_stage_taken::Migration),
       Box::new(m20271224_000001_job_resumed_from::Migration),
+      Box::new(m20271225_000001_job_word_told::Migration),
     ]
   }
 
