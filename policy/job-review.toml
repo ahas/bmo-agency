@@ -66,6 +66,12 @@ stage_report = "\n\n## The stage before\n\n{report}"
 # What the verification is told of the plan the work was to follow, the investigation's report: `{plan}`. It checks
 # the work against the plan itself, and not only against what the coder's report says of it.
 plan_told = "\n\n## The plan\n\n{plan}"
+# What the verification is told of what the supervisor said of the work since the plan, its sendings back and
+# corrections in the order they came: `{words}`, each under `orderer_said_one`. The latest stands over an earlier
+# word, so a verifier never fails work that followed the supervisor's newer word.
+orderer_said = "\n\n## What the supervisor said of the work since the plan\n\nIn the order it came. Where one differs from the plan or from an earlier one, the latest stands.\n\n{words}"
+# One of them: `{index}` counted from 1, and `{words}`.
+orderer_said_one = "{index}. {words}"
 # What the verification stage is told of the change so far: the diff of the job's branch against its main, one
 # section per repository, with `{repository}` and `{diff}`.
 stage_diff = "\n\n## The change so far in {repository}\n\n{diff}"

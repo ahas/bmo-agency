@@ -411,6 +411,45 @@ fn plan_told(standing: &Standing) -> String {
     .unwrap_or_default()
 }
 
+// What the supervisor said of the work since the plan, read from the item's record of this job: each sending back and
+// correction its orderer wrote, in the order they came, told to the verification with the plan, so a verifier weighs
+// the supervisor's newer word over the plan or an earlier word rather than failing work that followed it
+// (docs/job-review.md, 「The turns the review asks for」). Agency's own sendings back, the verifier's fails among them,
+// are no word of the supervisor's. Nothing where none was said or the record cannot be read.
+async fn orderer_said(ground: &Ground, id: i64, item: i64) -> String {
+  let Some(service) = service_of(ground.vars()) else {
+    return String::new();
+  };
+  let Ok(page) = call(
+    &service,
+    reqwest::Method::GET,
+    &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
+    None,
+  )
+  .await
+  else {
+    return String::new();
+  };
+  let said: Vec<String> = page["items"]
+    .as_array()
+    .into_iter()
+    .flatten()
+    .filter(|entry| matches!(entry["kind"].as_str(), Some("rejection" | "correction")))
+    .filter(|entry| entry["actorName"].as_str().is_some_and(|actor| actor != JOB_REVIEW.actor))
+    .filter_map(|entry| entry["body"].as_str().map(str::trim).filter(|body| !body.is_empty()))
+    .enumerate()
+    .map(|(at, words)| {
+      fill_marks(&JOB_REVIEW.orderer_said_one, &[("index", &(at + 1).to_string()), ("words", words)])
+    })
+    .collect();
+
+  if said.is_empty() {
+    return String::new();
+  }
+
+  fill_marks(&JOB_REVIEW.orderer_said, &[("words", &said.join("\n\n"))])
+}
+
 fn step_of(standing: &Standing, stage: i64) -> &str {
   usize::try_from(stage - 1)
     .ok()
@@ -1340,6 +1379,7 @@ async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option
         let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
 
         content.push_str(&plan_told(standing));
+        content.push_str(&orderer_said(ground, standing.resumed_from.unwrap_or(id), standing.item).await);
         content.push_str(&changed_diff(ground, standing.item).await);
         content
       }
@@ -2206,13 +2246,12 @@ pub async fn reported(
             &JOB_REVIEW.stage_report,
             &[("report", standing.finding.as_deref().unwrap_or_default())],
           ),
-          Some("verification") => {
-            format!(
-              "{}{}",
-              fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
-              plan_told(&standing)
-            )
-          }
+          Some("verification") => format!(
+            "{}{}{}",
+            fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
+            plan_told(&standing),
+            orderer_said(ground, id, standing.item).await
+          ),
           _ => fill_marks(&JOB_REVIEW.stage_report, &[("report", words)]),
         };
 
@@ -2690,6 +2729,7 @@ async fn passed(
           let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
 
           content.push_str(&plan_told(&standing));
+          content.push_str(&orderer_said(&ground, id, standing.item).await);
 
           let diff = changed_diff(&ground, standing.item).await;
 

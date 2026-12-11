@@ -445,8 +445,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   is that stage's report, and nothing else of it. The investigation is given its item's goal, background and
   conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the report of the implementation it checks, the investigation's report as the plan the
-  work was to follow (`plan_told`), and the diff of the job's branch against its main, one section per
-  repository. The item's conversation is given to the investigation alone.
+  work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
+  wrote in the order they came with the latest standing (`orderer_said`), and the diff of the job's branch against
+  its main, one section per repository. The item's conversation is given to the investigation alone.
 - **A question, a correction, a rejection and the close go on in their stage's session:** the harness session the
   job's last turn answered on, named by the job, resumed whatever the role's own setting for keeping sessions and
   however long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road
@@ -499,7 +500,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   job branch, so what was committed is there, and the stopped job's handoff stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
   finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as
-  the plan, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
+  the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
   request the stage's step ends with. The investigation is not done again.
 - **The seat is the stage's seat as the item's labels name it now.** Changing the stage's `agent-<stage>` or
   `model-<stage>` label before the call resumes the stage on another seat.

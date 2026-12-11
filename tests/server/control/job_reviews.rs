@@ -3986,6 +3986,66 @@ async fn a_pass_over_one_part_keeps_the_whole_plan_and_hands_the_next_part_the_p
   turn_marks::ended(agent, "run-parts");
 }
 
+// The verification is handed what the supervisor said of the work since the plan, its sendings back and corrections
+// in order with the latest standing, and not agency's own sendings back, so a verifier does not fail work that
+// followed the supervisor's newer word (docs/job-review.md, 「The turns the review asks for」).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_verification_is_handed_what_the_supervisor_said_since_the_plan() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "said-reviewing-agent";
+
+  peers.lock().unwrap().items.insert(138, item(138, "leased", json!({ "roomId": -5 })));
+  running_at(&scratch, "worker-ps", 98, 138, &fixed_plan(), 2).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_finding" = 'Leave the chat repository alone.' WHERE "id" = 98"#,
+      vec![],
+    )
+    .await;
+
+  {
+    let mut held = peers.lock().unwrap();
+    let entries = held.reviews.entry(138).or_default();
+
+    for (at, kind, actor, text) in [
+      (1, "rejection", "bmo", "Borrow the chat repository and move the pin here."),
+      (2, "rejection", "agency", "The verifier checked the change and it does not pass."),
+      (3, "correction", "bmo", "Keep the old pin in the compatible list."),
+    ] {
+      entries.push(json!({
+        "id": at, "itemId": 138, "kind": kind, "body": text, "actorName": actor,
+        "ref": "job:98", "stage": 2, "round": at, "labels": {},
+      }));
+    }
+  }
+
+  agency_server::job_review::reported(&ground, 98, "The pin is moved.", None, true).await;
+  carrying(agent, "run-said");
+
+  let (status, member) = review(port, agent, 98, "pass", Some("It is done.")).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  let turn = owed_turn(&scratch, 98).await;
+  let words = turn[1].as_str().unwrap_or_default();
+  let said = words
+    .split("## What the supervisor said of the work since the plan")
+    .nth(1)
+    .unwrap_or_default();
+
+  assert!(words.contains("Leave the chat repository alone."), "the plan: {words}");
+  assert!(said.contains("1. Borrow the chat repository and move the pin here."), "{words}");
+  assert!(said.contains("2. Keep the old pin in the compatible list."), "{words}");
+  assert!(
+    !said.contains("The verifier checked the change"),
+    "agency's own sending back is no word of the supervisor's: {words}"
+  );
+  turn_marks::ended(agent, "run-said");
+}
+
 // The orderer's pass over the last part hands the verification the report before it and the plan itself, so the
 // verifier checks the work against the plan and not only against what the coder's report says of it
 // (docs/job-review.md, 「The turns the review asks for」).

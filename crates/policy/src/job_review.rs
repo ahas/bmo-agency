@@ -73,6 +73,10 @@ pub struct JobReview {
   pub stage_report: String,
   /// What the verification is told of the plan the work was to follow, the investigation's report: `{plan}`.
   pub plan_told: String,
+  /// What the verification is told of what the supervisor said of the work since the plan: `{words}`.
+  pub orderer_said: String,
+  /// One thing the supervisor said: `{index}` and `{words}`.
+  pub orderer_said_one: String,
   /// What the verification stage is told of the change so far, one section per repository: `{repository}` and
   /// `{diff}`.
   pub stage_diff: String,
