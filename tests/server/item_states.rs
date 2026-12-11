@@ -780,3 +780,67 @@ fn a_job_that_makes_no_progress_answers_the_moment_of_each_mark_and_clears_with_
 
   assert_eq!((&clear["jobStalled"], &clear["jobLooping"]), (&json!(null), &json!(null)));
 }
+
+#[test]
+fn a_rejected_review_waiting_for_the_seat_of_its_rework_is_waiting_for_that_seat_not_reviewing() {
+  let wait = job_waits::Waiting {
+    kind: job_waits::SEAT,
+    since: Some(700),
+    seat: Some("coder".to_owned()),
+    ..job_waits::Waiting::default()
+  };
+  let standing = waiting(
+    Standing {
+      item: Some(item(7, "open", json!({}))),
+      job: Some(Job {
+        turn: Some("work".to_owned()),
+        check: Some("promises".to_owned()),
+        review_since: Some(500),
+        ..held_for(31, "reviewing", "seat", Some("coder"), 700)
+      }),
+      ..Default::default()
+    },
+    wait,
+  );
+  let row = judged(7, standing, &[]);
+
+  assert_eq!(row["state"], "waiting-seat", "{row}");
+  assert_eq!(row["jobWaiting"]["for"], "seat", "{row}");
+  assert_eq!(row["jobWaiting"]["seat"], "coder", "{row}");
+  assert_eq!(
+    row["jobWaiting"]["since"], 700,
+    "the wait is told from the hold, not from the review: {row}"
+  );
+}
+
+#[test]
+fn a_review_whose_report_stands_before_its_orderer_is_reviewing_and_says_the_check_and_since_when() {
+  let wait = job_waits::Waiting {
+    kind: job_waits::REVIEW,
+    since: Some(500),
+    parked: Some(false),
+    orderer: Some("bmo".to_owned()),
+    check: Some("promises".to_owned()),
+    ..job_waits::Waiting::default()
+  };
+  let standing = waiting(
+    Standing {
+      item: Some(item(7, "open", json!({}))),
+      job: Some(Job {
+        check: Some("promises".to_owned()),
+        orderer: Some("bmo".to_owned()),
+        review_since: Some(500),
+        ..job(31, "reviewing", 0, None)
+      }),
+      ..Default::default()
+    },
+    wait,
+  );
+  let row = judged(7, standing, &[]);
+
+  assert_eq!(row["state"], "reviewing", "{row}");
+  assert_eq!(row["jobWaiting"]["for"], "review", "{row}");
+  assert_eq!(row["jobWaiting"]["check"], "promises", "{row}");
+  assert_eq!(row["jobWaiting"]["orderer"], "bmo", "{row}");
+  assert_eq!(row["jobWaiting"]["since"], 500, "{row}");
+}
