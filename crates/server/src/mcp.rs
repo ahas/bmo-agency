@@ -344,6 +344,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   // supervisor's launch takes its own seats and never another's (docs/api.md, 「The harness plugin」).
   let assigner = agent.map(str::to_owned);
   let launcher = agent.map(str::to_owned);
+  let launched_in = place.clone();
 
   tools.push(tool::<AssignWorker, Assignment, _, _>(
     "assign_worker",
@@ -371,11 +372,12 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   ));
   tools.push(tool::<RunJob, Job, _, _>(
     "run_job",
-    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room.",
+    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, only on the owner's word: the agency refuses it on a turn that is not the owner's.",
     "POST /jobs",
     move |client, mut body: RunJob| {
       if let Some(agent) = &launcher {
         body.holder_name = agent.clone();
+        body.place = launched_in.clone();
       }
 
       async move { client.relayed(Method::POST, &["jobs"], Some(&body)).await }

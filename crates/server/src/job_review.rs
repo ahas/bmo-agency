@@ -159,11 +159,14 @@ struct Standing {
   finding: Option<String>,
   /// What was found where a stage that was to run on came short, told with the check its report owes.
   found: Vec<String>,
+  /// The job this one took up again at the stage it stopped at, whose plan, parts and finding its review opened on
+  /// (docs/job-review.md, 「A stopped job resumed」).
+  resumed_from: Option<i64>,
 }
 
 const STANDING: &str = r#"SELECT "item_id", "worker_name", "state", "review_stages", "review_stage", "review_round",
   "review_check", "rejections", "review_question", "review_parked", "review_words", "review_session",
-  "review_turn", "review_waits", "assignment_id", "prompt", "review_parts", "review_finding"
+  "review_turn", "review_waits", "assignment_id", "prompt", "review_parts", "review_finding", "resumed_from"
   FROM "jobs" WHERE "id" = $1"#;
 
 async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused> {
@@ -196,6 +199,7 @@ async fn standing(db: &DatabaseConnection, id: i64) -> Result<Standing, Refused>
       .unwrap_or_default(),
     finding: text("review_finding"),
     found: Vec::new(),
+    resumed_from: row.try_get("", "resumed_from")?,
   })
 }
 
@@ -1192,27 +1196,36 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
       None => None,
     };
 
-    return Some(opening(ground.vars(), &standing, examiner).await);
+    return Some(opening(ground, id, &standing, examiner).await);
   }
 
   // A permission the item still holds is no permission of this review: the job that held it ended, or was
   // stopped, before it merged, and only this review's own close permits a commit now.
   crate::job_end::permission_withdrawn(ground.vars(), id, standing.item, "as its review opened").await;
 
-  let stages = fixed_plan().steps;
-
-  // Every review opens on the first stage.
-  let seed = 1_i64;
+  // A job resumed opens where the job it took up stood, with the plan, the parts and the finding that job kept; a
+  // job that took none up, or whose job cannot be read, opens on the first stage of the fixed plan.
+  let stopped = match standing.resumed_from {
+    Some(from) => stopped_review(&ground.db, from).await,
+    None => None,
+  };
+  let (stages, seed, parts, finding) = match stopped {
+    Some(stopped) => (stopped.stages, stopped.stage, stopped.parts, stopped.finding),
+    None => (fixed_plan().steps, 1, None, None),
+  };
 
   if let Err(why) = run(
     &ground.db,
-    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $4, "review_round" = 1, "review_turn" = $2
+    r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $4, "review_round" = 1, "review_turn" = $2,
+         "review_parts" = COALESCE($5, "review_parts"), "review_finding" = COALESCE($6, "review_finding")
        WHERE "id" = $3"#,
     vec![
       serde_json::to_string(&stages).unwrap_or_default().into(),
       WORK.into(),
       id.into(),
       seed.into(),
+      parts.clone().into(),
+      finding.clone().into(),
     ],
   )
   .await
@@ -1224,6 +1237,11 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
     stages: stages.clone(),
     stage: Some(seed),
     round: 1,
+    parts: parts
+      .as_deref()
+      .and_then(|text| serde_json::from_str(text).ok())
+      .unwrap_or(standing.parts),
+    finding: finding.or(standing.finding),
     ..standing
   };
   let shown = if stages.is_empty() {
@@ -1231,17 +1249,17 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
   } else {
     plan_of(&stages)
   };
+  let said = match standing.resumed_from.filter(|_| seed > 1) {
+    Some(from) => fill_marks(
+      &JOB_REVIEW.resumed,
+      &[("job", &from.to_string()), ("stage", &seed.to_string()), ("plan", &shown)],
+    ),
+    None => {
+      fill_marks(&JOB_REVIEW.opened, &[("stages", &stages.len().max(1).to_string()), ("plan", &shown)])
+    }
+  };
 
-  entry(
-    ground.vars(),
-    id,
-    &standing,
-    "opened",
-    &fill_marks(&JOB_REVIEW.opened, &[("stages", &stages.len().max(1).to_string()), ("plan", &shown)]),
-    &JOB_REVIEW.actor,
-    json!({}),
-  )
-  .await;
+  entry(ground.vars(), id, &standing, "opened", &said, &JOB_REVIEW.actor, json!({})).await;
 
   if stages.len() > 1 {
     task_moved(ground.vars(), standing.item, seed, "current").await;
@@ -1249,19 +1267,79 @@ pub async fn opened(ground: &Ground, id: i64) -> Option<String> {
 
   let examiner = worked(ground.vars(), standing.item, seed).await.map(|step| step.examiner);
 
-  Some(opening(ground.vars(), &standing, examiner).await)
+  Some(opening(ground, id, &standing, examiner).await)
+}
+
+/// What a stopped job's review kept: the plan it ran, the stage it stopped at, and the parts and the finding the
+/// investigation left, as the row writes them.
+struct Stopped {
+  stages: Vec<String>,
+  stage: i64,
+  parts: Option<String>,
+  finding: Option<String>,
+}
+
+// The review a job resumed from kept, where its row can be read and it stopped past its first stage.
+async fn stopped_review(db: &DatabaseConnection, id: i64) -> Option<Stopped> {
+  let row = one(
+    db,
+    r#"SELECT "review_stages", "review_stage", "review_parts", "review_finding" FROM "jobs" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  .ok()
+  .flatten()?;
+  let text = |column: &str| row.try_get::<Option<String>>("", column).ok().flatten();
+  let stages: Vec<String> = serde_json::from_str(&text("review_stages")?).ok()?;
+  let stage = row
+    .try_get::<Option<i64>>("", "review_stage")
+    .ok()
+    .flatten()
+    .filter(|stage| *stage > 1)?;
+
+  (stage <= stages.len() as i64).then(|| Stopped {
+    stages,
+    stage,
+    parts: text("review_parts"),
+    finding: text("review_finding"),
+  })
 }
 
 // The words a job's first prompt closes with, from the stages its review keeps, and what its turn says once the
 // step it works is done: the run-on word where that step is not examined, the word that the work is done where the
 // orderer examines it, and the pass word where the verifier rules on it.
-async fn opening(
-  vars: &BTreeMap<String, String>,
-  standing: &Standing,
-  examiner: Option<Examiner>,
-) -> String {
+async fn opening(ground: &Ground, id: i64, standing: &Standing, examiner: Option<Examiner>) -> String {
+  let vars = ground.vars();
   let stage = standing.stage.unwrap_or(1);
   let head = head(vars, standing.item, Some(stage), &standing.stages).await;
+
+  // A stage after the investigation is given what a stage handed over is: the investigation's finding to an
+  // implementation, the report of the implementation it checks and the change so far to a verification, under the
+  // words of a stage that goes on from where a stopped job left off (docs/job-review.md, 「A stopped job
+  // resumed」).
+  if stage > 1 && standing.stages.len() > 1 {
+    let content = match stage_key(stage) {
+      Some("implementation") => {
+        fill_marks(&JOB_REVIEW.stage_report, &[("report", standing.finding.as_deref().unwrap_or_default())])
+      }
+      _ => {
+        let report =
+          last_report(ground, standing.resumed_from.unwrap_or(id), standing.item, stage - 1).await;
+        let mut content = fill_marks(&JOB_REVIEW.stage_report, &[("report", &report)]);
+
+        content.push_str(&changed_diff(ground, standing.item).await);
+        content
+      }
+    };
+    let step = match standing.resumed_from {
+      Some(from) => fill_marks(&JOB_REVIEW.resumed_stage, &[("job", &from.to_string())]),
+      None => fill_marks(&JOB_REVIEW.next_stage, &[("step", step_of(standing, stage))]),
+    };
+    let step = asked_on(vars, standing.item, stage, step).await;
+
+    return under(head, format!("{content}\n\n{step}"));
+  }
+
   // The investigation is the job's first stage, and the only one given its item's background and conversation
   // (docs/job-review.md, 「Stages」).
   let content = match stage {
@@ -1297,6 +1375,31 @@ async fn opening(
     Some(Examiner::Verifier) => format!("{words}{}", JOB_REVIEW.verifier_ask),
     _ => format!("{words}{}", JOB_REVIEW.done_ask),
   }
+}
+
+// The last report the job's review recorded under `stage`, read from the job service; empty where none is kept or
+// the record cannot be read.
+async fn last_report(ground: &Ground, id: i64, item: i64, stage: i64) -> String {
+  let Some(service) = service_of(ground.vars()) else {
+    return String::new();
+  };
+
+  call(
+    &service,
+    reqwest::Method::GET,
+    &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
+    None,
+  )
+  .await
+  .ok()
+  .and_then(|page| {
+    page["items"]
+      .as_array()?
+      .iter()
+      .rfind(|entry| entry["kind"] == "report" && entry["stage"].as_i64() == Some(stage))
+      .and_then(|entry| entry["body"].as_str().map(str::to_owned))
+  })
+  .unwrap_or_default()
 }
 
 // What stands around the work and the words it was asked in, read from the item's record: the investigation's own

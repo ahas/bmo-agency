@@ -2794,6 +2794,9 @@ pub const OPERATIONS: &[Operation] = &[
       "agent-busy",
       "no-candidate",
       "unknown-role",
+      "no-turn",
+      "not-owner",
+      "nothing-to-resume",
     ],
   },
   Operation {

@@ -5513,6 +5513,12 @@ export interface components {
              */
             endCause: string | null;
             /**
+             * Format: int64
+             * @description The job this one took up again from the stage it had stopped at, on the owner's word; none for a job launched
+             *     from its first stage.
+             */
+            resumedFrom?: number | null;
+            /**
              * @description What chose its provider and model; none for a job launched before it was kept.
              * @default null
              */
@@ -6733,6 +6739,16 @@ export interface components {
             item: components["schemas"]["JobItem"];
             /** @description The job's small-model instruction, over any its item carries. */
             instruction?: components["schemas"]["JobInstruction"] | null;
+            /**
+             * @description True to take the item's job that stopped past its first stage up again from the stage it stopped at, on the
+             *     owner's word alone: agency reads the turn the call came from and refuses one that is not the owner's.
+             */
+            resume?: boolean | null;
+            /**
+             * @description The place of the program whose turn this is; the agency's server for an agent fills it in, whatever a call
+             *     names.
+             */
+            place?: string | null;
         };
         /** @description The body that ends or stops a job. */
         JobChange: {
@@ -10203,6 +10219,15 @@ export interface components {
         };
         /** @description not-this-job */
         NotThisJob: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description nothing-to-resume */
+        NothingToResume: {
             headers: {
                 [name: string]: unknown;
             };

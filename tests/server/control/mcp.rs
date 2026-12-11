@@ -104,8 +104,12 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
   );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no_room_check() {
+// What a plugin started for `chat-agent` with `plugin_args` beside its own answers to a `run_job` call naming
+// the fields of `extra` beside the call's own, and the bodies agency's stand-in was asked of it.
+async fn run_job_through_the_plugin(
+  plugin_args: &'static [&'static str],
+  extra: Value,
+) -> (Value, Vec<Value>) {
   let binary = binary::path("bmo-agency");
   // A stand-in of agency's server whose `POST /jobs` refuses with words of its own, every job it was asked kept.
   let asked = Arc::new(Mutex::new(Vec::<Value>::new()));
@@ -145,6 +149,7 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
   let answered = tokio::task::spawn_blocking(move || {
     let mut child = Command::new(binary)
       .args(["mcp", "--agent", "chat-agent"])
+      .args(plugin_args)
       .env("AGENCY_URL", &agency)
       .env("AGENCY_CONTROL_TOKEN", "secret")
       .env("BMO_AGENT_PLACE", &place)
@@ -158,10 +163,12 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
       .expect("the plugin starts");
     let mut input = child.stdin.take().expect("its standard input");
     let mut output = BufReader::new(child.stdout.take().expect("its standard output"));
-    let run = json!({
+    let mut run = json!({
       "assignmentId": 1, "itemId": 2, "leaseId": 3, "holderName": "another-supervisor",
       "item": { "title": "t", "goal": "b", "stage": "the first step", "labels": {}, "scope": null },
     });
+
+    run.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
 
     for request in [
       json!({
@@ -205,14 +212,35 @@ async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no
     .await
     .expect("the plugin answers")
     .expect("the reader runs");
+  let asked = asked.lock().unwrap().clone();
+
+  (answer, asked)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_agent_s_run_job_on_a_turn_not_the_owner_s_reaches_agency_with_no_room_check() {
+  let (answer, asked) = run_job_through_the_plugin(&[], json!({})).await;
   let text = answer.to_string();
 
   // No account service is named, and none is asked: the job goes to agency, whose answer is the tool's.
   assert!(text.contains("the stand-in took the job"), "{text}");
   assert!(!text.contains("not-permitted"), "{text}");
-  assert_eq!(asked.lock().unwrap().len(), 1, "agency was asked the job once");
+  assert_eq!(asked.len(), 1, "agency was asked the job once");
   // A server started for an agent launches as that agent alone, whatever holder the call named.
-  assert_eq!(asked.lock().unwrap()[0]["holderName"], "chat-agent");
+  assert_eq!(asked[0]["holderName"], "chat-agent");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_job_with_resume_carries_the_place_the_plugin_was_started_for_whatever_the_call_names() {
+  let (_, asked) = run_job_through_the_plugin(
+    &["--place", "room-place"],
+    json!({ "resume": true, "place": "another-place" }),
+  )
+  .await;
+
+  assert_eq!(asked.len(), 1, "agency was asked the job once");
+  assert_eq!(asked[0]["resume"], true);
+  assert_eq!(asked[0]["place"], "room-place");
 }
 
 #[tokio::test(flavor = "multi_thread")]

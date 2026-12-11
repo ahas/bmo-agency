@@ -7188,7 +7188,10 @@
           "agent-ambiguous",
           "agent-busy",
           "no-candidate",
-          "unknown-role"
+          "unknown-role",
+          "no-turn",
+          "not-owner",
+          "nothing-to-resume"
         ],
         "requestBody": {
           "required": true,
@@ -19741,6 +19744,14 @@
             "description": "Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or\n`loop` for a job stopped for its loop; none where its turns ended as they should.",
             "default": null
           },
+          "resumedFrom": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The job this one took up again from the stage it had stopped at, on the owner's word; none for a job launched\nfrom its first stage."
+          },
           "chosenBy": {
             "anyOf": [
               {
@@ -22742,6 +22753,20 @@
               }
             ],
             "description": "The job's small-model instruction, over any its item carries."
+          },
+          "resume": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True to take the item's job that stopped past its first stage up again from the stage it stopped at, on the\nowner's word alone: agency reads the turn the call came from and refuses one that is not the owner's."
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The place of the program whose turn this is; the agency's server for an agent fills it in, whatever a call\nnames."
           }
         },
         "required": [
@@ -30980,6 +31005,16 @@
           }
         }
       },
+      "NothingToResume": {
+        "description": "nothing-to-resume",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "OrganisationSupplyClosed": {
         "description": "organisation-supply-closed",
         "content": {
@@ -31647,7 +31682,7 @@
     },
     {
       "name": "run_job",
-      "description": "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. The agency calls nothing of the job service.",
+      "description": "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, only on the owner's word. The agency calls nothing of the job service.",
       "input": {
         "$ref": "#/components/schemas/RunJob"
       },

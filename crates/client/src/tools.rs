@@ -163,7 +163,7 @@ pub const TOOLS: [Tool; 16] = [
   },
   Tool {
     name: "run_job",
-    description: "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. The agency calls nothing of the job service.",
+    description: "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, only on the owner's word. The agency calls nothing of the job service.",
     input: "RunJob",
     output: "Job",
     route: "POST /jobs",

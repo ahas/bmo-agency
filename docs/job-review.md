@@ -114,7 +114,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.
-- **A review opens on the investigation,** and a rejection sends the stage under way back whole. A verifier's
+- **A review opens on the investigation,** or, on a job resumed from a stopped one, on the stage that job stopped at
+  (「A stopped job resumed」), and a rejection sends the stage under way back whole. A verifier's
   fail is a sending back to the implementation and is counted as one.
 
 ## Parts
@@ -484,6 +485,22 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   is there and the investigation is not done again.
 - **A stop outranks a move,** the job then ending stopped as it does. A stage not yet under way, or a job no turn
   carries, is moved by the seat alone, and its turn is asked on the new seat when it goes out.
+
+## A stopped job resumed
+
+- **Only the owner's word resumes a job, and nothing resumes one by itself.** `POST /jobs` with `resume`
+  (`docs/api.md`, 「assignments and jobs」) launches the item's job that stopped past its first stage again; the
+  queue's own take never sends it.
+- **The new job opens on the stage the stopped one stood at.** Its row takes the stopped job's plan, stage, parts
+  and finding, with the round at 1, and its `resumedFrom` names that job. It runs in the item's checkouts on the same
+  job branch, so what was committed is there, and the stopped job's handoff stands ahead of its prompt.
+- **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
+  finding; a verification the last report the stopped job's review recorded for the stage before it, and the change
+  so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
+  request the stage's step ends with. The investigation is not done again.
+- **The seat is the stage's seat as the item's labels name it now.** Changing the stage's `agent-<stage>` or
+  `model-<stage>` label before the call resumes the stage on another seat.
+- **The record opens with an entry of its own,** which names the stopped job, the stage and the plan.
 
 ## The record
 

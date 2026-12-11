@@ -2641,7 +2641,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/borrowings` | Lend a running job a checkout of another repository on its own machine, put on the job's branch and held in the job's name until the job gives its checkout up; with `wait`, wait for one to come free. |
 | POST | `/work-done` | Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live and, from the investigation, the parts the work divides into: kept with where each checkout the job holds stands for the turn's end to take, and refused while a checkout holds files no commit took. |
 | GET | `/jobs` | Jobs newest first: by state or running, by item, room, repository, role or holder. |
-| POST | `/jobs` | Run an item in its repository: the harness hands over the item's content and the lease it holds, and agency launches the first stage, as the scout, once a seat of that role, a checkout and a checkout of every other repository its `repositories` label names are free; each later stage takes its own role's seat as its turn goes out, and the job is never refused for quota, it waits. |
+| POST | `/jobs` | Run an item in its repository: the harness hands over the item's content and the lease it holds, and agency launches the first stage, as the scout, once a seat of that role, a checkout and a checkout of every other repository its `repositories` label names are free; each later stage takes its own role's seat as its turn goes out, and the job is never refused for quota, it waits. With `resume` it takes the item's job that stopped past its first stage up again from the stage it stopped at, on the owner's word alone. |
 | GET | `/jobs/{jobId}` | One job and what its turn spent, `usage`. |
 | PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
@@ -2670,6 +2670,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `loop` for a job stopped for making the same call again and again (`docs/agent-control.md`, 「A call made again
   and again is told in the turn」); none where its turns ended as they should. The job's end tells it to the
   orderer in a line of its own.
+- **A job names the job it took up again** as `resumedFrom`, the id of the stopped job a launch with `resume` went on
+  from (「A supervisor resumes a stopped job on the owner's word」 below); none for a job launched from its first
+  stage.
 - **A job's `state` is one of five,** and every route that answers a job — the list, one job, a launch, a
   change, a stop and a review — answers whichever it stands in: `starting`, launched and its turn not yet
   going; `running`, a turn of its work going; `reviewing`, its turn answered and its report under the
@@ -2826,8 +2829,8 @@ service.
 
 
 - **The turn a supervisor's call answers for is the turn of the program it came from.** `POST /item-filings`,
-  `POST /item-rewrites`, `POST /job-stops`, `POST /job-moves` and `POST /job-reviews` each take, beside the
-  `agentName`, an optional `place`: the key of the place the calling program stands in, which its harness plugin
+  `POST /item-rewrites`, `POST /job-stops`, `POST /job-moves`, `POST /job-reviews` and a `POST /jobs` with `resume` each
+  take, beside the `agentName` (`holderName` for the launch), an optional `place`: the key of the place the calling program stands in, which its harness plugin
   was started for, or which the tool host's record of the program names. agency keeps each program's room turn by
   that place (`docs/supervisors.md`, 「A room with a program of its own」), so a call from a room's own program
   reads that program's turn, and one naming no place, or a place that is no room's own, reads the supervisor's
@@ -2968,6 +2971,21 @@ service.
     does not wait for that turn: it answers as the turn is asked, and the turn's end hands the same stage back on
     the new seat (`docs/job-review.md`, 「A stage moved to another seat」, `docs/change-branches.md`). A stage not
     yet under way is asked on the new seat when it comes.
+
+- **A supervisor resumes a stopped job on the owner's word,** `POST /jobs` with `resume` true, after the lease and
+  `assign_worker` as any launch, so nothing resumes by itself: the queue's own take sends no `resume`. The call takes
+  the `holderName` its harness plugin was started for, and a `place` its plugin fills in as for a stop. The turn's
+  privilege decides, and is read before anything is written:
+  - an agent carrying no turn now resumes nothing: 409 `no-turn`; a turn not wholly the owner's: 409 `not-owner`;
+  - the job taken up is the item's newest job that stopped, or ended without an answer, past its first stage, with
+    no job that ended with an answer after it; a job that stopped in the first stage is none, since launching from
+    the first stage is no resume. An item with none is 409 `nothing-to-resume`, and nothing is written: the
+    assignment stays `held`;
+  - the launch is the same as any other, but its seat is the one the item's labels name now for the stage the
+    stopped job stood at, so changing `agent-<stage>` or `model-<stage>` before the call moves the stage to
+    another seat; the job's `resumedFrom` is the stopped job's id and its review opens at that stage with the plan,
+    the parts and the finding the stopped job kept (`docs/job-review.md`, 「A stopped job resumed」).
+  The answer is the new job's, 201.
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
   ends answered does not end the job: its report is written onto the item's review in the job service, and where
@@ -3695,7 +3713,8 @@ as a failure. The jobs tool on a node answers the same way.
 - `assign_worker` calls `POST /assignments`, naming the repository and the role.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.
-- `run_job` calls `POST /jobs`.
+- `run_job` calls `POST /jobs`; its `resume` takes the item's job that stopped past its first stage up again from
+  that stage, and the server fills in the `place` the call is judged for.
 - Where the server was started for an agent, `assign_worker` and `run_job` name that agent as `holderName`,
   whatever the call names: a supervisor's tools hold and launch as that supervisor alone, so its launches
   take only its own seats (`docs/role-agents.md`, 「Which agent a run takes」).

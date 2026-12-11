@@ -624,7 +624,8 @@ const JOB_COLUMNS: &str = r#""id", "item_id", "lease_id", "holder_name", "assign
   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "instruction",
   "started_at", "ended_at", "prompt", "prompt_english", "roads", "held_for", "chosen_by", "review_stages",
   "review_parts", "review_stage", "review_round", "review_check", "rejections", "review_question",
-  "review_parked", "review_waits", "item_agent", "item_provider", "item_model", "stage_taken", "end_cause""#;
+  "review_parked", "review_waits", "item_agent", "item_provider", "item_model", "stage_taken", "end_cause",
+  "resumed_from""#;
 
 /// What a job's turns spent, apart, each kind none where no turn reported it; none until a turn ends
 /// and where its road reported no figures.
@@ -678,6 +679,7 @@ fn job_value(row: &QueryResult) -> Result<Value, sea_orm::DbErr> {
       .unwrap_or_else(|| json!([])),
     "heldFor": row.try_get::<Option<String>>("", "held_for")?,
     "endCause": row.try_get::<Option<String>>("", "end_cause")?,
+    "resumedFrom": row.try_get::<Option<i64>>("", "resumed_from")?,
     "chosenBy": row.try_get::<Option<String>>("", "chosen_by")?,
     "review": crate::job_review::value(row)?,
     "startedAt": row.try_get::<i64>("", "started_at")?,
@@ -923,6 +925,36 @@ pub fn under_title(prompt: &str, section: &str) -> String {
   format!("{section}\n{prompt}")
 }
 
+/// The job of an item a resume takes up, and the stage it stopped at: the newest job that ended short past its first
+/// stage, which no job that ended with an answer has come after (docs/job-review.md, 「A stopped job resumed」).
+/// Refused 409 `nothing-to-resume` where the item has none, since a job launched from the first stage is no resume.
+async fn resumable(db: &sea_orm::DatabaseConnection, item_id: i64) -> Result<(i64, i64), Refused> {
+  let row = one(
+    db,
+    r#"SELECT "id", "review_stage" FROM "jobs"
+       WHERE "item_id" = $1 AND "review_stage" > 1
+         AND ("state" = 'stopped' OR ("state" = 'ended' AND "outcome" IS NOT NULL))
+         AND "id" > COALESCE(
+           (SELECT MAX("id") FROM "jobs" WHERE "item_id" = $1 AND "state" = 'ended' AND "outcome" IS NULL), 0)
+       ORDER BY "id" DESC LIMIT 1"#,
+    vec![item_id.into()],
+  )
+  .await?;
+
+  match row {
+    Some(row) => Ok((row.try_get("", "id")?, row.try_get("", "review_stage")?)),
+    None => Err(
+      Refused::new(
+        StatusCode::CONFLICT,
+        format!(
+          "item #{item_id} has no job stopped past its first stage to resume; run it without `resume`"
+        ),
+      )
+      .with_code("nothing-to-resume"),
+    ),
+  }
+}
+
 /// Run an item on its assigned worker.
 pub struct CreateJob;
 
@@ -939,9 +971,15 @@ impl Route for CreateJob {
     let holder = text(&asked, "holderName")?.trim().to_owned();
     let item = asked.get("item").cloned().ok_or_else(|| bad("item is required"))?;
     let instruction = instruction_of(asked.get("instruction").or_else(|| item.get("instruction")))?;
+    let resume = asked.get("resume").and_then(Value::as_bool).unwrap_or(false);
     let db = &call.ground().db;
     let now = now_ms();
 
+    // A resume is the owner's word alone, read from the turn the call came from before anything is written
+    // (docs/job-review.md, 「A stopped job resumed」).
+    if resume {
+      super::job_stops::owner_turn(&holder, asked.get("place").and_then(Value::as_str), "resume")?;
+    }
     release_ended(db).await?;
     let held = assignment(db, assignment_id).await?;
     let state = held["state"].as_str().unwrap_or_default();
@@ -970,9 +1008,13 @@ impl Route for CreateJob {
     // What every stage of the plan names for its seat, kept on the job as this launch read the item: the first
     // stage's seat is taken now, and each later stage's is taken as its turn goes out
     // (docs/repositories.md, 「An agent an item names」).
-    let first_role = crate::job_review::first_stage_role();
+    let resumed = if resume { Some(resumable(db, item_id).await?) } else { None };
     let stage_seats = StageSeats::of(&item, account);
-    let first_seat = stage_seats.first(&item, &first_role);
+    let first_stage = resumed.map_or(1, |(_, stage)| stage);
+    let fallback_role = crate::job_review::first_stage_role();
+    let stage_seat = resumed.and_then(|(_, stage)| stage_seats.at(stage)).map(|(_, seat)| seat.clone());
+    let first_role = stage_seat.as_ref().and_then(|seat| seat.role.clone()).unwrap_or(fallback_role);
+    let first_seat = stage_seat.unwrap_or_else(|| stage_seats.first(&item, &first_role));
     let orderer = crate::queue::orderer::ordered_by_of(&item);
     let follow = orderer_has_road(&call.shared_ground(), orderer.as_deref()).await
       || orderer_has_road(&call.shared_ground(), Some(holder.as_str())).await;
@@ -1002,7 +1044,7 @@ impl Route for CreateJob {
     // The first stage runs on the seat this launch took, so its number is kept with it from the first read of
     // the job; each later stage's seat is kept as its turn settles it (`stage_taken_of`).
     let taken = crate::job_review::TakenSeats::from([(
-      1,
+      first_stage,
       crate::job_review::TakenSeat {
         role: Some(role.clone()),
         agent: Some(item_agent.name.clone()),
@@ -1031,9 +1073,9 @@ impl Route for CreateJob {
       r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
               "room_id", "state", "token_count", "started_at", "prompt", "instruction", "role", "item_provider",
               "item_model", "chosen_by", "item_agent", "notes_through", "named_repositories", "ordered_by",
-              "stage_seats", "stage_taken")
+              "stage_seats", "stage_taken", "resumed_from")
          VALUES ($1, $2, $3, $4, $5, $6, 'starting', 0, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-                 $19)
+                 $19, $20)
          RETURNING "id""#,
       vec![
         item_id.into(),
@@ -1057,6 +1099,7 @@ impl Route for CreateJob {
         orderer.into(),
         serde_json::to_string(&stage_seats).ok().into(),
         taken.into(),
+        resumed.map(|(from, _)| from).into(),
       ],
     )
     .await?

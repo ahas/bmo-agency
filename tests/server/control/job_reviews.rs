@@ -690,6 +690,148 @@ async fn the_investigation_is_given_the_item_s_background_and_conversation() {
   assert!(opening.contains("Mend it in the reader."), "{opening}");
 }
 
+// A job that stopped at `stage` of the fixed plan, and the job resumed from it, still `starting`.
+async fn stopped_and_resumed(scratch: &Scratch, stopped: i64, resumed: i64, item: i64, stage: i64) {
+  let now = now_ms();
+
+  repository(scratch.db(), "worker-r", "/checkouts/worker-r", &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "review_stages", "review_stage", "review_finding")
+         VALUES ($1, $2, 0, 'harness', $1, 'worker-r', 'stopped', $3, '# Mend the guard', 'worker-01', $4, $5,
+                 'The guard reads the old field.')"#,
+      vec![
+        stopped.into(),
+        item.into(),
+        now.into(),
+        serde_json::to_string(&fixed_plan()).unwrap().into(),
+        stage.into(),
+      ],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "item_agent", "resumed_from")
+         VALUES ($1, $2, 0, 'harness', $1, 'worker-r', 'starting', $3, '# Mend the guard', 'worker-01', $4)"#,
+      vec![resumed.into(), item.into(), now.into(), stopped.into()],
+    )
+    .await;
+}
+
+// A job resumed opens on the stage the job it took up stopped at, with the plan and the finding that job kept, and
+// the investigation's own content is not given again (docs/job-review.md, 「A stopped job resumed」).
+#[tokio::test]
+async fn a_resumed_job_opens_at_the_stage_its_stopped_job_stood_at_with_the_finding() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+
+  peers.lock().unwrap().items.insert(
+    120,
+    item(
+      120,
+      "leased",
+      json!({ "goal": "The guard refuses a good command.", "background": "Written before the reader." }),
+    ),
+  );
+  stopped_and_resumed(&scratch, 70, 71, 120, 2).await;
+
+  let opening = agency_server::job_review::opened(&ground, 71)
+    .await
+    .expect("the review opens on the stage the stopped job stood at");
+  let words = &policy::job_review::JOB_REVIEW;
+
+  assert!(opening.contains("The guard reads the old field."), "{opening}");
+  assert!(
+    opening.contains(words.stage_report.trim().lines().next().unwrap_or_default()),
+    "{opening}"
+  );
+  assert!(opening.contains(&words.resumed_stage.replace("{job}", "70")), "{opening}");
+  assert!(!opening.contains(policy::job_prompt::JOB_PROMPT.texts.background.as_str()), "{opening}");
+  assert!(!opening.contains("Written before the reader."), "{opening}");
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "review_stage", "review_stages", "review_finding", "review_round" FROM "jobs" WHERE "id" = 71"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(row.try_get::<Option<i64>>("", "review_stage").unwrap(), Some(2));
+  assert_eq!(row.try_get::<i64>("", "review_round").unwrap(), 1);
+  assert_eq!(
+    row.try_get::<Option<String>>("", "review_stages").unwrap(),
+    Some(serde_json::to_string(&fixed_plan()).unwrap())
+  );
+  assert_eq!(
+    row.try_get::<Option<String>>("", "review_finding").unwrap().as_deref(),
+    Some("The guard reads the old field.")
+  );
+
+  let opened: Vec<Value> = peers
+    .lock()
+    .unwrap()
+    .reviews
+    .get(&120)
+    .cloned()
+    .unwrap_or_default()
+    .into_iter()
+    .filter(|entry| entry["ref"] == "job:71" && entry["kind"] == "opened")
+    .collect();
+
+  assert_eq!(opened.len(), 1, "{opened:?}");
+  assert!(opened[0]["body"].as_str().unwrap().starts_with("Resumed from job 70"), "{opened:?}");
+}
+
+// A verification resumed is given the last report of the implementation the stopped job recorded, and the change so
+// far, as a verification handed over is.
+#[tokio::test]
+async fn a_resumed_verification_is_given_the_stopped_job_s_last_implementation_report_and_the_diff() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+
+  stopped_and_resumed(&scratch, 72, 73, 121, 3).await;
+
+  let base = checkout_of(&scratch, home.path(), "worker-r", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  crate::support::git::git(&["-C", &at, "checkout", "-q", "-b", "work/121"]);
+  std::fs::write(std::path::Path::new(&base).join("work.txt"), "done\n").unwrap();
+  crate::support::git::git(&["-C", &at, "add", "work.txt"]);
+  crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "work"]);
+
+  {
+    let mut held = peers.lock().unwrap();
+    let entries = held.reviews.entry(121).or_default();
+
+    for (at, text) in [(1, "The first implementation report."), (2, "The later implementation report.")] {
+      entries.push(json!({
+        "id": at, "itemId": 121, "kind": "report", "body": text, "actorName": "worker",
+        "ref": "job:72", "stage": 2, "round": at, "labels": {},
+      }));
+    }
+  }
+
+  let opening = agency_server::job_review::opened(&ground, 73)
+    .await
+    .expect("the review opens on the verification");
+
+  assert!(opening.contains("The later implementation report."), "{opening}");
+  assert!(!opening.contains("The first implementation report."), "{opening}");
+  assert!(
+    !opening.contains("The guard reads the old field."),
+    "the finding is the implementation's: {opening}"
+  );
+  assert!(opening.contains("work.txt"), "the change's diff is handed over: {opening}");
+}
+
 // The writing that carries a job on is what lets go of its report's check (docs/job-review.md, 「The checks」):
 // refused, the check stays due and owed as it was, and the next verdict carries the job on. A row left standing
 // under review with no check, no turn, no wait and no question would be told to nobody and passed by nobody.
