@@ -118,6 +118,7 @@ mod control {
   mod room_session_reads;
   mod run_ground_routes;
   mod run_launch;
+  mod service_keys;
   mod session_ops;
   mod session_reset_clean;
   mod sessions;

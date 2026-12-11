@@ -96,7 +96,7 @@ fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refu
       holder,
       capabilities,
     } => Some((holder.clone(), capabilities.contains(CAPABILITY))),
-    Bearer::Control => None,
+    Bearer::Control | Bearer::Caller { .. } => None,
   };
   let (acting, ground) = (Acting::of(call), call.shared_ground());
 
@@ -108,7 +108,7 @@ fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refu
       }
       Some(_) => Err(withheld()),
       None => match acting.await? {
-        Acting::Platform => Ok("control:".to_owned()),
+        Acting::Service => Ok("control:".to_owned()),
         person @ Acting::Person(account) => {
           if person.with_platform(&ground).await? {
             Ok(format!("control:{account}"))

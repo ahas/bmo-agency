@@ -132,7 +132,7 @@ impl Route for AccountHeld {
       (None, crate::access::Acting::Person(person)) => {
         account.owner_account == Some(person) || with_platform
       }
-      (None, crate::access::Acting::Platform) => true,
+      (None, crate::access::Acting::Service) => true,
     };
 
     for account in held.into_iter().filter(|one| shown(one)) {
@@ -167,7 +167,7 @@ impl Route for AccountHeld {
 
     let mut page = json!({ "items": items, "more": false });
 
-    if acting == crate::access::Acting::Platform && owned.is_none() {
+    if acting == crate::access::Acting::Service && owned.is_none() {
       page["personalSupply"] = json!(super::personal_supply::people(call.store()).await?);
     }
 

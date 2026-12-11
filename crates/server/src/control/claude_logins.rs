@@ -111,7 +111,7 @@ impl Held {
   /// their own alone.
   fn held_by(&self, acting: Acting) -> bool {
     match (self, acting) {
-      (Self::Here(_), Acting::Platform) => true,
+      (Self::Here(_), Acting::Service) => true,
       (Self::OnNode(sign_in), Acting::Person(user)) => sign_in.user == user,
       _ => false,
     }

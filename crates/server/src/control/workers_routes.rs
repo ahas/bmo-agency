@@ -721,7 +721,7 @@ impl Route for UsageRoute {
     // judged once, and their reaches filter every grouping (docs/api.md, 「accounts, rest and usage」).
     let acting = crate::access::Acting::of(&call).await?;
     let owners = match acting {
-      crate::access::Acting::Platform => None,
+      crate::access::Acting::Service => None,
       crate::access::Acting::Person(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);

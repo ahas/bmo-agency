@@ -36,7 +36,7 @@ pub fn refused(unit: i64, what: &str) -> Refused {
 /// they reach being agency's to add (「Reach」).
 pub(super) fn acting_of(acting: Acting) -> bmo_app_service::Acting {
   match acting {
-    Acting::Platform => bmo_app_service::Acting::Platform,
+    Acting::Service => bmo_app_service::Acting::Service,
     Acting::Person(person) => bmo_app_service::Acting::Person(person),
   }
 }
@@ -123,7 +123,7 @@ impl<'a> Reach<'a> {
       return Ok(Vec::new());
     }
 
-    if matches!(self.reach.acting(), bmo_app_service::Acting::Platform) {
+    if matches!(self.reach.acting(), bmo_app_service::Acting::Service) {
       return Ok(names.to_vec());
     }
 
@@ -180,7 +180,7 @@ impl<'a> Reach<'a> {
     &mut self,
     pairs: &[(Option<i64>, Option<i64>)],
   ) -> Result<Option<Owners>, Refused> {
-    if matches!(self.reach.acting(), bmo_app_service::Acting::Platform) {
+    if matches!(self.reach.acting(), bmo_app_service::Acting::Service) {
       return Ok(None);
     }
 

@@ -1,5 +1,5 @@
 //! Whose rows a call changes on the agent management routes (docs/api.md, 「Who a caller acts for」). A caller
-//! carrying no `Owner-Key` is the deployment's own, the platform's call, and keeps every row. A caller carrying a
+//! carrying no `Owner-Key` is a service of the deployment (its key judged by the route's door), and keeps every row. A caller carrying a
 //! key is the person it names, whatever its `Owner-Role`, and what they may change is the account service's
 //! relations' word (`crate::relations`): a row filed under an account they edit where they hold `editor` on it, which
 //! its owner holds; a row no one owns, and the roles, the platform's presets, where they stand `admin` on the
@@ -225,13 +225,15 @@ pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -
   )
 }
 
-/// Whom a call acts for (docs/api.md, 「Who a caller acts for」): the platform — the deployment's own caller
-/// carrying no key — on every row; or a person, on what the account service's relations let them reach. A person's
-/// standing is never read from `Owner-Role`.
+/// Whom a call acts for (docs/api.md, 「Who a caller acts for」): the calling service, a unit or process of the
+/// deployment that names no person, on the rows its key holds the route's door for; or a person, on what the account
+/// service's relations let them reach. A call is the service's only after the front judged its bearer: the control
+/// token, or a key that holds `editor` or `viewer` on the route's door (`crate::designed`). A person's standing is
+/// never read from `Owner-Role`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Acting {
   Person(i64),
-  Platform,
+  Service,
 }
 
 impl Acting {
@@ -242,9 +244,9 @@ impl Acting {
     async move { acting }
   }
 
-  /// Whom a call carrying `key` and `role` acts for: the platform where it carries neither; else the person the key
-  /// names. A call naming a role and no key is a console login naming no user, which `Owner-Role` alone never makes
-  /// the platform, and is refused.
+  /// Whom a call carrying `key` and `role` acts for: the calling service where it carries neither; else the person the
+  /// key names. A call naming a role and no key is a console login naming no user, which `Owner-Role` alone never
+  /// makes the service, and is refused.
   pub fn keyed(key: Option<&str>, role: Option<&str>) -> Result<Self, Refused> {
     let named = |text: Option<&str>| text.map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
     let unnamed = || {
@@ -253,7 +255,7 @@ impl Acting {
     };
 
     match (named(key), named(role)) {
-      (None, None) => Ok(Self::Platform),
+      (None, None) => Ok(Self::Service),
       (Some(key), _) => key.parse::<i64>().map(Self::Person).map_err(|_| unnamed()),
       (None, Some(_)) => Err(unnamed()),
     }
@@ -263,7 +265,7 @@ impl Acting {
   /// the platform, and a person the relations answer `admin` on the platform.
   pub async fn with_platform(self, ground: &Ground) -> Result<bool, Refused> {
     match self {
-      Self::Platform => Ok(true),
+      Self::Service => Ok(true),
       Self::Person(user) => Ok(crate::relations::is_admin(ground, user).await?),
     }
   }
@@ -313,11 +315,11 @@ impl Acting {
     }
   }
 
-  /// The person the call acts for; none for the platform.
+  /// The person the call acts for; none for the calling service.
   pub fn person(self) -> Option<i64> {
     match self {
       Self::Person(user) => Some(user),
-      Self::Platform => None,
+      Self::Service => None,
     }
   }
 }

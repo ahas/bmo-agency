@@ -52,7 +52,7 @@ pub async fn heads(ground: &Ground, acting: Acting, unit: i64, name: &str) -> Re
 /// Whether the caller may file a repository under the unit: the platform's call, or a head of the unit where
 /// `repositories.manage` resolves true for the unit.
 pub async fn may_file_under_unit(ground: &Ground, acting: Acting, unit: i64) -> Result<(), Refused> {
-  if acting == Acting::Platform {
+  if acting == Acting::Service {
     return Ok(());
   }
 

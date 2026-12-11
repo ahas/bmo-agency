@@ -199,7 +199,7 @@ impl Route for RunLogLines {
     // stand inside the query itself, so a page keeps its cursors whole (docs/api.md, 「Who a caller acts for」).
     let acting = crate::access::Acting::of(&call).await?;
     let reached = match acting {
-      crate::access::Acting::Platform => Reached::whole(),
+      crate::access::Acting::Service => Reached::whole(),
       crate::access::Acting::Person(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
@@ -359,7 +359,7 @@ impl Route for AgentLogLines {
     // agents they reach, and those names alone go into the queries (docs/api.md, 「Who a caller acts for」).
     let acting = crate::access::Acting::of(&call).await?;
     let reached = match acting {
-      crate::access::Acting::Platform => Reached::whole(),
+      crate::access::Acting::Service => Reached::whole(),
       crate::access::Acting::Person(_) => {
         let chain = crate::organisation::resources::chain(call.ground());
         let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
@@ -559,7 +559,7 @@ async fn job_reached(
   job: i64,
 ) -> Result<Reached, Refused> {
   match acting {
-    crate::access::Acting::Platform => Ok(Reached::whole()),
+    crate::access::Acting::Service => Ok(Reached::whole()),
     crate::access::Acting::Person(_) => {
       let chain = crate::organisation::resources::chain(ground);
       let mut reach = crate::organisation::resources::Reach::new(ground, &chain, acting);
@@ -774,7 +774,7 @@ impl Route for WriteNote {
     // the deployment's own call stands (docs/api.md, 「Who a caller acts for」).
     let acting = crate::access::Acting::of(&call).await?;
 
-    if acting != crate::access::Acting::Platform {
+    if acting != crate::access::Acting::Service {
       let chain = crate::organisation::resources::chain(call.ground());
       let mut reach = crate::organisation::resources::Reach::new(call.ground(), &chain, acting);
 
