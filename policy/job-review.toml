@@ -165,7 +165,7 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 key = "investigation"
 role = "scout"
 examiner = "none"
-plan = "Before writing anything, settle briefly what the goal needs done, where and how, whether it is something new to build or something to change, and report that plan. Write no code yet, and leave sweeping many files or repositories to the work stages, where each is checked as it is done: what the plan leaves open is named in it for those stages, not settled now. What you hand a subagent you do not search again yourself."
+plan = "Settle what the goal needs done, where and how, confirming in the code everything each step rests on, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds, with nothing left for the implementation to find out or decide. Read only what the steps need confirmed, and hand a wide search to subagents on a cheaper model. Write no code. What you hand a subagent you do not search again yourself."
 [[stage]]
 key = "implementation"
 role = "coder"
@@ -175,7 +175,7 @@ plan = "Do the work the goal asks, building on the investigation above, until ev
 key = "verification"
 role = "verifier"
 examiner = "verifier"
-plan = "Check every part of the goal against the change the stages above built: run the repository's own checks and tests, read the diff, and confirm each requirement and each check the work named was met. Change nothing and commit nothing. Report whether the result passes, and where it fails each thing that does not hold and how it was checked. Add nothing the goal does not ask."
+plan = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff above. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
 
 # The check every report is examined by, with what it requires.
 [check]

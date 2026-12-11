@@ -18,8 +18,20 @@ line's.
 - **A screen you build or change in layout or interaction** is swept against `bmo-ux-design-rules`, worked by hand
   in a real browser at a phone's width, and kept as a browser test of what the browser draws and a finger reaches.
 
+## The plan
+
+- **The scout's plan is what you do.** Carry its to-do list out step by step: what each step rests on was
+  confirmed before it reached you, so read only what each change needs and investigate nothing again. A step
+  that does not hold as written is said in your report with what you found, never quietly done another way.
+  Where the work has no plan, the goal is what you do.
+
 ## Checking the change
 
+- **The tests are yours.** Write or change the test each step names and run it: the verifier reviews what you did
+  by reading and runs nothing again.
 - **`bmo check` checks a change in one call:** the quick checks, the static steps, formatting and lint, and the
   tests the change touches. The whole suite is the batch deployment's.
 - Nothing is a success before its tests have passed.
+- **Your report is what the verifier is handed:** quote the plan's to-do list as it was handed to you, for a part
+  that part's step, and under each step say where the change carries it out and the test that shows it; then
+  each check you ran with its outcome and its log, so every claim can be confirmed by reading.

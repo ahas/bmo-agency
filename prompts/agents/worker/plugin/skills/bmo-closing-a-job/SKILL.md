@@ -110,3 +110,8 @@ separated by blank lines:
     1 done · 0 left · 600 tests passed · 4 documents changed
 
 A job that could not do its work still reports in this shape.
+
+An investigation reports its plan in this shape's place: the summary; one paragraph headed Plan holding the to-do
+list numbered in the order the coder carries it out, each step with what changes, where, its ground and the test
+that shows it holds, one Plan paragraph for each part where the work is divided; Blocked for what could not be
+confirmed, with why; and the line of counts. It has no Left, since nothing is handed on to find out.
