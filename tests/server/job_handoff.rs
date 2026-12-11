@@ -65,31 +65,224 @@ fn a_prompt_opened_on_a_handoff_keeps_the_item_s_title_first() {
   assert!(continued.ends_with("This job already ran on deepseek.\n\n# An item"), "{continued}");
 }
 
-#[tokio::test]
-async fn a_session_that_cannot_be_asked_leaves_its_run_log_s_last_lines_oldest_first() {
-  let scratch = Scratch::new().await;
-  let mut log = RunLog::new(Target {
-    agent: "helper".to_owned(),
-    kind: agency_server::run_log::AgentKind::Unnamed,
-    run: "job-7".to_owned(),
-    chat_id: None,
-    job_id: Some(7),
-  });
+// A job's row at stage `stage` of `stages`, its worker's checkout standing at `checkout`.
+async fn job_row(scratch: &Scratch, job: i64, worker: &str, checkout: &str, stages: &[&str], stage: i64) {
+  repository(scratch.db(), worker, checkout, &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+           "changed_at")
+         VALUES ($1, 42, 'harness', $2, 'running', 0, 0)"#,
+      vec![job.into(), worker.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "state", "started_at", "prompt", "review_stages", "review_stage", "review_round")
+         VALUES ($1, 42, 0, 'harness', $1, $2, 'running', 0, 'work', $3, $4, 2)"#,
+      vec![job.into(), worker.into(), serde_json::to_string(stages).unwrap().into(), stage.into()],
+    )
+    .await;
+}
 
-  for said in ["Read docs/area.md.", "Edited src/area.rs.", "The area tests fail on a missing field."] {
-    log.write(scratch.db(), Line::note(said.to_owned())).await;
+// A checkout on a remote of its own with two commits main lacks and a file no commit took.
+fn checkout_ahead(home: &std::path::Path, worker: &str) -> String {
+  use crate::support::git::{at, git};
+
+  let base = at(&home.join(worker));
+  let remote = at(&home.join(format!("{worker}.git")));
+
+  git(&["init", "-q", "-b", "main", &base]);
+  git(&["-C", &base, "commit", "-q", "--allow-empty", "-m", "start"]);
+  git(&["clone", "-q", "--bare", &base, &remote]);
+  git(&["-C", &base, "remote", "add", "origin", &remote]);
+  git(&["-C", &base, "fetch", "-q", "origin"]);
+  git(&["-C", &base, "branch", "-q", "-u", "origin/main", "main"]);
+  git(&["-C", &base, "checkout", "-q", "-b", "work/42"]);
+
+  for (file, subject) in [("reader.rs", "Read the new field"), ("writer.rs", "Write the new field")] {
+    std::fs::write(home.join(worker).join(file), "done\n").unwrap();
+    git(&["-C", &base, "add", file]);
+    git(&["-C", &base, "commit", "-q", "-m", subject]);
   }
 
-  let handoff = from_log(scratch.db(), 7, &JOB_HANDOFF.why.road_stopped).await;
+  std::fs::write(home.join(worker).join("tests_left.rs"), "left\n").unwrap();
+
+  base
+}
+
+fn run_log(job: i64) -> RunLog {
+  RunLog::new(Target {
+    agent: "helper".to_owned(),
+    kind: agency_server::run_log::AgentKind::Unnamed,
+    run: format!("job-{job}"),
+    chat_id: None,
+    job_id: Some(job),
+  })
+}
+
+fn said(kind: &'static str, text: &str) -> Line {
+  Line {
+    kind,
+    text: text.to_owned(),
+    ..Line::default()
+  }
+}
+
+// A job shaped like the one that piled up its notes: its work lines, two words, the same note two hundred times
+// and a stop at a confirmation, holding a plan at its fourth stage, a report and a checkout with work outside main.
+#[tokio::test]
+async fn a_session_that_cannot_be_asked_leaves_what_its_job_stood_on_and_not_its_repeated_notes() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+  let base = checkout_ahead(home.path(), "helper");
+  let stages = [
+    "Investigate",
+    "Part 1, implementation",
+    "Part 1, verification",
+    "Part 2, implementation",
+    "Part 2, verification",
+  ];
+  let repeated = "No turn of the job took the words now, so they stay kept.";
+  let mut log = run_log(7);
+
+  job_row(&scratch, 7, "helper", &base, &stages, 4).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "report" = 'Part 1 is verified; part 2 reads the field.',
+           "review_finding" = 'The field is read in two places.', "review_check" = 'tests/area.rs passes'
+         WHERE "id" = 7"#,
+      vec![],
+    )
+    .await;
+
+  for word in ["Please also cover the empty case.", "And keep the old name working."] {
+    log.write(scratch.db(), said("prompt", word)).await;
+    scratch
+      .run(
+        r#"INSERT INTO "job_words" ("job_id", "text", "said_by", "said_at", "told") VALUES (7, $1, 'owner', 0, 'waiting')"#,
+        vec![word.into()],
+      )
+      .await;
+  }
+
+  for line in [
+    "Read docs/area.md.",
+    "Running the area tests.",
+    "Running the area tests.",
+    "Running the area tests.",
+  ] {
+    log.write(scratch.db(), said("text", line)).await;
+  }
+
+  log
+    .write(
+      scratch.db(),
+      said("note", "Stopped at a confirmation: Run the migration against the store?"),
+    )
+    .await;
+
+  for _ in 0..200 {
+    log.write(scratch.db(), Line::note(repeated.to_owned())).await;
+  }
+
+  let handoff = from_log(&ground, 7, &JOB_HANDOFF.why.road_stopped).await;
+  let text = &handoff.text;
 
   assert_eq!(handoff.source, Source::Log);
-  assert!(handoff.text.contains(&JOB_HANDOFF.why.road_stopped), "{}", handoff.text);
+  assert!(text.contains(&JOB_HANDOFF.why.road_stopped), "{text}");
+  assert!(text.contains("stage 4 of 5: Part 2, implementation"), "{text}");
+  assert!(text.contains("round 2") && text.contains("check owed: tests/area.rs passes"), "{text}");
+  assert!(text.contains("stopped at a confirmation at"), "{text}");
+  assert!(text.contains("Run the migration against the store?"), "{text}");
+  assert!(text.contains("2 words for the job stayed out"), "{text}");
+  assert!(text.contains("helper, branch work/42"), "{text}");
+  assert!(text.contains("Read the new field") && text.contains("Write the new field"), "{text}");
+  assert!(text.contains("tests_left.rs"), "{text}");
+  assert!(text.contains("Part 1 is verified; part 2 reads the field."), "{text}");
+  assert!(text.contains("The field is read in two places."), "{text}");
+  assert!(text.contains("Running the area tests. (said 3 times in a row)"), "{text}");
+  assert!(!text.contains(repeated), "no repeated note stands in it: {text}");
+  assert!(
+    !text.contains("Please also cover the empty case."),
+    "the words' own log lines stand in no tail: {text}"
+  );
+  assert!(
+    text.chars().count() < JOB_HANDOFF.log.total_chars + 400,
+    "{} characters",
+    text.chars().count()
+  );
 
-  let read = handoff.text.find("Read docs/area.md.").expect("the first line");
-  let edited = handoff.text.find("Edited src/area.rs.").expect("the second line");
-  let failing = handoff.text.find("The area tests fail on a missing field.").expect("the last line");
+  let at = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{needle} stands in {text}"));
 
-  assert!(read < edited && edited < failing, "{}", handoff.text);
+  assert!(
+    at("### Where the job stood") < at("### What the job waited on")
+      && at("### What the job waited on") < at("### What it left in its checkouts")
+      && at("### What it left in its checkouts") < at("### Its last report")
+      && at("### Its last report") < at("### What its plan settled")
+      && at("### What its plan settled") < at("### The session's last words"),
+    "{text}"
+  );
+}
+
+// A plan still at its investigation has no finding to carry, and a job with no plan and nothing in its checkout
+// leaves no section for either.
+#[tokio::test]
+async fn a_section_the_job_s_record_holds_nothing_for_is_left_out() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+  let stages = ["Investigate", "Part 1, implementation", "Part 1, verification"];
+
+  job_row(&scratch, 8, "helper", &home.path().join("nowhere").to_string_lossy(), &stages, 1).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_round" = 1, "review_finding" = 'Not yet a finding.' WHERE "id" = 8"#,
+      vec![],
+    )
+    .await;
+  run_log(8).write(scratch.db(), said("text", "Reading the area.")).await;
+
+  let text = from_log(&ground, 8, &JOB_HANDOFF.why.failed).await.text;
+
+  assert!(text.contains("stage 1 of 3: Investigate"), "{text}");
+  assert!(
+    text.contains("### The session's last words") && text.contains("Reading the area."),
+    "{text}"
+  );
+  assert!(!text.contains("round") && !text.contains("### What the job waited on"), "{text}");
+  assert!(
+    !text.contains("### What it left") && !text.contains("### What its plan settled"),
+    "{text}"
+  );
+  assert!(!text.contains("### Its last report"), "{text}");
+}
+
+// A session that did nothing: its log holds only the road's note, which the handoff does not echo back.
+#[tokio::test]
+async fn a_job_that_did_no_work_leaves_a_handoff_that_says_so_and_does_not_echo_its_notes() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded_with(scratch.db(), home.path(), &Default::default()).await;
+  let note = "The turn's road stopped answering, so it goes out again on the next road.";
+
+  job_row(&scratch, 9, "helper", &home.path().join("nowhere").to_string_lossy(), &[], 1).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_round" = 1 WHERE "id" = 9"#, vec![]).await;
+
+  let mut log = run_log(9);
+
+  log.write(scratch.db(), said("prompt", "The job's prompt.")).await;
+  log.write(scratch.db(), Line::note(note.to_owned())).await;
+
+  let handoff = from_log(&ground, 9, &JOB_HANDOFF.why.road_stopped).await;
+
+  assert_eq!(
+    handoff.text,
+    policy::fill_marks(&JOB_HANDOFF.from_log_bare, &[("why", &JOB_HANDOFF.why.road_stopped)])
+  );
+  assert!(!handoff.text.contains(note));
 }
 
 // The control front on the ground, on a loopback port of its own.
@@ -501,7 +694,8 @@ async fn job_on_prompt(scratch: &Scratch, id: i64, item: i64, prompt: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_notes_it() {
+async fn a_review_turn_whose_session_record_is_gone_opens_on_the_handoff_its_record_composes_and_notes_it()
+{
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (peers, vars) = crate::support::peers::stand().await;
@@ -515,7 +709,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
   });
 
   log
-    .write(scratch.db(), Line::note("Stage one: the parser reads the new field.".to_owned()))
+    .write(scratch.db(), said("text", "Stage one: the parser reads the new field."))
     .await;
 
   // The job's last turn answered on the road its next turn takes, but its session's record is gone: the turn
@@ -558,7 +752,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
   .unwrap()
   .expect("the turn's end");
 
-  // The turn asks to continue the session, and carries the run log as the handoff for where it cannot.
+  // The turn asks to continue the session, and carries the handoff its record composes for where it cannot.
   let started = sessions.started.lock().unwrap().clone();
   let Scope::Apart(apart) = &started[0].scope else { panic!("an apart session") };
 
@@ -578,7 +772,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_run_log_and_not
       .contains("Stage one: the parser reads the new field.")
   );
 
-  // It answered on another session, so the run log's handoff is noted on the item.
+  // It answered on another session, so the handoff its record composes is noted on the item.
   let notes = peers.lock().unwrap().notes.get(&130).cloned().unwrap_or_default();
 
   assert_eq!(notes.len(), 1, "{notes:?}");

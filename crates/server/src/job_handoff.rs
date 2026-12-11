@@ -1,13 +1,18 @@
 //! The handoff a job's session leaves as the job's work moves to another session (docs/sessions.md, 「The
 //! handoff a job's session leaves」; docs/api.md, 「assignments and jobs」): the session's own words where it
-//! could be asked, else the last lines the job's run logged; noted onto the job's item in the job service under
+//! could be asked, else a handoff composed from the job's record; noted onto the job's item in the job service under
 //! the handoff label; and the next session's prompt, or the prompt of a relaunch of the item, opened on it.
 
+use std::path::Path;
+use std::time::Duration;
+
+use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
 use policy::job_handoff::JOB_HANDOFF;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
+use crate::job_waits;
 use crate::places::Ground;
 use crate::queue::orderer::JobService;
 use store::{all, one};
@@ -51,33 +56,466 @@ pub fn answered(answer: Option<&str>) -> Option<Handoff> {
   })
 }
 
-/// The handoff of a session that could not be asked, `why`, written from the last lines the job's run logged,
-/// oldest first.
-pub async fn from_log(db: &DatabaseConnection, job: i64, why: &str) -> Handoff {
+/// The handoff of a session that could not be asked, `why`, composed from the job's own record: where its review
+/// stood, what it waited on, what its checkouts hold outside main, its last report and, last, a few of the
+/// session's own text lines. A part the record holds nothing of is left out (docs/sessions.md, 「The handoff a
+/// job's session leaves」).
+pub async fn from_log(ground: &Ground, job: i64, why: &str) -> Handoff {
+  let log = &JOB_HANDOFF.log;
+  let record = Record::read(&ground.db, job).await;
+  let sections: Vec<String> = [
+    stood(&record),
+    waited(ground, job, &record).await,
+    left(ground, job, &record).await,
+    reported(&record),
+    said(&ground.db, job).await,
+  ]
+  .into_iter()
+  .flatten()
+  .collect();
+  let text = match sections.is_empty() {
+    true => fill_marks(&JOB_HANDOFF.from_log_bare, &[("why", why)]),
+    false => fill_marks(
+      &JOB_HANDOFF.from_log,
+      &[("why", why), ("sections", &fitted(&sections, log.total_chars))],
+    ),
+  };
+
+  Handoff {
+    text,
+    source: Source::Log,
+  }
+}
+
+/// What a job's row says of where it stood.
+#[derive(Default)]
+struct Record {
+  state: String,
+  stages: Vec<String>,
+  stage: Option<i64>,
+  round: i64,
+  check: Option<String>,
+  held: Option<job_waits::Held>,
+  parked: bool,
+  question: Option<i64>,
+  run: Option<String>,
+  agent: Option<String>,
+  assignment: i64,
+  report: Option<String>,
+  finding: Option<String>,
+}
+
+impl Record {
+  async fn read(db: &DatabaseConnection, job: i64) -> Self {
+    let row = one(
+      db,
+      r#"SELECT "state", "review_stages", "review_stage", "review_round", "review_check", "held_kind",
+                "held_of", "wait_since", "review_parked", "review_question", "run_name", "item_agent",
+                "assignment_id", "report", "review_finding"
+         FROM "jobs" WHERE "id" = $1"#,
+      vec![job.into()],
+    )
+    .await;
+    let row = match row {
+      Ok(Some(row)) => row,
+      Ok(None) => return Self::default(),
+      Err(why) => {
+        eprintln!("job {job}: its record was not read for a handoff: {}", why.detail);
+
+        return Self::default();
+      }
+    };
+    let text = |column: &str| row.try_get::<Option<String>>("", column).ok().flatten();
+
+    Self {
+      state: row.try_get("", "state").unwrap_or_default(),
+      stages: text("review_stages")
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default(),
+      stage: row.try_get::<Option<i64>>("", "review_stage").ok().flatten(),
+      round: row.try_get("", "review_round").unwrap_or(1),
+      check: text("review_check"),
+      held: text("held_kind").map(|kind| job_waits::Held {
+        kind,
+        of: text("held_of"),
+        since: row.try_get::<Option<i64>>("", "wait_since").ok().flatten(),
+      }),
+      parked: row.try_get("", "review_parked").unwrap_or(false),
+      question: row.try_get::<Option<i64>>("", "review_question").ok().flatten(),
+      run: text("run_name"),
+      agent: text("item_agent"),
+      assignment: row.try_get::<Option<i64>>("", "assignment_id").ok().flatten().unwrap_or_default(),
+      report: text("report"),
+      finding: text("review_finding"),
+    }
+  }
+
+  // Whether the job's plan has gone past its first stage, the investigation: a stage after it, or the final report.
+  fn past_plan(&self) -> bool {
+    self.stages.len() > 1 && self.stage.is_none_or(|stage| stage > 1)
+  }
+}
+
+// The sections joined, each whole while it fits the characters left; the first that does not is cut to what is
+// left and the ones after it dropped, so the parts earlier in the order outlast the later ones.
+fn fitted(sections: &[String], total: usize) -> String {
+  let mut text = String::new();
+
+  for section in sections {
+    let left = total.saturating_sub(text.chars().count() + if text.is_empty() { 0 } else { 2 });
+
+    if left == 0 {
+      break;
+    }
+
+    if !text.is_empty() {
+      text.push_str("\n\n");
+    }
+
+    if section.chars().count() > left {
+      text.push_str(&cut_text(section, left));
+
+      break;
+    }
+
+    text.push_str(section);
+  }
+
+  text
+}
+
+fn stood(record: &Record) -> Option<String> {
+  let log = &JOB_HANDOFF.log;
+  let stages = record.stages.len().to_string();
+  let mut parts = Vec::new();
+
+  if record.stages.len() > 1 {
+    parts.push(match record.stage {
+      Some(stage) => {
+        let step = usize::try_from(stage - 1).ok().and_then(|at| record.stages.get(at));
+
+        fill_marks(
+          &log.stage,
+          &[
+            ("stage", &stage.to_string()),
+            ("stages", &stages),
+            ("step", &cut(step.map_or("", String::as_str), log.step_chars)),
+          ],
+        )
+      }
+      None => fill_marks(&log.stage_final, &[("stages", &stages)]),
+    });
+  }
+
+  if record.round > 1 {
+    parts.push(fill_marks(&log.round, &[("round", &record.round.to_string())]));
+  }
+
+  if let Some(check) = record.check.as_deref().map(str::trim).filter(|check| !check.is_empty()) {
+    parts.push(fill_marks(&log.check, &[("check", &cut(check, log.check_chars))]));
+  }
+
+  (!parts.is_empty()).then(|| fill_marks(&log.stood, &[("parts", &parts.join("; "))]))
+}
+
+// A moment as epoch milliseconds, written for a reader.
+fn clock(at: i64) -> String {
+  chrono::DateTime::from_timestamp_millis(at)
+    .map_or_else(|| at.to_string(), |time| time.format("%Y-%m-%d %H:%M UTC").to_string())
+}
+
+// The `since` part of a wait's line, empty where the wait's start is not known.
+fn since_of(at: Option<i64>) -> String {
+  at.map(clock)
+    .map_or_else(String::new, |since| fill_marks(&JOB_HANDOFF.log.wait_since, &[("since", &since)]))
+}
+
+async fn waited(ground: &Ground, job: i64, record: &Record) -> Option<String> {
+  let log = &JOB_HANDOFF.log;
+  let mut lines = Vec::new();
+  let waiting = job_waits::read_of(
+    &ground.roots.data,
+    &job_waits::Job {
+      state: record.state.clone(),
+      run: record.run.clone(),
+      agent: record.agent.clone(),
+      held: record.held.clone(),
+      parked: record.parked,
+      question: record.question,
+    },
+  );
+
+  if let Some(waiting) = waiting {
+    let line = match (waiting.kind, waiting.question) {
+      (job_waits::ANSWER, Some(question)) => fill_marks(
+        &log.wait_question,
+        &[("question", &question.to_string()), ("since", &since_of(waiting.since))],
+      ),
+      _ => {
+        let named = waiting.seat.or(waiting.checkout).or(waiting.service).unwrap_or_default();
+        let named = match named.is_empty() {
+          true => String::new(),
+          false => fill_marks(&log.wait_of, &[("named", &named)]),
+        };
+
+        fill_marks(
+          &log.wait,
+          &[("kind", waiting.kind), ("named", &named), ("since", &since_of(waiting.since))],
+        )
+      }
+    };
+
+    lines.push(line);
+
+    for wait in waiting.waits.iter().take(log.waits) {
+      if let Some(item) = wait.description.as_ref().or(wait.command.as_ref()) {
+        lines.push(fill_marks(&log.wait_item, &[("item", &cut(item, log.wait_chars))]));
+      }
+    }
+  }
+
+  if let Some(line) = confirmation(&ground.db, job).await {
+    lines.push(line);
+  }
+
+  let stayed = one(
+    &ground.db,
+    r#"SELECT count(*) AS "count" FROM "job_words"
+       WHERE "job_id" = $1 AND "handed_at" IS NULL AND "told" = 'waiting'"#,
+    vec![job.into()],
+  )
+  .await
+  .ok()
+  .flatten()
+  .and_then(|row| row.try_get::<i64>("", "count").ok())
+  .unwrap_or_default();
+
+  if stayed > 0 {
+    lines.push(fill_marks(&log.wait_words, &[("count", &stayed.to_string())]));
+  }
+
+  (!lines.is_empty()).then(|| fill_marks(&log.waited, &[("parts", &lines.join("\n"))]))
+}
+
+// The confirmation the job's turn last stopped at, told where its log names the question and the session did
+// nothing after it.
+async fn confirmation(db: &DatabaseConnection, job: i64) -> Option<String> {
+  let log = &JOB_HANDOFF.log;
+  let prefix = DOOR_WORDS.confirm.stopped_at.split("{question}").next().unwrap_or_default();
+
+  if prefix.is_empty() {
+    return None;
+  }
+
+  let row = one(
+    db,
+    r#"SELECT "id", "at", "text" FROM "agent_log"
+       WHERE "job_id" = $1 AND "kind" = 'note' AND starts_with("text", $2) ORDER BY "id" DESC LIMIT 1"#,
+    vec![job.into(), prefix.to_owned().into()],
+  )
+  .await
+  .ok()
+  .flatten()?;
+  let id: i64 = row.try_get("", "id").ok()?;
+  let text: String = row.try_get("", "text").ok()?;
+  let question = text.strip_prefix(prefix)?.trim();
+  let moved_on = one(
+    db,
+    r#"SELECT 1 AS "found" FROM "agent_log"
+       WHERE "job_id" = $1 AND "id" > $2 AND "kind" IN ('text', 'tool', 'tool-result') LIMIT 1"#,
+    vec![job.into(), id.into()],
+  )
+  .await
+  .ok()
+  .flatten()
+  .is_some();
+
+  if question.is_empty() || moved_on {
+    return None;
+  }
+
+  Some(fill_marks(
+    &log.wait_confirmation,
+    &[
+      ("since", &clock(row.try_get("", "at").unwrap_or_default())),
+      ("question", &cut(question, log.question_chars)),
+    ],
+  ))
+}
+
+async fn left(ground: &Ground, job: i64, record: &Record) -> Option<String> {
+  let log = &JOB_HANDOFF.log;
+  let mut checkouts = Vec::new();
+
+  for (repository, path) in crate::job_review::held_checkouts(&ground.db, job, record.assignment).await {
+    let Some(held) = outside(&path).await else { continue };
+
+    if held.commits.is_empty() && held.files.is_empty() {
+      continue;
+    }
+
+    let mut lines = vec![fill_marks(
+      &log.checkout,
+      &[("repository", &repository), ("branch", held.branch.as_deref().unwrap_or("(none)"))],
+    )];
+
+    for commit in held.commits.iter().take(log.commits) {
+      lines.push(fill_marks(&log.commit, &[("commit", &cut(commit, log.commit_chars))]));
+    }
+
+    if held.commits.len() > log.commits {
+      lines.push(fill_marks(
+        &log.commits_more,
+        &[("count", &(held.commits.len() - log.commits).to_string())],
+      ));
+    }
+
+    if !held.files.is_empty() {
+      let named = held
+        .files
+        .iter()
+        .take(log.files)
+        .map(|file| cut(file, log.file_chars))
+        .collect::<Vec<_>>();
+      let mut files = named.join(", ");
+
+      if held.files.len() > log.files {
+        files = fill_marks(
+          &log.files_more,
+          &[("files", &files), ("count", &(held.files.len() - log.files).to_string())],
+        );
+      }
+
+      lines.push(fill_marks(&log.files_line, &[("files", &files)]));
+    }
+
+    checkouts.push(lines.join("\n"));
+  }
+
+  (!checkouts.is_empty()).then(|| fill_marks(&log.left, &[("checkouts", &checkouts.join("\n"))]))
+}
+
+/// What one checkout holds that the main branch of its repository does not.
+struct Outside {
+  branch: Option<String>,
+  /// Each commit the main branch lacks, newest first, as its short hash and subject.
+  commits: Vec<String>,
+  files: Vec<String>,
+}
+
+// One git reading in a checkout, its output trimmed; none where git fails, does not run or takes longer than the
+// policy allows.
+async fn git(checkout: &Path, args: &[&str]) -> Option<String> {
+  let run = tokio::process::Command::new("git")
+    .args(args)
+    .current_dir(checkout)
+    .stdin(std::process::Stdio::null())
+    .kill_on_drop(true)
+    .output();
+  let output = tokio::time::timeout(Duration::from_secs(JOB_HANDOFF.log.git_seconds), run)
+    .await
+    .ok()?
+    .ok()?;
+
+  output
+    .status
+    .success()
+    .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+// What the checkout holds outside main: its commits the remote's main lacks, and its files no commit took. A
+// checkout that is no git checkout holds nothing; one whose main cannot be told names no commits.
+async fn outside(checkout: &Path) -> Option<Outside> {
+  use crate::watches::deploy_flush::Deployments as _;
+
+  git(checkout, &["rev-parse", "--git-dir"]).await?;
+
+  let branch = git(checkout, &["branch", "--show-current"]).await.filter(|branch| !branch.is_empty());
+  let mut mains = Vec::new();
+
+  if let Ok(main) = crate::watches::deploy_flush::Testbed.main_commit(checkout).await {
+    mains.push(main);
+  }
+
+  mains.push("origin/main".to_owned());
+
+  let mut commits = Vec::new();
+
+  for main in mains {
+    let range = format!("{main}..HEAD");
+
+    if let Some(said) = git(checkout, &["log", "--format=%h %s", &range]).await {
+      commits = said.lines().map(str::to_owned).collect();
+
+      break;
+    }
+  }
+
+  let files = crate::job_review::open_files(checkout).await.unwrap_or_default();
+
+  Some(Outside {
+    branch,
+    commits,
+    files,
+  })
+}
+
+fn reported(record: &Record) -> Option<String> {
+  let log = &JOB_HANDOFF.log;
+  let mut sections = Vec::new();
+
+  if let Some(report) = record.report.as_deref().map(str::trim).filter(|report| !report.is_empty()) {
+    sections.push(fill_marks(&log.report, &[("report", &cut_text(report, log.report_chars))]));
+  }
+
+  if let Some(finding) = record
+    .finding
+    .as_deref()
+    .map(str::trim)
+    .filter(|finding| !finding.is_empty() && record.past_plan())
+  {
+    sections.push(fill_marks(&log.finding, &[("finding", &cut_text(finding, log.finding_chars))]));
+  }
+
+  (!sections.is_empty()).then(|| sections.join("\n\n"))
+}
+
+// The session's own last text lines, oldest first, a line said again and again in a row told once with its count.
+async fn said(db: &DatabaseConnection, job: i64) -> Option<String> {
+  let log = &JOB_HANDOFF.log;
   let rows = all(
     db,
-    r#"SELECT "kind", "text" FROM "agent_log"
-       WHERE "job_id" = $1 AND "kind" <> 'prompt' AND "text" <> '' ORDER BY "id" DESC LIMIT $2"#,
-    vec![job.into(), (JOB_HANDOFF.log_lines as i64).into()],
+    r#"SELECT "text" FROM "agent_log"
+       WHERE "job_id" = $1 AND "kind" = 'text' AND "text" <> '' ORDER BY "id" DESC LIMIT $2"#,
+    vec![job.into(), (log.tail_scan as i64).into()],
   )
   .await
   .unwrap_or_default();
-  let mut lines: Vec<String> = rows
-    .iter()
-    .filter_map(|row| {
-      let kind: String = row.try_get("", "kind").ok()?;
-      let text: String = row.try_get("", "text").ok()?;
+  let mut runs: Vec<(String, usize)> = Vec::new();
 
-      Some(format!("- {kind}: {}", cut(text.trim(), JOB_HANDOFF.line_chars)))
+  // The rows come newest first, so the runs are built from the newest line backwards and turned after.
+  for row in &rows {
+    let Ok(text) = row.try_get::<String>("", "text") else { continue };
+    let line = cut(text.trim(), log.tail_chars);
+
+    match runs.last_mut() {
+      Some((last, count)) if *last == line => *count += 1,
+      _ => runs.push((line, 1)),
+    }
+  }
+
+  runs.truncate(log.tail_lines);
+  runs.reverse();
+
+  let lines: Vec<String> = runs
+    .iter()
+    .map(|(line, count)| match count {
+      1 => fill_marks(&log.said_line, &[("line", line)]),
+      count => fill_marks(&log.said_repeated, &[("line", line), ("count", &count.to_string())]),
     })
     .collect();
 
-  lines.reverse();
-
-  Handoff {
-    text: fill_marks(&JOB_HANDOFF.from_log, &[("why", why), ("lines", &lines.join("\n"))]),
-    source: Source::Log,
-  }
+  (!lines.is_empty()).then(|| fill_marks(&log.said, &[("lines", &lines.join("\n"))]))
 }
 
 // The first `most` characters of a line, said to be cut where it was.
@@ -87,6 +525,14 @@ fn cut(text: &str, most: usize) -> String {
   match one_line.char_indices().nth(most) {
     Some((at, _)) => format!("{} …", &one_line[..at]),
     None => one_line,
+  }
+}
+
+// The first `most` characters of a text with its line breaks kept, said to be cut where it was.
+fn cut_text(text: &str, most: usize) -> String {
+  match text.char_indices().nth(most) {
+    Some((at, _)) => format!("{} …", text[..at].trim_end()),
+    None => text.to_owned(),
   }
 }
 
@@ -118,7 +564,7 @@ pub async fn noted(ground: &Ground, job: i64, item: i64, handoff: &Handoff) {
 /// The handoff of a job whose road stopped answering under its turn, so its session cannot be asked: written
 /// from its run log and noted on its item, for the turn on the next road or login to open on.
 pub async fn road_stopped(ground: &Ground, job: i64) -> Handoff {
-  let handoff = from_log(&ground.db, job, &JOB_HANDOFF.why.road_stopped).await;
+  let handoff = from_log(ground, job, &JOB_HANDOFF.why.road_stopped).await;
   let item = one(&ground.db, r#"SELECT "item_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
     .await
     .ok()

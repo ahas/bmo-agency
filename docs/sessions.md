@@ -165,8 +165,8 @@ statements below about either are kept for a rollback to the road a deployment l
     continues the job's session (`docs/job-review.md`, 「The turns the review asks for」). Its road, account and
     prefix are those of the session the job's last answered turn left where the job holds one, since that is
     the session the program resumed, and otherwise the provider, model and effort the dead turn's execution
-    row names. A session that cannot be continued opens a new one on the job's prompt and its run log's
-    handoff, as a review's turn does. A program that dies while the server attached to it waits is a death of
+    row names. A session that cannot be continued opens a new one on the job's prompt and the handoff
+    its record composes, as a review's turn does. A program that dies while the server attached to it waits is a death of
     a live turn and ends the turn failed;
   - **an attached turn no job holds is held to the bound of an adopted turn** (`policy/resident-turn.toml`):
     its caller went away with the process before, so nobody would ever cut it, and one that has not ended
@@ -663,7 +663,7 @@ statements below about either are kept for a rollback to the road a deployment l
     carries;
   - **the job's road stops answering in the middle of a turn** and the turn goes out again on the next road
     (`docs/cache-fallback.md`): a road that stopped answering cannot be asked, so the handoff is written from
-    the last lines of the job's run log, and the turn on the next road opens with it ahead of its words;
+    the job's own record (below), and the turn on the next road opens with it ahead of its words;
   - **the job is stopped:** the stop words its turn reads ask for the handoff as the turn ends, and the turn's
     answer to them is the handoff. A stop that comes while the program rests on background work of its own
     round has no turn reading it — the round's watch holds the turn, and the program is idle waiting on its
@@ -672,7 +672,7 @@ statements below about either are kept for a rollback to the road a deployment l
     those words went in is never the handoff, and neither are the words that stood in the run's offer queue
     beside them, which are kept for the turn after. A turn that ends with no answer, a job stopped while no
     turn carries it, and a stop whose words could not go in — the program gone, or the stop's bound passed
-    over the turn it opened — leave the handoff written from the last lines of its run log. The stop, and the
+    over the turn it opened — leave the handoff written from the job's own record. The stop, and the
     item moved to another coder, which stops the job the same way, are the only things that end a job's
     session: a session's interrupt of a job still at work only cuts its working turn or is told to
     a resting one, and ends nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
@@ -682,10 +682,23 @@ statements below about either are kept for a rollback to the road a deployment l
     the stage's new seat;
   - **the job's session is handed over as the job ends:** the session is asked one more turn for its handoff
     before it is closed, as a review's moved session is.
-- **A session that cannot be asked leaves its run log instead:** an ask whose session's record is gone, whose
-  program does not start or dies, which answers nothing or the word `none`, or whose answer comes from a session
-  other than the one asked leaves a handoff written from the last lines the job's run logged, said to be that.
-  The ask goes out under the job's run, so a stop of the job ends it as it ends any turn of the job.
+- **A session that cannot be asked leaves its job's record instead:** an ask whose session's record is gone,
+  whose program does not start or dies, which answers nothing or the word `none`, or whose answer comes from a
+  session other than the one asked leaves a handoff written from what the job's row, its checkouts and its run log
+  hold, said to be that. One function composes it for every caller (`job_handoff::from_log`), and each part is
+  left out where the record holds nothing for it:
+  - where the job stood: stage n of m with its step, the round, and the check owed;
+  - what it waited on: the kind of its wait and since when, as the job's own read of its wait gives it
+    (`job_waits`), the question where its log has a confirmation line naming one the session did nothing after,
+    and the count of words kept from a turn that waited on a person's answer;
+  - what it left: for each checkout the job holds, the branch, the commits main lacks and the files no commit took;
+  - its last report, and, once the plan is past its investigation, the finding the plan settled;
+  - last, the session's own text lines, repeats in a row told once with their count. The notes agency itself
+    writes into the log, a word's outcome or a road's change among them, are no part of it.
+
+  The whole is bounded as a session's own handoff is, 4,000 characters, the later parts cut first
+  (`policy/job-handoff.toml`). Where the record holds nothing, the handoff says so and points to the prompt and
+  the checkout. The ask goes out under the job's run, so a stop of the job ends it as it ends any turn of the job.
 - **A launch of the job's item opens on its handoff,** on whatever agent or model it goes out: the newest
   handoff note on the item stands under the item's title, after the preamble bundle and the checkouts lent to
   the job where the prompt carries them (`docs/worker-bench.md`, 「Preamble」), ahead of the rest of the job's

@@ -778,7 +778,7 @@ fn under_git(path: &std::path::Path) -> bool {
   path.ancestors().any(|at| at.join(".git").exists())
 }
 
-async fn open_files(checkout: &std::path::Path) -> Result<Vec<String>, String> {
+pub(crate) async fn open_files(checkout: &std::path::Path) -> Result<Vec<String>, String> {
   let output = tokio::process::Command::new("git")
     .args(["status", "--porcelain", "-z"])
     .current_dir(checkout)

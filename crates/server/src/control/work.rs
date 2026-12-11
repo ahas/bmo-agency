@@ -1772,7 +1772,7 @@ async fn finish<S: Sessions + 'static>(
       });
       let handoff = match crate::job_handoff::answered(answer) {
         Some(handoff) => handoff,
-        None => crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.no_answer).await,
+        None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.no_answer).await,
       };
 
       job_handoff_noted(ground, id, &handoff).await;
@@ -4515,7 +4515,7 @@ impl<S: Sessions + Send + Sync> Carrier for OnSession<'_, S> {
     // the handoff the session can no longer write.
     let gone = match (&resume, &self.carried) {
       (Some(_), Some(_)) => {
-        Some(crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.record_gone).await)
+        Some(crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.record_gone).await)
       }
       _ => None,
     };
@@ -4817,7 +4817,7 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     Ok(parts) => parts,
     Err(why) => {
       eprintln!("job {id}: the session it leaves could not be asked for its handoff: {why}");
-      return crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await;
+      return crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.failed).await;
     }
   };
   let session = match sessions
@@ -4839,7 +4839,7 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     Ok(session) => session,
     Err(fault) => {
       eprintln!("job {id}: the session it leaves could not be asked for its handoff: {}", fault.message);
-      return crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await;
+      return crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.failed).await;
     }
   };
   let sent = sessions
@@ -4869,13 +4869,13 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     {
       match crate::job_handoff::answered(end.answer.as_deref()) {
         Some(handoff) => handoff,
-        None => crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.no_answer).await,
+        None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.no_answer).await,
       }
     }
-    Ok(_) => crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.record_gone).await,
+    Ok(_) => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.record_gone).await,
     Err(fault) => {
       eprintln!("job {id}: the session it leaves did not answer for its handoff: {}", fault.message);
-      crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.failed).await
+      crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.failed).await
     }
   }
 }
@@ -4911,7 +4911,7 @@ pub async fn handed_over<S: Sessions>(ground: &Ground, sessions: &S, session: &s
   };
   let handoff = match &left {
     Some(left) => asked_handoff(ground, sessions, &member, left).await,
-    None => crate::job_handoff::from_log(&ground.db, id, &JOB_HANDOFF.why.record_gone).await,
+    None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.record_gone).await,
   };
 
   crate::job_handoff::noted(ground, id, item, &handoff).await;
@@ -5374,8 +5374,12 @@ pub async fn stop_job(
   // No turn carries it: the stop is written here, as the turn's end would have written it, its run log
   // standing for the handoff of a session no turn holds.
   println!("job {id}: stop consumed: no turn carried it: {}", reason.trim());
-  job_handoff_noted(ground, id, &crate::job_handoff::from_log(db, id, &JOB_HANDOFF.why.stopped_idle).await)
-    .await;
+  job_handoff_noted(
+    ground,
+    id,
+    &crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.stopped_idle).await,
+  )
+  .await;
   let _ = crate::queue::stops::clear_job_stop(db, id).await;
   let now = now_ms();
 

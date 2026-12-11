@@ -9,13 +9,11 @@ instruction = "Quiet instruction from the system: this job's work moves to anoth
 # How the handoff stands ahead of the prompt of the session that goes on, with `{handoff}` and `{prompt}`.
 opened = "## The last session's handoff\n\nThe session that worked on this item before this one wrote this as the work moved on; carry on from it, and check what it says against the checkout before you rely on it:\n\n{handoff}\n\n{prompt}"
 
-# The handoff written where the session cannot be asked, with `{why}` and `{lines}`.
-from_log = "The session could not be asked for its handoff ({why}); the last lines its run logged stand in its place, oldest first:\n\n{lines}"
-
-# How many of the job's last run log lines stand in for a session that cannot be asked, and how many
-# characters of each.
-log_lines = 40
-line_chars = 400
+# The handoff written where the session cannot be asked, composed from the job's own record (docs/sessions.md,
+# 「The handoff a job's session leaves」): `{why}` and the sections that hold something, in the order `[log]` names
+# them. `from_log_bare` stands where the record holds nothing to carry on from.
+from_log = "The session could not be asked for its handoff ({why}); this is written from the job's own record instead, and a part of the record that holds nothing is left out:\n\n{sections}"
+from_log_bare = "The session could not be asked for its handoff ({why}), and the job's record holds nothing of its work to carry on from: start from the prompt and check the checkout."
 
 # The note's writer, and the label value that marks a handoff among an item's notes.
 actor = "agency"
@@ -28,3 +26,66 @@ no_answer = "it answered nothing"
 stopped_idle = "no turn of the job was running when it was stopped"
 failed = "the ask failed"
 record_gone = "its session's record is gone"
+
+# What the log handoff says, and how much of each part. Every bound is in characters unless it says otherwise;
+# the whole is cut to `total_chars`, the parts later in the order first.
+[log]
+total_chars = 4000
+# How many seconds a git reading of a held checkout may take.
+git_seconds = 20
+step_chars = 200
+check_chars = 200
+question_chars = 200
+report_chars = 1200
+finding_chars = 800
+# How many commits outside main stand under a checkout, and how many characters of each; and how many files
+# outside a commit, and how many characters of each.
+commits = 8
+commit_chars = 100
+files = 12
+file_chars = 80
+# How many of the background things a wait rests on are named, and how many characters of each.
+waits = 3
+wait_chars = 120
+# How many of the session's own last text lines stand at the end once repeats are collapsed, how many characters
+# of each, and how many of its newest lines are read to find them.
+tail_lines = 6
+tail_chars = 240
+tail_scan = 60
+
+# The parts of the first section, joined by `; ` under `stood` with `{parts}`.
+stood = "### Where the job stood\n\n{parts}."
+stage = "stage {stage} of {stages}: {step}"
+stage_final = "its final report after all {stages} stages was being taken"
+round = "round {round}"
+check = "check owed: {check}"
+
+# The second section: what the job waited on, with `{parts}`, one line each.
+waited = "### What the job waited on\n\n{parts}"
+wait = "- {kind}{named}{since}"
+wait_of = " ({named})"
+wait_since = ", since {since}"
+wait_item = "  - {item}"
+wait_question = "- it waited on the answer to question {question}{since}"
+wait_confirmation = "- its turn stopped at a confirmation at {since}: {question}"
+wait_words = "- {count} words for the job stayed out of its turn, which waited on a person's answer"
+
+# The third section: each checkout the job held that has commits outside main or files outside a commit, with
+# `{checkouts}`. A checkout says its repository and branch, then its commits and files.
+left = "### What it left in its checkouts\n\n{checkouts}"
+checkout = "- {repository}, branch {branch}:"
+commit = "  - {commit}"
+commits_more = "  - and {count} more commits outside main"
+files_line = "  - files outside a commit: {files}"
+files_more = "{files}, and {count} more"
+
+# The fourth and fifth sections: the job's last report, and the finding of its plan once a stage after the
+# plan's own was reached.
+report = "### Its last report\n\n{report}"
+finding = "### What its plan settled\n\n{finding}"
+
+# The last section: the session's own last text lines, oldest first; a line said again and again in a row is one
+# line with its count.
+said = "### The session's last words\n\n{lines}"
+said_line = "- {line}"
+said_repeated = "- {line} (said {count} times in a row)"
