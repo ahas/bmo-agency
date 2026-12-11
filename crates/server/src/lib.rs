@@ -63,6 +63,7 @@ pub mod job_leases;
 pub mod job_notices;
 pub mod job_review;
 pub mod job_review_moves;
+pub mod job_rows;
 pub mod job_run_failing;
 pub mod job_stall;
 pub mod job_waits;

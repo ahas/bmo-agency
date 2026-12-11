@@ -30,9 +30,8 @@ pub enum Reading {
 
 /// The place a job's turn goes on: its session's thrown-away place where one stands, else its checkout's own.
 pub async fn job_place(ground: &Ground, job: i64, worker: &str) -> Result<PathBuf, Refusal> {
-  let session = one(&ground.db, r#"SELECT "session_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
+  let session = crate::job_rows::session_of(&ground.db, job)
     .await?
-    .and_then(|row| row.try_get::<Option<String>>("", "session_id").ok().flatten())
     .filter(|session| !session.is_empty());
 
   if let Some(session) = session {

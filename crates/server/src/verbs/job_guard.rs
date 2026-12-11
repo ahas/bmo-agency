@@ -60,18 +60,14 @@ impl StoreGround {
     self
       .job
       .get_or_init(|| async {
-        let row = one(
-          self.db().await?,
-          r#"SELECT "id", "worker_name" FROM "jobs" WHERE "run_name" = $1 ORDER BY "id" DESC LIMIT 1"#,
-          vec![self.run.as_deref()?.into()],
-        )
-        .await
-        .inspect_err(|why| eprintln!("job-guard: {why}"))
-        .ok()??;
+        let run = crate::job_rows::latest_in_run(self.db().await?, self.run.as_deref()?)
+          .await
+          .inspect_err(|why| eprintln!("job-guard: {why}"))
+          .ok()??;
 
         Some(Job {
-          id: row.try_get("", "id").ok()?,
-          worker: row.try_get("", "worker_name").ok()?,
+          id: run.id,
+          worker: run.checkout,
         })
       })
       .await

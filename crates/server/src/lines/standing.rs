@@ -494,13 +494,6 @@ pub fn gateway_headers(
   headers
 }
 
-/// The share of a registration's window, in percent, a run on it is told to fold its conversation at: what
-/// the answer ceiling leaves of the window, rounded down to a ten-thousandth, so a request at the fold
-/// still carries the whole ceiling (docs/own-llm.md, 「A turn at the input limit」).
-pub fn fold_share(window: i64, answer: i64) -> String {
-  percent(left_millionths(window, answer))
-}
-
 /// The fold share lowered to the run's own compaction threshold where that comes first, and never raised by it: a
 /// role's run compacts inside a turn at the share its seat names (docs/sessions.md, 「Session compaction」).
 pub fn fold_share_within(window: i64, answer: i64, threshold: Option<f64>) -> String {

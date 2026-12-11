@@ -803,11 +803,7 @@ impl CallAsks {
       return Ok(item);
     }
 
-    let row = one(db, r#"SELECT "item_id" FROM "jobs" WHERE "id" = $1"#, vec![self.job.into()]).await?;
-    let item = match row {
-      Some(row) => row.try_get::<Option<i64>>("", "item_id")?,
-      None => None,
-    };
+    let item = crate::job_rows::item_of(db, self.job).await?;
 
     self.item = Some(item);
 

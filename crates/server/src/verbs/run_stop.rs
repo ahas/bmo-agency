@@ -10,7 +10,6 @@ use clap::Parser;
 use policy::fill_marks;
 use policy::verb_words::VERB_WORDS;
 use serde_json::Value;
-use store::one;
 
 use super::run_list::{self, JobRow, Picture};
 use super::{Answer, VerbError};
@@ -275,11 +274,11 @@ async fn stop_job(ground: &Ground, job: &JobRow, why: &str) -> Result<bool, Verb
 }
 
 async fn item_stopped(db: &sea_orm::DatabaseConnection, id: i64) -> bool {
-  one(db, r#"SELECT "state" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+  crate::job_rows::state_of(db, id)
     .await
     .ok()
     .flatten()
-    .is_some_and(|row| row.try_get::<String>("", "state").is_ok_and(|state| state == "stopped"))
+    .is_some_and(|state| state == "stopped")
 }
 
 /// One target asked to end, and whether anything was asked at all.

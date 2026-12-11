@@ -108,9 +108,8 @@ pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
 // Whether a job's run is left behind: the job has ended, this process carries no turn of it, and no turn of it is
 // kept in flight for a server's pickup.
 async fn job_left(ground: &Ground, job: i64, unit: &str) -> Result<bool, Refusal> {
-  let ended = store::one(&ground.db, r#"SELECT "state" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
+  let ended = crate::job_rows::state_of(&ground.db, job)
     .await?
-    .and_then(|row| row.try_get::<String>("", "state").ok())
     .is_some_and(|state| !matches!(state.as_str(), "starting" | "running" | "reviewing"));
 
   Ok(ended && !crate::control::work::is_carrying(job) && !crate::turn_pickup::kept(&ground.db, unit).await)

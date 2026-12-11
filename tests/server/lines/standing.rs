@@ -1,7 +1,7 @@
 use harness_providers::Provider;
 use harness_providers::claude_code::ClaudeCode;
 
-use agency_server::lines::standing::{fold_share, fold_share_within, gateway_headers, threshold_share};
+use agency_server::lines::standing::{fold_share_within, gateway_headers, threshold_share};
 
 #[test]
 fn a_run_on_the_gateway_names_its_sampling_and_its_programs_long_tools_and_no_wait() {
@@ -45,10 +45,10 @@ fn a_threshold_is_the_percent_claude_code_reads_rounded_to_its_fraction() {
 
 #[test]
 fn the_fold_share_is_what_the_answer_ceiling_leaves_of_the_window_rounded_down() {
-  assert_eq!(fold_share(262_144, 32_768), "87.5000");
-  assert_eq!(fold_share(3, 1), "66.6666");
-  assert_eq!(fold_share(65_536, 0), "100.0000");
-  assert_eq!(fold_share(4_096, 8_192), "0.0001");
+  assert_eq!(fold_share_within(262_144, 32_768, None), "87.5000");
+  assert_eq!(fold_share_within(3, 1, None), "66.6666");
+  assert_eq!(fold_share_within(65_536, 0, None), "100.0000");
+  assert_eq!(fold_share_within(4_096, 8_192, None), "0.0001");
 }
 
 #[test]

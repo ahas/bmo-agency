@@ -104,10 +104,7 @@ pub async fn only_supervisor_of_room<C: ConnectionTrait>(
 // item, its orderer's room, and the one supervisor whose turns went into that room. Anything short of that is no
 // answer, said in the log and never guessed.
 async fn job_rank(ground: &Ground, job: i64) -> Option<u32> {
-  let row = one(&ground.db, r#"SELECT "item_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()])
-    .await
-    .ok()??;
-  let item: i64 = row.try_get("", "item_id").ok()?;
+  let item = crate::job_rows::item_of(&ground.db, job).await.ok()??;
   let service = crate::queue::orderer::JobService::of(ground.env())?;
   let orderer = match service.orderer_of_id(item).await {
     Ok((_, orderer)) => orderer,
