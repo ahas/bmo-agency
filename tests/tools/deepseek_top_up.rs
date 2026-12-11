@@ -914,7 +914,7 @@ fn a_payer_without_a_home_is_refused_naming_it() {
   let root = tempfile::tempdir().unwrap();
 
   for home in [None, Some(std::ffi::OsString::new())] {
-    let why = Payer::at(root.path(), home).err().expect("a payer with no home is refused");
+    let Err(why) = Payer::at(root.path(), home) else { panic!("a payer with no home is refused") };
 
     assert!(why.contains("HOME"), "{why}");
   }
