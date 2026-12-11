@@ -515,6 +515,17 @@ async fn a_word_offered_again_by_the_minute_pass_leaves_one_line_while_its_outco
   }
 
   assert_eq!(unhanded().await, 0, "the word was never taken once the turn could");
+
+  // The pass's own task claims the word before it writes the line, so the line is waited for.
+  for _ in 0..800 {
+    if notes("The turn took the words.").await > 0 {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
+
+  tokio::time::sleep(Duration::from_millis(300)).await;
   assert_eq!(notes("The turn took the words.").await, 1);
   assert_eq!(notes("The turn waits on a person%").await, 1);
   stood.ended().await;
