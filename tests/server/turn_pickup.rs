@@ -781,6 +781,37 @@ async fn a_job_s_turn_on_a_thrown_away_session_no_record_names_is_reaped_and_its
   assert!(report.unwrap_or_default().starts_with(agency_server::control::work::REAPED));
 }
 
+// A job's turn left in its place's inbox with no program recorded there was never taken: the process that would
+// have started its program is gone, so the pickup lets it go for its job to be launched again rather than keeping
+// it for a program nobody starts (docs/sessions.md, 「A restart hands the session over」).
+#[tokio::test]
+async fn a_job_s_turn_still_in_its_inbox_with_no_program_is_let_go_at_start() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(seeded(scratch.db(), home.path()).await);
+
+  crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
+  running_job(&scratch, 43, now_ms() - 20 * 60 * 1000).await;
+
+  let (_, place) = apart_place(&ground, "worker-a@run:15");
+  let turn = InFlight {
+    session: "worker-a@run:15".into(),
+    ..in_flight("job-43", "worker-a", 63, Some(7), None, Some(43))
+  };
+
+  std::fs::create_dir_all(place.path.join("inbox")).unwrap();
+  std::fs::write(place.path.join("inbox/000-w.json"), json!({ "id": "w", "name": "job-43" }).to_string())
+    .unwrap();
+  keep(scratch.db(), &turn).await;
+
+  assert_eq!(standing(&place, &turn), Standing::Going, "it waits in the inbox");
+  assert_eq!(at_start(&ground).await.unwrap(), 1);
+  assert!(
+    in_flight_turns(&scratch).await.is_empty(),
+    "the turn no program took is let go, not kept"
+  );
+}
+
 // A moment as a Claude Code transcript stamps its lines.
 fn stamp(at: i64) -> String {
   chrono::DateTime::from_timestamp_millis(at).unwrap().to_rfc3339()

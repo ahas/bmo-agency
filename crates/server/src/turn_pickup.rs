@@ -1178,6 +1178,18 @@ pub fn resumed_from(own: &OwnPane) -> crate::job_review::Resumed {
 async fn found(ground: &Ground, place: &Place, turn: &InFlight) -> (Standing, Option<OwnPane>) {
   let now = standing(place, turn);
 
+  // A job's turn still in its place's inbox, with no program recorded there and no pane of its own, was never taken:
+  // the process that would have started its program is gone, so it is lost and its job is launched again, rather
+  // than kept for a program nobody starts (docs/sessions.md, 「A restart hands the session over」).
+  if now == Standing::Going
+    && turn.job.is_some()
+    && place.running().is_none()
+    && waiting_in_inbox(&place.path, &turn.run)
+    && own_pane(&ground.db, &turn.run).await.is_none()
+  {
+    return (Standing::Lost, None);
+  }
+
   if now != Standing::Lost {
     return (now, None);
   }
