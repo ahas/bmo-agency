@@ -3802,7 +3802,8 @@ root of every repository agency holds on this machine, the user manager's `syste
 run's unit, and that unit's journal through `journalctl --user`, its last lines and the testbed's event line
 for an event no hook took, and, for a run that went live, the deployment record `deployed.json` beside it; at
 each flush of the deploy queue (`docs/agent-control.md`, 「The deploy queue is flushed every hour」), the job
-service's `GET /items` with `close` `waiting-batch`, and, in the base checkout of each repository with a commit
+service's `GET /items` with `close` `waiting-batch` (the states not ended for what is deployed, the ended ones too
+for the entries to take back once their commit is live), and, in the base checkout of each repository with a commit
 waiting, `git ls-remote` for its remote's `main` and the testbed's verb `bmo-testbed deploy --commit <commit>
 --message <why>` (the testbed's `docs/boundary.md`, 「`deploy`」), which starts the deployment in a unit of its
 own and returns; as a checkout is put on a job's branch where its repository names no setup script, the testbed's

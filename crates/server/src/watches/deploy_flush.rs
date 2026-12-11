@@ -121,9 +121,11 @@ pub struct Read {
 }
 
 // The commits waiting for each repository among `items`. An entry whose commit stands live as `checkouts` read
-// them is not a wait: it is taken back, and the item stops waiting on it. An item whose change spans repositories
-// waits on them in the order its record gives, so a repository is only offered where every repository before it
-// in that item's own change is live: one change goes live in its order, not all at once.
+// them is not a wait: it is taken back, and the item stops waiting on it. An item that has ended waits for
+// nothing: its live entries are taken back and its other entries are left, so no deployment is made for them. An
+// item whose change spans repositories waits on them in the order its record gives, so a repository is only offered
+// where every repository before it in that item's own change is live: one change goes live in its order, not all
+// at once.
 async fn waiting(items: Vec<Value>, checkouts: &BTreeMap<String, PathBuf>, home: &Path) -> Read {
   let mut waiting: BTreeMap<String, Vec<Wait>> = BTreeMap::new();
   let mut lived: Vec<(i64, Vec<Option<String>>)> = Vec::new();
@@ -131,10 +133,7 @@ async fn waiting(items: Vec<Value>, checkouts: &BTreeMap<String, PathBuf>, home:
   for item in items {
     let Some(id) = item["id"].as_i64() else { continue };
 
-    if matches!(item["state"].as_str(), Some("done" | "dropped" | "merged")) {
-      continue;
-    }
-
+    let ended = matches!(item["state"].as_str(), Some("done" | "dropped" | "merged"));
     let mut waited = false;
     let mut lived_of = Vec::new();
 
@@ -151,7 +150,7 @@ async fn waiting(items: Vec<Value>, checkouts: &BTreeMap<String, PathBuf>, home:
 
       // Behind a repository of the same change that is not live yet: this one waits for the pass that reads the
       // one before it live, which takes its entry back and offers this one.
-      if waited {
+      if waited || ended {
         continue;
       }
 
@@ -250,7 +249,7 @@ pub async fn flush(
     Some(_) => {}
   }
 
-  let read = waiting(closes::waiting_items(&service).await?, checkouts, home).await;
+  let read = waiting(closes::every_waiting(&service).await?, checkouts, home).await;
   let (waiting, lived) = (read.waiting, read.lived);
   let mut stalls: BTreeMap<String, Stall> = BTreeMap::new();
 
@@ -353,7 +352,7 @@ pub async fn follow(
     return Ok(());
   };
 
-  let read = waiting(closes::waiting_items(&service).await?, checkouts, home).await;
+  let read = waiting(closes::every_waiting(&service).await?, checkouts, home).await;
 
   if read.lived.is_empty() {
     return Ok(());

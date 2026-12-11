@@ -297,6 +297,89 @@ async fn a_live_commit_waits_no_more_and_a_main_its_last_run_failed_at_waits_for
   );
 }
 
+/// An item that ended in `state` whose close in `repository` left `commit` waiting for that repository's deployment.
+fn ended(id: i64, state: &str, repository: &str, commit: &str) -> Value {
+  item(
+    id,
+    state,
+    json!({
+      "scope": "-700",
+      "closeRecord": [{ "repository": repository, "phase": "waiting-batch", "commit": commit }],
+    }),
+  )
+}
+
+#[tokio::test]
+async fn an_ended_item_whose_commit_went_live_is_taken_back_and_no_deployment_is_started() {
+  let (peers, vars) = stand().await;
+  let place = tempfile::tempdir().unwrap();
+  let root = tempfile::tempdir().unwrap();
+  let (first, second) = checkout(place.path(), root.path());
+  let checkouts: BTreeMap<String, PathBuf> = [("web".to_owned(), place.path().to_path_buf())].into();
+  let deployments = StandIn {
+    mains: [(place.path().to_path_buf(), second.clone())].into(),
+    ..StandIn::default()
+  };
+  let home = Path::new("/nonexistent");
+
+  std::fs::write(root.path().join("deployed.json"), json!({ "commit": second }).to_string()).unwrap();
+
+  {
+    let mut held = peers.lock().unwrap();
+
+    held.items.insert(71, ended(71, "done", "web", &first));
+    held.items.insert(72, ended(72, "dropped", "web", &first));
+    held.items.insert(73, ended(73, "merged", "web", &second));
+  }
+
+  follow(&vars, &checkouts, home, &deployments).await.unwrap();
+
+  for id in [71, 72, 73] {
+    let stood = peers.lock().unwrap().items[&id]["closeRecord"].clone();
+
+    assert_eq!(stood, json!([]), "item {id} still waits: {stood}");
+  }
+
+  assert!(deployments.started().is_empty(), "an ended item starts no deployment");
+}
+
+#[tokio::test]
+async fn an_ended_item_whose_commit_is_not_live_keeps_its_record_and_starts_no_deployment() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let place = tempfile::tempdir().unwrap();
+  let root = tempfile::tempdir().unwrap();
+  let (first, second) = checkout(place.path(), root.path());
+  let checkouts: BTreeMap<String, PathBuf> = [("web".to_owned(), place.path().to_path_buf())].into();
+  let deployments = StandIn {
+    mains: [(place.path().to_path_buf(), second.clone())].into(),
+    ..StandIn::default()
+  };
+  let home = Path::new("/nonexistent");
+
+  std::fs::write(root.path().join("deployed.json"), json!({ "commit": first }).to_string()).unwrap();
+  peers.lock().unwrap().items.insert(74, ended(74, "done", "web", &second));
+  settings::set(db, LAST_KEY, &T0.to_string()).await.unwrap();
+
+  flush(db, &vars, &checkouts, home, T0 + interval(), minutes(), &deployments)
+    .await
+    .unwrap();
+
+  let stood = peers.lock().unwrap().items[&74]["closeRecord"].clone();
+
+  assert_eq!(
+    stood,
+    json!([{ "repository": "web", "phase": "waiting-batch", "commit": second }]),
+    "{stood}"
+  );
+  assert!(deployments.started().is_empty(), "an ended item's commit alone starts no deployment");
+  assert!(
+    peers.lock().unwrap().instructed().is_empty(),
+    "an ended item's commit is told to no one"
+  );
+}
+
 /// The instructions told under `kind` so far, oldest first.
 fn told_of(peers: &crate::support::peers::Peers, kind: &str) -> Vec<Value> {
   peers

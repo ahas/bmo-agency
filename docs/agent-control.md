@@ -4727,7 +4727,11 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     an item closed before the record — waits for the repository its `assigneeName` names. A commit the
     repository's deployment record names as running, or holds as git answers in the repository's checkout on this
     machine, is live: its entry is taken back from the item's record on the supervisors' own caller, so the item
-    says only what still waits, and a commit whose deployment cannot be read waits as its record says. The moment
+    says only what still waits, and a commit whose deployment cannot be read waits as its record says. The
+    taking back reads the items that ended as well (`done`, `dropped`, `merged`), so a verification job waiting
+    on a repository's going live is released once the commit stands live even where the item closed before it;
+    an ended item's entry is never a wait, so it starts no deployment, is told to no one and carries no change
+    on to a next repository. The moment
     of the flush is kept before the first deployment starts; a read the job service does not answer keeps
     nothing, so the next read flushes.
   - **An item's own change goes live in its order.** A record lists its repositories in the order the change

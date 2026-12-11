@@ -89,6 +89,8 @@ pub fn waiting_in<'a>(closes: &'a [Close], repository: &str) -> Option<&'a str> 
 
 /// The states of an item not ended, the only ones whose closes still stand.
 const UNENDED: &str = "draft,open,leased,held";
+/// The states of an item that ended.
+const ENDED: &str = "done,dropped,merged";
 
 /// The job service's items standing at any of `phases` and not ended, the record carried, every page of them: the
 /// items that ended outnumber them by far and would crowd them off a single page.
@@ -99,6 +101,14 @@ pub async fn items(service: &JobService, phases: &[&str]) -> Result<Vec<Value>, 
 /// The items whose closes merged a commit that waits for its deployment, every page of them.
 pub async fn waiting_items(service: &JobService) -> Result<Vec<Value>, String> {
   items(service, &[WAITING_BATCH]).await
+}
+
+/// The items whose closes merged a commit that waits for its deployment, whether the item has ended or not: an
+/// ended item still carries its entry, which is taken back once its commit stands live.
+pub async fn every_waiting(service: &JobService) -> Result<Vec<Value>, String> {
+  service
+    .every_page("/items", &[("close", WAITING_BATCH), ("state", &format!("{UNENDED},{ENDED}"))])
+    .await
 }
 
 /// Every item of the machine's that carries a record of any phase, every page of them.
