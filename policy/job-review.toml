@@ -139,8 +139,10 @@ live_checks_told = "\n\n## Checks owed once it is live\n\nThe worker named these
 # How many checks one word that the work is done may name, and how many characters each may hold.
 live_checks_most = 8
 live_check_chars = 600
-# How many parts one investigation may name, and how many characters one part's words may hold.
-parts_most = 8
+# How many parts one investigation may name: none, since a job goes live as one and its work runs as one line,
+# carried out in one implementation and checked once (docs/job-review.md, 「Parts」); and how many characters one
+# part's words may hold.
+parts_most = 0
 part_chars = 600
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.

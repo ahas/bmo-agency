@@ -61,10 +61,13 @@ impl Route for SayDone {
     }
 
     if parts.len() > JOB_REVIEW.parts_most {
-      return Err(bad(format!(
-        "an investigation names at most {} parts of the work",
-        JOB_REVIEW.parts_most
-      )));
+      return Err(bad(match JOB_REVIEW.parts_most {
+        0 => {
+          "an investigation names no parts: the work runs as one line, carried out once and checked once"
+            .to_owned()
+        }
+        most => format!("an investigation names at most {most} parts of the work"),
+      }));
     }
 
     if parts.iter().any(|part| part.chars().count() > JOB_REVIEW.part_chars) {

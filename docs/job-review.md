@@ -116,10 +116,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Parts
 
-- **The investigation may divide its work.** Its turn names each part with `bmo job done --part '<what the part
-  covers>'`, once for each, when it says the step is done whole: two or more, at most the policy's `parts_most`,
-  each at most `part_chars`. One part, or none, is the work as one line. The parts are the investigation's alone;
-  no later stage names or changes one. The report the parts were named with is kept on the job as its finding.
+- **An investigation names no parts.** A job goes live as one, so its work runs as one line, carried out in one
+  implementation and checked once: the policy's `parts_most` is 0, and the route refuses a word that names a part.
+  A job whose record holds parts runs them as below, the investigation's report kept on the job as its finding.
 - **The plan then runs the investigation, then one implementation and one verification for each part, in the
   order they were named.** A job of n parts runs 1 + 2n stages, numbered in that order. Each part's
   implementation is examined by the orderer and each verification ruled on by the verifier, as every

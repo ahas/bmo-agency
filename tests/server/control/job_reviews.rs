@@ -3858,39 +3858,30 @@ async fn a_pass_over_one_part_keeps_the_whole_plan_and_hands_its_verification() 
   turn_marks::ended(agent, "run-parts");
 }
 
-// The parts are the investigation's alone, and the route refuses what it cannot keep
+// An investigation names no parts: a job goes live as one, so its work runs as one line, carried out once and
+// checked once. The route refuses every word that names a part, and takes the word that names none
 // (docs/job-review.md, 「Parts」).
 #[tokio::test(flavor = "multi_thread")]
-async fn the_route_keeps_the_parts_only_from_an_investigation_and_refuses_what_it_cannot_keep() {
+async fn the_route_refuses_every_part_since_a_job_runs_as_one_line() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
   let port = front(ground.clone()).await;
-  let review = &policy::job_review::JOB_REVIEW;
+
+  assert_eq!(policy::job_review::JOB_REVIEW.parts_most, 0, "no investigation may name a part");
 
   running_at(&scratch, "worker-pt6", 95, 135, &fixed_plan(), 1).await;
   scratch.run(r#"UPDATE "jobs" SET "run_name" = 'job-95' WHERE "id" = 95"#, vec![]).await;
   checkout_of(&scratch, home.path(), "worker-pt6", true, false).await;
 
-  let too_many: Vec<String> = (0..=review.parts_most).map(|n| format!("Part {n}")).collect();
-  let too_long = "x".repeat(review.part_chars + 1);
-
-  for (body, status, code) in [
-    (json!({ "runName": "job-95", "parts": [" "] }), 400, "bad-request"),
-    (json!({ "runName": "job-95", "parts": too_many }), 400, "bad-request"),
-    (json!({ "runName": "job-95", "parts": [too_long] }), 400, "bad-request"),
-    (
-      json!({ "runName": "job-95", "parts": ["Mend the guard", "Mend the guard"] }),
-      400,
-      "bad-request",
-    ),
-  ] {
+  for parts in [json!([" "]), json!(["Mend the guard"]), json!(["Mend the guard", "Mend its test"])] {
+    let body = json!({ "runName": "job-95", "parts": parts });
     let (said, answered) = call(port, reqwest::Method::POST, "/work-done", Some(body.clone())).await;
 
-    assert_eq!((said, answered["code"].as_str()), (status, Some(code)), "{body}: {answered}");
+    assert_eq!((said, answered["code"].as_str()), (400, Some("bad-request")), "{body}: {answered}");
   }
 
-  let (said, answered) = call(
+  let (_, answered) = call(
     port,
     reqwest::Method::POST,
     "/work-done",
@@ -3898,18 +3889,10 @@ async fn the_route_keeps_the_parts_only_from_an_investigation_and_refuses_what_i
   )
   .await;
 
-  assert_eq!(said, 201, "{answered}");
-  assert_eq!(answered["parts"], json!(["Mend the guard", "Mend its test"]), "{answered}");
+  assert!(answered.to_string().contains("names no parts"), "the refusal says why: {answered}");
 
-  scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 95"#, vec![]).await;
+  let (said, answered) =
+    call(port, reqwest::Method::POST, "/work-done", Some(json!({ "runName": "job-95" }))).await;
 
-  let (said, answered) = call(
-    port,
-    reqwest::Method::POST,
-    "/work-done",
-    Some(json!({ "runName": "job-95", "parts": ["Another part"] })),
-  )
-  .await;
-
-  assert_eq!((said, answered["code"].as_str()), (409, Some("not-investigation")), "{answered}");
+  assert_eq!(said, 201, "the word that names no part is taken: {answered}");
 }
