@@ -4,12 +4,12 @@
 //! saves it through, for the room the turn answers, or for a session of an organisation unit the unit's own secret
 //! store, which a head of the unit saves it in.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tool_call::secret_space::{SecretSpace, Unreadable};
+use tool_call::secret_space::SecretSpace;
 use tool_call::{Answer, Asked, Handed, Session, Turn};
 
 /// The entry the manifest declares.

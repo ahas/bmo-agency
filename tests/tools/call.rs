@@ -179,10 +179,10 @@ fn a_record_naming_no_data_root_is_refused_naming_the_variable() {
 fn a_tree_named_nowhere_is_refused_naming_the_deploy_folder_and_home() {
   let here = tempfile::tempdir().unwrap();
   let named = prompts_tree_in(here.path(), Some("/deploy".into()), None).unwrap();
-  let homed = prompts_tree_in(here.path(), Some("".into()), Some("/home/a".into())).unwrap();
+  let homed = prompts_tree_in(here.path(), Some("".into()), Some("/srv/a".into())).unwrap();
   let why = prompts_tree_in(here.path(), None, Some("".into())).unwrap_err();
 
   assert_eq!(named, std::path::PathBuf::from("/deploy"));
-  assert_eq!(homed, std::path::PathBuf::from("/home/a/.local/share/bmo-agency/deploy"));
+  assert_eq!(homed, std::path::PathBuf::from("/srv/a/.local/share/bmo-agency/deploy"));
   assert!(why.contains("BMO_DEPLOY_DIR") && why.contains("HOME"), "{why}");
 }
