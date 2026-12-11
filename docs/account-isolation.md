@@ -60,9 +60,23 @@ every node shares are `docs/work-nodes.md`.
   server starts, which is the backfill of the rows a store already holds. The tuples it wrote stand in the store's
   `relation_writes` (`docs/store.md`), so it removes only its own. A write the service does not take is tried on the
   next pass.
-- **A run acts for its owner as long as it is open:** `(agency/run:<id>, act_for, agency/user:<owner>)` is written for
-  every open run whose agent is filed under an account and taken away when the run closes, on a beat of its own
-  (`relations.run_seconds`); a run of no account acts for no one.
+- **A run acts for its owner as long as it is open:** `(agency/run:<id>, act_for, agency/user:<owner>)` is written as
+  the run opens (`run_ledger::start`) for a run whose agent is filed under an account and taken away as it closes
+  (`run_ledger::end`); the beat of `relations.run_seconds` is the backfill of a run opened before the tuple was
+  written and the repair of one the account service did not take. A run of no account has no tuple.
+- **A run's token is judged by that tuple** on the routes that take it, `POST /borrowings`, `POST /work-done` and
+  `DELETE /repositories/{name}`: the run must be open, its tuple must stand, and its owner must hold what the route
+  needs (`editor` on the repository, `editor` on the job's holder, `admin` on the platform for a removal). The run of
+  an agent no account owns stands for the platform instead, which must own the object as `system:root`. A run that
+  has ended is refused 403, an account service that does not answer 503; a deployment that judges no permission or
+  names no account service takes the token as it always did.
+- **The platform's own supply and secret space are rows of their own,** `agency/supply:platform` and
+  `agency/secret-space:platform`. A run of no account goes out on the supply only where the key that asks holds
+  `viewer` on the first, and what no account and no unit owns reads the secret space only for a key that holds it on
+  the second; agency's own processes ask under their key, which `relations.toml` gives both, and a unit calling under
+  its own key under that one. A key that holds neither is refused 403, an account service that does not answer 503,
+  and no caller that names no one reads either by default. A person reads the platform's secret space beside their
+  own where they hold `viewer` on it, which a platform administrator does.
 
 ## A unit's key
 

@@ -47,7 +47,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   token, and the route answers for the record's holder alone, by its name and the capabilities the record
   holds. `POST /borrowings`, `POST /work-done` and `DELETE /repositories/{repositoryName}` are the three such routes. A
   session token on any other route, one the host does not know, or one the host cannot be asked about is
-  answered 401.
+  answered 401. The run's own tuple judges the call as well (`docs/account-isolation.md`, 「Relations」): the run must
+  be open and act for an owner who holds what the route needs, else 403 `run-ended` or `run-not-acting`.
 - **A unit also calls under its key,** `Authorization: Bearer <key>`: the account service answers which unit the key
   belongs to and whether it holds `viewer` (a GET) or `editor` (any other method) on `agency/route:<first path
   segment>`, and, where the call names a person with `Owner-Key`, `act_for` on that person's `agency/user:<id>`.

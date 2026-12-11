@@ -178,19 +178,21 @@ here.
 - **A unit's caller is answered the unit's space,** `env/units/<unit>/`, where its agent row stands filed under an
   organisation unit, whatever account it otherwise acts for; no standing is read for it.
 - **A person's secrets are read from their own space,** `env/users/<account>/`, **and, where the account service's
-  relations answer them `admin` on the platform, from the platform's beside it,** the space the console's secret
+  relations answer them `viewer` on `agency/secret-space:platform`, which a platform administrator holds, from the
+  platform's beside it,** the space the console's secret
   store writes a platform administrator's secrets to unless it is asked for their own folder. A secret agency's
   server reads by name is taken from the first of the two holding it; a session record, whose tools read one
   folder, names the store's space for them, the platform's for a platform administrator and their own for anyone
   else. A standing the account service does not answer leaves a person their own space alone. Nothing is moved
   between the spaces: the store keeps each where it wrote it.
-- **What no account owns is the platform's,** in `env/` itself: a key file of the deployment's own, a caller of no
-  account, a row of supply or a registration no account owns.
+- **What no account owns is the platform's,** in `env/` itself: a key file of the deployment's own, a row of supply or
+  a registration no account owns. It is read only for a key that holds `viewer` on `agency/secret-space:platform`
+  (`docs/account-isolation.md`, 「Relations」); a caller of no account and no unit is answered no space by this rule.
 - **A secret's address** is its path under `env/`: the name alone in the platform space, `users/<account>/<name>`
   in a person's, `units/<unit>/<name>` in a unit's. A key file a row keeps is that address, named as the row is
   written; the model gateway names each owner's space as it reads its rows (`docs/own-llm.md`, 「Personal
   members」).
-- **A person is never shown the platform space unless the relations answer them `admin` on the platform:** no
+- **A person is never shown the platform space unless the relations answer them `viewer` on it:** no
   other answer made for them names a path under it or says whether a file stands there.
 
 ## Agency's server as a tool reaches it

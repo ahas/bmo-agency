@@ -251,7 +251,8 @@ why = "The platform owns the declarations it gives every person, the roles' pres
 # gateway spawns under the gateway's own key.
 # no relation: a provider's usage endpoint and the OpenRouter model listing are external services.
 # no relation: a run's tool-host token is a record the tool host keeps and revokes for the run; the run's right to
-# act for its owner is the tuple `(agency/run:<id>, act_for, agency/user:<owner>)` agency writes while the run is open.
+# act for its owner is the tuple `(agency/run:<id>, act_for, agency/user:<owner>)` agency writes as the run opens and
+# takes away as it ends, which the three routes that take the token judge a call by.
 # no relation: the capabilities a line gives its runs (policy/run-lines.toml), the placed tools' `room.tools` and
 # `platform.payment` grants and the administrator's grants are capabilities of the tool host's records, issued by
 # agency and kept by pocket; the platform administrator's own standing is `admin` on `platform:root`, which the
