@@ -177,9 +177,11 @@ default = true
 # name names the platform's space. The research supervisor stands at units too: the nearest link of the person a
 # run serves names the supervisor its brain tools work for.
 # The owner relations agency writes to the account service for the rows it files under an account or a unit
-# (docs/account-isolation.md, 「Relations」), set right again on this beat beside after each change.
+# (docs/account-isolation.md, 「Relations」), set right again on this beat beside after each change. The right of an
+# open run to act for its owner is set right on a beat of its own, since a run lasts minutes.
 [relations]
 reconcile_seconds = 300
+run_seconds = 5
 
 [settings]
 
