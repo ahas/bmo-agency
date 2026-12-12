@@ -5,6 +5,7 @@
 //! The port is 18030 unless named; a check stands a launcher of its own on another. The store is the one the
 //! server runs on, found as every reader of it finds it (docs/store.md, 「Connecting」).
 
+use bmo_chain::Chain;
 use std::collections::HashMap;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -30,7 +31,10 @@ use store::open_read;
 use store::registry::{Registration, registrations};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tool_call::account_service::identity_key;
+use tool_call::account_service::{AccountService, Mode, NAMESPACE, identity_key};
+
+// How long the account service is waited on over a unit's key.
+const UNIT_ASK: Duration = Duration::from_secs(10);
 
 fn home() -> PathBuf {
   PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty()).unwrap_or_else(|| "/".into()))
@@ -195,6 +199,19 @@ async fn refresh(
   }
 }
 
+// The account service the units' keys are judged by: none where none is named or no permission is judged, so the
+// gateway's own key and the call keys alone are taken.
+fn units(data_root: &Path) -> Option<Chain> {
+  let service = AccountService::read(data_root, Mode::read(data_root), named);
+  let judged = service.mode == Mode::Console && !service.address.is_empty() && !service.token.is_empty();
+
+  judged.then(|| {
+    Chain::new(&service.address, &service.token, NAMESPACE, UNIT_ASK)
+      .with_road(bmo_app_transport::apply)
+      .keyed(service.key)
+  })
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
   let args: Vec<String> = std::env::args().skip(1).collect();
@@ -296,10 +313,18 @@ async fn main() -> ExitCode {
       return ExitCode::FAILURE;
     }
   };
-  let front = Front::new(gateway_key, door, stall, table_wait, Supply::new(store.clone()), records, {
-    let path = status_path.clone();
-    move |status| write_status(&path, status)
-  });
+  let front = Front::new(
+    gateway_key,
+    door,
+    stall,
+    table_wait,
+    Supply::new(store.clone()).judging(units(&data_root)),
+    records,
+    {
+      let path = status_path.clone();
+      move |status| write_status(&path, status)
+    },
+  );
   println!("llm-gateway: a streamed answer silent for {}ms is cut", stall.as_millis());
   println!("llm-gateway: serving on http://127.0.0.1:{port}");
   write_status(&status_path, &front.status());

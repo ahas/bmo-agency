@@ -187,6 +187,26 @@ export async function toolSessionRecord(line: string, command: ToolRecordRun, de
 // How often a launch asks again while the host is restarting under a deployment.
 const retryEveryMs = 200;
 
+// Agency's key, where the data root holds one.
+function agencyKey(): string | null {
+  try {
+    return readFileSync(join(dataRoot(), "env", "identity", "agency.token"), "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// One request of the issuer's, made under agency's key first and under the issuer token where the host refuses the key.
+async function asIssuer(issuer: string, send: (bearer: string) => Promise<Response>): Promise<Response> {
+  const key = agencyKey();
+
+  if (key === null) return send(issuer);
+
+  const answer = await send(key);
+
+  return answer.status === 401 || answer.status === 403 ? send(issuer) : answer;
+}
+
 /**
  * A token issued for a record, waited for however long the host takes to answer: a host restarting under a
  * deployment, or not yet writing its issuer token, is asked again until it does.
@@ -203,12 +223,14 @@ export async function issueToolToken(record: ToolSessionRecord, options: { socke
     }
 
     try {
-      const answer = await fetch("http://localhost/tool-sessions", {
-        unix: socket,
-        method: "POST",
-        headers: { "content-type": "application/json", Authorization: `Bearer ${issuer}` },
-        body: JSON.stringify(record),
-      });
+      const answer = await asIssuer(issuer, (bearer) =>
+        fetch("http://localhost/tool-sessions", {
+          unix: socket,
+          method: "POST",
+          headers: { "content-type": "application/json", Authorization: `Bearer ${bearer}` },
+          body: JSON.stringify(record),
+        }),
+      );
       const said = (await answer.json().catch(async () => null)) as { token?: unknown; error?: unknown } | null;
 
       if (answer.ok && typeof said?.token === "string") return said.token;
@@ -233,10 +255,12 @@ export async function namespaceFacts(namespace: string, options: { socket?: stri
   if (issuer === null) return null;
 
   try {
-    const answer = await fetch(`http://localhost/namespaces/${encodeURIComponent(namespace)}`, {
-      unix: options.socket ?? mcpHostSocket(),
-      headers: { Authorization: `Bearer ${issuer}` },
-    });
+    const answer = await asIssuer(issuer, (bearer) =>
+      fetch(`http://localhost/namespaces/${encodeURIComponent(namespace)}`, {
+        unix: options.socket ?? mcpHostSocket(),
+        headers: { Authorization: `Bearer ${bearer}` },
+      }),
+    );
     const said: unknown = answer.ok ? await answer.json() : null;
     const facts = (said as { facts?: unknown } | null)?.facts;
 
@@ -253,11 +277,13 @@ export async function revokeToolToken(token: string, options: { socket?: string 
   if (issuer === null) return;
 
   try {
-    await fetch(`http://localhost/tool-sessions/${encodeURIComponent(token)}`, {
-      unix: options.socket ?? mcpHostSocket(),
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${issuer}` },
-    });
+    await asIssuer(issuer, (bearer) =>
+      fetch(`http://localhost/tool-sessions/${encodeURIComponent(token)}`, {
+        unix: options.socket ?? mcpHostSocket(),
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${bearer}` },
+      }),
+    );
   } catch {
     // The record lapses with its deadline, or stands until the host is next told.
   }
@@ -322,19 +348,20 @@ export async function callToolEntry(
   const split = tool.indexOf("/");
   const namespace = split === -1 ? "" : tool.slice(0, split);
   const name = split === -1 ? tool : tool.slice(split + 1);
-  const entry = await asked(`/namespaces/${encodeURIComponent(namespace)}/tools/${encodeURIComponent(name)}`, issuer);
+  const entry = await asIssuer(issuer, (bearer) => asked(`/namespaces/${encodeURIComponent(namespace)}/tools/${encodeURIComponent(name)}`, bearer));
 
   if (!entry.ok) throw new Error(`the tool host serves no ${tool}`);
 
   const { capabilities, grant } = (await entry.json()) as { capabilities?: string[]; grant?: string | null };
-  const issued = await asked("/tool-sessions", issuer, {
+  const record = {
     holderName: "shell",
     namespaces: [namespace],
     capabilities: capabilities ?? [],
     grants: grant === null || grant === undefined ? [] : [{ resource: grant }],
     variables: { BMO_DATA_DIR: dataRoot(), BMO_TURN_PRIVILEGED: "1" },
     labels: { line: "shell" },
-  });
+  };
+  const issued = await asIssuer(issuer, (bearer) => asked("/tool-sessions", bearer, record));
 
   if (!issued.ok) throw new Error(`the tool host refused the session for ${tool}`);
 
@@ -349,6 +376,6 @@ export async function callToolEntry(
 
     return said.result ?? {};
   } finally {
-    await asked(`/tool-sessions/${encodeURIComponent(token)}`, issuer, undefined, "DELETE").catch(() => undefined);
+    await asIssuer(issuer, (bearer) => asked(`/tool-sessions/${encodeURIComponent(token)}`, bearer, undefined, "DELETE")).catch(() => undefined);
   }
 }

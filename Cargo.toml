@@ -143,6 +143,7 @@ test-binaries = [
   "dep:axum",
   "dep:bmo-agency-client",
   "dep:bmo-app-transport",
+  "dep:bmo-chain",
   "dep:clap",
   "dep:harness-machine",
   "dep:harness-providers",
@@ -214,6 +215,7 @@ agent-host = { path = "crates/agent-host", optional = true }
 axum = { workspace = true, optional = true }
 bmo-agency-client = { path = "crates/client", optional = true }
 bmo-app-transport = { workspace = true, features = ["serve"], optional = true }
+bmo-chain = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 harness-machine = { path = "crates/harness-machine", optional = true }
 harness-providers = { path = "crates/harness-providers", optional = true }

@@ -84,7 +84,13 @@ fn session_host(socket: &Path) {
           _ => None,
         };
 
-        match record.filter(|_| issuer) {
+        if !issuer {
+          let refused = json!({ "code": "unauthorized", "error": "the token is not one the host knows" });
+
+          return (StatusCode::UNAUTHORIZED, axum::Json(refused));
+        }
+
+        match record {
           Some((holder, capabilities)) => (
             StatusCode::OK,
             axum::Json(json!({

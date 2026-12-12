@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bmo_chain::Chain;
 use sha2::{Digest, Sha256};
 use sqlx::{AnyConnection, Connection, Row};
 use store::open_read;
@@ -182,13 +183,42 @@ pub struct Supply {
   /// The store's address, where a miss is looked up.
   address: String,
   held: Mutex<Reading>,
+  /// The account service a unit's key is judged by, where the platform judges permissions.
+  units: Option<Chain>,
 }
+
+/// The object a unit's key is judged on: every member of the gateway no one owns.
+const UNITS_OBJECT: &str = "agency/gateway:*";
 
 impl Supply {
   pub fn new(address: String) -> Supply {
     Supply {
       address,
       held: Mutex::new(Reading::default()),
+      units: None,
+    }
+  }
+
+  /// The same supply, a unit's key judged by `units`.
+  #[must_use]
+  pub fn judging(mut self, units: Option<Chain>) -> Supply {
+    self.units = units;
+    self
+  }
+
+  /// Whether a unit the account service knows by `key` holds the gateway; none does where no service judges, and a
+  /// service that does not answer allows nothing.
+  pub async fn unit_holds(&self, key: &str) -> bool {
+    let Some(units) = &self.units else {
+      return false;
+    };
+
+    match units.check_caller(key, "editor", UNITS_OBJECT, None).await {
+      Ok(verdict) => verdict.holds,
+      Err(why) => {
+        eprintln!("llm-gateway: a unit's key could not be judged: {why}");
+        false
+      }
     }
   }
 

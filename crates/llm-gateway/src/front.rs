@@ -9,7 +9,9 @@
 //! the granted card's entry is served. A streamed answer whose request names its program's session has its
 //! open block counted as it passes (`streams`).
 //!
-//! The front takes the gateway's own key, the platform's, or a call key the store holds unrevoked, and
+//! The front takes the gateway's own key, the platform's, a call key the store holds unrevoked, or the key of a
+//! unit the account service says holds `editor` on `agency/gateway:*`, which the platform pays for and which
+//! reaches what a call key's routes are and the names no one owns; it
 //! names the request's payer to the child; a call key reaches the request routes and the model lists alone,
 //! a request of its whose model cannot be read is refused, and its request goes on under the gateway's own
 //! key. A personal member answers its own person alone, a member or registration a person owns answers its
@@ -455,14 +457,17 @@ impl Front {
     Ok(())
   }
 
-  // Who pays for a request: the platform on the gateway's own key, the account a call key is, or none, which
-  // is refused.
-  async fn payer_of(&self, headers: &HeaderMap) -> Option<Payer> {
+  // Who pays for a request and whether it carries the gateway's own key: the platform on that key or on a unit's
+  // key that holds the gateway, the account a call key is, or none, which is refused.
+  async fn payer_of(&self, headers: &HeaderMap) -> Option<(Payer, bool)> {
     if carries_key(headers, &self.key) {
-      return Some(Payer::Platform);
+      return Some((Payer::Platform, true));
     }
     let given = std::str::from_utf8(bearer(headers)?).ok().filter(|given| !given.is_empty())?;
-    self.supply.account_of(given).await.map(Payer::Account)
+    if let Some(account) = self.supply.account_of(given).await {
+      return Some((Payer::Account(account), false));
+    }
+    self.supply.unit_holds(given).await.then_some((Payer::Platform, false))
   }
 
   // Why a request naming `model` is not sent, where it is not: a person's own member or registration under
@@ -587,7 +592,7 @@ impl Front {
   /// One request, refused without the key, else carried to the child serving now and its answer
   /// carried back as it comes.
   pub async fn handle(self: &Arc<Self>, request: Request) -> Response {
-    let Some(payer) = self.payer_of(request.headers()).await else {
+    let Some((payer, own_key)) = self.payer_of(request.headers()).await else {
       return refused();
     };
     // A request that comes before the first table stands waits for it, so a restart of the gateway refuses
@@ -601,7 +606,7 @@ impl Front {
       .get(SESSION_HEADER)
       .and_then(|named| named.to_str().ok())
       .map(str::to_owned);
-    if payer != Payer::Platform && !call_key_route(&parts.method, parts.uri.path()) {
+    if !own_key && !call_key_route(&parts.method, parts.uri.path()) {
       return gateway_key_only();
     }
     let carding = parts.method == Method::POST && MODEL_PATHS.contains(&parts.uri.path());
@@ -712,12 +717,12 @@ impl Front {
     for name in UNPASSED {
       parts.headers.remove(name);
     }
-    // The payer is the front's to name, in place of any the caller sent, and a request on a call key goes on
+    // The payer is the front's to name, in place of any the caller sent, and a request on any other key goes on
     // under the gateway's own key, which LiteLLM's own check holds.
     parts
       .headers
       .insert(PAYER_HEADER, HeaderValue::from_str(&payer.named()).expect("a payer is a plain word"));
-    if payer != Payer::Platform {
+    if !own_key {
       parts.headers.insert(
         header::AUTHORIZATION,
         HeaderValue::from_str(&format!("Bearer {}", self.key))

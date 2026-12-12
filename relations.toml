@@ -60,12 +60,6 @@ object = "agency/secret-space:platform"
 why = "A row no one owns reads the platform's secret space."
 
 [[relation]]
-subject = "service:agency"
-relation = "editor"
-object = "agency/gateway:*"
-why = "The deployment's own runs reach every member of the model gateway no one owns."
-
-[[relation]]
 subject = "service:receiver"
 relation = "editor"
 object = "agency/route:sessions"
@@ -82,12 +76,6 @@ subject = "service:receiver"
 relation = "editor"
 object = "agency/route:hooks"
 why = "The receiver registers the hooks it answers."
-
-[[relation]]
-subject = "service:receiver"
-relation = "editor"
-object = "agency/route:rooms"
-why = "The receiver has a room forgotten or moved."
 
 [[relation]]
 subject = "service:receiver"
@@ -180,12 +168,6 @@ object = "agency/route:item-states"
 why = "The job service reads an item's state."
 
 [[relation]]
-subject = "service:job"
-relation = "viewer"
-object = "agency/route:rooms"
-why = "A job's tools read a room's messages through agency."
-
-[[relation]]
 subject = "service:node"
 relation = "viewer"
 object = "agency/route:nodes"
@@ -215,12 +197,6 @@ relation = "viewer"
 object = "agency/route:runs"
 why = "The testbed's wait reads a run of the ledger until it leaves a going state."
 
-[[relation]]
-subject = "service:cache-siren"
-relation = "viewer"
-object = "agency/quota:root"
-why = "The cache siren reads the quota source agency stands on a loopback port of its own."
-
 # --- A sender from outside
 
 [[relation]]
@@ -232,16 +208,130 @@ why = "GitHub's deliveries of pull request events are taken once their signature
 # --- What every person reads, and what the platform keeps
 
 [[relation]]
-subject = "user:*"
-relation = "viewer"
-object = "agency/declaration:platform"
-why = "The platform's own declarations are listed to every person; a unit's only to whoever its chain lets read the unit."
-
-[[relation]]
 subject = "system:root"
 relation = "owner"
 object = "agency/platform:root"
 why = "The platform owns the declarations it gives every person, the roles' presets and the seeds, which no person or unit owns."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "agency/route:providers"
+why = "The gate reads the providers its runs may stand on."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "agency/route:roles"
+why = "The gate reads the role a run takes."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "agency/route:supervisors"
+why = "The gate reads the supervisor a reference is for."
+
+[[relation]]
+subject = "service:gate"
+relation = "editor"
+object = "agency/route:translation-runs"
+why = "The gate has words translated."
+
+[[relation]]
+subject = "service:gate"
+relation = "editor"
+object = "agency/route:sessions"
+why = "The gate opens a run's session and sends its turns."
+
+[[relation]]
+subject = "service:gate"
+relation = "editor"
+object = "agency/route:session-loads"
+why = "The gate reads and keeps what a session was handed."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "agency/route:events"
+why = "The gate watches agency's events."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:person-ground"
+why = "The receiver reads the folders a person's turn may reach."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:run-ground"
+why = "The receiver reads the folders a run may reach."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:unit-ground"
+why = "The receiver reads the folders a unit's turn may reach."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:rest"
+why = "The receiver reads and writes an account's rest."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:slot-requests"
+why = "The receiver withdraws the slot requests of a room."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:room-holdings"
+why = "The receiver has a removed room's holdings forgotten."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:room-moves"
+why = "The receiver has a room moved to another number."
+
+[[relation]]
+subject = "service:receiver"
+relation = "viewer"
+object = "agency/route:jobs"
+why = "The receiver reads the jobs at work before it goes quiet."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:session-loads"
+why = "The receiver reads and keeps what a session was handed."
+
+[[relation]]
+subject = "service:receiver"
+relation = "editor"
+object = "agency/route:runs"
+why = "The receiver writes what a run's reply came to."
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "agency/secret-space:platform"
+why = "The console changes an account no person owns, whose secret stands in the platform's space."
+
+[[relation]]
+subject = "service:gate"
+relation = "editor"
+object = "agency/gateway:*"
+why = "The gate's judge asks a model of the gateway."
+
+[[relation]]
+subject = "service:brain"
+relation = "editor"
+object = "agency/gateway:*"
+why = "The brain's embeddings and its classifier ask the gateway's models."
 
 # --- No relation: an access that is no relation between two principals, or one another unit declares
 
@@ -273,3 +363,6 @@ why = "The platform owns the declarations it gives every person, the roles' pres
 # declared here, since a unit declares objects in its own namespace alone.
 # no relation: a consumer's hook that agency calls with the bearer the consumer registered it with is the consumer's
 # own credential for its own route.
+# no relation: agency's own runs reach the model gateway under the gateway's key and the account call keys, not under agency's unit key.
+# no relation: the cache siren reads the quota source agency stands on a loopback port of its own, which checks no caller.
+# no relation: the platform's own declarations are listed to every person by the route itself, which judges no object.

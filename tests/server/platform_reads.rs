@@ -32,7 +32,7 @@ async fn declared(data: &std::path::Path) -> Stub {
 
   std::fs::create_dir_all(data.join("env/identity")).unwrap();
   std::fs::write(data.join("env/identity/agency.token"), format!("{KEY}\n")).unwrap();
-  stub.key(KEY, "agency").key("web-key", "web");
+  stub.key(KEY, "agency").key("web-key", "web").key("gate-key", "gate");
   stub.name_variables(data);
 
   let service = AccountService {
@@ -128,18 +128,23 @@ async fn what_no_account_owns_reads_the_platform_s_secret_space_only_for_a_key_t
 
   // Another unit's key is refused unless that unit was given the row; its own call reads what it was given.
   assert_eq!(
-    refused(of_owner(&ground, None, &Asker::Key("web-key".to_owned())).await),
+    refused(of_owner(&ground, None, &Asker::Key("gate-key".to_owned())).await),
     (StatusCode::FORBIDDEN, "forbidden".to_owned())
+  );
+  // The console's row is declared.
+  assert_eq!(
+    of_owner(&ground, None, &Asker::Key("web-key".to_owned())).await.unwrap(),
+    [SecretSpace::Platform]
   );
   assert_eq!(
     refused(of_platform(&ground, &Asker::Key("not-a-key".to_owned())).await),
     (StatusCode::FORBIDDEN, "forbidden".to_owned())
   );
 
-  stub.allow("web", "viewer", SECRET_SPACE);
+  stub.allow("gate", "viewer", SECRET_SPACE);
 
   assert_eq!(
-    of_owner(&ground, None, &Asker::Key("web-key".to_owned())).await.unwrap(),
+    of_owner(&ground, None, &Asker::Key("gate-key".to_owned())).await.unwrap(),
     [SecretSpace::Platform]
   );
 
@@ -171,7 +176,7 @@ async fn a_call_under_a_unit_s_key_reads_the_platform_s_space_only_where_that_un
   let app = router(Arc::new(Front::new("secret".to_owned(), ground).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-  stub.allow("web", "editor", "agency/route:*");
+  stub.allow("gate", "editor", "agency/route:*");
 
   let login = home.path().join("login").to_string_lossy().into_owned();
   std::fs::create_dir_all(&login).unwrap();
@@ -193,13 +198,13 @@ async fn a_call_under_a_unit_s_key_reads_the_platform_s_space_only_where_that_un
     (status, answer.json::<Value>().await.unwrap_or(Value::Null))
   };
 
-  let refused = add("web-key", "pooled").await;
+  let refused = add("gate-key", "pooled").await;
 
   assert_eq!((refused.0, refused.1["code"].as_str()), (403, Some("forbidden")), "{refused:?}");
 
-  stub.allow("web", "viewer", SECRET_SPACE);
+  stub.allow("gate", "viewer", SECRET_SPACE);
 
-  let passed = add("web-key", "pooled").await;
+  let passed = add("gate-key", "pooled").await;
 
   assert_eq!(passed.0, 200, "{passed:?}");
 

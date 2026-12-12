@@ -67,9 +67,13 @@ fn issuer_token(ground: &Ground) -> Option<String> {
     .filter(|token| !token.is_empty())
 }
 
-// The client the issuer's token reaches the host with, where the token stands.
-fn pocket(ground: &Ground, token: String) -> Pocket {
-  Pocket::at(host_socket(ground), token)
+// The client the host is asked with, where the issuer's token stands: under agency's key where the data root holds
+// one, and under the issuer's token where the host refuses the key.
+fn pocket(ground: &Ground, issuer: String) -> Pocket {
+  match tool_call::account_service::identity_key(&ground.roots.data) {
+    Some(key) => Pocket::at(host_socket(ground), key).with_fallback(Some(issuer)),
+    None => Pocket::at(host_socket(ground), issuer),
+  }
 }
 
 /// What a namespace's owner says of it beside its tools, as the tool host keeps it, or none where it says
@@ -934,10 +938,10 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
   let Some(issuer) = issuer_token(ground) else {
     return;
   };
-  let socket = host_socket(ground);
+  let host = pocket(ground, issuer);
 
-  if calls_running(&socket, &issuer, token).await == 0 {
-    let _ = Pocket::at(&socket, issuer).revoke(token).await;
+  if calls_running(&host, token).await == 0 {
+    let _ = host.revoke(token).await;
     return;
   }
 
@@ -947,8 +951,8 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
     loop {
       tokio::time::sleep(look).await;
 
-      if calls_running(&socket, &issuer, &token).await == 0 {
-        let _ = Pocket::at(&socket, issuer).revoke(&token).await;
+      if calls_running(&host, &token).await == 0 {
+        let _ = host.revoke(&token).await;
         return;
       }
     }
@@ -957,16 +961,9 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
 
 /// How many asynchronous calls asked under the record `token` names the tool host keeps running; none where the
 /// host does not answer the read, which leaves nothing to wait for.
-async fn calls_running(socket: &Path, issuer: &str, token: &str) -> usize {
+async fn calls_running(host: &Pocket, token: &str) -> usize {
   let record = hex::encode(Sha256::digest(token.as_bytes()));
-  let read = bmo_pocket_client::transport::request(
-    socket,
-    reqwest::Method::GET,
-    "/uses?state=running",
-    Some(issuer),
-    None,
-  )
-  .await;
+  let read = host.ask(reqwest::Method::GET, "/uses?state=running", None).await;
   let page = read.ok().filter(|reply| reply.status.is_success()).and_then(|reply| reply.json());
   let calls = page.as_ref().and_then(|page| page["items"].as_array());
 

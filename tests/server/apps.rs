@@ -60,6 +60,11 @@ fn routes(table: Table) -> axum::Router {
         async move {
           match headers.get("authorization").and_then(|value| value.to_str().ok()) {
             Some("Bearer chain-token") => (axum::http::StatusCode::OK, axum::Json(kinds)),
+            Some("Bearer keyed-token")
+              if headers.get("caller-key").is_some_and(|key| key == "agency-key") =>
+            {
+              (axum::http::StatusCode::OK, axum::Json(kinds))
+            }
             _ => (axum::http::StatusCode::UNAUTHORIZED, axum::Json(json!({ "code": "unauthorized" }))),
           }
         }
@@ -121,6 +126,18 @@ async fn an_app_not_both_offered_and_on_for_the_person_is_withheld() {
 
   assert_eq!(apps::resolve(&service, COMPANY_PERSON).await.unwrap(), keys(&[]));
   assert_eq!(apps::resolve(&service, OTHER_PERSON).await.unwrap(), keys(&["almanac", "ledger"]));
+
+  let keyed = AccountService {
+    token: "keyed-token".to_owned(),
+    key: Some("agency-key".to_owned()),
+    ..service.clone()
+  };
+
+  assert_eq!(
+    apps::resolve(&keyed, COMPANY_PERSON).await.unwrap(),
+    keys(&[]),
+    "agency's key goes beside"
+  );
 
   let refused = apps::resolve(
     &AccountService {
