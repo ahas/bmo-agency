@@ -276,6 +276,10 @@ reader narrows with `kinds`.
 The hook points are `typed-line`, `room-title` and `road-verbs`, registered by the receiver, `pane-claims`,
 registered by the consumer that owns which panes it keeps standing, and `supply`, registered by the consumer
 that answers who pays for a person's run (「Hook points」).
+The job pipeline answers four more inside the server, which no address registers at (`agency_server::job_listener`):
+`job-moment`, each moment of a job's turn; `job-road-left`, the prompt a job's turn goes out with on the next login of
+its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told as an agent or
+a role changes.
 A point nobody registers answers its default, which composes or claims nothing. A registration takes `url` and,
 where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line` and
 `supply` — keeps its address in the store's settings and its token in a file under the data root's `env/`,

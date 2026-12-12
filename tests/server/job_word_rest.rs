@@ -270,6 +270,8 @@ async fn stood_in(job: i64, status: &str, shape: Shape) -> Resting {
     Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone()))),
     Arc::default(),
   );
+
+  agency_jobs::job_turn::wire(&places.ground);
   let ground = places.ground.clone();
   let session = format!("worker-a@run:{job}");
   let name = apart_places::place_name(&SessionId(session.clone()));
