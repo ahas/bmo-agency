@@ -327,3 +327,149 @@ why = "The brain's embeddings and its classifier ask the gateway's models."
 # no relation: the cache siren reads the quota source agency stands on a loopback port of its own, which checks no caller.
 # no relation: the platform's own declarations are listed to every person by the route itself, which judges no object.
 # no relation: job's hosted tools file, rewrite and read items at agency under agency's key, judged by the `service:agency` lines; the job service calls agency under its own key for `job reassign` alone.
+
+# --- #4922
+
+[[relation]]
+subject = "service:project"
+relation = "editor"
+object = "agency/route:role-agents"
+why = "The project unit registers and ends the role agents of its projects."
+
+[[relation]]
+subject = "service:project"
+relation = "viewer"
+object = "agency/route:supervisors"
+why = "The project unit reads what a project's agents are chosen from."
+
+[[relation]]
+subject = "service:project"
+relation = "viewer"
+object = "agency/route:roles"
+why = "The project unit reads what a project's agents are chosen from."
+
+[[relation]]
+subject = "service:project"
+relation = "viewer"
+object = "agency/route:models"
+why = "The project unit reads what a project's agents are chosen from."
+
+[[relation]]
+subject = "service:project"
+relation = "viewer"
+object = "agency/route:repositories"
+why = "The project unit reads what a project's agents are chosen from."
+
+[[relation]]
+subject = "service:project"
+relation = "editor"
+object = "agency/route:hooks"
+why = "The project unit registers the room-queue hook it answers."
+
+[[relation]]
+subject = "service:project"
+relation = "act_for"
+object = "agency/user:*"
+why = "The project unit calls for the person it names with Owner-Key."
+
+[[relation]]
+subject = "service:note"
+relation = "editor"
+object = "agency/route:role-agents"
+why = "The note unit stands the Agent of a talk over a note and speaks with it."
+
+[[relation]]
+subject = "service:note"
+relation = "editor"
+object = "agency/route:slot-requests"
+why = "The note unit stands the Agent of a talk over a note and speaks with it."
+
+[[relation]]
+subject = "service:note"
+relation = "editor"
+object = "agency/route:sessions"
+why = "The note unit stands the Agent of a talk over a note and speaks with it."
+
+[[relation]]
+subject = "service:note"
+relation = "viewer"
+object = "agency/route:supervisors"
+why = "The note unit reads whose a supervisor is."
+
+[[relation]]
+subject = "service:work"
+relation = "viewer"
+object = "agency/route:supervisors"
+why = "The work unit reads who a session holder is and the node records."
+
+[[relation]]
+subject = "service:work"
+relation = "viewer"
+object = "agency/route:role-agents"
+why = "The work unit reads who a session holder is and the node records."
+
+[[relation]]
+subject = "service:work"
+relation = "viewer"
+object = "agency/route:person-nodes"
+why = "The work unit reads who a session holder is and the node records."
+
+[[relation]]
+subject = "service:research"
+relation = "editor"
+object = "agency/route:slot-requests"
+why = "The research unit launches and speaks with its research and translation runs."
+
+[[relation]]
+subject = "service:research"
+relation = "editor"
+object = "agency/route:sessions"
+why = "The research unit launches and speaks with its research and translation runs."
+
+[[relation]]
+subject = "service:research"
+relation = "editor"
+object = "agency/route:translation-runs"
+why = "The research unit launches and speaks with its research and translation runs."
+
+[[relation]]
+subject = "service:research"
+relation = "viewer"
+object = "agency/route:roles"
+why = "The research unit reads what a run is launched with."
+
+[[relation]]
+subject = "service:research"
+relation = "viewer"
+object = "agency/route:repositories"
+why = "The research unit reads what a run is launched with."
+
+[[relation]]
+subject = "service:research"
+relation = "viewer"
+object = "agency/route:launch-room"
+why = "The research unit reads what a run is launched with."
+
+[[relation]]
+subject = "service:voice"
+relation = "editor"
+object = "agency/route:slot-requests"
+why = "The voice unit launches and speaks with its runs."
+
+[[relation]]
+subject = "service:voice"
+relation = "editor"
+object = "agency/route:sessions"
+why = "The voice unit launches and speaks with its runs."
+
+[[relation]]
+subject = "service:mail"
+relation = "viewer"
+object = "agency/route:person-nodes"
+why = "The mail unit reads the node a person chose."
+
+[[relation]]
+subject = "service:theater"
+relation = "viewer"
+object = "agency/route:person-ground"
+why = "The theater unit reads the ground a person's session stands on."

@@ -6,11 +6,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agency_server::chain;
-use agency_server::designed::{RELATIONS, declare, lines, read};
+use agency_server::designed::{Door, RELATIONS, declare, judge, lines, read};
 use axum::http::{HeaderMap, Method, Uri};
 use tool_call::account_service::{AccountService, Mode};
 
+use crate::support::grounds::seeded;
 use crate::support::relations::Stub;
+use crate::support::scratch::Scratch;
 
 #[test]
 fn the_relations_read_and_every_object_stands_in_agency_s_namespace() {
@@ -172,4 +174,77 @@ async fn nothing_is_declared_where_the_unit_holds_no_key_or_the_platform_judges_
   declare(&AccountService::default(), data.path()).await;
 
   assert!(stub.declared().is_empty());
+}
+
+#[tokio::test]
+async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_other() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let data = home.path().join("data");
+  let stub = Stub::on(scratch.db(), &data).await;
+  let (get, post, put) = (Method::GET, Method::POST, Method::PUT);
+  let doors: [(&str, &[(&Method, &str)]); 7] = [
+    (
+      "project",
+      &[
+        (&post, "/role-agents"),
+        (&get, "/supervisors"),
+        (&get, "/roles"),
+        (&get, "/models"),
+        (&get, "/repositories"),
+        (&put, "/hooks/{point}"),
+      ],
+    ),
+    (
+      "note",
+      &[
+        (&post, "/role-agents"),
+        (&post, "/slot-requests"),
+        (&post, "/sessions"),
+        (&get, "/supervisors"),
+      ],
+    ),
+    ("work", &[(&get, "/supervisors"), (&get, "/role-agents"), (&get, "/person-nodes")]),
+    (
+      "research",
+      &[
+        (&post, "/slot-requests"),
+        (&post, "/sessions"),
+        (&post, "/translation-runs"),
+        (&get, "/roles"),
+        (&get, "/repositories"),
+        (&get, "/launch-room"),
+      ],
+    ),
+    ("voice", &[(&post, "/slot-requests"), (&post, "/sessions")]),
+    ("mail", &[(&get, "/person-nodes")]),
+    ("theater", &[(&get, "/person-ground")]),
+  ];
+
+  declare(&service(&stub, Mode::Console), &data).await;
+
+  for (unit, open) in doors {
+    let key = format!("{unit}-key");
+
+    stub.key(&key, unit);
+
+    for (method, path) in open {
+      let caller = judge(&ground, &key, &Door::of(method, path), None).await;
+
+      assert_eq!(caller.ok().as_deref(), Some(unit), "{unit} {method} {path}");
+    }
+
+    let shut = judge(&ground, &key, &Door::of(&post, "/person-nodes"), None).await;
+
+    assert!(shut.is_err(), "{unit} holds no change of a node record");
+  }
+
+  let supervisors = Door::of(&get, "/supervisors");
+
+  assert!(judge(&ground, "project-key", &supervisors, Some(7)).await.is_ok());
+  assert!(
+    judge(&ground, "note-key", &supervisors, Some(7)).await.is_err(),
+    "only the project names a person"
+  );
 }
