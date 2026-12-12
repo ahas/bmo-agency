@@ -173,11 +173,18 @@ async fn a_call_under_a_unit_s_key_reads_the_platform_s_space_only_where_that_un
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
   stub.allow("web", "editor", "agency/route:*");
 
-  let add = |bearer: &'static str| async move {
+  let login = home.path().join("login").to_string_lossy().into_owned();
+  std::fs::create_dir_all(&login).unwrap();
+  std::fs::create_dir_all(data.join("env")).unwrap();
+  std::fs::write(data.join("env/pool.key"), "sk-ant-api-test\n").unwrap();
+
+  let add = async |bearer: &str, name: &str| {
     let answer = reqwest::Client::new()
       .patch(format!("http://127.0.0.1:{port}/fallback"))
       .bearer_auth(bearer)
-      .json(&json!({ "action": "add-account", "name": "pooled", "kind": "api-key", "keyFile": "pool.key" }))
+      .json(&json!({
+        "action": "add-account", "name": name, "kind": "api-key", "path": &login, "keyFile": "pool.key", "owner": 1
+      }))
       .send()
       .await
       .unwrap();
@@ -186,18 +193,18 @@ async fn a_call_under_a_unit_s_key_reads_the_platform_s_space_only_where_that_un
     (status, answer.json::<Value>().await.unwrap_or(Value::Null))
   };
 
-  let refused = add("web-key").await;
+  let refused = add("web-key", "pooled").await;
 
   assert_eq!((refused.0, refused.1["code"].as_str()), (403, Some("forbidden")), "{refused:?}");
 
   stub.allow("web", "viewer", SECRET_SPACE);
 
-  let passed = add("web-key").await;
+  let passed = add("web-key", "pooled").await;
 
-  assert_ne!(passed.0, 403, "{passed:?}");
+  assert_eq!(passed.0, 200, "{passed:?}");
 
   // The deployment's own token is agency's own processes: it asks under agency's key, which holds the row.
-  let own = add("secret").await;
+  let own = add("secret", "pooled-own").await;
 
-  assert_ne!(own.0, 403, "{own:?}");
+  assert_eq!(own.0, 200, "{own:?}");
 }

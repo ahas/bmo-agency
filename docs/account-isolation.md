@@ -68,8 +68,8 @@ every node shares are `docs/work-nodes.md`.
   `DELETE /repositories/{name}`: the run must be open, its tuple must stand, and its owner must hold what the route
   needs (`editor` on the repository, `editor` on the job's holder, `admin` on the platform for a removal). The run of
   an agent no account owns stands for the platform instead, which must own the object as `system:root`. A run that
-  has ended is refused 403, an account service that does not answer 503; a deployment that judges no permission or
-  names no account service takes the token as it always did.
+  has ended is refused 403, an account service that does not answer or, in console mode, is not named 503; standalone
+  mode, which judges no permission, takes the token as it always did.
 - **The platform's own supply and secret space are rows of their own,** `agency/supply:platform` and
   `agency/secret-space:platform`. A run of no account goes out on the supply only where the key that asks holds
   `viewer` on the first, and what no account and no unit owns reads the secret space only for a key that holds it on

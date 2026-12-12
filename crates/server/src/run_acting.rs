@@ -3,8 +3,8 @@
 //! stands for its owner by the tuple `(agency/run:<id>, act_for, agency/user:<owner>)` agency writes while the run is
 //! open, and the call passes only where that tuple stands and its owner holds what the route needs on its object. A
 //! run that has ended holds no tuple and is refused. The run of an agent no account owns stands for the platform,
-//! which must own the object (`system:root` as its owner). An account service that does not answer refuses the call,
-//! and a deployment that names none judges no relation and keeps the token's acceptance as it was.
+//! which must own the object (`system:root` as its owner). An account service that does not answer, or in console
+//! mode is not named, refuses the call; standalone mode judges no relation and keeps the token's acceptance as it was.
 
 use axum::http::StatusCode;
 use store::all;
@@ -71,12 +71,11 @@ pub async fn of_job(
 }
 
 /// Judges a call by the run's token: refused 403 where none of `runs` is open and standing for an owner who holds
-/// `needs`, 503 where the account service does not answer; nothing is judged where the deployment names no account
-/// service.
+/// `needs`, 503 where the account service does not answer or is not named; nothing is judged in standalone mode.
 pub async fn judge(ground: &Ground, runs: &[i64], needs: &Needs<'_>) -> Result<(), Refused> {
   let relations = crate::relations::of(ground);
 
-  if !relations.judges() || !relations.named() {
+  if !relations.judges() {
     return Ok(());
   }
 

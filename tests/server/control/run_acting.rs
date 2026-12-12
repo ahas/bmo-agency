@@ -338,7 +338,7 @@ async fn an_account_service_that_does_not_answer_refuses_a_run_s_call() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_deployment_naming_no_account_service_keeps_taking_the_token() {
+async fn only_standalone_mode_takes_the_token_with_no_account_service() {
   // Standalone, which judges no relation, takes the token as it always did.
   let held = standing(None).await;
 
@@ -348,16 +348,14 @@ async fn a_deployment_naming_no_account_service_keeps_taking_the_token() {
     assert!(!stopped(&answered), "{path}: {answered:?}");
   }
 
-  // A console deployment naming no account service has no relation to judge a run by.
+  // A console deployment naming no account service has no relation to judge a run by, so it allows nothing.
   let unnamed = standing(Some(false)).await;
 
   unnamed.job_run("head-a").await;
 
-  let said = unnamed
-    .call(Method::POST, "/work-done", "worker-token", json!({ "runName": "job-1" }))
-    .await;
-
-  assert!(!stopped(&said), "{said:?}");
+  for (path, answered) in unnamed.job_routes().await {
+    assert_eq!(answered.0, 503, "{path}: {answered:?}");
+  }
 }
 
 #[tokio::test(flavor = "multi_thread")]
