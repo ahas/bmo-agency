@@ -122,6 +122,9 @@ async fn serve(args: Args) -> Result<(), String> {
   let places = Places::new(Ground::new(&service, &machine, herdr), Arc::default());
   let ground = places.ground.clone();
 
+  // The job pipeline stands at its points before any turn is taken up, so no moment of a job's turn goes unheard.
+  agency_server::job_turn::wire(&ground);
+
   // A stop drains the server rather than ending it where it stands.
   agency_server::drain::on_stop(ground.drain.clone()).map_err(|why| format!("the stop signals: {why}"))?;
   // The stop is bounded and a stalled runtime reported by a guard outside the runtime (docs/sessions.md, 「A

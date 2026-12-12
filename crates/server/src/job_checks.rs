@@ -329,7 +329,7 @@ fn checkout_lines(checkouts: &Checkouts) -> String {
 /// standing notice is.
 pub async fn tell(
   db: &DatabaseConnection,
-  vars: &std::collections::BTreeMap<String, String>,
+  vars: &BTreeMap<String, String>,
   member: &Value,
   looping: &Looping,
   checkouts: &Checkouts,
@@ -378,23 +378,14 @@ pub async fn tell(
 }
 
 /// The mark of an item let go, withdrawing the copy told.
-pub async fn withdraw(
-  db: &DatabaseConnection,
-  vars: &std::collections::BTreeMap<String, String>,
-  item: i64,
-) {
+pub async fn withdraw(db: &DatabaseConnection, vars: &BTreeMap<String, String>, item: i64) {
   if let Err(why) = outbox::let_go(db, vars, &key_of(item)).await {
     eprintln!("job of item #{item}: its looping notice was not let go: {why}");
   }
 }
 
 /// A job's turn ending: what it kept of its checks forgotten and its mark let go.
-pub async fn ended(
-  db: &DatabaseConnection,
-  vars: &std::collections::BTreeMap<String, String>,
-  job: i64,
-  item: i64,
-) {
+pub async fn ended(db: &DatabaseConnection, vars: &BTreeMap<String, String>, job: i64, item: i64) {
   let _ = settings::forget(db, &ledger_key(job)).await;
 
   if item > 0 {
@@ -452,84 +443,50 @@ impl Marks {
   }
 }
 
-/// One job's checks over a turn: each finished check kept as its moment comes, and a mark put where the policy's
-/// bounds are crossed.
-pub struct JobChecks {
+/// A finished shell command of a job's turn kept where it is a check, with the state of the job's checkouts; the mark
+/// where this run put one.
+pub async fn finished(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
   job: i64,
-  // The job as its row stands and the ledger it kept, read once a check finishes; none before.
-  member: Option<Value>,
-  ledger: Option<Ledger>,
-}
-
-impl JobChecks {
-  pub fn new(job: i64) -> Self {
-    Self {
-      job,
-      member: None,
-      ledger: None,
-    }
+  run: &FinishedRun,
+) -> Option<Looping> {
+  if !is_check(run) {
+    return None;
   }
 
-  async fn load(&mut self, db: &DatabaseConnection) -> Option<(Value, Ledger)> {
-    if self.member.is_none() {
-      match crate::control::work::job(db, self.job).await {
-        Ok((member, _)) => self.member = Some(member),
-        Err(why) => {
-          eprintln!("job {}: its row was not read for its checks: {}", self.job, why.error);
+  let member = match crate::control::work::job(db, job).await {
+    Ok((member, _)) => member,
+    Err(why) => {
+      eprintln!("job {job}: its row was not read for its checks: {}", why.error);
 
-          return None;
-        }
-      }
-    }
-
-    if self.ledger.is_none() {
-      self.ledger = Some(
-        settings::get(db, &ledger_key(self.job))
-          .await
-          .ok()
-          .flatten()
-          .and_then(|text| serde_json::from_str(&text).ok())
-          .unwrap_or_default(),
-      );
-    }
-
-    Some((self.member.clone()?, self.ledger.clone()?))
-  }
-
-  /// A finished shell command of the turn kept; the mark where this run put one, to tell the turn.
-  pub async fn finished(
-    &mut self,
-    db: &DatabaseConnection,
-    vars: &std::collections::BTreeMap<String, String>,
-    run: &FinishedRun,
-  ) -> Option<Looping> {
-    if !is_check(run) {
       return None;
     }
+  };
+  let before: Ledger = settings::get(db, &ledger_key(job))
+    .await
+    .ok()
+    .flatten()
+    .and_then(|text| serde_json::from_str(&text).ok())
+    .unwrap_or_default();
+  let mut ledger = before.clone();
+  let checkouts = read_checkouts(db, job, member["assignmentId"].as_i64().unwrap_or_default()).await?;
+  let item = member["itemId"].as_i64().unwrap_or_default();
+  let done = ledger.record(run, &checkouts);
 
-    let (member, mut ledger) = self.load(db).await?;
-    let assignment = member["assignmentId"].as_i64().unwrap_or_default();
-    let checkouts = read_checkouts(db, self.job, assignment).await?;
-    let item = member["itemId"].as_i64().unwrap_or_default();
-    let before = ledger.clone();
-    let done = ledger.record(run, &checkouts);
-
-    if done.put_away && item > 0 {
-      withdraw(db, vars, item).await;
-    }
-
-    if let Some(looping) = &done.marked {
-      tell(db, vars, &member, looping, &checkouts).await;
-    }
-
-    if ledger != before
-      && let Err(why) = settings::set(db, &ledger_key(self.job), &json!(ledger).to_string()).await
-    {
-      eprintln!("job {}: its checks were not kept: {}", self.job, why.detail);
-    }
-
-    self.ledger = Some(ledger);
-
-    done.marked
+  if done.put_away && item > 0 {
+    withdraw(db, vars, item).await;
   }
+
+  if let Some(looping) = &done.marked {
+    tell(db, vars, &member, looping, &checkouts).await;
+  }
+
+  if ledger != before
+    && let Err(why) = settings::set(db, &ledger_key(job), &json!(ledger).to_string()).await
+  {
+    eprintln!("job {job}: its checks were not kept: {}", why.detail);
+  }
+
+  done.marked
 }

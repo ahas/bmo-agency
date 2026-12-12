@@ -324,7 +324,7 @@ pub trait Watch {
   fn run_finished(
     &mut self,
     _run: &super::tool_clock::FinishedRun,
-  ) -> impl Future<Output = Option<crate::job_checks::Looping>> + Send {
+  ) -> impl Future<Output = Option<crate::job_listener::Marked>> + Send {
     async { None }
   }
 
@@ -2676,14 +2676,14 @@ async fn watch_turn<W: Watch>(
       while let Some(done) = watching.take_finished() {
         if let Some(looping) = door.watch.run_finished(&done).await {
           let said = match takes_words_mid_turn(&turn.provider) {
-            true => match prompt_with_lead(door.herdr, pane, &turn.lead, &looping.words()).await {
-              Ok(_) => format!("{}: {}, its words put into the turn", turn.name, looping.note()),
+            true => match prompt_with_lead(door.herdr, pane, &turn.lead, &looping.words).await {
+              Ok(_) => format!("{}: {}, its words put into the turn", turn.name, looping.note),
               Err(fault) => format!(
                 "{}: the words on its looping check did not go in: {}: {}",
                 turn.name, fault.code, fault.message
               ),
             },
-            false => format!("{}: {}", turn.name, looping.note()),
+            false => format!("{}: {}", turn.name, looping.note),
           };
 
           println!("{said}");
@@ -3592,8 +3592,8 @@ async fn rest_finished<W: Watch>(
 ) {
   while let Some(done) = resting.take_finished() {
     if let Some(looping) = door.watch.run_finished(&done).await {
-      let said = match door.push_word(pane, from, &door.turn.wrapped(&looping.words())).await {
-        Ok(_) => format!("{name}: {}, its words put into the program", looping.note()),
+      let said = match door.push_word(pane, from, &door.turn.wrapped(&looping.words)).await {
+        Ok(_) => format!("{name}: {}, its words put into the program", looping.note),
         Err(fault) => format!(
           "{name}: the words on its looping check did not go in: {}: {}",
           fault.code, fault.message

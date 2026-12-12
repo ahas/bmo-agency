@@ -4,9 +4,11 @@
 //! with the second telling standing in the first's place; withdrawn once the turn ends.
 
 use agency_server::door::turn::RoundStanding;
-use agency_server::job_wake::{JobWake, Telling, tell, withdraw};
+use agency_server::job_listener::{self, Moment};
+use agency_server::job_wake::{Telling, tell, withdraw};
 use serde_json::json;
 
+use crate::support::grounds::jobs_followed;
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -89,10 +91,12 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_wake_and_lets_it_go_as_the_t
     )
     .await;
 
-  let mut watch = JobWake::new(908);
+  let home = tempfile::tempdir().unwrap();
+  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let hear = async |moment| assert_eq!(job_listener::tell(&ground, Some(908), moment).await, None);
 
-  watch.woken(scratch.db(), &vars, &stood(30)).await;
-  watch.killed(scratch.db(), &vars, &stood(15)).await;
+  hear(Moment::Woken(stood(30))).await;
+  hear(Moment::Killed(stood(15))).await;
 
   let told = peers.lock().unwrap().instructed();
 
@@ -100,6 +104,6 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_wake_and_lets_it_go_as_the_t
   assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-woken:52"), &json!(-520)));
   assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#52 woken after"));
 
-  watch.ended(scratch.db(), &vars).await;
+  hear(Moment::Ended).await;
   assert_eq!(peers.lock().unwrap().withdrawn(), ["2"], "the standing copy is withdrawn once");
 }

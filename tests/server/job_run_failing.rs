@@ -5,9 +5,11 @@
 //! nothing owed for a job with no item, and every copy let go as the turn ends.
 
 use agency_server::door::tool_clock::{Counts, FailingCommand, LogRead};
-use agency_server::job_run_failing::{JobFailing, tell, withdraw};
+use agency_server::job_listener::{self, Moment};
+use agency_server::job_run_failing::{tell, withdraw};
 use serde_json::json;
 
+use crate::support::grounds::jobs_followed;
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -98,10 +100,12 @@ async fn a_resting_job_s_watch_tells_its_failing_run_from_its_row_once() {
     )
     .await;
 
-  let mut watch = JobFailing::new(914);
+  let home = tempfile::tempdir().unwrap();
+  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let hear = async |moment| assert_eq!(job_listener::tell(&ground, Some(914), moment).await, None);
 
-  watch.heard(scratch.db(), &vars, &failing(14, "bcheck")).await;
-  watch.heard(scratch.db(), &vars, &failing(20, "bcheck")).await;
+  hear(Moment::RunFailing(failing(14, "bcheck"))).await;
+  hear(Moment::RunFailing(failing(20, "bcheck"))).await;
 
   // The row stands by the item and the task, so a command told twice over is one row written over rather than
   // two notices the orderer reads.
@@ -121,7 +125,7 @@ async fn a_resting_job_s_watch_tells_its_failing_run_from_its_row_once() {
   );
   assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#57 run failing:"));
 
-  watch.ended(scratch.db(), &vars).await;
+  hear(Moment::Ended).await;
 
   assert_eq!(peers.lock().unwrap().withdrawn().len(), 1, "withdrawn once");
 }

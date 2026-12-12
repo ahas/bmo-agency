@@ -61,7 +61,7 @@ struct Bench {
   scratch: Scratch,
   homes: tempfile::TempDir,
   data: tempfile::TempDir,
-  ground: Ground,
+  ground: Arc<Ground>,
 }
 
 impl Bench {
@@ -73,7 +73,9 @@ impl Bench {
     let service = common::service(&scratch, &[]);
     let machine =
       Machine::with_env([("HOME".to_owned(), data.path().to_string_lossy().into_owned())], data.path());
-    let ground = Ground::new(&service, &machine, None);
+    let ground = Arc::new(Ground::new(&service, &machine, None));
+
+    agency_server::job_turn::wire(&ground);
 
     for (id, place) in [("main", 1_i64), ("default", 2)] {
       let home = homes.path().join(id);

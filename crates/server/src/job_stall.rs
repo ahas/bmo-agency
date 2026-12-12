@@ -10,7 +10,7 @@ use policy::job_notices::JOB_NOTICES;
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
-use crate::door::stall::{StallChange, Stalled, Waits};
+use crate::door::stall::{Stalled, Waits};
 use crate::job_notices::instruction;
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::Orderer;
@@ -119,56 +119,5 @@ pub async fn tell(
 pub async fn withdraw(db: &DatabaseConnection, vars: &BTreeMap<String, String>, item: i64) {
   if let Err(why) = outbox::let_go(db, vars, &key_of(item)).await {
     eprintln!("job of item #{item}: its stall notice was not let go: {why}");
-  }
-}
-
-/// The stall notices of one job's turn: each change its call clock hands over told, and the notice let go as the
-/// turn ends.
-pub struct JobStall {
-  job: i64,
-  // The job as its row stands, read once a change comes; none before.
-  member: Option<Value>,
-}
-
-impl JobStall {
-  pub fn new(job: i64) -> Self {
-    Self { job, member: None }
-  }
-
-  async fn member(&mut self, db: &DatabaseConnection) -> Option<&Value> {
-    if self.member.is_none() {
-      match crate::control::work::job(db, self.job).await {
-        Ok((member, _)) => self.member = Some(member),
-        Err(why) => eprintln!("job {}: its row was not read for its stall: {}", self.job, why.error),
-      }
-    }
-
-    self.member.as_ref()
-  }
-
-  /// A change of the turn's progress told: a stall owed, a move after one let go.
-  pub async fn heard(
-    &mut self,
-    db: &DatabaseConnection,
-    vars: &BTreeMap<String, String>,
-    change: &StallChange,
-  ) {
-    let Some(member) = self.member(db).await.cloned() else { return };
-
-    match change {
-      StallChange::Stalled(stall) => tell(db, vars, &member, stall).await,
-      StallChange::Resumed => self.ended(db, vars).await,
-    }
-  }
-
-  /// The turn ended, or moved again: a stall notice of its item let go.
-  pub async fn ended(&mut self, db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
-    let Some(item) = self.member(db).await.and_then(|member| member["itemId"].as_i64()) else {
-      return;
-    };
-
-    if item > 0 {
-      withdraw(db, vars, item).await;
-    }
   }
 }

@@ -102,6 +102,13 @@ impl Road {
   }
 }
 
+/// The line a job's prompt is opened with as it goes out again on the next road, ahead of its own words.
+pub fn continued(from: &Road, why: &str, prompt: &str) -> String {
+  let line = fill_marks(&ROADS.job.continued, &[("from", &from.words()), ("why", why)]);
+
+  format!("{line}\n\n{prompt}")
+}
+
 /// The media the model a run goes out on reads natively, for its record's `reads` label
 /// (docs/provider-order.md, 「The media a model reads」): the provider's own declaration for the name the
 /// run goes out with; on the registry's road, where that name reaches no rule, the declaration for the model

@@ -29,7 +29,7 @@ use crate::places::{AgentRow, Ground};
 use crate::queue::holds::{is_free, release_ended};
 use crate::queue::routes::JOB_WORK_KEY;
 use crate::repositories::{AGENT_LABEL, MODEL_LABEL, Pin, ROLE_LABEL, StageSeat};
-use crate::road::{self, Closed, Road};
+use crate::road::{self, Closed, Road, continued};
 use crate::role_agents::ItemSeats;
 use crate::run_ledger::{self, Closing, NotClosed, Opening, Spent};
 use crate::run_log::lines::Line;
@@ -2244,14 +2244,6 @@ pub struct Carried<'a> {
   pub worker: &'a str,
   pub holder: &'a str,
   pub prompt: &'a str,
-}
-
-/// The line a job's prompt is opened with as it goes out again on the next road, ahead of its own words.
-pub fn continued(from: &Road, why: &str, prompt: &str) -> String {
-  let line =
-    policy::fill_marks(&policy::roads::ROADS.job.continued, &[("from", &from.words()), ("why", why)]);
-
-  format!("{line}\n\n{prompt}")
 }
 
 // One road a job's turn went out on, as the job keeps and answers it.

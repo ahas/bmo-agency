@@ -6,9 +6,11 @@
 
 use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
 use agency_server::door::tool_clock::{Counts, LogRead};
-use agency_server::job_stall::{JobStall, tell, withdraw};
+use agency_server::job_listener::{self, Moment};
+use agency_server::job_stall::{tell, withdraw};
 use serde_json::json;
 
+use crate::support::grounds::jobs_followed;
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -168,10 +170,12 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_stall_once_and_lets_it_go_as
     )
     .await;
 
-  let mut watch = JobStall::new(908);
+  let home = tempfile::tempdir().unwrap();
+  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let hear = async |moment| assert_eq!(job_listener::tell(&ground, Some(908), moment).await, None);
 
-  watch.heard(scratch.db(), &vars, &StallChange::Stalled(stall(16, clip_step()))).await;
-  watch.heard(scratch.db(), &vars, &StallChange::Stalled(stall(40, clip_step()))).await;
+  hear(Moment::Stall(StallChange::Stalled(stall(16, clip_step())))).await;
+  hear(Moment::Stall(StallChange::Stalled(stall(40, clip_step())))).await;
 
   let told = peers.lock().unwrap().instructed();
 
@@ -179,7 +183,48 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_stall_once_and_lets_it_go_as
   assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-stalled:52"), &json!(-520)));
   assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#52 stalled 16m since"));
 
-  watch.heard(scratch.db(), &vars, &StallChange::Resumed).await;
-  watch.ended(scratch.db(), &vars).await;
+  hear(Moment::Stall(StallChange::Resumed)).await;
+  hear(Moment::Ended).await;
   assert_eq!(peers.lock().unwrap().withdrawn(), ["1"], "withdrawn once");
+}
+
+/// A job's turn told of with nobody keeping the jobs goes on as any other, and a turn of no job tells nobody.
+#[tokio::test]
+async fn a_moment_of_a_turn_nobody_follows_is_answered_with_nothing() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::ground_on(scratch.db().clone(), home.path());
+
+  assert_eq!(job_listener::tell(&ground, Some(908), Moment::Ended).await, None);
+  assert_eq!(job_listener::tell(&ground, None, Moment::Ended).await, None);
+}
+
+/// A job its turn's loop ended keeps the loop as its cause.
+#[tokio::test]
+async fn a_loop_that_ended_a_job_is_kept_as_its_cause() {
+  let scratch = Scratch::new().await;
+  let (_, vars) = stand().await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "room_id",
+                             "state", "started_at", "prompt")
+         VALUES (909, 53, 1, 'harness-a', 1, 'w2', NULL, 'stopped', $1, 'work')"#,
+      vec![SINCE.into()],
+    )
+    .await;
+
+  let home = tempfile::tempdir().unwrap();
+  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+
+  job_listener::tell(&ground, Some(909), Moment::Looped).await;
+
+  let kept = scratch
+    .count(
+      r#"SELECT COUNT(*) AS "count" FROM "jobs" WHERE "id" = 909 AND "end_cause" = 'loop'"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(kept, 1);
 }

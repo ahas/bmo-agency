@@ -18,7 +18,7 @@ use crate::support::grounds::{OrderEntry, deepseek_balance, set_provider_order, 
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, CREDENTIAL_FILE, machine_config_dir};
-use agency_server::control::work::{Carried, Carrier, carry_job, continued};
+use agency_server::control::work::{Carried, Carrier, carry_job};
 use agency_server::door::record::Reply;
 use agency_server::job_run::claude::failure::{Failure as ClaudeFailure, of_unanswered};
 use agency_server::job_run::claude::renewal::Renewing;
@@ -29,6 +29,7 @@ use agency_server::places::Ground;
 use agency_server::queue::routes::{clear_block_by_id, kept_blocks};
 use agency_server::rest::{DeploymentResting, RestKind};
 use agency_server::road::Road;
+use agency_server::road::continued;
 use agency_server::run_log::{RunLog, Target};
 use agency_server::seeds::deployment;
 use agent_session::{Failure, Opened, TurnAnswer, TurnEnd};
@@ -175,8 +176,10 @@ impl Carrier for Walks<'_> {
 // The store standing, its seeded login named as the owner names his first and a second login after it, each
 // signed in with a credential an hour from its moment, which lifts a mark of waiting for a person at once; and
 // the job's item naming Claude Code's model, so the job has no other provider to move to.
-async fn two_logins(scratch: &Scratch, home: &Path) -> Ground {
-  let ground = standing(scratch, home).await;
+async fn two_logins(scratch: &Scratch, home: &Path) -> Arc<Ground> {
+  let ground = Arc::new(standing(scratch, home).await);
+
+  agency_server::job_turn::wire(&ground);
   let ends = chrono::Utc::now().timestamp_millis() + 3_600_000;
 
   for (id, name, place) in [("default", "claude-01", 1_i64), ("second", "second", 2)] {

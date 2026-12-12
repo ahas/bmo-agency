@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use agency_server::job_ports::{PIPELINE, REACHES};
+use agency_server::job_ports::{NAMED_BY, PIPELINE, REACHES};
 
 // Every Rust file of the pipeline, read whole.
 fn pipeline_sources() -> Vec<(String, String)> {
@@ -101,4 +101,60 @@ fn the_pipeline_reaches_the_rest_of_agency_only_through_its_listed_ports() {
   let stale: Vec<&String> = listed.difference(&named).collect();
 
   assert!(stale.is_empty(), "job_ports.rs lists modules the pipeline no longer names: {stale:?}");
+}
+
+// Every Rust file of agency's server outside the pipeline, by its place under the sources, read whole. The program
+// itself is left out: it composes both, so it alone names each.
+fn agency_sources() -> Vec<(String, String)> {
+  let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/server/src");
+  let mut files = Vec::new();
+  let mut stack = vec![root.clone()];
+
+  while let Some(dir) = stack.pop() {
+    for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+      let found = entry.path();
+      let place = found.strip_prefix(&root).unwrap().to_string_lossy().into_owned();
+
+      if found.is_dir() {
+        stack.push(found);
+      } else if place.ends_with(".rs") && !place.starts_with("bin/") && !PIPELINE.contains(&place.as_str())
+      {
+        files.push((place, std::fs::read_to_string(&found).unwrap()));
+      }
+    }
+  }
+
+  files
+}
+
+#[test]
+fn no_file_of_agency_names_a_pipeline_module_but_those_still_listed() {
+  let own = own_modules();
+  let listed: BTreeSet<(String, String)> = NAMED_BY
+    .iter()
+    .map(|(file, module)| ((*file).to_owned(), (*module).to_owned()))
+    .collect();
+  let mut named = BTreeSet::new();
+
+  for (place, source) in agency_sources() {
+    for module in &own {
+      let paths = [format!("crate::{module}"), format!("crate::control::{module}")];
+      let sibling = format!("super::{module}");
+      let after = |path: &str| {
+        source.match_indices(path).any(|(at, _)| {
+          !source[at + path.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        })
+      };
+
+      if paths.iter().any(|path| after(path)) || (place.starts_with("control/") && after(&sibling)) {
+        named.insert((place.clone(), module.clone()));
+      }
+    }
+  }
+
+  let new: Vec<_> = named.difference(&listed).collect();
+  let stale: Vec<_> = listed.difference(&named).collect();
+
+  assert!(new.is_empty(), "agency names the pipeline anew, which stands above it: {new:?}");
+  assert!(stale.is_empty(), "job_ports.rs lists files that no longer name the pipeline: {stale:?}");
 }

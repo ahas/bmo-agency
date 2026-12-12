@@ -43,9 +43,7 @@ use crate::door::turn::{
   AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_turn,
 };
 use crate::herdr_backend::{RoadWalked, TurnEnded, close_turn_run, spent_of};
-use crate::job_checks::{JobChecks, Looping};
-use crate::job_run_failing::JobFailing;
-use crate::job_stall::JobStall;
+use crate::job_listener::{self, Marked, Moment};
 use crate::lines::place::Place;
 use crate::places::Ground;
 use crate::places::locks::{agent_lock_path, hold};
@@ -1380,35 +1378,14 @@ pub async fn waited(
   let mut asks = turn
     .job
     .map(|job| CallAsks::new(&turn.run, &turn.agent, job, JobService::of(ground.vars())));
-  let mut stall = turn.job.map(JobStall::new);
-  let mut failing = turn.job.map(JobFailing::new);
-  let mut checks = turn.job.map(JobChecks::new);
 
-  followed(
-    ground,
-    place,
-    pane,
-    own.or(pane),
-    turn,
-    clock,
-    asks.as_mut(),
-    stall.as_mut(),
-    failing.as_mut(),
-    checks.as_mut(),
-  )
-  .await;
+  followed(ground, place, pane, own.or(pane), turn, clock, asks.as_mut()).await;
 
   if let Some(asks) = asks.as_mut() {
     asks.ended(&ground.db, &ground.events, None).await;
   }
 
-  if let Some(stall) = stall.as_mut() {
-    stall.ended(&ground.db, ground.vars()).await;
-  }
-
-  if let Some(failing) = failing.as_mut() {
-    failing.ended(&ground.db, ground.vars()).await;
-  }
+  job_listener::tell(ground, turn.job, Moment::Ended).await;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1420,9 +1397,6 @@ async fn followed(
   turn: &InFlight,
   clock: ToolClock,
   mut asks: Option<&mut CallAsks>,
-  mut stall: Option<&mut JobStall>,
-  mut failing: Option<&mut JobFailing>,
-  mut checks: Option<&mut JobChecks>,
 ) {
   let every = Duration::from_millis(RESIDENT_TURN.inbox_poll_ms);
   let mut unseen = 0u32;
@@ -1615,17 +1589,13 @@ async fn followed(
 
       // A job's turn standing still is told to its item's orderer as a live turn's is.
       while let Some(change) = watch.take_stall() {
-        if let Some(stall) = stall.as_deref_mut() {
-          stall.heard(&ground.db, ground.vars(), &change).await;
-        }
+        job_listener::tell(ground, turn.job, Moment::Stall(change)).await;
       }
 
       // A check that came to its end is kept with the state of the job's checkouts, and its turn is told where
       // it failed again over checkouts nobody changed.
       while let Some(done) = watch.take_finished() {
-        if let Some(checks) = checks.as_deref_mut()
-          && let Some(looping) = checks.finished(&ground.db, ground.vars(), &done).await
-        {
+        if let Some(looping) = job_listener::tell(ground, turn.job, Moment::RunFinished(done)).await {
           told_looping(ground, turn, &mut following.log, provider, target.as_deref(), &looping).await;
         }
       }
@@ -1754,9 +1724,6 @@ async fn followed(
           resting,
           &mut RestTold {
             asks: asks.as_deref_mut(),
-            stall: stall.as_deref_mut(),
-            failing: failing.as_deref_mut(),
-            checks: checks.as_deref_mut(),
             log: &mut following.log,
             target: target.as_deref(),
             provider,
@@ -1768,16 +1735,7 @@ async fn followed(
         // A command that ended while the program woke, or with nothing of the round going, is handed over now,
         // since no later rest may come to look.
         resting.retire(&shells, now);
-        rest_finished(
-          ground,
-          turn,
-          resting,
-          checks.as_deref_mut(),
-          &mut following.log,
-          target.as_deref(),
-          provider,
-        )
-        .await;
+        rest_finished(ground, turn, resting, &mut following.log, target.as_deref(), provider).await;
       }
     }
 
@@ -1937,14 +1895,11 @@ pub async fn cut_tools(
   keep_notes(ground, &notes, log).await
 }
 
-// What a picked-up round's resting commands are answered and told through: the job's asks, its stall notice, its
-// notices of runs that keep failing, the log the clock's lines go to, and where words are put when a cut ends a
+// What a picked-up round's resting commands are answered and told through: the job's asks, the
+// log the clock's lines go to, and where words are put when a cut ends a
 // command.
 struct RestTold<'a> {
   asks: Option<&'a mut CallAsks>,
-  stall: Option<&'a mut JobStall>,
-  failing: Option<&'a mut JobFailing>,
-  checks: Option<&'a mut JobChecks>,
   log: &'a mut RunLog,
   target: Option<&'a str>,
   provider: &'a str,
@@ -1999,13 +1954,10 @@ async fn rest_tools(
   }
 
   while let Some(change) = resting.take_stall() {
-    if let Some(stall) = told.stall.as_deref_mut() {
-      stall.heard(&ground.db, ground.vars(), &change).await;
-    }
+    job_listener::tell(ground, turn.job, Moment::Stall(change)).await;
   }
 
-  rest_finished(ground, turn, resting, told.checks.as_deref_mut(), told.log, told.target, told.provider)
-    .await;
+  rest_finished(ground, turn, resting, told.log, told.target, told.provider).await;
 
   while let Some(one) = resting.take_failing() {
     let counts = one.log.counts.unwrap_or_default();
@@ -2026,9 +1978,7 @@ async fn rest_tools(
       ],
     );
 
-    if let Some(failing) = told.failing.as_deref_mut() {
-      failing.heard(&ground.db, ground.vars(), &one).await;
-    }
+    job_listener::tell(ground, turn.job, Moment::RunFailing(one)).await;
 
     let line = format!("{}: its background run was told as failing", turn.run);
 
@@ -2051,15 +2001,12 @@ async fn rest_finished(
   ground: &Ground,
   turn: &InFlight,
   resting: &mut RestClock,
-  mut checks: Option<&mut JobChecks>,
   log: &mut RunLog,
   target: Option<&str>,
   provider: &str,
 ) {
   while let Some(done) = resting.take_finished() {
-    if let Some(checks) = checks.as_deref_mut()
-      && let Some(looping) = checks.finished(&ground.db, ground.vars(), &done).await
-    {
+    if let Some(looping) = job_listener::tell(ground, turn.job, Moment::RunFinished(done)).await {
       told_looping(ground, turn, log, provider, target, &looping).await;
     }
   }
@@ -2073,9 +2020,9 @@ async fn told_looping(
   log: &mut RunLog,
   provider: &str,
   target: Option<&str>,
-  looping: &Looping,
+  looping: &Marked,
 ) {
-  let line = format!("{}: {}", turn.run, looping.note());
+  let line = format!("{}: {}", turn.run, looping.note);
 
   println!("{line}");
   log.write(&ground.db, Line::note(&line)).await;
@@ -2084,11 +2031,7 @@ async fn told_looping(
     && let (Some(herdr), Some(target)) = (&ground.herdr, target)
   {
     let _ = herdr
-      .call(
-        "agent.prompt",
-        json!({ "target": target, "text": turn.wrapped(&looping.words()) }),
-        None,
-      )
+      .call("agent.prompt", json!({ "target": target, "text": turn.wrapped(&looping.words) }), None)
       .await;
   }
 }

@@ -30,7 +30,6 @@ use super::walk::{Attempt, PassedOver, Walking, on_accounts};
 use crate::Refusal;
 use crate::control::claude_accounts::Account;
 use crate::control::harness::provider_enabled;
-use crate::control::work::{add_road, continued};
 use crate::door::apart::{self, new_session};
 use crate::door::confirm::{Asking, Confirmation};
 use crate::door::execution::{cancelled, execution_root};
@@ -38,11 +37,7 @@ use crate::door::record::Reply;
 use crate::door::stall::{CallRun, StallChange};
 use crate::door::tool_clock::{CallVerdict, ClockNote, FailingCommand, FinishedRun, SilentCall, ToolClock};
 use crate::door::turn::{Ending, Overrun, Overtime, RoundStanding, Turn, Watch, put};
-use crate::job_checks::JobChecks;
-use crate::job_checks::Looping;
-use crate::job_run_failing::JobFailing;
-use crate::job_stall::JobStall;
-use crate::job_wake::JobWake;
+use crate::job_listener::{self, JobRoadLeft, Marked, Moment, RoadLeft};
 use crate::keepalive::logins;
 use crate::lines::Trees;
 use crate::lines::claude::{self, Command, Runs, Session, command_env};
@@ -673,19 +668,18 @@ impl<'l> JobMoves<'l> {
     };
 
     let Some(job) = self.job else {
-      return Some(continued(&road(passed.account), &why, prompt));
+      return Some(crate::road::continued(&road(passed.account), &why, prompt));
     };
 
-    add_road(self.ground, job, &road(next), &why).await;
+    let left = RoadLeft {
+      job,
+      from: road(passed.account),
+      to: road(next),
+      why,
+      prompt: prompt.to_owned(),
+    };
 
-    // The login left cannot be asked for the session's handoff: the job's run log stands for it, opening the
-    // turn on the next login (docs/sessions.md, 「The handoff a job's session leaves」).
-    let handoff = crate::job_handoff::road_stopped(self.ground, job).await;
-
-    Some(crate::job_handoff::ahead(
-      &handoff.text,
-      &continued(&road(passed.account), &why, prompt),
-    ))
+    Some(self.ground.hooks.ask::<JobRoadLeft>(left).await)
   }
 }
 
@@ -807,10 +801,6 @@ impl Attempting<'_, '_> {
         .asked
         .job
         .map(|job| CallAsks::new(&work.name, agent, job.job, JobService::of(ground.vars()))),
-      stall: self.asked.job.map(|job| JobStall::new(job.job)),
-      wake: self.asked.job.map(|job| JobWake::new(job.job)),
-      failing: self.asked.job.map(|job| JobFailing::new(job.job)),
-      checks: self.asked.job.map(|job| JobChecks::new(job.job)),
     };
     let ending = apart::run(ground, sent, &mut watch)
       .await
@@ -1080,10 +1070,6 @@ impl Attempting<'_, '_> {
         .asked
         .job
         .map(|job| CallAsks::new(&work.name, worker, job.job, JobService::of(ground.vars()))),
-      stall: self.asked.job.map(|job| JobStall::new(job.job)),
-      wake: self.asked.job.map(|job| JobWake::new(job.job)),
-      failing: self.asked.job.map(|job| JobFailing::new(job.job)),
-      checks: self.asked.job.map(|job| JobChecks::new(job.job)),
     };
     let ending = put(ground, &turn, &mut watch).await.map_err(Failure::error)?;
     let settled = match ending {
@@ -1176,15 +1162,12 @@ struct WorkWatch<'w> {
   job: Option<JobMark>,
   /// The asks opened on the job's tool calls gone silent and idle.
   asks: Option<CallAsks>,
-  /// The notice of the job's turn standing still.
-  stall: Option<JobStall>,
-  /// What is told of a background task's notice that never went into a turn: the wake, and the silence
-  /// past it.
-  wake: Option<JobWake>,
-  /// What is told of a background command the round rests on whose own log keeps failing while it goes.
-  failing: Option<JobFailing>,
-  /// The checks the job's turn runs, kept with the state of its checkouts.
-  checks: Option<JobChecks>,
+}
+
+impl WorkWatch<'_> {
+  async fn tell(&self, moment: Moment) -> Option<Marked> {
+    job_listener::tell(self.ground, self.job.map(|job| job.job), moment).await
+  }
 }
 
 impl Watch for WorkWatch<'_> {
@@ -1225,52 +1208,34 @@ impl Watch for WorkWatch<'_> {
     }
 
     if call.is_none() {
-      if let Some(stall) = self.stall.as_mut() {
-        stall.ended(&self.ground.db, self.ground.vars()).await;
-      }
-
-      if let Some(wake) = self.wake.as_mut() {
-        wake.ended(&self.ground.db, self.ground.vars()).await;
-      }
-
-      if let Some(failing) = self.failing.as_mut() {
-        failing.ended(&self.ground.db, self.ground.vars()).await;
-      }
+      self.tell(Moment::Ended).await;
     }
   }
 
   // A job woken to take up its background work's notice, and one silent past such a wake, are told to its
   // item's orderer; both stand until the turn ends.
   async fn notice_woken(&mut self, stood: &RoundStanding) {
-    if let Some(wake) = self.wake.as_mut() {
-      wake.woken(&self.ground.db, self.ground.vars(), stood).await;
-    }
+    self.tell(Moment::Woken(*stood)).await;
   }
 
   async fn notice_killed(&mut self, stood: &RoundStanding) {
-    if let Some(wake) = self.wake.as_mut() {
-      wake.killed(&self.ground.db, self.ground.vars(), stood).await;
-    }
+    self.tell(Moment::Killed(*stood)).await;
   }
 
   // A job's turn standing still is told to its item's orderer, and let go once it moves again.
   async fn stalled(&mut self, change: &StallChange) {
-    if let Some(stall) = self.stall.as_mut() {
-      stall.heard(&self.ground.db, self.ground.vars(), change).await;
-    }
+    self.tell(Moment::Stall(change.clone())).await;
   }
 
   // A background command the job rests on whose own log keeps failing is told to its item's orderer before that
   // run ends, and stands until the turn does.
   async fn run_failing(&mut self, one: &FailingCommand) {
-    if let Some(failing) = self.failing.as_mut() {
-      failing.heard(&self.ground.db, self.ground.vars(), one).await;
-    }
+    self.tell(Moment::RunFailing(one.clone())).await;
   }
 
   // A shell command that ended is kept as a check where it is one; the mark it puts is the turn's to be told.
-  async fn run_finished(&mut self, run: &FinishedRun) -> Option<Looping> {
-    self.checks.as_mut()?.finished(&self.ground.db, self.ground.vars(), run).await
+  async fn run_finished(&mut self, run: &FinishedRun) -> Option<Marked> {
+    self.tell(Moment::RunFinished(run.clone())).await
   }
 
   // A call with no process of its own that did not take its cut within the grace: the job is marked
@@ -1334,15 +1299,7 @@ impl Watch for WorkWatch<'_> {
       eprintln!("{}: job {} was not marked stopped for its loop: {}", self.run, job.job, refused.detail);
     }
 
-    if let Err(kept) = store::run(
-      &self.ground.db,
-      r#"UPDATE "jobs" SET "end_cause" = 'loop' WHERE "id" = $1"#,
-      vec![job.job.into()],
-    )
-    .await
-    {
-      eprintln!("{}: job {}'s loop was not kept as why it ended: {}", self.run, job.job, kept.detail);
-    }
+    self.tell(Moment::Looped).await;
 
     let _ = crate::queue::settings::forget(&self.ground.db, &job_clock_key(job.job)).await;
 
