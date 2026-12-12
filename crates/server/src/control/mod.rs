@@ -786,8 +786,7 @@ impl Front {
       });
     }
 
-    // A path no route answers is judged on its own first segment's door as any route would be, so a key's refusal
-    // never tells a caller which paths exist.
+    // A path no route answers has no door to judge a key by, so any other bearer is refused 401 on it.
     let door = match route {
       Some(route) => crate::designed::Door::of(&route.method(), route.path()),
       None => return Err(unauthorized()),
