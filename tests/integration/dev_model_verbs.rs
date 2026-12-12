@@ -2,8 +2,8 @@
 //! the start verb run as a job's shell runs it over a scratch store, its server a stand-in, and the catalogue
 //! verb run the same way, its engine's installer a stand-in.
 
-use crate::integration::common;
 use crate::support::binary;
+use crate::support::common;
 
 use std::path::Path;
 

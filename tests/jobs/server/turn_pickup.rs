@@ -47,7 +47,7 @@ fn ground(scratch: &Scratch, home: &std::path::Path) -> Arc<Ground> {
     home.join("data"),
   );
 
-  crate::support::grounds::piped(Ground::new(&service, &machine, None))
+  crate::piped::piped(Ground::new(&service, &machine, None))
 }
 
 // A line of a pane program's record, as the terminal client appends it.
@@ -560,7 +560,7 @@ async fn a_turn_this_process_carries_is_left_to_its_own_end_though_its_place_s_r
 async fn a_lease_of_a_job_s_turn_adopted_at_start_stands_as_seen_and_stays_the_job_s_when_the_turn_ends() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let worker = Place::of(&ground.roots.data, "worker-a");
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
   let identity = agent_host::identity::ProcessIdentity::of(program.id() as i32).unwrap();
@@ -665,7 +665,7 @@ fn apart_place(ground: &Ground, session: &str) -> (String, Place) {
 async fn a_job_s_turn_on_a_thrown_away_session_is_adopted_from_its_place_and_its_place_ends_with_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let data = ground.roots.data.clone();
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
   let identity = agent_host::identity::ProcessIdentity::of(program.id() as i32).unwrap();
@@ -752,7 +752,7 @@ async fn a_job_s_turn_on_a_thrown_away_session_is_adopted_from_its_place_and_its
 async fn a_job_s_turn_on_a_thrown_away_session_no_record_names_is_reaped_and_its_place_ended() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let data = ground.roots.data.clone();
 
   crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
@@ -788,7 +788,7 @@ async fn a_job_s_turn_on_a_thrown_away_session_no_record_names_is_reaped_and_its
 async fn a_job_s_turn_still_in_its_inbox_with_no_program_is_let_go_at_start() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
 
   crate::support::rows::repository(scratch.db(), "worker-a", "/checkouts/worker-a", &[]).await;
   running_job(&scratch, 43, now_ms() - 20 * 60 * 1000).await;
@@ -1255,7 +1255,7 @@ fn a_supervisor_s_turn_on_a_node_is_read_from_the_transcript_the_link_brought_ba
 async fn a_job_s_turn_on_a_claude_code_pane_is_adopted_across_the_start_and_ends_through_the_job_s_end() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let data = ground.roots.data.clone();
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
 
@@ -1375,7 +1375,7 @@ async fn a_job_s_turn_on_a_claude_code_pane_is_adopted_across_the_start_and_ends
 async fn a_role_session_s_turn_on_a_claude_code_pane_is_adopted_and_its_end_reaches_its_session() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let data = ground.roots.data.clone();
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
   let mut ended = ground.events.subscribe::<TurnEnded>();
@@ -1456,7 +1456,7 @@ async fn a_job_s_turn_sent_is_kept_in_flight_while_it_goes_and_the_pickup_adopts
   use agency_server::places::Places;
   use agent_session::{Apart, JobMark, Scope, SessionId, Sessions, Start, Turn, TurnContext};
 
-  use crate::integration::common;
+  use crate::support::common;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1478,7 +1478,7 @@ async fn a_job_s_turn_sent_is_kept_in_flight_while_it_goes_and_the_pickup_adopts
       ("HOME".to_owned(), at(home.path())),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), crate::ROOT.to_owned()),
     ],
     home.path().join("data"),
   );
@@ -1665,7 +1665,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
   use agency_server::places::Places;
   use agent_session::{Apart, JobMark, Scope, Sessions, Start, Turn, TurnContext};
 
-  use crate::integration::common;
+  use crate::support::common;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1687,7 +1687,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
       ("HOME".to_owned(), at(home.path())),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), crate::ROOT.to_owned()),
     ],
     home.path().join("data"),
   );
@@ -2257,7 +2257,7 @@ async fn a_hooks_place_of_a_turn_kept_in_flight_outlives_the_sweep_and_ends_with
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_s_turn_read_in_its_hooks_place_has_its_pane_of_its_own_closed_once_its_end_is_handed_back() {
-  use crate::integration::common::herdr::HerdrModel;
+  use crate::support::common::herdr::HerdrModel;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -2266,7 +2266,7 @@ async fn a_job_s_turn_read_in_its_hooks_place_has_its_pane_of_its_own_closed_onc
 
   ground.herdr = Some(herdr::Herdr::there(herdr.socket.clone()));
 
-  let ground = crate::support::grounds::piped(ground);
+  let ground = crate::piped::piped(ground);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
 
   deepseek_balance(&ground, 5.0).await;
@@ -2390,7 +2390,7 @@ async fn job_in_a_pane_of_its_own(
 async fn a_job_s_turn_read_in_its_hooks_place_goes_on_across_the_restart_while_its_pane_s_program_runs() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
 
   deepseek_balance(&ground, 5.0).await;
@@ -2438,7 +2438,7 @@ async fn a_job_s_turn_read_in_its_hooks_place_goes_on_across_the_restart_while_i
 async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_on_its_session() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
   let checkout = home.path().join("worker-a");
 
@@ -2525,7 +2525,7 @@ async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_o
 async fn a_job_s_turn_picked_up_and_answered_keeps_its_session_for_the_next_turn() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
 
   deepseek_balance(&ground, 5.0).await;
@@ -2599,7 +2599,7 @@ async fn a_job_s_turn_picked_up_and_answered_keeps_its_session_for_the_next_turn
 async fn a_job_s_turn_picked_up_and_failed_keeps_its_session_for_the_next_turn() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
 
   deepseek_balance(&ground, 5.0).await;
@@ -2653,7 +2653,7 @@ async fn a_job_s_turn_a_standing_program_carried_failing_on_its_restarting_road_
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let mut program = std::process::Command::new("sleep").arg("30").spawn().unwrap();
   let identity = agent_host::identity::ProcessIdentity::of(program.id() as i32).unwrap();
   let began = now_ms() - 60_000;

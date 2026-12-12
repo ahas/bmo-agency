@@ -13,7 +13,7 @@
 //! words; a run every login of which refuses ends on the login failure naming each, which a person settles by
 //! signing in.
 
-use crate::integration::common;
+use crate::support::common;
 use crate::support::rows::supervisor;
 
 use agency_server::control::claude_accounts::{
@@ -74,7 +74,7 @@ impl Bench {
     let service = common::service(&scratch, &[]);
     let machine =
       Machine::with_env([("HOME".to_owned(), data.path().to_string_lossy().into_owned())], data.path());
-    let ground = crate::support::grounds::piped(Ground::new(&service, &machine, None));
+    let ground = crate::piped::piped(Ground::new(&service, &machine, None));
 
     for (id, place) in [("main", 1_i64), ("default", 2)] {
       let home = homes.path().join(id);

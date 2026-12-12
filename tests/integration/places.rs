@@ -2,7 +2,7 @@
 //! workbenches, folder trust and dev panes, the nodes' workspaces and a renamed repository's checkout, each
 //! stood against a herdr of the test's own and agency's ground on a store of the test's own.
 
-use crate::integration::common;
+use crate::support::common;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

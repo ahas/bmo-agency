@@ -9,36 +9,14 @@ use std::sync::Arc;
 
 use agency_server::access::works_on;
 use agency_server::control::{Front, router};
-use agency_server::places::Ground;
 use agency_server::relations::{Kind, Relation, Subject, Tuple};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
 
-use crate::support::grounds::{ground_on, seeded};
+use crate::support::access::{TOKEN, granted, ground, rows, send};
+use crate::support::grounds::ground_on;
 use crate::support::relations::Stub;
 use crate::support::rows;
 use crate::support::scratch::Scratch;
-
-const TOKEN: &str = "secret";
-
-// A ground seeded as the deployment seeds it, with the relations stand-in named in the data root's env file, which
-// answers the store's owner relations.
-async fn ground(scratch: &Scratch, home: &std::path::Path) -> (Arc<Ground>, Stub) {
-  let served = seeded(scratch.db(), home).await;
-  let stub = Stub::on(scratch.db(), &home.join("data")).await;
-
-  (Arc::new(served), stub)
-}
-
-async fn front(ground: Arc<Ground>) -> u16 {
-  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let port = listener.local_addr().unwrap().port();
-  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()));
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-  port
-}
 
 async fn call(
   port: u16,
@@ -62,13 +40,6 @@ async fn call(
   let answer = request.send().await.unwrap();
 
   (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
-}
-
-// The front on a fresh ground, and the relations stand-in it asks.
-async fn granted(scratch: &Scratch, home: &std::path::Path) -> (u16, Stub) {
-  let (ground, stub) = ground(scratch, home).await;
-
-  (front(ground).await, stub)
 }
 
 async fn member(port: u16, method: reqwest::Method, path: &str) -> (u16, Value) {
@@ -131,64 +102,6 @@ async fn the_administrator_and_a_caller_carrying_no_key_are_not_checked() {
     "the administrator's account changes the roles, whatever the header says"
   );
   assert_ne!(nobody, 403, "a unit's own call keeps the route's present behaviour");
-}
-
-/// The rows of three sides a test of ownership changes: member 7's, member 8's and the platform's, each a
-/// supervisor, a repository and a role agent of the worker role.
-async fn rows(scratch: &Scratch, home: &std::path::Path) {
-  for (side, account) in [("seven", Some(7i64)), ("eight", Some(8)), ("platform", None)] {
-    scratch
-      .run(
-        r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_account",
-             "created_at", "updated_at")
-           VALUES ($1, $1, 'room', 'pieces', $2, 0, 0)"#,
-        vec![format!("sup-{side}").into(), account.into()],
-      )
-      .await;
-    scratch
-      .run(
-        r#"INSERT INTO "repositories" ("name", "path", "owner_account", "created_at", "updated_at")
-           VALUES ($1, $2, $3, 0, 0)"#,
-        vec![
-          format!("repo-{side}").into(),
-          home.join(format!("repo-{side}")).to_string_lossy().into_owned().into(),
-          account.into(),
-        ],
-      )
-      .await;
-    scratch
-      .run(
-        r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ($1, 'worker', $2)"#,
-        vec![format!("worker-{side}").into(), account.into()],
-      )
-      .await;
-  }
-}
-
-async fn send(
-  port: u16,
-  method: reqwest::Method,
-  path: &str,
-  key: Option<&str>,
-  role: Option<&str>,
-  body: Value,
-) -> (u16, Value) {
-  let mut request = reqwest::Client::new()
-    .request(method, format!("http://127.0.0.1:{port}{path}"))
-    .bearer_auth(TOKEN)
-    .json(&body);
-
-  if let Some(key) = key {
-    request = request.header("Owner-Key", key);
-  }
-
-  if let Some(role) = role {
-    request = request.header("Owner-Role", role);
-  }
-
-  let answer = request.send().await.unwrap();
-
-  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
 }
 
 /// A harmless change of each kind of row a member may own, by the path that names it.
@@ -486,84 +399,6 @@ async fn the_roles_are_the_platform_s_and_a_role_s_agents_stand_under_the_roles_
   let (administrator, answer) = role("7").await;
 
   assert_eq!(administrator, 200, "{answer}");
-}
-
-// Work stands on a repository only where its holder's account owns it or the relations let it: work of no account
-// stands on none, and a repository no one owns takes no work, its supervisor of no account's included
-// (docs/api.md, 「A repository takes the work of its own side alone」).
-#[tokio::test]
-async fn work_stands_only_on_a_repository_of_its_holder_s_side() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let (port, _stub) = granted(&scratch, home.path()).await;
-
-  rows(&scratch, home.path()).await;
-
-  let assign = |id: i64, holder: &str, assignee: &str| json!({ "itemId": id, "holderName": holder, "assigneeName": assignee, "item": { "title": "t", "labels": {} } });
-  let ask = |body: Value| send(port, reqwest::Method::POST, "/assignments", None, None, body);
-
-  for (id, holder, repository) in [
-    (71, "sup-eight", "repo-seven"),
-    (72, "sup-seven", "repo-platform"),
-    (73, "sup-platform", "repo-seven"),
-    (74, "worker-eight", "repo-seven"),
-    (76, "sup-platform", "repo-platform"),
-  ] {
-    let (status, answer) = ask(assign(id, holder, repository)).await;
-
-    assert_eq!(
-      (status, &answer["code"]),
-      (403, &json!("foreign-repository")),
-      "{holder} on {repository}: {answer}"
-    );
-  }
-
-  let (status, own) = ask(assign(75, "sup-seven", "repo-seven")).await;
-
-  assert_eq!(status, 201, "{own}");
-
-  // A launch lending another account's repository beside its own is refused, nothing written.
-  let item =
-    json!({ "title": "t", "labels": { "agent": "worker-seven", "repositories": "repo-seven,repo-eight" } });
-  let (status, answer) = send(
-    port,
-    reqwest::Method::POST,
-    "/jobs",
-    None,
-    None,
-    json!({ "assignmentId": own["id"], "itemId": 75, "leaseId": 1, "holderName": "sup-seven", "item": item }),
-  )
-  .await;
-
-  assert_eq!((status, &answer["code"]), (403, &json!("foreign-repository")), "{answer}");
-  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "jobs""#, vec![]).await, 0);
-
-  // A supervisor carrying a turn files no item on another account's repository.
-  agency_server::turn_marks::carrying(
-    "sup-eight",
-    "run-foreign",
-    agency_server::turn_marks::Mark {
-      chat_id: -8,
-      privileged: true,
-      answers: Vec::new(),
-    },
-  );
-
-  let filing = |repository: &str| json!({ "agentName": "sup-eight", "title": "t", "goal": "b", "queueName": "todo", "repository": repository });
-  let (status, answer) =
-    send(port, reqwest::Method::POST, "/item-filings", None, None, filing("repo-seven")).await;
-
-  assert_eq!((status, &answer["code"]), (403, &json!("foreign-repository")), "{answer}");
-
-  let (status, answer) =
-    send(port, reqwest::Method::POST, "/item-filings", None, None, filing("repo-eight")).await;
-
-  assert_ne!(
-    answer["code"], "foreign-repository",
-    "its own repository passes the check: {status} {answer}"
-  );
-
-  agency_server::turn_marks::ended("sup-eight", "run-foreign");
 }
 
 #[tokio::test]

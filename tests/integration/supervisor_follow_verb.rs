@@ -4,8 +4,8 @@
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::integration::common::Scratch;
 use crate::support::binary;
+use crate::support::common::Scratch;
 use crate::support::rows::supervisor;
 
 // The room a supervisor answers in, as the hint prints it: a chat's number, which is negative.

@@ -60,9 +60,9 @@ its turns, reads what it says and ends it. herdr is one backend behind the sessi
 | `crates/client` | the crate `bmo-agency-client`: every body and member of agency's API as a Rust type, and one method for each route |
 | `crates/store` | agency's tables, their migrations and the statements over them |
 | `crates/tool-call` | agency's side of the tool host's call protocol, which its tools share |
-| `crates/server` | the service: sessions, places, lines, the role slots, control routes, verbs |
+| `crates/server` | the service: sessions, places, lines, the role slots, control routes, verbs; its binary `bmo-agency` |
 | `crates/jobs` | the job pipeline: a job carried through its stages, from the take of its item to its report, above the service |
-| `crates/programs` | the binaries `agency-server` and `bmo-agency`, the service and the pipeline linked into each |
+| `crates/programs` | the binary `agency-server`: the service with the pipeline over it |
 | `tools/` | the tools agency provides to the tool host: the procedures and the rulebook reader |
 | `packages/` | the TypeScript packages, one Bun workspace |
 | `screen-kit/` | what a personal app's screen is built with on a person's PC: bmo-ui's bundle build on the release the console runs |
@@ -81,7 +81,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 (cd packages && bun install && bunx tsc --noEmit)
 (cd tests/packages && bun test)
-cargo run -p agency-programs --bin bmo-agency -- openapi > docs/openapi.json
+cargo run -p agency-server --bin bmo-agency -- openapi > docs/openapi.json
 ```
 
 ## Licence

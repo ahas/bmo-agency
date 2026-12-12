@@ -374,11 +374,11 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
 // A supervisor's session whose program stands but never comes to rest: the turn waits for it before its words
 // go in, the state the program of a turn that never started was left in.
 struct Waiting {
-  scratch: crate::integration::common::Scratch,
+  scratch: crate::support::common::Scratch,
   sessions: Arc<HerdrSessions>,
   ground: Arc<Ground>,
   session: agent_session::SessionId,
-  _herdr: crate::integration::common::herdr::HerdrModel,
+  _herdr: crate::support::common::herdr::HerdrModel,
   _home: tempfile::TempDir,
 }
 
@@ -437,7 +437,7 @@ impl Waiting {
   async fn up(scope: Scope, arbiter: Option<&str>) -> Self {
     let scoped = matches!(scope, Scope::Room(_));
 
-    let scratch = crate::integration::common::Scratch::new().await;
+    let scratch = crate::support::common::Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
     let line = crate::support::grounds::seeded(scratch.db(), home.path()).await;
 
@@ -460,8 +460,7 @@ impl Waiting {
 
     std::fs::create_dir_all(config.join("herdr")).unwrap();
 
-    let herdr =
-      crate::integration::common::herdr::HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+    let herdr = crate::support::common::herdr::HerdrModel::stand(config.join("herdr").join("herdr.sock"));
     let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
     let tools = home.path().join("tools.sock");
 
@@ -484,7 +483,7 @@ impl Waiting {
       variables.push(("AGENCY_ARBITER_URL", arbiter.to_owned()));
     }
 
-    let service = crate::integration::common::service(&scratch, &variables);
+    let service = crate::support::common::service(&scratch, &variables);
     let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
     let place = agency_server::lines::place::Place::of(&ground.roots.data, AGENT);
     let (_, pane) = herdr.workspace("played", serde_json::Value::Null, None);

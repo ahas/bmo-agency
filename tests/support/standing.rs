@@ -92,7 +92,7 @@ pub fn stand_server_with(
     .env("HOME", home)
     .env("XDG_CONFIG_HOME", home.join(".config"))
     .env("LANG", "C.UTF-8")
-    .env("BMO_DEPLOY_DIR", env!("CARGO_MANIFEST_DIR"))
+    .env("BMO_DEPLOY_DIR", crate::ROOT)
     .env("BMO_ARCHIVE_URL", store)
     .env("AGENCY_CONTROL_PORT", "0")
     .env("AGENCY_QUOTA_PORT", "0")

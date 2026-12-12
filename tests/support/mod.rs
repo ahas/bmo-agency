@@ -3,8 +3,14 @@
 //! author, the account service's relations standing in step with a store, the supervisor and repository rows a test
 //! lays down, agency's own server standing on one on a seat of the test server's connections, a front that cuts or
 //! holds the calls to a stand-in, a stand-in for a place's program and one for the session backend.
+//!
+//! Two harnesses take it in, the repository's own and the pipeline's (`tests/jobs`), and neither uses all of it.
 
+#![allow(dead_code)]
+
+pub mod access;
 pub mod binary;
+pub mod common;
 pub mod connections;
 pub mod cut;
 pub mod gates;
@@ -18,4 +24,5 @@ pub mod rows;
 pub mod scratch;
 pub mod stand_in;
 pub mod standing;
+pub mod supply;
 pub mod wording;

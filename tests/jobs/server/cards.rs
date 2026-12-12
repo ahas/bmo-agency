@@ -906,7 +906,7 @@ async fn a_turn_s_card_wait_is_its_state_and_its_job_s_hold_until_the_grant_clea
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (peers, vars) = crate::support::peers::stand().await;
-  let ground = crate::support::grounds::piped(told_ground(&scratch, home.path(), vars));
+  let ground = crate::piped::piped(told_ground(&scratch, home.path(), vars));
   let outputs = Outputs::default();
 
   peers

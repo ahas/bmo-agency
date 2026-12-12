@@ -1608,7 +1608,7 @@ async fn a_node_s_thrown_away_session_takes_its_second_turn_after_its_workspace_
   use agency_server::supervisor_turn::run::placed;
   use agency_server::watches::links;
 
-  use crate::integration::common::herdr::HerdrModel;
+  use crate::support::common::herdr::HerdrModel;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

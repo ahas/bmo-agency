@@ -34,9 +34,9 @@ use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use serde_json::{Value, json};
 
-use crate::integration::common;
-use crate::integration::common::Scratch;
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common;
+use crate::support::common::Scratch;
+use crate::support::common::herdr::HerdrModel;
 
 // A program of the test's own, in a process group of its own so every process it starts is taken down with
 // it.
@@ -1030,7 +1030,7 @@ async fn cut_and_answered(name: &str, role: &str, watch: Notes, notes: &Arc<Mute
       ("HOME".to_owned(), at(home.path())),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), crate::ROOT.to_owned()),
     ],
     home.path().join("data"),
   );
@@ -1193,7 +1193,7 @@ async fn the_door_cuts_a_job_turn_s_in_process_call_and_the_model_gets_a_result(
       ("HOME".to_owned(), at(home.path())),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), crate::ROOT.to_owned()),
     ],
     home.path().join("data"),
   );
@@ -1422,7 +1422,7 @@ async fn stall_turn(stands_still: bool) -> Vec<StallChange> {
       ("HOME".to_owned(), at(home.path())),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), crate::ROOT.to_owned()),
     ],
     home.path().join("data"),
   );

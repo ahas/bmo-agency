@@ -25,3 +25,17 @@ mod server;
 mod store;
 mod tools;
 mod typescript_binaries;
+
+/// The repository's root, where the programs a test stands find the prompts and the documents.
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+
+/// Every binary a test of this harness starts: its own name and the package's copy of it.
+const BINARIES: &[(&str, &str)] = &[
+  ("agency-server", env!("CARGO_BIN_EXE_test-agency-server")),
+  ("bmo-agency", env!("CARGO_BIN_EXE_test-bmo-agency")),
+  ("agent-host", env!("CARGO_BIN_EXE_test-agent-host")),
+  ("pane-head", env!("CARGO_BIN_EXE_test-pane-head")),
+  ("node-link", env!("CARGO_BIN_EXE_test-node-link")),
+  ("llm-gateway", env!("CARGO_BIN_EXE_test-llm-gateway")),
+  ("harness-providers", env!("CARGO_BIN_EXE_test-harness-providers")),
+];

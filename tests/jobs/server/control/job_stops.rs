@@ -42,7 +42,7 @@ fn ground(scratch: &Scratch, home: &std::path::Path) -> Arc<Ground> {
     home.join("data"),
   );
 
-  crate::support::grounds::piped(Ground::new(&service, &machine, None))
+  crate::piped::piped(Ground::new(&service, &machine, None))
 }
 
 // The server's control front on the ground, served on a loopback port of its own.
@@ -382,7 +382,7 @@ async fn a_stopped_job_s_turn_is_cut_short_first_and_its_checkout_takes_the_next
 async fn a_job_stopped_through_the_route_gives_its_slot_back_and_the_next_waiting_job_is_let_in() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = crate::support::grounds::piped(seeded(scratch.db(), home.path()).await);
+  let ground = crate::piped::piped(seeded(scratch.db(), home.path()).await);
   let port = front(ground.clone()).await;
 
   deepseek_balance(&ground, 5.0).await;

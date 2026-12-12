@@ -160,8 +160,8 @@ async fn a_closed_road_carries_nothing_its_open_key_would_carry() {
   let (address, serving) = chain_service().await;
   let ground = ground_on_chain(scratch.db().clone(), home.path(), address);
 
-  crate::server::supply::personal_key(&ground.db, "deepseek").await;
-  crate::server::supply::personal_key(&ground.db, "openrouter").await;
+  crate::support::supply::personal_key(&ground.db, "deepseek").await;
+  crate::support::supply::personal_key(&ground.db, "openrouter").await;
 
   assert_eq!(
     supply::carries(&ground, 7, "deepseek", &["deepseek-flash".to_owned()]).await.unwrap(),

@@ -18,7 +18,7 @@ use policy::fill_marks;
 use policy::queue_words::QUEUE_WORDS;
 use serde_json::json;
 
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::seeded;
 use crate::support::scratch::Scratch;
 

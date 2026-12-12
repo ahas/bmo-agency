@@ -122,7 +122,8 @@ fn the_file_item_tool_takes_the_repository_and_its_skill_says_how_work_across_re
   let input = &openapi()["components"]["schemas"]["FileItem"];
 
   let skill =
-    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/skills/bmo-agency/SKILL.md")).unwrap();
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../skills/bmo-agency/SKILL.md"))
+      .unwrap();
 
   assert!(input["properties"]["repository"].is_object(), "{input}");
   assert!(file_item.description.contains("File an item"), "{}", file_item.description);

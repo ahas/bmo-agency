@@ -21,9 +21,9 @@ use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use serde_json::{Value, json};
 
-use crate::integration::common;
-use crate::integration::common::Scratch;
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common;
+use crate::support::common::Scratch;
+use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{deepseek_balance, seeded};
 use crate::support::rows::supervisor;
 

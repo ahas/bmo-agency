@@ -1,8 +1,8 @@
-//! A workspace binary as a test starts it: the root package's copy of it, which Cargo builds before it runs
+//! A workspace binary as a test starts it: the harness's own package's copy of it, which Cargo builds before it runs
 //! the tests, placed under the binary's own name beside every other one.
 //!
-//! The root package compiles each binary a test starts from that crate's own entry point under a name of its
-//! own (the root manifest, `test-binaries`), and Cargo names each one's path to the tests at compile time. A
+//! The harness's package compiles each binary a test starts from that crate's own entry point under a name of its
+//! own (its manifest, `test-binaries`), and Cargo names each one's path to the tests at compile time. A
 //! binary that finds another beside itself, as the server finds the verbs, or that is told apart by the name
 //! it was started under, needs both under their own names in one directory, so the first ask of a test
 //! binary links every one into a directory of its own beside them, under the name the crate gives it. A
@@ -14,20 +14,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// Every binary a test starts: its own name and the root package's copy of it.
-const BINARIES: [(&str, &str); 7] = [
-  ("agency-server", env!("CARGO_BIN_EXE_test-agency-server")),
-  ("bmo-agency", env!("CARGO_BIN_EXE_test-bmo-agency")),
-  ("agent-host", env!("CARGO_BIN_EXE_test-agent-host")),
-  ("pane-head", env!("CARGO_BIN_EXE_test-pane-head")),
-  ("node-link", env!("CARGO_BIN_EXE_test-node-link")),
-  ("llm-gateway", env!("CARGO_BIN_EXE_test-llm-gateway")),
-  ("harness-providers", env!("CARGO_BIN_EXE_test-harness-providers")),
-];
+use crate::BINARIES;
 
 // The directory the binaries stand in under their own names. It is not named `bin`, since a binary standing
 // in a `bin` directory takes the directory above it for the tree it was deployed in.
-const PLACED: &str = "checked-binaries";
+const PLACED: &str = concat!(env!("CARGO_PKG_NAME"), "-binaries");
 
 static PLACED_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -91,7 +82,7 @@ pub fn placed_dir() -> &'static Path {
 pub fn path(binary: &str) -> PathBuf {
   assert!(
     BINARIES.iter().any(|(name, _)| *name == binary),
-    "{binary} is no binary the root package builds for its tests"
+    "{binary} is no binary this harness's package builds for its tests"
   );
 
   placed_dir().join(binary)

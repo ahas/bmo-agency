@@ -36,9 +36,9 @@ use policy::run_stop::RUN_STOP;
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::{Value, json};
 
-use crate::integration::common;
-use crate::integration::common::Scratch;
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common;
+use crate::support::common::Scratch;
+use crate::support::common::herdr::HerdrModel;
 
 /// The word said to the job while it rests on its run.
 const WORDS: &str = "stop the long run and finish with what you have";

@@ -13,7 +13,7 @@ use agent_host::identity::ProcessIdentity;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::seeded;
 use crate::support::rows::{OWNER, supervisor};
 use crate::support::scratch::Scratch;

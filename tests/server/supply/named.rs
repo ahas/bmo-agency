@@ -8,7 +8,9 @@ use policy::fill_marks;
 use policy::supply::SUPPLY;
 use serde_json::json;
 
-use super::{Asked, Consumer, PERSON, asked};
+use agency_server::supply::Asked;
+
+use super::{Consumer, PERSON, asked};
 use crate::support::grounds::ground_on;
 use crate::support::scratch::Scratch;
 

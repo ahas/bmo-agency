@@ -52,15 +52,6 @@ pub fn ground_with(
   Ground::new(&service, &Machine::with_env(env, home.join("data")), None)
 }
 
-/// A ground the job pipeline stands on as the server stands it: told the moments of every job's turn.
-pub fn piped(ground: Ground) -> Arc<Ground> {
-  let ground = Arc::new(ground);
-
-  agency_jobs::job_turn::wire(&ground);
-
-  ground
-}
-
 /// DeepSeek's road standing under the home: its key and its flash model as a member of the gateway.
 pub fn deepseek_road(home: &std::path::Path) {
   let data = home.join("data");

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::integration::common::alone::alone;
+use crate::support::common::alone::alone;
 use agency_server::door::guard::{declare_required_run, launch_refusal, prompt_refusal};
 use harness_providers::Machine;
 

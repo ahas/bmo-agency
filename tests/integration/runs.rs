@@ -10,7 +10,7 @@ use common::{Scratch, UNIT};
 use harness_providers::Machine;
 use serde_json::json;
 
-use crate::integration::common;
+use crate::support::common;
 
 fn picture() -> Picture {
   Picture {

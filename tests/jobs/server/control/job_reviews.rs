@@ -3646,7 +3646,7 @@ async fn a_stage_that_ran_on_keeps_what_its_turn_cost() {
 #[test]
 fn no_text_of_the_review_repeats_the_head_it_opens_with() {
   let said =
-    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/policy/job-review.toml")).unwrap();
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../policy/job-review.toml")).unwrap();
   let texts: Vec<&str> = said.lines().filter(|line| line.contains(" = \"")).collect();
   const ONCE: &[&str] = &[
     "turn_head",

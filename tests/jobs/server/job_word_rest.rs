@@ -29,8 +29,8 @@ use agent_session::SessionId;
 use harness_providers::{Machine, providers};
 use serde_json::{Value, json};
 
-use crate::integration::common;
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common;
+use crate::support::common::herdr::HerdrModel;
 use crate::support::grounds::{deepseek_balance, job_slot, seeded};
 use crate::support::scratch::Scratch;
 
@@ -261,7 +261,7 @@ async fn stood_in(job: i64, status: &str, shape: Shape) -> Resting {
       ("HOME".to_owned(), at(home.path())),
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
       ("XDG_CONFIG_HOME".to_owned(), at(&config)),
-      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), crate::ROOT.to_owned()),
     ],
     home.path().join("data"),
   );

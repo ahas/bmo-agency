@@ -5,7 +5,7 @@
 
 use agency_server::places::checkouts::{Installers, bring_submodules, bring_up};
 
-use crate::integration::common::alone::alone;
+use crate::support::common::alone::alone;
 use crate::support::git::{at, git};
 
 use std::path::Path;

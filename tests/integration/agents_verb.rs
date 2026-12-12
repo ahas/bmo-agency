@@ -9,7 +9,7 @@ use futures_util::future::BoxFuture;
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 
-use crate::integration::common::Scratch;
+use crate::support::common::Scratch;
 use crate::support::grounds::ground_on;
 
 // The verb changes rows alone, so its workbench, worker notice and standing input are never asked.

@@ -1,0 +1,164 @@
+[package]
+name = "agency-job-checks"
+description = "The job pipeline's tests, and those that start the server with the pipeline in it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+autotests = false
+autobins = false
+
+# What the harness shares with the repository's own, and the documents its tests read.
+[package.metadata.bmo]
+reads = ["tests/support/**", "skills/**", "policy/**", "prompts/**"]
+
+# The library is empty, as the root package's is, and for the same reason.
+[lib]
+path = "package.rs"
+doc = false
+test = false
+
+[[test]]
+name = "jobs"
+path = "main.rs"
+
+[features]
+test-binaries = [
+  "dep:agency-jobs",
+  "dep:agency-server",
+  "dep:agent-host",
+  "dep:libc",
+  "dep:axum",
+  "dep:bmo-agency-client",
+  "dep:bmo-app-transport",
+  "dep:clap",
+  "dep:harness-machine",
+  "dep:harness-providers",
+  "dep:herdr",
+  "dep:llm-gateway",
+  "dep:node-link",
+  "dep:policy",
+  "dep:rmcp",
+  "dep:serde_json",
+  "dep:sqlx",
+  "dep:store",
+  "dep:tokio",
+  "dep:tool-call",
+]
+
+[[bin]]
+name = "test-jobs-agency-server"
+path = "../../crates/programs/src/agency-server.rs"
+required-features = ["test-binaries"]
+test = false
+doc = false
+
+[[bin]]
+name = "test-jobs-bmo-agency"
+path = "../../crates/server/src/bin/bmo-agency.rs"
+required-features = ["test-binaries"]
+test = false
+doc = false
+
+[[bin]]
+name = "test-jobs-agent-host"
+path = "../../crates/agent-host/src/main.rs"
+required-features = ["test-binaries"]
+test = false
+doc = false
+
+[[bin]]
+name = "test-jobs-pane-head"
+path = "../../crates/pane-head/src/main.rs"
+required-features = ["test-binaries"]
+test = false
+doc = false
+
+[[bin]]
+name = "test-jobs-node-link"
+path = "../../crates/node-link/src/main.rs"
+required-features = ["test-binaries"]
+test = false
+doc = false
+
+# What the test binaries are compiled against, present only where `test-binaries` is on.
+[dependencies]
+agency-jobs = { path = "../../crates/jobs", optional = true }
+agency-server = { path = "../../crates/server", optional = true }
+agent-host = { path = "../../crates/agent-host", optional = true }
+axum = { workspace = true, optional = true }
+bmo-agency-client = { path = "../../crates/client", optional = true }
+bmo-app-transport = { workspace = true, features = ["serve"], optional = true }
+clap = { workspace = true, optional = true }
+harness-machine = { path = "../../crates/harness-machine", optional = true }
+harness-providers = { path = "../../crates/harness-providers", optional = true }
+herdr = { path = "../../crates/herdr", optional = true }
+libc = { workspace = true, optional = true }
+llm-gateway = { path = "../../crates/llm-gateway", optional = true }
+node-link = { path = "../../crates/node-link", optional = true }
+policy = { path = "../../crates/policy", optional = true }
+rmcp = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+store = { path = "../../crates/store", optional = true }
+tokio = { workspace = true, optional = true }
+tool-call = { path = "../../crates/tool-call", optional = true }
+
+[dev-dependencies]
+# The road the test stands of the gateway answer on too, and the road the client's road test checks.
+bmo-app-transport = { workspace = true, features = ["serve"] }
+agency-job-checks = { path = ".", features = ["test-binaries"] }
+agency-jobs = { path = "../../crates/jobs" }
+agency-server = { path = "../../crates/server" }
+bmo-agency-client = { path = "../../crates/client" }
+bmo-gate-client.workspace = true
+bmo-job-client.workspace = true
+agent-host = { path = "../../crates/agent-host" }
+agent-session = { path = "../../crates/agent-session" }
+cache-siren = { path = "../../crates/cache-siren" }
+axum.workspace = true
+base64.workspace = true
+bmo-secret-shapes.workspace = true
+chrono.workspace = true
+clap.workspace = true
+futures-util.workspace = true
+harness-machine = { path = "../../crates/harness-machine" }
+harness-providers = { path = "../../crates/harness-providers" }
+herdr = { path = "../../crates/herdr" }
+hex.workspace = true
+hmac.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+indexmap.workspace = true
+libc.workspace = true
+llm-gateway = { path = "../../crates/llm-gateway" }
+node-link = { path = "../../crates/node-link" }
+policy = { path = "../../crates/policy" }
+procfs.workspace = true
+agents-tool = { path = "../../tools/agents" }
+app-put-tool = { path = "../../tools/app_put" }
+skill-put-tool = { path = "../../tools/skill_put" }
+deepseek-top-up-tool = { path = "../../tools/deepseek_top_up" }
+jobs-tool = { path = "../../tools/jobs" }
+person-nodes-tool = { path = "../../tools/person-nodes" }
+relay-tool = { path = "../../tools/relay" }
+secret-request-tool = { path = "../../tools/secret_request" }
+worker-ask-tool = { path = "../../tools/worker_ask" }
+regex.workspace = true
+reqwest.workspace = true
+schemars.workspace = true
+sea-orm.workspace = true
+sea-orm-migration.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+rust-ini.workspace = true
+shlex.workspace = true
+sqlx.workspace = true
+sse-stream.workspace = true
+store = { path = "../../crates/store" }
+tempfile.workspace = true
+tokio.workspace = true
+tool-call = { path = "../../crates/tool-call" }
+toml.workspace = true

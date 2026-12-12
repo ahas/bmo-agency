@@ -177,7 +177,7 @@ impl Carrier for Walks<'_> {
 // signed in with a credential an hour from its moment, which lifts a mark of waiting for a person at once; and
 // the job's item naming Claude Code's model, so the job has no other provider to move to.
 async fn two_logins(scratch: &Scratch, home: &Path) -> Arc<Ground> {
-  let ground = crate::support::grounds::piped(standing(scratch, home).await);
+  let ground = crate::piped::piped(standing(scratch, home).await);
   let ends = chrono::Utc::now().timestamp_millis() + 3_600_000;
 
   for (id, name, place) in [("default", "claude-01", 1_i64), ("second", "second", 2)] {
@@ -842,7 +842,7 @@ async fn a_job_on_its_role_s_order_or_its_repository_s_pin_says_which_chose_it()
 // a run takes」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_of_a_role_whose_agents_name_no_road_goes_out_on_the_road_of_the_supervisor_that_asks_it() {
-  use crate::server::supply::Consumer;
+  use crate::support::supply::Consumer;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1712,7 +1712,7 @@ async fn a_job_its_fallback_road_cannot_carry_waits_for_its_first_road_and_goes_
 // naming a credential」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_the_next_road() {
-  use crate::server::supply::Consumer;
+  use crate::support::supply::Consumer;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -1880,13 +1880,13 @@ async fn a_person_s_job_goes_out_on_their_organisation_s_login_where_their_own_c
   for (sources, goes) in [(json!(["personal", "organisation"]), true), (json!(["personal"]), false)] {
     let scratch = Scratch::new().await;
     let home = tempfile::tempdir().unwrap();
-    let (address, serving) = crate::server::supply::organisation::account_service().await;
+    let (address, serving) = crate::support::supply::account_service().await;
     let vars = std::collections::BTreeMap::from([
       ("WEB_ADDRESS".to_owned(), address),
       ("WEB_TOKEN".to_owned(), "chain".to_owned()),
     ]);
     let ground = standing_naming(&scratch, home.path(), &vars).await;
-    let consumer = crate::server::supply::Consumer::stand().await;
+    let consumer = crate::support::supply::Consumer::stand().await;
     let mut carrier = Ends {
       ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
       turns: vec![],
@@ -1897,7 +1897,7 @@ async fn a_person_s_job_goes_out_on_their_organisation_s_login_where_their_own_c
       .run(
         r#"UPDATE "role_agents" SET "owner_account" = $1
            WHERE "name" = (SELECT "item_agent" FROM "jobs" WHERE "id" = 7)"#,
-        vec![crate::server::supply::PERSON.into()],
+        vec![crate::support::supply::PERSON.into()],
       )
       .await;
     scratch

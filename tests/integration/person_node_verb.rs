@@ -9,7 +9,7 @@ use agency_server::verbs::VerbError;
 use agency_server::verbs::person_node::{PersonNodeVerb, person_node_on};
 use clap::{Parser, Subcommand};
 
-use crate::integration::common::Scratch;
+use crate::support::common::Scratch;
 
 /// A node service keeping two persons' hub nodes, `pc-7` and `pc-8`, and a hub node reserved for a service.
 struct HubNodes;

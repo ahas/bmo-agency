@@ -9,9 +9,9 @@ use agency_server::control::{Front, router};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::server::supply::Consumer;
 use crate::support::grounds::ground_on;
 use crate::support::scratch::Scratch;
+use crate::support::supply::Consumer;
 
 const TOKEN: &str = "secret";
 

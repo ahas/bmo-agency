@@ -22,9 +22,9 @@ use harness_providers::claude_code::ClaudeCode;
 use policy::run_stop::RUN_STOP;
 use serde_json::{Value, json};
 
-use crate::integration::common;
-use crate::integration::common::Scratch;
-use crate::integration::common::herdr::HerdrModel;
+use crate::support::common;
+use crate::support::common::Scratch;
+use crate::support::common::herdr::HerdrModel;
 
 // A program of the test's own, in a process group of its own, so every process it starts goes with it.
 struct Program {

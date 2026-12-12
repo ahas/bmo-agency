@@ -377,8 +377,18 @@ pub struct Scratch {
   db: DatabaseConnection,
 }
 
+// A ground no tree is named for reads its prompts where the process stands, and Cargo starts a harness in its own
+// package's folder, so each stands at the repository's root from its first store on.
+fn at_root() {
+  static STOOD: std::sync::Once = std::sync::Once::new();
+
+  STOOD.call_once(|| std::env::set_current_dir(crate::ROOT).expect("the repository's root"));
+}
+
 impl Scratch {
   pub async fn new() -> Scratch {
+    at_root();
+
     let database = copy().await;
     let db = connect(&database).await;
 

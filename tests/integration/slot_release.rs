@@ -3,7 +3,7 @@
 //! session only once its turn has ended — never under it — the turn ending `stopped`, never failed, with the reason
 //! `released`, and the stop taken back once it has, so a later turn under the same name is never refused for it.
 
-use crate::integration::common;
+use crate::support::common;
 
 use std::sync::Arc;
 use std::time::Duration;

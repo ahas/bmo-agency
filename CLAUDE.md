@@ -49,8 +49,11 @@ them.
   `tests/main.rs` (bmo-chat's `docs/conventions.md`, 「Rust builds」): a crate's tests are a module of it, a
   directory under `tests/` named after the crate with underscores, the checks that span the repository are
   modules of a file each at the top of `tests/`, and what they share is the `support` module. One file's
-  tests run as `bmo-testbed cargo test -p agency-checks --test main <module>::`. The TypeScript tests
-  stand under `tests/packages/`. No test module sits in a source file.
+  tests run as `bmo-testbed cargo test -p agency-checks --test main <module>::`. The job pipeline's tests stand in a
+  package of their own, `tests/jobs`, run as `bmo-testbed cargo test -p agency-job-checks --test jobs <module>::`,
+  so a change of the pipeline alone runs no test of the service's: a test that names `agency_jobs`, or starts the
+  server with the pipeline in it, stands there, and the repository's own harness links none of the pipeline. The
+  TypeScript tests stand under `tests/packages/`. No test module sits in a source file.
 - **No test runs Cargo.** A workspace binary a test starts is the root package's copy of it, a `[[bin]]`
   compiled from the crate's own entry point under the `test-binaries` feature, which Cargo builds before
   the tests run; `tests/support/binary.rs` hands it over under its own name. A binary a test newly starts is

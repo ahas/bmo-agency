@@ -587,7 +587,7 @@ fn a_review_names_its_stage_and_what_it_waits_on() {
 
 #[test]
 fn the_document_lists_every_code_and_says_no_word_of_its_own() {
-  let document = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/api.md"))
+  let document = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"))
     .expect("the boundary document");
   let stated =
     &document[document.find("### item states").expect("the document states where items are answered")..];

@@ -11,7 +11,8 @@ use agency_server::job_listener;
 use agency_server::job_listener::Moment;
 use serde_json::json;
 
-use crate::support::grounds::{ground_with, piped};
+use crate::piped::piped;
+use crate::support::grounds::ground_with;
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;

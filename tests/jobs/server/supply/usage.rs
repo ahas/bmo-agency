@@ -13,10 +13,10 @@ use agency_server::run_ledger::{Closing, Opening, Spent};
 use reqwest::Method;
 use serde_json::{Value, json};
 
-use super::{PERSON, call, front};
 use crate::support::grounds::ground_on;
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
+use crate::support::supply::{PERSON, call, front};
 
 // A run of an agent started and closed now, having spent `input` tokens at a cost, marked with its source
 // where it names one.
