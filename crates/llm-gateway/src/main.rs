@@ -30,6 +30,7 @@ use store::open_read;
 use store::registry::{Registration, registrations};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tool_call::account_service::identity_key;
 
 fn home() -> PathBuf {
   PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty()).unwrap_or_else(|| "/".into()))
@@ -213,7 +214,8 @@ async fn main() -> ExitCode {
     return ExitCode::FAILURE;
   };
   // The master as the server's settings name it: the launcher's own environment first, else the two
-  // entries of the server's settings file, and nothing else of that file.
+  // entries of the server's settings file, and nothing else of that file. It is asked under agency's key
+  // where the data root holds one.
   let settings = data_root.join("env").join("agency.env");
   let master = match MasterAddress::read(|name| {
     std::env::var(name)
@@ -221,7 +223,10 @@ async fn main() -> ExitCode {
       .filter(|value| !value.trim().is_empty())
       .or_else(|| entry_of(&settings, name))
   }) {
-    Ok(address) => address.map(Master::new),
+    Ok(address) => {
+      let key = identity_key(&data_root);
+      address.map(|address| Master::new(address.under_held(key.as_deref())))
+    }
     Err(why) => {
       eprintln!("llm-gateway: {why}");
       return ExitCode::FAILURE;

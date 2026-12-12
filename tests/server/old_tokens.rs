@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use agency_server::control::item_filings::filing_credential;
+use agency_server::control::registry::card_master;
 use agency_server::handoff::{Asking, Cause, Handed, ask, tell};
 use agency_server::job_leases::hold_launch;
 use agency_server::outbox::Receiver;
@@ -260,6 +261,24 @@ async fn the_arbiter_s_master_is_asked_again_under_the_old_token_by_every_call()
 
   assert!(master.demands().await.is_err());
   assert_eq!(bare.bearers(), carrying(&[KEY]));
+}
+
+#[tokio::test]
+async fn the_master_a_registration_s_health_reads_is_asked_under_the_key_with_its_token_behind_it() {
+  let root = data_root_with_key();
+  let callee = Callee::old(401).await;
+  let settings = root.path().join("arbiter.env");
+
+  std::fs::write(&settings, format!("CARD_MASTER_TOKEN={OLD}\n")).unwrap();
+
+  let vars = BTreeMap::from([
+    ("AGENCY_ARBITER_URL".to_owned(), callee.address.clone()),
+    ("AGENCY_ARBITER_TOKEN_FILE".to_owned(), settings.to_string_lossy().into_owned()),
+  ]);
+  let master = card_master(root.path(), |name| vars.get(name).cloned()).unwrap();
+
+  assert!(master.standing("arena").await.unwrap().is_none());
+  assert_eq!(callee.bearers(), carrying(&[KEY, OLD]));
 }
 
 #[tokio::test]

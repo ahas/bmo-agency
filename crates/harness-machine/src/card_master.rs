@@ -63,6 +63,14 @@ impl MasterAddress {
     self
   }
 
+  /// The address called under `key` where one is held, and as the variables named it where none is.
+  pub fn under_held(self, key: Option<&str>) -> Self {
+    match key {
+      Some(key) => self.under_key(key),
+      None => self,
+    }
+  }
+
   /// The address this process's environment names.
   pub fn of_process() -> Result<Option<Self>, String> {
     Self::read(|name| std::env::var(name).ok())

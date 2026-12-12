@@ -2,9 +2,12 @@
 //! namespace, every subject is of a kind the account service takes in a declaration, and the declaration is made
 //! under the unit's own key as the account service answers, a refusal said once and never waited on again.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use agency_server::chain;
 use agency_server::designed::{RELATIONS, declare, lines, read};
+use axum::http::{HeaderMap, Method, Uri};
 use tool_call::account_service::{AccountService, Mode};
 
 use crate::support::relations::Stub;
@@ -78,6 +81,64 @@ async fn the_declaration_is_made_under_the_unit_s_key_and_gives_its_callers_thei
   assert_eq!(declared.len(), 1);
   assert_eq!(declared[0].0, "agency");
   assert_eq!(declared[0].1["relations"].as_array().unwrap().len(), lines().unwrap().len());
+}
+
+/// The route and the `Caller-Key` of each call a stand-in took.
+type Heard = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
+// A stand-in that writes down the route and the `Caller-Key` of every call and answers each one the same object.
+async fn keys_heard() -> (String, Heard) {
+  let heard = Heard::default();
+  let writing = heard.clone();
+  let app = axum::Router::new().fallback(move |method: Method, uri: Uri, headers: HeaderMap| {
+    let key = headers.get("caller-key").map(|value| value.to_str().unwrap().to_owned());
+
+    writing.lock().unwrap().push((format!("{method} {}", uri.path()), key));
+
+    async { axum::Json(serde_json::json!({ "caller": "agency", "holds": true })) }
+  });
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  (address, heard)
+}
+
+#[tokio::test]
+async fn every_ask_of_the_chain_carries_agency_s_key_where_it_holds_one() {
+  for key in [Some("agency-key"), None] {
+    let (address, heard) = keys_heard().await;
+    let service = AccountService {
+      address,
+      token: "relations-token".to_owned(),
+      key: key.map(str::to_owned),
+      mode: Mode::Console,
+    };
+
+    chain::declare(&service).await.unwrap();
+    chain::resolve(&service, "agency.persona", chain::Subject::Person(4)).await.unwrap();
+    chain::entry(&service, "agency.persona", "person:4", 4).await.unwrap();
+    chain::write_value(&service, "agency.persona", "person:4", 4, serde_json::Value::Null)
+      .await
+      .unwrap();
+    chain::write_delegation(&service, "agency.persona", "person:4", 4, "allow")
+      .await
+      .unwrap();
+    chain::write_rules(&service, "agency.persona", "person:4", 4, serde_json::json!([]))
+      .await
+      .unwrap();
+    chain::read(&service, "/units/2", None).await.unwrap();
+    chain::of(&service)
+      .check_caller("another-key", "viewer", "agency/route:x", None)
+      .await
+      .unwrap();
+
+    let heard = heard.lock().unwrap();
+
+    assert!(heard.iter().any(|(route, _)| route.ends_with("/resolve")), "{heard:?}");
+    assert!(heard.iter().all(|(_, sent)| sent.as_deref() == key), "{key:?}: {heard:?}");
+  }
 }
 
 #[tokio::test]
