@@ -221,6 +221,14 @@ relation = "viewer"
 object = "agency/quota:root"
 why = "The cache siren reads the quota source agency stands on a loopback port of its own."
 
+# --- A sender from outside
+
+[[relation]]
+subject = "service:github"
+relation = "editor"
+object = "agency/route:github"
+why = "GitHub's deliveries of pull request events are taken once their signature stands; GitHub holds no key."
+
 # --- What every person reads, and what the platform keeps
 
 [[relation]]
@@ -238,15 +246,14 @@ why = "The platform owns the declarations it gives every person, the roles' pres
 # --- No relation: an access that is no relation between two principals, or one another unit declares
 
 # no relation: the control port binds the loopback alone; what reaches it is a credential, not a relation.
-# no relation: the webhook of a pull request is let in on the HMAC of the deployment's webhook secret, an external
-# caller that holds no key; the call is relayed to agency by the console under service:web above.
 # no relation: a Claude Code folder trust, the approved API key in a program's configuration and a permission
 # question answered on a pane happen inside one run's own program, between the run and its own configuration.
 # no relation: bypassPermissions, --dangerously-skip-permissions and danger-full-access are a program's own
 # permission gates switched off in the program, not an access between principals.
 # no relation: the agent host's socket (0600), the shared bridge and herdr sockets (0666), the node link's control
 # socket and the loopback port of a person's local AI are OS file modes and loopback reach.
-# no relation: the HMAC credential per agent of the node hub is a service-local credential rule of the hub.
+# no relation: the HMAC credential per agent of the node hub is a service-local credential rule of the hub; agency's
+# reach of a node is judged on `node/node:<name>`, which the node service declares (docs/person-nodes.md).
 # no relation: the model gateway's call to its LiteLLM child, and the child's cost hook, run inside one process the
 # gateway spawns under the gateway's own key.
 # no relation: a provider's usage endpoint and the OpenRouter model listing are external services.

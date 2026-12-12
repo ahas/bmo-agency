@@ -13,6 +13,7 @@ use agency_server::watches::links::{
 use harness_providers::claude_code::ClaudeCode;
 use node_link::spec::{Spec, rewrite};
 
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 
 #[test]
@@ -260,6 +261,68 @@ async fn a_persons_pc_is_neither_stood_up_nor_checked_and_another_hub_node_is_ch
   assert!(units.started.lock().unwrap().is_empty(), "no link stands on a workplace not ready");
 }
 
+// The account service standing in, on which agency may reach every node.
+async fn reaching(data: &Path) -> Stub {
+  let account = Stub::new().await;
+
+  account.name_to(data);
+  account.allow("agency", "editor", "node/node:*");
+  account
+}
+
+#[tokio::test]
+async fn no_link_is_made_to_a_node_agency_holds_no_editor_on() {
+  let scratch = Scratch::new().await;
+  let trees = tempfile::tempdir().unwrap();
+  let roots = Roots {
+    data: trees.path().join("data"),
+    deploy: trees.path().join("agency/deploy"),
+    cli_deploy: trees.path().join("cli/deploy"),
+    agents: trees.path().join("agents"),
+    home: trees.path().to_path_buf(),
+    mcp_port: 3290,
+    gateway_port: Some(18030),
+    gateway_key: trees.path().join("data/env/llm-gateway.key"),
+    jake_hub: Some("/opt/jake/jake-hub".into()),
+    config_dir: trees.path().join(".claude"),
+    path: "/usr/bin:/bin".into(),
+    bun: "bun".into(),
+  };
+
+  scratch
+    .run(
+      r#"INSERT INTO "node_workplaces" ("node", "root", "home", "state", "created_at", "updated_at")
+         VALUES ('n1', '~/node-root', '/home/tester', 'ready', 0, 0)"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::repository(scratch.db(), "worker", "~/work", &[("node", "n1".into())]).await;
+
+  let account = reaching(&roots.data).await;
+  account.answering(false);
+  let units = Units::default();
+  let settled = settle(scratch.db(), &LogsInToOne, &units, &roots).await.unwrap();
+
+  assert!(settled.started.is_empty());
+  assert!(units.started.lock().unwrap().is_empty());
+  assert_eq!(settled.skipped.len(), 1);
+  assert!(settled.skipped[0].why.contains("could not be checked"), "{}", settled.skipped[0].why);
+
+  let refusing = Stub::new().await;
+  refusing.name_to(&roots.data);
+
+  let settled = settle(scratch.db(), &LogsInToOne, &units, &roots).await.unwrap();
+
+  assert!(units.started.lock().unwrap().is_empty());
+  assert_eq!(
+    settled.skipped,
+    [Skipped {
+      node: "n1".into(),
+      why: "n1: agency holds no editor on node/node:n1".into(),
+    }]
+  );
+}
+
 #[tokio::test]
 async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub_and_one_with_no_route_is_skipped()
  {
@@ -319,6 +382,8 @@ async fn a_ready_workplace_gets_its_spec_over_the_node_services_login_or_its_hub
     std::fs::create_dir_all(trees.path().join("data/nodes").join(node)).unwrap();
     std::fs::write(trees.path().join("data/nodes").join(node).join("setup.json"), setup).unwrap();
   }
+
+  let _account = reaching(&roots.data).await;
 
   let units = Units::default();
   let settled = settle(scratch.db(), &LogsInToOne, &units, &roots).await.unwrap();
@@ -624,6 +689,8 @@ async fn each_account_sharing_a_node_keeps_its_supervisors_folders_under_a_root_
     .unwrap()
     .unwrap();
   }
+
+  let _account = reaching(&roots.data).await;
 
   let settled = settle(db, &LogsInToOne, &Units::default(), &roots).await.unwrap();
 

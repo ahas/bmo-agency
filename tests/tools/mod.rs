@@ -22,6 +22,7 @@ mod secret_request;
 mod secret_space;
 mod skill_put;
 mod worker_ask;
+mod worker_ask_credentials;
 mod worker_ask_ground;
 
 /// The token the data root's `env/agency.env` names in `agency_named_by_its_file`, written quoted.

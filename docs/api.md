@@ -1712,6 +1712,8 @@ notice that holds nothing is withdrawn.
   (`BMO_GITHUB_WEBHOOK_SECRET` or `BMO_GITHUB_WEBHOOK_SECRET_FILE`); one that does not match is 401
   `bad-signature`, and a deployment naming no secret answers 503 `no-webhook-secret`. An event or an action it
   does not act on is answered 202 as well.
+- **Judged by a relation:** a signed delivery is taken only where `service:github` holds `editor` on
+  `agency/route:github`; else 403 `forbidden`, and 503 `access-unchecked` where the account service does not answer.
 - **What it does after:** an open pull request on a repository agency holds is filed once as a review item in the job service,
   in the unattended lane only where its author is the repository's `OWNER` or a `MEMBER` and its head stands in
   the same repository, and otherwise as a draft that waits for the owner's approval and is never merged by the

@@ -215,6 +215,7 @@ fn tuple_of(body: &Value) -> Option<Tuple> {
     ("user", id) => Subject::User(id.parse().ok()?),
     ("unit", id) => Subject::Unit(id.parse().ok()?),
     ("system", "root") => Subject::System,
+    ("service", "github") => Subject::Service("github"),
     ("agency/run", id) => Subject::Run(id.parse().ok()?),
     _ => return None,
   };
@@ -280,7 +281,13 @@ async fn check(
 
   let asked = tuple_of(&body).ok_or(StatusCode::BAD_REQUEST)?;
 
-  Ok(Json(json!({ "allowed": holds(&standing(&state).await, &asked) })))
+  // A service's relation is what a declaration or the test granted it.
+  let granted = match asked.subject {
+    Subject::Service(name) => caller_holds(&state, name, asked.relation.name(), &asked.object),
+    _ => false,
+  };
+
+  Ok(Json(json!({ "allowed": granted || holds(&standing(&state).await, &asked) })))
 }
 
 async fn checks(

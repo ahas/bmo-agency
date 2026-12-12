@@ -266,7 +266,8 @@ here.
   the record names in `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, into English, bounded at two minutes; what the
   gate answered goes into the run's turn, and the words as written where it answered nothing in time or the
   record names no gate, each told once on the tool's error stream (`docs/worker-language.md`, 「What agency
-  translates on the way in」). The slot's title keeps the words as written.
+  translates on the way in」). The slot's title keeps the words as written. The gate and the receiver are asked
+  under agency's key, and once more under their own token where they refuse it 401 or 403.
 - **An app names a personal app of the person the session acts for** (`docs/person-nodes.md`, 「Personal apps」):
   its name, a lower-case letter, then lower-case letters, digits and `_`, which is the tool's and its entry's. The
   run works in that app's folder of 'my apps', `my-apps/<name>` under the data root, which the person's PC reads as

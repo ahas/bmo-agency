@@ -6,8 +6,10 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use credential::Credential;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tool_call::account_service::identity_key;
 use tool_call::{Answer, Asked, Control, Handed, Session, Turn};
 
 pub mod ground;
@@ -563,8 +565,20 @@ pub async fn english(session: &Session, words: &str) -> String {
   }
 }
 
+// What a unit is called with: agency's key first with the unit's own token behind it, else that token alone.
+pub(crate) fn unit_credential(
+  session: &Session,
+  callee: &'static str,
+  token: Option<String>,
+) -> Option<Credential> {
+  match identity_key(&session.data_root()) {
+    Some(key) => Some(Credential::new(callee, key).or_old(token)),
+    None => token.map(|token| Credential::new(callee, token)),
+  }
+}
+
 // The gate's reading of `words` into English and whether it is whole, at the address and with the token file the
-// record names, else this process's environment.
+// record names, else this process's environment, asked under agency's key first.
 async fn gate_reading(session: &Session, words: &str) -> Result<(String, bool), String> {
   let named = |name: &str| {
     session
@@ -576,16 +590,26 @@ async fn gate_reading(session: &Session, words: &str) -> Result<(String, bool), 
       .filter(|value| !value.is_empty())
   };
   let address = named("BMO_GATE_URL").ok_or("the record names no gate in BMO_GATE_URL")?;
-  let token_file =
-    named("BMO_GATE_TOKEN_FILE").ok_or("the record names no gate token in BMO_GATE_TOKEN_FILE")?;
-  let token = std::fs::read_to_string(&token_file)
-    .map_err(|why| format!("the gate's token file could not be read: {why}"))?;
-  let answer = reqwest::Client::new()
+  let token = named("BMO_GATE_TOKEN_FILE")
+    .ok_or_else(|| "the record names no gate token in BMO_GATE_TOKEN_FILE".to_owned())
+    .and_then(|file| {
+      std::fs::read_to_string(&file)
+        .map(|token| token.trim().to_owned())
+        .map_err(|why| format!("the gate's token file could not be read: {why}"))
+    });
+  let credential = unit_credential(session, "gate", token.as_ref().ok().cloned())
+    .ok_or_else(|| token.err().unwrap_or_default())?;
+  let mut request = reqwest::Client::new()
     .post(format!("{}/translations", address.trim_end_matches('/')))
-    .bearer_auth(token.trim())
     .json(&json!({ "language": "en", "originals": [words] }))
-    .timeout(GATE_CEILING)
-    .send()
+    .timeout(GATE_CEILING);
+
+  if let Some(account) = session.owner_account.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
+    request = request.header("Acting-Account", account);
+  }
+
+  let answer = credential
+    .send(request)
     .await
     .map_err(|why| format!("the gate did not answer: {why}"))?;
 

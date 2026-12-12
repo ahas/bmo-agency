@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use agency_server::control::{Front, router};
+use agency_server::person_nodes::Marks;
 use agency_server::places::Ground;
+use agency_server::queue::stops::mark_job_stopped;
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -76,15 +78,15 @@ async fn a_declared_key_passes_a_read_on_viewer_and_a_change_only_on_editor() {
   stub.allow("agent-a", "viewer", "agency/route:stop-marks");
   stub.allow("agent-b", "editor", "agency/route:*");
 
-  let read = call(port, Method::GET, "/stop-marks/1", Some("key-a"), None).await.0;
+  mark_job_stopped(scratch.db(), 1, "stopped").await.unwrap();
 
-  assert!(read != 401 && read != 403, "{read}");
+  assert_eq!(call(port, Method::GET, "/stop-marks/1", Some("key-a"), None).await.0, 200);
   assert_eq!(call(port, Method::PUT, "/stop-marks/1", Some("key-a"), None).await.0, 403);
 
   // An editor on every route reads and changes.
   let change = call(port, Method::PUT, "/stop-marks/1", Some("key-b"), None).await.0;
 
-  assert!(change != 401 && change != 403, "{change}");
+  assert!(![401, 403, 404].contains(&change), "{change}");
   assert_eq!(call(port, Method::GET, "/quiet", Some("key-b"), None).await.0, 200);
 }
 
@@ -122,10 +124,14 @@ async fn a_service_sets_a_node_record_only_where_it_holds_editor_on_the_node() {
   assert_eq!(refused.0, 403, "{refused:?}");
 
   stub.allow("agent-a", "editor", "agency/node:*");
+  agency_server::person_nodes::set(scratch.db(), "7", "lab", Marks::default())
+    .await
+    .unwrap()
+    .unwrap();
 
   let passed = call(port, Method::DELETE, "/person-nodes/7?node=lab", Some("key-a"), None).await;
 
-  assert_eq!(passed.0, 404, "{passed:?}");
+  assert_eq!(passed.0, 204, "{passed:?}");
 }
 
 #[tokio::test]

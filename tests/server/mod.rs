@@ -79,6 +79,7 @@ mod control {
   mod front;
   mod gate_kinds;
   mod gateway_members;
+  mod github_deliveries;
   mod harness;
   mod item_filings;
   mod item_rewrites;

@@ -22,6 +22,9 @@ repository, and a merge lets the item that waited on the pull request go on.
   the deployment names (`BMO_GITHUB_WEBHOOK_SECRET`, or the file `BMO_GITHUB_WEBHOOK_SECRET_FILE` names); a
   delivery that does not carry it, or carries another, is refused 401 `bad-signature` and nothing is read of
   it. A deployment that names no secret takes no delivery: every one is refused 503 `no-webhook-secret`.
+- **It is judged by a relation.** GitHub holds no key, so a delivery whose signature stands is taken only where
+  `service:github` holds `editor` on `agency/route:github`, which `relations.toml` declares; one that does not is
+  refused 403 `forbidden`, and 503 `access-unchecked` where the account service does not answer.
 - **It is answered at once.** A delivery that reads is answered 202 and acted on after the answer; an event
   agency does not act on is answered 202 as well, so GitHub never retries it.
 

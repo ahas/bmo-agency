@@ -4989,6 +4989,7 @@ name = "worker-ask-tool"
 version = "0.0.0"
 dependencies = [
  "bmo-app-transport",
+ "credential",
  "reqwest",
  "serde",
  "serde_json",
