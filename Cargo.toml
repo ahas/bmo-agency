@@ -313,3 +313,18 @@ debug = false
 [profile.release]
 debug = false
 strip = "debuginfo"
+
+# A deployment waits on these: the policy is read once into its types as a program starts, and the programs, the
+# pipeline and the client spend their time in the store, the network and other programs, so optimising the code each
+# type makes of itself buys nothing the minutes of build are worth.
+[profile.release.package.policy]
+opt-level = 0
+
+[profile.release.package.agency-programs]
+opt-level = 1
+
+[profile.release.package.agency-jobs]
+opt-level = 1
+
+[profile.release.package.bmo-agency-client]
+opt-level = 1
