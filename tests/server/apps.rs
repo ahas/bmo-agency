@@ -10,7 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
-use agency_server::apps::{self, AppsOf, Changed, Personal, Withheld};
+use agency_server::apps;
+use agency_server::apps::{AppsOf, Changed, Personal, Withheld};
 use agency_server::person_nodes::Caller;
 use axum::extract::{Path, Query, State};
 use serde_json::{Value, json};

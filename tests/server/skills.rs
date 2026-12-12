@@ -5,7 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use agency_server::skills::{self, Fault, Text};
+use agency_server::skills;
+use agency_server::skills::{Fault, Text};
 
 use crate::support::grounds::seeded;
 use crate::support::scratch::Scratch;

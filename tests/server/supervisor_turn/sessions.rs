@@ -6,7 +6,8 @@
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 use agency_server::herdr_backend::keep_agent_session;
-use agency_server::supervisor_turn::sessions::{self, Harness, Kept, hand_over, open_generation};
+use agency_server::supervisor_turn::sessions;
+use agency_server::supervisor_turn::sessions::{Harness, Kept, hand_over, open_generation};
 
 async fn loaded(scratch: &Scratch, session: &str) -> i64 {
   scratch

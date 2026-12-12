@@ -5,8 +5,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use agency_server::organisation::own_agents::{self, Supplied};
-use agency_server::role_agents::{self, RoleAgent};
+use agency_server::organisation::own_agents;
+use agency_server::organisation::own_agents::Supplied;
+use agency_server::role_agents;
+use agency_server::role_agents::RoleAgent;
 use axum::extract::{Path as Route, Query};
 use serde_json::{Value, json};
 

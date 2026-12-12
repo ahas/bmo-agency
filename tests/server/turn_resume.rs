@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use agency_server::Service;
-use agency_server::apart_sessions::{self, Answered, SessionKey};
+use agency_server::apart_sessions;
+use agency_server::apart_sessions::{Answered, SessionKey};
 use agency_server::config::Config;
 use agency_server::door::apart;
 use agency_server::herdr_backend::{apart_id, apart_opens};

@@ -3,11 +3,11 @@
 //! which command is the same check, when a run of it counts, the policy's runs and minutes that mark the job, what
 //! clears the mark, how the checkouts a job holds are read, and the standing notice and the marks the reads answer.
 
-use agency_server::door::tool_clock::{Counts, FinishedRun};
-use agency_server::job_checks::{
+use agency_jobs::job_checks::{
   Checkouts, Ledger, Looping, Marks, is_check, key_of_command, read_held, tell, withdraw,
 };
-use agency_server::job_stall;
+use agency_jobs::job_stall;
+use agency_server::door::tool_clock::{Counts, FinishedRun};
 use serde_json::json;
 
 use crate::support::git::{at, git};
@@ -226,7 +226,7 @@ async fn a_marked_job_is_told_as_a_standing_notice_and_answered_with_its_moment_
   let held = Checkouts {
     print: "p".to_owned(),
     changed_at: looping.changed_at,
-    stood: vec![agency_server::job_checks::Stood {
+    stood: vec![agency_jobs::job_checks::Stood {
       name: "bmo-web-w10".to_owned(),
       head: "0123456789abcdef0123".to_owned(),
       dirty: true,

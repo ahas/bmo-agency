@@ -10,10 +10,10 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 
-use agency_server::queue::settings;
-use agency_server::watches::deploy_failures::{
+use agency_jobs::watches::deploy_failures::{
   Failure, Judgement, Root, STATE_KEY, State, Units, event_line, from_event, judged, watched,
 };
+use agency_server::queue::settings;
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
@@ -284,7 +284,7 @@ async fn a_run_whose_record_was_written_over_is_told_from_its_journal_in_the_own
 
 #[tokio::test]
 async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries() {
-  use agency_server::watches::deploy_flush::why;
+  use agency_jobs::watches::deploy_flush::why;
 
   let scratch = Scratch::new().await;
   let db = scratch.db();

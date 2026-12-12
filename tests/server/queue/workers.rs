@@ -3,7 +3,7 @@
 //! them, a checkout read back to its repository, and a name a caller gives read as it stands now, an earlier one
 //! by its rename (docs/api.md, 「assignments and jobs」).
 
-use agency_server::control::loans::candidates;
+use agency_jobs::control::loans::candidates;
 use agency_server::queue::workers::{Worker, repository_of, standing_name_by, support_name, workers};
 use agency_server::repositories::renamed;
 

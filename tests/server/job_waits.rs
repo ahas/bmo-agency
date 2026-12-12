@@ -7,11 +7,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use agency_jobs::control::work::hold_job;
+use agency_jobs::job_waits;
+use agency_jobs::job_waits::{Held, Job};
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::work::hold_job;
 use agency_server::job_hold::Hold;
-use agency_server::job_waits::{self, Held, Job};
 use agency_server::places::Ground;
 use agency_server::turn_waits::RestRun;
 use harness_providers::Machine;

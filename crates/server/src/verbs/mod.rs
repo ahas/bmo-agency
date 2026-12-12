@@ -27,7 +27,6 @@ pub mod repair_record_digests;
 pub mod repository;
 pub mod run_list;
 pub mod run_say;
-pub mod run_stop;
 pub mod supervisor_follow;
 pub mod supervisor_reset;
 pub mod tool_brief;

@@ -5,6 +5,8 @@
 [workspace]
 members = [
   "crates/client",
+  "crates/jobs",
+  "crates/programs",
   "crates/agent-session",
   "crates/herdr",
   "crates/agent-host",
@@ -135,6 +137,7 @@ path = "tests/main.rs"
 # workspace for a release builds none of them.
 [features]
 test-binaries = [
+  "dep:agency-jobs",
   "dep:agency-server",
   "dep:agent-host",
   "dep:libc",
@@ -158,14 +161,14 @@ test-binaries = [
 
 [[bin]]
 name = "test-agency-server"
-path = "crates/server/src/bin/agency-server.rs"
+path = "crates/programs/src/agency-server.rs"
 required-features = ["test-binaries"]
 test = false
 doc = false
 
 [[bin]]
 name = "test-bmo-agency"
-path = "crates/server/src/bin/bmo-agency.rs"
+path = "crates/programs/src/bmo-agency.rs"
 required-features = ["test-binaries"]
 test = false
 doc = false
@@ -207,6 +210,7 @@ doc = false
 
 # What the test binaries are compiled against, present only where `test-binaries` is on.
 [dependencies]
+agency-jobs = { path = "crates/jobs", optional = true }
 agency-server = { path = "crates/server", optional = true }
 agent-host = { path = "crates/agent-host", optional = true }
 axum = { workspace = true, optional = true }
@@ -231,6 +235,7 @@ tool-call = { path = "crates/tool-call", optional = true }
 # The road the test stands of the gateway answer on too, and the road the client's road test checks.
 bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }
+agency-jobs = { path = "crates/jobs" }
 agency-server = { path = "crates/server" }
 bmo-agency-client = { path = "crates/client" }
 bmo-gate-client.workspace = true
@@ -284,7 +289,6 @@ tempfile.workspace = true
 tokio.workspace = true
 tool-call = { path = "crates/tool-call" }
 toml.workspace = true
-syn = { version = "2", features = ["full", "visit"] }
 
 # The build profiles bmo-chat's docs/conventions.md, 「Rust builds」, states, which the cargo-profile quick
 # check holds: debug information down to line numbers in a development build, none in a test binary, whose

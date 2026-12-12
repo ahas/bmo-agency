@@ -20,9 +20,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use agency_jobs::control::work::reap_stale;
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::work::reap_stale;
 use agency_server::herdr_backend::TurnEnded;
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
@@ -380,7 +380,7 @@ async fn a_turn_that_waited_for_its_node_s_link_ends_failed_at_the_start_saying_
 async fn a_stop_from_the_shell_confirms_a_turn_gone_only_once_agency_no_longer_keeps_it() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
-  let gone = |run| agency_server::verbs::run_stop::turn_gone(db, run, std::time::Duration::ZERO);
+  let gone = |run| agency_jobs::verbs::run_stop::turn_gone(db, run, std::time::Duration::ZERO);
 
   assert!(gone("chat:7:2").await, "a turn not kept is gone at once");
 
@@ -390,7 +390,7 @@ async fn a_stop_from_the_shell_confirms_a_turn_gone_only_once_agency_no_longer_k
     let db = db.clone();
 
     tokio::spawn(async move {
-      agency_server::verbs::run_stop::turn_gone(&db, "chat:7:2", std::time::Duration::ZERO).await
+      agency_jobs::verbs::run_stop::turn_gone(&db, "chat:7:2", std::time::Duration::ZERO).await
     })
   };
 
@@ -778,7 +778,7 @@ async fn a_job_s_turn_on_a_thrown_away_session_no_record_names_is_reaped_and_its
   let (state, report) = job_state(&scratch, 42).await;
 
   assert_eq!(state, "stopped");
-  assert!(report.unwrap_or_default().starts_with(agency_server::control::work::REAPED));
+  assert!(report.unwrap_or_default().starts_with(agency_jobs::control::work::REAPED));
 }
 
 // A job's turn left in its place's inbox with no program recorded there was never taken: the process that would
@@ -1488,7 +1488,7 @@ async fn a_job_s_turn_sent_is_kept_in_flight_while_it_goes_and_the_pickup_adopts
     Arc::default(),
   );
 
-  agency_server::job_turn::wire(&places.ground);
+  agency_jobs::job_turn::wire(&places.ground);
   let ground = places.ground.clone();
   let sessions = Arc::new(HerdrSessions::new(places));
 
@@ -1653,8 +1653,8 @@ async fn every_pass(ground: &Ground) {
   agency_server::queue::reconcile::pass(&ground.db, &ground.roots.data).await.unwrap();
   reap_dead(ground).await;
   reap_stale(ground).await.unwrap();
-  agency_server::run_sweep::pass(ground).await.unwrap();
-  agency_server::job_leases::pass(&ground.db, ground.vars()).await.unwrap();
+  agency_jobs::run_sweep::pass(ground).await.unwrap();
+  agency_jobs::job_leases::pass(&ground.db, ground.vars()).await.unwrap();
   dispatch::reclaim_bound(&ground.db, &ground.events, &running).await.unwrap();
 }
 
@@ -1697,7 +1697,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
     Arc::default(),
   );
 
-  agency_server::job_turn::wire(&places.ground);
+  agency_jobs::job_turn::wire(&places.ground);
   let ground = places.ground.clone();
   let sessions = Arc::new(HerdrSessions::new(places.clone()));
 
@@ -1865,8 +1865,8 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
   herdr.agent_status(&pane, "working");
 
   let word = "check the other branch too";
-  let ask = agency_server::words::asked(json!({ "words": word })).unwrap();
-  let said = agency_server::words::to_session(ground.clone(), Arc::new(restarted), &started.id.0, ask)
+  let ask = agency_jobs::words::asked(json!({ "words": word })).unwrap();
+  let said = agency_jobs::words::to_session(ground.clone(), Arc::new(restarted), &started.id.0, ask)
     .await
     .expect("words to a running job's session are taken");
 
@@ -1885,7 +1885,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
       break;
     }
 
-    agency_server::job_words::offer_kept(scratch.db(), &crate::support::gates::none()).await;
+    agency_jobs::job_words::offer_kept(scratch.db(), &crate::support::gates::none()).await;
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
   }
 
@@ -1916,7 +1916,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
   let (peers, vars) = crate::support::peers::stand().await;
   let note = "Also update the operator's guide.";
 
-  agency_server::queue::settings::set(scratch.db(), agency_server::watches::job_events::CURSOR_KEY, "10")
+  agency_server::queue::settings::set(scratch.db(), agency_jobs::watches::job_events::CURSOR_KEY, "10")
     .await
     .unwrap();
   peers.lock().unwrap().events = vec![json!({
@@ -1926,7 +1926,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
   let house = tempfile::TempDir::new().unwrap();
   let own = crate::support::grounds::front_on(scratch.db(), house.path());
 
-  agency_server::watches::job_events::pass(scratch.db(), &vars, &crate::support::gates::none(), &own)
+  agency_jobs::watches::job_events::pass(scratch.db(), &vars, &crate::support::gates::none(), &own)
     .await
     .unwrap();
 
@@ -1944,7 +1944,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
       break;
     }
 
-    agency_server::job_words::offer_kept(scratch.db(), &crate::support::gates::none()).await;
+    agency_jobs::job_words::offer_kept(scratch.db(), &crate::support::gates::none()).await;
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
   }
 
@@ -1961,10 +1961,7 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
   assert_eq!(unhanded().await, 0, "a note the turn took is no longer kept for its next turn");
 
   // The job's report ends with what it was told while it ran: the word and the note, each as said.
-  let report = agency_server::words::report(scratch.db(), 80)
-    .await
-    .unwrap()
-    .expect("a report of words");
+  let report = agency_jobs::words::report(scratch.db(), 80).await.unwrap().expect("a report of words");
 
   assert!(report.contains(word) && report.contains(note), "{report}");
 
@@ -2125,7 +2122,7 @@ async fn an_adopted_turn_no_job_holds_is_cut_at_the_bound_of_an_adopted_turn() {
 
 #[tokio::test]
 async fn a_turn_its_pane_of_its_own_never_took_is_ended_at_start_and_a_job_s_is_launched_again() {
-  use agency_server::control::work::{RESUMED, resume_launches};
+  use agency_jobs::control::work::{RESUMED, resume_launches};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -2222,10 +2219,7 @@ async fn a_turn_its_pane_of_its_own_never_took_is_ended_at_start_and_a_job_s_is_
 
   assert_eq!(state, "stopped");
   assert!(report.contains("agency stands no places"), "the launch ran again: {report}");
-  assert!(
-    !report.contains(agency_server::control::work::REAPED),
-    "the job was not reaped: {report}"
-  );
+  assert!(!report.contains(agency_jobs::control::work::REAPED), "the job was not reaped: {report}");
 }
 
 // The place a run in a pane of its own keeps for its hooks outlives a restart while that run is a turn kept in
@@ -2497,7 +2491,7 @@ async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_o
   // the resume words ahead of its own, and the job ends the turn with its report.
   let sessions = crate::support::stand_in::StandIn::answering(&[("The stage's report.", "session-s")]);
 
-  assert_eq!(agency_server::control::work::resume_launches(&ground, Some(sessions.clone())).await, 1);
+  assert_eq!(agency_jobs::control::work::resume_launches(&ground, Some(sessions.clone())).await, 1);
 
   for _ in 0..400 {
     if job_state(&scratch, 92).await.0 != "running" {

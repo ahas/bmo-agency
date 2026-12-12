@@ -11,12 +11,12 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use agency_jobs::control::work::job_turn_ended;
+use agency_jobs::job_end::keeps_lease;
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::work::job_turn_ended;
 use agency_server::door::tool_clock::{SilentClock, ToolClock, Watch as ToolWatch};
 use agency_server::herdr_backend::{apart_id, conversation_id};
-use agency_server::job_end::keeps_lease;
 use agency_server::now_ms;
 use agency_server::places::Ground;
 use agency_server::queue::stops::job_stop_reason;

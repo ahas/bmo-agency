@@ -2,7 +2,7 @@
 //! carries is read in its own order, an entry naming no repository stands for the repository a one-repository
 //! change was closed in, and only a `waiting-batch` entry leaves a commit waiting.
 
-use agency_server::watches::closes::{Close, entry, of, waiting_in};
+use agency_jobs::watches::closes::{Close, entry, of, waiting_in};
 use serde_json::json;
 
 fn close(repository: Option<&str>, phase: &str, commit: Option<&str>) -> Close {

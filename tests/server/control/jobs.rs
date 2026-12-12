@@ -1513,7 +1513,7 @@ async fn a_launch_held_by_a_seat_acts_for_the_seat_s_owner_and_takes_it() {
 // naming the rule and its limit.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike() {
-  use agency_server::watches::queue_idle::{Open, held, idle_agents};
+  use agency_jobs::watches::queue_idle::{Open, held, idle_agents};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

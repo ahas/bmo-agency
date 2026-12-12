@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use agency_jobs::job_end::{delivered, delivered_with, instruction_body, order};
+use agency_jobs::job_leases::{Kept, pass};
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::job_end::{delivered, delivered_with, instruction_body, order};
-use agency_server::job_leases::{Kept, pass};
 use agency_server::places::Ground;
 use agency_server::queue::orderer::Orderer;
 use axum::body::Bytes;
@@ -472,11 +472,11 @@ async fn a_test_ground_reaches_no_peer_even_one_it_names() {
   .into();
 
   delivered_with(scratch.db(), &vars, &member(Some("The work is done."), None)).await;
-  assert!(agency_server::job_leases::pass(scratch.db(), &vars).await.unwrap().is_empty());
+  assert!(agency_jobs::job_leases::pass(scratch.db(), &vars).await.unwrap().is_empty());
   let house = tempfile::TempDir::new().unwrap();
   let own = crate::support::grounds::front_on(scratch.db(), house.path());
 
-  agency_server::watches::queue_idle::pass(
+  agency_jobs::watches::queue_idle::pass(
     scratch.db(),
     &vars,
     &crate::support::gates::none(),

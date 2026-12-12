@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use agency_server::control::{Front, router};
 use agency_server::places::Ground;
-use agency_server::role_agents::{self, RoleAgent};
+use agency_server::role_agents;
+use agency_server::role_agents::RoleAgent;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 

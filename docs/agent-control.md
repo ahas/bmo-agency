@@ -1906,7 +1906,7 @@ and a turn picked up across a restart.
 
 A turn can hold its seat for hours over one check failing the same way: the call clock reads output that grows, a
 resting run that burns processor time and a record that moves, and none of them asks whether the files the check
-reads have changed. So each finished check of a job is kept (`crates/server/src/job_checks.rs`).
+reads have changed. So each finished check of a job is kept (`crates/jobs/src/job_checks.rs`).
 
 - **What is kept.** Every shell command of a job's turn that ends — one run in the turn, whose record answers it, or
   one the round rested on, whose call retires — and that is a check: its runner counted cases in its output, or its

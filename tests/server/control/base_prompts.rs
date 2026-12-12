@@ -4,7 +4,8 @@
 //! account. A repository chooses under its checkout key alone, beside a supervisor's own choice of the
 //! same name, and a save of the text reaches every checkout of the repository that chose.
 
-use agency_server::control::claude_account_changes::{self as changes, BasePromptGiven, CredentialGiven};
+use agency_server::control::claude_account_changes as changes;
+use agency_server::control::claude_account_changes::{BasePromptGiven, CredentialGiven};
 use agency_server::control::claude_accounts::accounts;
 use serde_json::{Value, json};
 

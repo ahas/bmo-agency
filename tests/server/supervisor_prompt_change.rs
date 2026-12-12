@@ -22,7 +22,8 @@ use agency_server::lines::Trees;
 use agency_server::lines::chat::{ChatDocuments, chat_system};
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
-use agency_server::supervisor_turn::sessions::{self, prompt_moved};
+use agency_server::supervisor_turn::sessions;
+use agency_server::supervisor_turn::sessions::prompt_moved;
 use agent_session::{RoomBlock, SessionId, Sessions, Turn, TurnContext};
 use harness_providers::Machine;
 

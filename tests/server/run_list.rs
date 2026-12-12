@@ -2,7 +2,8 @@
 //! `more` saying whether a page lies beyond, narrowed by each filter alone and by every one named at once, and a
 //! query naming no filter of its, or a value that does not read, refused.
 
-use agency_server::run_ledger::{self, Opening, Page, Search};
+use agency_server::run_ledger;
+use agency_server::run_ledger::{Opening, Page, Search};
 use serde_json::Value;
 
 use crate::support::scratch::Scratch;

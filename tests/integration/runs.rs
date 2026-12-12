@@ -2,11 +2,10 @@
 //! once」, 「Stopping one from a shell」): the picture read off a store of the test's own, every row's stop
 //! target, and the target the stop verb takes.
 
+use agency_jobs::verbs::run_stop::{Target, target_of};
 use agency_server::places::Ground;
-use agency_server::verbs::run_list::{
-  self, ExecutionRow, JobRow, MachineRow, PaneRow, Panes, Picture, RunRow,
-};
-use agency_server::verbs::run_stop::{Target, target_of};
+use agency_server::verbs::run_list;
+use agency_server::verbs::run_list::{ExecutionRow, JobRow, MachineRow, PaneRow, Panes, Picture, RunRow};
 use common::{Scratch, UNIT};
 use harness_providers::Machine;
 use serde_json::json;

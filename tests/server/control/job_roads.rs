@@ -15,10 +15,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 
 use crate::support::grounds::{OrderEntry, deepseek_balance, set_provider_order, signed_in};
+use agency_jobs::control::work::{Carried, Carrier, carry_job};
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, CREDENTIAL_FILE, machine_config_dir};
-use agency_server::control::work::{Carried, Carrier, carry_job};
 use agency_server::door::record::Reply;
 use agency_server::job_run::claude::failure::{Failure as ClaudeFailure, of_unanswered};
 use agency_server::job_run::claude::renewal::Renewing;
@@ -953,9 +953,9 @@ async fn a_job_whose_registered_road_answers_503_holds_and_goes_out_again_on_it(
     let held = job_column(&scratch, "held_for").await.unwrap_or_default();
 
     // The item's lease is renewed while the job holds, as the pass does on its clock.
-    let renewed = agency_server::job_leases::pass(scratch.db(), &vars).await.unwrap();
+    let renewed = agency_jobs::job_leases::pass(scratch.db(), &vars).await.unwrap();
 
-    assert_eq!(renewed, vec![(7, agency_server::job_leases::Kept::Renewed)]);
+    assert_eq!(renewed, vec![(7, agency_jobs::job_leases::Kept::Renewed)]);
     assert!(
       peers
         .lock()
@@ -1765,7 +1765,8 @@ async fn a_job_whose_road_names_a_credential_its_order_keeps_it_off_goes_out_on_
 // (docs/role-agents.md, 「An agent's roads」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seat_is_judged_on_the_login_its_road_names_and_falls_back_to_the_next_that_answers() {
-  use agency_server::order_run::dispatch::{self, Asked, Wanted, enqueue};
+  use agency_server::order_run::dispatch;
+  use agency_server::order_run::dispatch::{Asked, Wanted, enqueue};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

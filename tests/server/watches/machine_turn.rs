@@ -4,14 +4,15 @@
 //! nothing new while a turn of one of them is on the model. The queue's standing, the idle notice, the launch and
 //! the agents' route read it alike.
 
+use agency_jobs::watches::closes;
+use agency_jobs::watches::machine_turn::{Reading, mark};
+use agency_jobs::watches::queue_idle::{Open, held, idle_agents};
 use agency_server::deployed::checkouts_by_name;
-use agency_server::order_run::dispatch::{self, Asked, Wanted};
+use agency_server::order_run::dispatch;
+use agency_server::order_run::dispatch::{Asked, Wanted};
 use agency_server::turn_waits::in_command;
 use agency_server::turn_waits::read_calls;
 use agency_server::turn_waits::released;
-use agency_server::watches::closes;
-use agency_server::watches::machine_turn::{Reading, mark};
-use agency_server::watches::queue_idle::{Open, held, idle_agents};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -168,7 +169,7 @@ async fn one_agent_carries_one_job_through_every_wait_and_a_second_is_let_in_onl
   job(&scratch, 41, 51, "first", "running", agent).await;
 
   let first =
-    let_in_seat(agency_server::control::work::job_seat(&ground, 41, &ask(41, "/checkouts/first", agent)))
+    let_in_seat(agency_jobs::control::work::job_seat(&ground, 41, &ask(41, "/checkouts/first", agent)))
       .await;
 
   assert_eq!(first.seat.as_deref(), Some(agent));
@@ -239,8 +240,7 @@ async fn a_launch_is_refused_while_the_agent_s_job_is_on_the_model_checks_rests_
   let agent = agents[0].name.as_str();
 
   job(&scratch, 71, 81, "first", "running", agent).await;
-  let_in_seat(agency_server::control::work::job_seat(&ground, 71, &ask(71, "/checkouts/first", agent)))
-    .await;
+  let_in_seat(agency_jobs::control::work::job_seat(&ground, 71, &ask(71, "/checkouts/first", agent))).await;
 
   // Its turn is on the model: no reading names the job, and a launch onto the agent is refused.
   assert!(mark(db, &Reading::default()).await.unwrap().is_empty());
@@ -327,8 +327,7 @@ async fn a_job_whose_commit_is_merged_frees_its_agent_while_its_verify_turn_is_o
   let agent = agents[0].name.as_str();
 
   job(&scratch, 91, 101, "first", "running", agent).await;
-  let_in_seat(agency_server::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent)))
-    .await;
+  let_in_seat(agency_jobs::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent))).await;
   assert_eq!(free_everywhere(db, agent, item_for(102, "second", agent)).await, BUSY);
 
   // Its close merged its commit, and its verify turn is on the model: the agent is free.
@@ -365,8 +364,7 @@ async fn a_reviewing_job_whose_commit_merged_stays_free_when_the_deploy_takes_th
   let agent = agents[0].name.as_str();
 
   job(&scratch, 91, 101, "first", "running", agent).await;
-  let_in_seat(agency_server::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent)))
-    .await;
+  let_in_seat(agency_jobs::control::work::job_seat(&ground, 91, &ask(91, "/checkouts/first", agent))).await;
 
   // Its turn ends answered and it stands under review: the agent is still busy.
   scratch.run(r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 91"#, vec![]).await;

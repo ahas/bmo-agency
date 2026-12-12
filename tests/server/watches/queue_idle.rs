@@ -8,14 +8,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
+use agency_jobs::watches::queue_idle::{
+  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, draft_of, drafts_due, held,
+  idle_agents, reasons, unlaunchable,
+};
 use agency_server::agent_roles::job_role;
 use agency_server::queue::orderer::Orderer;
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
-use agency_server::watches::queue_idle::{
-  DRAFT_TOLD_PREFIX, Draft, Open, Resting, Standing, approval_instruction, draft_of, drafts_due, held,
-  idle_agents, reasons, unlaunchable,
-};
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::Uri;
@@ -36,7 +36,7 @@ async fn pass(
   let home = tempfile::TempDir::new().unwrap();
   let front = crate::support::grounds::front_on(db, home.path());
 
-  agency_server::watches::queue_idle::pass(
+  agency_jobs::watches::queue_idle::pass(
     db,
     vars,
     &crate::support::gates::none(),
@@ -135,7 +135,7 @@ fn for_coder(id: i64) -> Open {
 // could take says so; one free agent with nothing to take is kept as such, an idle one by the items it could take.
 #[test]
 fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_it() {
-  use agency_server::watches::queue_idle::why_waiting;
+  use agency_jobs::watches::queue_idle::why_waiting;
 
   let mut held = Standing {
     agents: vec![coder("coder-a", "opus"), agent("writer-a", "writer", "opus")],
@@ -181,7 +181,7 @@ fn an_agent_that_cannot_be_used_is_listed_with_its_reason_and_its_items_wait_on_
 // first, since that is the one a screen has fixed words for (docs/role-agents.md, 「A seat at rest」).
 #[test]
 fn a_seat_at_rest_is_no_idle_agent_and_its_item_waits_on_the_switch() {
-  use agency_server::watches::queue_idle::why_waiting;
+  use agency_jobs::watches::queue_idle::why_waiting;
 
   let mut resting = coder("coder-a", "opus");
 
@@ -234,8 +234,8 @@ fn a_seat_at_rest_is_no_idle_agent_and_its_item_waits_on_the_switch() {
 // the order pass by themselves, since a free seat asks for the top item of its place on its own.
 #[test]
 fn only_a_reason_someone_outside_must_be_told_to_the_orderer() {
-  use agency_server::queue::take;
-  use agency_server::watches::queue_idle::why_waiting;
+  use agency_jobs::queue::take;
+  use agency_jobs::watches::queue_idle::why_waiting;
 
   // One coder seat of the global place, its road standing, and an item of its role a checkout stands free for.
   fn one_coder() -> Standing {
@@ -341,7 +341,7 @@ fn only_a_reason_someone_outside_must_be_told_to_the_orderer() {
 // not running (docs/role-agents.md, 「A seat at rest」).
 #[test]
 fn a_resting_seat_is_never_named_busy_beside_the_seat_that_holds_the_item() {
-  use agency_server::watches::queue_idle::why_waiting;
+  use agency_jobs::watches::queue_idle::why_waiting;
 
   let mut held = coders(vec![for_coder(1)], &["coder-b"]);
 
@@ -363,7 +363,7 @@ fn a_resting_seat_is_never_named_busy_beside_the_seat_that_holds_the_item() {
 // (docs/agent-control.md, 「A launch waits for room」).
 #[test]
 fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
-  use agency_server::watches::queue_idle::why_waiting;
+  use agency_jobs::watches::queue_idle::why_waiting;
 
   let mut held = Standing {
     agents: vec![coder("coder-a", "opus")],
@@ -374,7 +374,7 @@ fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
   };
   let short = why_waiting(&held, &held.open[0], &[]);
 
-  assert_eq!(short.kind, agency_server::queue::take::CODE_ROOM, "{short:?}");
+  assert_eq!(short.kind, agency_jobs::queue::take::CODE_ROOM, "{short:?}");
   assert!(
     short.text.contains("available memory 3GB < 4GB") && short.text.contains("jobs in progress 8 >= 8"),
     "{}",
@@ -385,7 +385,7 @@ fn an_item_waits_on_the_machine_s_room_with_each_figure_under_its_own_code() {
 
   assert_ne!(
     why_waiting(&held, &held.open[0], &[]).kind,
-    agency_server::queue::take::CODE_ROOM,
+    agency_jobs::queue::take::CODE_ROOM,
     "the room having returned, the item is not said to wait on it"
   );
 }
@@ -873,7 +873,7 @@ fn order_of(peers: &crate::support::peers::Peers, kind: &str) -> String {
 
 #[tokio::test]
 async fn an_item_whose_agent_label_was_refused_is_told_once_for_that_label() {
-  use agency_server::watches::queue_idle::{AGENT_TOLD_PREFIX, agent_told_let_go, tell_agent_refused};
+  use agency_jobs::watches::queue_idle::{AGENT_TOLD_PREFIX, agent_told_let_go, tell_agent_refused};
 
   use crate::support::peers::stand;
 
@@ -922,7 +922,7 @@ fn a_held_item_whose_wait_ended_is_told_as_one_line_with_its_reason_and_each_mom
       { "item": 2651, "until": "live", "outcome": "unreachable", "endedAt": 6 },
     ]),
   );
-  let told = agency_server::job_notices::wait_ended(&item, &room(Some(-9100)));
+  let told = agency_jobs::job_notices::wait_ended(&item, &room(Some(-9100)));
   assert_eq!(
     (&told["sort"], &told["kind"], &told["room"]),
     (&json!("job"), &json!("item-wait-ended:2650"), &json!(-9100))
@@ -955,8 +955,8 @@ fn coders(open: Vec<Open>, carrying: &[&str]) -> Standing {
 
 #[test]
 fn an_item_naming_a_model_no_agent_of_its_role_runs_has_no_candidate() {
+  use agency_jobs::watches::queue_idle::without_candidate;
   use agency_server::role_agents::roads_held;
-  use agency_server::watches::queue_idle::without_candidate;
 
   let named = Open {
     agent: Some("coder-a".to_owned()),
@@ -984,7 +984,7 @@ fn an_item_naming_a_model_no_agent_of_its_role_runs_has_no_candidate() {
 
 #[tokio::test]
 async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent_runs_it() {
-  use agency_server::watches::queue_idle::NO_CANDIDATE_TOLD_PREFIX;
+  use agency_jobs::watches::queue_idle::NO_CANDIDATE_TOLD_PREFIX;
 
   use crate::support::peers::{item, stand};
 
@@ -1110,7 +1110,7 @@ async fn an_item_whose_notices_are_switched_off_is_owed_no_notice_of_its_standin
 
 #[tokio::test]
 async fn an_item_naming_an_agent_or_a_role_no_launch_takes_is_told_once_and_at_once_as_an_agent_changes() {
-  use agency_server::watches::queue_idle::agents_changed;
+  use agency_jobs::watches::queue_idle::agents_changed;
 
   use crate::support::peers::{item, stand};
 
@@ -1223,7 +1223,7 @@ fn the_standing_offers_the_seats_the_deployment_s_own_launch_takes_and_names_no_
 // to be, and the idle agents' line ends on the one reason every waiting item an orderer could move shares.
 #[test]
 fn each_waiting_item_keeps_its_reason_and_the_agents_line_shares_one_that_all_stand_under() {
-  use agency_server::watches::queue_idle::shared_reason;
+  use agency_jobs::watches::queue_idle::shared_reason;
 
   let mut ready = for_coder(1);
   let mut busy = for_coder(2);
@@ -1314,7 +1314,7 @@ fn each_waiting_item_keeps_its_reason_and_the_agents_line_shares_one_that_all_st
 // itself asks for nothing」).
 #[test]
 fn a_seat_held_off_asks_for_nothing_while_another_seat_still_may() {
-  use agency_server::queue::take::may_ask;
+  use agency_jobs::queue::take::may_ask;
 
   let off = |seat: &str| Standing {
     held_off: vec![seat.to_owned()],

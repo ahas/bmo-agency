@@ -18,18 +18,20 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
+use agency_jobs::control::work;
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::work;
 use agency_server::control::{Front, router};
 
+use agency_jobs::watches::job_events::{CURSOR_KEY, QUESTION_OWED};
 use agency_server::now_ms;
-use agency_server::order_run::dispatch::{self, Asked, Wanted};
+use agency_server::order_run::dispatch;
+use agency_server::order_run::dispatch::{Asked, Wanted};
 use agency_server::outbox::{owed, restarted, send_due};
 use agency_server::places::Ground;
 use agency_server::queue::settings;
-use agency_server::turn_marks::{self, Mark};
-use agency_server::watches::job_events::{CURSOR_KEY, QUESTION_OWED};
+use agency_server::turn_marks;
+use agency_server::turn_marks::Mark;
 use harness_providers::Machine;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -49,7 +51,7 @@ async fn pass(
   let home = tempfile::TempDir::new().unwrap();
   let front = crate::support::grounds::front_on(db, home.path());
 
-  agency_server::watches::job_events::pass(db, vars, &crate::support::gates::none(), &front).await
+  agency_jobs::watches::job_events::pass(db, vars, &crate::support::gates::none(), &front).await
 }
 
 const TOKEN: &str = "secret";
@@ -344,7 +346,7 @@ async fn an_answered_turn_puts_the_job_under_review_and_keeps_its_checkout() {
 
   running(&scratch, "worker-r", 21, 61, &[]).await;
   seated(&scratch, 21).await;
-  agency_server::job_review::reported(
+  agency_jobs::job_review::reported(
     &ground,
     21,
     "Done: the guard is mended and its test passes.",
@@ -385,7 +387,7 @@ async fn the_check_passed_hands_the_verification_stage_with_its_report() {
   let agent = "reviewing-chat-agent";
 
   running_at(&scratch, "worker-s", 22, 62, &fixed_plan(), 2).await;
-  agency_server::job_review::reported(&ground, 22, "All of it is done.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 22, "All of it is done.", None, true).await;
 
   // No turn, no move.
   let (status, refused) = review(port, agent, 22, "pass", None).await;
@@ -439,7 +441,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
 
   peers.lock().unwrap().items.insert(66, item(66, "leased", json!({ "roomId": -5 })));
   running_at(&scratch, "worker-c", 26, 66, &fixed_plan(), 2).await;
-  agency_server::job_review::reported(&ground, 26, report, None, true).await;
+  agency_jobs::job_review::reported(&ground, 26, report, None, true).await;
 
   // The one order names the one check and carries nothing of the report.
   send_due(scratch.db(), &vars).await.unwrap();
@@ -515,7 +517,7 @@ async fn a_job_standing_at_a_check_the_policy_holds_not_is_passed_and_goes_on() 
     )
     .await;
 
-  agency_server::job_review::pass_unheld_checks(ground.clone(), None).await;
+  agency_jobs::job_review::pass_unheld_checks(ground.clone(), None).await;
 
   // The stage passed and the next one was handed over as a turn, which finds no seat on this ground and is waited
   // out; the check that stands no more owes nothing.
@@ -566,7 +568,7 @@ async fn a_rejection_is_counted_and_a_stage_passed_hands_the_next_one_over() {
 
   // Sent back: counted, the round moves on, and the rework goes out as a turn of the job.
   running(&scratch, "worker-t", 23, 63, &[]).await;
-  agency_server::job_review::reported(&ground, 23, "Done, but the docs are for later.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 23, "Done, but the docs are for later.", None, true).await;
 
   let (status, member) =
     review(port, agent, 23, "reject", Some("The docs were part of the brief: write them now.")).await;
@@ -579,7 +581,7 @@ async fn a_rejection_is_counted_and_a_stage_passed_hands_the_next_one_over() {
 
   // Two stages: the first stage's one verdict hands the second over as the next turn.
   running(&scratch, "worker-u", 24, 64, &["Change the screen", "Check it with the design skill"]).await;
-  agency_server::job_review::reported(&ground, 24, "The screen is changed.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 24, "The screen is changed.", None, true).await;
 
   let (status, member) = review(port, agent, 24, "pass", None).await;
 
@@ -618,7 +620,7 @@ async fn the_verification_stage_is_given_the_implementation_report_and_the_diff(
   crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "work"]);
 
   carrying(agent, "run-v1");
-  agency_server::job_review::reported(&ground, 25, "The guard is mended.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 25, "The guard is mended.", None, true).await;
 
   let (status, member) = review(port, agent, 25, "pass", None).await;
 
@@ -674,9 +676,7 @@ async fn a_review_over_an_unreadable_plan_opens_no_prompt() {
     )
     .await;
 
-  let why = agency_server::job_review::opened(&ground, 64)
-    .await
-    .expect_err("the plan cannot be read");
+  let why = agency_jobs::job_review::opened(&ground, 64).await.expect_err("the plan cannot be read");
 
   assert!(why.contains("job 64") && why.contains("review_stages"), "{why}");
 }
@@ -716,7 +716,7 @@ async fn the_investigation_is_given_the_item_s_background_and_conversation() {
     )
     .await;
 
-  let opening = agency_server::job_review::opened(&ground, 63)
+  let opening = agency_jobs::job_review::opened(&ground, 63)
     .await
     .expect("the review opens on the investigation");
 
@@ -787,7 +787,7 @@ async fn a_resumed_job_opens_at_the_stage_its_stopped_job_stood_at_with_the_find
   );
   stopped_and_resumed(&scratch, 70, 71, 120, 2).await;
 
-  let opening = agency_server::job_review::opened(&ground, 71)
+  let opening = agency_jobs::job_review::opened(&ground, 71)
     .await
     .expect("the review opens on the stage the stopped job stood at");
   let words = &policy::job_review::JOB_REVIEW;
@@ -867,7 +867,7 @@ async fn a_resumed_verification_is_given_the_stopped_job_s_last_implementation_r
     }
   }
 
-  let opening = agency_server::job_review::opened(&ground, 73)
+  let opening = agency_jobs::job_review::opened(&ground, 73)
     .await
     .expect("the review opens on the verification");
 
@@ -948,7 +948,7 @@ async fn a_change_past_the_line_s_bound_is_handed_to_the_verification_as_whole_f
 
   said_done(&ground, 80, &[]).await;
 
-  let handed = agency_server::job_review::reported(&ground, 80, "The change is made.", None, true)
+  let handed = agency_jobs::job_review::reported(&ground, 80, "The change is made.", None, true)
     .await
     .expect("the implementation ran on to the verification");
   let folder = change_files(&ground, "worker-big", 130);
@@ -1019,7 +1019,7 @@ async fn a_verification_taken_up_again_writes_its_files_anew_and_refuses_a_branc
   std::fs::create_dir_all(&folder).unwrap();
   std::fs::write(folder.join("gone.diff"), "left by a job before\n").unwrap();
 
-  let opening = agency_server::job_review::opened(&ground, 75)
+  let opening = agency_jobs::job_review::opened(&ground, 75)
     .await
     .expect("the review opens on the verification");
 
@@ -1039,7 +1039,7 @@ async fn a_verification_taken_up_again_writes_its_files_anew_and_refuses_a_branc
   crate::support::git::git(&["-C", &other, "checkout", "-q", "main"]);
   crate::support::git::git(&["-C", &other, "branch", "-q", "-D", "work/131"]);
 
-  agency_server::job_review::opened(&ground, 75).await.expect("the review opens again");
+  agency_jobs::job_review::opened(&ground, 75).await.expect("the review opens again");
 
   assert!(
     std::fs::read_to_string(folder.join("worker-r.diff")).unwrap().contains("+newest line"),
@@ -1064,9 +1064,7 @@ async fn a_branch_no_commit_joins_to_its_main_opens_no_verification() {
   crate::support::git::git(&["-C", &base, "checkout", "-q", "--orphan", "work/132"]);
   crate::support::git::git(&["-C", &base, "commit", "-q", "--allow-empty", "-m", "lost"]);
 
-  let why = agency_server::job_review::opened(&ground, 77)
-    .await
-    .expect_err("the stage does not open");
+  let why = agency_jobs::job_review::opened(&ground, 77).await.expect_err("the stage does not open");
 
   assert!(why.contains("worker-r") && why.contains("item 132"), "{why}");
 }
@@ -1084,7 +1082,7 @@ async fn a_pass_whose_way_on_the_store_refuses_leaves_the_check_due_and_the_next
 
   peers.lock().unwrap().items.insert(71, item(71, "leased", json!({ "roomId": -5 })));
   running(&scratch, "worker-x", 31, 71, &["Investigate", "Implement"]).await;
-  agency_server::job_review::reported(&ground, 31, "The first stage is whole.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 31, "The first stage is whole.", None, true).await;
   carrying(agent, "run-x1");
 
   // The store refuses the one writing that hands the next stage over.
@@ -1173,7 +1171,7 @@ async fn the_close_reads_a_seat_s_two_jobs_apart_and_each_job_s_loans_as_its_own
 
   // Job 908544's own two repositories — its own checkout and the one lent to it — and nothing of the other job the
   // same seat holds.
-  let first = agency_server::job_review::checkout_names(scratch.db(), 908544, 3003).await;
+  let first = agency_jobs::job_review::checkout_names(scratch.db(), 908544, 3003).await;
 
   assert!(first.contains(&"agency-a".to_owned()), "its own checkout is read: {first:?}");
   assert!(first.contains(&"job-a".to_owned()), "its own loan is read: {first:?}");
@@ -1183,7 +1181,7 @@ async fn the_close_reads_a_seat_s_two_jobs_apart_and_each_job_s_loans_as_its_own
   );
 
   // The other job reads only its own checkout: neither the first job's seat checkout nor its loan is its holder.
-  let second = agency_server::job_review::checkout_names(scratch.db(), 908546, 3007).await;
+  let second = agency_jobs::job_review::checkout_names(scratch.db(), 908546, 3007).await;
 
   assert_eq!(second, vec!["mail-b".to_owned()], "{second:?}");
 }
@@ -1216,13 +1214,13 @@ async fn a_support_checkout_without_a_declaration_is_held_under_its_repository_s
     )
     .await;
 
-  let held = agency_server::job_review::held_checkouts(scratch.db(), 908600, 3101).await;
+  let held = agency_jobs::job_review::held_checkouts(scratch.db(), 908600, 3101).await;
 
   assert_eq!(held, vec![("tool-repo".to_owned(), support.clone())], "{held:?}");
 
   std::fs::write(support.join("testbed.toml"), "name = \"declared-name\"\n").unwrap();
 
-  let held = agency_server::job_review::held_checkouts(scratch.db(), 908600, 3101).await;
+  let held = agency_jobs::job_review::held_checkouts(scratch.db(), 908600, 3101).await;
 
   assert_eq!(held, vec![("declared-name".to_owned(), support)], "{held:?}");
 }
@@ -1239,8 +1237,7 @@ async fn the_owner_s_word_holds_the_review_gives_the_checkout_up_past_its_wait_a
   carrying(agent, "run-e1");
   running(&scratch, "worker-v", 25, 65, &[]).await;
   seated(&scratch, 25).await;
-  agency_server::job_review::reported(&ground, 25, "Done, but one matter is the owner's.", None, true)
-    .await;
+  agency_jobs::job_review::reported(&ground, 25, "Done, but one matter is the owner's.", None, true).await;
 
   // Past the ceiling the work may be put to the owner: refused here only because this ground names no job
   // service to ask the question in, never as too early.
@@ -1258,7 +1255,7 @@ async fn the_owner_s_word_holds_the_review_gives_the_checkout_up_past_its_wait_a
   assert_eq!((status, refused["code"].as_str()), (409, Some("awaits-owner")), "{refused}");
 
   // Past its due time the job gives its checkout up, its item still its own.
-  agency_server::job_review::question_due(scratch.db(), &vars, 77).await.unwrap();
+  agency_jobs::job_review::question_due(scratch.db(), &vars, 77).await.unwrap();
 
   let member = read(port, 25).await;
 
@@ -1271,11 +1268,11 @@ async fn the_owner_s_word_holds_the_review_gives_the_checkout_up_past_its_wait_a
 
   // Paused so, it answers for its agent no longer: the seat is given back for a job waiting on that agent.
   assert_eq!(seat_state(&scratch, 25).await, 1);
-  agency_server::control::work::paused_seats_given_back(&ground).await;
+  agency_jobs::control::work::paused_seats_given_back(&ground).await;
   assert_eq!(seat_state(&scratch, 25).await, 0);
 
   // The owner's answer comes back as the check due, and the review moves again.
-  agency_server::job_review::ruled(
+  agency_jobs::job_review::ruled(
     scratch.db(),
     &vars,
     &json!({ "questionId": 77, "choice": "Send the work back", "text": "Settle the colour yourself." }),
@@ -1311,7 +1308,7 @@ async fn a_review_waiting_past_its_park_span_gives_its_seat_back_and_takes_its_c
   carrying(agent, "run-p1");
   running(&scratch, "worker-p", 26, 66, &[]).await;
   seated(&scratch, 26).await;
-  agency_server::job_review::reported(&ground, 26, "Done.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 26, "Done.", None, true).await;
 
   // Past the park span, the minute pass gives the checkout up and parks the review.
   scratch
@@ -1321,7 +1318,7 @@ async fn a_review_waiting_past_its_park_span_gives_its_seat_back_and_takes_its_c
     )
     .await;
 
-  assert_eq!(agency_server::job_notices::long_reviews(scratch.db(), &vars).await.unwrap(), 1);
+  assert_eq!(agency_jobs::job_notices::long_reviews(scratch.db(), &vars).await.unwrap(), 1);
 
   let member = read(port, 26).await;
 
@@ -1334,7 +1331,7 @@ async fn a_review_waiting_past_its_park_span_gives_its_seat_back_and_takes_its_c
 
   // Parked so, it answers for its agent no longer: the seat is given back for a job waiting on that agent.
   assert_eq!(seat_state(&scratch, 26).await, 1);
-  agency_server::control::work::paused_seats_given_back(&ground).await;
+  agency_jobs::control::work::paused_seats_given_back(&ground).await;
   assert_eq!(seat_state(&scratch, 26).await, 0);
 
   // Its next turn takes the checkout again before it goes out and leaves the parked state.
@@ -1366,8 +1363,7 @@ async fn an_escalation_made_again_asks_the_owner_once_and_waits_until_a_reply_se
   settings::set(db, CURSOR_KEY, "0").await.unwrap();
   carrying(agent, "run-q1");
   running(&scratch, "worker-q", 27, 67, &[]).await;
-  agency_server::job_review::reported(&ground, 27, "Done, but one matter is the owner's.", None, true)
-    .await;
+  agency_jobs::job_review::reported(&ground, 27, "Done, but one matter is the owner's.", None, true).await;
   scratch.run(r#"UPDATE "jobs" SET "rejections" = 10 WHERE "id" = 27"#, vec![]).await;
 
   // The question lands, but its answer is lost on the way back.
@@ -1506,7 +1502,7 @@ async fn a_job_under_review_keeps_its_agent_from_a_waiting_job_and_its_next_stag
     dispatch::release_ended(db, &ground.events, &leases, &seen).await.unwrap();
   }
 
-  agency_server::job_review::reported(&ground, 31, "Stage 1 is implemented.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 31, "Stage 1 is implemented.", None, true).await;
   dispatch::release_every_session(db, &ground.events).await.unwrap();
   work::paused_seats_given_back(&ground).await;
 
@@ -1583,7 +1579,7 @@ async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
     ground,
     Some(sessions),
     51,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
       fresh: false,
@@ -1657,7 +1653,7 @@ async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
     ground,
     Some(sessions),
     52,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
       fresh: false,
@@ -1730,7 +1726,7 @@ async fn a_stage_naming_a_model_no_seat_runs_takes_a_free_agent_of_its_role() {
     ground.clone(),
     Some(sessions),
     57,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
       fresh: false,
@@ -1763,7 +1759,7 @@ async fn a_stage_naming_a_model_no_seat_runs_takes_a_free_agent_of_its_role() {
     ground,
     Some(StandIn::answering(&[("The stage is done again.", "s-2")])),
     57,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage again.".into(),
       resume: None,
       fresh: false,
@@ -1826,7 +1822,7 @@ async fn a_turn_kept_on_a_model_no_seat_runs_goes_out_as_its_role() {
     ground,
     Some(sessions),
     58,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
       fresh: false,
@@ -1932,7 +1928,7 @@ async fn a_stage_naming_no_agent_takes_the_first_free_seat_of_its_role() {
     ground,
     Some(sessions),
     53,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
       fresh: false,
@@ -2065,7 +2061,7 @@ async fn a_stage_that_keeps_the_seat_it_holds_records_it_as_its_own() {
     ground,
     Some(sessions),
     53,
-    agency_server::job_review::Turn {
+    agency_jobs::job_review::Turn {
       words: "Do this stage now.".into(),
       resume: None,
       fresh: false,
@@ -2272,7 +2268,7 @@ async fn a_check_owed_across_a_cut_receiver_and_a_restart_is_told_as_its_one_lin
     )
     .await;
 
-  agency_server::job_review::reported(&ground, 27, "The work is done, reported in English.", None, true)
+  agency_jobs::job_review::reported(&ground, 27, "The work is done, reported in English.", None, true)
     .await;
 
   assert!(peers.lock().unwrap().instructed().is_empty(), "nothing reached a receiver that was cut");
@@ -2303,7 +2299,7 @@ async fn a_pass_may_carry_the_report_written_again_for_the_person_it_is_for() {
 
   carrying(agent, "run-w1");
   running_at(&scratch, "worker-w", 41, 81, &fixed_plan(), 2).await;
-  agency_server::job_review::reported(&ground, 41, "Done. The guard refuses it now.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 41, "Done. The guard refuses it now.", None, true).await;
 
   let (status, member) = call(
     port,
@@ -2351,8 +2347,7 @@ async fn a_correction_goes_to_the_job_and_sends_the_work_back_no_further() {
 
   carrying(agent, "run-k1");
   running(&scratch, "worker-k", 42, 82, &[]).await;
-  agency_server::job_review::reported(&ground, 42, "Done, with the row saying its words.", None, true)
-    .await;
+  agency_jobs::job_review::reported(&ground, 42, "Done, with the row saying its words.", None, true).await;
 
   let (status, member) = call(
     port,
@@ -2420,8 +2415,8 @@ async fn answered_to_agency(
     said_done(ground, job, live_checks).await;
   }
 
-  agency_server::job_review::reported(ground, job, answer, None, true).await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::reported(ground, job, answer, None, true).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 }
 
 // The body of the last report written into an item's review record, where one was written.
@@ -2540,9 +2535,9 @@ async fn a_report_whose_turn_said_the_work_is_done_passes_with_no_question() {
     .unwrap();
   running_at(&scratch, "worker-47", 47, 87, &fixed_plan(), 2).await;
   said_done(&ground, 47, &[]).await;
-  agency_server::job_review::reported(&ground, 47, "The guard is written and its test passes.", None, true)
+  agency_jobs::job_review::reported(&ground, 47, "The guard is written and its test passes.", None, true)
     .await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 
   let member = read(port, 47).await;
 
@@ -2606,8 +2601,8 @@ async fn a_word_left_behind_by_a_checkout_that_moved_does_not_stand() {
   std::fs::write(home.path().join("worker-46").join("late.txt"), "late\n").unwrap();
   git(&["-C", &base, "add", "late.txt"]);
   git(&["-C", &base, "commit", "-q", "-m", "late"]);
-  agency_server::job_review::reported(&ground, 46, "Nothing is left.", None, true).await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::reported(&ground, 46, "Nothing is left.", None, true).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 
   let order = last_order(&peers).expect("the orderer told");
   let why = &policy::job_review::JOB_REVIEW.self_handed_moved;
@@ -2685,7 +2680,7 @@ async fn the_route_keeps_a_running_job_s_word_and_refuses_what_it_cannot_keep() 
 #[tokio::test]
 async fn the_close_s_turn_says_it_merged_and_names_no_check() {
   let review = &policy::job_review::JOB_REVIEW;
-  let words = agency_server::job_review::close_words("web at 0a8e69ab539a");
+  let words = agency_jobs::job_review::close_words("web at 0a8e69ab539a");
 
   assert!(words.contains("web at 0a8e69ab539a"), "{words}");
   assert!(words.contains(review.close_done_ask.trim()), "{words}");
@@ -2700,7 +2695,7 @@ async fn the_close_s_turn_says_it_merged_and_names_no_check() {
     .run(r#"UPDATE "jobs" SET "review_turn" = 'close' WHERE "id" = 49"#, vec![])
     .await;
 
-  let refused = agency_server::job_review::say_done(
+  let refused = agency_jobs::job_review::say_done(
     &ground,
     49,
     vec!["Read the live column.".to_owned()],
@@ -2726,7 +2721,7 @@ async fn a_report_written_again_belongs_to_a_pass_and_to_no_other_action() {
 
   carrying(agent, "run-m1");
   running(&scratch, "worker-m", 43, 83, &[]).await;
-  agency_server::job_review::reported(&ground, 43, "Done.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 43, "Done.", None, true).await;
 
   let (status, body) = call(
     port,
@@ -2779,7 +2774,7 @@ async fn a_cut_between_a_stage_and_its_turn_leaves_the_job_where_it_stood() {
     }),
   );
   running(&scratch, "worker-a", 35, 75, &["Investigate", "Implement"]).await;
-  agency_server::job_review::reported(&ground, 35, "Investigated.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 35, "Investigated.", None, true).await;
 
   // The store refuses the one writing that hands the next stage over with its turn: the stage, the plan, the
   // round, the wait and the check let go and the turn going out stand or fall together (docs/job-review.md,
@@ -2840,7 +2835,7 @@ async fn a_cut_between_a_sending_back_and_its_turn_leaves_the_count_and_the_roun
   carrying(agent, "run-y1");
   peers.lock().unwrap().items.insert(87, item(87, "leased", json!({ "roomId": -5 })));
   running(&scratch, "worker-y", 47, 87, &["Investigate", "Implement"]).await;
-  agency_server::job_review::reported(&ground, 47, "Investigated, but on no ground.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 47, "Investigated, but on no ground.", None, true).await;
 
   // The store refuses the writing that carries the round, the count and the stage out with the rework's turn.
   scratch
@@ -2897,7 +2892,7 @@ async fn a_cut_between_a_correction_and_its_turn_leaves_the_round_unmoved() {
   carrying(agent, "run-z1");
   peers.lock().unwrap().items.insert(88, item(88, "leased", json!({ "roomId": -5 })));
   running(&scratch, "worker-z", 48, 88, &["Investigate", "Implement"]).await;
-  agency_server::job_review::reported(&ground, 48, "Done, with the row saying its own words.", None, true)
+  agency_jobs::job_review::reported(&ground, 48, "Done, with the row saying its own words.", None, true)
     .await;
 
   let sentences = "i18n/locales/ko.yaml todo.state.awaiting: the row is to say the words of the queue.";
@@ -2956,7 +2951,7 @@ async fn a_question_goes_out_with_its_check_still_due_and_no_round_moved() {
   carrying(agent, "run-j1");
   peers.lock().unwrap().items.insert(89, item(89, "leased", json!({ "roomId": -5 })));
   running(&scratch, "worker-j", 49, 89, &[]).await;
-  agency_server::job_review::reported(&ground, 49, "Done, on the road the brief names.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 49, "Done, on the road the brief names.", None, true).await;
 
   let (status, member) = review(port, agent, 49, "ask", Some("Which road answered the turn?")).await;
 
@@ -3074,7 +3069,7 @@ async fn said_done(ground: &Arc<Ground>, job: i64, live_checks: &[&str]) {
 
 // The same, naming the parts the investigation divided the work into.
 async fn said_done_in(ground: &Arc<Ground>, job: i64, live_checks: &[&str], parts: &[&str]) {
-  agency_server::job_review::say_done(
+  agency_jobs::job_review::say_done(
     ground,
     job,
     live_checks.iter().map(|check| (*check).to_owned()).collect(),
@@ -3114,7 +3109,7 @@ async fn a_step_that_is_not_examined_runs_the_next_stage_out_with_no_word_to_the
     .await;
   said_done(&ground, 61, &[]).await;
 
-  let handed = agency_server::job_review::reported(&ground, 61, "The guard is cut to size.", None, true)
+  let handed = agency_jobs::job_review::reported(&ground, 61, "The guard is cut to size.", None, true)
     .await
     .expect("the stage ran on to the next one");
   let review = &policy::job_review::JOB_REVIEW;
@@ -3204,7 +3199,7 @@ async fn the_implementation_runs_on_to_the_verification_with_its_report_and_the_
 
   said_done(&ground, 62, &[]).await;
 
-  let handed = agency_server::job_review::reported(&ground, 62, "The guard is cut to size.", None, true)
+  let handed = agency_jobs::job_review::reported(&ground, 62, "The guard is cut to size.", None, true)
     .await
     .expect("the implementation ran on to the verification");
 
@@ -3261,7 +3256,7 @@ async fn a_job_taken_up_at_the_implementation_is_asked_for_no_parts() {
 
   running_at(&scratch, "worker-rp", 71, 111, &fixed_plan(), 2).await;
 
-  let opening = agency_server::job_review::opened(&ground, 71)
+  let opening = agency_jobs::job_review::opened(&ground, 71)
     .await
     .expect("the review keeps the stage the job stands at");
 
@@ -3287,7 +3282,7 @@ async fn a_step_whose_turn_did_not_say_it_is_done_is_told_with_what_was_found() 
   running_on(&peers, 103, "worker-u", &[("Cut the guard", false), ("Verify the guard", true)]);
   running(&scratch, "worker-u", 63, 103, &["Cut the guard", "Verify the guard"]).await;
 
-  let handed = agency_server::job_review::reported(
+  let handed = agency_jobs::job_review::reported(
     &ground,
     63,
     "The guard is cut, though its test still fails.\nRun on.",
@@ -3342,7 +3337,7 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
   running(&scratch, "worker-o", 64, 104, &["Cut the guard", "Verify the guard"]).await;
   checkout_of(&scratch, home.path(), "worker-o", false, true).await;
 
-  let refused = agency_server::job_review::say_done(&ground, 64, Vec::new(), Vec::new(), None)
+  let refused = agency_jobs::job_review::say_done(&ground, 64, Vec::new(), Vec::new(), None)
     .await
     .expect_err("work left outside a commit is not said to be done");
 
@@ -3353,7 +3348,7 @@ async fn a_step_running_on_over_files_no_commit_took_is_told_with_what_was_found
     refused.error
   );
 
-  let handed = agency_server::job_review::reported(&ground, 64, "Cut to size.", None, true).await;
+  let handed = agency_jobs::job_review::reported(&ground, 64, "Cut to size.", None, true).await;
 
   assert!(handed.is_none(), "work left outside a commit runs on nothing");
 
@@ -3382,7 +3377,7 @@ async fn a_pass_over_files_no_commit_took_sends_the_work_back_naming_them() {
   peers.lock().unwrap().items.insert(105, item(105, "leased", json!({ "roomId": -5 })));
   running_at(&scratch, "worker-l", 65, 105, &fixed_plan(), 3).await;
   checkout_of(&scratch, home.path(), "worker-l", true, true).await;
-  agency_server::job_review::reported(&ground, 65, "The guard is mended.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 65, "The guard is mended.", None, true).await;
 
   let turn = owed_turn(&scratch, 65).await;
   let words = turn[1].as_str().unwrap_or_default();
@@ -3426,7 +3421,7 @@ async fn a_pass_over_files_a_support_checkout_left_open_sends_the_work_back() {
   }
   std::fs::write(home.path().join("worker-s-w3").join("its guard note.txt"), "left out\n").unwrap();
   repository(scratch.db(), "worker-s", &base, &[]).await;
-  agency_server::job_review::reported(&ground, 68, "The guard is mended.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 68, "The guard is mended.", None, true).await;
 
   let turn = owed_turn(&scratch, 68).await;
 
@@ -3456,7 +3451,7 @@ async fn a_pass_over_a_checkout_that_cannot_be_read_sends_the_work_back() {
       vec![unread.to_string_lossy().into_owned().into()],
     )
     .await;
-  agency_server::job_review::reported(&ground, 69, "The guard is mended.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 69, "The guard is mended.", None, true).await;
 
   let turn = owed_turn(&scratch, 69).await;
 
@@ -3484,7 +3479,7 @@ async fn a_pass_over_a_folder_no_git_checkout_stands_in_is_not_sent_back() {
     .await;
   // The folder holds no git checkout, so nothing stands outside a commit and the verifier passes the change.
   said_done(&ground, 70, &[]).await;
-  agency_server::job_review::reported(&ground, 70, "The host work is done.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 70, "The host work is done.", None, true).await;
 
   // Nothing stands to merge, so the verifier's report is the final one, examined and not sent back.
   assert_eq!(waits(&scratch, 70).await, Value::Null, "no close is owed and no rework went back");
@@ -3508,7 +3503,7 @@ async fn agency_s_own_pass_over_files_no_commit_took_sends_the_work_back() {
   said_done(&ground, 66, &[]).await;
   std::fs::write(home.path().join("worker-m").join("its guard note.txt"), "left out\n").unwrap();
 
-  agency_server::job_review::reported(&ground, 66, "Nothing is left.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 66, "Nothing is left.", None, true).await;
 
   let turn = owed_turn(&scratch, 66).await;
 
@@ -3536,7 +3531,7 @@ async fn a_step_running_on_without_places_to_carry_its_next_stage_is_told_instea
   running(&scratch, "worker-p", 66, 106, &["Cut the guard", "Verify the guard"]).await;
   said_done(&ground, 66, &[]).await;
 
-  let handed = agency_server::job_review::reported(&ground, 66, "Cut to size.", None, false).await;
+  let handed = agency_jobs::job_review::reported(&ground, 66, "Cut to size.", None, false).await;
 
   assert!(handed.is_none(), "no turn went out");
 
@@ -3572,7 +3567,7 @@ async fn a_job_stopped_while_its_stage_ran_on_is_handed_no_next_stage() {
   said_done(&ground, 67, &[]).await;
   scratch.run(r#"UPDATE "jobs" SET "state" = 'stopped' WHERE "id" = 67"#, vec![]).await;
 
-  let handed = agency_server::job_review::reported(&ground, 67, "Cut to size.", None, true).await;
+  let handed = agency_jobs::job_review::reported(&ground, 67, "Cut to size.", None, true).await;
 
   assert!(handed.is_none(), "a job stopped meanwhile is handed no turn");
 
@@ -3619,7 +3614,7 @@ async fn a_stage_that_ran_on_keeps_what_its_turn_cost() {
     cost_micros: 4000,
   };
 
-  agency_server::job_review::reported(&ground, 68, "Cut to size.", Some(spent), true)
+  agency_jobs::job_review::reported(&ground, 68, "Cut to size.", Some(spent), true)
     .await
     .expect("the stage ran on");
 
@@ -3809,7 +3804,7 @@ fn each_stage_takes_its_role_and_the_first_stage_takes_the_item_s_own_agent() {
 // that stage's seat alone (docs/repositories.md, 「An agent an item names」).
 #[test]
 fn the_queue_offers_an_unlabelled_item_to_the_scout() {
-  use agency_server::watches::queue_idle::open_of;
+  use agency_jobs::watches::queue_idle::open_of;
 
   let item = json!({ "id": 1, "title": "A change", "queueName": "todo", "labels": {} });
   let open = open_of(&item, false).unwrap();
@@ -3844,7 +3839,7 @@ async fn the_verifier_passes_the_change_and_the_close_is_owed() {
   commit_ahead(&base, home.path(), "worker-vp", "work/120");
   said_done(&ground, 80, &[]).await;
 
-  agency_server::job_review::reported(&ground, 80, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 80, "The change passes every check.", None, true).await;
 
   assert_eq!(
     stands(&scratch, 80).await,
@@ -3873,7 +3868,7 @@ async fn the_verifier_s_report_is_the_final_one_where_there_is_nothing_to_merge(
   checkout_of(&scratch, home.path(), "worker-nm", false, false).await;
   said_done(&ground, 83, &[]).await;
 
-  agency_server::job_review::reported(&ground, 83, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 83, "The change passes every check.", None, true).await;
 
   let member = read(port, 83).await;
 
@@ -3892,7 +3887,7 @@ async fn the_verifier_s_report_is_the_final_one_where_there_is_nothing_to_merge(
   );
 
   // Nothing is left for the close's pass to wait on, so the pass that reads the waiting reviews ends nothing.
-  agency_server::job_review::owed_turns(ground.clone(), None).await;
+  agency_jobs::job_review::owed_turns(ground.clone(), None).await;
   assert_eq!(read(port, 83).await["state"], "reviewing");
 
   let (status, ended) = call(port, reqwest::Method::POST, "/jobs/83/owner-pass", None).await;
@@ -3926,16 +3921,10 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_where_nothing_is
   checkout_of(&scratch, home.path(), "worker-pb", false, false).await;
 
   said_done(&ground, 95, &[check]).await;
-  agency_server::job_review::reported(
-    &ground,
-    95,
-    "Nothing in the repository needed to change.",
-    None,
-    true,
-  )
-  .await;
+  agency_jobs::job_review::reported(&ground, 95, "Nothing in the repository needed to change.", None, true)
+    .await;
   said_done(&ground, 95, &[]).await;
-  agency_server::job_review::reported(&ground, 95, "The result passes.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 95, "The result passes.", None, true).await;
 
   let order = last_order(&peers).expect("the orderer was told the final report");
 
@@ -3978,10 +3967,9 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
 
   said_done(&ground, 94, &[check]).await;
-  agency_server::job_review::reported(&ground, 94, "The guard is cut and its test passes.", None, true)
-    .await;
+  agency_jobs::job_review::reported(&ground, 94, "The guard is cut and its test passes.", None, true).await;
   said_done(&ground, 94, &[]).await;
-  agency_server::job_review::reported(&ground, 94, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 94, "The change passes every check.", None, true).await;
   scratch
     .run(
       r#"UPDATE "jobs" SET "review_turn" = 'close', "state" = 'running' WHERE "id" = 94"#,
@@ -3989,8 +3977,8 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
     )
     .await;
   said_done(&ground, 94, &[]).await;
-  agency_server::job_review::reported(&ground, 94, "The close merged its commit.", None, true).await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::reported(&ground, 94, "The close merged its commit.", None, true).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 
   let order = last_order(&peers).expect("the orderer was handed the final report");
 
@@ -4012,10 +4000,10 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   running_at(&scratch, "worker-pc", 96, 142, &fixed_plan(), 2).await;
   checkout_of(&scratch, home.path(), "worker-pc", false, false).await;
   said_done(&ground, 96, &[check]).await;
-  agency_server::job_review::reported(&ground, 96, "Nothing needed to change.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 96, "Nothing needed to change.", None, true).await;
   said_done(&ground, 96, &[]).await;
-  agency_server::job_review::reported(&ground, 96, "The result passes.", None, true).await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::reported(&ground, 96, "The result passes.", None, true).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 
   let order = last_order(&peers).expect("the orderer was handed the final report");
 
@@ -4036,10 +4024,10 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   running_at(&scratch, "worker-pd", 97, 143, &fixed_plan(), 2).await;
   checkout_of(&scratch, home.path(), "worker-pd", false, false).await;
   said_done(&ground, 97, &[]).await;
-  agency_server::job_review::reported(&ground, 97, "Nothing needed to change.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 97, "Nothing needed to change.", None, true).await;
   said_done(&ground, 97, &[]).await;
-  agency_server::job_review::reported(&ground, 97, "The result passes.", None, true).await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::reported(&ground, 97, "The result passes.", None, true).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 
   assert_eq!(
     read(port, 97).await["state"],
@@ -4066,7 +4054,7 @@ async fn a_stop_landing_as_the_close_is_permitted_has_the_permission_taken_back(
   seated(&scratch, 84).await;
   checkout_of(&scratch, home.path(), "worker-sp", true, false).await;
   said_done(&ground, 84, &[]).await;
-  agency_server::job_review::reported(&ground, 84, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 84, "The change passes every check.", None, true).await;
 
   let reached = Arc::new(tokio::sync::Notify::new());
   let release = Arc::new(tokio::sync::Notify::new());
@@ -4076,7 +4064,7 @@ async fn a_stop_landing_as_the_close_is_permitted_has_the_permission_taken_back(
   let turn = tokio::spawn({
     let ground = ground.clone();
 
-    async move { agency_server::job_review::owed_turns(ground, None).await }
+    async move { agency_jobs::job_review::owed_turns(ground, None).await }
   });
 
   tokio::time::timeout(Duration::from_secs(30), reached.notified())
@@ -4130,7 +4118,7 @@ async fn a_review_opening_takes_back_the_permission_an_earlier_job_left() {
   running_at(&scratch, "worker-ro", 85, 125, &fixed_plan(), 1).await;
 
   // The review of the job is opened already: its turn stands, so the record is not touched.
-  agency_server::job_review::opened(&ground, 85)
+  agency_jobs::job_review::opened(&ground, 85)
     .await
     .expect("the opened review answers its words");
 
@@ -4146,7 +4134,7 @@ async fn a_review_opening_takes_back_the_permission_an_earlier_job_left() {
       vec![],
     )
     .await;
-  agency_server::job_review::opened(&ground, 85).await.expect("the review opens");
+  agency_jobs::job_review::opened(&ground, 85).await.expect("the review opens");
 
   assert_eq!(
     peers.lock().unwrap().items[&125]["closeRecord"],
@@ -4167,7 +4155,7 @@ async fn the_verifier_fails_the_change_and_hands_the_implementation_the_work() {
   running_at(&scratch, "worker-vf", 81, 121, &fixed_plan(), 3).await;
   checkout_of(&scratch, home.path(), "worker-vf", false, false).await;
 
-  agency_server::job_review::reported(&ground, 81, "The guard still refuses a good command.", None, true)
+  agency_jobs::job_review::reported(&ground, 81, "The guard still refuses a good command.", None, true)
     .await;
 
   assert_eq!(
@@ -4241,7 +4229,7 @@ async fn a_rework_after_a_failed_verification_runs_on_to_the_verification() {
   crate::support::git::git(&["-C", &at, "add", "guard.txt"]);
   crate::support::git::git(&["-C", &at, "commit", "-q", "-m", "cut the guard"]);
 
-  agency_server::job_review::reported(&ground, 85, "The guard still refuses a good command.", None, true)
+  agency_jobs::job_review::reported(&ground, 85, "The guard still refuses a good command.", None, true)
     .await;
 
   assert_eq!(
@@ -4255,7 +4243,7 @@ async fn a_rework_after_a_failed_verification_runs_on_to_the_verification() {
   said_done(&ground, 85, &[]).await;
 
   let handed =
-    agency_server::job_review::reported(&ground, 85, "The guard now takes a good command.", None, true)
+    agency_jobs::job_review::reported(&ground, 85, "The guard now takes a good command.", None, true)
       .await
       .expect("the rework ran on to the verification");
 
@@ -4319,7 +4307,7 @@ async fn a_rework_after_a_failed_verification_hands_the_change_over_again_as_fil
 
   said_done(&ground, 86, &[]).await;
 
-  let first = agency_server::job_review::reported(&ground, 86, "The change is made.", None, true)
+  let first = agency_jobs::job_review::reported(&ground, 86, "The change is made.", None, true)
     .await
     .expect("the implementation ran on to the verification");
 
@@ -4328,7 +4316,7 @@ async fn a_rework_after_a_failed_verification_hands_the_change_over_again_as_fil
   assert!(first.words.contains("other-rw.diff"), "{}", first.words);
 
   // The verifier's report fails the change: it goes back to the implementation.
-  agency_server::job_review::reported(&ground, 86, "The change does not hold.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 86, "The change does not hold.", None, true).await;
 
   assert_eq!(
     stands(&scratch, 86).await,
@@ -4351,7 +4339,7 @@ async fn a_rework_after_a_failed_verification_hands_the_change_over_again_as_fil
   scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 86"#, vec![]).await;
   said_done(&ground, 86, &[]).await;
 
-  let again = agency_server::job_review::reported(&ground, 86, "The change is mended.", None, true)
+  let again = agency_jobs::job_review::reported(&ground, 86, "The change is mended.", None, true)
     .await
     .expect("the rework ran on to the verification again");
 
@@ -4389,7 +4377,7 @@ async fn a_rework_of_a_stage_that_is_not_examined_is_asked_for_the_word_that_run
   carrying(agent, "run-rw");
   // The implementation's turn did not say its step is done, so its report is told with what was found.
   running(&scratch, "worker-rw", 86, 126, &[]).await;
-  agency_server::job_review::reported(
+  agency_jobs::job_review::reported(
     &ground,
     86,
     "The guard is cut, though its test still fails.",
@@ -4429,7 +4417,7 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
   peers.lock().unwrap().items.insert(130, item(130, "leased", json!({ "roomId": -5 })));
   running_at(&scratch, "worker-lc", 90, 130, &fixed_plan(), 2).await;
 
-  let opening = agency_server::job_review::opened(&ground, 90)
+  let opening = agency_jobs::job_review::opened(&ground, 90)
     .await
     .expect("the review keeps the stage the job stands at");
 
@@ -4449,8 +4437,7 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
 
   // The implementation's turn says its step is done, naming the check owed once the change is live.
   said_done(&ground, 90, &[check]).await;
-  agency_server::job_review::reported(&ground, 90, "The guard is cut and its test passes.", None, true)
-    .await;
+  agency_jobs::job_review::reported(&ground, 90, "The guard is cut and its test passes.", None, true).await;
 
   assert_eq!(
     kept_checks(&scratch, 90).await,
@@ -4460,7 +4447,7 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
 
   // The verifier's turn rules the change passed, naming no check of its own.
   said_done(&ground, 90, &[]).await;
-  agency_server::job_review::reported(&ground, 90, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 90, "The change passes every check.", None, true).await;
 
   assert_eq!(
     stands(&scratch, 90).await,
@@ -4481,7 +4468,7 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
     )
     .await;
   said_done(&ground, 90, &[]).await;
-  agency_server::job_review::reported(&ground, 90, "The close merged its commit.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 90, "The close merged its commit.", None, true).await;
 
   let order = last_order(&peers).expect("the orderer told the close's report");
 
@@ -4512,7 +4499,7 @@ async fn the_latest_running_word_keeps_the_checks_owed_once_live() {
   running_at(&scratch, "worker-lw", 91, 131, &fixed_plan(), 2).await;
 
   said_done(&ground, 91, &[first]).await;
-  agency_server::job_review::reported(&ground, 91, "The guard is cut.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 91, "The guard is cut.", None, true).await;
 
   assert_eq!(
     kept_checks(&scratch, 91).await,
@@ -4521,11 +4508,11 @@ async fn the_latest_running_word_keeps_the_checks_owed_once_live() {
   );
 
   // The verifier fails the change, and the rework's word names a different check.
-  agency_server::job_review::reported(&ground, 91, "The guard still refuses a good command.", None, true)
+  agency_jobs::job_review::reported(&ground, 91, "The guard still refuses a good command.", None, true)
     .await;
   scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 91"#, vec![]).await;
   said_done(&ground, 91, &[later]).await;
-  agency_server::job_review::reported(&ground, 91, "The guard now takes a good command.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 91, "The guard now takes a good command.", None, true).await;
 
   assert_eq!(
     kept_checks(&scratch, 91).await,
@@ -4548,7 +4535,7 @@ async fn the_verifier_s_failed_verdict_at_the_ceiling_goes_to_the_orderer() {
   checkout_of(&scratch, home.path(), "worker-vc", false, false).await;
   scratch.run(r#"UPDATE "jobs" SET "rejections" = 9 WHERE "id" = 82"#, vec![]).await;
 
-  agency_server::job_review::reported(&ground, 82, "The guard still refuses a good command.", None, true)
+  agency_jobs::job_review::reported(&ground, 82, "The guard still refuses a good command.", None, true)
     .await;
 
   assert_eq!(
@@ -4603,7 +4590,7 @@ async fn an_investigation_that_names_parts_hands_the_first_part_its_report() {
   running_at(&scratch, "worker-pt1", 90, 130, &fixed_plan(), 1).await;
   said_done_in(&ground, 90, &[], &["Mend the guard", "Mend its test"]).await;
 
-  let handed = agency_server::job_review::reported(&ground, 90, "The work divides in two.", None, true)
+  let handed = agency_jobs::job_review::reported(&ground, 90, "The work divides in two.", None, true)
     .await
     .expect("the investigation ran on to the first part");
 
@@ -4655,7 +4642,7 @@ async fn a_failed_verification_sends_back_the_last_part_s_implementation() {
   running_at(&scratch, "worker-pt2", 91, 131, &part_plan(), 4).await;
   checkout_of(&scratch, home.path(), "worker-pt2", false, false).await;
 
-  agency_server::job_review::reported(&ground, 91, "Part two still bites.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 91, "Part two still bites.", None, true).await;
 
   assert_eq!(
     stands(&scratch, 91).await,
@@ -4688,7 +4675,7 @@ async fn a_verification_that_finds_the_work_cannot_pass_hands_it_to_the_orderer_
   running_at(&scratch, "worker-pt8", 97, 137, &part_plan(), 4).await;
   checkout_of(&scratch, home.path(), "worker-pt8", false, false).await;
 
-  agency_server::job_review::say_done(
+  agency_jobs::job_review::say_done(
     &ground,
     97,
     Vec::new(),
@@ -4697,14 +4684,8 @@ async fn a_verification_that_finds_the_work_cannot_pass_hands_it_to_the_orderer_
   )
   .await
   .expect("the verification's word is kept");
-  agency_server::job_review::reported(
-    &ground,
-    97,
-    "The live check cannot pass on these nodes.",
-    None,
-    true,
-  )
-  .await;
+  agency_jobs::job_review::reported(&ground, 97, "The live check cannot pass on these nodes.", None, true)
+    .await;
 
   assert_eq!(
     stands(&scratch, 97).await,
@@ -4746,7 +4727,7 @@ async fn only_the_verification_says_the_work_cannot_pass() {
   running_at(&scratch, "worker-pt9", 98, 138, &part_plan(), 3).await;
   checkout_of(&scratch, home.path(), "worker-pt9", false, false).await;
 
-  let refused = agency_server::job_review::say_done(
+  let refused = agency_jobs::job_review::say_done(
     &ground,
     98,
     Vec::new(),
@@ -4774,7 +4755,7 @@ async fn the_verification_s_pass_after_the_last_part_owes_the_close() {
   commit_ahead(&base, home.path(), "worker-pt4", "work/133");
   said_done(&ground, 93, &[]).await;
 
-  agency_server::job_review::reported(&ground, 93, "Part two passes every check.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 93, "Part two passes every check.", None, true).await;
 
   assert_eq!(
     stands(&scratch, 93).await,
@@ -4810,7 +4791,7 @@ async fn a_part_that_committed_in_a_lent_checkout_passes_the_verification() {
     .await;
 
   said_done(&ground, 96, &[]).await;
-  agency_server::job_review::reported(&ground, 96, "Part one is in both repositories.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 96, "Part one is in both repositories.", None, true).await;
 
   assert_eq!(
     stands(&scratch, 96).await,
@@ -4839,7 +4820,7 @@ async fn a_pass_over_one_part_keeps_the_whole_plan_and_hands_the_next_part_the_p
     )
     .await;
 
-  agency_server::job_review::reported(&ground, 94, "Part one is built.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 94, "Part one is built.", None, true).await;
   carrying(agent, "run-parts");
 
   let (status, member) = review(port, agent, 94, "pass", Some("It is built.")).await;
@@ -4896,7 +4877,7 @@ async fn the_verification_is_handed_what_the_supervisor_said_since_the_plan() {
     }
   }
 
-  agency_server::job_review::reported(&ground, 98, "The pin is moved.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 98, "The pin is moved.", None, true).await;
   carrying(agent, "run-said");
 
   let (status, member) = review(port, agent, 98, "pass", Some("It is done.")).await;
@@ -4934,7 +4915,7 @@ async fn a_pass_whose_supervisor_s_words_cannot_be_read_hands_no_verification_ov
   peers.lock().unwrap().items.insert(139, item(139, "leased", json!({ "roomId": -5 })));
   running_at(&scratch, "worker-pu", 99, 139, &fixed_plan(), 2).await;
 
-  agency_server::job_review::reported(&ground, 99, "The pin is moved.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 99, "The pin is moved.", None, true).await;
   carrying(agent, "run-unsaid");
   peers.lock().unwrap().failing.insert("/items/139/reviews".to_owned());
 
@@ -4976,7 +4957,7 @@ async fn a_stage_that_runs_on_whose_supervisor_s_words_cannot_be_read_hands_no_v
   said_done(&ground, 100, &[]).await;
   peers.lock().unwrap().failing.insert("/items/144/reviews".to_owned());
 
-  let handed = agency_server::job_review::reported(&ground, 100, "The pin is moved.", None, true).await;
+  let handed = agency_jobs::job_review::reported(&ground, 100, "The pin is moved.", None, true).await;
 
   assert!(
     handed.as_ref().is_none_or(|handed| !handed.words.contains("stage 3 of 3")),
@@ -5018,7 +4999,7 @@ async fn a_job_whose_kept_live_checks_cannot_be_read_is_refused_naming_the_colum
     .run(r#"UPDATE "jobs" SET "review_live_checks" = 'not json' WHERE "id" = 101"#, vec![])
     .await;
 
-  let refused = agency_server::job_review::say_done(&ground, 101, Vec::new(), Vec::new(), None)
+  let refused = agency_jobs::job_review::say_done(&ground, 101, Vec::new(), Vec::new(), None)
     .await
     .expect_err("a job whose live checks cannot be read is refused");
 
@@ -5050,7 +5031,7 @@ async fn a_pass_over_the_last_part_hands_the_verification_the_plan() {
     )
     .await;
 
-  agency_server::job_review::reported(&ground, 97, "Part two is built.", None, true).await;
+  agency_jobs::job_review::reported(&ground, 97, "Part two is built.", None, true).await;
   carrying(agent, "run-parts-last");
 
   let (status, member) = review(port, agent, 97, "pass", Some("It is built.")).await;

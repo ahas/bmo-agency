@@ -41,7 +41,7 @@ impl Route for GetPersonGround {
 
 /// An account's own ground as agency keeps it: the home its isolation node runs as, then the work folder of every
 /// agent whose owner account it is, by folder.
-pub(super) async fn account_ground(ground: &Ground, person: i64) -> Result<Vec<String>, Refused> {
+pub async fn account_ground(ground: &Ground, person: i64) -> Result<Vec<String>, Refused> {
   let mut folders: Vec<String> = Vec::new();
 
   // The home an account's isolation node runs as, whether or not that node has been stood up yet: the ground is
@@ -73,7 +73,7 @@ pub(super) async fn account_ground(ground: &Ground, person: i64) -> Result<Vec<S
 }
 
 /// The work folder kept for one agent alone, named as the tool that makes it names it.
-pub(super) fn workspace(data_root: &std::path::Path, agent: &str) -> String {
+pub fn workspace(data_root: &std::path::Path, agent: &str) -> String {
   tool_call::agent_workspace(data_root, agent).to_string_lossy().into_owned()
 }
 

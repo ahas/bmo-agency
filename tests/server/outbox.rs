@@ -152,7 +152,7 @@ async fn a_review_s_check_stays_owed_only_while_its_job_stands_under_review_with
     owe(db, &vars, Notice::instruction(instruction(&kind), Keep::Standing)).await.unwrap();
   }
 
-  agency_server::job_review::checks_owed(db, &vars).await.unwrap();
+  agency_jobs::job_review::checks_owed(db, &vars).await.unwrap();
 
   let owed: Vec<String> = owed(db, "job-review:").await.unwrap().into_keys().collect();
 

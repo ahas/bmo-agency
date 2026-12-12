@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use agency_server::personal_apps::{self, Fault};
+use agency_server::personal_apps;
+use agency_server::personal_apps::Fault;
 use agency_server::places::Ground;
 use serde_json::{Value, json};
 

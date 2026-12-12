@@ -3,7 +3,8 @@
 //! comes back, an unknown role is an error, and a role whose agents name no road follows the supervisor asking
 //! it: a slot of that role on the supervisor's own provider and model.
 
-use agency_server::order_run::dispatch::{self, Asked, Wanted, acquire, enqueue, finish, used};
+use agency_server::order_run::dispatch;
+use agency_server::order_run::dispatch::{Asked, Wanted, acquire, enqueue, finish, used};
 use agency_server::places::Ground;
 
 use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded};

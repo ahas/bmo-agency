@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use agency_server::supply::{self, Shortfall};
+use agency_server::supply;
+use agency_server::supply::Shortfall;
 use bmo_agency_client::{
   AgencyClient, LocalModelTried, PersonalModelAsk, PersonalModelChange, SupplyTestAsk,
 };

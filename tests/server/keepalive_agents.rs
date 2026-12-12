@@ -4,7 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use agency_server::apart_sessions::{self, Answered, Kept, SessionKey};
+use agency_server::apart_sessions;
+use agency_server::apart_sessions::{Answered, Kept, SessionKey};
 use agency_server::keepalive::agents::{Judged, Warm, forget, judged, remember, remembered};
 use agency_server::lines::claude::Command;
 use agency_server::role_agents::{RoleAgent, composed_as, seated_at, worked_in};

@@ -3,10 +3,11 @@
 //! call names let go, the repository it names written as its `assigneeName`, where a launch reads it, and no item for an
 //! agent carrying no turn.
 
-use agency_server::control::item_filings::{item_of, refuse_brief, turn_words};
+use agency_jobs::control::item_filings::{item_of, refuse_brief, turn_words};
 use agency_server::mcp::tools;
 use agency_server::openapi::openapi;
-use agency_server::turn_marks::{self, Mark};
+use agency_server::turn_marks;
+use agency_server::turn_marks::Mark;
 use bmo_agency_client::{ConversationPiece, ItemFilingAsk};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -248,7 +249,7 @@ async fn an_agent_carrying_no_turn_files_no_item() {
 // reads it as theirs; one of a supervisor of the platform's carries no account (docs/api.md, 「agent filings」).
 #[test]
 fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
-  use agency_server::control::item_filings::with_account;
+  use agency_jobs::control::item_filings::with_account;
 
   let item = item_of(&ask(&[("lane", "repair")]), TURN, &[]).unwrap();
   let owned = with_account(item.clone(), Some(65));
@@ -270,7 +271,7 @@ fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
 // 「agent filings」).
 #[test]
 fn a_filing_acts_for_its_account_only_on_that_person_s_own_turn() {
-  use agency_server::control::item_filings::acting_for;
+  use agency_jobs::control::item_filings::acting_for;
 
   let own = Mark {
     privileged: true,

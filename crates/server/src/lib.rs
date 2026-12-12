@@ -55,26 +55,10 @@ pub mod handoff;
 pub mod herdr_backend;
 pub mod hooks;
 pub mod host_run;
-pub mod item_states;
 pub mod item_words;
-pub mod job_checks;
-pub mod job_end;
 pub mod job_facts;
-pub mod job_handoff;
 pub mod job_hold;
-pub mod job_leases;
 pub mod job_listener;
-pub mod job_notices;
-pub mod job_ports;
-pub mod job_review;
-pub mod job_review_moves;
-pub mod job_rows;
-pub mod job_run_failing;
-pub mod job_stall;
-pub mod job_turn;
-pub mod job_waits;
-pub mod job_wake;
-pub mod job_words;
 pub mod label_values;
 
 /// What a job's Claude turn comes to (docs/run-records.md, 「Why a run died」), the walk of the logins that
@@ -125,7 +109,6 @@ pub mod run_clock;
 pub mod run_groups;
 pub mod run_ledger;
 pub mod run_log;
-pub mod run_sweep;
 pub mod secret_spaces;
 pub mod seeds;
 pub mod session_output;
@@ -156,21 +139,12 @@ pub mod verbs;
 pub mod watches {
   pub mod availability;
   pub mod background_work;
-  pub mod closes;
-  pub mod deploy_failures;
-  pub mod deploy_flush;
-  pub mod deploy_stalls;
-  pub mod job_events;
   pub mod links;
   pub mod machine;
-  pub mod machine_turn;
-  pub mod notices_owed;
   pub mod pressure;
   pub mod pull_requests;
-  pub mod queue_idle;
 }
 pub mod wording;
-pub mod words;
 pub mod worker_english;
 pub mod worker_session;
 

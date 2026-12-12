@@ -2270,7 +2270,7 @@ pub fn missing_paths(command: &[String], cwd: &str) -> Vec<String> {
   missing
 }
 
-pub(crate) fn takes_words_mid_turn(provider: &str) -> bool {
+pub fn takes_words_mid_turn(provider: &str) -> bool {
   harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
     .is_some_and(|resident| resident.words_mid_turn)

@@ -56,7 +56,7 @@ pub fn ground_with(
 pub fn piped(ground: Ground) -> Arc<Ground> {
   let ground = Arc::new(ground);
 
-  agency_server::job_turn::wire(&ground);
+  agency_jobs::job_turn::wire(&ground);
 
   ground
 }

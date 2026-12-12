@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use agency_server::words;
+use agency_jobs::words;
 use agency_server::worker_session::held::scope_of;
 
 use crate::support::rows::repository;

@@ -5,7 +5,8 @@
 use agency_server::outbox::key_moved;
 use agency_server::rooms::{MessageMove, forget, move_room, moves_with_a_room, names_a_room};
 use agency_server::supervisor_turn::sessions::OF_A_ROOMS_SESSION;
-use agency_server::turn_pickup::{self, InFlight};
+use agency_server::turn_pickup;
+use agency_server::turn_pickup::InFlight;
 use serde_json::{Value, json};
 
 use crate::support::scratch::Scratch;

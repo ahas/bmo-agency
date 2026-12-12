@@ -1,8 +1,9 @@
 //! Where an item stands, answered as one code (docs/api.md, 「item states」): every place of the road the mapping
 //! knows, the order the places are judged in, and the facts each place carries beside its code.
 
-use agency_server::item_states::{self, CODES, Job, Standing};
-use agency_server::job_waits;
+use agency_jobs::item_states;
+use agency_jobs::item_states::{CODES, Job, Standing};
+use agency_jobs::job_waits;
 use serde_json::{Value, json};
 
 /// An item as the job service answers it, standing at `state`, with `extra` laid over what the read gives.
@@ -759,7 +760,7 @@ fn a_job_that_makes_no_progress_answers_the_moment_of_each_mark_and_clears_with_
   let marked = Standing {
     job: Some(job(9, "running", 0, None)),
     stalled: Some(1_800),
-    looping: Some(agency_server::job_checks::Looping {
+    looping: Some(agency_jobs::job_checks::Looping {
       command: "bmo check".to_owned(),
       runs: 6,
       failed: Some(1),

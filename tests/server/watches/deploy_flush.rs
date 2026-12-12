@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use agency_jobs::watches::deploy_flush::{Deployments, LAST_KEY, flush, follow};
 use agency_server::queue::settings;
-use agency_server::watches::deploy_flush::{Deployments, LAST_KEY, flush, follow};
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 

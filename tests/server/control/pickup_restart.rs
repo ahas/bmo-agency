@@ -15,7 +15,7 @@ use std::time::Duration;
 use harness_providers::ARCHIVE_PROVIDERS;
 use serde_json::json;
 
-use agency_server::control::work::{REAPED, RESUMED};
+use agency_jobs::control::work::{REAPED, RESUMED};
 use agency_server::now_ms;
 use agency_server::supervisor_turn::replacement::{RoomOwed, owe_room, room_owed};
 use agency_server::turn_pickup::{InFlight, keep, kept};

@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use agency_server::control::{Front, router};
 use agency_server::places::Ground;
-use agency_server::supply::{self, Chosen, PERSONAL, Shortfall, Source};
+use agency_server::supply;
+use agency_server::supply::{Chosen, PERSONAL, Shortfall, Source};
 use axum::Json;
 use axum::Router;
 use axum::extract::{Path, Query, State};

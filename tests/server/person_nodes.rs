@@ -16,9 +16,9 @@ use harness_providers::Machine;
 
 use agency_server::peers::Asking;
 use agency_server::peers::node::{NodeKind, NodeRead, NodeRow, NodeService};
+use agency_server::person_nodes;
 use agency_server::person_nodes::{
-  self, ActingFor, Caller, NodeWait, Placement, RunPlaced, Waited, run_placed, supervisors_placed,
-  until_placed,
+  ActingFor, Caller, NodeWait, Placement, RunPlaced, Waited, run_placed, supervisors_placed, until_placed,
 };
 use agency_server::places::AgentRow;
 use agency_server::role_agents::composed_as;
@@ -813,7 +813,8 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
 // "a role session's turn runs as the seat of the slot it was started on, one asked with no path among them"
 #[tokio::test(flavor = "multi_thread")]
 async fn a_role_session_s_turn_runs_as_the_seat_of_its_slot_one_asked_with_no_path_among_them() {
-  use agency_server::order_run::dispatch::{self, Asked, Wanted};
+  use agency_server::order_run::dispatch;
+  use agency_server::order_run::dispatch::{Asked, Wanted};
   use agency_server::role_agents::session_seat;
 
   let scratch = Scratch::new().await;

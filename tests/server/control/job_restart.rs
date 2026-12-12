@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use harness_providers::ARCHIVE_PROVIDERS;
 use serde_json::{Value, json};
 
-use agency_server::control::work::{REAPED, RESUMED};
+use agency_jobs::control::work::{REAPED, RESUMED};
 
 use crate::support::grounds::{OrderEntry, set_provider_order, signed_in};
 use crate::support::rows::repository;

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use agency_server::job_leases::{Kept, hold_launch, launch_frozen, pass};
+use agency_jobs::job_leases::{Kept, hold_launch, launch_frozen, pass};
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
@@ -201,12 +201,12 @@ async fn a_running_job_s_item_waits_on_no_free_worker() {
 
   seeded(&scratch).await;
 
-  let open = |id: i64| agency_server::watches::queue_idle::Open {
+  let open = |id: i64| agency_jobs::watches::queue_idle::Open {
     id,
     title: format!("item {id}"),
     ..Default::default()
   };
-  let standing = agency_server::watches::queue_idle::held(
+  let standing = agency_jobs::watches::queue_idle::held(
     scratch.db(),
     &agency_server::peers::node::NoNodeService,
     vec![open(21), open(23), open(30)],

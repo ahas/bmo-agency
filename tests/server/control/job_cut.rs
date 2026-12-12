@@ -4,10 +4,10 @@
 
 use std::collections::HashMap;
 
+use agency_jobs::control::work::job_turn_ended;
+use agency_jobs::job_end::keeps_lease;
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::work::job_turn_ended;
-use agency_server::job_end::keeps_lease;
 use agency_server::now_ms;
 use agency_server::places::Ground;
 use agency_server::queue::stops::{job_stop_reason, mark_job_stopped};

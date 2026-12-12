@@ -16,6 +16,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use agency_jobs::job_checks::{Checkouts, Ledger};
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
 use agency_server::door::stall::{Progress, StallChange, StallClock};
@@ -26,7 +27,6 @@ use agency_server::door::tool_clock::{
   task_processes,
 };
 use agency_server::door::turn::{Ending, Seat, Timings, Turn, Watch};
-use agency_server::job_checks::{Checkouts, Ledger};
 use agency_server::job_run::claude::turn::work_clocks;
 use agency_server::places::Ground;
 use agent_session::JobMark;

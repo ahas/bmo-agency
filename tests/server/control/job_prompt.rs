@@ -2,7 +2,7 @@
 //! background and conversation are added to the investigation's turn alone, never to this base prompt
 //! (docs/api.md, 「assignments and jobs」; `docs/job-review.md`, 「The turns the review asks for」).
 
-use agency_server::control::work::prompt_of;
+use agency_jobs::control::work::prompt_of;
 use serde_json::json;
 
 #[test]

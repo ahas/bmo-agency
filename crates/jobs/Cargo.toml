@@ -1,0 +1,34 @@
+[package]
+name = "agency-jobs"
+description = "The job pipeline: a job carried through its stages, above the agency service."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+agency-server = { path = "../server" }
+agent-session = { path = "../agent-session" }
+axum.workspace = true
+base64.workspace = true
+bmo-agency-client.workspace = true
+bmo-gate-client.workspace = true
+bmo-job-client.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+clap.workspace = true
+futures-util.workspace = true
+harness-machine = { path = "../harness-machine" }
+herdr = { path = "../herdr" }
+policy = { path = "../policy" }
+reqwest.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+store = { path = "../store" }
+tokio.workspace = true
+url.workspace = true

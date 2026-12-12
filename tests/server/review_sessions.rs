@@ -8,14 +8,14 @@
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 
+use agency_jobs::control::work::launched;
+use agency_jobs::job_review::{Turn as ReviewTurn, keep_resumption, session_left};
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::registry::Registration;
-use agency_server::control::work::launched;
 use agency_server::door::record::ModelSpend;
 use agency_server::herdr_backend::apart_ended;
 use agency_server::job_listener::Resumed;
-use agency_server::job_review::{Turn as ReviewTurn, keep_resumption, session_left};
 use agency_server::lines::chat::{ChatRun, Door, RoomContext, compose_stand_in};
 use agency_server::lines::standing::GatewayModel;
 use agency_server::lines::worker::Reasoning;
@@ -320,13 +320,13 @@ async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
         .into()],
     )
     .await;
-  agency_server::job_review::say_done(&ground, 43, Vec::new(), Vec::new(), None)
+  agency_jobs::job_review::say_done(&ground, 43, Vec::new(), Vec::new(), None)
     .await
     .expect("the word that the work is done is kept");
 
   let sessions = StandIn::answering(&[("Nothing is left.", "s-1")]);
 
-  agency_server::control::work::carry_review_turn(
+  agency_jobs::control::work::carry_review_turn(
     ground.clone(),
     Some(sessions),
     43,
@@ -337,7 +337,7 @@ async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
     },
   )
   .await;
-  agency_server::job_review::self_review(ground.clone(), None).await;
+  agency_jobs::job_review::self_review(ground.clone(), None).await;
 
   let state = scratch
     .db()
@@ -404,7 +404,7 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
         ],
       )
       .await;
-    agency_server::control::work::carry_review_turn(
+    agency_jobs::control::work::carry_review_turn(
       ground.clone(),
       Some(StandIn::answering(&[(answer, "s-1")])),
       44,
@@ -457,7 +457,7 @@ async fn a_moved_stage_opens_its_new_session_on_the_handoff_ahead_of_its_words_o
   let sessions = StandIn::answering(&[(handoff, "s-1"), ("Carrying on.", "s-2")]);
 
   *sessions.moving.lock().unwrap() = Some((scratch.db().clone(), 45));
-  agency_server::control::work::carry_review_turn(
+  agency_jobs::control::work::carry_review_turn(
     ground.clone(),
     Some(sessions.clone()),
     45,

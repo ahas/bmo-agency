@@ -121,7 +121,8 @@ fn a_registration_whose_addresses_all_name_a_most_holds_their_sum_its_own_most_t
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_on_a_registration_is_held_back_by_the_turns_on_the_model_and_not_by_the_jobs_that_stand()
 {
-  use agency_server::order_run::dispatch::{self, Asked, Wanted};
+  use agency_server::order_run::dispatch;
+  use agency_server::order_run::dispatch::{Asked, Wanted};
 
   let scratch = crate::support::scratch::Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

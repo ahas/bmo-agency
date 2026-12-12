@@ -3,8 +3,8 @@
 //! the owner's private room as well where its orderer is another room, and a question past its due time or
 //! settled on its recommendation told to the question's orderer.
 
-use agency_server::job_end::delivered_with;
-use agency_server::job_notices::{
+use agency_jobs::job_end::delivered_with;
+use agency_jobs::job_notices::{
   agent_refused, awaits_close, closed, failed, long_reviews, long_starts, moved, owner_hears_failure,
   paused, question, question_due, question_settled, role_unknown, tell_waiting, unlaunchable, waiting,
 };

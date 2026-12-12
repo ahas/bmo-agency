@@ -10,8 +10,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agency_server::control::loans::{Borrower, Lending, lend_job, wire_job};
-use agency_server::control::work::{launched, publish};
+use agency_jobs::control::loans::{Borrower, Lending, lend_job, wire_job};
+use agency_jobs::control::work::{launched, publish};
 use agency_server::now_ms;
 use agency_server::places::loan_branch::standing_branch;
 use agency_server::queue::holds::release_ended;

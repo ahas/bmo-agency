@@ -2,7 +2,8 @@
 //! an agent row holds」): no two agents of one owner are shown alike, case aside, while another owner's agent
 //! may be shown by the same name.
 
-use agency_server::role_agents::{self, RoleAgent};
+use agency_server::role_agents;
+use agency_server::role_agents::RoleAgent;
 
 use crate::support::scratch::Scratch;
 

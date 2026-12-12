@@ -2,7 +2,8 @@
 //! room's rounds for good, so none opens a turn a closed supply could only fail; no source left is told once while
 //! it stays so, whatever number of runs find none, and told afresh once a run of the supervisor there went out again.
 
-use agency_server::supply::told::{self, Told};
+use agency_server::supply::told;
+use agency_server::supply::told::Told;
 use agency_server::supply::{Closed, Shortfall};
 use serde_json::Value;
 

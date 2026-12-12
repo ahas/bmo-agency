@@ -28,6 +28,11 @@ them.
 - **The role slots are a module of the server, not a crate.** Their dispatch shares the request, the roles,
   the provider orders and the routes with the control routes, so a crate boundary between them would be a
   cycle.
+- **The job pipeline stands above the service.** `crates/jobs` takes an item, seats each stage, reviews, closes and
+  reports; it starts, sends and hears its turns through the session contract and names `crates/server` freely,
+  which names nothing of it. What the service owes the pipeline, a moment of a job's turn or a change of the agents,
+  is told at a hook point of `job_listener`, which `job_turn` answers; what the service reads of the jobs stands in
+  `job_facts`.
 - **No other service's code.** Among other repositories only the base libraries `bmo-app-transport`,
   `bmo-chat`, `bmo-chat-client`, `bmo-secret-shapes`, `bmo-chain`, `bmo-app-service` and `bmo-ui` may be
   depended on or imported, and the Rust side may

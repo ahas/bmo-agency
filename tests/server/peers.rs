@@ -579,7 +579,7 @@ impl Recording {
 // launched the job is none of its business (docs/agent-control.md, 「Words for a running job」).
 #[tokio::test]
 async fn a_job_s_reference_is_read_for_the_supervisor_that_ordered_its_item() {
-  use agency_server::control::work::referenced;
+  use agency_jobs::control::work::referenced;
 
   let gate = Recording::default();
   let instruction = json!({ "repository": "agency", "sentences": ["Name the supervisor."] });
@@ -627,7 +627,7 @@ impl Sheet {
 // turn too.
 #[tokio::test]
 async fn a_job_takes_the_sheet_of_the_supervisor_it_works_for_even_with_no_instruction() {
-  use agency_server::control::work::referenced;
+  use agency_jobs::control::work::referenced;
 
   let gate = Sheet::default();
   let prompt = referenced(&gate, "bmo", &json!({}), "the prompt").await;
@@ -646,7 +646,7 @@ async fn a_job_takes_the_sheet_of_the_supervisor_it_works_for_even_with_no_instr
 #[tokio::test]
 async fn the_job_reading_follows_the_reference_and_brain_switches_of_whom_it_works_for() {
   use crate::support::{grounds::ground_on, scratch::Scratch};
-  use agency_server::control::work::reading_reaches;
+  use agency_jobs::control::work::reading_reaches;
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

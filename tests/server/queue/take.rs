@@ -10,12 +10,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
+use agency_jobs::queue::take;
+use agency_jobs::queue::take::{Ask, START, WAIT};
+use agency_jobs::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL};
 use agency_server::queue::GLOBAL_PLACE;
 use agency_server::queue::orderer::JobService;
-use agency_server::queue::take::{self, Ask, START, WAIT};
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
-use agency_server::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL};
 use agency_server::{now_ms, outbox};
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
@@ -911,7 +912,7 @@ async fn minute_pass(
   vars: &BTreeMap<String, String>,
   front: &Arc<agency_server::control::Front>,
 ) -> Result<(), String> {
-  agency_server::watches::queue_idle::pass(
+  agency_jobs::watches::queue_idle::pass(
     db,
     vars,
     &crate::support::gates::none(),
@@ -2349,8 +2350,8 @@ async fn a_label_merge_is_asked_of_the_route_that_merges_and_reads_what_is_refus
 // failed, says it on that item's row, and tells the owner once — again only when the set of failures changed.
 #[tokio::test]
 async fn an_item_the_take_cannot_work_says_so_and_holds_nothing_else_up() {
-  use agency_server::watches::queue_idle;
-  use agency_server::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
+  use agency_jobs::watches::queue_idle;
+  use agency_jobs::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
 
   let peers = Peers::default();
   let vars = stand(&peers).await;
@@ -2434,8 +2435,8 @@ async fn an_item_the_take_cannot_work_says_so_and_holds_nothing_else_up() {
 // every time a seat comes and goes (docs/agent-control.md, 「A take that cannot work an item says so」).
 #[tokio::test]
 async fn a_failure_stands_until_the_road_that_failed_it_is_worked() {
-  use agency_server::watches::queue_idle;
-  use agency_server::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
+  use agency_jobs::watches::queue_idle;
+  use agency_jobs::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
 
   let peers = Peers::default();
   let vars = stand(&peers).await;
@@ -2515,8 +2516,8 @@ async fn a_failure_stands_until_the_road_that_failed_it_is_worked() {
 // since the store is often the thing such a look could not reach.
 #[tokio::test]
 async fn a_look_that_cannot_run_is_told_once_it_has_stood_and_let_go_when_it_runs() {
-  use agency_server::watches::queue_idle;
-  use agency_server::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
+  use agency_jobs::watches::queue_idle;
+  use agency_jobs::watches::queue_idle::TAKE_FAILED_OWED as TAKE_FAILED;
   use policy::queue_idle::QUEUE_IDLE;
 
   let peers = Peers::default();
@@ -2788,7 +2789,7 @@ async fn a_wait_ends_by_itself_when_what_it_named_has_come() {
 // screen has fixed words for.
 #[tokio::test]
 async fn a_seat_whose_engine_is_full_asks_nothing_and_the_reason_names_the_server() {
-  use agency_server::watches::queue_idle;
+  use agency_jobs::watches::queue_idle;
 
   let mut read = standing(vec![item(80, GLOBAL_PLACE)], vec![seat("coder-a", Some(GLOBAL_PLACE))]);
   read.limited = ["coder-a".to_owned()].into_iter().collect();

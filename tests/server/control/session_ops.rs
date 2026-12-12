@@ -511,7 +511,8 @@ async fn work_a_caller_lets_go_of_is_carried_to_its_end() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_roles_start_runs_on_the_slot_it_names() {
   use agency_server::control::session_ops::on_slot;
-  use agency_server::order_run::dispatch::{self, Asked, Wanted};
+  use agency_server::order_run::dispatch;
+  use agency_server::order_run::dispatch::{Asked, Wanted};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

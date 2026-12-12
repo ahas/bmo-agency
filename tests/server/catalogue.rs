@@ -11,7 +11,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use agency_server::catalogue::{self, Asks, Fault, Reader};
+use agency_server::catalogue;
+use agency_server::catalogue::{Asks, Fault, Reader};
 use agency_server::catalogue_github;
 use agency_server::personal_apps;
 use agency_server::places::Ground;

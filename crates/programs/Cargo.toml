@@ -1,0 +1,29 @@
+[package]
+name = "agency-programs"
+description = "The agency server and its verb line, the agency service and the job pipeline linked into each."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "agency-server"
+path = "src/agency-server.rs"
+test = false
+
+[[bin]]
+name = "bmo-agency"
+path = "src/bmo-agency.rs"
+test = false
+
+[dependencies]
+agency-jobs = { path = "../jobs" }
+agency-server = { path = "../server" }
+bmo-agency-client.workspace = true
+clap.workspace = true
+harness-providers = { path = "../harness-providers" }
+herdr = { path = "../herdr" }
+policy = { path = "../policy" }
+rmcp.workspace = true
+store = { path = "../store" }
+tokio.workspace = true

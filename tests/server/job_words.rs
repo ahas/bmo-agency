@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use agency_jobs::job_words;
+use agency_jobs::job_words::Note;
+use agency_jobs::words;
 use agency_server::door::aside;
 use agency_server::door::turn::AsideOutcome;
-use agency_server::job_words::{self, Note};
 use agency_server::now_ms;
 use agency_server::peers::gate::NoGate;
 use agency_server::turn_pickup::{InFlight, keep};
-use agency_server::words;
 
 use crate::support::gates;
 use crate::support::scratch::Scratch;

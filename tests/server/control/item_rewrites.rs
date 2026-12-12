@@ -2,7 +2,7 @@
 //! item's own words and the words the instruction was said in; what it names alone moves, what it leaves stands, and
 //! the answer carries the judgement the save cannot make.
 
-use agency_server::control::item_rewrites::{save_of, unsaid};
+use agency_jobs::control::item_rewrites::{save_of, unsaid};
 use axum::http::StatusCode;
 use bmo_agency_client::{ConversationPiece, ItemRewriteAsk};
 use policy::job_review::JOB_REVIEW;

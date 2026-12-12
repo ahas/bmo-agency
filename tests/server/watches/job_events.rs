@@ -12,9 +12,9 @@
 //! working turn; a held item's ended wait told once to its orderer; and an item's title asked of the gate as the
 //! item is raised or changed.
 
+use agency_jobs::watches::job_events::{CURSOR_KEY, DEPLOY_OWED, QUESTION_OWED};
 use agency_server::outbox::owed;
 use agency_server::queue::settings;
-use agency_server::watches::job_events::{CURSOR_KEY, DEPLOY_OWED, QUESTION_OWED};
 use serde_json::{Value, json};
 
 use crate::support::peers::{item, stand};
@@ -30,7 +30,7 @@ async fn pass(
   let home = tempfile::TempDir::new().unwrap();
   let front = crate::support::grounds::front_on(db, home.path());
 
-  agency_server::watches::job_events::pass(db, vars, &crate::support::gates::none(), &front).await
+  agency_jobs::watches::job_events::pass(db, vars, &crate::support::gates::none(), &front).await
 }
 
 fn event(id: i64, kind: &str, data: Value) -> Value {
@@ -882,9 +882,7 @@ async fn a_note_added_to_a_running_job_s_item_is_kept_before_the_cursor_moves_an
   }
 
   assert_eq!(
-    agency_server::job_words::carried(db, &agency_server::peers::gate::NoGate, 64)
-      .await
-      .text,
+    agency_jobs::job_words::carried(db, &agency_server::peers::gate::NoGate, 64).await.text,
     None
   );
 
@@ -974,7 +972,7 @@ async fn an_item_s_title_is_asked_of_the_gate_as_it_is_raised_or_its_fields_chan
   let home = tempfile::TempDir::new().unwrap();
   let front = crate::support::grounds::front_on(db, home.path());
 
-  agency_server::watches::job_events::pass(db, &vars, &gate, &front).await.unwrap();
+  agency_jobs::watches::job_events::pass(db, &vars, &gate, &front).await.unwrap();
 
   // The titles are asked in tasks of their own, which run once the pass lets the runtime go.
   for _ in 0..100 {

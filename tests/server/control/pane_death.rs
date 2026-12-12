@@ -5,9 +5,9 @@
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 
+use agency_jobs::control::work::pane_died;
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::control::work::pane_died;
 use agency_server::places::Ground;
 use harness_providers::Machine;
 

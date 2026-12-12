@@ -2,7 +2,8 @@
 //! the gate answers kept as one, the switches an agent's turn reads from it, and the reasoning a gate's name
 //! does not own.
 
-use agency_server::gate_kinds::{self, Kind};
+use agency_server::gate_kinds;
+use agency_server::gate_kinds::Kind;
 use bmo_gate_client::Gate;
 
 use crate::support::gates::{self, Declaring};

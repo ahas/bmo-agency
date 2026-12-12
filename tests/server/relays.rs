@@ -4,7 +4,8 @@
 use std::sync::Mutex;
 
 use agency_server::conversational::{Scope as TurnScope, Settings, Shape};
-use agency_server::relays::{self, Verdict};
+use agency_server::relays;
+use agency_server::relays::Verdict;
 use agent_session::{
   Fault, FaultKind, Outcome, Scope, Session as SessionRow, SessionId, Sessions, Start, State, Turn, TurnEnd,
 };

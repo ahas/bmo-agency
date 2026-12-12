@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use agency_server::control::preamble::{Bench, Head, Here, Tree};
-use agency_server::control::work::launched;
+use agency_jobs::control::preamble::{Bench, Head, Here, Tree};
+use agency_jobs::control::work::launched;
 use agency_server::now_ms;
 use policy::fill_marks;
 use policy::job_prompt::JOB_PROMPT;
@@ -471,7 +471,7 @@ async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while
     &ground,
     Some(sessions.clone()),
     32,
-    Some(agency_server::job_review::Turn {
+    Some(agency_jobs::job_review::Turn {
       words: "Do stage two now.".to_owned(),
       resume: Some(left),
       fresh: false,

@@ -12,7 +12,8 @@ use agency_server::config::Config;
 use agency_server::control::{Front, router};
 use agency_server::now_ms;
 use agency_server::places::Ground;
-use agency_server::run_ledger::{self, Closing, Opening, Search, Spent};
+use agency_server::run_ledger;
+use agency_server::run_ledger::{Closing, Opening, Search, Spent};
 use harness_providers::Machine;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -92,14 +93,14 @@ async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &
 }
 
 // The stage the job's next turn works, as its row stands: what the runner keeps on the run it opens with
-// (crates/server/src/control/work.rs).
+// (crates/jobs/src/control/work.rs).
 async fn worked(scratch: &Scratch, job: i64) -> Value {
-  json!(agency_server::job_review::stage_worked(scratch.db(), job).await.expect("the row reads"))
+  json!(agency_jobs::job_review::stage_worked(scratch.db(), job).await.expect("the row reads"))
 }
 
 // A stage that ran on hands the next one over in the same writing, and the row stands at that stage before
 // its turn goes out: the handed-over turn's run keeps the next stage, not the one that ran on. The standing is
-// what the run-on's one writing leaves (crates/server/src/job_review.rs, `ran_out`), and this is what a turn
+// what the run-on's one writing leaves (crates/jobs/src/job_review.rs, `ran_out`), and this is what a turn
 // opening from it works; the running-on itself is told in `control::job_reviews`.
 #[tokio::test]
 async fn a_stage_that_ran_on_leaves_the_next_turn_to_work_the_stage_it_handed_over() {
@@ -188,7 +189,7 @@ async fn a_final_report_over_an_unreadable_plan_works_no_stage() {
     )
     .await;
 
-  let why = agency_server::job_review::stage_worked(scratch.db(), 93)
+  let why = agency_jobs::job_review::stage_worked(scratch.db(), 93)
     .await
     .expect_err("it cannot be read");
 

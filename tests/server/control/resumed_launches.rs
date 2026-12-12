@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use agency_server::control::{Front, router};
 use agency_server::now_ms;
-use agency_server::turn_marks::{self, Mark};
+use agency_server::turn_marks;
+use agency_server::turn_marks::Mark;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 

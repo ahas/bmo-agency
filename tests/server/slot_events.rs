@@ -4,7 +4,8 @@
 
 use std::collections::HashSet;
 
-use agency_server::order_run::dispatch::{self, Asked, COWORK, Seats, SlotRequestChanged, Wanted};
+use agency_server::order_run::dispatch;
+use agency_server::order_run::dispatch::{Asked, COWORK, Seats, SlotRequestChanged, Wanted};
 use serde_json::{Value, json};
 
 use crate::support::grounds::{deepseek_balance, seeded};

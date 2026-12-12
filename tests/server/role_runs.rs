@@ -228,7 +228,8 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
 // (docs/role-agents.md, 「What an agent is」; docs/account-isolation.md, 「The scope」).
 #[tokio::test]
 async fn a_turn_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_foreign() {
-  use agency_server::order_run::dispatch::{self, Asked, Wanted};
+  use agency_server::order_run::dispatch;
+  use agency_server::order_run::dispatch::{Asked, Wanted};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
