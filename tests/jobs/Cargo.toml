@@ -8,9 +8,9 @@ publish = false
 autotests = false
 autobins = false
 
-# What the harness shares with the repository's own, and the documents its tests read.
+# The crates this harness tests, what it shares with the repository's own, and the documents its tests read.
 [package.metadata.bmo]
-reads = ["tests/support/**", "skills/**", "policy/**", "prompts/**"]
+reads = ["crates/jobs/**", "crates/programs/**", "tests/support/**", "skills/**", "policy/**", "prompts/**"]
 
 # The library is empty, as the root package's is, and for the same reason.
 [lib]

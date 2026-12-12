@@ -119,6 +119,26 @@ publish = false
 autotests = false
 autobins = false
 
+# The crates this harness tests, so a change of one runs it. The pipeline's crate and the server with the pipeline in it
+# are tested by `tests/jobs`.
+[package.metadata.bmo]
+reads = [
+  "crates/agent-host/**",
+  "crates/agent-session/**",
+  "crates/cache-siren/**",
+  "crates/client/**",
+  "crates/harness-machine/**",
+  "crates/harness-providers/**",
+  "crates/herdr/**",
+  "crates/llm-gateway/**",
+  "crates/node-link/**",
+  "crates/pane-head/**",
+  "crates/policy/**",
+  "crates/server/**",
+  "crates/store/**",
+  "crates/tool-call/**",
+]
+
 # The package's library is empty. It stands so the test target's dev-dependency on this package can turn on
 # `test-binaries`: Cargo turns a feature on through a dependency only where the package depended on has a
 # library.
