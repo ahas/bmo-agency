@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use store::all;
 
-use crate::job_end::{address, token};
+use crate::peers::named::address;
+use crate::peers::named::token;
 
 /// The variable naming the webhook secret, and the one naming the file it stands in.
 pub const SECRET: &str = "BMO_GITHUB_WEBHOOK_SECRET";

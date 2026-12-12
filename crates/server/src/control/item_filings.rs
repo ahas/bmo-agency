@@ -16,14 +16,14 @@ use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer};
-use crate::job_end::{address, token};
+use crate::peers::named::address;
+use crate::peers::named::token;
 use crate::places::Ground;
+use crate::queue::orderer::ORDERED_BY;
 use crate::turn_marks;
 
 /// The label naming the account whose supervisor filed the item, agency's alone.
 pub const ACCOUNT: &str = "account";
-/// The label naming the supervisor that filed the item, agency's alone: whoever tells of the item has its voice.
-pub const ORDERED_BY: &str = "ordered-by";
 
 /// A name the ask gives, trimmed; none where it is left out or blank.
 fn given(name: Option<&String>) -> Option<&str> {

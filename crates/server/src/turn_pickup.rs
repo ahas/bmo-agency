@@ -404,7 +404,7 @@ pub fn hook_round_end(
   }) = round.filter(|_| span_named(&record_of(&place.path).1, &turn.run).is_none())
   else {
     *rest = RoundRest::default();
-    crate::watches::machine_turn::park(&turn.run, false);
+    crate::turn_waits::park(&turn.run, false);
 
     return None;
   };
@@ -414,7 +414,7 @@ pub fn hook_round_end(
 
   // A program resting while the round waits only for its own background work is no work of its agent's, on a
   // picked-up turn as on a live one (docs/role-agents.md, 「When an agent is busy」).
-  crate::watches::machine_turn::park(&turn.run, going && at_rest);
+  crate::turn_waits::park(&turn.run, going && at_rest);
 
   // This wait reads the place's hooks with no door standing: it holds no road to the program, so it waits no
   // wake out — the silence bound ends the round, or the session where one can be ended.
@@ -1114,7 +1114,12 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
         };
 
         if let Some(worked) = &worked {
-          crate::job_review::keep_resumption(&ground.db, job, worked, &RESIDENT_TURN.resumed_words).await;
+          let resumes = Moment::Resumes {
+            worked: worked.clone(),
+            words: RESIDENT_TURN.resumed_words.clone(),
+          };
+
+          job_listener::tell(ground, Some(job), resumes).await;
         }
 
         let_go(
@@ -1191,7 +1196,7 @@ async fn let_go(ground: &Ground, turn: &InFlight, own: Option<&OwnPane>, why: &s
 /// The session a job's turn a standing program carried worked in, read off that turn's open row, since such a turn
 /// has no pane of its own: the session the row went out on, else the one the record the program writes names, on
 /// the provider, model and effort the row names; none where no open row is a standing program's.
-pub fn resident_worked(rows: &[Row]) -> Option<crate::job_review::Resumed> {
+pub fn resident_worked(rows: &[Row]) -> Option<crate::job_listener::Resumed> {
   rows.iter().find_map(|row| {
     let resident = row.body.get("resident").filter(|resident| resident.is_object())?;
     let written = resident
@@ -1206,7 +1211,7 @@ pub fn resident_worked(rows: &[Row]) -> Option<crate::job_review::Resumed> {
       .or(written)
       .filter(|session| !session.is_empty())?;
 
-    Some(crate::job_review::Resumed {
+    Some(crate::job_listener::Resumed {
       provider: row.text("provider").unwrap_or_default().to_owned(),
       account: None,
       model: row.text("model").unwrap_or_default().to_owned(),
@@ -1219,10 +1224,10 @@ pub fn resident_worked(rows: &[Row]) -> Option<crate::job_review::Resumed> {
 
 /// The session a job's turn whose program went away is resumed on: the one the transcript its program wrote
 /// names, on the provider, model and effort its execution row names.
-pub fn resumed_from(own: &OwnPane) -> crate::job_review::Resumed {
+pub fn resumed_from(own: &OwnPane) -> crate::job_listener::Resumed {
   let written = own.transcript.file_stem().map(|stem| stem.to_string_lossy().into_owned());
 
-  crate::job_review::Resumed {
+  crate::job_listener::Resumed {
     provider: own.provider.clone(),
     account: None,
     model: own.model.clone(),
@@ -1609,9 +1614,7 @@ async fn followed(
         eprintln!("{}: job {job} was not marked stopped for its loop: {}", turn.run, refused.detail);
       }
 
-      if let Err(why) = crate::job_rows::ended_by_loop(&ground.db, job).await {
-        eprintln!("{}: job {job}'s loop was not kept as why it ended: {}", turn.run, why.detail);
-      }
+      job_listener::tell(ground, Some(job), Moment::Looped).await;
 
       println!("{}: {}", turn.run, why);
       following.log.write(&ground.db, Line::note(&why)).await;
@@ -1873,7 +1876,7 @@ pub async fn watch_tools(
 
   // A turn waiting on shell commands alone asks nothing of the model, on a picked-up turn as on a live one
   // (docs/role-agents.md, 「When an agent is busy」).
-  crate::watches::machine_turn::read_calls(&turn.run, records, 0);
+  crate::turn_waits::read_calls(&turn.run, records, 0);
 
   keep_notes(ground, &notes, log).await
 }
@@ -2207,7 +2210,7 @@ async fn filed(ground: &Ground, turn: &InFlight) -> usize {
 pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Came, noted: bool) {
   let db = &ground.db;
 
-  crate::watches::machine_turn::released(&turn.run);
+  crate::turn_waits::released(&turn.run);
   let (written, records) = record_of(&place.path);
   let rows = open_rows(ground, &turn.run).await;
   // What the turn's own program left says of the session it worked in, the road it went out on and the effort it
@@ -2338,11 +2341,12 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
   if let Some(job) = turn.job {
     // The session the program worked in is kept for the review's next turn before the end is written, however
     // that end came: an earlier turn's session never stands in its place.
-    if let Some(worked) = &worked {
-      crate::job_review::session_picked_up(db, job, worked).await;
-    }
+    let ended = Moment::PickedUpEnded {
+      worked,
+      end: Box::new(end),
+    };
 
-    crate::control::work::job_turn_ended(ground, job, end).await;
+    job_listener::tell(ground, Some(job), ended).await;
   }
 
   forget(db, &turn.run, "its end was handed back").await;

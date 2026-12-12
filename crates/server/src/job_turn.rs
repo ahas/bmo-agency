@@ -6,10 +6,12 @@ use std::sync::{Arc, Weak};
 use serde_json::Value;
 
 use crate::door::stall::StallChange;
-use crate::job_listener::{JobMoment, JobRoadLeft, Marked, Moment, RoadLeft};
+use crate::job_listener::{
+  AgentsChanged, JobMoment, JobRoadLeft, Marked, Moment, RoadLeft, SessionHandedOver,
+};
 use crate::job_wake::Telling;
 use crate::places::Ground;
-use crate::{job_checks, job_handoff, job_rows, job_run_failing, job_stall, job_wake};
+use crate::{job_checks, job_handoff, job_review, job_rows, job_run_failing, job_stall, job_wake};
 
 /// The pipeline registered at the points, on the ground its jobs stand on.
 pub fn wire(ground: &Arc<Ground>) {
@@ -30,6 +32,32 @@ pub fn wire(ground: &Arc<Ground>) {
       match kept.upgrade() {
         Some(ground) => road_left(&ground, left).await,
         None => <JobRoadLeft as crate::hooks::HookPoint>::default_answer(left),
+      }
+    }
+  });
+  let kept = Arc::downgrade(ground);
+
+  ground.hooks.register::<SessionHandedOver, _, _>(move |session| {
+    let kept = Weak::clone(&kept);
+
+    async move {
+      if let Some(ground) = kept.upgrade()
+        && let Some(sessions) = ground.sessions.shared()
+      {
+        crate::control::work::handed_over(&ground, sessions.as_ref(), &session).await;
+      }
+    }
+  });
+
+  let kept = Arc::downgrade(ground);
+
+  ground.hooks.register::<AgentsChanged, _, _>(move |()| {
+    let kept = Weak::clone(&kept);
+
+    async move {
+      if let Some(ground) = kept.upgrade() {
+        crate::watches::queue_idle::agents_changed(&ground.db, ground.peers.node.as_ref(), ground.vars())
+          .await;
       }
     }
   });
@@ -64,6 +92,16 @@ pub async fn heard(ground: &Ground, job: i64, moment: Moment) -> Option<Marked> 
     }
     Moment::Killed(stood) => {
       job_wake::tell(db, vars, &member(ground, job).await?, &stood, Telling::Killed).await;
+    }
+    Moment::Waits { hold, begins } => crate::control::work::hold_job(ground, job, Some(hold), begins).await,
+    Moment::WaitsNoMore => crate::control::work::hold_job(ground, job, None, false).await,
+    Moment::Resumes { worked, words } => job_review::keep_resumption(db, job, &worked, &words).await,
+    Moment::PickedUpEnded { worked, end } => {
+      if let Some(worked) = &worked {
+        job_review::session_picked_up(db, job, worked).await;
+      }
+
+      crate::control::work::job_turn_ended(ground, job, *end).await;
     }
     Moment::Ended => {
       let item = item(ground, job).await?;

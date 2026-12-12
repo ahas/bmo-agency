@@ -1015,7 +1015,7 @@ pub async fn brain_supervisor(
 /// asks for the top item of its place」). A job whose item names no orderer stands as its holder, which for such a
 /// launch is that seat; a seat keeps no brain, so an orderer the store holds no supervisor of is none here.
 async fn job_orderer(ground: &Ground, run: &str) -> Result<Option<String>, Refusal> {
-  let orderer = crate::job_words::ORDERER_SQL;
+  let orderer = crate::job_facts::ORDERER_SQL;
   let row = store::one(
     &ground.db,
     &format!(

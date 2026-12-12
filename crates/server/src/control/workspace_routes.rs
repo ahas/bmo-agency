@@ -45,7 +45,7 @@ impl Route for WorkspaceRead {
     let item = item_of(&call)?;
     let ground = call.shared_ground();
     let ground = ground.as_ref();
-    let jobs = crate::job_rows::latest_of_item(&ground.db, item)
+    let jobs = crate::job_facts::latest_of_item(&ground.db, item)
       .await?
       .iter()
       .filter_map(|row| {

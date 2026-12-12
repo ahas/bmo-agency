@@ -18,7 +18,6 @@ use crate::chain_settings::{self, Standing};
 use crate::lines::token::research_supervisor;
 use crate::notice_settings::{self, NoticeSetting};
 use crate::places::Ground;
-use crate::watches::deploy_flush;
 
 /// A switch naming a console secret by its file name: the field a caller reads and writes it by, the chain kind
 /// it stands under and the refusal of a value that names no secret.
@@ -64,8 +63,8 @@ async fn view(ground: &Ground) -> Result<Value, Refused> {
     switches[setting.field] = json!(named);
   }
 
-  switches["deployFlushMinutes"] = json!(deploy_flush::minutes(ground).await);
-  switches["ordererExamines"] = json!(crate::job_review::orderer_examines(&ground.db).await);
+  switches["deployFlushMinutes"] = json!(notice_settings::deploy_flush_minutes(ground).await);
+  switches["ordererExamines"] = json!(crate::notice_settings::orderer_examines(&ground.db).await);
 
   for setting in &notice_settings::ALL {
     switches[setting.field] = json!(setting.in_force(&ground.db).await);
@@ -224,7 +223,7 @@ impl Route for SettingsWrite {
 
       crate::queue::settings::set(
         &ground.db,
-        crate::job_review::ORDERER_EXAMINES_ROW,
+        crate::notice_settings::ORDERER_EXAMINES_ROW,
         &examines.to_string(),
       )
       .await

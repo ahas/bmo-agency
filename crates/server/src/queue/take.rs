@@ -40,15 +40,12 @@ use serde_json::{Value, json};
 use store::{all, one, run};
 
 use crate::control::Front;
-use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::queue::orderer::JobService;
 use crate::queue::settings;
 use crate::role_agents::RoleAgent;
 use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL, open_of};
 
-/// The place the supervisor's own chat works out of.
-pub const GLOBAL_PLACE: &str = "todo";
 /// The label an item carries what a `wait` answer named it waits for, beside its `waiting-why` reason.
 pub const WAITING_FOR_LABEL: &str = "waiting-for";
 /// The answer that lets the seat take the item.
@@ -1048,9 +1045,9 @@ async fn tell(
     ],
   );
   let notice = Notice::instruction(
-    job_notices::tagged(json!({
+    crate::outbox::tagged(json!({
       "room": orderer.room,
-      "said": { "order": job_notices::told(said) },
+      "said": { "order": crate::outbox::one_line(said) },
       "agentName": orderer.ordered_by,
       "sort": "job",
       "kind": ask.notice_kind(orderer.room),
@@ -1226,8 +1223,8 @@ async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> R
           .ok()
           .flatten()
           .as_deref()
-          .and_then(crate::watches::machine_turn::holding)
-          .unwrap_or(crate::watches::machine_turn::HOLDING_MARKED)
+          .and_then(crate::turn_waits::holding)
+          .unwrap_or(crate::turn_waits::HOLDING_MARKED)
       });
       let mut marks: Vec<(&str, String)> = vec![
         ("job", row.try_get::<i64>("", "id").ok()?.to_string()),
@@ -1451,10 +1448,10 @@ async fn refused(
 
   if let Ok(orderer) = service.orderer_of(&json!({ "id": ask.item })).await {
     let notice = Notice::instruction(
-      job_notices::tagged(json!({
+      crate::outbox::tagged(json!({
         "room": orderer.room,
         "said": {
-          "order": job_notices::told(fill_marks(
+          "order": crate::outbox::one_line(fill_marks(
             &QUEUE_IDLE.ask_refused_order,
             &[("agent", &ask.agent), ("item", &ask.item.to_string()), ("said", said)],
           )),
@@ -1803,64 +1800,6 @@ async fn last_ask(db: &DatabaseConnection, item: i64) -> Result<Option<Ask>, Str
   .map(shown)
   .transpose()
   .map_err(|why| why.detail)
-}
-
-/// Why the take's look has not run whole at all: the moment it began, and what the last look that could not run
-/// said.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Stall {
-  /// The moment this cause first stopped a look, in epoch milliseconds.
-  since: i64,
-  /// What the last look that could not run said.
-  said: String,
-}
-
-impl Stall {
-  /// What the last look that could not run said, the sentence the owner is told once the stop has stood.
-  pub fn said(&self) -> &str {
-    &self.said
-  }
-}
-
-/// Where one server's own looks keep their failure, beside the front that runs them. A look that could not run
-/// cannot write the settings rows an item's failure stands in, since the store is often the thing it could not
-/// reach, so the sentence of the whole look has nowhere else to stand (docs/agent-control.md, 「A take that cannot
-/// work an item says so」).
-#[derive(Debug, Default)]
-pub struct Stalls(std::sync::Mutex<Option<Stall>>);
-
-impl Stalls {
-  /// What one look came to. A look that ran lets the stall go. One that could not keeps the moment the cause
-  /// first stopped a look while the sentence is the same, and starts the span again where the cause changed.
-  pub fn noted(&self, outcome: &Result<(), String>, now: i64) {
-    let mut held = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    match outcome {
-      Ok(()) => *held = None,
-      Err(why) if held.as_ref().is_some_and(|stall| stall.said == *why) => {}
-      Err(why) => {
-        *held = Some(Stall {
-          since: now,
-          said: why.clone(),
-        })
-      }
-    }
-  }
-
-  /// The stall as it stands, whether or not it has stood long enough to be told.
-  pub fn held(&self) -> Option<Stall> {
-    self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
-  }
-
-  /// What the owner is told of a look that has stood stopped for `take_stall_seconds`: the sentence of the cause,
-  /// so the next step names what to mend. None where a look has run, or where the stop is young enough that one
-  /// restart of what the queue reads tells nobody.
-  pub fn told(&self, now: i64) -> Option<String> {
-    self
-      .held()
-      .filter(|stall| now - stall.since >= QUEUE_IDLE.take_stall_seconds.saturating_mul(1000))
-      .map(|stall| stall.said)
-  }
 }
 
 /// The answer that could not be carried out kept as its item's failure, so the item says so on its row and the

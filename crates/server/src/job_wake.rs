@@ -12,7 +12,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
 use crate::door::turn::RoundStanding;
-use crate::job_notices::instruction;
+use crate::outbox::instruction;
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::Orderer;
 
@@ -74,7 +74,7 @@ pub async fn tell(
     return;
   }
 
-  let orderer = crate::job_end::orderer(vars, member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, member).await;
   let notice =
     Notice::instruction(told(member, stood, kind, &orderer), Keep::Kept).marked(stood.waited.to_string());
   let what = match kind {

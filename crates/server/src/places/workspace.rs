@@ -502,8 +502,9 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
         ("clash", &clash),
       ],
     );
-    let orderer = crate::job_end::orderer(vars, &serde_json::json!({ "itemId": other })).await;
-    let notice = crate::job_notices::instruction(
+    let orderer =
+      crate::queue::orderer::orderer_of_job(vars, &serde_json::json!({ "itemId": other })).await;
+    let notice = crate::outbox::instruction(
       &format!("workspace-overlap-{item}"),
       other,
       &orderer,

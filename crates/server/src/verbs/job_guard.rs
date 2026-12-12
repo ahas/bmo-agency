@@ -60,7 +60,7 @@ impl StoreGround {
     self
       .job
       .get_or_init(|| async {
-        let run = crate::job_rows::latest_in_run(self.db().await?, self.run.as_deref()?)
+        let run = crate::job_facts::latest_in_run(self.db().await?, self.run.as_deref()?)
           .await
           .inspect_err(|why| eprintln!("job-guard: {why}"))
           .ok()??;
@@ -158,11 +158,11 @@ impl JobGround for StoreGround {
       return Vec::new();
     };
 
-    crate::watches::machine_turn::local_checkouts(db)
+    crate::deployed::local_checkouts(db)
       .await
       .into_iter()
       .filter_map(|(repository, checkout)| {
-        let root = crate::watches::machine_turn::deploy_root(&checkout, home)?;
+        let root = crate::deployed::deploy_root(&checkout, home)?;
 
         Some(DeployTree {
           repository,

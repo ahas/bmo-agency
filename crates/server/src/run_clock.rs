@@ -744,7 +744,7 @@ impl CallAsks {
     let (Some(service), Some(item)) = (&self.questions, item) else { return None };
     let path = format!("/questions?itemId={item}&limit=500");
 
-    let waiting = match crate::job_review::call(service, reqwest::Method::GET, &path, None).await {
+    let waiting = match service.call(reqwest::Method::GET, &path, None).await {
       Ok(page) => page["items"]
         .as_array()
         .into_iter()
@@ -759,7 +759,7 @@ impl CallAsks {
     };
 
     if let Some(question) = waiting {
-      crate::watches::machine_turn::note_answer(&self.turn, question, crate::now_ms());
+      crate::turn_waits::note_answer(&self.turn, question, crate::now_ms());
     }
 
     waiting
@@ -797,7 +797,7 @@ impl CallAsks {
       return Ok(item);
     }
 
-    let item = crate::job_rows::item_of(db, self.job).await?;
+    let item = crate::job_facts::item_of(db, self.job).await?;
 
     self.item = Some(item);
 

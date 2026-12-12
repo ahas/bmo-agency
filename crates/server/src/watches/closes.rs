@@ -137,13 +137,9 @@ pub async fn permitted(
       close.commit.as_deref(),
     )).collect::<Vec<_>>(),
   });
-  let answered: Value = crate::job_review::call(
-    supervisor,
-    reqwest::Method::POST,
-    &format!("/items/{item}/closes"),
-    Some(&asked),
-  )
-  .await?;
+  let answered: Value = supervisor
+    .call(reqwest::Method::POST, &format!("/items/{item}/closes"), Some(&asked))
+    .await?;
 
   Ok(record_of(&answered))
 }
@@ -166,7 +162,8 @@ pub async fn taken_back(
       .collect::<Vec<_>>(),
   });
 
-  crate::job_review::call(supervisor, reqwest::Method::POST, &format!("/items/{item}/closes"), Some(&asked))
+  supervisor
+    .call(reqwest::Method::POST, &format!("/items/{item}/closes"), Some(&asked))
     .await
     .map(drop)
 }
@@ -186,13 +183,9 @@ pub async fn withdrawn(service: &JobService, item: i64) -> Result<Vec<Close>, St
   for close in of(&held).into_iter().filter(|close| close.open() || close.testing()) {
     let asked = json!({ "closes": [move_of(close.repository.as_deref(), None, None)] });
 
-    match crate::job_review::call(
-      service,
-      reqwest::Method::POST,
-      &format!("/items/{item}/closes"),
-      Some(&asked),
-    )
-    .await
+    match service
+      .call(reqwest::Method::POST, &format!("/items/{item}/closes"), Some(&asked))
+      .await
     {
       Ok(_) => taken.push(close),
       Err(why) => failed.push(why),

@@ -477,10 +477,10 @@ pub fn changed_fact(changed: &Changed) -> String {
 
 /// The instruction a session in a room is told of a change of its apps by: the fact of it, with no instruction.
 pub fn changed_instruction(agent: &str, room: i64, changed: &Changed) -> Value {
-  crate::job_notices::tagged(serde_json::json!({
+  crate::outbox::tagged(serde_json::json!({
     "agentName": agent,
     "room": room,
-    "said": { "fact": crate::job_notices::told(changed_fact(changed)) },
+    "said": { "fact": crate::outbox::one_line(changed_fact(changed)) },
     "sort": "notice",
     "kind": "session-apps",
     "summary": policy::chat_line::CHAT_LINE.tools.apps_changed_summary,

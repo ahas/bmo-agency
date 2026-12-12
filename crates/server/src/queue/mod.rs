@@ -15,6 +15,10 @@ pub mod reconcile;
 pub mod routes;
 pub mod running;
 pub mod settings;
+pub mod stalls;
 pub mod stops;
 pub mod take;
 pub mod workers;
+
+/// The place the supervisor's own chat works out of.
+pub const GLOBAL_PLACE: &str = "todo";

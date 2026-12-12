@@ -560,14 +560,14 @@ impl Launcher {
   /// The same launcher for a run of one place: the item's `queue` for an item's launch, and every launch that
   /// carries no item the global place.
   pub fn for_place(mut self, place: &str) -> Self {
-    self.run_place = (place != crate::queue::take::GLOBAL_PLACE).then(|| place.to_owned());
+    self.run_place = (place != crate::queue::GLOBAL_PLACE).then(|| place.to_owned());
 
     self
   }
 
   /// The place a run of this launch is for, whose seats an unnamed run of it takes.
   pub fn run_place(&self) -> &str {
-    self.run_place.as_deref().unwrap_or(crate::queue::take::GLOBAL_PLACE)
+    self.run_place.as_deref().unwrap_or(crate::queue::GLOBAL_PLACE)
   }
 
   /// The agent seated where this launch may take its seat, whatever else it is: one named runs alone may take,
@@ -975,7 +975,7 @@ pub async fn busy<C: ConnectionTrait>(db: &C, role: &str) -> Result<Vec<String>,
     &format!(
       r#"SELECT DISTINCT "seat" FROM "role_slot_requests"
          WHERE "role" = $1 AND "state" = 'active' AND "seat" IS NOT NULL AND {}"#,
-      crate::watches::machine_turn::AT_WORK
+      crate::job_facts::AT_WORK
     ),
     vec![role.into()],
   )

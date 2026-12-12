@@ -223,7 +223,7 @@ async fn waited(ground: &Ground, job: i64) -> Option<String> {
 
   if let Some(waiting) = waiting {
     let line = match (waiting.kind, waiting.question) {
-      (job_waits::ANSWER, Some(question)) => fill_marks(
+      (crate::job_hold::ANSWER, Some(question)) => fill_marks(
         &log.wait_question,
         &[("question", &question.to_string()), ("since", &since_of(waiting.since))],
       ),
@@ -513,14 +513,7 @@ pub async fn noted(ground: &Ground, job: i64, item: i64, handoff: &Handoff) {
     "labels": { "kind": JOB_HANDOFF.kind, "job": job.to_string(), "source": handoff.source.word() },
   });
 
-  match crate::job_review::call(
-    &service,
-    reqwest::Method::POST,
-    &format!("/items/{item}/notes"),
-    Some(&note),
-  )
-  .await
-  {
+  match service.call(reqwest::Method::POST, &format!("/items/{item}/notes"), Some(&note)).await {
     Ok(_) => println!("job {job}: its handoff was noted on item {item} ({})", handoff.source.word()),
     Err(why) => eprintln!("job {job}: its handoff was not noted on item {item}: {why}"),
   }
@@ -561,7 +554,7 @@ pub async fn of_item(ground: &Ground, item: i64) -> Option<String> {
       Some(after) => format!("/items/{item}/notes?limit=500&after={after}"),
       None => format!("/items/{item}/notes?limit=500"),
     };
-    let page = match crate::job_review::call(&service, reqwest::Method::GET, &path, None).await {
+    let page = match service.call(reqwest::Method::GET, &path, None).await {
       Ok(page) => page,
       Err(why) => {
         eprintln!("item {item}: its notes were not read for a handoff: {why}");

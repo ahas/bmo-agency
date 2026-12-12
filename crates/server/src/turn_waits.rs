@@ -1,0 +1,282 @@
+//! What each run's turn this process carries waits on, as its watches read it: its own background work, or the
+//! shell commands it holds open. Kept in the process alone.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use serde_json::Value;
+
+use crate::door::tool_clock::tool_uses;
+
+/// The runs whose program has ended its turn and rests while the round waits only for its own background work,
+/// as each round's watch names them; and the runs whose turn waits on shell commands alone, as the turn's watch
+/// reads its open calls. Kept in the process, since the watches that name them and this one stand in the same
+/// server, and a restart picks every turn up again with watches of its own.
+///
+/// Beside the two sets the same watches keep what each wait is made of, so a read of where an item stands says
+/// what its job waits on and from when without reading a sentence: the commands a turn holds open with their own
+/// moments and words, what the rest's watch last read of each background command's log, and the question a call
+/// was seen waiting on. They stand on their own for a run the sets leave, and every one of them is let go when
+/// its turn ends.
+static PARKED: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
+static IN_COMMAND: LazyLock<Mutex<BTreeSet<String>>> = LazyLock::new(|| Mutex::new(BTreeSet::new()));
+static COMMANDS: LazyLock<Mutex<BTreeMap<String, CommandTurn>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+static LOGS: LazyLock<Mutex<BTreeMap<String, BTreeMap<String, LogFacts>>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+static ANSWERS: LazyLock<Mutex<BTreeMap<String, Answer>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+static RESTS: LazyLock<Mutex<BTreeMap<String, Vec<RestRun>>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+static RESTING_SINCE: LazyLock<Mutex<BTreeMap<String, i64>>> =
+  LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+fn note(set: &Mutex<BTreeSet<String>>, run: &str, standing: bool) {
+  let mut runs = set.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if standing {
+    runs.insert(run.to_owned());
+  } else {
+    runs.remove(run);
+  }
+}
+
+/// Says whether the run `run` waits on its own background work alone, its program resting. The moment the rest
+/// began is kept from the first call that says so, and it and the commands read for it go with the last that says
+/// the run rests no more.
+pub fn park(run: &str, parked: bool) {
+  note(&PARKED, run, parked);
+
+  let mut since = RESTING_SINCE.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if parked {
+    since.entry(run.to_owned()).or_insert_with(crate::now_ms);
+  } else {
+    since.remove(run);
+    RESTS.lock().unwrap_or_else(PoisonError::into_inner).remove(run);
+  }
+}
+
+/// The moment the run `run`'s present rest began, as this process first read it resting; none where it does not
+/// rest.
+pub fn resting_since(run: &str) -> Option<i64> {
+  RESTING_SINCE.lock().unwrap_or_else(PoisonError::into_inner).get(run).copied()
+}
+
+/// The runs waiting on their own background work alone, as they stand now.
+pub fn parked() -> BTreeSet<String> {
+  PARKED.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// One shell command a turn holds open, as its record names it: what it runs, the words its program gave it for
+/// what it is, and the moment its call was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+  pub command: String,
+  pub description: Option<String>,
+  pub at: i64,
+}
+
+/// What this process reads of the commands a run's turn stands in: the moment the oldest of them was made, which
+/// is where the wait they stand for began, and each command beside its own words. No entry where the run stands
+/// in nothing, or where its record says no moment for any open call.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandTurn {
+  pub since: i64,
+  pub commands: Vec<Command>,
+}
+
+/// What the rest's own watch read of one background command's log: the moment it was last seen growing and what
+/// the runner counted, where it prints counts. Its path is none of this: what a person reads of a run is how far
+/// it has come and when it last wrote, not where on this machine its log stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LogFacts {
+  pub wrote_at: i64,
+  pub passed: Option<i64>,
+  pub failed: Option<i64>,
+}
+
+/// One shell command a resting round waits on, as the round's record names it: the task its program runs it
+/// under, its command line, the words its program gave it for what it is, and the moment it was moved into the
+/// background.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestRun {
+  pub task: String,
+  pub command: String,
+  pub description: Option<String>,
+  pub at: i64,
+}
+
+/// The question a run's own turn is waiting on, and the moment its call was first seen waiting there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answer {
+  pub question: i64,
+  pub since: i64,
+}
+
+/// Reads the run `run`'s open calls off its turn's `records` from `from`: the run stands in a shell command while
+/// it has a call open and every one of them names a shell command, a subagent or any other tool it waits on
+/// being work on the model. The same reading keeps what each command is and from when it has stood, which is what
+/// a wait told of it is made of; a run standing in nothing keeps neither.
+pub fn read_calls(run: &str, records: &[Value], from: usize) {
+  let open = tool_uses(records, from);
+  let commands: Vec<Command> = open
+    .iter()
+    .filter_map(|used| {
+      let command = used.input.get("command").and_then(Value::as_str)?;
+
+      Some(Command {
+        command: command.to_owned(),
+        description: used
+          .input
+          .get("description")
+          .and_then(Value::as_str)
+          .map(str::trim)
+          .filter(|said| !said.is_empty())
+          .map(str::to_owned),
+        at: used.started_at?,
+      })
+    })
+    .collect();
+  let in_command =
+    !open.is_empty() && open.iter().all(|used| used.input.get("command").and_then(Value::as_str).is_some());
+
+  note(&IN_COMMAND, run, in_command);
+
+  // A command kept of a run the reading leaves is no wait: a turn standing in one command beside a subagent
+  // works on the model, and only a turn whose every open call is a shell command stands in a command.
+  let turn = match (in_command, commands.iter().map(|command| command.at).min()) {
+    (true, Some(since)) => Some(CommandTurn { since, commands }),
+    _ => None,
+  };
+
+  note_turn(run, turn);
+}
+
+/// The run `run`'s turn stands in the shell commands `turn` reads, or in nothing where it reads none.
+fn note_turn(run: &str, turn: Option<CommandTurn>) {
+  let mut standing = COMMANDS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  match turn {
+    Some(turn) => standing.insert(run.to_owned(), turn),
+    None => standing.remove(run),
+  };
+}
+
+/// The run `run`'s turn stands in shell commands, as this process last read them; none where it does not, or
+/// where its record has said no moment for the calls it holds open.
+pub fn command_turn(run: &str) -> Option<CommandTurn> {
+  COMMANDS.lock().unwrap_or_else(PoisonError::into_inner).get(run).cloned()
+}
+
+/// The rest's own watch read the commands the run `run` rests on as `logs`, each under the task its program named
+/// it by: what it read stands in place of what it read before, and an empty reading lets the run's whole entry go.
+pub fn note_logs(run: &str, logs: BTreeMap<String, LogFacts>) {
+  let mut read = LOGS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if logs.is_empty() {
+    read.remove(run);
+  } else {
+    read.insert(run.to_owned(), logs);
+  }
+}
+
+/// The rest's own watch read the shell commands the run `run` rests on as `runs`: what it read stands in place of
+/// what it read before, and an empty reading lets the run's entry go.
+pub fn note_rests(run: &str, runs: Vec<RestRun>) {
+  let mut read = RESTS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  if runs.is_empty() {
+    read.remove(run);
+  } else {
+    read.insert(run.to_owned(), runs);
+  }
+}
+
+/// The shell commands the run `run` rests on, as the rest's own watch last read them off its record, oldest
+/// first; none where it reads none, whatever else the round waits on.
+pub fn rests(run: &str) -> Vec<RestRun> {
+  let mut runs = RESTS
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner)
+    .get(run)
+    .cloned()
+    .unwrap_or_default();
+
+  runs.sort_by_key(|rest| rest.at);
+  runs
+}
+
+/// What the rest's own watch last read of the background commands the run `run` rests on, by their task; nothing
+/// where it has read none, which is also the answer for a run resting on a place standing on a node.
+pub fn logs(run: &str) -> BTreeMap<String, LogFacts> {
+  LOGS
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner)
+    .get(run)
+    .cloned()
+    .unwrap_or_default()
+}
+
+/// The run `run`'s call was seen waiting on the answer to its own question `question`, first at `since`.
+pub fn note_answer(run: &str, question: i64, since: i64) {
+  let held = Answer { question, since };
+  let mut waiting = ANSWERS.lock().unwrap_or_else(PoisonError::into_inner);
+
+  match waiting.get(run) {
+    // The same question seen again: its wait began at the first reading of it, not at this one.
+    Some(kept) if kept.question == question => {}
+    _ => {
+      waiting.insert(run.to_owned(), held);
+    }
+  }
+}
+
+/// What the run `run`'s turn was last seen waiting on an answer to: its question and from when.
+pub fn answer(run: &str) -> Option<Answer> {
+  ANSWERS.lock().unwrap_or_else(PoisonError::into_inner).get(run).copied()
+}
+
+/// The runs whose turn waits on shell commands alone, as they stand now.
+pub fn in_command() -> BTreeSet<String> {
+  IN_COMMAND.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// The run `run`'s turn has ended: it neither rests nor waits on anything until a turn of it is read again.
+pub fn released(run: &str) {
+  park(run, false);
+  note(&IN_COMMAND, run, false);
+  note_turn(run, None);
+  note_logs(run, BTreeMap::new());
+
+  ANSWERS.lock().unwrap_or_else(PoisonError::into_inner).remove(run);
+}
+
+/// Which part of the machine's turn holds a run, as the code a line telling it puts words to: its program
+/// resting on its own background work, its turn waiting on shell commands alone, or, marked with nothing of
+/// this process naming it (a turn taken up across a restart, or a mark left by one before it), standing in the
+/// machine's turn simply.
+pub const HOLDING_WORK: &str = "work";
+
+pub const HOLDING_COMMAND: &str = "command";
+
+pub const HOLDING_MARKED: &str = "marked";
+
+/// Which part of this process's reading holds the run `run`, by its code; none where no part names it. A queue
+/// reading a seat's own job asks this beside the job's stored mark, so a seat is told as resting only while a
+/// watch of this server names the part that rests.
+pub fn holding(run: &str) -> Option<&'static str> {
+  let rests =
+    |set: &Mutex<BTreeSet<String>>| set.lock().unwrap_or_else(PoisonError::into_inner).contains(run);
+
+  if rests(&PARKED) {
+    Some(HOLDING_WORK)
+  } else if rests(&IN_COMMAND) {
+    Some(HOLDING_COMMAND)
+  } else {
+    None
+  }
+}

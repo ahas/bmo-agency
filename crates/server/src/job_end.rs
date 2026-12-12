@@ -16,43 +16,10 @@ use store::run;
 
 use crate::order_run::dispatch;
 use crate::outbox::{Keep, Notice};
+use crate::peers::named::address;
+use crate::peers::named::test_ground;
+use crate::peers::named::token;
 use crate::places::Ground;
-
-fn setting<'a>(vars: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
-  vars.get(name).map(String::as_str).map(str::trim).filter(|value| !value.is_empty())
-}
-
-/// Whether these settings stand a test's server: a ground a test stands reaches no peer, whatever its
-/// environment names, so a test never posts into a room or a queue a person holds.
-pub(crate) fn test_ground(vars: &BTreeMap<String, String>) -> bool {
-  setting(vars, "BMO_TEST_GROUND").is_some_and(|set| set == "1")
-}
-
-/// The token a peer is called with: a value the deployment names, or the file it names.
-pub(crate) fn token(vars: &BTreeMap<String, String>, variable: &str, file: &str) -> Option<String> {
-  if test_ground(vars) {
-    return None;
-  }
-
-  if let Some(token) = setting(vars, variable) {
-    return Some(token.to_owned());
-  }
-
-  setting(vars, file)
-    .and_then(|path| std::fs::read_to_string(path).ok())
-    .map(|token| token.trim().to_owned())
-    .filter(|token| !token.is_empty())
-}
-
-pub(crate) fn address(vars: &BTreeMap<String, String>, variable: &str) -> Option<String> {
-  if test_ground(vars) {
-    eprintln!("{variable}: a test ground reaches no peer; the call is not made");
-
-    return None;
-  }
-
-  setting(vars, variable).map(|url| url.trim_end_matches('/').to_owned())
-}
 
 /// The slot a job's run holds given back as the job's end is written (docs/role-slots.md, 「The line」): every
 /// request asked under the job's owner given back as that owner's release gives it back, kept with the reason
@@ -246,7 +213,7 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
     return;
   }
 
-  let mut orderer = orderer(vars, member).await;
+  let mut orderer = crate::queue::orderer::orderer_of_job(vars, member).await;
   let heard_apart = crate::job_notices::owner_hears_failure(member, &orderer);
   let owner_room = crate::outbox::Receiver::room_of(vars, owning_account(db, &orderer).await).await;
 
@@ -314,30 +281,6 @@ pub async fn unowed_ends(
   Ok(owed)
 }
 
-/// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job
-/// service, with the supervisor that ordered the item it was found on as its voice; where the chain finds
-/// no room, the room the job was launched for, which brings no supervisor of its own, and where the
-/// service cannot be read, neither room nor voice, so the room it reaches speaks in its own.
-pub async fn orderer(vars: &BTreeMap<String, String>, member: &Value) -> crate::queue::orderer::Orderer {
-  let launched = member["roomId"].as_i64().filter(|room| *room != 0);
-  let found = match (crate::queue::orderer::JobService::of(vars), member["itemId"].as_i64()) {
-    (Some(service), Some(item)) if item > 0 => match service.orderer_of_id(item).await {
-      Ok((_, orderer)) => orderer,
-      Err(why) => {
-        eprintln!("job {}: its item's orderer was not read: {why}", id_of(member));
-        crate::queue::orderer::Orderer::default()
-      }
-    },
-    _ => crate::queue::orderer::Orderer::default(),
-  };
-
-  crate::queue::orderer::Orderer {
-    room: found.room.or(launched),
-    requester: found.requester,
-    ordered_by: found.ordered_by,
-  }
-}
-
 /// The account a job's notices belong to: that of the supervisor that ordered its item, none where no supervisor
 /// is named, the store holds none of that name, or it is filed under no account.
 pub async fn owning_account(
@@ -388,7 +331,7 @@ pub fn order(member: &Value) -> String {
 pub fn instruction_body(member: &Value, orderer: &crate::queue::orderer::Orderer) -> Value {
   let item = member["itemId"].as_i64().unwrap_or_default();
   let run = member["runId"].as_i64().filter(|run| *run != 0);
-  crate::job_notices::tagged(json!({
+  crate::outbox::tagged(json!({
     "room": orderer.room,
     "said": { "order": order(member) },
     "agentName": orderer.ordered_by,

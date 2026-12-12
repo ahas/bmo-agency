@@ -29,7 +29,7 @@ pub(super) fn not_found(name: &str) -> Refused {
 
 /// The job holding a checkout now, where one does: its id, its item and the role it runs as.
 async fn holder(ground: &Ground, checkout: &str) -> Result<Option<Value>, Refused> {
-  let rows = crate::job_rows::latest_live_in_checkout(&ground.db, checkout).await?;
+  let rows = crate::job_facts::latest_live_in_checkout(&ground.db, checkout).await?;
 
   Ok(rows.first().map(|row| {
     json!({

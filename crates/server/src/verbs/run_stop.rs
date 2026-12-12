@@ -268,7 +268,7 @@ async fn stop_job(ground: &Ground, job: &JobRow, why: &str) -> Result<bool, Verb
 }
 
 async fn item_stopped(db: &sea_orm::DatabaseConnection, id: i64) -> bool {
-  crate::job_rows::state_of(db, id)
+  crate::job_facts::state_of(db, id)
     .await
     .ok()
     .flatten()

@@ -1351,7 +1351,7 @@ fn a_seat_holding_a_resting_job_keeps_its_reason_with_that_job_and_never_reads_i
       Resting {
         job: 908538,
         item: 4483,
-        holding: agency_server::watches::machine_turn::HOLDING_WORK,
+        holding: agency_server::turn_waits::HOLDING_WORK,
       },
     )]),
     ..standing(vec![for_coder(1)], &["w1"])
@@ -1374,7 +1374,7 @@ fn a_seat_holding_a_resting_job_keeps_its_reason_with_that_job_and_never_reads_i
       Resting {
         job: 7,
         item: 9,
-        holding: agency_server::watches::machine_turn::HOLDING_COMMAND,
+        holding: agency_server::turn_waits::HOLDING_COMMAND,
       },
     )]),
     ..held

@@ -158,7 +158,7 @@ pub async fn rename_rows(db: &DatabaseConnection, from: &str, to: &str) -> Resul
   )
   .await?;
 
-  crate::job_rows::repository_renamed(&writing, &listed, to).await?;
+  crate::job_facts::repository_renamed(&writing, &listed, to).await?;
   writing.commit().await?;
 
   Ok(())

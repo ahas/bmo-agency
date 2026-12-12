@@ -654,7 +654,7 @@ impl Route for RoleAgentCreate {
       advisor: None,
       enabled: true,
       keeps_cache: false,
-      place: Some(crate::queue::take::GLOBAL_PLACE.to_owned()),
+      place: Some(crate::queue::GLOBAL_PLACE.to_owned()),
       rest: true,
       declared: false,
       editable: true,
@@ -795,7 +795,7 @@ pub fn queue_told(call: &Call) {
   let ground = call.shared_ground();
 
   tokio::spawn(async move {
-    crate::watches::queue_idle::agents_changed(&ground.db, ground.peers.node.as_ref(), ground.vars()).await;
+    ground.hooks.ask::<crate::job_listener::AgentsChanged>(()).await;
   });
 }
 

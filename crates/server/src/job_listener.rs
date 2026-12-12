@@ -2,10 +2,13 @@
 //! the turn and knows nothing of what its moments mean to the job: each is asked at a hook point as it comes, and
 //! where nobody registered, the turn goes on as one whose moments nobody follows.
 
+use serde::{Deserialize, Serialize};
+
 use crate::door::stall::StallChange;
 use crate::door::tool_clock::{FailingCommand, FinishedRun};
 use crate::door::turn::RoundStanding;
 use crate::hooks::HookPoint;
+use crate::job_hold::Hold;
 use crate::places::Ground;
 use crate::road::{Road, continued};
 
@@ -24,8 +27,21 @@ pub enum Moment {
   Killed(RoundStanding),
   /// A loop the words put into the turn did not break ended the job.
   Looped,
+  /// The run waits, for what the hold names; `begins` where the wait begins here.
+  Waits { hold: Hold, begins: bool },
+  /// The run waits no longer.
+  WaitsNoMore,
   /// The turn ended, however it did.
   Ended,
+  /// The turn's program did not outlive a restart, and its job goes out again on the session that program worked
+  /// in, its words opened with these.
+  Resumes { worked: Resumed, words: String },
+  /// A turn this process took up from the one before it came to its end, with the session its program worked in
+  /// where its record says one.
+  PickedUpEnded {
+    worked: Option<Resumed>,
+    end: Box<agent_session::TurnEnd>,
+  },
 }
 
 /// A check of the turn marked as going round in a loop: what the turn is told, and what its log keeps.
@@ -75,4 +91,55 @@ impl HookPoint for JobRoadLeft {
 /// One moment of a job's turn told; the mark it was answered with. A turn of no job tells nobody.
 pub async fn tell(ground: &Ground, job: Option<i64>, moment: Moment) -> Option<Marked> {
   ground.hooks.ask::<JobMoment>((job?, moment)).await
+}
+
+/// The session a job's last turn answered on, the road it stands on, the effort it answered at and the key of
+/// the command it went out under, where its line read one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resumed {
+  pub provider: String,
+  /// The account the session was opened on, where its provider holds logins.
+  #[serde(default)]
+  pub account: Option<String>,
+  pub model: String,
+  pub session: String,
+  #[serde(default)]
+  pub effort: Option<String>,
+  #[serde(default)]
+  pub prefix: Option<String>,
+}
+
+impl Resumed {
+  /// Whether a turn going out on `taken` at `effort` can continue it: the same provider and model, and the same
+  /// effort where both name one. A moved prefix is told by the turn's own line, which puts the turn back.
+  pub fn on(&self, taken: &Road, effort: Option<&str>) -> bool {
+    let same_effort = match (self.effort.as_deref(), effort) {
+      (Some(held), Some(asked)) => held == asked,
+      _ => true,
+    };
+
+    self.provider == taken.provider && self.model == taken.model && same_effort
+  }
+}
+
+/// The point a job's session is told at before it is handed over, so what the job leaves is kept first.
+pub struct SessionHandedOver;
+
+impl HookPoint for SessionHandedOver {
+  type Ask = String;
+  type Answer = ();
+  const NAME: &'static str = "job-session-handed-over";
+
+  fn default_answer(_session: String) {}
+}
+
+/// The point told of an agent or a role added, changed, switched or removed, since what could not go may go now.
+pub struct AgentsChanged;
+
+impl HookPoint for AgentsChanged {
+  type Ask = ();
+  type Answer = ();
+  const NAME: &'static str = "agents-changed";
+
+  fn default_answer(_: ()) {}
 }

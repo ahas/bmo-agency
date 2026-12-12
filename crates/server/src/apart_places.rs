@@ -93,7 +93,7 @@ pub async fn label(ground: &Ground, name: &str) -> String {
   let Some(session) = session_of(&ground.roots.data, name) else {
     return name.to_owned();
   };
-  let job = match crate::job_words::of_session(&ground.db, &session).await {
+  let job = match crate::job_facts::named_by_session(&ground.db, &session).await {
     Ok(Some(job)) => job,
     Ok(None) => return name.to_owned(),
     Err(why) => {
@@ -104,7 +104,7 @@ pub async fn label(ground: &Ground, name: &str) -> String {
   };
 
   job_label(
-    &job.own_run(),
+    &job.run,
     (job.item > 0).then_some(job.item),
     job.agent.as_deref().filter(|agent| !agent.is_empty()),
   )

@@ -4,11 +4,13 @@
 //! nothing new while a turn of one of them is on the model. The queue's standing, the idle notice, the launch and
 //! the agents' route read it alike.
 
+use agency_server::deployed::checkouts_by_name;
 use agency_server::order_run::dispatch::{self, Asked, Wanted};
+use agency_server::turn_waits::in_command;
+use agency_server::turn_waits::read_calls;
+use agency_server::turn_waits::released;
 use agency_server::watches::closes;
-use agency_server::watches::machine_turn::{
-  Reading, checkouts_by_name, in_command, mark, read_calls, released,
-};
+use agency_server::watches::machine_turn::{Reading, mark};
 use agency_server::watches::queue_idle::{Open, held, idle_agents};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};

@@ -340,7 +340,7 @@ pub async fn tell(
     return;
   }
 
-  let orderer = crate::job_end::orderer(vars, member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, member).await;
   let failed = looping
     .failed
     .map_or_else(|| JOB_CHECKS.looping_no_count.clone(), |failed| failed.to_string());
@@ -358,8 +358,8 @@ pub async fn tell(
       ("checkouts", &checkout_lines(checkouts)),
     ],
   );
-  let order = crate::job_notices::told(order);
-  let body = crate::job_notices::tagged(json!({
+  let order = crate::outbox::one_line(order);
+  let body = crate::outbox::tagged(json!({
     "room": orderer.room,
     "said": { "order": order },
     "agentName": orderer.ordered_by,

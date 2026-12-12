@@ -14,7 +14,8 @@ use agency_server::control::registry::Registration;
 use agency_server::control::work::launched;
 use agency_server::door::record::ModelSpend;
 use agency_server::herdr_backend::apart_ended;
-use agency_server::job_review::{Resumed, Turn as ReviewTurn, keep_resumption, session_left};
+use agency_server::job_listener::Resumed;
+use agency_server::job_review::{Turn as ReviewTurn, keep_resumption, session_left};
 use agency_server::lines::chat::{ChatRun, Door, RoomContext, compose_stand_in};
 use agency_server::lines::standing::GatewayModel;
 use agency_server::lines::worker::Reasoning;
@@ -304,7 +305,7 @@ async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
   standing_on_registered(&scratch, home.path(), 43, 430).await;
   agency_server::queue::settings::set(
     scratch.db(),
-    agency_server::job_review::ORDERER_EXAMINES_ROW,
+    agency_server::notice_settings::ORDERER_EXAMINES_ROW,
     "false",
   )
   .await

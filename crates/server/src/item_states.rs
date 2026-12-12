@@ -17,6 +17,10 @@ use futures_util::future::join_all;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
+use crate::deployed::deploy_root;
+use crate::deployed::held_by;
+use crate::deployed::local_checkouts;
+use crate::deployed::read_json;
 use crate::job_end;
 use crate::job_waits;
 use crate::places::Ground;
@@ -24,7 +28,6 @@ use crate::queue::orderer::JobService;
 use crate::queue::take::{self, Named};
 use crate::watches::closes::{self, Close};
 use crate::watches::deploy_failures::{Judgement, judged};
-use crate::watches::machine_turn::{deploy_root, held_by, local_checkouts, read_json};
 
 /// The item was not read: the job service did not answer for it, so nothing of it is known.
 pub const UNREAD: &str = "unread";
@@ -148,8 +151,8 @@ impl Job {
     let named = self.kind.as_ref()?.kind.as_str();
 
     match named {
-      job_waits::SEAT | job_waits::CHECKOUT => Some(WAITING_SEAT),
-      job_waits::ROAD | job_waits::SUPPLY | job_waits::CARD => Some(WAITING_MODEL),
+      crate::job_hold::SEAT | crate::job_hold::CHECKOUT => Some(WAITING_SEAT),
+      crate::job_hold::ROAD | crate::job_hold::SUPPLY | crate::job_hold::CARD => Some(WAITING_MODEL),
       _ => None,
     }
   }

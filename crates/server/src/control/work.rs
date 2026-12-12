@@ -173,23 +173,6 @@ async fn release(db: &sea_orm::DatabaseConnection, assignment_id: i64) -> Result
   Ok(())
 }
 
-/// A session ended: every hold it took that no running job owns is released, so a worker held for a turn
-/// that never started its job does not stay held once that turn's session is gone (docs/api.md,
-/// 「assignments and jobs」). An assignment a job owns is left to that job's own end.
-pub async fn release_held(db: &sea_orm::DatabaseConnection, holder: &str) -> Result<u64, Refused> {
-  Ok(
-    run(
-      db,
-      r#"UPDATE "assignments" a SET "state" = 'released', "changed_at" = $1
-         WHERE a."state" = 'held' AND a."holder_name" = $2
-           AND NOT EXISTS (SELECT 1 FROM "jobs" j
-                 WHERE j."assignment_id" = a."id" AND j."state" IN ('starting', 'running', 'reviewing'))"#,
-      vec![now_ms().into(), holder.into()],
-    )
-    .await?,
-  )
-}
-
 /// The newest hold an ask already stands in: a `held` assignment for the same item and holder, as its
 /// routes answer it (docs/api.md, 「assignments and jobs」).
 async fn standing_hold(
@@ -1275,9 +1258,9 @@ async fn first_wait(
   role: &str,
   agent: &str,
   worker: &str,
-) -> Option<job_waits::Hold> {
+) -> Option<crate::job_hold::Hold> {
   let Some((taken, entry)) = resolution.going() else {
-    return Some(job_waits::Hold::bare(job_waits::ROAD, resolution.brief()));
+    return Some(crate::job_hold::Hold::bare(crate::job_hold::ROAD, resolution.brief()));
   };
   // The ask its first turn makes (`OnSession::slot`), judged without being made: the same owner, road, agent
   // and checkout, and the same account: that of the agent its item named.
@@ -1312,7 +1295,9 @@ async fn first_wait(
   };
 
   match dispatch::first_ask_waits(ground, &asked, dispatch::JOB).await {
-    Ok(waits) => waits.then(|| job_waits::Hold::naming(job_waits::SEAT, agent, format!("{role} slot"))),
+    Ok(waits) => {
+      waits.then(|| crate::job_hold::Hold::naming(crate::job_hold::SEAT, agent, format!("{role} slot")))
+    }
     Err(why) => {
       eprintln!("job {id}: whether its first ask would wait was not judged: {why}");
       None
@@ -2372,7 +2357,7 @@ async fn roads_kept(ground: &Ground, id: i64) -> Option<(Vec<(Road, Option<Strin
 /// jobs」), or no longer does: its `heldFor`, its kind and the one thing that kind names written, the moment its
 /// wait begun marked where none stands, the job published, and its item's orderer told of the wait where `tell`
 /// says this is where the wait begins.
-pub async fn hold_job(ground: &Ground, id: i64, hold: Option<job_waits::Hold>, tell: bool) {
+pub async fn hold_job(ground: &Ground, id: i64, hold: Option<crate::job_hold::Hold>, tell: bool) {
   let (why, kind, of) = match &hold {
     Some(hold) => (Some(hold.why.clone()), Some(hold.kind), hold.of.clone()),
     None => (None, None, None),
@@ -2468,7 +2453,13 @@ async fn wait_for_road(
   let mut moved = crate::order::quota_watch(ground);
   let sentence = resolution.no_road.clone().unwrap_or_else(|| resolution.sentence());
 
-  hold_job(ground, job.id, Some(job_waits::Hold::bare(job_waits::ROAD, resolution.brief())), true).await;
+  hold_job(
+    ground,
+    job.id,
+    Some(crate::job_hold::Hold::bare(crate::job_hold::ROAD, resolution.brief())),
+    true,
+  )
+  .await;
   // A role with no road to follow has no walk to report: the sentence is the whole of it.
   if resolution.no_road.is_none() {
     road::went(ground, resolution, None, &[]).await;
@@ -2974,7 +2965,7 @@ async fn wait_for_supply(
     hold_job(
       ground,
       job.id,
-      Some(job_waits::Hold::bare(job_waits::SUPPLY, closed.sentence.clone())),
+      Some(crate::job_hold::Hold::bare(crate::job_hold::SUPPLY, closed.sentence.clone())),
       true,
     )
     .await;
@@ -3282,7 +3273,7 @@ pub async fn item_agent_of_job(ground: &Ground, id: i64) -> Option<String> {
 /// launch the ordered take carried out names the seat it ran on as its holder
 /// (docs/agent-control.md, 「A free seat asks for the top item of its place」).
 pub async fn orderer_of_job(ground: &Ground, id: i64) -> Result<String, String> {
-  let orderer = crate::job_words::ORDERER_SQL;
+  let orderer = crate::job_facts::ORDERER_SQL;
   let row = one(
     &ground.db,
     &format!(r#"SELECT {orderer} AS "orderer" FROM "jobs" j WHERE j."id" = $1"#),
@@ -3425,7 +3416,7 @@ impl StageSeats {
     let place = item["queueName"]
       .as_str()
       .filter(|place| !place.is_empty())
-      .unwrap_or(crate::queue::take::GLOBAL_PLACE)
+      .unwrap_or(crate::queue::GLOBAL_PLACE)
       .to_owned();
     let stages = JOB_REVIEW
       .stage
@@ -3832,7 +3823,7 @@ async fn item_seat(
   let place = item["queueName"]
     .as_str()
     .filter(|place| !place.is_empty())
-    .unwrap_or(crate::queue::take::GLOBAL_PLACE);
+    .unwrap_or(crate::queue::GLOBAL_PLACE);
   let seats =
     crate::role_agents::item_seats(ground, label, seat.model.as_deref(), role, account, place, follow)
       .await?;
@@ -4070,7 +4061,7 @@ struct OnSession<'a, S: Sessions> {
   // earlier turns, a review asking for several (docs/job-review.md, 「The turns the review asks for」).
   began: i64,
   // The session a turn of the job's review continues, where the job's last turn left one.
-  resume: Option<crate::job_review::Resumed>,
+  resume: Option<crate::job_listener::Resumed>,
   // The prompt a turn of its review goes out with where that session cannot be continued on the road taken.
   carried: Option<String>,
   // The accounts the next turn walks, as its resolution answered them.
@@ -4225,7 +4216,11 @@ pub async fn job_seat(
       hold_job(
         ground,
         id,
-        Some(job_waits::Hold::naming(job_waits::SEAT, behind, format!("{} slot", asked.wanted.role))),
+        Some(crate::job_hold::Hold::naming(
+          crate::job_hold::SEAT,
+          behind,
+          format!("{} slot", asked.wanted.role),
+        )),
         true,
       )
       .await;
@@ -4552,7 +4547,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
     taken: &Road,
     parts: &WorkParts,
     prompt: &str,
-    left: &crate::job_review::Resumed,
+    left: &crate::job_listener::Resumed,
   ) -> Result<TurnEnd, String> {
     let ground = self.ground;
     let handoff = asked_handoff(ground, self.sessions.as_ref(), self.member, left).await;
@@ -4775,7 +4770,7 @@ pub(crate) async fn asked_handoff<S: Sessions>(
   ground: &Ground,
   sessions: &S,
   member: &Value,
-  left: &crate::job_review::Resumed,
+  left: &crate::job_listener::Resumed,
 ) -> crate::job_handoff::Handoff {
   let id = member["id"].as_i64().unwrap_or_default();
   let role = member["roleName"].as_str().unwrap_or_else(|| crate::agent_roles::job_role());
@@ -4885,7 +4880,7 @@ pub async fn handed_over<S: Sessions>(ground: &Ground, sessions: &S, session: &s
     return;
   };
   let id: i64 = row.try_get("", "id").unwrap_or_default();
-  let left: Option<crate::job_review::Resumed> = row
+  let left: Option<crate::job_listener::Resumed> = row
     .try_get::<Option<String>>("", "review_session")
     .ok()
     .flatten()

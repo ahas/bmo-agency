@@ -12,16 +12,16 @@ use policy::job_notices::JOB_NOTICES;
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
+use crate::deployed::deploy_root;
+use crate::deployed::live;
+use crate::deployed::read_json;
 use crate::queue::orderer::JobService;
 use crate::queue::settings;
 use crate::watches::closes;
 use crate::watches::deploy_stalls::{self, Stall, Wait};
-use crate::watches::machine_turn::{deploy_root, live, read_json};
 
 /// The settings row the moment of the last flush stands in, in epoch milliseconds.
 pub const LAST_KEY: &str = "deploy_flush_last";
-/// The owner's own settings row of the flush minutes.
-pub const MINUTES_KEY: &str = "deploy_flush_minutes";
 
 /// The testbed's binary, whose `deploy` verb puts a commit live.
 const TESTBED: &str = "bmo-testbed";
@@ -195,24 +195,6 @@ fn failed_why(record: &Value, commit: &str) -> String {
   )
 }
 
-/// The flush minutes in force: the platform's word on the chain where it says one, else the settings row that
-/// stood until the value moved, else the policy's (docs/api.md, 「settings」).
-pub async fn minutes(ground: &crate::places::Ground) -> i64 {
-  let Some(standing) =
-    crate::chain_settings::of(&policy::organisation::ORGANISATION.settings.deploy_flush_minutes.key)
-  else {
-    return JOB_NOTICES.deploy_flush_minutes;
-  };
-
-  crate::chain_settings::text(ground, &standing)
-    .await
-    .ok()
-    .flatten()
-    .and_then(|value| value.trim().parse::<i64>().ok())
-    .filter(|minutes| *minutes > 0)
-    .unwrap_or(JOB_NOTICES.deploy_flush_minutes)
-}
-
 /// One read of the clock at `now`: where no flush was kept, `now` kept as the last and nothing started; where the
 /// flush minutes have passed since the last, the items under a close read, `now` kept as the last, and a deployment
 /// of main's commit started through `deployments` for every repository with a commit waiting, unless main's commit
@@ -371,11 +353,11 @@ pub async fn follow(
 
 /// One read of the follow-on at the present moment; a test's ground reads nothing.
 pub async fn followed(ground: &crate::places::Ground) {
-  if crate::job_end::test_ground(ground.vars()) {
+  if crate::peers::named::test_ground(ground.vars()) {
     return;
   }
 
-  let checkouts = crate::watches::machine_turn::local_checkouts(&ground.db).await;
+  let checkouts = crate::deployed::local_checkouts(&ground.db).await;
 
   if let Err(why) = follow(ground.vars(), &checkouts, &ground.roots.home, &Testbed).await {
     eprintln!("deploy follow: {why}");
@@ -384,12 +366,12 @@ pub async fn followed(ground: &crate::places::Ground) {
 
 /// One read of this machine's repositories at the present moment; a test's ground reads nothing.
 pub async fn pass(ground: &crate::places::Ground) {
-  if crate::job_end::test_ground(ground.vars()) {
+  if crate::peers::named::test_ground(ground.vars()) {
     return;
   }
 
-  let checkouts = crate::watches::machine_turn::local_checkouts(&ground.db).await;
-  let minutes = minutes(ground).await;
+  let checkouts = crate::deployed::local_checkouts(&ground.db).await;
+  let minutes = crate::notice_settings::deploy_flush_minutes(ground).await;
 
   if let Err(why) = flush(
     &ground.db,

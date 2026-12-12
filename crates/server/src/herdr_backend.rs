@@ -5038,7 +5038,7 @@ impl Sessions for HerdrSessions {
     }
 
     for holder in holders {
-      if let Err(why) = crate::control::work::release_held(&ground.db, holder).await {
+      if let Err(why) = crate::queue::holds::release_held(&ground.db, holder).await {
         eprintln!("{session}: the holds it took were not released: {}", why.error);
       }
     }

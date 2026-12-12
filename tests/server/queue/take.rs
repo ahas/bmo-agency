@@ -10,8 +10,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
+use agency_server::queue::GLOBAL_PLACE;
 use agency_server::queue::orderer::JobService;
-use agency_server::queue::take::{self, Ask, GLOBAL_PLACE, START, WAIT};
+use agency_server::queue::take::{self, Ask, START, WAIT};
 use agency_server::role_agents::RoleAgent;
 use agency_server::watches::machine::{LaunchHeld, tell_launch_held};
 use agency_server::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL};

@@ -284,9 +284,9 @@ pub fn owner_instruction(
   order: String,
   room: Option<i64>,
 ) -> Value {
-  crate::job_notices::tagged(json!({
+  crate::outbox::tagged(json!({
     "room": room,
-    "said": { "order": crate::job_notices::told(order) },
+    "said": { "order": crate::outbox::one_line(order) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": key,

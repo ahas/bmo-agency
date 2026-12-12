@@ -18,7 +18,8 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
 use crate::door::tool_clock::FailingCommand;
-use crate::job_notices::{tagged, told};
+use crate::outbox::one_line;
+use crate::outbox::tagged;
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::Orderer;
 
@@ -30,7 +31,7 @@ pub const FAILING_EVENT: &str = "job-run-failing";
 fn notice_of(item: i64, task: &str, orderer: &Orderer, summary: String, order: String) -> Value {
   tagged(json!({
     "room": orderer.room,
-    "said": { "order": told(order) },
+    "said": { "order": one_line(order) },
     "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("{FAILING_EVENT}:{item}:{task}"),
@@ -80,7 +81,7 @@ pub async fn tell(
     return;
   }
 
-  let orderer = crate::job_end::orderer(vars, member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, member).await;
   let notice = Notice::instruction(told_of(member, one, &orderer), Keep::Kept)
     .marked(one.log.counts.unwrap_or_default().failed.to_string());
 

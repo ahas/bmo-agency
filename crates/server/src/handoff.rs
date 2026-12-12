@@ -9,7 +9,8 @@ use std::time::Duration;
 use policy::handoff::HANDOFF;
 use serde_json::{Value, json};
 
-use crate::job_end::{address, token};
+use crate::peers::named::address;
+use crate::peers::named::token;
 
 /// What the ask for a handoff came to.
 #[derive(Clone, Debug, PartialEq, Eq)]

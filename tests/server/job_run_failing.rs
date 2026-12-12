@@ -9,7 +9,7 @@ use agency_server::job_listener::{self, Moment};
 use agency_server::job_run_failing::{tell, withdraw};
 use serde_json::json;
 
-use crate::support::grounds::jobs_followed;
+use crate::support::grounds::{ground_with, piped};
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -101,7 +101,7 @@ async fn a_resting_job_s_watch_tells_its_failing_run_from_its_row_once() {
     .await;
 
   let home = tempfile::tempdir().unwrap();
-  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let ground = piped(ground_with(scratch.db().clone(), home.path(), &vars));
   let hear = async |moment| assert_eq!(job_listener::tell(&ground, Some(914), moment).await, None);
 
   hear(Moment::RunFailing(failing(14, "bcheck"))).await;

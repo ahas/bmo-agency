@@ -365,7 +365,7 @@ async fn carry_out(standing: &Standing, asked: &Asked, by: &str) -> Result<Value
     holders.extend(ended.iter().map(|chat_id| format!("{}@{chat_id}", asked.agent)));
 
     for holder in holders {
-      if let Err(why) = crate::control::work::release_held(db, &holder).await {
+      if let Err(why) = crate::queue::holds::release_held(db, &holder).await {
         eprintln!("{}: the holds the reset ended were not released: {}", asked.agent, why.error);
       }
     }

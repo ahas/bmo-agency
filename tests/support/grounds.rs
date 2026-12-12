@@ -52,13 +52,9 @@ pub fn ground_with(
   Ground::new(&service, &Machine::with_env(env, home.join("data")), None)
 }
 
-/// A ground as `ground_with` stands it, on which the job pipeline follows every job's turn.
-pub fn jobs_followed(
-  db: &DatabaseConnection,
-  home: &std::path::Path,
-  more: &BTreeMap<String, String>,
-) -> Arc<Ground> {
-  let ground = Arc::new(ground_with(db.clone(), home, more));
+/// A ground the job pipeline stands on as the server stands it: told the moments of every job's turn.
+pub fn piped(ground: Ground) -> Arc<Ground> {
+  let ground = Arc::new(ground);
 
   agency_server::job_turn::wire(&ground);
 

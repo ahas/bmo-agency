@@ -11,9 +11,10 @@ use store::{all, one, run};
 
 use super::Refused;
 use super::work::{called_off, hold, hold_job, noted_line};
-use crate::job_waits::{self, Hold};
+use crate::job_hold::Hold;
 use crate::places::Ground;
 use crate::places::{job_trees, loan_branch};
+use crate::queue::holds::base_of;
 use crate::queue::holds::{JOB_HOLDER, is_free, release_ended};
 use crate::queue::workers::{Worker, workers};
 
@@ -491,7 +492,8 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
 
       let why = format!("{waits_on} checkout");
 
-      hold_job(ground, id, Some(Hold::naming(job_waits::CHECKOUT, waits_on.clone(), why)), true).await;
+      hold_job(ground, id, Some(Hold::naming(crate::job_hold::CHECKOUT, waits_on.clone(), why)), true)
+        .await;
       noted_line(ground, id, &format!("Waiting for a free checkout of {waits_on}")).await;
     }
 
@@ -565,41 +567,6 @@ pub async fn wire_job(ground: &Ground, id: i64) -> Result<(), Refused> {
   })
   .await
   .map_err(Refused::failed)
-}
-
-/// A checkout's job tree linked to the base checkouts alone again, as one no job holds anything beside; said on the
-/// error stream where it cannot be.
-pub async fn unwire(db: &sea_orm::DatabaseConnection, name: &str) -> Result<(), Refused> {
-  let known = workers(db).await?;
-  let Some(checkout) = known.iter().find(|checkout| checkout.name == name) else {
-    return Ok(());
-  };
-
-  if checkout.node.is_some() || checkout.cwd.is_empty() {
-    return Ok(());
-  }
-
-  let Some(base) = base_of(&known, checkout) else {
-    return Ok(());
-  };
-  let cwd = checkout.cwd.clone();
-
-  tokio::task::spawn_blocking(move || {
-    if let Err(why) = job_trees::wire(&cwd, &base, &[]) {
-      eprintln!("the job tree of {cwd} not linked back: {why}");
-    }
-  })
-  .await
-  .map_err(Refused::failed)
-}
-
-// The folder of a checkout's base checkout.
-fn base_of(known: &[Worker], checkout: &Worker) -> Option<String> {
-  known
-    .iter()
-    .find(|base| base.name == checkout.repository())
-    .map(|base| base.cwd.clone())
-    .filter(|cwd| !cwd.is_empty())
 }
 
 // The loans this pass took itself, let go again.

@@ -19,9 +19,10 @@ use serde_json::{Value, json};
 use store::{all, run};
 
 use crate::Refusal;
-use crate::job_end::{address, token};
 use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
+use crate::peers::named::address;
+use crate::peers::named::token;
 use crate::queue::orderer::{JobService, Orderer};
 use crate::queue::settings;
 use crate::repositories::{AGENT_LABEL, MODEL_LABEL, REPOSITORIES_LABEL, ROLE_LABEL};

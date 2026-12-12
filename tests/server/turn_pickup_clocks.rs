@@ -399,7 +399,7 @@ async fn a_turn_resumed_through_the_pickup_is_cut_and_handed_back() {
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let ground = std::sync::Arc::new(ground(&scratch, home.path()));
+  let ground = crate::support::grounds::piped(ground(&scratch, home.path()));
   let data = home.path().join("data");
   let place = data.join("agent-places").join("worker");
   let transcript = home.path().join("session-41.jsonl");
@@ -559,7 +559,7 @@ async fn words_put_into(run: &str, chat_id: Option<i64>, offered: &str) -> Vec<S
       home.path().join("data"),
     );
 
-    std::sync::Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(socket))))
+    crate::support::grounds::piped(Ground::new(&service, &machine, Some(herdr::Herdr::there(socket))))
   };
   let data = home.path().join("data");
   let place = data.join("agent-places").join("worker");

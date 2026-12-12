@@ -1017,8 +1017,7 @@ pub async fn on_seat(
   // The seat the road was taken from, where the start named none: a start is no item's launch, so it is for the
   // global place, and a seat of another place, or of none, answers no run that names none
   // (docs/role-agents.md, 「Which agent a run takes」); a run a supervisor asks takes only a seat its account may.
-  let open =
-    |agent: &&crate::role_agents::RoleAgent| agent.open_to_unnamed(crate::queue::take::GLOBAL_PLACE);
+  let open = |agent: &&crate::role_agents::RoleAgent| agent.open_to_unnamed(crate::queue::GLOBAL_PLACE);
   let seat = seat.or_else(|| match &asker {
     None => held.agent_of_road(&road.provider, &road.model).filter(open),
     Some(asker) => held
@@ -1487,7 +1486,7 @@ impl Route for SessionHandover {
     {
       // The job whose turn last answered on it writes its handoff before the session goes (docs/sessions.md,
       // 「The handoff a job's session leaves」).
-      super::work::handed_over(&call.shared_ground(), backend.as_ref(), &id).await;
+      call.ground().hooks.ask::<crate::job_listener::SessionHandedOver>(id.clone()).await;
 
       if let Some(role) = &apart.role {
         crate::apart_sessions::hand_over_key(call.store(), role, &apart.cwd, &apart.provider, &apart.model)

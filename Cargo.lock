@@ -57,6 +57,7 @@ dependencies = [
  "sqlx",
  "sse-stream",
  "store",
+ "syn 2.0.119",
  "tempfile",
  "tokio",
  "toml 0.8.23",

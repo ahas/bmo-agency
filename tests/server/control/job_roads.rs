@@ -177,9 +177,7 @@ impl Carrier for Walks<'_> {
 // signed in with a credential an hour from its moment, which lifts a mark of waiting for a person at once; and
 // the job's item naming Claude Code's model, so the job has no other provider to move to.
 async fn two_logins(scratch: &Scratch, home: &Path) -> Arc<Ground> {
-  let ground = Arc::new(standing(scratch, home).await);
-
-  agency_server::job_turn::wire(&ground);
+  let ground = crate::support::grounds::piped(standing(scratch, home).await);
   let ends = chrono::Utc::now().timestamp_millis() + 3_600_000;
 
   for (id, name, place) in [("default", "claude-01", 1_i64), ("second", "second", 2)] {

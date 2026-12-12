@@ -17,14 +17,12 @@ use store::{Fault, all, one, run};
 
 use crate::door::aside;
 use crate::door::turn::AsideOutcome;
+use crate::job_facts::RUNNING;
 use crate::now_ms;
 use crate::peers::gate::Gate;
 use crate::run_log::lines::Line;
 use crate::run_log::{AgentKind, RunLog, Target};
 use crate::turn_pickup::{self, InFlight};
-
-/// The states a job takes words in: from its launch to its end.
-pub const RUNNING: [&str; 3] = ["starting", "running", "reviewing"];
 
 /// The actor the job service writes its own records of an item under.
 const SERVICE_ACTOR: &str = "bmo-job";
@@ -35,10 +33,6 @@ const WORD_LINE: &str = "word";
 /// The columns a job is read by.
 const COLUMNS: &str = r#"j."id", j."item_id", j."worker_name", j."item_agent", j."holder_name", j."ordered_by",
   j."room_id", j."state", j."session_id", j."run_name", j."started_at", j."notes_through""#;
-
-/// The name a job stands for: its orderer where its row names one, else its holder, which is what a job launched
-/// for no named orderer stands on (docs/agent-control.md, 「Words for a running job」).
-pub const ORDERER_SQL: &str = r#"COALESCE(NULLIF(j."ordered_by", ''), j."holder_name")"#;
 
 /// One job as its words are kept and handed.
 #[derive(Clone, Debug)]

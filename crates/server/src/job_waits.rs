@@ -18,60 +18,14 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::all;
 
-use crate::watches::machine_turn;
-
-/// Its round rests on background work its own program left running: a test run, a subagent, a workflow, a wait.
-pub const BACKGROUND_WORK: &str = "background-work";
-/// Its turn holds nothing open but shell commands, and the oldest of them has stood past the span this reading
-/// waits out before it calls a command a wait (`policy/machine-turn.toml`).
-pub const COMMAND: &str = "command";
-/// Its own question still waits for an answer, or the owner's word holds its review.
-pub const ANSWER: &str = "answer";
-/// The line has not let its turn in at a seat yet.
-pub const SEAT: &str = "seat";
-/// No road of its walk answers, or the one it runs on answered that it cannot serve it now.
-pub const ROAD: &str = "road";
-/// The card its run was asked for has not been granted.
-pub const CARD: &str = "card";
-/// No supply is left for the run its person's login signs.
-pub const SUPPLY: &str = "supply";
-/// A checkout of a repository the item lends has none to give yet.
-pub const CHECKOUT: &str = "checkout";
-/// Its report stands before its orderer for a check, or the review owes it a turn of its own: the close's, or the
-/// stage on the live system's.
-pub const REVIEW: &str = "review";
-
-/// Every kind the answer gives out, each named by the reader that opens the wait it stands for.
-pub const KINDS: [&str; 9] = [BACKGROUND_WORK, COMMAND, ANSWER, SEAT, ROAD, CARD, SUPPLY, CHECKOUT, REVIEW];
-
-/// A hold one of the waiters puts on a job's row: which wait it is, the one thing that kind names where it names
-/// one, and the sentence the job's log and its orderer's notice carry.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Hold {
-  pub kind: &'static str,
-  pub of: Option<String>,
-  pub why: String,
-}
-
-impl Hold {
-  /// A hold whose kind names nothing beside itself.
-  pub fn bare(kind: &'static str, why: impl Into<String>) -> Self {
-    Self {
-      kind,
-      of: None,
-      why: why.into(),
-    }
-  }
-
-  /// A hold naming the one thing its kind names.
-  pub fn naming(kind: &'static str, of: impl Into<String>, why: impl Into<String>) -> Self {
-    Self {
-      kind,
-      of: Some(of.into()),
-      why: why.into(),
-    }
-  }
-}
+use crate::job_hold::ANSWER;
+use crate::job_hold::BACKGROUND_WORK;
+use crate::job_hold::CARD;
+use crate::job_hold::CHECKOUT;
+use crate::job_hold::COMMAND;
+use crate::job_hold::KINDS;
+use crate::job_hold::REVIEW;
+use crate::job_hold::SEAT;
 
 /// What a hold on a row says, read back off it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,12 +158,16 @@ pub fn read(job: &Job) -> Option<Waiting> {
 
   let run = job.run.as_deref().unwrap_or_default();
 
-  match machine_turn::holding(run) {
-    Some(machine_turn::HOLDING_WORK) => {
+  match crate::turn_waits::holding(run) {
+    Some(crate::turn_waits::HOLDING_WORK) => {
       let waits = rests(run);
       // A round whose record names no command it rests on (a subagent, a workflow) still began resting at a
       // moment, the one this server first read it resting.
-      let since = waits.iter().map(|wait| wait.since).min().or_else(|| machine_turn::resting_since(run));
+      let since = waits
+        .iter()
+        .map(|wait| wait.since)
+        .min()
+        .or_else(|| crate::turn_waits::resting_since(run));
 
       Some(Waiting {
         kind: BACKGROUND_WORK,
@@ -219,7 +177,7 @@ pub fn read(job: &Job) -> Option<Waiting> {
         ..Waiting::default()
       })
     }
-    Some(machine_turn::HOLDING_COMMAND) => command_wait(run),
+    Some(crate::turn_waits::HOLDING_COMMAND) => command_wait(run),
     _ => None,
   }
 }
@@ -264,7 +222,7 @@ fn answer_wait(job: &Job) -> Option<Waiting> {
     return None;
   }
 
-  let answer = machine_turn::answer(job.run.as_deref().unwrap_or_default())?;
+  let answer = crate::turn_waits::answer(job.run.as_deref().unwrap_or_default())?;
 
   Some(Waiting {
     kind: ANSWER,
@@ -304,9 +262,9 @@ fn review_wait(job: &Job) -> Option<Waiting> {
 /// task its program named it, beside what that watch last read of its log. A command whose log the watch has not
 /// read yet stands here with its own words and no counts.
 fn rests(run: &str) -> Vec<Wait> {
-  let facts = machine_turn::logs(run);
+  let facts = crate::turn_waits::logs(run);
 
-  machine_turn::rests(run)
+  crate::turn_waits::rests(run)
     .into_iter()
     .map(|task| {
       let read = facts.get(&task.task);
@@ -329,7 +287,7 @@ fn rests(run: &str) -> Vec<Wait> {
 /// a command must stand for before it is called a wait is a step of the work going on and is told as no wait at
 /// all. A mark this server cannot name the commands of answers no wait either, since its span cannot be counted.
 fn command_wait(run: &str) -> Option<Waiting> {
-  let turn = machine_turn::command_turn(run)?;
+  let turn = crate::turn_waits::command_turn(run)?;
   let span = policy::machine_turn::MACHINE_TURN.command_wait_seconds as i64 * 1000;
 
   if crate::now_ms() - turn.since < span {

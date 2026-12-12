@@ -284,6 +284,7 @@ tempfile.workspace = true
 tokio.workspace = true
 tool-call = { path = "crates/tool-call" }
 toml.workspace = true
+syn = { version = "2", features = ["full", "visit"] }
 
 # The build profiles bmo-chat's docs/conventions.md, 「Rust builds」, states, which the cargo-profile quick
 # check holds: debug information down to line numbers in a development build, none in a test binary, whose

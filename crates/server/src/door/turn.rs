@@ -2557,7 +2557,7 @@ async fn watch_turn<W: Watch>(
 
       // A turn waiting on shell commands alone asks nothing of the model (docs/role-agents.md, 「When an agent is
       // busy」).
-      crate::watches::machine_turn::read_calls(&turn.name, records, from);
+      crate::turn_waits::read_calls(&turn.name, records, from);
 
       for note in &said {
         let sentence = note.sentence();
@@ -3281,7 +3281,7 @@ async fn watch_turn<W: Watch>(
       // A program resting while the round waits only for its own background work is no work of its agent's: the
       // job stands in the machine's turn, and its agent may take another (docs/role-agents.md, 「When an agent is
       // busy」).
-      crate::watches::machine_turn::park(&door.turn.name, going && now.at_rest());
+      crate::turn_waits::park(&door.turn.name, going && now.at_rest());
 
       // A word for the job goes into a program resting on its own background work at once, as it goes into a
       // working one: this turn still holds the round, and a word that asks the job to stop the run it waits on
@@ -3407,7 +3407,7 @@ async fn watch_turn<W: Watch>(
   // The round is read to its end, so no word of it is still to arrive, and a mark left by a word whose
   // submit never came would take the next person's line for the bot's.
   door.hand(false);
-  crate::watches::machine_turn::released(&door.turn.name);
+  crate::turn_waits::released(&door.turn.name);
 
   // The turn's lines as they stand at its end, read across the waits below: the reader holds them from the
   // turn's beginning, so this is the one copy a turn makes of them.

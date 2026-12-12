@@ -8,7 +8,7 @@ use agency_server::job_listener::{self, Moment};
 use agency_server::job_wake::{Telling, tell, withdraw};
 use serde_json::json;
 
-use crate::support::grounds::jobs_followed;
+use crate::support::grounds::{ground_with, piped};
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -92,7 +92,7 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_wake_and_lets_it_go_as_the_t
     .await;
 
   let home = tempfile::tempdir().unwrap();
-  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let ground = piped(ground_with(scratch.db().clone(), home.path(), &vars));
   let hear = async |moment| assert_eq!(job_listener::tell(&ground, Some(908), moment).await, None);
 
   hear(Moment::Woken(stood(30))).await;

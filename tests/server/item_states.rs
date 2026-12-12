@@ -610,7 +610,7 @@ fn every_row_carries_the_wait_its_job_stands_in_even_where_it_stands_in_nothing(
 #[test]
 fn an_item_whose_job_rests_on_its_own_work_keeps_its_place_and_says_what_it_waits_on() {
   let resting = job_waits::Waiting {
-    kind: job_waits::BACKGROUND_WORK,
+    kind: agency_server::job_hold::BACKGROUND_WORK,
     since: Some(900),
     resting: Some(true),
     waits: vec![job_waits::Wait {
@@ -729,7 +729,7 @@ fn a_hold_naming_no_kind_is_told_by_the_jobs_own_state_and_says_no_wait() {
 #[test]
 fn an_item_whose_review_waits_the_owners_word_keeps_its_review_and_says_the_question() {
   let on = job_waits::Waiting {
-    kind: job_waits::ANSWER,
+    kind: agency_server::job_hold::ANSWER,
     question: Some(91),
     parked: Some(true),
     ..job_waits::Waiting::default()
@@ -784,7 +784,7 @@ fn a_job_that_makes_no_progress_answers_the_moment_of_each_mark_and_clears_with_
 #[test]
 fn a_rejected_review_waiting_for_the_seat_of_its_rework_is_waiting_for_that_seat_not_reviewing() {
   let wait = job_waits::Waiting {
-    kind: job_waits::SEAT,
+    kind: agency_server::job_hold::SEAT,
     since: Some(700),
     seat: Some("coder".to_owned()),
     ..job_waits::Waiting::default()
@@ -816,7 +816,7 @@ fn a_rejected_review_waiting_for_the_seat_of_its_rework_is_waiting_for_that_seat
 #[test]
 fn a_review_whose_report_stands_before_its_orderer_is_reviewing_and_says_the_check_and_since_when() {
   let wait = job_waits::Waiting {
-    kind: job_waits::REVIEW,
+    kind: agency_server::job_hold::REVIEW,
     since: Some(500),
     parked: Some(false),
     orderer: Some("bmo".to_owned()),

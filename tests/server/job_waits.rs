@@ -10,9 +10,10 @@ use std::sync::Arc;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::work::hold_job;
-use agency_server::job_waits::{self, Held, Hold, Job};
+use agency_server::job_hold::Hold;
+use agency_server::job_waits::{self, Held, Job};
 use agency_server::places::Ground;
-use agency_server::watches::machine_turn::{self, RestRun};
+use agency_server::turn_waits::RestRun;
 use harness_providers::Machine;
 use serde_json::{Value, json};
 
@@ -72,15 +73,15 @@ fn a_round_resting_on_its_own_work_says_each_task_and_how_far_it_has_come() {
   let another_run = rest("t2", "another job's own work", "make other", MINUTE);
   let wrote_at = now() - MINUTE;
 
-  machine_turn::park(run, true);
-  machine_turn::note_rests(run, vec![resting]);
-  machine_turn::park("job-of-another", true);
-  machine_turn::note_rests("job-of-another", vec![another_run]);
-  machine_turn::note_logs(
+  agency_server::turn_waits::park(run, true);
+  agency_server::turn_waits::note_rests(run, vec![resting]);
+  agency_server::turn_waits::park("job-of-another", true);
+  agency_server::turn_waits::note_rests("job-of-another", vec![another_run]);
+  agency_server::turn_waits::note_logs(
     run,
     BTreeMap::from([(
       "t1".to_owned(),
-      machine_turn::LogFacts {
+      agency_server::turn_waits::LogFacts {
         wrote_at,
         passed: Some(2_228),
         failed: Some(0),
@@ -90,7 +91,7 @@ fn a_round_resting_on_its_own_work_says_each_task_and_how_far_it_has_come() {
 
   let waiting = job_waits::read(&job("running", run, None)).expect("a resting round waits");
 
-  assert_eq!(waiting.kind, job_waits::BACKGROUND_WORK);
+  assert_eq!(waiting.kind, agency_server::job_hold::BACKGROUND_WORK);
   assert_eq!(waiting.resting, Some(true), "its program rests while its round waits");
   assert_eq!(waiting.waits.len(), 1, "only the tasks of its own run stand on it: {:?}", waiting.waits);
   assert_eq!(waiting.waits[0].id.as_deref(), Some("t1"));
@@ -101,8 +102,8 @@ fn a_round_resting_on_its_own_work_says_each_task_and_how_far_it_has_come() {
   assert_eq!(waiting.waits[0].wrote_at, Some(wrote_at), "and when its log last grew");
   assert_eq!(waiting.since, Some(waiting.waits[0].since), "the wait began with its oldest task");
 
-  machine_turn::released(run);
-  machine_turn::released("job-of-another");
+  agency_server::turn_waits::released(run);
+  agency_server::turn_waits::released("job-of-another");
 }
 
 #[test]
@@ -110,8 +111,8 @@ fn a_task_whose_runner_prints_no_counts_is_told_as_printing_none() {
   let run = "job-waits-nocounts";
   let quiet = rest("t9", "a run that prints no summary", "make check", 10 * MINUTE);
 
-  machine_turn::park(run, true);
-  machine_turn::note_rests(run, vec![quiet]);
+  agency_server::turn_waits::park(run, true);
+  agency_server::turn_waits::note_rests(run, vec![quiet]);
 
   let waiting = job_waits::read(&job("running", run, None)).expect("a resting round waits");
 
@@ -122,37 +123,45 @@ fn a_task_whose_runner_prints_no_counts_is_told_as_printing_none() {
   assert_eq!(waiting.waits[0].failed, None);
   assert_eq!(waiting.waits[0].wrote_at, None, "and nothing was read of a log the watch never saw");
 
-  machine_turn::released(run);
+  agency_server::turn_waits::released(run);
 }
 
 #[test]
 fn a_round_resting_on_no_command_its_record_names_still_says_when_it_began_resting() {
   let run = "job-waits-node";
 
-  machine_turn::park(run, true);
+  agency_server::turn_waits::park(run, true);
 
   let waiting = job_waits::read(&job("running", run, None)).expect("a resting round waits on something");
 
-  assert_eq!(waiting.kind, job_waits::BACKGROUND_WORK);
-  assert_eq!(waiting.since, machine_turn::resting_since(run), "the rest's own moment stands for it");
+  assert_eq!(waiting.kind, agency_server::job_hold::BACKGROUND_WORK);
+  assert_eq!(
+    waiting.since,
+    agency_server::turn_waits::resting_since(run),
+    "the rest's own moment stands for it"
+  );
   assert!(waiting.since.is_some_and(|since| (now() - since).abs() < 5_000), "{waiting:?}");
   assert!(waiting.waits.is_empty(), "{waiting:?}");
 
-  machine_turn::released(run);
+  agency_server::turn_waits::released(run);
 }
 
 #[test]
 fn a_short_shell_command_of_a_turn_is_a_step_of_the_work_and_no_wait() {
   let run = "job-waits-short";
 
-  machine_turn::read_calls(run, &open_command(run, "git status", Some("the working tree"), 10_000), 0);
+  agency_server::turn_waits::read_calls(
+    run,
+    &open_command(run, "git status", Some("the working tree"), 10_000),
+    0,
+  );
 
   assert!(
     job_waits::read(&job("running", run, None)).is_none(),
     "a command younger than the span is no wait a person is told"
   );
 
-  machine_turn::released(run);
+  agency_server::turn_waits::released(run);
 }
 
 #[test]
@@ -160,7 +169,7 @@ fn a_command_stood_past_the_span_says_what_it_runs_its_own_words_and_from_when()
   let run = "job-waits-long";
   let began = now() - 20 * MINUTE;
 
-  machine_turn::read_calls(
+  agency_server::turn_waits::read_calls(
     run,
     &open_command(run, "bmo check", Some("the change's check"), 20 * MINUTE),
     0,
@@ -168,7 +177,7 @@ fn a_command_stood_past_the_span_says_what_it_runs_its_own_words_and_from_when()
 
   let waiting = job_waits::read(&job("running", run, None)).expect("a long command is a wait");
 
-  assert_eq!(waiting.kind, job_waits::COMMAND);
+  assert_eq!(waiting.kind, agency_server::job_hold::COMMAND);
   assert_eq!(waiting.resting, Some(false), "its turn holds the command open itself");
   assert_eq!(waiting.waits[0].command.as_deref(), Some("bmo check"));
   assert_eq!(waiting.waits[0].description.as_deref(), Some("the change's check"));
@@ -178,23 +187,27 @@ fn a_command_stood_past_the_span_says_what_it_runs_its_own_words_and_from_when()
     since = waiting.since
   );
 
-  machine_turn::released(run);
+  agency_server::turn_waits::released(run);
 }
 
 #[test]
 fn a_command_waiting_on_the_jobs_own_question_is_told_as_waiting_for_an_answer() {
   let run = "job-waits-answer";
 
-  machine_turn::park(run, true);
-  machine_turn::note_answer(run, 91, now() - 10 * MINUTE);
+  agency_server::turn_waits::park(run, true);
+  agency_server::turn_waits::note_answer(run, 91, now() - 10 * MINUTE);
 
   let waiting = job_waits::read(&job("running", run, None)).expect("a command waits on its question");
 
-  assert_eq!(waiting.kind, job_waits::ANSWER, "whoever owes the answer is the wait, not the command");
+  assert_eq!(
+    waiting.kind,
+    agency_server::job_hold::ANSWER,
+    "whoever owes the answer is the wait, not the command"
+  );
   assert_eq!(waiting.question, Some(91));
   assert_eq!(waiting.parked, Some(false), "it holds its checkout while it waits");
 
-  machine_turn::released(run);
+  agency_server::turn_waits::released(run);
 }
 
 #[test]
@@ -207,7 +220,7 @@ fn a_review_that_gave_its_checkout_up_waits_on_the_owners_word() {
 
   let waiting = job_waits::read(&review).expect("a parked review waits on a word");
 
-  assert_eq!(waiting.kind, job_waits::ANSWER);
+  assert_eq!(waiting.kind, agency_server::job_hold::ANSWER);
   assert_eq!(waiting.question, Some(91));
   assert_eq!(waiting.parked, Some(true), "it gave its checkout up while it waited");
   assert_eq!(waiting.since, Some(1_000), "and the moment its question was put is told");
@@ -223,7 +236,7 @@ fn a_report_before_its_orderer_is_a_review_wait_with_its_check_orderer_and_momen
 
   let waiting = job_waits::read(&review).expect("a report before its orderer waits");
 
-  assert_eq!(waiting.kind, job_waits::REVIEW);
+  assert_eq!(waiting.kind, agency_server::job_hold::REVIEW);
   assert_eq!(waiting.check.as_deref(), Some("promises"));
   assert_eq!(waiting.orderer.as_deref(), Some("bmo"));
   assert_eq!(waiting.owes, None);
@@ -247,7 +260,7 @@ fn a_review_that_owes_the_close_or_the_live_stage_says_the_turn_it_owes() {
 
     assert_eq!(
       (waiting.kind, waiting.owes.as_deref(), waiting.check),
-      (job_waits::REVIEW, Some(owed), None)
+      (agency_server::job_hold::REVIEW, Some(owed), None)
     );
     assert_eq!(waiting.since, Some(3_000));
   }
@@ -257,11 +270,11 @@ fn a_review_that_owes_the_close_or_the_live_stage_says_the_turn_it_owes() {
 fn each_hold_names_its_own_wait_and_the_one_thing_it_names() {
   let since = 400;
   let cases = [
-    (job_waits::SEAT, Some("worker-01")),
-    (job_waits::CHECKOUT, Some("bmo-web")),
-    (job_waits::CARD, Some("arbiter")),
-    (job_waits::ROAD, None),
-    (job_waits::SUPPLY, None),
+    (agency_server::job_hold::SEAT, Some("worker-01")),
+    (agency_server::job_hold::CHECKOUT, Some("bmo-web")),
+    (agency_server::job_hold::CARD, Some("arbiter")),
+    (agency_server::job_hold::ROAD, None),
+    (agency_server::job_hold::SUPPLY, None),
   ];
 
   for (kind, named) in cases {
@@ -274,13 +287,21 @@ fn each_hold_names_its_own_wait_and_the_one_thing_it_names() {
 
     assert_eq!((kind, waiting.kind), (kind, kind), "each hold is told as the wait it is");
     assert_eq!(waiting.since, Some(since));
-    assert_eq!(waiting.seat.as_deref(), (kind == job_waits::SEAT).then_some("worker-01"), "{kind}");
     assert_eq!(
-      waiting.checkout.as_deref(),
-      (kind == job_waits::CHECKOUT).then_some("bmo-web"),
+      waiting.seat.as_deref(),
+      (kind == agency_server::job_hold::SEAT).then_some("worker-01"),
       "{kind}"
     );
-    assert_eq!(waiting.service.as_deref(), (kind == job_waits::CARD).then_some("arbiter"), "{kind}");
+    assert_eq!(
+      waiting.checkout.as_deref(),
+      (kind == agency_server::job_hold::CHECKOUT).then_some("bmo-web"),
+      "{kind}"
+    );
+    assert_eq!(
+      waiting.service.as_deref(),
+      (kind == agency_server::job_hold::CARD).then_some("arbiter"),
+      "{kind}"
+    );
     assert!(waiting.waits.is_empty(), "a hold names no task of its own: {waiting:?}");
   }
 }
@@ -306,14 +327,17 @@ fn a_job_whose_turn_goes_out_and_whose_row_names_nothing_waits_on_nothing() {
 fn a_turn_released_from_the_machine_turn_tells_no_wait_of_its_commands() {
   let run = "job-waits-released";
 
-  machine_turn::read_calls(
+  agency_server::turn_waits::read_calls(
     run,
     &open_command(run, "bmo check", Some("the change's check"), 20 * MINUTE),
     0,
   );
-  assert_eq!(job_waits::read(&job("running", run, None)).map(|w| w.kind), Some(job_waits::COMMAND));
+  assert_eq!(
+    job_waits::read(&job("running", run, None)).map(|w| w.kind),
+    Some(agency_server::job_hold::COMMAND)
+  );
 
-  machine_turn::released(run);
+  agency_server::turn_waits::released(run);
 
   assert!(
     job_waits::read(&job("running", run, None)).is_none(),
@@ -356,7 +380,7 @@ async fn a_hold_marks_the_moment_its_wait_began_and_a_wait_of_other_words_begins
   hold_job(
     &ground,
     24,
-    Some(Hold::bare(job_waits::ROAD, "no provider of the order has quota")),
+    Some(Hold::bare(agency_server::job_hold::ROAD, "no provider of the order has quota")),
     false,
   )
   .await;
@@ -377,7 +401,7 @@ async fn a_hold_marks_the_moment_its_wait_began_and_a_wait_of_other_words_begins
   hold_job(
     &ground,
     24,
-    Some(Hold::naming(job_waits::SEAT, "worker-01", "it waits for worker-01")),
+    Some(Hold::naming(agency_server::job_hold::SEAT, "worker-01", "it waits for worker-01")),
     false,
   )
   .await;
@@ -471,8 +495,8 @@ async fn a_live_job_off_the_model_never_answers_its_wait_or_its_moment_as_null()
   row_of(&scratch, 507, "running", r#""run_name""#, &format!("'{stood}'")).await;
   row_of(&scratch, 508, "running", r#""run_name""#, "'job-invariant-model'").await;
 
-  machine_turn::park(rested, true);
-  machine_turn::read_calls(stood, &open_command(stood, "bmo check", None, 20 * MINUTE), 0);
+  agency_server::turn_waits::park(rested, true);
+  agency_server::turn_waits::read_calls(stood, &open_command(stood, "bmo check", None, 20 * MINUTE), 0);
 
   let marks = job_waits::marks(scratch.db(), &[501, 502, 503, 504, 505, 506, 507, 508])
     .await
@@ -502,6 +526,6 @@ async fn a_live_job_off_the_model_never_answers_its_wait_or_its_moment_as_null()
     members[7]
   );
 
-  machine_turn::released(rested);
-  machine_turn::released(stood);
+  agency_server::turn_waits::released(rested);
+  agency_server::turn_waits::released(stood);
 }

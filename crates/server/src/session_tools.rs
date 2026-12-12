@@ -102,10 +102,10 @@ pub fn absent(
 
 /// The instruction a session in a room is told of an absent server by: the fact of it, with no instruction.
 pub fn absent_instruction(agent: &str, room: i64, server: &str, why: &str) -> serde_json::Value {
-  crate::job_notices::tagged(json!({
+  crate::outbox::tagged(json!({
     "agentName": agent,
     "room": room,
-    "said": { "fact": crate::job_notices::told(absent_fact(server, why)) },
+    "said": { "fact": crate::outbox::one_line(absent_fact(server, why)) },
     "sort": "notice",
     "kind": format!("session-tools:{server}"),
     "summary": fill_marks(&CHAT_LINE.tools.absent_summary, &[("server", server)]),

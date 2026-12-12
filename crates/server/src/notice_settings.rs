@@ -8,6 +8,9 @@ use sea_orm::ConnectionTrait;
 
 use crate::queue::settings;
 
+/// The owner's own settings row of the flush minutes.
+pub const MINUTES_KEY: &str = "deploy_flush_minutes";
+
 /// One setting: the field a caller reads and writes it by, the settings row it stands in, its default where no row
 /// says one (none for no bound), and the least value a caller may set.
 pub struct NoticeSetting {
@@ -156,4 +159,35 @@ impl NoticeSetting {
 
     written.map_err(|why| why.detail)
   }
+}
+
+/// The settings row that says whether a job's report is examined by its orderer (docs/api.md, 「settings」).
+pub const ORDERER_EXAMINES_ROW: &str = "orderer_examines";
+
+/// Whether a job's report is examined by its orderer: the settings row where it says `true` or `false`, else the
+/// policy's default.
+pub async fn orderer_examines(db: &impl sea_orm::ConnectionTrait) -> bool {
+  match crate::queue::settings::get(db, ORDERER_EXAMINES_ROW).await.ok().flatten().as_deref() {
+    Some("true") => true,
+    Some("false") => false,
+    _ => JOB_REVIEW.orderer_examines,
+  }
+}
+
+/// The flush minutes in force: the platform's word on the chain where it says one, else the settings row that
+/// stood until the value moved, else the policy's (docs/api.md, 「settings」).
+pub async fn deploy_flush_minutes(ground: &crate::places::Ground) -> i64 {
+  let Some(standing) =
+    crate::chain_settings::of(&policy::organisation::ORGANISATION.settings.deploy_flush_minutes.key)
+  else {
+    return JOB_NOTICES.deploy_flush_minutes;
+  };
+
+  crate::chain_settings::text(ground, &standing)
+    .await
+    .ok()
+    .flatten()
+    .and_then(|value| value.trim().parse::<i64>().ok())
+    .filter(|minutes| *minutes > 0)
+    .unwrap_or(JOB_NOTICES.deploy_flush_minutes)
 }

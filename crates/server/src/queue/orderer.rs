@@ -12,8 +12,11 @@ use bmo_job_client::{ItemChange, ItemsRelabel, ItemsRelabeled};
 use policy::job_notices::JOB_NOTICES;
 use serde_json::Value;
 
-use crate::control::item_filings::ORDERED_BY;
-use crate::job_end::{address, token};
+use crate::peers::named::address;
+use crate::peers::named::token;
+
+/// The label naming the supervisor that filed the item, agency's alone: whoever tells of the item has its voice.
+pub const ORDERED_BY: &str = "ordered-by";
 
 /// The label naming the item whose job raised an item, by its number.
 pub const RAISED_BY: &str = "raised-by";
@@ -130,6 +133,38 @@ impl JobService {
     }
 
     answer.json().await.map_err(|why| why.to_string())
+  }
+
+  /// One call of the service at `path`, its answer's body: null where it holds nothing there, and its own words
+  /// where it refuses.
+  pub async fn call(
+    &self,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<&Value>,
+  ) -> Result<Value, String> {
+    let mut request = crate::transport_road::client(&self.url)
+      .request(method, format!("{}{path}", self.url))
+      .bearer_auth(&self.token);
+
+    if let Some(body) = body {
+      request = request.json(body);
+    }
+
+    let answer = request.send().await.map_err(|why| why.to_string())?;
+    let status = answer.status();
+
+    if status == reqwest::StatusCode::NOT_FOUND {
+      return Ok(Value::Null);
+    }
+
+    if !status.is_success() {
+      let said = answer.text().await.unwrap_or_default();
+
+      return Err(format!("the job service answered {} to {path}: {said}", status.as_u16()));
+    }
+
+    Ok(answer.json().await.unwrap_or(Value::Null))
   }
 
   /// One call of the service at `path`, answered with its status and its body whatever they came to: a caller
@@ -432,5 +467,32 @@ impl JobService {
       }
       None => Ok((None, Orderer::default())),
     }
+  }
+}
+
+/// The orderer a job's end is told to: the item's, up the chain it was raised from, read from the job
+/// service, with the supervisor that ordered the item it was found on as its voice; where the chain finds
+/// no room, the room the job was launched for, which brings no supervisor of its own, and where the
+/// service cannot be read, neither room nor voice, so the room it reaches speaks in its own.
+pub async fn orderer_of_job(vars: &BTreeMap<String, String>, member: &Value) -> Orderer {
+  let launched = member["roomId"].as_i64().filter(|room| *room != 0);
+  let found = match (JobService::of(vars), member["itemId"].as_i64()) {
+    (Some(service), Some(item)) if item > 0 => match service.orderer_of_id(item).await {
+      Ok((_, orderer)) => orderer,
+      Err(why) => {
+        eprintln!(
+          "job {}: its item's orderer was not read: {why}",
+          member["id"].as_i64().unwrap_or_default()
+        );
+        Orderer::default()
+      }
+    },
+    _ => Orderer::default(),
+  };
+
+  Orderer {
+    room: found.room.or(launched),
+    requester: found.requester,
+    ordered_by: found.ordered_by,
   }
 }

@@ -16,12 +16,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::{all, one, run};
 
+use crate::job_facts::CLOSE;
+use crate::job_listener::Resumed;
+use crate::notice_settings::orderer_examines;
 use crate::watches::{closes, deploy_flush};
 
 use crate::control::work::{SPENT_ADDED, carry_review_turn, job, publish, written_end};
 use crate::control::{Call, Refused, Route, answer};
-use crate::job_notices::instruction;
 use crate::job_review_moves as moves;
+use crate::outbox::instruction;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::places::Ground;
 use crate::queue::holds::JOB_HOLDER;
@@ -31,11 +34,6 @@ use crate::run_ledger::Spent;
 
 /// The kinds of turn a review runs: the work of a stage or a rework, a question, the close, and the final report.
 const WORK: &str = "work";
-
-/// The turn the review asks for once its examination reached the close: the job runs its own close, and the
-/// permission the review wrote for the commit it passed is what lets it merge
-/// (docs/job-review.md, 「The close's turn」).
-pub const CLOSE: &str = "close";
 
 /// What a review under way waits on before its next turn goes out: the close turn whose permission is yet to be
 /// written or handed over, or the stage that works on the live system whose item is yet to go live.
@@ -106,35 +104,6 @@ fn kept<T: serde::de::DeserializeOwned + Default>(text: Option<String>, column: 
       serde_json::from_str(&text).map_err(|why| format!("its {column} could not be read: {why}"))
     }
     None => Ok(T::default()),
-  }
-}
-
-/// The session a job's last turn answered on, the road it stands on, the effort it answered at and the key of
-/// the command it went out under, where its line read one.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Resumed {
-  pub provider: String,
-  /// The account the session was opened on, where its provider holds logins.
-  #[serde(default)]
-  pub account: Option<String>,
-  pub model: String,
-  pub session: String,
-  #[serde(default)]
-  pub effort: Option<String>,
-  #[serde(default)]
-  pub prefix: Option<String>,
-}
-
-impl Resumed {
-  /// Whether a turn going out on `taken` at `effort` can continue it: the same provider and model, and the same
-  /// effort where both name one. A moved prefix is told by the turn's own line, which puts the turn back.
-  pub fn on(&self, taken: &Road, effort: Option<&str>) -> bool {
-    let same_effort = match (self.effort.as_deref(), effort) {
-      (Some(held), Some(asked)) => held == asked,
-      _ => true,
-    };
-
-    self.provider == taken.provider && self.model == taken.model && same_effort
   }
 }
 
@@ -415,7 +384,7 @@ fn under(head: String, words: String) -> String {
 // before a goal was a field. Nothing where the record cannot be read, or says nothing at all.
 async fn item_goal(vars: &BTreeMap<String, String>, item: i64) -> Option<String> {
   let service = service_of(vars)?;
-  let body = call(&service, reqwest::Method::GET, &format!("/items/{item}"), None).await.ok()?;
+  let body = service.call(reqwest::Method::GET, &format!("/items/{item}"), None).await.ok()?;
   let goal = crate::item_words::goal(&body);
 
   (!goal.is_empty()).then(|| goal.to_owned())
@@ -443,14 +412,14 @@ async fn orderer_said(ground: &Ground, id: i64, item: i64) -> Result<String, Str
   let Some(service) = service_of(ground.vars()) else {
     return Ok(String::new());
   };
-  let page = call(
-    &service,
-    reqwest::Method::GET,
-    &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
-    None,
-  )
-  .await
-  .map_err(|why| format!("item {item}: what its supervisor said of the work could not be read: {why}"))?;
+  let page = service
+    .call(
+      reqwest::Method::GET,
+      &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
+      None,
+    )
+    .await
+    .map_err(|why| format!("item {item}: what its supervisor said of the work could not be read: {why}"))?;
   let said: Vec<String> = page["items"]
     .as_array()
     .into_iter()
@@ -490,36 +459,6 @@ fn plan_of(stages: &[String]) -> String {
 // The job service a review writes to, where the deployment names one.
 fn service_of(vars: &BTreeMap<String, String>) -> Option<JobService> {
   JobService::of(vars)
-}
-
-pub(crate) async fn call(
-  service: &JobService,
-  method: reqwest::Method,
-  path: &str,
-  body: Option<&Value>,
-) -> Result<Value, String> {
-  let mut request = crate::transport_road::client(&service.url)
-    .request(method, format!("{}{path}", service.url))
-    .bearer_auth(&service.token);
-
-  if let Some(body) = body {
-    request = request.json(body);
-  }
-
-  let answer = request.send().await.map_err(|why| why.to_string())?;
-  let status = answer.status();
-
-  if status == reqwest::StatusCode::NOT_FOUND {
-    return Ok(Value::Null);
-  }
-
-  if !status.is_success() {
-    let said = answer.text().await.unwrap_or_default();
-
-    return Err(format!("the job service answered {} to {path}: {said}", status.as_u16()));
-  }
-
-  Ok(answer.json().await.unwrap_or(Value::Null))
 }
 
 // One entry of the item's review, written as the move is made; one that could not be written is said and
@@ -562,13 +501,9 @@ async fn entry_at(
     "labels": labels,
   });
 
-  if let Err(why) = call(
-    &service,
-    reqwest::Method::POST,
-    &format!("/items/{}/reviews", standing.item),
-    Some(&body),
-  )
-  .await
+  if let Err(why) = service
+    .call(reqwest::Method::POST, &format!("/items/{}/reviews", standing.item), Some(&body))
+    .await
   {
     eprintln!("job {id}: its review's {kind} was not written onto item #{}: {why}", standing.item);
   }
@@ -1590,14 +1525,14 @@ async fn last_report(ground: &Ground, id: i64, item: i64, stage: i64) -> Result<
   let Some(service) = service_of(ground.vars()) else {
     return Ok(String::new());
   };
-  let page = call(
-    &service,
-    reqwest::Method::GET,
-    &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
-    None,
-  )
-  .await
-  .map_err(|why| format!("item {item}: the reports its job's review kept could not be read: {why}"))?;
+  let page = service
+    .call(
+      reqwest::Method::GET,
+      &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
+      None,
+    )
+    .await
+    .map_err(|why| format!("item {item}: the reports its job's review kept could not be read: {why}"))?;
 
   Ok(
     page["items"]
@@ -1619,7 +1554,8 @@ async fn first_stage_content(vars: &BTreeMap<String, String>, item: i64) -> Resu
   let Some(service) = service_of(vars) else {
     return Ok(String::new());
   };
-  let body = call(&service, reqwest::Method::GET, &format!("/items/{item}"), None)
+  let body = service
+    .call(reqwest::Method::GET, &format!("/items/{item}"), None)
     .await
     .map_err(|why| format!("item {item}: its record could not be read for the investigation: {why}"))?;
   let texts = &policy::job_prompt::JOB_PROMPT.texts;
@@ -1945,32 +1881,32 @@ pub async fn carried(ground: &Ground, member: &Value, prompt: &str, words: &str)
   let item = member["itemId"].as_i64().unwrap_or_default();
   let stage = member["review"]["stage"].as_i64();
   let record = match service_of(ground.vars()) {
-    Some(service) => call(
-      &service,
-      reqwest::Method::GET,
-      &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
-      None,
-    )
-    .await
-    .map(|page| {
-      page["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|entry| entry["stage"].as_i64() == stage)
-        .map(|entry| {
-          format!(
-            "### {} (round {}, by {})\n\n{}",
-            entry["kind"].as_str().unwrap_or_default(),
-            entry["round"],
-            entry["actorName"].as_str().unwrap_or_default(),
-            entry["body"].as_str().unwrap_or_default()
-          )
-        })
-        .collect::<Vec<_>>()
-        .join("\n\n")
-    })
-    .unwrap_or_default(),
+    Some(service) => service
+      .call(
+        reqwest::Method::GET,
+        &format!("/items/{item}/reviews?ref={}&limit=500", reference(id)),
+        None,
+      )
+      .await
+      .map(|page| {
+        page["items"]
+          .as_array()
+          .into_iter()
+          .flatten()
+          .filter(|entry| entry["stage"].as_i64() == stage)
+          .map(|entry| {
+            format!(
+              "### {} (round {}, by {})\n\n{}",
+              entry["kind"].as_str().unwrap_or_default(),
+              entry["round"],
+              entry["actorName"].as_str().unwrap_or_default(),
+              entry["body"].as_str().unwrap_or_default()
+            )
+          })
+          .collect::<Vec<_>>()
+          .join("\n\n")
+      })
+      .unwrap_or_default(),
     None => String::new(),
   };
 
@@ -1987,7 +1923,7 @@ async fn orderer_of(
   id: i64,
 ) -> Option<(Value, crate::queue::orderer::Orderer)> {
   let (member, _) = job(db, id).await.ok()?;
-  let orderer = crate::job_end::orderer(vars, &member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, &member).await;
 
   Some((member, orderer))
 }
@@ -3190,19 +3126,6 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<crate::herdr_backe
   }
 }
 
-/// The settings row that says whether a job's report is examined by its orderer (docs/api.md, 「settings」).
-pub const ORDERER_EXAMINES_ROW: &str = "orderer_examines";
-
-/// Whether a job's report is examined by its orderer: the settings row where it says `true` or `false`, else the
-/// policy's default.
-pub async fn orderer_examines(db: &impl sea_orm::ConnectionTrait) -> bool {
-  match crate::queue::settings::get(db, ORDERER_EXAMINES_ROW).await.ok().flatten().as_deref() {
-    Some("true") => true,
-    Some("false") => false,
-    _ => JOB_REVIEW.orderer_examines,
-  }
-}
-
 /// The review agency makes itself where the orderer examines nothing (docs/job-review.md, 「The checks」): words
 /// whose turn said with `bmo job done` that the work is done pass it, and the owner's ruling does; where that word
 /// named checks owed once the change is live, the orderer takes the words instead, to file them. A report whose turn
@@ -3387,7 +3310,7 @@ async fn unmerged(db: &DatabaseConnection, job: i64, assignment: i64) -> Vec<clo
     let Ok(head) = read_head(&checkout).await else { continue };
     let Ok(main) = deploy_flush::Testbed.main_commit(&checkout).await else { continue };
 
-    if crate::watches::machine_turn::held_by(&checkout, &head, &main).await == Some(true) {
+    if crate::deployed::held_by(&checkout, &head, &main).await == Some(true) {
       continue;
     }
 
@@ -3690,7 +3613,7 @@ async fn reclaimed(ground: &Ground, id: i64, assignment: i64, worker: &str) -> b
           crate::control::work::hold_job(
             ground,
             id,
-            Some(crate::job_waits::Hold::naming(crate::job_waits::CHECKOUT, repository.clone(), why)),
+            Some(crate::job_hold::Hold::naming(crate::job_hold::CHECKOUT, repository.clone(), why)),
             false,
           )
           .await;
@@ -3733,7 +3656,7 @@ async fn checkout_repository(db: &DatabaseConnection, worker: &str) -> String {
 }
 
 async fn repository_name(db: &DatabaseConnection, worker: &str, path: &std::path::Path) -> String {
-  if let Some(declared) = crate::watches::machine_turn::declared_name(path) {
+  if let Some(declared) = crate::deployed::declared_name(path) {
     return declared;
   }
 
@@ -3783,7 +3706,8 @@ async fn escalated(
   let upstream = |why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", why);
   let number = match waiting_question(&service, &question).await.map_err(upstream)? {
     Some(number) => number,
-    None => call(&service, reqwest::Method::POST, "/questions", Some(&question))
+    None => service
+      .call(reqwest::Method::POST, "/questions", Some(&question))
       .await
       .map_err(upstream)?["id"]
       .as_i64()
@@ -3819,8 +3743,9 @@ async fn waiting_question(service: &JobService, question: &Value) -> Result<Opti
   let Some(item) = question["itemId"].as_i64() else {
     return Ok(None);
   };
-  let page =
-    call(service, reqwest::Method::GET, &format!("/questions?itemId={item}&limit=500"), None).await?;
+  let page = service
+    .call(reqwest::Method::GET, &format!("/questions?itemId={item}&limit=500"), None)
+    .await?;
   let asks_the_same = |standing: &&Value| {
     matches!(standing["state"].as_str(), Some("open" | "paused"))
       && ["askerName", "text", "choices"].iter().all(|field| standing[field] == question[field])
@@ -3890,7 +3815,7 @@ pub async fn question_due(
   }
 
   let (member, _) = job(db, id).await.map_err(|why| why.error)?;
-  let orderer = crate::job_end::orderer(vars, &member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, &member).await;
   let order = fill_marks(
     &JOB_REVIEW.parked_order,
     &[

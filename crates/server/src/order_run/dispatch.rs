@@ -106,7 +106,7 @@ impl Request {
   /// The queue whose seats this request takes where it names no agent: its own place, or the global one
   /// (docs/role-agents.md, 「The place a seat belongs to」).
   pub fn run_place(&self) -> &str {
-    self.seat_place.as_deref().unwrap_or(crate::queue::take::GLOBAL_PLACE)
+    self.seat_place.as_deref().unwrap_or(crate::queue::GLOBAL_PLACE)
   }
 }
 
@@ -1028,7 +1028,7 @@ pub async fn runs_let_in_on<C: ConnectionTrait>(db: &C, registration: &str) -> R
 /// machine's turn or under review counts for none, and one whose item's close merged its commit counts while its
 /// turn is on the model (docs/own-llm.md, 「What a registration holds」).
 pub async fn runs_at_work_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
-  count_on(db, registration, crate::watches::machine_turn::ON_MODEL).await
+  count_on(db, registration, crate::job_facts::ON_MODEL).await
 }
 
 async fn count_on<C: ConnectionTrait>(db: &C, registration: &str, condition: &str) -> Result<i64, Fault> {
@@ -1641,7 +1641,7 @@ pub async fn used<C: ConnectionTrait>(db: &C, role: &str, account: Option<&str>)
       r#"SELECT COUNT(*) AS "count" FROM "role_slot_requests"
          WHERE "role" = $1 AND "state" IN ('active', 'reserved') AND "account" IS NOT DISTINCT FROM $2
            AND {}"#,
-      crate::watches::machine_turn::AT_WORK
+      crate::job_facts::AT_WORK
     ),
     vec![role.into(), account.map(str::to_owned).into()],
   )

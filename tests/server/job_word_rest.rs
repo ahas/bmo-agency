@@ -24,7 +24,6 @@ use agency_server::now_ms;
 use agency_server::peers::gate::NoGate;
 use agency_server::places::{Ground, Places};
 use agency_server::turn_pickup::{self, InFlight};
-use agency_server::watches::machine_turn;
 use agent_session::SessionId;
 use harness_providers::{Machine, providers};
 use serde_json::{Value, json};
@@ -347,7 +346,7 @@ async fn a_word_said_to_a_job_resting_on_its_own_background_work_goes_in_at_once
   // The watch holds the turn, reads its program at rest and waits on the command it left going: the job stands
   // in the machine's turn, which is what naming it resting says.
   until("the turn is never read resting on its own background work", || {
-    machine_turn::parked().contains(&run)
+    agency_server::turn_waits::parked().contains(&run)
   })
   .await;
 
@@ -365,7 +364,7 @@ async fn a_word_said_to_a_job_resting_on_its_own_background_work_goes_in_at_once
 
   // The round still waits on the command it left going: the program is read at rest on it all the same.
   until("the resting round stopped counting its background work", || {
-    machine_turn::parked().contains(&run)
+    agency_server::turn_waits::parked().contains(&run)
   })
   .await;
   assert_eq!(
@@ -420,7 +419,7 @@ async fn a_word_that_cannot_go_in_now_is_answered_at_once_with_when_it_will_be_t
   let stood = stood_up(job).await;
 
   until("the turn is never read resting on its own background work", || {
-    machine_turn::parked().contains(&format!("job-{job}"))
+    agency_server::turn_waits::parked().contains(&format!("job-{job}"))
   })
   .await;
 
@@ -470,7 +469,7 @@ async fn a_word_offered_again_by_the_minute_pass_leaves_one_line_while_its_outco
   };
 
   until("the turn is never read resting on its own background work", || {
-    machine_turn::parked().contains(&format!("job-{job}"))
+    agency_server::turn_waits::parked().contains(&format!("job-{job}"))
   })
   .await;
   stood.reads("blocked");

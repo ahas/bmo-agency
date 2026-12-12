@@ -8,64 +8,12 @@ use policy::fill_marks;
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
+use crate::outbox::instruction;
+use crate::outbox::one_line;
+use crate::outbox::tagged;
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::{JobService, Orderer};
 use crate::watches::closes::Close;
-
-/// An instruction for an orderer: an order under the sort `job` in its room, the owner's private room where it
-/// names none, of the row `event` about `number`, so a newer one of the same kind replaces one still pending.
-pub fn instruction(event: &str, number: i64, orderer: &Orderer, summary: String, order: String) -> Value {
-  // The supervisor that ordered the item the room was found on, as a job's end names it: the receiver keeps it
-  // where it answers the room and gives the room's voice otherwise.
-  tagged(json!({
-    "room": orderer.room,
-    "said": { "order": told(order) },
-    "agentName": orderer.ordered_by,
-    "sort": "job",
-    "kind": format!("{event}:{number}"),
-    "summary": summary,
-    "events": [format!("{event}:#{number}")],
-    "run": Value::Null,
-  }))
-}
-
-/// The event a notice's kind names: what stands before its first colon, a number the event ends in left off.
-fn event_of(kind: &str) -> &str {
-  let event = kind.split(':').next().unwrap_or_default();
-
-  match event.rsplit_once('-') {
-    Some((head, tail)) if !tail.is_empty() && tail.chars().all(|digit| digit.is_ascii_digit()) => head,
-    _ => event,
-  }
-}
-
-/// The notice's body with the marks its kind is told under (`policy/job-notices.toml`, `[tags]`): `whisper` where
-/// the kind is one the session handles without saying anything in the room, and `publisher` where the kind's tag is
-/// not its first word. The receiver puts them on the line it shows.
-pub fn tagged(mut body: Value) -> Value {
-  let event = event_of(body["kind"].as_str().unwrap_or_default()).to_owned();
-
-  if JOB_NOTICES.tags.whisper.contains(&event) {
-    body["whisper"] = Value::Bool(true);
-  }
-
-  if let Some(tag) = JOB_NOTICES.tags.publisher.get(&event) {
-    body["publisher"] = Value::String(tag.clone());
-  }
-
-  body
-}
-
-/// An order as it goes to the receiver: one line, any line it holds after the first joined to it with a semicolon.
-pub fn told(order: String) -> String {
-  let lines: Vec<&str> = order
-    .lines()
-    .map(|line| line.trim().trim_start_matches("- "))
-    .filter(|line| !line.is_empty())
-    .collect();
-
-  lines.join("; ")
-}
 
 /// The twelve first characters of a commit.
 pub fn short(commit: &str) -> &str {
@@ -347,7 +295,7 @@ pub fn deploy_failed(
 
   tagged(json!({
     "room": orderer.room,
-    "said": { "order": told(order) },
+    "said": { "order": one_line(order) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{}", failure.unit),
@@ -414,7 +362,7 @@ pub fn deploy_moved(
 
   tagged(json!({
     "room": orderer.room,
-    "said": { "order": told(order) },
+    "said": { "order": one_line(order) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{unit}"),
@@ -437,7 +385,7 @@ pub fn deploy_stalled(
 ) -> Value {
   tagged(json!({
     "room": room,
-    "said": { "order": told(order.to_owned()) },
+    "said": { "order": one_line(order.to_owned()) },
     "agentName": Value::Null,
     "sort": "job",
     "kind": format!("{event}:{repository}"),
@@ -565,7 +513,7 @@ pub async fn tell_waiting(
     return;
   }
 
-  let orderer = crate::job_end::orderer(vars, member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, member).await;
 
   match outbox::owe(db, vars, Notice::instruction(waiting(item, why, &orderer), Keep::Once)).await {
     Ok(()) => {
@@ -630,7 +578,7 @@ pub async fn long_starts(
     let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
     let item = member["itemId"].as_i64().unwrap_or_default();
     let why = held.unwrap_or_else(|| JOB_NOTICES.starting_unsaid.clone());
-    let orderer = crate::job_end::orderer(vars, &member).await;
+    let orderer = crate::queue::orderer::orderer_of_job(vars, &member).await;
     let notice = starting_long(item, (now - started) / 60_000, &why, &orderer);
 
     match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
@@ -749,7 +697,7 @@ pub async fn long_waits(
     let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
 
     if last.unwrap_or(since) <= retell {
-      let orderer = crate::job_end::orderer(vars, &member).await;
+      let orderer = crate::queue::orderer::orderer_of_job(vars, &member).await;
       let order = fill_marks(&JOB_NOTICES.waiting_again_order, &marks);
       let notice =
         instruction("job-waiting", item, &orderer, format!("The job of item #{item} still waits"), order);
@@ -921,7 +869,7 @@ pub async fn long_reviews(
 
       if can_tell {
         let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
-        let orderer = crate::job_end::orderer(vars, &member).await;
+        let orderer = crate::queue::orderer::orderer_of_job(vars, &member).await;
         let order = fill_marks(&JOB_NOTICES.review_held_order, &marks);
         let notice = instruction(
           "job-review-held",
@@ -947,7 +895,7 @@ pub async fn long_reviews(
     let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
 
     if last.unwrap_or(since) <= retell {
-      let orderer = crate::job_end::orderer(vars, &member).await;
+      let orderer = crate::queue::orderer::orderer_of_job(vars, &member).await;
       let order = fill_marks(&JOB_NOTICES.review_waiting_order, &marks);
       let notice = instruction(
         "job-review-waiting",
@@ -1033,7 +981,7 @@ pub async fn tell_started(
       ("model", model),
     ],
   );
-  let orderer = crate::job_end::orderer(vars, member).await;
+  let orderer = crate::queue::orderer::orderer_of_job(vars, member).await;
   let notice =
     instruction("job-started", item, &orderer, format!("The job of item #{item} started"), order);
 

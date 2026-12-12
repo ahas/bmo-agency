@@ -10,7 +10,7 @@ use agency_server::job_listener::{self, Moment};
 use agency_server::job_stall::{tell, withdraw};
 use serde_json::json;
 
-use crate::support::grounds::jobs_followed;
+use crate::support::grounds::{ground_with, piped};
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -171,7 +171,7 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_stall_once_and_lets_it_go_as
     .await;
 
   let home = tempfile::tempdir().unwrap();
-  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let ground = piped(ground_with(scratch.db().clone(), home.path(), &vars));
   let hear = async |moment| assert_eq!(job_listener::tell(&ground, Some(908), moment).await, None);
 
   hear(Moment::Stall(StallChange::Stalled(stall(16, clip_step())))).await;
@@ -215,7 +215,7 @@ async fn a_loop_that_ended_a_job_is_kept_as_its_cause() {
     .await;
 
   let home = tempfile::tempdir().unwrap();
-  let ground = jobs_followed(scratch.db(), home.path(), &vars);
+  let ground = piped(ground_with(scratch.db().clone(), home.path(), &vars));
 
   job_listener::tell(&ground, Some(909), Moment::Looped).await;
 

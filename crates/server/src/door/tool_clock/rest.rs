@@ -30,7 +30,7 @@ use super::{
   ToolClock, ToolUse, awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity,
   scan, work_progress,
 };
-use crate::watches::machine_turn::LogFacts;
+use crate::turn_waits::LogFacts;
 
 /// One command a resting round waits on, as its record names it: the task the program runs it under, the
 /// command it runs, and the moment the call that moved it into the background was made.
@@ -121,11 +121,11 @@ impl RestClock {
 
     // What the round rests on is kept as the record names it, before any gate of this look: a person reading what
     // the job waits on is told each command and from when whether the look reads its log yet or not.
-    crate::watches::machine_turn::note_rests(
+    crate::turn_waits::note_rests(
       name,
       calls
         .iter()
-        .map(|handed| crate::watches::machine_turn::RestRun {
+        .map(|handed| crate::turn_waits::RestRun {
           task: handed.task.clone(),
           command: handed.command.clone(),
           description: handed.description.clone(),
@@ -250,7 +250,7 @@ impl RestClock {
       })
       .collect();
 
-    crate::watches::machine_turn::note_logs(name, read);
+    crate::turn_waits::note_logs(name, read);
     self.watch.hand_over_silent(&uses, now);
     self.watch.judge_stall(&uses, now);
 

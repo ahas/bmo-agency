@@ -206,7 +206,7 @@ impl RunLog {
     // A job's lines stand under the agent its item names, the one doing the work, not the checkout it runs in
     // (docs/run-records.md, 「Agent log」); a job that names none keeps the name it was opened under.
     if let (Some(job), false) = (job_id, self.agent_named) {
-      let named = crate::job_rows::agent_of(db, job).await?.filter(|agent| !agent.trim().is_empty());
+      let named = crate::job_facts::agent_of(db, job).await?.filter(|agent| !agent.trim().is_empty());
 
       if let Some(agent) = named {
         self.target.agent = agent;

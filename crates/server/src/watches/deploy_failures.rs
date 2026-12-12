@@ -11,12 +11,15 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::deployed::declared_name;
+use crate::deployed::deploy_root;
+use crate::deployed::held_by;
+use crate::deployed::read_json;
 use crate::job_notices::{self, Moved};
 use crate::outbox::{self, Keep, Notice};
 use crate::queue::orderer::{JobService, Orderer};
 use crate::queue::settings;
 use crate::watches::closes;
-use crate::watches::machine_turn::{declared_name, deploy_root, held_by, read_json};
 
 /// The settings row what the watch has read stands in.
 pub const STATE_KEY: &str = "deploy_watch";
@@ -461,7 +464,7 @@ async fn roots(db: &DatabaseConnection, home: &Path) -> Result<Vec<Root>, String
 
 /// One pass of the deployment watch over this machine's deploy roots; a test's ground reads nothing.
 pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, home: &Path) {
-  if crate::job_end::test_ground(vars) {
+  if crate::peers::named::test_ground(vars) {
     return;
   }
 

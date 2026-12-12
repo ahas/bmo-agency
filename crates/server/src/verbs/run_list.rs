@@ -147,7 +147,7 @@ async fn open_runs(db: &sea_orm::DatabaseConnection) -> Result<Vec<RunRow>, Refu
 }
 
 async fn open_jobs(db: &sea_orm::DatabaseConnection) -> Result<Vec<JobRow>, Refusal> {
-  let rows = crate::job_rows::starting_or_running(db).await?;
+  let rows = crate::job_facts::starting_or_running(db).await?;
 
   Ok(
     rows

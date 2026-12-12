@@ -2,65 +2,10 @@
 //! a module outside the pipeline asks it here rather than writing its own SQL over the table, so the reads the
 //! pipeline owes the rest of agency stand in one place.
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
+use sea_orm::{DatabaseConnection, QueryResult};
 use store::{Fault, all, one};
 
-use crate::Refusal;
-
-/// The item a job works; none where the job is unknown or names no item.
-pub async fn item_of(db: &DatabaseConnection, job: i64) -> Result<Option<i64>, Refusal> {
-  let row = one(db, r#"SELECT "item_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()]).await?;
-
-  Ok(match row {
-    Some(row) => row.try_get::<Option<i64>>("", "item_id")?,
-    None => None,
-  })
-}
-
-/// Where a job stands: `starting`, `running`, `reviewing` or how it ended; none where the job is unknown.
-pub async fn state_of(db: &DatabaseConnection, job: i64) -> Result<Option<String>, Refusal> {
-  let row = one(db, r#"SELECT "state" FROM "jobs" WHERE "id" = $1"#, vec![job.into()]).await?;
-
-  Ok(row.and_then(|row| row.try_get::<String>("", "state").ok()))
-}
-
-/// The session a job's turns go on, as its row names it; none where it names none.
-pub async fn session_of(db: &DatabaseConnection, job: i64) -> Result<Option<String>, Refusal> {
-  let row = one(db, r#"SELECT "session_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()]).await?;
-
-  Ok(row.and_then(|row| row.try_get::<Option<String>>("", "session_id").ok().flatten()))
-}
-
-/// The agent a job's item names to do the work; none where it names none.
-pub async fn agent_of(db: &DatabaseConnection, job: i64) -> Result<Option<String>, Refusal> {
-  let row = one(db, r#"SELECT "item_agent" FROM "jobs" WHERE "id" = $1"#, vec![job.into()]).await?;
-
-  Ok(row.and_then(|row| row.try_get::<Option<String>>("", "item_agent").ok().flatten()))
-}
-
-/// The latest job a run was opened for, however it stands now.
-pub struct InRun {
-  pub id: i64,
-  pub state: String,
-  pub checkout: String,
-}
-
-/// The latest job opened under a run's name; none where no job was.
-pub async fn latest_in_run(db: &DatabaseConnection, run: &str) -> Result<Option<InRun>, Refusal> {
-  let row = one(
-    db,
-    r#"SELECT "id", "state", "worker_name" FROM "jobs" WHERE "run_name" = $1 ORDER BY "id" DESC LIMIT 1"#,
-    vec![run.into()],
-  )
-  .await?;
-  let Some(row) = row else { return Ok(None) };
-
-  Ok(Some(InRun {
-    id: row.try_get("", "id")?,
-    state: row.try_get("", "state")?,
-    checkout: row.try_get("", "worker_name")?,
-  }))
-}
+use crate::job_facts::LIVE;
 
 /// A job that ended in a loop, kept as why it ended.
 pub async fn ended_by_loop(db: &DatabaseConnection, job: i64) -> Result<u64, store::Fault> {
@@ -102,25 +47,6 @@ pub async fn close_merged(db: &DatabaseConnection, job: i64, merged: bool) -> Re
   .await
 }
 
-/// A repository renamed where jobs name it among their repositories: `listed` matches its old name as the
-/// list writes it, and `to` is the new one. Inside the rename's own transaction.
-pub async fn repository_renamed<C: sea_orm::ConnectionTrait>(
-  writing: &C,
-  listed: &str,
-  to: &str,
-) -> Result<u64, store::Fault> {
-  store::run(
-    writing,
-    r#"UPDATE "jobs" SET "named_repositories" = regexp_replace("named_repositories", $1, '\1' || $2 || '\2', 'g')
-       WHERE "named_repositories" ~ $1"#,
-    vec![listed.into(), to.into()],
-  )
-  .await
-}
-
-// The states a job is at work or under review in, as the rest of agency reads "at work".
-const LIVE: &str = "('starting', 'running', 'reviewing')";
-
 /// Every job at work or under review in a checkout, newest first: `id`, `worker_name`, `room_id`.
 pub async fn live_in_checkout(db: &DatabaseConnection, checkout: &str) -> Result<Vec<QueryResult>, Fault> {
   all(
@@ -145,48 +71,6 @@ pub async fn latest_of_session(
   .await
 }
 
-/// Every job an agent carries now, or every agent's where none is named, oldest first: at work, or under review and
-/// not parked, its close not merged: `id`, `item_id`, `item_agent`.
-pub async fn carried_by<C: ConnectionTrait>(
-  db: &C,
-  agent: Option<String>,
-) -> Result<Vec<QueryResult>, Fault> {
-  all(
-    db,
-    r#"SELECT "id", "item_id", "item_agent" FROM "jobs"
-       WHERE "item_agent" IS NOT NULL AND "item_agent" <> '' AND NOT "close_merged"
-         AND ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
-         AND ($1::text IS NULL OR "item_agent" = $1)
-       ORDER BY "id""#,
-    vec![agent.into()],
-  )
-  .await
-}
-
-/// The latest job at work or under review in a checkout: `id`, `item_id`, `role`.
-pub async fn latest_live_in_checkout(
-  db: &DatabaseConnection,
-  checkout: &str,
-) -> Result<Vec<QueryResult>, Fault> {
-  all(
-    db,
-    &format!(r#"SELECT "id", "item_id", "role" FROM "jobs" WHERE "worker_name" = $1 AND "state" IN {LIVE} ORDER BY "id" DESC LIMIT 1"#),
-    vec![checkout.into()],
-  )
-  .await
-}
-
-/// An item's latest twenty jobs, newest first: `id`, `state`, `worker_name`, `review_stage`, `review_stages`.
-pub async fn latest_of_item(db: &DatabaseConnection, item: i64) -> Result<Vec<QueryResult>, Fault> {
-  all(
-    db,
-    r#"SELECT "id", "state", "worker_name", "review_stage", "review_stages" FROM "jobs" WHERE "item_id" = $1
-         ORDER BY "id" DESC LIMIT 20"#,
-    vec![item.into()],
-  )
-  .await
-}
-
 /// The items jobs hold: every one a job is at work on or under review for, and every one an ended job kept its lease
 /// of: `item_id`.
 pub async fn items_held(db: &DatabaseConnection) -> Result<Vec<QueryResult>, Fault> {
@@ -196,18 +80,6 @@ pub async fn items_held(db: &DatabaseConnection) -> Result<Vec<QueryResult>, Fau
       r#"SELECT DISTINCT "item_id" FROM "jobs" WHERE "item_id" > 0
          AND ("state" IN {LIVE} OR ("state" = 'ended' AND "lease_kept"))"#
     ),
-    vec![],
-  )
-  .await
-}
-
-/// Every job starting or running, the oldest start first: `id`, `item_id`, `worker_name`, `state`, `started_at`,
-/// `run_name`.
-pub async fn starting_or_running(db: &DatabaseConnection) -> Result<Vec<QueryResult>, Fault> {
-  all(
-    db,
-    r#"SELECT "id", "item_id", "worker_name", "state", "started_at", "run_name" FROM "jobs"
-       WHERE "state" IN ('starting', 'running') ORDER BY "started_at""#,
     vec![],
   )
   .await

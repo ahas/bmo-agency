@@ -26,6 +26,7 @@ use tokio::sync::watch;
 
 use crate::Refusal;
 use crate::control::registry::{self, Registration};
+use crate::job_listener::{self, Moment};
 use crate::lines::fault;
 use crate::now_ms;
 use crate::places::Ground;
@@ -104,7 +105,7 @@ pub async fn only_supervisor_of_room<C: ConnectionTrait>(
 // item, its orderer's room, and the one supervisor whose turns went into that room. Anything short of that is no
 // answer, said in the log and never guessed.
 async fn job_rank(ground: &Ground, job: i64) -> Option<u32> {
-  let item = crate::job_rows::item_of(&ground.db, job).await.ok()??;
+  let item = crate::job_facts::item_of(&ground.db, job).await.ok()??;
   let service = crate::queue::orderer::JobService::of(ground.env())?;
   let orderer = match service.orderer_of_id(item).await {
     Ok((_, orderer)) => orderer,
@@ -718,17 +719,12 @@ impl WaitTold<'_> {
     }));
 
     if let Some(job) = self.job {
-      crate::control::work::hold_job(
-        self.ground,
-        job,
-        Some(crate::job_waits::Hold::naming(
-          crate::job_waits::CARD,
-          wait.service.clone(),
-          wait.sentence(),
-        )),
-        first,
-      )
-      .await;
+      let waits = Moment::Waits {
+        hold: crate::job_hold::Hold::naming(crate::job_hold::CARD, wait.service.clone(), wait.sentence()),
+        begins: first,
+      };
+
+      job_listener::tell(self.ground, Some(job), waits).await;
     }
   }
 
@@ -741,7 +737,7 @@ impl WaitTold<'_> {
     self.told(None);
 
     if let Some(job) = self.job {
-      crate::control::work::hold_job(self.ground, job, None, false).await;
+      job_listener::tell(self.ground, Some(job), Moment::WaitsNoMore).await;
     }
   }
 

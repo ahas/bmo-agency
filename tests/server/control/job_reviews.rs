@@ -2403,7 +2403,7 @@ async fn answered_to_agency(
   answer: &str,
   said: Option<&[&str]>,
 ) {
-  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+  settings::set(scratch.db(), agency_server::notice_settings::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
   running_at(scratch, &format!("worker-{job}"), job, item, &fixed_plan(), 2).await;
@@ -2535,7 +2535,7 @@ async fn a_report_whose_turn_said_the_work_is_done_passes_with_no_question() {
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
   let port = front(ground.clone()).await;
 
-  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+  settings::set(scratch.db(), agency_server::notice_settings::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
   running_at(&scratch, "worker-47", 47, 87, &fixed_plan(), 2).await;
@@ -2587,7 +2587,7 @@ async fn a_word_left_behind_by_a_checkout_that_moved_does_not_stand() {
   let home = tempfile::tempdir().unwrap();
   let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
 
-  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+  settings::set(scratch.db(), agency_server::notice_settings::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
   peers.lock().unwrap().items.insert(86, item(86, "leased", json!({ "roomId": -5 })));
@@ -3500,7 +3500,7 @@ async fn agency_s_own_pass_over_files_no_commit_took_sends_the_work_back() {
   let home = tempfile::tempdir().unwrap();
   let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
 
-  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+  settings::set(scratch.db(), agency_server::notice_settings::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
   running_at(&scratch, "worker-m", 66, 106, &fixed_plan(), 3).await;
@@ -3963,7 +3963,7 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   let port = front(ground.clone()).await;
   let check = "Open the console's job page on the live system and read the new column.";
 
-  settings::set(scratch.db(), agency_server::job_review::ORDERER_EXAMINES_ROW, "false")
+  settings::set(scratch.db(), agency_server::notice_settings::ORDERER_EXAMINES_ROW, "false")
     .await
     .unwrap();
   peers.lock().unwrap().items.insert(140, item(140, "leased", json!({ "roomId": -5 })));

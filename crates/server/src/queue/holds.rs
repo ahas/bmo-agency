@@ -9,8 +9,10 @@ use store::{all, one, run};
 use policy::workers::WORKERS;
 
 use crate::Refusal;
+use crate::control::Refused;
 use crate::now_ms;
-use crate::places::loan_branch;
+use crate::places::{job_trees, loan_branch};
+use crate::queue::workers::{Worker, workers};
 
 /// What opens the holder's name of an assignment a job took for itself, the job's number after it: a checkout it
 /// borrowed from another repository.
@@ -152,7 +154,7 @@ async fn give_back_loans(db: &DatabaseConnection, now: i64) -> Result<(), Refusa
     };
 
     for name in std::iter::once(worker.as_str()).chain(own.as_deref()) {
-      if let Err(why) = crate::control::loans::unwire(db, name).await {
+      if let Err(why) = unwire(db, name).await {
         eprintln!("loan {id} of {worker}: {name} not linked back: {}", why.error);
       }
     }
@@ -228,9 +230,9 @@ pub async fn checkouts_at_work(db: &DatabaseConnection) -> Result<Vec<String>, R
 /// review, one whose turn is its close and one whose item's close merged its commit. The machine's count of jobs
 /// leaves them out; a checkout with any job going on is not among them.
 pub async fn checkouts_resting(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
-  let road = crate::job_waits::ROAD;
-  let seat = crate::job_waits::SEAT;
-  let close = crate::job_review::CLOSE;
+  let road = crate::job_hold::ROAD;
+  let seat = crate::job_hold::SEAT;
+  let close = crate::job_facts::CLOSE;
 
   names(
     db,
@@ -278,5 +280,57 @@ async fn names(db: &DatabaseConnection, rows: &str) -> Result<Vec<String>, Refus
       .iter()
       .filter_map(|row| row.try_get::<String>("", "worker_name").ok())
       .collect(),
+  )
+}
+
+// The folder of a checkout's base checkout.
+pub fn base_of(known: &[Worker], checkout: &Worker) -> Option<String> {
+  known
+    .iter()
+    .find(|base| base.name == checkout.repository())
+    .map(|base| base.cwd.clone())
+    .filter(|cwd| !cwd.is_empty())
+}
+
+/// A checkout's job tree linked to the base checkouts alone again, as one no job holds anything beside; said on the
+/// error stream where it cannot be.
+pub async fn unwire(db: &sea_orm::DatabaseConnection, name: &str) -> Result<(), Refused> {
+  let known = workers(db).await?;
+  let Some(checkout) = known.iter().find(|checkout| checkout.name == name) else {
+    return Ok(());
+  };
+
+  if checkout.node.is_some() || checkout.cwd.is_empty() {
+    return Ok(());
+  }
+
+  let Some(base) = base_of(&known, checkout) else {
+    return Ok(());
+  };
+  let cwd = checkout.cwd.clone();
+
+  tokio::task::spawn_blocking(move || {
+    if let Err(why) = job_trees::wire(&cwd, &base, &[]) {
+      eprintln!("the job tree of {cwd} not linked back: {why}");
+    }
+  })
+  .await
+  .map_err(Refused::failed)
+}
+
+/// A session ended: every hold it took that no running job owns is released, so a worker held for a turn
+/// that never started its job does not stay held once that turn's session is gone (docs/api.md,
+/// 「assignments and jobs」). An assignment a job owns is left to that job's own end.
+pub async fn release_held(db: &sea_orm::DatabaseConnection, holder: &str) -> Result<u64, Refused> {
+  Ok(
+    run(
+      db,
+      r#"UPDATE "assignments" a SET "state" = 'released', "changed_at" = $1
+         WHERE a."state" = 'held' AND a."holder_name" = $2
+           AND NOT EXISTS (SELECT 1 FROM "jobs" j
+                 WHERE j."assignment_id" = a."id" AND j."state" IN ('starting', 'running', 'reviewing'))"#,
+      vec![now_ms().into(), holder.into()],
+    )
+    .await?,
   )
 }

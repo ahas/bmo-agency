@@ -4,6 +4,7 @@
 
 pub mod brain;
 pub mod gate;
+pub mod named;
 pub mod node;
 
 use std::future::Future;

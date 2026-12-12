@@ -125,7 +125,7 @@ pub enum InterruptReach {
 
 /// What an interrupt of the turn carried under this run reaches, read off the job the run is of.
 pub async fn interrupt_reach(db: &DatabaseConnection, run: &str) -> Result<InterruptReach, Refusal> {
-  let Some(crate::job_rows::InRun { id, state, .. }) = crate::job_rows::latest_in_run(db, run).await?
+  let Some(crate::job_facts::InRun { id, state, .. }) = crate::job_facts::latest_in_run(db, run).await?
   else {
     return Ok(InterruptReach::Stop);
   };

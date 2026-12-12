@@ -18,10 +18,10 @@ use serde_json::{Value, json};
 use store::all;
 
 use crate::Refusal;
-use crate::control::item_filings::ORDERED_BY;
 use crate::job_notices;
 use crate::outbox::{self, Keep, Notice, Receiver};
 use crate::peers::gate::Gate;
+use crate::queue::orderer::ORDERED_BY;
 use crate::queue::orderer::{JobService, Orderer, ordered_by_of};
 use crate::queue::settings;
 use crate::repositories::named_by;
@@ -310,8 +310,8 @@ pub fn resting_words(holding: &str) -> &'static str {
   let why = &JOB_NOTICES.reasons.why;
 
   match holding {
-    crate::watches::machine_turn::HOLDING_WORK => &why.resting_work,
-    crate::watches::machine_turn::HOLDING_COMMAND => &why.resting_command,
+    crate::turn_waits::HOLDING_WORK => &why.resting_work,
+    crate::turn_waits::HOLDING_COMMAND => &why.resting_command,
     _ => &why.resting_marked,
   }
 }
@@ -458,7 +458,7 @@ pub fn approval_instruction(draft: &Draft, orderer: &Orderer) -> Value {
     ],
   );
 
-  job_notices::instruction(
+  crate::outbox::instruction(
     "item-awaits-approval",
     draft.id,
     orderer,
@@ -783,7 +783,7 @@ pub async fn tell_room_waits(
         ("why", &why.text),
       ],
     );
-    let notice = job_notices::instruction(
+    let notice = crate::outbox::instruction(
       "item-waits-for-room",
       item.id,
       &orderer,
@@ -822,7 +822,7 @@ pub async fn tell_stuck(
     let orderer = orderer(service.as_ref(), &item.as_item()).await?;
     let order =
       fill_marks(&JOB_NOTICES.resumed_order, &[("item", &item.id.to_string()), ("queue", &item.queue)]);
-    let notice = job_notices::instruction(
+    let notice = crate::outbox::instruction(
       "item-queue-resumed",
       item.id,
       &orderer,
@@ -1173,8 +1173,8 @@ pub async fn held(
             .ok()
             .flatten()
             .as_deref()
-            .and_then(crate::watches::machine_turn::holding)
-            .unwrap_or(crate::watches::machine_turn::HOLDING_MARKED),
+            .and_then(crate::turn_waits::holding)
+            .unwrap_or(crate::turn_waits::HOLDING_MARKED),
         },
       ))
     })

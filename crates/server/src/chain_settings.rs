@@ -30,7 +30,7 @@ pub fn standing() -> [Standing; 4] {
     },
     Standing {
       key: &settings.deploy_flush_minutes.key,
-      row: crate::watches::deploy_flush::MINUTES_KEY,
+      row: crate::notice_settings::MINUTES_KEY,
       amount: true,
     },
     Standing {
