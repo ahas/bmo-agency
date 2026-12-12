@@ -168,7 +168,7 @@ doc = false
 
 [[bin]]
 name = "test-bmo-agency"
-path = "crates/programs/src/bmo-agency.rs"
+path = "crates/server/src/bin/bmo-agency.rs"
 required-features = ["test-binaries"]
 test = false
 doc = false

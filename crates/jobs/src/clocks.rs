@@ -1,5 +1,4 @@
-//! The pipeline as the server's start stands it: the hook points it answers, the jobs the process before left taken up
-//! again, and its own clocks.
+//! The jobs the process before left, taken up again as the server starts, and the pipeline's own clocks.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,8 +13,8 @@ use policy::queue_idle::QUEUE_IDLE;
 
 use crate::control::work;
 use crate::places::item_sweep::{StoreCluster, Sweep};
-use crate::watches::{deploy_failures, deploy_flush, machine_turn, notices_owed, queue_idle};
-use crate::{job_leases, job_review, queue, run_sweep};
+use crate::watches::{deploy_failures, deploy_flush, machine_turn, queue_idle};
+use crate::{job_leases, job_review, queue};
 
 /// The jobs the process before left taken up as this one starts, before the routes stand.
 pub async fn take_up(ground: &Arc<Ground>, front: &Front) {
@@ -36,21 +35,6 @@ pub async fn take_up(ground: &Arc<Ground>, front: &Front) {
   if let Err(why) = job_leases::pass(&ground.db, ground.vars()).await {
     eprintln!("agency: the running jobs' leases: {}", why.detail);
   }
-
-  // A run whose turn ended without closing it is closed as cut; the same pass runs on the executions' clock.
-  match run_sweep::pass(ground).await {
-    Ok(0) => {}
-    Ok(closed) => println!("agency: {closed} runs left open by turns that had ended closed as cut"),
-    Err(why) => eprintln!("agency: the runs left open: {}", why.detail),
-  }
-}
-
-/// What follows each reconciliation of the executions with what the machine runs: the jobs and the runs no process
-/// carries any more ended.
-pub async fn reconciled(ground: &Arc<Ground>) -> Result<(), String> {
-  work::reap_stale(ground).await.map_err(|refusal| refusal.error)?;
-
-  run_sweep::pass(ground).await.map(drop).map_err(|refusal| refusal.detail)
 }
 
 // A clock of its own: the pass run at each beat on clones of what it stands on.
@@ -118,11 +102,6 @@ pub fn keep(ground: &Arc<Ground>, front: &Arc<Front>) {
     deploy_flush::pass(&ground).await;
 
     Ok(())
-  });
-
-  // The outbox's sender: the standing notices whose condition ended let go first, then every row due sent.
-  on!("notices owed", at_once, beat(JOB_NOTICES.send_seconds), [ground], {
-    notices_owed::pass(&ground.db, ground.vars()).await.map(drop)
   });
 
   // The ordered take looks at the queue on its own short clock, so a seat that freed and the top item of its place

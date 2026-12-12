@@ -18,7 +18,6 @@ pub mod job_turn;
 pub mod job_waits;
 pub mod job_wake;
 pub mod job_words;
-pub mod run_sweep;
 pub mod words;
 
 pub mod control {
@@ -45,10 +44,6 @@ pub mod queue {
   pub mod take;
 }
 
-pub mod verbs {
-  pub mod run_stop;
-}
-
 pub mod watches {
   pub mod closes;
   pub mod deploy_failures;
@@ -58,4 +53,39 @@ pub mod watches {
   pub mod machine_turn;
   pub mod notices_owed;
   pub mod queue_idle;
+}
+
+use std::sync::Arc;
+
+use agency_server::control::Front;
+use agency_server::places::Ground;
+use agency_server::program::{Above, Asked};
+
+/// The pipeline as the server program stands it above the service.
+pub struct Pipeline;
+
+impl Above for Pipeline {
+  fn stand(&self, ground: &Arc<Ground>) {
+    job_turn::wire(ground);
+  }
+
+  fn take_up<'a>(&'a self, ground: &'a Arc<Ground>, front: &'a Arc<Front>) -> Asked<'a> {
+    Box::pin(clocks::take_up(ground, front))
+  }
+
+  fn keep(&self, ground: &Arc<Ground>, front: &Arc<Front>) {
+    clocks::keep(ground, front);
+  }
+
+  fn owe<'a>(&'a self, ground: &'a Arc<Ground>) -> Asked<'a> {
+    Box::pin(watches::notices_owed::pass(&ground.db, ground.vars()))
+  }
+
+  fn reconciled<'a>(&'a self, ground: &'a Arc<Ground>) -> Asked<'a, Result<(), String>> {
+    Box::pin(async { control::work::reap_stale(ground).await.map(drop).map_err(|refusal| refusal.error) })
+  }
+
+  fn carries(&self, job: i64) -> bool {
+    control::work::is_carrying(job)
+  }
 }

@@ -2545,3 +2545,28 @@ pub async fn newest_token(
 
   Ok(row.and_then(|row| row.try_get::<String>("", "token").ok()))
 }
+
+// The most characters of an end's reason a given-back request keeps, within what the line keeps of one.
+const REASON_CHARS: usize = 400;
+
+/// The slot a job's run holds given back as the job's end is written (docs/role-slots.md, 「The line」): every
+/// request asked under the job's owner given back as that owner's release gives it back, kept with the reason
+/// the end carries, whatever its lease is bound to. Every write of a job's end calls it, so no ended job keeps
+/// a slot of its role; a request its holder already gave back is left as it stands, and a store that would
+/// not take it is said and never fails the end. The job's own session is started for each turn and ended with
+/// it, so no role session is left for this release to end.
+pub async fn slot_given_back(db: &DatabaseConnection, events: &Bus, id: i64, why: &str) {
+  let owner = format!("{}{id}", JOB_OWNER);
+  let why: String = format!("its job ended: {}", why.trim()).chars().take(REASON_CHARS).collect();
+
+  match release_owner_for(db, events, &owner, &why).await {
+    Ok(done) if done.released + done.cancelled + done.reservations > 0 => {
+      println!(
+        "job {id}: its slot given back with its end: {} let in, {} waiting, {} reservations",
+        done.released, done.cancelled, done.reservations
+      );
+    }
+    Ok(_) => {}
+    Err(fault) => eprintln!("job {id}: its slot was not given back with its end: {fault}"),
+  }
+}

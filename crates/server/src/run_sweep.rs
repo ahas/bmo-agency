@@ -7,12 +7,13 @@ use std::collections::HashSet;
 
 use store::all;
 
-use agency_server::places::Ground;
-use agency_server::run_ledger;
-use agency_server::run_ledger::{Closing, NotClosed};
-use agency_server::run_log::lines::Line;
-use agency_server::run_log::{AgentKind, RunLog, Target};
-use agency_server::{Refusal, now_ms};
+use crate::places::Ground;
+use crate::program::Above;
+use crate::run_ledger;
+use crate::run_ledger::{Closing, NotClosed};
+use crate::run_log::lines::Line;
+use crate::run_log::{AgentKind, RunLog, Target};
+use crate::{Refusal, now_ms};
 
 /// How long the run of a turn agency carries stands before a pass may read it as left behind: past the moment
 /// between its opening and its turn being kept in flight.
@@ -34,19 +35,19 @@ pub const TURN_LOST: &str =
   "Closed as cut: no turn was going under this run any more, so nothing else would close it.";
 
 /// One pass over the open runs: each left behind closed as cut, its log told why. Answers how many it closed.
-pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
+pub async fn pass(ground: &Ground, above: &dyn Above) -> Result<usize, Refusal> {
   let now = now_ms();
   let open = all(
     &ground.db,
     r#"SELECT "id", "agent", "work_unit", "chat_id", "started_at", "carried" FROM "runs"
        WHERE "finished_at" IS NULL AND ("work_unit" LIKE 'job-%' OR "carried" OR "work_unit" LIKE $1)
        ORDER BY "id""#,
-    vec![format!("{}:%", agency_server::translate::KEY).into()],
+    vec![format!("{}:%", crate::translate::KEY).into()],
   )
   .await?;
   // The runs the turns kept in flight carry, read once for the pass; where they cannot be read, no carried run is
   // read as left behind.
-  let kept: Option<HashSet<i64>> = agency_server::turn_pickup::in_flight(&ground.db)
+  let kept: Option<HashSet<i64>> = crate::turn_pickup::in_flight(&ground.db)
     .await
     .ok()
     .map(|turns| turns.iter().filter_map(|turn| turn.ledger).collect());
@@ -65,7 +66,7 @@ pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
     let carried = row.try_get::<bool>("", "carried").unwrap_or_default();
     let job = unit.strip_prefix("job-").and_then(|id| id.parse::<i64>().ok());
     let why = match job {
-      Some(job) if job_left(ground, job, &unit).await? => JOB_ENDED,
+      Some(job) if job_left(ground, above, job, &unit).await? => JOB_ENDED,
       None
         if carried
           && now - started_at > TURN_GRACE_MS
@@ -73,9 +74,7 @@ pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
       {
         TURN_LOST
       }
-      None
-        if !carried && now - started_at > TURN_GRACE_MS && agency_server::translate::left_behind(&unit) =>
-      {
+      None if !carried && now - started_at > TURN_GRACE_MS && crate::translate::left_behind(&unit) => {
         TRANSLATION_LOST
       }
       _ => continue,
@@ -110,14 +109,10 @@ pub async fn pass(ground: &Ground) -> Result<usize, Refusal> {
 
 // Whether a job's run is left behind: the job has ended, this process carries no turn of it, and no turn of it is
 // kept in flight for a server's pickup.
-async fn job_left(ground: &Ground, job: i64, unit: &str) -> Result<bool, Refusal> {
-  let ended = agency_server::job_facts::state_of(&ground.db, job)
+async fn job_left(ground: &Ground, above: &dyn Above, job: i64, unit: &str) -> Result<bool, Refusal> {
+  let ended = crate::job_facts::state_of(&ground.db, job)
     .await?
     .is_some_and(|state| !matches!(state.as_str(), "starting" | "running" | "reviewing"));
 
-  Ok(
-    ended
-      && !crate::control::work::is_carrying(job)
-      && !agency_server::turn_pickup::kept(&ground.db, unit).await,
-  )
+  Ok(ended && !above.carries(job) && !crate::turn_pickup::kept(&ground.db, unit).await)
 }

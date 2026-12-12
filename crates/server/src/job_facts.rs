@@ -1,6 +1,6 @@
 //! What agency itself reads of the jobs, one named read each: a run's job, an agent's, a checkout's, and the
-//! conditions its line lays on the jobs' rows. The jobs are the pipeline's to write; a rename of a repository alone
-//! is written here, inside the rename's own transaction.
+//! conditions its line lays on the jobs' rows. The jobs are the pipeline's to write; only a
+//! repository's rename, inside its own transaction, and a stop from a shell no server answers are written here.
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
 use store::{Fault, all, one};
@@ -190,4 +190,15 @@ pub async fn named_by_session(db: &DatabaseConnection, session: &str) -> Result<
       })
     })
     .transpose()
+}
+
+/// A job asked to end by hand, standing `stopped` as of `at` where it was still starting or running.
+pub async fn stopped_by_hand(db: &DatabaseConnection, job: i64, at: i64) -> Result<u64, store::Fault> {
+  store::run(
+    db,
+    r#"UPDATE "jobs" SET "state" = 'stopped', "outcome" = COALESCE("outcome", 'stopped'), "ended_at" = $1
+       WHERE "id" = $2 AND "state" IN ('starting', 'running')"#,
+    vec![at.into(), job.into()],
+  )
+  .await
 }

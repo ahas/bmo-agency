@@ -380,7 +380,7 @@ async fn a_turn_that_waited_for_its_node_s_link_ends_failed_at_the_start_saying_
 async fn a_stop_from_the_shell_confirms_a_turn_gone_only_once_agency_no_longer_keeps_it() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
-  let gone = |run| agency_jobs::verbs::run_stop::turn_gone(db, run, std::time::Duration::ZERO);
+  let gone = |run| agency_server::verbs::run_stop::turn_gone(db, run, std::time::Duration::ZERO);
 
   assert!(gone("chat:7:2").await, "a turn not kept is gone at once");
 
@@ -390,7 +390,7 @@ async fn a_stop_from_the_shell_confirms_a_turn_gone_only_once_agency_no_longer_k
     let db = db.clone();
 
     tokio::spawn(async move {
-      agency_jobs::verbs::run_stop::turn_gone(&db, "chat:7:2", std::time::Duration::ZERO).await
+      agency_server::verbs::run_stop::turn_gone(&db, "chat:7:2", std::time::Duration::ZERO).await
     })
   };
 
@@ -1653,7 +1653,7 @@ async fn every_pass(ground: &Ground) {
   agency_server::queue::reconcile::pass(&ground.db, &ground.roots.data).await.unwrap();
   reap_dead(ground).await;
   reap_stale(ground).await.unwrap();
-  agency_jobs::run_sweep::pass(ground).await.unwrap();
+  agency_server::run_sweep::pass(ground, &agency_jobs::Pipeline).await.unwrap();
   agency_jobs::job_leases::pass(&ground.db, ground.vars()).await.unwrap();
   dispatch::reclaim_bound(&ground.db, &ground.events, &running).await.unwrap();
 }

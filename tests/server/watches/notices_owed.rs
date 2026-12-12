@@ -15,7 +15,7 @@ use agency_jobs::job_end::delivered;
 use agency_jobs::job_review::reported;
 use agency_jobs::watches::job_events;
 use agency_jobs::watches::job_events::CURSOR_KEY;
-use agency_jobs::watches::notices_owed::pass;
+use agency_jobs::watches::notices_owed;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::job_hold::Hold;
@@ -29,6 +29,16 @@ use serde_json::{Value, json};
 use crate::support::cut::{Front, Mode};
 use crate::support::peers::{Peers, item, stand};
 use crate::support::scratch::Scratch;
+
+// The sender's pass as the server runs it: the pipeline's notices brought up to date, then every due one sent.
+async fn pass(
+  db: &sea_orm::DatabaseConnection,
+  vars: &std::collections::BTreeMap<String, String>,
+) -> Result<usize, String> {
+  notices_owed::pass(db, vars).await;
+
+  agency_server::outbox::send_due(db, vars).await
+}
 
 // The stand-in as the job service, and a front before it as the receiver.
 async fn cut_receiver() -> (Peers, Front, BTreeMap<String, String>) {

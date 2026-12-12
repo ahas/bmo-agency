@@ -1549,7 +1549,7 @@ pub async fn resume_launches<S: Sessions + 'static>(
         .await
         .is_ok_and(|held| held.is_some_and(|held| held.finished_at.is_none()))
     {
-      closed(ground, run_id, crate::run_sweep::CUT, None, None).await;
+      closed(ground, run_id, agency_server::run_sweep::CUT, None, None).await;
     }
 
     let carried = Carrying::of(id);
@@ -1955,7 +1955,13 @@ pub(crate) async fn written_end(
   }
 
   add_job_cost(&ground.db, id, spent, None).await;
-  crate::job_end::slot_given_back(&ground.db, &ground.events, id, &ending(state, outcome.as_deref())).await;
+  agency_server::order_run::dispatch::slot_given_back(
+    &ground.db,
+    &ground.events,
+    id,
+    &ending(state, outcome.as_deref()),
+  )
+  .await;
 
   if let Ok((member, _)) = job(&ground.db, id).await {
     let assignment_id = member["assignmentId"].as_i64().unwrap_or_default();
@@ -2127,7 +2133,7 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
     }
 
     noted(ground, id, "stopped", Some("the agency process that ran it went away (a restart)")).await;
-    crate::job_end::slot_given_back(
+    agency_server::order_run::dispatch::slot_given_back(
       &ground.db,
       &ground.events,
       id,
@@ -4481,7 +4487,7 @@ pub async fn paused_seats_given_back(ground: &Ground) {
 
   for row in paused.unwrap_or_default() {
     if let Ok(id) = row.try_get::<i64>("", "id") {
-      crate::job_end::slot_given_back(
+      agency_server::order_run::dispatch::slot_given_back(
         &ground.db,
         &ground.events,
         id,
@@ -5426,7 +5432,13 @@ pub async fn stop_job(
     vec![reason.into(), now.into(), id.into()],
   )
   .await?;
-  crate::job_end::slot_given_back(db, &ground.events, id, &format!("stopped: {reason}")).await;
+  agency_server::order_run::dispatch::slot_given_back(
+    db,
+    &ground.events,
+    id,
+    &format!("stopped: {reason}"),
+  )
+  .await;
   release(db, member["assignmentId"].as_i64().unwrap_or_default()).await?;
 
   if let Some(name) = &run_name {
@@ -5583,7 +5595,13 @@ impl Route for ChangeJob {
       vec![wanted.into(), outcome.clone().into(), report.into(), now.into(), id.into()],
     )
     .await?;
-    crate::job_end::slot_given_back(db, call.events(), id, &ending(wanted, outcome.as_deref())).await;
+    agency_server::order_run::dispatch::slot_given_back(
+      db,
+      call.events(),
+      id,
+      &ending(wanted, outcome.as_deref()),
+    )
+    .await;
     let assignment_id = member["assignmentId"].as_i64().unwrap_or_default();
 
     if let Err(why) = release(db, assignment_id).await {

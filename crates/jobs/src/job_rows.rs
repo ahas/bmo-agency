@@ -12,17 +12,6 @@ pub async fn ended_by_loop(db: &DatabaseConnection, job: i64) -> Result<u64, sto
   store::run(db, r#"UPDATE "jobs" SET "end_cause" = 'loop' WHERE "id" = $1"#, vec![job.into()]).await
 }
 
-/// A job asked to end by hand, standing `stopped` as of `at` where it was still starting or running.
-pub async fn stopped_by_hand(db: &DatabaseConnection, job: i64, at: i64) -> Result<u64, store::Fault> {
-  store::run(
-    db,
-    r#"UPDATE "jobs" SET "state" = 'stopped', "outcome" = COALESCE("outcome", 'stopped'), "ended_at" = $1
-       WHERE "id" = $2 AND "state" IN ('starting', 'running')"#,
-    vec![at.into(), job.into()],
-  )
-  .await
-}
-
 /// Whether a job's run holds the machine's turn now, as the machine watch read it.
 pub async fn in_machine_turn(
   db: &DatabaseConnection,

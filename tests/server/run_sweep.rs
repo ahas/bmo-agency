@@ -6,10 +6,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use agency_jobs::run_sweep::{CUT, pass};
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::places::Ground;
+use agency_server::run_sweep::{CUT, pass};
 use agency_server::{now_ms, turn_pickup};
 use harness_providers::Machine;
 
@@ -106,7 +106,7 @@ async fn a_run_whose_turn_ended_without_closing_it_is_closed_as_cut_and_its_log_
   )
   .await;
 
-  assert_eq!(pass(&ground).await.unwrap(), 3);
+  assert_eq!(pass(&ground, &agency_jobs::Pipeline).await.unwrap(), 3);
   assert_eq!(outcome(&scratch, 1).await.as_deref(), Some(CUT), "no turn goes under it");
   assert_eq!(outcome(&scratch, 2).await, None, "its turn is kept in flight");
   assert_eq!(outcome(&scratch, 3).await, None, "younger than the grace");
@@ -135,7 +135,11 @@ async fn a_run_whose_turn_ended_without_closing_it_is_closed_as_cut_and_its_log_
     .await;
 
   assert_eq!(told, 2, "each run's log says why it was closed");
-  assert_eq!(pass(&ground).await.unwrap(), 0, "a second pass finds nothing left");
+  assert_eq!(
+    pass(&ground, &agency_jobs::Pipeline).await.unwrap(),
+    0,
+    "a second pass finds nothing left"
+  );
 }
 
 // A translation's run its request let go of, or whose process went, is closed as cut once past the grace; a young
@@ -159,7 +163,7 @@ async fn a_translation_s_run_no_translation_goes_under_is_closed_as_cut() {
     )
     .await;
 
-  assert_eq!(pass(&ground).await.unwrap(), 1);
+  assert_eq!(pass(&ground, &agency_jobs::Pipeline).await.unwrap(), 1);
   assert_eq!(outcome(&scratch, 1).await.as_deref(), Some(CUT));
   assert_eq!(outcome(&scratch, 2).await, None, "a young translation's run is left to it");
   assert_eq!(

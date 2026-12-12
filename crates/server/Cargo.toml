@@ -12,6 +12,11 @@ publish = false
 test = false
 doctest = false
 
+[[bin]]
+name = "bmo-agency"
+path = "src/bin/bmo-agency.rs"
+test = false
+
 [dependencies]
 bmo-app-transport = { workspace = true, features = ["serve"] }
 agent-host = { path = "../agent-host" }

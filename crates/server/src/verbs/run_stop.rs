@@ -11,14 +11,14 @@ use policy::fill_marks;
 use policy::verb_words::VERB_WORDS;
 use serde_json::Value;
 
-use agency_server::now_ms;
-use agency_server::places::Ground;
-use agency_server::queue::cancels;
-use agency_server::queue::running::Running;
-use agency_server::queue::stops::Stops;
-use agency_server::verbs::run_list;
-use agency_server::verbs::run_list::{JobRow, Picture};
-use agency_server::verbs::{Answer, VerbError};
+use crate::now_ms;
+use crate::places::Ground;
+use crate::queue::cancels;
+use crate::queue::running::Running;
+use crate::queue::stops::Stops;
+use crate::verbs::run_list;
+use crate::verbs::run_list::{JobRow, Picture};
+use crate::verbs::{Answer, VerbError};
 
 /// How often a stop looks again whether what it asked is gone.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -186,16 +186,14 @@ async fn ask_unit(
     systemctl_stop(ground, unit).await;
   }
 
-  Ok(asked || agency_server::turn_pickup::kept(&ground.db, unit).await)
+  Ok(asked || crate::turn_pickup::kept(&ground.db, unit).await)
 }
 
 /// A turn agency kept in flight under the name waited on until it no longer keeps it, its end handed back,
 /// looking again every `look`.
 pub async fn turn_gone(db: &sea_orm::DatabaseConnection, unit: &str, look: Duration) -> bool {
   loop {
-    let kept =
-      agency_server::queue::settings::get(db, &format!("{}{unit}", agency_server::turn_pickup::PREFIX))
-        .await;
+    let kept = crate::queue::settings::get(db, &format!("{}{unit}", crate::turn_pickup::PREFIX)).await;
 
     if kept.is_ok_and(|kept| kept.is_none()) {
       return true;
@@ -246,23 +244,18 @@ fn jobs_of(picture: &Picture, item: i64) -> Vec<JobRow> {
 async fn stop_job(ground: &Ground, job: &JobRow, why: &str) -> Result<bool, VerbError> {
   let body = serde_json::json!({ "state": "stopped", "outcome": "stopped", "report": why });
 
-  if let Some(token) = agency_server::verbs::control_token()
-    && agency_server::verbs::control_call(
-      &token,
-      reqwest::Method::PATCH,
-      &format!("/jobs/{}", job.id),
-      Some(&body),
-    )
-    .await
-    .is_ok_and(|(status, _)| (200..300).contains(&status))
+  if let Some(token) = crate::verbs::control_token()
+    && crate::verbs::control_call(&token, reqwest::Method::PATCH, &format!("/jobs/{}", job.id), Some(&body))
+      .await
+      .is_ok_and(|(status, _)| (200..300).contains(&status))
   {
     return Ok(true);
   }
 
   let stopped = job.state == "stopped";
 
-  agency_server::queue::stops::mark_job_stopped(&ground.db, job.id, why).await?;
-  crate::job_rows::stopped_by_hand(&ground.db, job.id, now_ms()).await?;
+  crate::queue::stops::mark_job_stopped(&ground.db, job.id, why).await?;
+  crate::job_facts::stopped_by_hand(&ground.db, job.id, now_ms()).await?;
   store::run(
     &ground.db,
     r#"UPDATE "assignments" SET "state" = 'released', "changed_at" = $1
@@ -270,13 +263,19 @@ async fn stop_job(ground: &Ground, job: &JobRow, why: &str) -> Result<bool, Verb
     vec![now_ms().into(), job.id.into()],
   )
   .await?;
-  crate::job_end::slot_given_back(&ground.db, &ground.events, job.id, &format!("stopped: {why}")).await;
+  crate::order_run::dispatch::slot_given_back(
+    &ground.db,
+    &ground.events,
+    job.id,
+    &format!("stopped: {why}"),
+  )
+  .await;
 
   Ok(!stopped)
 }
 
 async fn item_stopped(db: &sea_orm::DatabaseConnection, id: i64) -> bool {
-  agency_server::job_facts::state_of(db, id)
+  crate::job_facts::state_of(db, id)
     .await
     .ok()
     .flatten()
@@ -372,7 +371,7 @@ async fn stop_one(
 /// `bmo-agency run stop`, over the service the data root names.
 pub async fn run_stop(data_root: &Path, asked: &StopArgs) -> Result<Answer, VerbError> {
   let words = &VERB_WORDS.run_stop;
-  let ground = agency_server::verbs::ground(data_root).await?;
+  let ground = crate::verbs::ground(data_root).await?;
   let picture = run_list::picture(&ground).await?;
   let (rows, left_out) = targets(&picture);
 

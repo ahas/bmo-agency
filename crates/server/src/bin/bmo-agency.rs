@@ -10,8 +10,6 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use agency_jobs::verbs::run_stop;
-use agency_jobs::verbs::run_stop::StopArgs;
 use agency_server::door::record_secrets;
 use agency_server::lines::place::SHELL_KIND;
 use agency_server::mcp::AgencyServer;
@@ -36,6 +34,8 @@ use agency_server::verbs::run_list;
 use agency_server::verbs::run_list::ListArgs;
 use agency_server::verbs::run_say;
 use agency_server::verbs::run_say::SayArgs;
+use agency_server::verbs::run_stop;
+use agency_server::verbs::run_stop::StopArgs;
 use agency_server::verbs::supervisor_reset;
 use agency_server::verbs::supervisor_reset::ResetArgs;
 use agency_server::verbs::work_node;

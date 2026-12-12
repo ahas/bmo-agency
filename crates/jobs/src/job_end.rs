@@ -14,42 +14,11 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::run;
 
-use agency_server::order_run::dispatch;
 use agency_server::outbox::{Keep, Notice};
 use agency_server::peers::named::address;
 use agency_server::peers::named::test_ground;
 use agency_server::peers::named::token;
 use agency_server::places::Ground;
-
-/// The slot a job's run holds given back as the job's end is written (docs/role-slots.md, 「The line」): every
-/// request asked under the job's owner given back as that owner's release gives it back, kept with the reason
-/// the end carries, whatever its lease is bound to. Every write of a job's end calls it, so no ended job keeps
-/// a slot of its role; a request its holder already gave back is left as it stands, and a store that would
-/// not take it is said and never fails the end. The job's own session is started for each turn and ended with
-/// it, so no role session is left for this release to end.
-pub async fn slot_given_back(
-  db: &DatabaseConnection,
-  events: &agency_server::events::Bus,
-  id: i64,
-  why: &str,
-) {
-  let owner = format!("{}{id}", dispatch::JOB_OWNER);
-  let why: String = format!("its job ended: {}", why.trim()).chars().take(REASON_CHARS).collect();
-
-  match dispatch::release_owner_for(db, events, &owner, &why).await {
-    Ok(done) if done.released + done.cancelled + done.reservations > 0 => {
-      println!(
-        "job {id}: its slot given back with its end: {} let in, {} waiting, {} reservations",
-        done.released, done.cancelled, done.reservations
-      );
-    }
-    Ok(_) => {}
-    Err(fault) => eprintln!("job {id}: its slot was not given back with its end: {fault}"),
-  }
-}
-
-// The most characters of an end's reason a given-back request keeps, within what the line keeps of one.
-const REASON_CHARS: usize = 400;
 
 /// The label a waiting item keeps its waiting reason under: the reason kept at the moment a job's end was
 /// delivered, or a hold taken off, so an item back in the queue is never left without one (docs/api.md,
