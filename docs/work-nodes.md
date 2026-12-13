@@ -306,8 +306,8 @@ side of a remote agent, the rotation, and what a dropped node does.
     is passed over for every run on a node, its work there going to the next account in the walk, and
     is not carried by the token here either;
   - a new token is a new file, so the mark lifts by itself, on nobody's word;
-  - the owner hears of it once per mark, in a private chat: which account, and the one command that
-    makes its token again;
+  - the platform administrators hear of it once per mark, as a console notification: which account, with
+    the one command that makes its token again in the console's notices;
   - a token's year is warned about well before it is out, since only a browser approval makes another:
     once as each of the leads the Claude Code provider's policy names is crossed — a month, a week and a
     day before — by the keepalive pass's login watch (`docs/cache-fallback.md`, 「A login that is about to

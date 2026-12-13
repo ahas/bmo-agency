@@ -1,7 +1,7 @@
 //! The Claude logins' watch on the keepalive pass (docs/cache-fallback.md, 「A login that is about to
 //! end」): a login that has ended marked so every walk passes it over, a login signed in again losing
 //! that mark, and a login near its end, or past it, published once for that ending as
-//! `account-login-notice`, which the consumer owning the owner's chat says there; beside each, the
+//! `account.changed`, which the consumer tells a person of; beside each, the
 //! account's token for the work nodes (docs/work-nodes.md, 「The logins on a node」), marked apart from its
 //! login here. Nothing here launches anything, and nothing here keeps a credential.
 
@@ -30,8 +30,8 @@ const LOGIN_HERE: &str = "here";
 const NODE_TOKEN: &str = "node-token";
 
 /// A login's end found by the watch, published once for that ending (docs/api.md, 「Events」): the account,
-/// by id and name, which login it is, how it stands, how long is left where that is read, and the words the
-/// policy composes of it with the one command the owner runs. Saying it to the owner is the consumer's.
+/// by id and name, which login it is, how it stands and how long is left where that is read. Telling a person
+/// of it is the consumer's.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountLoginNotice {
@@ -42,7 +42,6 @@ pub struct AccountLoginNotice {
   /// `gone`, `ending` or `missing`.
   pub stands: &'static str,
   pub left_ms: Option<f64>,
-  pub notice: String,
 }
 
 impl Event for AccountLoginNotice {
@@ -82,7 +81,7 @@ pub async fn watch(judging: Judging<'_>, events: &Bus, roots: &Roots, now: i64) 
 
     let held = named(db, &held.id).await?.unwrap_or(held);
 
-    tell(db, events, &held, &roots.data, now).await?;
+    tell(db, events, &held, now).await?;
 
     // A token account's own file is its login here too, whose year the watch above already reads.
     if held.credential.node_token_apart()
@@ -194,23 +193,6 @@ pub fn moment_text(moment: f64) -> String {
   }
 }
 
-// How long is left, as the login's message says it.
-fn span(left: f64) -> String {
-  let wording = &CLAUDE_CODE.login;
-
-  if left < 60.0 * 60_000.0 {
-    wording.minutes.replace("{n}", &((left / 60_000.0).round().max(1.0) as i64).to_string())
-  } else {
-    wording.hours.replace("{n}", &((left / (60.0 * 60_000.0)).round() as i64).to_string())
-  }
-}
-
-// A moment as the day it falls on, which is how a token's end is said.
-fn day_text(moment: f64) -> String {
-  chrono::DateTime::from_timestamp_millis(moment as i64)
-    .map_or_else(|| moment_text(moment), |at| at.format("%Y-%m-%d").to_string())
-}
-
 /// The one command that signs this account in again on this machine.
 pub fn login_command(account: &Account) -> String {
   let wording = &CLAUDE_CODE.login;
@@ -223,35 +205,6 @@ pub fn login_command(account: &Account) -> String {
   command.replace("{path}", &account.credential.path().to_string_lossy())
 }
 
-/// The warning about one login's ending, as the owner reads it: the account, when it ends, the one command
-/// the owner runs, and, where the account carries on by its token for the work nodes once its login ends,
-/// that it does and the moment that token ends; never anything out of its credential.
-pub fn notice(account: &Account, gone: bool, left_ms: Option<f64>, carried_until: Option<f64>) -> String {
-  let wording = &CLAUDE_CODE.login;
-  let span = left_ms.map(span);
-  let when = match (gone, span) {
-    (true, _) => wording.gone.clone(),
-    (false, None) => wording.ending.clone(),
-    (false, Some(span)) => wording.ending_in.replace("{left}", &span),
-  };
-  let token = account.credential.token_file().is_some();
-  let after = match (carried_until, gone) {
-    (Some(end), true) => wording.carried_on.replace("{end}", &day_text(end)),
-    (Some(end), false) => wording.carries_on.replace("{end}", &day_text(end)),
-    (None, true) => wording.gone_after.clone(),
-    (None, false) => wording.ending_after.clone(),
-  };
-
-  [
-    wording.head.replace("{name}", &account.name).replace("{when}", &when),
-    wording.run.clone(),
-    login_command(account),
-    if token { wording.token_after.clone() } else { wording.directory_after.clone() },
-    after,
-  ]
-  .join("\n")
-}
-
 /// The ending published once: recorded under the moment it is about as it is published, so a later pass
 /// over the same ending publishes nothing. Delivering it is the consumer's. An endpoint account has no
 /// login to end and is never told about.
@@ -259,7 +212,6 @@ pub async fn tell(
   db: &sea_orm::DatabaseConnection,
   events: &Bus,
   account: &Account,
-  data_root: &Path,
   now: i64,
 ) -> Result<(), Refusal> {
   let standing = login_standing(account, now);
@@ -279,22 +231,12 @@ pub async fn tell(
 
   let left = end.map(|end| (end - now as f64).max(0.0));
   let gone = standing == "gone";
-  // A directory account carries on by its token for the work nodes once its login here ends, where that
-  // token answers (docs/cache-fallback.md, 「A directory account carries on by its token」).
-  let carried_until = account
-    .credential
-    .node_token_apart()
-    .then(|| account.answering_node_token(data_root))
-    .flatten()
-    .and_then(|_| account.node_token_end(data_root));
-
   events.publish(AccountLoginNotice {
     account: account.id.clone(),
     name: account.name.clone(),
     login: LOGIN_HERE,
     stands: if gone { "gone" } else { "ending" },
     left_ms: left,
-    notice: notice(account, gone, left, carried_until),
   });
 
   settings::set(db, &key, &about).await
@@ -501,30 +443,6 @@ pub fn node_token_command(account: &Account, deploy: &Path) -> String {
     .replace("{name}", &name)
 }
 
-/// The warning about an account's token for the work nodes, as the owner reads it: the account, how its
-/// token stands, and the one command the owner runs on this machine, never anything out of the token.
-pub fn node_notice(account: &Account, deploy: &Path, standing: NodeToken, left_ms: Option<f64>) -> String {
-  let wording = &CLAUDE_CODE.node_login;
-  let when = match standing {
-    NodeToken::Gone => wording.gone.clone(),
-    NodeToken::Missing => wording.missing.clone(),
-    NodeToken::Ending => wording.ending_in.replace("{left}", &span(left_ms.unwrap_or(0.0))),
-  };
-
-  [
-    wording.head.replace("{name}", &account.name).replace("{when}", &when),
-    CLAUDE_CODE.login.run.clone(),
-    node_token_command(account, deploy),
-    wording.after.clone(),
-    if standing == NodeToken::Ending {
-      CLAUDE_CODE.login.ending_after.clone()
-    } else {
-      wording.gone_after.clone()
-    },
-  ]
-  .join("\n")
-}
-
 /// An account's token for the work nodes published once: gone or never made where it is marked so, and
 /// otherwise ending, once as each of the policy's leads before its year's end is crossed, the nearest lead
 /// crossed standing for those it passed at once.
@@ -552,7 +470,6 @@ pub async fn tell_node_token(
     login: NODE_TOKEN,
     stands: held.stands.word(),
     left_ms: left,
-    notice: node_notice(account, &roots.deploy, held.stands, left),
   });
 
   settings::set(db, &key, &held.about).await

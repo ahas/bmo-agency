@@ -19,8 +19,6 @@ export interface AccountLoginNotice {
   stands: "gone" | "ending" | "missing";
   // How long the login has left, in milliseconds; null where nothing says.
   leftMs: number | null;
-  // The words agency's policy composes of it, with the one command the owner runs.
-  notice: string;
 }
 
 /** Every event this side publishes, by its name. */

@@ -5,10 +5,10 @@ import { mkdirSync, writeFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 
 import { Archive } from "@agency/archive/archive";
-import { subscribeAgencyEvents } from "@agency/agent/events";
+import { subscribeAgencyEvents, type AccountLoginNotice } from "@agency/agent/events";
 import { addNamedClaudeAccount, SEED_ACCOUNT_ID } from "@agency/agent/claude-account";
 import { claudeAccountOpen, claudeAccountWalk } from "@agency/agent/claude-dispatch";
-import { clearLoginIfBack, credentialExpiry, loginCommand, loginEnd, loginStanding, markLoginGone, noticeAheadMs, tellAboutLogin, tokenLifeMs, withRenewedLogin } from "@agency/agent/claude-login";
+import { clearLoginIfBack, credentialExpiry, loginEnd, loginStanding, markLoginGone, noticeAheadMs, tellAboutLogin, tokenLifeMs, withRenewedLogin } from "@agency/agent/claude-login";
 import { scratchDir } from "@agency/test-support/scratch";
 
 import { scratchArchive, scratchDatabase } from "@agency/test-support/store";
@@ -17,7 +17,7 @@ import { scratchArchive, scratchDatabase } from "@agency/test-support/store";
 // stops and whether it holds anything to renew with, and nothing else; what those two answer is
 // whether a person is needed at all — a login the CLI renews for itself never needs one — and what
 // is done about the ones that do is one renewal rather than several, a mark the walk obeys, and
-// one message to the owner before the end rather than one per run.
+// one event before the end rather than one per run.
 
 const root = scratchDir("bmo-login-");
 const token = "sk-ant-oat01-never-in-a-report";
@@ -257,27 +257,23 @@ describe("an endpoint account's login", () => {
   });
 });
 
-describe("what the owner is told, and how often", () => {
-  const sent: string[] = [];
-  const named: string[] = [];
+describe("what is published of a login's end, and how often", () => {
+  const sent: AccountLoginNotice[] = [];
 
-  // A login's end is published as `account-login-notice`, which the consumer holding the owner's chat
-  // says there; what the stream carries is caught here, the notice's words.
+  // A login's end is published as `account-login-notice`; what the stream carries is caught here.
   let unsubscribe: (() => void) | null = null;
 
   function catching(): void {
     unsubscribe?.();
     sent.length = 0;
-    named.length = 0;
     unsubscribe = subscribeAgencyEvents((event) => {
       if (event.name !== "account-login-notice") return;
 
-      sent.push(event.body.notice);
-      named.push(event.body.name);
+      sent.push(event.body);
     });
   }
 
-  test("one message for one ending, not one per run, and the command is in it", async () => {
+  test("one event for one ending, not one per run", async () => {
     const archive = await scratchArchive();
 
     catching();
@@ -288,11 +284,8 @@ describe("what the owner is told, and how often", () => {
 
     expect(await tellAboutLogin({ archive }, held!)).toBe(true);
     expect(sent).toHaveLength(1);
-    expect(named).toEqual(["Second account"]);
-    expect(sent[0]).toContain("Second account");
-    expect(sent[0]).toContain(loginCommand(held!));
-    // What is in the message is the path and the command. The credential itself never is.
-    expect(sent[0]).not.toContain(token);
+    expect(sent[0]).toMatchObject({ account: account.id, name: "Second account", login: "here", stands: "ending" });
+    expect(JSON.stringify(sent[0])).not.toContain(token);
 
     // Every run afterwards reads the same ending and says nothing more about it.
     expect(await tellAboutLogin({ archive }, held!)).toBe(false);

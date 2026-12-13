@@ -130,7 +130,7 @@ pub async fn renew_login(ground: &Ground, id: &str) -> Result<(), String> {
           .into_iter()
           .find(|one| one.id == account.id)
         {
-          logins::tell(&ground.db, &ground.events, &held, &ground.roots.data, now).await?;
+          logins::tell(&ground.db, &ground.events, &held, now).await?;
         }
 
         Ok::<(), crate::Refusal>(())

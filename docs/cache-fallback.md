@@ -373,12 +373,11 @@ When a demotion first catches — when a healthy session first drops — two thi
   after the mark, by a person signing in again, so a file that still states a moment ahead neither sends the
   next run back to the login that refused it nor tells the owner again.
 - **The owner is told before it ends, once — and never about a login that renews itself with no end
-  stated.** Agency publishes `account-login-notice` (`docs/api.md`, 「Events」), carrying the account, how
-  long is left, and the one command the owner runs to be done with it, with that account's own
-  configuration directory in front of it; the consumer that owns the owner's private chat says it there.
-  The command is passed over verbatim rather than reworded, because a command reworded is a command that
-  does not run. Where the account carries on by its token, or will once its login ends, the notice says
-  so in place of saying its work moves to the next account, with the day that token's own year ends.
+  stated.** Agency publishes `account.changed`, or `account-login-notice` from its TypeScript side
+  (`docs/api.md`, 「Events」), carrying the account, which login it is, how it stands and how long is left.
+  The console is its consumer: it notifies the platform administrators and lists the notice with the
+  account's own login command, read off the account list and shown verbatim, because a command reworded is
+  a command that does not run, and with the day its node token ends where the account is on that token.
 - **Once is per ending, not per login.** The warning is recorded under the moment it is about as it is
   published, so a later pass over the same ending publishes nothing; a login signed in again is a new
   moment and is warned about again. Delivering it is the consumer's.
@@ -387,8 +386,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   with a credential plainly past its end enough on its own.
 - **The watch runs on the keepalive pass** (`docs/keepalive-schedule.md`), so the marking, lifting and
   warning happen without anything being launched for them. It watches directory and token accounts; an
-  endpoint account has nothing for it to read. Its wording, how long before the end it speaks and the year a
-  token stands for are read from agency's policy (`policy/`).
+  endpoint account has nothing for it to read. The login command, how long before the end it speaks and the
+  year a token stands for are read from agency's policy (`policy/`).
 
 ### A directory account carries on by its token
 
@@ -610,8 +609,8 @@ When a demotion first catches — when a healthy session first drops — two thi
     an endpoint account;
   - in each case the work goes on on the next road of its list, as from any login.
 - **A login gone, or its token for the work nodes, is told the way the login watch tells it:** marked as
-  waiting for a person and published once as `account-login-notice`. Agency says nothing in a room
-  itself.
+  waiting for a person and published once for the console (`docs/api.md`, 「Events」). Agency says nothing
+  in a room itself.
 - **A supervisor's program left on a closed login is taken down.** The loop in a supervisor's pane starts
   the program its place holds again on the login written into it, so the login watch takes down every
   supervisor's program whose login the judgement closes, unless a turn is in it; the supervisor's next turn

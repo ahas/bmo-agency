@@ -164,24 +164,9 @@ session_spared_key_ends = ["Id", "Ids", "Uuid", "Uuids", "Hash", "Digest", "_id"
 # in」): a program on a person's node that stood past its bound marks its login waiting for its person only where its
 # screen shows one of these, any case; one stopped at another question leaves the login as it stands.
 signed_out_screens = ["/login", "select login method", "invalid api key", "not logged in", "oauth token has expired", "please run /login"]
-# The message, one entry to a line, with `{name}`, `{when}`, `{left}`, `{n}` and `{path}` filled in.
-head = 'The login of the Claude account "{name}" {when}'
-gone = "has ended."
-ending = "ends soon."
-ending_in = "ends in {left}."
-minutes = "{n} minutes"
-hours = "{n} hours"
-run = "Running this one line is all it takes:"
+# The one command that signs an account in again on this machine, with `{path}` filled in.
 token_command = "CLAUDE_CONFIG_DIR={path} claude setup-token"
 directory_command = "CLAUDE_CONFIG_DIR={path} claude /login"
-token_after = "Write the new token over the file in use now."
-directory_after = "Where the login screen does not open at once, start claude with the same line and type /login."
-gone_after = "Until then, this account's work goes to the next account, and then to the next provider."
-ending_after = "Done before it ends, nothing stops."
-# The closing line where the account carries on by its token for the work nodes, with `{end}` the day that
-# token's own year ends.
-carried_on = "Until then, its runs on this machine go out on its token for the work nodes, which ends {end}; signing in again puts them back on the login."
-carries_on = "Its runs on this machine move to its token for the work nodes before then, which ends {end}, until it is signed in again."
 
 [node_login]
 # Each account's token for the work nodes (docs/work-nodes.md, 「The logins on a node」): the directory
@@ -192,15 +177,6 @@ command = "{deploy}/bin/bmo-agency node claude-token '{name}'"
 # How long before its year ends a token is told as ending, once as each lead is crossed: only a browser
 # approval makes another, and the account carries on by it here once its login here ends.
 notice_ahead_days = [30, 7, 1]
-# How a token that stopped answering on a node, or is about to, is told to the owner, one entry to a line, with
-# `{name}`, `{when}` and `{left}` filled in; how long is left, the line asking them to run the command and
-# the closing line of a warning are the login's own.
-head = 'The node token of the Claude account "{name}" {when}'
-gone = "has expired or was revoked."
-missing = "does not exist yet."
-ending_in = "ends in {left}."
-after = "Approve it in a browser signed in to this account and paste the token it shows: every node uses the new token from its next run."
-gone_after = "Until then, this account's work on the nodes goes to the next account."
 
 [console_login]
 # A directory account signed in from the console through the CLI's own sign-in (docs/cache-fallback.md,

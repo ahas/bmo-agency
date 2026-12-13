@@ -56,7 +56,7 @@ describe("an event a TypeScript process publishes", () => {
 
     expect(stream.status).toBe(200);
 
-    const notice = { account: "second", name: "Second", login: "here" as const, stands: "gone" as const, leftMs: null, notice: "Sign in again." };
+    const notice = { account: "second", name: "Second", login: "here" as const, stands: "gone" as const, leftMs: null };
 
     emitAgencyEvent("account-login-notice", notice);
     await agencyEventsRelayed();
@@ -66,7 +66,7 @@ describe("an event a TypeScript process publishes", () => {
     let read = "";
     const until = Date.now() + 10_000;
 
-    while (!read.includes("Sign in again.") && Date.now() < until) {
+    while (!read.includes('"leftMs":null') && Date.now() < until) {
       const { done, value } = await reader.read();
 
       if (done) break;

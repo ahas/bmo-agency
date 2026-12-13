@@ -40,35 +40,21 @@ import type { ClaudeAccountRow } from "@agency/archive/claude-account-store";
 //   nothing is held at all.
 // - **A login that is gone is marked, not retried.** The account's row says so, the walk passes
 //   it over, and its work goes to the next login and then to the next provider.
-// - **The owner is told before it ends, once.** One message in the owner's private chat carrying the one
-//   command the owner runs to be done with it — never a credential, and never a second copy of the same
-//   warning.
+// - **A person is told before it ends, once.** One event for an ending, never with a credential in it,
+//   and never a second one for the same ending.
 
 // How close to its end a login has to be for a run to take the account's lock on the way out.
 // Wide enough that the CLI's own renewal falls inside it, narrow enough that the ordinary run of
 // a day holds nothing at all.
 export const refreshWindowMs = 30 * 60_000;
 
-// How a login's end is told, Claude Code's own declaration in agency's policy, which agency's server
-// reads too (docs/policy.md).
+// Claude Code's own declaration of a login in agency's policy, which agency's server reads too
+// (docs/policy.md).
 const declaredLogin = (declaredClaudeCode as { login: LoginDeclaration }).login;
 
 interface LoginDeclaration {
   notice_ahead_hours: number;
   token_life_days: number;
-  head: string;
-  gone: string;
-  ending: string;
-  ending_in: string;
-  minutes: string;
-  hours: string;
-  run: string;
-  token_command: string;
-  directory_command: string;
-  token_after: string;
-  directory_after: string;
-  gone_after: string;
-  ending_after: string;
 }
 
 // How long before the end the owner is told. It is asked only of a login that has an end to speak of —
@@ -324,41 +310,23 @@ export async function clearLoginIfBack(archive: Archive, account: string, now: n
   return true;
 }
 
-/**
- * The one command the owner runs to sign this account in again. A token account is issued a new token
- * by the CLI's own command for it; a directory account is signed in by the CLI's login, which the
- * command hands over as the run's first word. Either way the account's own configuration directory
- * goes in front, because that is what decides which login is being signed in.
- */
-export function loginCommand(account: ClaudeAccountRow): string {
-  // An endpoint account holds no login, so there is no command that would make one; nothing asks
-  // for it either, since no warning is ever sent about such an account.
-  if (account.credentialKind === "endpoint") {
-    throw new Error(`Account ${account.id} holds no login, so it has no command to make one.`);
-  }
-
-  return (account.credentialKind === "token" ? declaredLogin.token_command : declaredLogin.directory_command).replace("{path}", account.credentialPath);
-}
-
 // What a warning about one ending is recorded under, so the same ending is said once and not on
 // every run that reads it.
 const noticeKey = (account: string) => `claude_login_notice:${account}`;
 
 /**
- * The owner, told before a login ends — once for that ending, whatever happens afterwards. What the
- * message carries is the account, when it ends, and the one command the owner runs; the credential itself
- * is never in it, and neither is anything out of its file.
+ * A login's end, published before it comes, once for that ending, whatever happens afterwards. The event
+ * carries the account and how long is left; neither the credential nor anything out of its file is in it.
  *
- * A login already gone is told the same way: the message then says it has ended rather than that
- * it is about to.
+ * A login already gone is published the same way, as gone rather than ending.
  */
 export async function tellAboutLogin(
   deps: { archive: Archive },
   account: ClaudeAccountRow,
   now: number = Date.now(),
 ): Promise<boolean> {
-  // An endpoint account has no login to end, so there is nothing to warn about and no command to
-  // sign one in with (docs/cache-fallback.md, 「A login that is about to end」).
+  // An endpoint account has no login to end, so there is nothing to warn about and nothing to
+  // sign in (docs/cache-fallback.md, 「A login that is about to end」).
   if (account.credentialKind === "endpoint") {
     return false;
   }
@@ -379,31 +347,14 @@ export async function tellAboutLogin(
   }
 
   const left = expiry === null ? null : Math.max(0, expiry - now);
-  const wording = declaredLogin;
-  const span = left === null
-    ? null
-    : left < 60 * 60_000
-      ? wording.minutes.replace("{n}", String(Math.max(1, Math.round(left / 60_000))))
-      : wording.hours.replace("{n}", String(Math.round(left / (60 * 60_000))));
-  const when = standing === "gone" ? wording.gone : span === null ? wording.ending : wording.ending_in.replace("{left}", span);
 
-  const text = [
-    wording.head.replace("{name}", account.name).replace("{when}", when),
-    wording.run,
-    loginCommand(account),
-    account.credentialKind === "token" ? wording.token_after : wording.directory_after,
-    standing === "gone" ? wording.gone_after : wording.ending_after,
-  ].join("\n");
-
-  // Published for the consumer that holds the owner's chat, which says it there word for word, since a
-  // login is the owner's to answer and nobody else's (docs/api.md, 「Events」).
+  // Published for the consumer that tells a person of it (docs/api.md, 「Events」).
   emitAgencyEvent("account-login-notice", {
     account: account.id,
     name: account.name,
     login: "here",
     stands: standing === "gone" ? "gone" : "ending",
     leftMs: left,
-    notice: text,
   });
 
   // Said, and said once: every pass that reads this same ending afterwards stays quiet.

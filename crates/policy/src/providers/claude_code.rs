@@ -83,7 +83,7 @@ pub struct WorkplaceCopy {
 }
 
 /// Each account's token for the work nodes: where this machine keeps it, the verb that makes one, and
-/// how one that stopped answering, or is about to, is told to the owner.
+/// how long before its end it is told as ending.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NodeLogin {
@@ -92,16 +92,10 @@ pub struct NodeLogin {
   pub command: String,
   /// The leads before a token's year ends, in days, at each of which its ending is told once.
   pub notice_ahead_days: Vec<i64>,
-  pub head: String,
-  pub gone: String,
-  pub missing: String,
-  pub ending_in: String,
-  pub after: String,
-  pub gone_after: String,
 }
 
-/// How a login's end is told to the owner: how long before it, the year a token stands for, how long a
-/// login that refused a run rests, and the message, one entry to a line, with its blanks named in braces.
+/// A login's end: how long before it it is told, the year a token stands for, how long a login that refused a
+/// run rests, and the command that signs an account in again, with its blank named in braces.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Login {
@@ -124,21 +118,8 @@ pub struct Login {
   /// that stood past its bound with one on its screen marks its login waiting for its person, and one standing at
   /// any other screen, a folder trust question among them, does not.
   pub signed_out_screens: Vec<String>,
-  pub head: String,
-  pub gone: String,
-  pub ending: String,
-  pub ending_in: String,
-  pub minutes: String,
-  pub hours: String,
-  pub run: String,
   pub token_command: String,
   pub directory_command: String,
-  pub token_after: String,
-  pub directory_after: String,
-  pub gone_after: String,
-  pub ending_after: String,
-  pub carried_on: String,
-  pub carries_on: String,
 }
 
 /// How long a prefix it holds stays cached, and how long an agent's session may stand idle before it
