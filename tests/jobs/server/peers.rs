@@ -231,6 +231,151 @@ fn taken(calls: &Calls) -> Vec<Call> {
   std::mem::take(&mut *calls.lock().unwrap())
 }
 
+// The stand-in behind a gate that takes only the bearers `accepted`, refusing any other with `refusal`; every
+// request is kept, the refused ones among them.
+async fn guarded(
+  State((calls, accepted, refusal)): State<(Calls, Vec<String>, StatusCode)>,
+  method: Method,
+  uri: Uri,
+  headers: HeaderMap,
+  body: axum::body::Bytes,
+) -> Response {
+  let authorization = headers.get("authorization").map(|value| value.to_str().unwrap().to_owned());
+
+  if !authorization.as_ref().is_some_and(|said| accepted.contains(said)) {
+    calls.lock().unwrap().push(Call {
+      method: method.to_string(),
+      path: uri.path().to_owned(),
+      query: uri.query().map(str::to_owned),
+      authorization,
+      body: Value::Null,
+    });
+
+    return (refusal, Json(json!({ "code": "unauthorized", "error": "refused" }))).into_response();
+  }
+
+  answer(State(calls), method, uri, headers, body).await
+}
+
+async fn stand_in_taking(accepted: &[&str], refusal: u16) -> (String, Calls) {
+  let calls = Calls::default();
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}/base/", listener.local_addr().unwrap());
+  let accepted = accepted.iter().map(|token| format!("Bearer {token}")).collect();
+  let routes = axum::Router::new().fallback(guarded).with_state((
+    calls.clone(),
+    accepted,
+    StatusCode::from_u16(refusal).unwrap(),
+  ));
+
+  tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+
+  (address, calls)
+}
+
+const KEY: &str = "key-of-agency-9f3a";
+const OLD: &str = "old-token-of-agency-4c71";
+
+// The services under agency's key, the deployment naming `old` for each node service, brain and gate: as the server
+// is started with them.
+fn peers_under_key(address: &str, old: Option<&str>) -> (Peers, tempfile::TempDir) {
+  let folder = tempfile::tempdir().unwrap();
+  let file = folder.path().join("gate-token");
+
+  if let Some(old) = old {
+    std::fs::write(&file, format!("{old}\n")).unwrap();
+  }
+
+  let config = Config::read(|name| match name {
+    "AGENCY_NODE_URL" | "AGENCY_BRAIN_URL" | "BMO_GATE_URL" => Some(address.to_owned()),
+    "AGENCY_NODE_TOKEN" | "AGENCY_BRAIN_TOKEN" => old.map(str::to_owned),
+    "BMO_GATE_TOKEN_FILE" => old.map(|_| file.to_string_lossy().into_owned()),
+    _ => None,
+  })
+  .unwrap()
+  .under_key(Some(KEY));
+
+  (Peers::of(&config.peers), folder)
+}
+
+fn bearers(calls: &Calls) -> Vec<String> {
+  taken(calls)
+    .into_iter()
+    .map(|call| call.authorization.unwrap_or_default().replace("Bearer ", ""))
+    .collect()
+}
+
+#[tokio::test]
+async fn a_service_still_on_its_old_release_is_asked_again_under_the_old_token_by_each_published_client() {
+  for refusal in [401, 403] {
+    let (address, calls) = stand_in_taking(&[OLD], refusal).await;
+    let (peers, _folder) = peers_under_key(&address, Some(OLD));
+
+    // The node service: a read, and the event stream's connect.
+    assert!(peers.node.link_up("near").await.unwrap());
+    assert_eq!(bearers(&calls), [KEY, OLD]);
+
+    let mut told = peers.node.pressures().await.unwrap();
+
+    assert!(told.next().await.is_some());
+    assert_eq!(
+      bearers(&calls),
+      [KEY, OLD],
+      "the stream is connected under the old token at connect time"
+    );
+
+    // The brain: a read, then a write.
+    assert_eq!(peers.brain.forget("kept").await.unwrap(), ());
+    assert_eq!(
+      bearers(&calls),
+      [KEY, OLD, KEY, OLD],
+      "the brain's find and let-go are each asked again"
+    );
+
+    // The gate.
+    assert_eq!(peers.gate.translate("en", vec!["first".to_owned()]).await.unwrap().len(), 1);
+    assert_eq!(bearers(&calls), [KEY, OLD]);
+  }
+}
+
+#[tokio::test]
+async fn a_service_that_takes_the_key_is_asked_once_and_one_that_refuses_both_keeps_its_refusal() {
+  let (address, calls) = stand_in_taking(&[KEY], 401).await;
+  let (peers, _folder) = peers_under_key(&address, Some(OLD));
+
+  assert!(peers.node.link_up("near").await.unwrap());
+  peers.brain.forget("kept").await.unwrap();
+  peers.gate.translate("en", vec!["first".to_owned()]).await.unwrap();
+  assert!(bearers(&calls).iter().all(|bearer| bearer == KEY), "never the old token");
+
+  let (address, calls) = stand_in_taking(&[], 403).await;
+  let (peers, _folder) = peers_under_key(&address, Some(OLD));
+  let fault = peers.node.link_up("near").await.unwrap_err();
+
+  assert!(matches!(fault, PeerFault::Failed { status: 403, .. }), "{fault:?}");
+  assert_eq!(bearers(&calls), [KEY, OLD], "two tries, never a third");
+
+  let fault = peers.brain.discipline().await.unwrap_err();
+
+  assert!(matches!(fault, PeerFault::Failed { status: 403, .. }), "{fault:?}");
+  assert_eq!(bearers(&calls), [KEY, OLD]);
+
+  let fault = peers.gate.translate("en", vec![]).await.unwrap_err();
+
+  assert!(matches!(fault, PeerFault::Failed { status: 403, .. }), "{fault:?}");
+  assert_eq!(bearers(&calls), [KEY, OLD]);
+}
+
+#[tokio::test]
+async fn a_service_the_deployment_names_no_token_for_is_asked_once_under_the_key() {
+  let (address, calls) = stand_in_taking(&[OLD], 401).await;
+  let (peers, _folder) = peers_under_key(&address, None);
+  let fault = peers.node.link_up("near").await.unwrap_err();
+
+  assert!(matches!(fault, PeerFault::Failed { status: 401, .. }), "{fault:?}");
+  assert_eq!(bearers(&calls), [KEY], "there is no old token to ask again under");
+}
+
 #[tokio::test]
 async fn the_node_service_is_asked_for_its_links_nodes_and_logins() {
   let (address, calls) = stand_in().await;

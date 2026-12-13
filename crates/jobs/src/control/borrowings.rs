@@ -12,9 +12,11 @@ use bmo_agency_client::{BorrowAsk, Borrowing};
 use policy::workers::WORKERS;
 
 use crate::control::loans::{Borrower, Lending, loan_watch, next_look};
-use agency_server::control::{Call, Refused, Route, answer};
+use agency_server::control::{Bearer, Call, Refused, Route, answer};
 use agency_server::queue::holds::release_ended;
 use agency_server::queue::workers::workers;
+use agency_server::relations::{Kind, Relation};
+use agency_server::run_acting::{self, Needs};
 
 /// The variable a deployment names, in milliseconds, how long a borrowing that waits holds its ask, in place of
 /// the policy's seconds.
@@ -46,6 +48,14 @@ impl Route for Borrow {
     let ground = call.ground();
     let job = crate::control::work_done::running_job(ground, call.bearer(), run_name).await?;
     let job_id = job.id;
+
+    // A run's program borrows only while its run is open and stands for an owner who edits the repository.
+    if matches!(call.bearer(), Bearer::Run { .. }) {
+      let runs = run_acting::of_job(ground, job.run, &job.checkout, run_name).await?;
+
+      run_acting::judge(ground, &runs, &Needs::on(Relation::Editor, &Kind::Repository.object(repository)))
+        .await?;
+    }
 
     // A job borrows only a repository its holder's work may stand on (docs/api.md, 「assignments and jobs」).
     let account = agency_server::supply::account_of(ground, &job.holder).await?;

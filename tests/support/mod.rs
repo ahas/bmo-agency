@@ -2,13 +2,15 @@
 //! for the published one, a scratch store of a test's own and a ground seeded on one, git run under a neutral
 //! author, the account service's relations standing in step with a store, the supervisor and repository rows a test
 //! lays down, agency's own server standing on one on a seat of the test server's connections, a front that cuts or
-//! holds the calls to a stand-in, a stand-in for a place's program and one for the session backend.
+//! holds the calls to a stand-in, a stand-in for a place's program and one for the session backend, and a callee that
+//! writes down the bearer of each request and accepts only the credentials it was given.
 //!
 //! Two harnesses take it in, the repository's own and the pipeline's (`tests/jobs`), and neither uses all of it.
 
 #![allow(dead_code)]
 
 pub mod access;
+pub mod bearers;
 pub mod binary;
 pub mod common;
 pub mod connections;

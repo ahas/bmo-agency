@@ -1,7 +1,8 @@
 //! `agents`: a role's agents, and the providers their roads go out on, listed, shown, added, changed and removed for
 //! the owner's supervisors alone, acting as the deployment (docs/tools.md, 「The role agent tools」;
 //! docs/role-agents.md, 「Changing the agents」; docs/providers.md, 「Where it is changed」). Each call is one
-//! `/role-agents` or `/providers` route of agency's server, asked at home with its control token.
+//! `/role-agents` or `/providers` route of agency's server, asked at home under agency's key with its control token
+//! behind it.
 
 use reqwest::{Method, RequestBuilder, Url};
 use schemars::JsonSchema;
@@ -364,7 +365,7 @@ fn read<T: DeserializeOwned>(arguments: Value) -> Result<T, Answer> {
 struct Agency {
   http: reqwest::Client,
   base: Url,
-  token: String,
+  control: Control,
 }
 
 impl Agency {
@@ -375,7 +376,7 @@ impl Agency {
     Ok(Self {
       http: reqwest::Client::new(),
       base,
-      token: control.token.clone(),
+      control: control.clone(),
     })
   }
 
@@ -386,7 +387,7 @@ impl Agency {
       path.clear().extend(segments);
     }
 
-    self.http.request(method, url).bearer_auth(&self.token)
+    self.http.request(method, url)
   }
 
   async fn list(&self, role: Option<&str>) -> Result<Value, Refusal> {
@@ -415,7 +416,7 @@ impl Agency {
   // The route's answer, its JSON, or `null` where it answered no body; a refusal with agency's status, code and
   // sentence otherwise.
   async fn answered(&self, request: RequestBuilder) -> Result<Value, Refusal> {
-    let answer = request.send().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
+    let answer = self.control.send(request).await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
     let body: Option<Value> = serde_json::from_slice(&bytes).ok();
@@ -500,7 +501,7 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
     (_, 422, _) => {
       "Fix the field the sentence names and call again; a road is changed one at a time with agent_road_add, agent_road_set, agent_road_remove or agent_road_move."
     }
-    (_, 401, _) => "Agency's server refused the deployment's control token; tell the owner.",
+    (_, 401, _) => "Agency's server refused the tool's credential; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",
   }
 }
@@ -521,7 +522,7 @@ fn provider_next(status: u16, code: Option<&str>) -> &'static str {
     (422, _) => {
       "Fix what the sentence names and call again; a provider that takes no workspace takes none."
     }
-    (401, _) => "Agency's server refused the deployment's control token; tell the owner.",
+    (401, _) => "Agency's server refused the tool's credential; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",
   }
 }

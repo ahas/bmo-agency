@@ -11,13 +11,14 @@
 //! stands in the order, with its reason and what it waits for, and asks again once that has come.
 //!
 //! The take works as two callers of the job service, because the service reads who the caller is on one of its
-//! calls alone. The ask is a question the supervisor alone answers, which the service takes from a caller its
-//! settings mark as supervising the work (`of_supervisor`, the token `BMO_JOB_CHAT_TOKEN` or its file): under the
-//! deployment's shared token, which names no caller, the service answers it 403 `not-the-addressee`. Every other
-//! call goes under that shared token, which the service answers alike for them: the question's withdrawal and its
-//! `unsent` close, which move its state and name no addressee; the readings of items, queues, notes and work
-//! orders; the two roads that write an item's labels; and the lease, whose holder it reads only for an item a
-//! caller raises from another. The answer itself is not read here — it comes on the job service's event — and
+//! calls alone. The ask is a question the supervisor alone answers, which the service takes from a caller it
+//! marks as supervising the work (`of_supervisor`: agency's key, with the token `BMO_JOB_CHAT_TOKEN` or its file
+//! behind it); under the deployment's shared token, which names no caller, the service answers it 403
+//! `not-the-addressee`. Every other call goes under agency's key with that shared token behind it, which the
+//! service answers alike for them: the question's withdrawal and its `unsent` close, which move its state and name
+//! no addressee; the readings of items, queues, notes and work orders; the two roads that write an item's labels;
+//! and the lease, whose holder it reads only for an item a caller raises from another. The answer itself is not
+//! read here — it comes on the job service's event — and
 //! neither the reminder nor the refusal told back is a call on the service at all: both are notices of the
 //! receiver. A deployment naming no supervisors' token cannot ask at all, so the whole look says so with what to
 //! set rather than putting its ask where the service will refuse it.

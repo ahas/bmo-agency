@@ -29,7 +29,7 @@ fn person(call: &Call) -> impl std::future::Future<Output = Result<(i64, bool), 
   async move {
     match acting.await? {
       Acting::Person(user) => Ok((user, crate::relations::is_admin(&ground, user).await?)),
-      Acting::Platform => {
+      Acting::Service => {
         Err(Refused::new(StatusCode::FORBIDDEN, &words().no_person).with_code("forbidden"))
       }
     }

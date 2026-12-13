@@ -15,7 +15,12 @@ use super::repository_routes::{held_checkout, not_found, take_away, view};
 use super::{Bearer, Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::now_ms;
+use crate::relations::{PLATFORM, Relation};
 use crate::repositories;
+use crate::run_acting::{self, Needs};
+
+/// The object the platform owns in agency's namespace, which a run of no account's agent stands on.
+const PLATFORM_OWNED: &str = "agency/platform:root";
 
 /// The capability a run's session record holds where the run may remove a repository, one of the capabilities that
 /// operate the platform (`policy/person-nodes.toml`).
@@ -86,9 +91,10 @@ fn withheld() -> Refused {
 
 /// Who asks, as a token is bound to it, where the caller may remove a repository at all: a run whose holder holds
 /// the capability, by its holder, its record's or what a record issued for it now would hold (「operates_now」); the
-/// control token's call carrying no key, as the deployment's own, or naming a person the relations answer `admin`
-/// on the platform, by their account, whose standing on the repository itself the managed routes' judgement
-/// (`crate::access::judge`) read before; a key naming any other account is refused, whatever its `Owner-Role`
+/// control token's or a unit key's call carrying no `Owner-Key`, as the deployment's own, or naming a person the
+/// relations answer `admin` on the platform, by their account, whose standing on the repository itself the managed
+/// routes' judgement (`crate::access::judge`) read before; a call naming any other account is refused, whatever its
+/// `Owner-Role`
 /// (docs/api.md, 「Who a caller acts for」).
 fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
   let run = match call.bearer() {
@@ -96,19 +102,36 @@ fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refu
       holder,
       capabilities,
     } => Some((holder.clone(), capabilities.contains(CAPABILITY))),
-    Bearer::Control => None,
+    Bearer::Control | Bearer::Caller { .. } => None,
   };
   let (acting, ground) = (Acting::of(call), call.shared_ground());
 
   async move {
     match run {
-      Some((holder, true)) => Ok(format!("run:{holder}")),
-      Some((holder, false)) if crate::lines::token::operates_now(&ground, &holder, CAPABILITY).await? => {
+      Some((holder, held)) => {
+        if !held && !crate::lines::token::operates_now(&ground, &holder, CAPABILITY).await? {
+          return Err(withheld());
+        }
+
+        // The run's program removes only while one of its agent's runs is open and stands for an owner who is a
+        // platform administrator, or for the platform where the agent is no account's.
+        let runs = run_acting::open_of_agent(&ground, &holder).await?;
+
+        run_acting::judge(
+          &ground,
+          &runs,
+          &Needs {
+            relation: Relation::Admin,
+            object: PLATFORM,
+            platform: PLATFORM_OWNED,
+          },
+        )
+        .await?;
+
         Ok(format!("run:{holder}"))
       }
-      Some(_) => Err(withheld()),
       None => match acting.await? {
-        Acting::Platform => Ok("control:".to_owned()),
+        Acting::Service => Ok("control:".to_owned()),
         person @ Acting::Person(account) => {
           if person.with_platform(&ground).await? {
             Ok(format!("control:{account}"))

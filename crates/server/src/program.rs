@@ -143,8 +143,12 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     println!("agency: the supervisors' homes: {line}");
   }
 
-  let config = Config::read(|name| std::env::var(name).ok())?;
+  let config = Config::read(|name| std::env::var(name).ok())?
+    .under_key(tool_call::account_service::identity_key(&data_root).as_deref());
   let service = Service::new(db.clone(), config);
+
+  // A hook's consumer on this machine is asked under agency's key, its registered token behind it.
+  service.hooks.under_key(&data_root);
 
   // The stream's events are kept in the store and numbered above every number a process before this one
   // gave, before anything publishes one (docs/api.md, 「events」).
@@ -388,6 +392,20 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
       let ground = related.clone();
 
       async move { crate::relations::reconcile(&ground).await.map(drop) }
+    })
+    .await
+  });
+
+  let acting = ground.clone();
+
+  // The right of each open run to act for its owner, written while the run is open and taken away when it ends.
+  tokio::spawn(async move {
+    let period = Duration::from_secs(policy::organisation::ORGANISATION.relations.run_seconds);
+
+    every("runs' rights to act for their owners", Duration::ZERO, period, move || {
+      let ground = acting.clone();
+
+      async move { crate::relations::reconcile_runs(&ground).await.map(drop) }
     })
     .await
   });

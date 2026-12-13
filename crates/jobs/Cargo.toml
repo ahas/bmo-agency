@@ -20,6 +20,7 @@ bmo-gate-client.workspace = true
 bmo-job-client.workspace = true
 chrono = { workspace = true, features = ["clock"] }
 clap.workspace = true
+credential.workspace = true
 futures-util.workspace = true
 harness-machine = { path = "../harness-machine" }
 herdr = { path = "../herdr" }

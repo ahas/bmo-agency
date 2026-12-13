@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 // How long one run of the script, which makes a few local calls, is given before it fails the test.
 const BOUND: Duration = Duration::from_secs(30);
 const TOKEN: &str = "brain-token";
+const KEY: &str = "agency-key";
 const AGENT: &str = "first-agent";
 const BRAIN: i64 = 7;
 
@@ -23,12 +24,18 @@ const BRAIN: i64 = 7;
 struct Brain {
   held: Vec<Value>,
   written: Vec<Value>,
+  /// Whether each write carried agency's key.
+  under_key: Vec<bool>,
 }
 
 type Held = Arc<Mutex<Brain>>;
 
+fn carries(headers: &HeaderMap, bearer: &str) -> bool {
+  headers.get("authorization").and_then(|value| value.to_str().ok()) == Some(&format!("Bearer {bearer}"))
+}
+
 fn allowed(headers: &HeaderMap) -> bool {
-  headers.get("authorization").and_then(|value| value.to_str().ok()) == Some(&format!("Bearer {TOKEN}"))
+  carries(headers, TOKEN) || carries(headers, KEY)
 }
 
 async fn brains(headers: HeaderMap, Query(query): Query<HashMap<String, String>>) -> Response {
@@ -66,7 +73,9 @@ async fn write(
     return StatusCode::NOT_FOUND.into_response();
   }
   let memory: Value = serde_json::from_str(&body).unwrap();
-  brain.lock().unwrap().written.push(memory.clone());
+  let mut brain = brain.lock().unwrap();
+  brain.under_key.push(carries(&headers, KEY));
+  brain.written.push(memory.clone());
 
   (StatusCode::CREATED, axum::Json(memory)).into_response()
 }
@@ -76,6 +85,7 @@ async fn stand(held: Vec<Value>) -> (Held, tempfile::TempDir) {
   let brain: Held = Arc::new(Mutex::new(Brain {
     held,
     written: vec![],
+    under_key: vec![],
   }));
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
@@ -159,6 +169,21 @@ async fn an_empty_brain_of_the_first_chat_agent_is_given_every_lesson() {
     assert_eq!(memory["actorName"], "install");
   }
   assert_eq!(step("done", data.path()).await.0, 0, "a brain given its lessons is done");
+}
+
+#[tokio::test]
+async fn the_lessons_are_written_under_agency_s_key_and_under_the_token_where_it_is_refused() {
+  for (key, under) in [(KEY, true), ("a-refused-key", false)] {
+    let (brain, data) = stand(vec![]).await;
+    std::fs::create_dir_all(data.path().join("env/identity")).unwrap();
+    std::fs::write(data.path().join("env/identity/agency.token"), format!("{key}\n")).unwrap();
+
+    let (code, printed) = step("run", data.path()).await;
+
+    assert_eq!(code, 0, "{printed}");
+    let writes = brain.lock().unwrap().under_key.clone();
+    assert_eq!(writes, vec![under; shipped().len()], "{printed}");
+  }
 }
 
 #[tokio::test]

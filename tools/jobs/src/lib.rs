@@ -91,7 +91,7 @@ pub async fn call_with(control: &Control, session: &Session, entry: &str, argume
   }
 
   let client = match AgencyClient::new(&control.base(), control.token.clone()) {
-    Ok(client) => client,
+    Ok(client) => client.with_old_token(control.old_token.clone()),
     Err(why) => return Answer::failure(format!("agency's server cannot be named: {why}")),
   };
   let agent = agent.to_owned();

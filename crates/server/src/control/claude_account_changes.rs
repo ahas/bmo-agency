@@ -117,7 +117,7 @@ impl CredentialGiven {
     }
 
     if let Some(named) = self.key_file.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
-      let space = crate::secret_spaces::holding(spaces, data_root, named);
+      let space = crate::secret_spaces::holding(spaces, data_root, named).ok_or(SecretRefused::NoSpace)?;
       let path = secret_path(data_root, &space, named).ok_or(SecretRefused::Name)?;
 
       self.key_file = Some(path.to_string_lossy().into_owned());
@@ -132,6 +132,8 @@ impl CredentialGiven {
 pub enum SecretRefused {
   /// The name is neither a plain name nor an address in the owner's space: the caller's to fix.
   Name,
+  /// No secret space is open to the caller to read it from.
+  NoSpace,
 }
 
 impl SecretRefused {
@@ -139,6 +141,7 @@ impl SecretRefused {
   pub fn sentence(self) -> String {
     match self {
       Self::Name => CONTROL_WORDS.accounts.secret_name.clone(),
+      Self::NoSpace => "No secret space is open to the caller to read the secret from".to_owned(),
     }
   }
 }

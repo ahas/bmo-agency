@@ -8,34 +8,38 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use credential::Credential;
 use policy::job_notices::JOB_NOTICES;
 use reqwest::StatusCode;
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde_json::{Value, json};
 use store::{Fault, all, one, run};
 
-use crate::peers::named::address;
-use crate::peers::named::token;
+use crate::peers::named::{address, service_credential};
 use crate::queue::orderer::Orderer;
 
-/// The receiver as the notices reach it: its address and token.
+/// What the receiver is called in what is said of it.
+pub const RECEIVER: &str = "receiver";
+
+/// The receiver as the notices reach it: its address and the credential it is called with, agency's key with the
+/// deployment's old token behind it where the key is refused (the `credential` crate).
 #[derive(Clone, Debug)]
 pub struct Receiver {
   url: String,
-  token: String,
+  credential: Credential,
 }
 
 impl Receiver {
   /// The receiver the deployment names; none where it names none, or the ground is a test's.
   pub fn of(vars: &BTreeMap<String, String>) -> Option<Self> {
-    let (Some(url), Some(token)) = (
+    let (Some(url), Some(credential)) = (
       address(vars, "BMO_RECEIVER_URL"),
-      token(vars, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
+      service_credential(vars, RECEIVER, "BMO_RECEIVER_TOKEN", "BMO_RECEIVER_TOKEN_FILE"),
     ) else {
       return None;
     };
 
-    Some(Self { url, token })
+    Some(Self { url, credential })
   }
 
   /// The private room of the account a notice is about, where the receiver names one: none for a notice about no
@@ -62,11 +66,9 @@ impl Receiver {
     )
     .build()
     .map_err(|why| why.to_string())?;
-    let answer = client
-      .post(format!("{}/lines/{agent}", self.url))
-      .bearer_auth(&self.token)
-      .json(&json!({ "line": line }))
-      .send()
+    let answer = self
+      .credential
+      .send(client.post(format!("{}/lines/{agent}", self.url)).json(&json!({ "line": line })))
       .await
       .map_err(|why| why.to_string())?;
     let status = answer.status();
@@ -88,10 +90,9 @@ impl Receiver {
     )
     .build()
     .map_err(|why| why.to_string())?;
-    let answer = client
-      .get(format!("{}/owner", self.url))
-      .bearer_auth(&self.token)
-      .send()
+    let answer = self
+      .credential
+      .send(client.get(format!("{}/owner", self.url)))
       .await
       .map_err(|why| why.to_string())?;
     let status = answer.status();
@@ -132,10 +133,9 @@ impl Receiver {
     )
     .build()
     .map_err(|why| why.to_string())?;
-    let answer = client
-      .get(format!("{}/accounts/{account}/private-room", self.url))
-      .bearer_auth(&self.token)
-      .send()
+    let answer = self
+      .credential
+      .send(client.get(format!("{}/accounts/{account}/private-room", self.url)))
       .await
       .map_err(|why| why.to_string())?;
     let status = answer.status();
@@ -164,10 +164,9 @@ impl Receiver {
     )
     .build()
     .map_err(|why| why.to_string())?;
-    let answer = client
-      .get(format!("{}/rooms/{room}/messages/{id}", self.url))
-      .bearer_auth(&self.token)
-      .send()
+    let answer = self
+      .credential
+      .send(client.get(format!("{}/rooms/{room}/messages/{id}", self.url)))
       .await
       .map_err(|why| why.to_string())?;
     let status = answer.status();
@@ -192,10 +191,9 @@ impl Receiver {
     )
     .build()
     .map_err(|why| why.to_string())?;
-    let answer = client
-      .get(format!("{}/instructions/{id}", self.url))
-      .bearer_auth(&self.token)
-      .send()
+    let answer = self
+      .credential
+      .send(client.get(format!("{}/instructions/{id}", self.url)))
       .await
       .map_err(|why| why.to_string())?;
     let status = answer.status();
@@ -228,7 +226,7 @@ impl Receiver {
       Route::Instruction => client.post(format!("{}/instructions", self.url)).json(body),
       Route::Withdrawal => client.delete(format!("{}/instructions/{}", self.url, body["id"])),
     };
-    let answer = match asked.bearer_auth(&self.token).send().await {
+    let answer = match self.credential.send(asked).await {
       Ok(answer) => answer,
       Err(why) => return Answer::Failed(why.to_string()),
     };

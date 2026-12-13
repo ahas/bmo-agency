@@ -61,41 +61,68 @@ pub fn owner(account: Option<i64>, unit: Option<i64>) -> Option<Subject> {
   }
 }
 
-// Each owned row's object and owner, as the store holds them now.
+// Each owned row's object and owner, as the store holds them now: a person's or a unit's, and the platform's, `system:root`,
+// for a row neither files it under.
 const OWNED: &str = r#"
-  SELECT 'agency/supervisor:' || "name" AS "object", 'user:' || "owner_account"::text AS "subject"
-    FROM "supervisors" WHERE "owner_account" IS NOT NULL
+  SELECT 'agency/supervisor:' || "name" AS "object",
+         COALESCE('user:' || "owner_account"::text, 'system:root') AS "subject"
+    FROM "supervisors"
   UNION
   SELECT 'agency/agent:' || "name",
-         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
-    FROM "role_agents" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
+         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text
+              WHEN "owner_account" IS NOT NULL THEN 'user:' || "owner_account"::text
+              ELSE 'system:root' END
+    FROM "role_agents"
   UNION
   SELECT 'agency/repository:' || "name",
-         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
-    FROM "repositories" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
+         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text
+              WHEN "owner_account" IS NOT NULL THEN 'user:' || "owner_account"::text
+              ELSE 'system:root' END
+    FROM "repositories"
   UNION
   SELECT 'agency/claude-login:' || "id",
-         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
-    FROM "claude_accounts" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
+         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text
+              WHEN "owner_account" IS NOT NULL THEN 'user:' || "owner_account"::text
+              ELSE 'system:root' END
+    FROM "claude_accounts"
   UNION
   SELECT 'agency/key:' || "id"::text,
          CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
     FROM "personal_supply" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
   UNION
   SELECT 'agency/model:' || "name",
-         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
-    FROM "registered_models" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
+         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text
+              WHEN "owner_account" IS NOT NULL THEN 'user:' || "owner_account"::text
+              ELSE 'system:root' END
+    FROM "registered_models"
   UNION
-  SELECT 'agency/node:' || "node", 'user:' || "owner_account"
-    FROM "person_nodes" WHERE "owner_account" <> ''
+  SELECT 'agency/node:' || "node",
+         CASE WHEN "owner_account" <> '' THEN 'user:' || "owner_account" ELSE 'system:root' END
+    FROM "person_nodes"
   UNION
   SELECT 'agency/node:' || "node", 'unit:' || "unit"::text
     FROM "unit_nodes"
   UNION
   SELECT 'agency/provider:' || "name",
-         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text ELSE 'user:' || "owner_account"::text END
-    FROM "custom_providers" WHERE "owner_unit" IS NOT NULL OR "owner_account" IS NOT NULL
+         CASE WHEN "owner_unit" IS NOT NULL THEN 'unit:' || "owner_unit"::text
+              WHEN "owner_account" IS NOT NULL THEN 'user:' || "owner_account"::text
+              ELSE 'system:root' END
+    FROM "custom_providers"
 "#;
+
+// The right each open run holds to act for its owner, or of the one run named: the person's object and the run as its
+// subject. A run of no account acts for no one.
+fn acting(run: Option<i64>) -> String {
+  let only = run.map_or_else(String::new, |id| format!(r#" AND "id" = {id}"#));
+
+  format!(
+    r#"SELECT 'agency/user:' || "owner_account"::text AS "object", 'agency/run:' || "id"::text AS "subject"
+         FROM "runs" WHERE "finished_at" IS NULL AND "owner_account" IS NOT NULL{only}"#
+  )
+}
+
+// One pass writes at a time, so a write of a run's right and a reconcile never take each other's pair twice.
+static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// What one reconcile changed: the owner relations written and removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,8 +136,6 @@ pub struct Reconciled {
 /// not take is left for the next pass; a standalone deployment, where no relation store stands, and one naming no
 /// account service are passed over.
 pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
-  static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
   let relations = of(ground);
 
   if !relations.judges() || !relations.named() {
@@ -119,12 +144,75 @@ pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
 
   let _held = ONE_AT_A_TIME.lock().await;
   let db = &ground.db;
-  let wanted = pairs(db, OWNED).await?;
-  let written = pairs(db, r#"SELECT "object", "subject" FROM "relation_writes""#).await?;
+  let mut wanted = pairs(db, OWNED).await?;
+
+  wanted.extend(pairs(db, &acting(None)).await?);
+
+  settle(ground, &relations, wanted, r#"SELECT "object", "subject" FROM "relation_writes""#).await
+}
+
+/// Sets the right of each open run to act for its owner right against the store, on a beat much shorter than the
+/// owner relations': written for each run open and taken away for each one that has ended or whose agent moved to
+/// another account.
+pub async fn reconcile_runs(ground: &Ground) -> Result<Reconciled, String> {
+  let relations = of(ground);
+
+  if !relations.judges() || !relations.named() {
+    return Ok(Reconciled::default());
+  }
+
+  let _held = ONE_AT_A_TIME.lock().await;
+  let wanted = pairs(&ground.db, &acting(None)).await?;
+
+  settle(
+    ground,
+    &relations,
+    wanted,
+    r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" LIKE 'agency/run:%'"#,
+  )
+  .await
+}
+
+/// Sets the right of one run to act for its owner right against the store, as the run is opened or closed: written
+/// where the run is open and its agent is an account's, taken away where it has ended. What it cannot write the beat
+/// of `reconcile_runs` writes again, so a run is never left without or with a right it should not hold for longer
+/// than that beat.
+pub async fn settle_run(ground: &Ground, run: i64) {
+  let relations = of(ground);
+
+  if !relations.judges() || !relations.named() {
+    return;
+  }
+
+  let _held = ONE_AT_A_TIME.lock().await;
+  let outcome = async {
+    let wanted = pairs(&ground.db, &acting(Some(run))).await?;
+    let kept =
+      format!(r#"SELECT "object", "subject" FROM "relation_writes" WHERE "subject" = 'agency/run:{run}'"#);
+
+    settle(ground, &relations, wanted, &kept).await
+  }
+  .await;
+
+  if let Err(why) = outcome {
+    eprintln!("agency: the right of run {run} to act for its owner was not set right: {why}");
+  }
+}
+
+// Writes each pair wanted that the writes read by `kept` do not hold, and removes each of those that is no longer
+// wanted.
+async fn settle(
+  ground: &Ground,
+  relations: &Relations,
+  wanted: BTreeSet<(String, String)>,
+  kept: &str,
+) -> Result<Reconciled, String> {
+  let db = &ground.db;
+  let written = pairs(db, kept).await?;
   let mut done = Reconciled::default();
 
   for (object, subject) in wanted.difference(&written) {
-    let Some(tuple) = owner_tuple(object, subject) else { continue };
+    let Some(tuple) = tuple_of(object, subject) else { continue };
 
     match relations.write(&tuple).await {
       Ok(()) => {
@@ -138,12 +226,12 @@ pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
         .map_err(|fault| fault.to_string())?;
         done.written += 1;
       }
-      Err(why) => eprintln!("agency: the owner relation of {object} was not written: {why}"),
+      Err(why) => eprintln!("agency: the relation of {object} was not written: {why}"),
     }
   }
 
   for (object, subject) in written.difference(&wanted) {
-    let Some(tuple) = owner_tuple(object, subject) else { continue };
+    let Some(tuple) = tuple_of(object, subject) else { continue };
 
     match relations.remove(&tuple).await {
       Ok(()) => {
@@ -156,20 +244,21 @@ pub async fn reconcile(ground: &Ground) -> Result<Reconciled, String> {
         .map_err(|fault| fault.to_string())?;
         done.removed += 1;
       }
-      Err(why) => eprintln!("agency: the owner relation of {object} was not removed: {why}"),
+      Err(why) => eprintln!("agency: the relation of {object} was not removed: {why}"),
     }
   }
 
   Ok(done)
 }
 
-/// The owner relation of each row the store files under an account or a unit, as `reconcile` writes them.
+/// The owner relation of each row the store holds, as `reconcile` writes them: a row filed under an account or a unit
+/// is theirs, any other the platform's, `system:root`.
 pub async fn owned<C: ConnectionTrait>(db: &C) -> Result<Vec<Tuple>, String> {
   Ok(
     pairs(db, OWNED)
       .await?
       .iter()
-      .filter_map(|(object, subject)| owner_tuple(object, subject))
+      .filter_map(|(object, subject)| tuple_of(object, subject))
       .collect(),
   )
 }
@@ -189,15 +278,18 @@ async fn pairs<C: ConnectionTrait>(db: &C, sql: &str) -> Result<BTreeSet<(String
     .collect()
 }
 
-// The owner tuple of a stored pair, none where its subject names no user or unit.
-fn owner_tuple(object: &str, subject: &str) -> Option<Tuple> {
-  let subject = match subject.split_once(':')? {
-    ("user", id) => Subject::User(id.parse().ok()?),
-    ("unit", id) => Subject::Unit(id.parse().ok()?),
+// The tuple of a stored pair: an owner relation of a person, a unit or the platform, or the right of a run to act for
+// its owner; none where its subject is no such.
+fn tuple_of(object: &str, subject: &str) -> Option<Tuple> {
+  let (subject, relation) = match subject.split_once(':')? {
+    ("user", id) => (Subject::User(id.parse().ok()?), Relation::Owner),
+    ("unit", id) => (Subject::Unit(id.parse().ok()?), Relation::Owner),
+    ("system", "root") => (Subject::System, Relation::Owner),
+    ("agency/run", id) => (Subject::Run(id.parse().ok()?), Relation::ActFor),
     _ => return None,
   };
 
-  Some(Tuple::new(subject, Relation::Owner, object))
+  Some(Tuple::new(subject, relation, object))
 }
 
 fn now() -> i64 {

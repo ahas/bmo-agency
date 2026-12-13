@@ -67,9 +67,13 @@ fn issuer_token(ground: &Ground) -> Option<String> {
     .filter(|token| !token.is_empty())
 }
 
-// The client the issuer's token reaches the host with, where the token stands.
-fn pocket(ground: &Ground, token: String) -> Pocket {
-  Pocket::at(host_socket(ground), token)
+// The client the host is asked with, where the issuer's token stands: under agency's key where the data root holds
+// one, and under the issuer's token where the host refuses the key.
+fn pocket(ground: &Ground, issuer: String) -> Pocket {
+  match tool_call::account_service::identity_key(&ground.roots.data) {
+    Some(key) => Pocket::at(host_socket(ground), key).with_fallback(Some(issuer)),
+    None => Pocket::at(host_socket(ground), issuer),
+  }
 }
 
 /// What a namespace's owner says of it beside its tools, as the tool host keeps it, or none where it says
@@ -431,7 +435,7 @@ async fn issued_for(
 // personal tools for; the administrator's on this machine, under this deployment's node link, until such a link
 // stands; and any other account on a shared PC or with no PC is named no runner. The secret space is the
 // one 「Whose secret space」 answers, named under the `secrets` label as well; a record of the deployment's own names
-// none, its space being the platform's.
+// none, and agency reads no platform space for it.
 async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>) -> Result<(), Refusal> {
   let acting = acting_for(&ground.db, &ground.roots.data, caller, None).await?;
   let account = acting.account;
@@ -440,15 +444,14 @@ async fn owned(ground: &Ground, request: &mut SessionRequest, caller: Caller<'_>
   // The space is agency's to name: a label the request came with never stands in for it.
   request.labels.remove(secret_space::LABEL);
 
-  if acting.unit.is_none() && account.is_none() {
-    return Ok(());
-  }
-
+  // A caller no account and no unit owns is named no space: agency reads none of the platform's for it.
   let space = match (acting.unit, &account) {
+    (Some(unit), _) => crate::secret_spaces::of_unit(unit),
     (None, Some(account)) => {
       crate::secret_spaces::named(&crate::secret_spaces::of_person(ground, account).await)
+        .ok_or_else(|| Refusal::failed("the person has no secret space"))?
     }
-    (unit, _) => crate::secret_spaces::of_unit(unit),
+    (None, None) => return Ok(()),
   };
 
   request.labels.insert(secret_space::LABEL.to_owned(), json!(space.to_string()));
@@ -563,6 +566,7 @@ pub async fn issue_screen_session(
     runner: Some(runner),
     secret_space: Some(
       crate::secret_spaces::named(&crate::secret_spaces::of_person(ground, account).await)
+        .ok_or_else(|| Refusal::failed("the person has no secret space"))?
         .folder(&ground.roots.data),
     ),
     labels,
@@ -934,10 +938,10 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
   let Some(issuer) = issuer_token(ground) else {
     return;
   };
-  let socket = host_socket(ground);
+  let host = pocket(ground, issuer);
 
-  if calls_running(&socket, &issuer, token).await == 0 {
-    let _ = Pocket::at(&socket, issuer).revoke(token).await;
+  if calls_running(&host, token).await == 0 {
+    let _ = host.revoke(token).await;
     return;
   }
 
@@ -947,8 +951,8 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
     loop {
       tokio::time::sleep(look).await;
 
-      if calls_running(&socket, &issuer, &token).await == 0 {
-        let _ = Pocket::at(&socket, issuer).revoke(&token).await;
+      if calls_running(&host, &token).await == 0 {
+        let _ = host.revoke(&token).await;
         return;
       }
     }
@@ -957,16 +961,9 @@ pub async fn let_go(ground: &Ground, token: &str, look: Duration) {
 
 /// How many asynchronous calls asked under the record `token` names the tool host keeps running; none where the
 /// host does not answer the read, which leaves nothing to wait for.
-async fn calls_running(socket: &Path, issuer: &str, token: &str) -> usize {
+async fn calls_running(host: &Pocket, token: &str) -> usize {
   let record = hex::encode(Sha256::digest(token.as_bytes()));
-  let read = bmo_pocket_client::transport::request(
-    socket,
-    reqwest::Method::GET,
-    "/uses?state=running",
-    Some(issuer),
-    None,
-  )
-  .await;
+  let read = host.ask(reqwest::Method::GET, "/uses?state=running", None).await;
   let page = read.ok().filter(|reply| reply.status.is_success()).and_then(|reply| reply.json());
   let calls = page.as_ref().and_then(|page| page["items"].as_array());
 

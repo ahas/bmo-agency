@@ -21,5 +21,6 @@ mod picked_up_road_wait;
 mod pickup_restart;
 mod preamble;
 mod resumed_launches;
+mod run_acting;
 mod run_ground_routes;
 mod support_growth;

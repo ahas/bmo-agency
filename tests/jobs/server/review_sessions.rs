@@ -147,6 +147,7 @@ async fn a_turn_end_that_names_no_session_keeps_none_for_the_review() {
 async fn a_job_on_a_registered_road_keeps_its_session_and_the_review_resumes_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
 
@@ -244,6 +245,7 @@ async fn a_turn_whose_kept_seats_cannot_be_read_ends_naming_the_column() {
 async fn a_registered_job_resumed_after_a_restart_goes_on_in_its_session() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
 
@@ -298,6 +300,7 @@ async fn a_registered_job_resumed_after_a_restart_goes_on_in_its_session() {
 async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
   let review = &policy::job_review::JOB_REVIEW;
@@ -363,6 +366,7 @@ async fn a_word_said_in_a_review_turn_stands_through_the_turn_s_end() {
 async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
   let review = &policy::job_review::JOB_REVIEW;
@@ -436,6 +440,7 @@ async fn words_said_into_a_job_are_told_by_one_turn_s_end_alone() {
 async fn a_moved_stage_opens_its_new_session_on_the_handoff_ahead_of_its_words_once() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
   let review = &policy::job_review::JOB_REVIEW;
@@ -675,6 +680,7 @@ fn apart_run(
 #[tokio::test]
 async fn a_gone_named_session_on_a_gateway_road_opens_the_fresh_one_on_the_words_that_carry_it() {
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let scratch = Scratch::new().await;
   let ground = ground_on(scratch.db().clone(), home.path());
   let key = ground.roots.data.join("env/llm-gateway.key");

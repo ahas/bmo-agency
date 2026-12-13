@@ -298,13 +298,13 @@ async fn get(
   address: &str,
   query: &[(&str, &str)],
 ) -> Result<Value, String> {
-  let answer = client
-    .get(address)
-    .bearer_auth(&service.token)
-    .query(query)
-    .send()
-    .await
-    .map_err(|why| format!("the account service was not reached: {why}"))?;
+  let mut ask = client.get(address).bearer_auth(&service.token).query(query);
+
+  if let Some(key) = &service.key {
+    ask = ask.header(bmo_chain::CALLER_KEY, key);
+  }
+
+  let answer = ask.send().await.map_err(|why| format!("the account service was not reached: {why}"))?;
   let status = answer.status();
 
   if !status.is_success() {

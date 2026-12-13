@@ -121,6 +121,7 @@ base64.workspace = true
 bmo-secret-shapes.workspace = true
 chrono.workspace = true
 clap.workspace = true
+credential.workspace = true
 futures-util.workspace = true
 harness-machine = { path = "../../crates/harness-machine" }
 harness-providers = { path = "../../crates/harness-providers" }

@@ -1623,6 +1623,7 @@ async fn a_stage_naming_another_agent_moves_the_job_onto_it() {
 async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
 
@@ -1689,6 +1690,7 @@ async fn a_stage_naming_a_model_takes_a_candidate_of_its_role_on_it() {
 async fn a_stage_naming_a_model_no_seat_runs_takes_a_free_agent_of_its_role() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
 
@@ -1785,6 +1787,7 @@ async fn a_stage_naming_a_model_no_seat_runs_takes_a_free_agent_of_its_role() {
 async fn a_turn_kept_on_a_model_no_seat_runs_goes_out_as_its_role() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
 
@@ -1894,6 +1897,7 @@ async fn kept_busy(scratch: &Scratch, token: &str, seat: &str) {
 async fn a_stage_naming_no_agent_takes_the_first_free_seat_of_its_role() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
 

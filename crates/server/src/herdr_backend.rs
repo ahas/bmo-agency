@@ -3673,7 +3673,7 @@ impl HerdrSessions {
       _ => None,
     };
     let ledger = match carried {
-      Some(carried) => carried.open(&self.ground().db, &agent, &turn.context, at).await,
+      Some(carried) => carried.open(self.ground(), &agent, &turn.context, at).await,
       None => None,
     };
 
@@ -4020,7 +4020,7 @@ impl HerdrSessions {
           left_blocked(self.ground(), &agent, &turn.session, apart, &run, &end).await;
         }
 
-        close_turn_run(&self.ground().db, ledger, &end, spent, context).await;
+        close_turn_run(self.ground(), ledger, &end, spent, context).await;
 
         let end = self.published(&turn.session, turn.context.key.as_deref(), end);
 
@@ -4031,7 +4031,7 @@ impl HerdrSessions {
         let mut end = TurnEnd::failed(&run, refused.message.clone(), None);
 
         end.turn = turn_id;
-        close_turn_run(&self.ground().db, ledger, &end, None, None).await;
+        close_turn_run(self.ground(), ledger, &end, None, None).await;
 
         let end = self.published(&turn.session, turn.context.key.as_deref(), end);
 
@@ -5231,13 +5231,7 @@ struct CarriedRun {
 impl CarriedRun {
   // Opened in the ledger (docs/run-records.md, 「The run ledger」) with the round its context names and the
   // latest message it answers. A run the ledger would not take is said and never fails the turn.
-  async fn open(
-    self,
-    db: &sea_orm::DatabaseConnection,
-    agent: &str,
-    context: &TurnContext,
-    at: i64,
-  ) -> Option<i64> {
+  async fn open(self, ground: &Ground, agent: &str, context: &TurnContext, at: i64) -> Option<i64> {
     let opening = run_ledger::Opening {
       agent: agent.to_owned(),
       kind: self.kind,
@@ -5255,7 +5249,7 @@ impl CarriedRun {
       carried: true,
     };
 
-    match run_ledger::open(db, &opening).await {
+    match run_ledger::start(ground, &opening).await {
       Ok(id) => Some(id),
       Err(why) => {
         eprintln!("{}: the turn's run could not be written to the ledger: {}", self.unit, why.detail);
@@ -5307,7 +5301,7 @@ pub fn turn_spent(end: &TurnEnd) -> Option<run_ledger::Spent> {
 /// The run of a turn agency carries closed as its turn ended: how it ended, the tokens its context carried —
 /// its answer's, else the context the turn left — and what it spent.
 pub async fn close_turn_run(
-  db: &sea_orm::DatabaseConnection,
+  ground: &Ground,
   ledger: Option<i64>,
   end: &TurnEnd,
   spent: Option<run_ledger::Spent>,
@@ -5330,7 +5324,7 @@ pub async fn close_turn_run(
     spent,
   };
 
-  if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::close(db, id, &closing).await {
+  if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::end(ground, id, &closing).await {
     eprintln!("{}: the turn's run could not be closed in the ledger: {}", end.run, why.detail);
   }
 }

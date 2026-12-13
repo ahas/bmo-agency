@@ -221,16 +221,20 @@ fn missing(text: &str, why: &str) -> String {
 /// added context; or, where the service cannot be asked, refuses the connection or answers an error, a
 /// line saying the composition is missing and why. Either way the line goes on. The service's answer is
 /// waited for however long the composing takes.
-pub async fn typed_hook_output(text: &str, session: &str, port: u16, token: Option<&str>) -> String {
+pub async fn typed_hook_output(
+  text: &str,
+  session: &str,
+  port: u16,
+  token: Option<&str>,
+  data_root: &Path,
+) -> String {
   let context = match token {
     None => missing(text, &format!("the program has no {CONTROL_TOKEN} to ask agency with")),
     Some(token) => {
-      let asked = reqwest::Client::new()
+      let request = reqwest::Client::new()
         .post(format!("http://127.0.0.1:{port}/turn-contexts"))
-        .bearer_auth(token)
-        .json(&json!({ "text": text, "sessionId": session }))
-        .send()
-        .await;
+        .json(&json!({ "text": text, "sessionId": session }));
+      let asked = super::server_credential(token, data_root).send(request).await;
 
       match asked {
         Err(why) => missing(text, &why.to_string()),
@@ -504,8 +508,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     )
     .or_else(control_token);
 
-    printed.push(match port {
-      Ok(port) => typed_hook_output(&text, &session, port, token.as_deref()).await,
+    printed.push(match port.and_then(|port| Ok((port, super::data_root()?))) {
+      Ok((port, root)) => typed_hook_output(&text, &session, port, token.as_deref(), &root).await,
       Err(why) => missing(&text, &why),
     });
   }

@@ -412,8 +412,8 @@ async fn recorded(
   let at = crate::now_ms();
   let unit = format!("{KEY}:{at}:{}", RECORDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
   let _going = Going::new(&unit);
-  let ledger = run_ledger::open(
-    db,
+  let ledger = run_ledger::start(
+    ground,
     &run_ledger::Opening {
       agent: work.role().to_owned(),
       kind: AgentKind::Role,
@@ -473,7 +473,7 @@ async fn recorded(
       spent: answered.as_ref().ok().and_then(|(_, spent)| *spent),
     };
 
-    if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::close(db, id, &closing).await {
+    if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::end(ground, id, &closing).await {
       eprintln!("{unit}: the translation could not be closed in the ledger: {}", why.detail);
     }
   }

@@ -39,7 +39,8 @@ machine.
 - **A change names only what it changes.** Each `--set field=value` is one field of the route's body, its value
   read as JSON where it reads as JSON — `enabled=false` the boolean, `answerTokens=8000` the number — and as text
   otherwise, `model=q38fn-dq8`. A `set` naming nothing is refused before anything is asked.
-- **Every step goes through the server's own routes** with the deployment's control token, so the route's own
+- **Every step goes through the server's own routes** under agency's key with the deployment's control token behind it
+  (`docs/account-isolation.md`, 「A unit's key」), so the route's own
   checks and refusals stand as they stand for the console. A name holds letters, digits, dots, dashes and
   underscores, as every row's name does; another is refused before anything is asked.
 - **A refusal says the route's words and the step past it:** a name the collection does not hold points to `list`, a

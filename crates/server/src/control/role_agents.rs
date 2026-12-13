@@ -460,7 +460,7 @@ async fn filed(ground: &Ground, acting: Acting, agent: &mut RoleAgent) -> Result
     );
   }
 
-  if acting == Acting::Platform {
+  if acting == Acting::Service {
     if agent.declared {
       agent.owner_account = None;
     }
@@ -727,7 +727,7 @@ impl Route for RoleAgentChange {
       .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
     let acting = Acting::of(&call).await?;
 
-    if acting != Acting::Platform {
+    if acting != Acting::Service {
       let touched = crate::organisation::declared::touched(&body);
 
       crate::organisation::declared::fixed_guard(call.ground(), &held, &touched).await?;
@@ -931,7 +931,7 @@ async fn roads_open(
   acting: Acting,
   agent: &RoleAgent,
 ) -> Result<Acting, Refused> {
-  if acting == Acting::Platform {
+  if acting == Acting::Service {
     return Ok(acting);
   }
 

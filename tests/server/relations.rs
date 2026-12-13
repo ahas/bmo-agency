@@ -170,3 +170,161 @@ async fn an_unnamed_chain_says_nothing_in_standalone_and_answers_nothing_in_cons
   assert_eq!(resolve(&unnamed(Mode::Standalone), "a.kind", Subject::Person(7)).await, Ok(None));
   assert!(resolve(&unnamed(Mode::Console), "a.kind", Subject::Person(7)).await.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_no_one_owns_is_owned_by_the_platform() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(db.clone(), home.path());
+
+  rows::supervisor(db, "ownerless", &[("owner_account", Option::<i64>::None.into())]).await;
+  rows::repository(db, "common", "/repos/common", &[("owner_account", Option::<i64>::None.into())]).await;
+  reconcile(&ground).await.unwrap();
+
+  for object in [Kind::Supervisor.object("ownerless"), Kind::Repository.object("common")] {
+    assert!(
+      stub.written().contains(&Tuple::new(Subject::System, Relation::Owner, object.clone())),
+      "{object}: {:?}",
+      stub.written()
+    );
+  }
+
+  // Given an owner, the row is the platform's no more.
+  scratch
+    .run(r#"UPDATE "supervisors" SET "owner_account" = 8 WHERE "name" = 'ownerless'"#, vec![])
+    .await;
+  reconcile(&ground).await.unwrap();
+
+  assert!(!stub.written().contains(&Tuple::new(
+    Subject::System,
+    Relation::Owner,
+    Kind::Supervisor.object("ownerless")
+  )));
+  assert!(stub.written().contains(&Tuple::new(
+    Subject::User(8),
+    Relation::Owner,
+    Kind::Supervisor.object("ownerless")
+  )));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_run_acts_for_its_owner_for_as_long_as_it_is_open() {
+  use agency_server::run_ledger::{Closing, Opening, close, open};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(db.clone(), home.path());
+
+  rows::supervisor(db, "tester", &[("owner_account", 8i64.into())]).await;
+  rows::supervisor(db, "ownerless", &[("owner_account", Option::<i64>::None.into())]).await;
+
+  let opening = |agent: &str, unit: &str| Opening {
+    agent: agent.to_owned(),
+    kind: agency_server::run_log::AgentKind::Supervisor,
+    chat_id: None,
+    work_unit: unit.to_owned(),
+    depth: 0,
+    cap_ms: None,
+    started_at: agency_server::now_ms(),
+    started_by: None,
+    search_id: None,
+    round: None,
+    message_id: None,
+    title: None,
+    stage: None,
+    carried: false,
+  };
+  let run = open(db, &opening("tester", "unit-a")).await.unwrap();
+  let none = open(db, &opening("ownerless", "unit-b")).await.unwrap();
+  let acts = |run: i64| Tuple::new(Subject::Run(run), Relation::ActFor, "agency/user:8");
+
+  agency_server::relations::reconcile_runs(&ground).await.unwrap();
+
+  assert!(stub.written().contains(&acts(run)), "{:?}", stub.written());
+  // A run of no account acts for no one.
+  assert!(!stub.written().iter().any(|tuple| tuple.subject == Subject::Run(none)));
+  assert_eq!(agency_server::relations::reconcile_runs(&ground).await.unwrap(), Reconciled::default());
+
+  close(
+    db,
+    run,
+    &Closing {
+      finished_at: agency_server::now_ms(),
+      outcome: "done".to_owned(),
+      context_tokens: None,
+      spent: None,
+    },
+  )
+  .await
+  .unwrap();
+  agency_server::relations::reconcile_runs(&ground).await.unwrap();
+
+  assert!(!stub.written().contains(&acts(run)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_acts_for_its_owner_from_the_moment_it_opens_to_the_moment_it_ends() {
+  use agency_server::run_ledger::{Closing, Opening, end, start};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let stub = Stub::new().await;
+
+  stub.name_to(&home.path().join("data"));
+
+  let ground = ground_on(db.clone(), home.path());
+
+  rows::supervisor(db, "tester", &[("owner_account", 8i64.into())]).await;
+  rows::supervisor(db, "ownerless", &[("owner_account", Option::<i64>::None.into())]).await;
+
+  let opening = |agent: &str, unit: &str| Opening {
+    agent: agent.to_owned(),
+    kind: agency_server::run_log::AgentKind::Supervisor,
+    chat_id: None,
+    work_unit: unit.to_owned(),
+    depth: 0,
+    cap_ms: None,
+    started_at: agency_server::now_ms(),
+    started_by: None,
+    search_id: None,
+    round: None,
+    message_id: None,
+    title: None,
+    stage: None,
+    carried: false,
+  };
+  let acts = |run: i64| Tuple::new(Subject::Run(run), Relation::ActFor, "agency/user:8");
+  let run = start(&ground, &opening("tester", "unit-a")).await.unwrap();
+  let none = start(&ground, &opening("ownerless", "unit-b")).await.unwrap();
+
+  // No beat has passed: the opening itself wrote the right, and a run of no account got none.
+  assert!(stub.written().contains(&acts(run)), "{:?}", stub.written());
+  assert!(!stub.written().iter().any(|tuple| tuple.subject == Subject::Run(none)));
+
+  let closing = Closing {
+    finished_at: agency_server::now_ms(),
+    outcome: "done".to_owned(),
+    context_tokens: None,
+    spent: None,
+  };
+
+  end(&ground, run, &closing).await.unwrap();
+
+  assert!(!stub.written().contains(&acts(run)), "{:?}", stub.written());
+  assert_eq!(scratch.count(r#"SELECT count(*) FROM "relation_writes""#, vec![]).await, 0);
+
+  // A run closed again keeps its closing and has no right left to take.
+  assert!(end(&ground, run, &closing).await.is_err());
+  assert!(!stub.written().contains(&acts(run)));
+}

@@ -1,7 +1,7 @@
 //! `person-nodes`: the records of the nodes an account stands on listed, shown, added, changed and removed for the
 //! owner's supervisors alone, acting as the deployment (docs/tools.md, 「The person-node tools」; docs/person-nodes.md,
-//! 「Working an account's records」). Each call asks the `/person-nodes` routes of agency's server, at home with its
-//! control token.
+//! 「Working an account's records」). Each call asks the `/person-nodes` routes of agency's server, at home under
+//! agency's key with its control token behind it.
 
 use reqwest::{Method, RequestBuilder, Url};
 use schemars::JsonSchema;
@@ -275,7 +275,7 @@ struct Marks {
 struct Agency {
   http: reqwest::Client,
   base: Url,
-  token: String,
+  control: Control,
 }
 
 impl Agency {
@@ -286,7 +286,7 @@ impl Agency {
     Ok(Self {
       http: reqwest::Client::new(),
       base,
-      token: control.token.clone(),
+      control: control.clone(),
     })
   }
 
@@ -297,7 +297,7 @@ impl Agency {
       path.clear().extend(segments);
     }
 
-    self.http.request(method, url).bearer_auth(&self.token)
+    self.http.request(method, url)
   }
 
   // `GET /person-nodes` holds every account's records and takes no account, so the one named is kept from it.
@@ -379,7 +379,7 @@ impl Agency {
   // The route's answer, its JSON, or `null` where it answered no body; a refusal with agency's status, code and
   // sentence otherwise.
   async fn answered(&self, request: RequestBuilder) -> Result<Value, Refusal> {
-    let answer = request.send().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
+    let answer = self.control.send(request).await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|why| Refusal::Unreachable(why.to_string()))?;
     let body: Option<Value> = serde_json::from_slice(&bytes).ok();
@@ -462,7 +462,7 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
     (_, 502, _) => "Call again once the node service answers, or tell the owner.",
     (_, 503, _) => "Call again once the account service answers, or tell the owner.",
     (_, 400, _) => "Fix the argument the sentence names and call again.",
-    (_, 401, _) => "Agency's server refused the deployment's control token; tell the owner.",
+    (_, 401, _) => "Agency's server refused the tool's credential; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",
   }
 }

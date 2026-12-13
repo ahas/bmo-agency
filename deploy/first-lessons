@@ -4,12 +4,14 @@
 # where the brain holds no memory at all. `done` answers 0 where nothing is left to write: no brain deployed, or
 # a brain that holds a memory of any status; `run` writes the lessons into an empty brain and leaves any other
 # alone. The brain, its token and the agent's key are read from agency's settings, and the agent's brain is found
-# by its key among the brains of the kind agent, as agency finds it.
+# by its key among the brains of the kind agent, as agency finds it. The brain is asked under agency's own key,
+# and under the token where it refuses the key.
 set -eu
 mode="${1:-run}"
 here="$(cd "$(dirname "$0")" && pwd)"
 lessons="$here/first-lessons.json"
-env="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/agency.env"
+data="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}"
+env="$data/env/agency.env"
 field() { sed -n "s/^$1=//p" "$env" | tail -n 1; }
 
 base="$(field AGENCY_BRAIN_URL)"
@@ -23,7 +25,15 @@ token="$(field AGENCY_BRAIN_TOKEN)"
 if [ -z "$token" ] && [ -n "$(field AGENCY_BRAIN_TOKEN_FILE)" ]; then
   token="$(cat "$(field AGENCY_BRAIN_TOKEN_FILE)")"
 fi
-printf 'Authorization: Bearer %s\n' "$token" > "$header"
+key="$(cat "$data/env/identity/agency.token" 2>/dev/null || true)"
+if [ -n "$key" ]; then
+  printf 'Authorization: Bearer %s\n' "$key" > "$header"
+  curl -sf -o /dev/null -H @"$header" -G --data-urlencode kind=agent --data-urlencode limit=1 \
+    --data-urlencode "agentKey=$(field AGENCY_AGENT_KEY)" "$base/brains" || key=""
+fi
+if [ -z "$key" ]; then
+  printf 'Authorization: Bearer %s\n' "$token" > "$header"
+fi
 
 brain="$(curl -sf -G -H @"$header" --data-urlencode kind=agent --data-urlencode limit=1 \
   --data-urlencode "agentKey=$(field AGENCY_AGENT_KEY)" "$base/brains" | jq -r '.items[0].id // empty')"

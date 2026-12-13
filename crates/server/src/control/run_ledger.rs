@@ -85,7 +85,7 @@ impl Route for OpenRun {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let opening: Opening = read_body(&mut call, "a run's opening").await?;
-    let id = run_ledger::open(call.store(), &opening).await?;
+    let id = run_ledger::start(call.ground(), &opening).await?;
     let run = run_ledger::read(call.store(), id)
       .await?
       .ok_or_else(|| Refused::failed("the run was opened but not read"))?;
@@ -295,7 +295,7 @@ impl Route for CloseRun {
       spent: None,
     };
 
-    match run_ledger::close(call.store(), id, &closing).await {
+    match run_ledger::end(call.ground(), id, &closing).await {
       Ok(()) => Ok(match run_ledger::read(call.store(), id).await? {
         Some(run) => answer(StatusCode::OK, member(&run)),
         None => nothing_held(id),

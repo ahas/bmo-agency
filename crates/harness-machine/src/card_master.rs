@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use credential::Credential;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -22,11 +23,13 @@ pub const TOKEN_ENTRY: &str = "CARD_MASTER_TOKEN";
 /// How long one read of a demand holds its answer open at the master, the longest a read waits for.
 pub const DEMAND_WAIT: Duration = Duration::from_secs(30);
 
-/// Where the master is reached, and the token it is called with where the deployment names one.
+/// Where the master is reached, and the token it is called with where the deployment names one. Under agency's key
+/// the token is the key and `old_token` the one the deployment named, which a refusal of the key is asked again under.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MasterAddress {
   pub url: Url,
   pub token: Option<String>,
+  pub old_token: Option<String>,
 }
 
 impl MasterAddress {
@@ -50,7 +53,22 @@ impl MasterAddress {
     Ok(Some(Self {
       url,
       token: named(TOKEN_FILE_VARIABLE).and_then(|file| token_of(Path::new(&file))),
+      old_token: None,
     }))
+  }
+
+  /// The address called under `key`, the token the deployment named becoming the old token.
+  pub fn under_key(mut self, key: &str) -> Self {
+    self.old_token = self.token.replace(key.to_owned());
+    self
+  }
+
+  /// The address called under `key` where one is held, and as the variables named it where none is.
+  pub fn under_held(self, key: Option<&str>) -> Self {
+    match key {
+      Some(key) => self.under_key(key),
+      None => self,
+    }
   }
 
   /// The address this process's environment names.
@@ -265,6 +283,7 @@ impl std::error::Error for MasterFault {}
 #[derive(Clone, Debug)]
 pub struct Master {
   address: MasterAddress,
+  credential: Option<Credential>,
   http: reqwest::Client,
 }
 
@@ -274,6 +293,10 @@ impl Master {
       http: bmo_app_transport::apply(reqwest::Client::builder(), address.url.as_str())
         .build()
         .expect("a client with no TLS always builds"),
+      credential: address
+        .token
+        .clone()
+        .map(|token| Credential::new("arbiter's master", token).or_old(address.old_token.clone())),
       address,
     }
   }
@@ -286,12 +309,10 @@ impl Master {
     format!("{}{path}", self.address.url.as_str().trim_end_matches('/'))
   }
 
-  // A call waits for the master's answer: its end is that answer, or the connection refused or broken.
-  fn authorized(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    match &self.address.token {
-      Some(token) => request.bearer_auth(token),
-      None => request,
-    }
+  // A call waits for the master's answer: its end is that answer, or the connection refused or broken. It is sent
+  // under the credential the address holds: the token, and once more the old token where the master refuses it.
+  async fn sent(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
+    credential::send(self.credential.as_ref(), request).await
   }
 
   async fn read<T: for<'de> Deserialize<'de>>(answer: reqwest::Response) -> Result<T, MasterFault> {
@@ -312,8 +333,7 @@ impl Master {
   /// A demand asked: answered as it stands, granted or waiting.
   pub async fn ask(&self, ask: &DemandAsk) -> Result<Demand, MasterFault> {
     let answer = self
-      .authorized(self.http.post(self.at("/demands")).json(ask))
-      .send()
+      .sent(self.http.post(self.at("/demands")).json(ask))
       .await
       .map_err(|why| MasterFault::Unreachable(why.to_string()))?;
 
@@ -334,11 +354,7 @@ impl Master {
 
   async fn read_demand(&self, path: &str) -> Result<Option<Demand>, MasterFault> {
     let request = self.http.get(self.at(path));
-    let answer = self
-      .authorized(request)
-      .send()
-      .await
-      .map_err(|why| MasterFault::Unreachable(why.to_string()))?;
+    let answer = self.sent(request).await.map_err(|why| MasterFault::Unreachable(why.to_string()))?;
 
     if answer.status() == reqwest::StatusCode::NOT_FOUND {
       return Ok(None);
@@ -350,8 +366,7 @@ impl Master {
   /// A demand given back; one the master no longer holds is given back already.
   pub async fn give_back(&self, id: i64) -> Result<(), MasterFault> {
     let answer = self
-      .authorized(self.http.delete(self.at(&format!("/demands/{id}"))))
-      .send()
+      .sent(self.http.delete(self.at(&format!("/demands/{id}"))))
       .await
       .map_err(|why| MasterFault::Unreachable(why.to_string()))?;
     let status = answer.status();
@@ -374,8 +389,7 @@ impl Master {
     }
 
     let answer = self
-      .authorized(self.http.get(self.at("/demands")))
-      .send()
+      .sent(self.http.get(self.at("/demands")))
       .await
       .map_err(|why| MasterFault::Unreachable(why.to_string()))?;
 
@@ -385,8 +399,7 @@ impl Master {
   /// The master's whole picture.
   pub async fn picture(&self) -> Result<Value, MasterFault> {
     let answer = self
-      .authorized(self.http.get(self.at("/cluster")))
-      .send()
+      .sent(self.http.get(self.at("/cluster")))
       .await
       .map_err(|why| MasterFault::Unreachable(why.to_string()))?;
 

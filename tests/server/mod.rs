@@ -77,6 +77,7 @@ mod control {
   mod front;
   mod gate_kinds;
   mod gateway_members;
+  mod github_deliveries;
   mod harness;
   mod job_log;
   mod mcp;
@@ -98,6 +99,7 @@ mod control {
   mod resources;
   mod room_session_reads;
   mod run_launch;
+  mod service_keys;
   mod session_ops;
   mod session_reset_clean;
   mod sessions;
@@ -116,6 +118,7 @@ mod control {
 }
 mod conversational;
 mod data_move;
+mod designed;
 
 mod door {
   mod apart;
@@ -173,6 +176,7 @@ mod order_run {
 mod catalogue;
 mod person_nodes;
 mod personal_apps;
+mod platform_reads;
 
 mod lines {
   mod advisor;

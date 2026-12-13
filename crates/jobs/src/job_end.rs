@@ -15,9 +15,7 @@ use serde_json::{Value, json};
 use store::run;
 
 use agency_server::outbox::{Keep, Notice};
-use agency_server::peers::named::address;
 use agency_server::peers::named::test_ground;
-use agency_server::peers::named::token;
 use agency_server::places::Ground;
 
 /// The label a waiting item keeps its waiting reason under: the reason kept at the moment a job's end was
@@ -152,17 +150,13 @@ async fn return_lease(vars: &BTreeMap<String, String>, member: &Value) {
     return;
   }
 
-  let (Some(url), Some(token)) =
-    (address(vars, "BMO_JOB_URL"), token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE"))
-  else {
+  let Some(service) = agency_server::queue::orderer::JobService::of(vars) else {
     eprintln!("job {}: its lease {lease} was not returned: no job service is named", id_of(member));
     return;
   };
 
-  let answer = agency_server::transport_road::client(&url)
-    .delete(format!("{url}/leases/{lease}"))
-    .bearer_auth(token)
-    .send()
+  let answer = service
+    .send(service.request(reqwest::Method::DELETE, &format!("/leases/{lease}")))
     .await;
 
   match answer {

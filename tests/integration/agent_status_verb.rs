@@ -760,12 +760,20 @@ async fn a_typed_line_goes_on_with_a_line_saying_why_where_the_service_cannot_co
     said["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned()
   };
   let refused = refusing().await;
+  // A data root holding no key, so the token the program names is the one bearer.
+  let data = tempfile::tempdir().unwrap();
   // A port nothing listens on: one bound and let go.
   let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
 
-  assert!(context(typed_hook_output("plan", SESSION, gone, None).await).starts_with("[typed][time:"));
-  assert!(context(typed_hook_output("plan", SESSION, refused, Some("t")).await).ends_with("]: plan"));
-  assert!(context(typed_hook_output("plan", SESSION, gone, Some("t")).await).ends_with("]: plan"));
+  assert!(
+    context(typed_hook_output("plan", SESSION, gone, None, data.path()).await).starts_with("[typed][time:")
+  );
+  assert!(
+    context(typed_hook_output("plan", SESSION, refused, Some("t"), data.path()).await).ends_with("]: plan")
+  );
+  assert!(
+    context(typed_hook_output("plan", SESSION, gone, Some("t"), data.path()).await).ends_with("]: plan")
+  );
 }
 
 /// lets through a shell command that reaches a unit's port, its store or its token files: the machine is the

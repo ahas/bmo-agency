@@ -86,7 +86,7 @@ impl Outcome {
       Self::Off => said(&words().off, &[]),
       Self::NoSource => match acting {
         Acting::Person(_) => said(&words().no_source_own, &[]),
-        Acting::Platform => said(&words().no_source_platform, &[]),
+        Acting::Service => said(&words().no_source_platform, &[]),
       },
       Self::NoAddress(model) => said(&words().no_address, &[("model", model)]),
       Self::LoginNeeded => said(&words().login_needed, &[]),
@@ -237,7 +237,7 @@ fn login_stands(closed: Option<&LoginClosed>) -> bool {
 async fn logins_on(ground: &Ground, acting: Acting) -> Result<Vec<Account>, Refused> {
   let carrying = match acting {
     Acting::Person(person) => Carrying::Own(person),
-    Acting::Platform => Carrying::Nobody,
+    Acting::Service => Carrying::Nobody,
   };
 
   carried_for_user(Judging::of(ground), carrying).await
@@ -297,7 +297,7 @@ async fn members(ground: &Ground, acting: Acting, road: &str) -> Result<Outcome,
       // The launcher lays the person's key beside each member of the road (docs/own-llm.md, 「Personal members」).
       Ok(asked(&machine, &key, &format!("{}@u{person}", first.member.name), wait).await)
     }
-    Acting::Platform => {
+    Acting::Service => {
       let held = match held() {
         Ok(held) => held,
         Err(failed) => return Ok(failed),
@@ -414,7 +414,7 @@ impl Route for SupplyTest {
     // The request is read whole before the switch is: a test naming what the registry does not hold is refused
     // as it is.
     let held = match (&stands, acting) {
-      (Stands::Registrations, Acting::Platform) => {
+      (Stands::Registrations, Acting::Service) => {
         Some(named_registration(&ground, model.as_deref()).await?)
       }
       _ => None,

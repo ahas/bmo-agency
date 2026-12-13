@@ -5,6 +5,7 @@
 [workspace]
 members = [
   "crates/client",
+  "crates/credential",
   "crates/jobs",
   "crates/programs",
   "tests/jobs",
@@ -41,6 +42,7 @@ publish = false
 
 [workspace.dependencies]
 bmo-agency-client = { path = "crates/client" }
+credential = { path = "crates/credential" }
 axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 base64 = "0.22.1"
 getrandom = "0.4.3"
@@ -164,6 +166,7 @@ test-binaries = [
   "dep:axum",
   "dep:bmo-agency-client",
   "dep:bmo-app-transport",
+  "dep:bmo-chain",
   "dep:clap",
   "dep:harness-machine",
   "dep:harness-providers",
@@ -235,6 +238,7 @@ agent-host = { path = "crates/agent-host", optional = true }
 axum = { workspace = true, optional = true }
 bmo-agency-client = { path = "crates/client", optional = true }
 bmo-app-transport = { workspace = true, features = ["serve"], optional = true }
+bmo-chain = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 harness-machine = { path = "crates/harness-machine", optional = true }
 harness-providers = { path = "crates/harness-providers", optional = true }
@@ -256,6 +260,7 @@ bmo-app-transport = { workspace = true, features = ["serve"] }
 agency-checks = { path = ".", features = ["test-binaries"] }
 agency-server = { path = "crates/server" }
 bmo-agency-client = { path = "crates/client" }
+credential.workspace = true
 bmo-gate-client.workspace = true
 bmo-job-client.workspace = true
 agent-host = { path = "crates/agent-host" }

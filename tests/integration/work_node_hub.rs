@@ -8,7 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use agency_server::peers::node::HubReach;
+use agency_server::peers::Asking;
+use agency_server::peers::node::{HubReach, NodeKind, NodeRow, NodeService};
+use agency_server::verbs::work_node::{WorkNodeVerb, work_node_on};
 use agency_server::verbs::work_node_hub::{HubDoor, HubHands, wsl_said};
 use agency_server::verbs::work_node_setup::{FarEnd, SetupHands, SetupShell};
 use axum::Router;
@@ -22,6 +24,9 @@ use base64::engine::general_purpose::STANDARD;
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+
+use crate::support::relations::Stub;
+use crate::support::scratch::Scratch;
 
 const TOKEN: &str = "stand-in-token";
 const CONTROL_KEY: &str = "stand-in-control-key";
@@ -415,4 +420,90 @@ fn a_file_s_place_on_a_windows_agent_is_the_folder_s_windows_view_and_its_name()
     "\\\\wsl.localhost\\distro\\home\\person\\tree.tar.gz"
   );
   assert_eq!(windows_view("C:\\folder\\", "a"), "C:\\folder\\a");
+}
+
+/// The node service standing in: one hub node, reached as the hub stand-in is.
+struct OneHubNode(HubReach);
+
+impl NodeService for OneHubNode {
+  fn link_up<'a>(&'a self, _node: &'a str) -> Asking<'a, bool> {
+    Box::pin(async { Ok(true) })
+  }
+
+  fn node_rows(&self) -> Asking<'_, Vec<NodeRow>> {
+    Box::pin(async {
+      Ok(vec![NodeRow {
+        node: "desk".into(),
+        label: None,
+        kind: NodeKind::Jake,
+        state: "ready".into(),
+        detail: None,
+      }])
+    })
+  }
+
+  fn ssh_login<'a>(&'a self, _node: &'a str) -> Asking<'a, Option<Vec<String>>> {
+    Box::pin(async { Ok(None) })
+  }
+
+  fn hub_reach<'a>(&'a self, _node: &'a str) -> Asking<'a, Option<HubReach>> {
+    let reach = self.0.clone();
+
+    Box::pin(async move { Ok(Some(reach)) })
+  }
+}
+
+// The workplace's check of the node `desk`, as far as its refusal.
+async fn checked(scratch: &Scratch, data: &Path, stood: &Stood) -> String {
+  let nodes = OneHubNode(stood.reach.clone());
+  let verb = Some(WorkNodeVerb::Check {
+    node: "desk".into(),
+  });
+
+  work_node_on(scratch.db(), &nodes, data, verb)
+    .await
+    .expect_err("no workplace stands")
+    .to_string()
+}
+
+#[tokio::test]
+async fn a_hub_door_is_refused_where_agency_holds_no_editor_on_the_node_and_the_hub_is_not_asked() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let stood = stand_hub().await;
+  let account = Stub::new().await;
+
+  account.name_to(data.path());
+  account.allow("agency", "editor", "node/node:other");
+
+  assert_eq!(
+    checked(&scratch, data.path(), &stood).await,
+    "desk: agency holds no editor on node/node:desk"
+  );
+
+  account.allow("agency", "editor", "node/node:*");
+  account.answering(false);
+
+  let unanswered = checked(&scratch, data.path(), &stood).await;
+
+  assert!(
+    unanswered.starts_with("desk: whether agency may reach it could not be checked"),
+    "{unanswered}"
+  );
+  assert!(stood.presented.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_hub_door_opens_where_agency_holds_editor_on_the_node() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let stood = stand_hub().await;
+  let account = Stub::new().await;
+
+  account.name_to(data.path());
+  account.allow("agency", "editor", "node/node:*");
+
+  // Past the door the check ends at the workplace no one set up.
+  assert_eq!(checked(&scratch, data.path(), &stood).await, "desk has no workplace; set it up first");
+  assert!(!stood.presented.lock().unwrap().is_empty());
 }

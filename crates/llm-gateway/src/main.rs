@@ -5,6 +5,7 @@
 //! The port is 18030 unless named; a check stands a launcher of its own on another. The store is the one the
 //! server runs on, found as every reader of it finds it (docs/store.md, 「Connecting」).
 
+use bmo_chain::Chain;
 use std::collections::HashMap;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,10 @@ use store::open_read;
 use store::registry::{Registration, registrations};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tool_call::account_service::{AccountService, Mode, NAMESPACE, identity_key};
+
+// How long the account service is waited on over a unit's key.
+const UNIT_ASK: Duration = Duration::from_secs(10);
 
 fn home() -> PathBuf {
   PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty()).unwrap_or_else(|| "/".into()))
@@ -194,6 +199,19 @@ async fn refresh(
   }
 }
 
+// The account service the units' keys are judged by: none where none is named or no permission is judged, so the
+// gateway's own key and the call keys alone are taken.
+fn units(data_root: &Path) -> Option<Chain> {
+  let service = AccountService::read(data_root, Mode::read(data_root), named);
+  let judged = service.mode == Mode::Console && !service.address.is_empty() && !service.token.is_empty();
+
+  judged.then(|| {
+    Chain::new(&service.address, &service.token, NAMESPACE, UNIT_ASK)
+      .with_road(bmo_app_transport::apply)
+      .keyed(service.key)
+  })
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
   let args: Vec<String> = std::env::args().skip(1).collect();
@@ -213,7 +231,8 @@ async fn main() -> ExitCode {
     return ExitCode::FAILURE;
   };
   // The master as the server's settings name it: the launcher's own environment first, else the two
-  // entries of the server's settings file, and nothing else of that file.
+  // entries of the server's settings file, and nothing else of that file. It is asked under agency's key
+  // where the data root holds one.
   let settings = data_root.join("env").join("agency.env");
   let master = match MasterAddress::read(|name| {
     std::env::var(name)
@@ -221,7 +240,10 @@ async fn main() -> ExitCode {
       .filter(|value| !value.trim().is_empty())
       .or_else(|| entry_of(&settings, name))
   }) {
-    Ok(address) => address.map(Master::new),
+    Ok(address) => {
+      let key = identity_key(&data_root);
+      address.map(|address| Master::new(address.under_held(key.as_deref())))
+    }
     Err(why) => {
       eprintln!("llm-gateway: {why}");
       return ExitCode::FAILURE;
@@ -291,10 +313,18 @@ async fn main() -> ExitCode {
       return ExitCode::FAILURE;
     }
   };
-  let front = Front::new(gateway_key, door, stall, table_wait, Supply::new(store.clone()), records, {
-    let path = status_path.clone();
-    move |status| write_status(&path, status)
-  });
+  let front = Front::new(
+    gateway_key,
+    door,
+    stall,
+    table_wait,
+    Supply::new(store.clone()).judging(units(&data_root)),
+    records,
+    {
+      let path = status_path.clone();
+      move |status| write_status(&path, status)
+    },
+  );
   println!("llm-gateway: a streamed answer silent for {}ms is cut", stall.as_millis());
   println!("llm-gateway: serving on http://127.0.0.1:{port}");
   write_status(&status_path, &front.status());

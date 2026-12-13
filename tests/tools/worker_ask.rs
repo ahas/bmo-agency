@@ -131,6 +131,7 @@ async fn server(stub: Stub) -> Api {
     control: Control {
       port,
       token: "control".to_owned(),
+      old_token: None,
     },
     pace: Duration::from_millis(10),
   }
@@ -301,6 +302,7 @@ fn the_account_service_is_read_from_the_environment_or_the_web_unit_s_env_file()
     AccountService {
       address: "http://127.0.0.1:4".into(),
       token: "from-file".into(),
+      key: None,
       mode: Mode::Console,
     }
   );

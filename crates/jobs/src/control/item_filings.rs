@@ -18,9 +18,10 @@ use serde_json::{Value, json};
 
 use agency_server::control::{Call, Refused, Route, answer};
 use agency_server::peers::named::address;
+use agency_server::peers::named::service_credential;
 use agency_server::peers::named::token;
 use agency_server::places::Ground;
-use agency_server::queue::orderer::ORDERED_BY;
+use agency_server::queue::orderer::{ORDERED_BY, SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE};
 use agency_server::queue::room_queue::{RoomPlace, RoomQueue, RoomQueueAnswer, RoomQueueAsk};
 use agency_server::turn_marks;
 
@@ -353,27 +354,20 @@ impl Route for FileItem {
     let item = with_account(item, account);
 
     let vars = call.ground().vars();
-    let (Some(url), Some(bearer)) = (
-      address(vars, "BMO_JOB_URL"),
-      token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE")
-        .or_else(|| token(vars, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")),
-    ) else {
+    let (Some(url), Some(credential)) = (address(vars, "BMO_JOB_URL"), filing_credential(vars)) else {
       return Err(Refused::failed("no job service is named").with_code("upstream-failed"));
     };
 
     // The plan and its mark are read before anything is filed, so an item is never raised onto a plan it would
     // have to be mended off (docs/job-review.md, 「A stage that works on the live system」).
 
-    let request = agency_server::transport_road::client(&url)
-      .post(format!("{url}/items"))
-      .bearer_auth(&bearer);
+    let request = agency_server::transport_road::client(&url).post(format!("{url}/items"));
     let request = match acting_for(&mark, account) {
       Some(person) => request.header(bmo_job_client::ACTING_HEADER, person.to_string()),
       None => request,
     };
-    let answered = request
-      .json(&item)
-      .send()
+    let answered = credential
+      .send(request.json(&item))
       .await
       .map_err(|why| upstream(format!("the job service: {why}")))?;
     let status = answered.status();
@@ -410,6 +404,18 @@ impl Route for FileItem {
 
     Ok(answer(StatusCode::CREATED, serde_json::to_value(filed).unwrap_or_default()))
   }
+}
+
+/// The credential an item is filed under: agency's key, with an old token behind it that a refusal of the key is
+/// asked again under, the supervisors' own where the deployment names one and the deployment's shared token else.
+pub fn filing_credential(vars: &BTreeMap<String, String>) -> Option<credential::Credential> {
+  let (variable, file) = if token(vars, SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE).is_some() {
+    (SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE)
+  } else {
+    ("BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")
+  };
+
+  service_credential(vars, agency_server::queue::orderer::JOB_SERVICE, variable, file)
 }
 
 agency_server::moved!(FileItem);

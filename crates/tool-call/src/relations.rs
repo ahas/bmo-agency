@@ -13,17 +13,27 @@ use serde_json::json;
 
 use crate::account_service::{AccountService, Mode};
 
+/// The header a call names the key of agency in.
+const CALLER_KEY: &str = "Caller-Key";
+
 /// How long one relation call waits on the account service before it is answered unreadable.
 const ASK_SECONDS: u64 = 10;
 
 /// The object platform standing is a relation on: `admin` on it is a platform administrator's.
 pub const PLATFORM: &str = "platform:root";
 
-/// Who stands in a relation: a person's account or an organisation unit.
+/// Who stands in a relation: a person's account, an organisation unit, the platform's own subject, one of agency's
+/// runs, by its id in the ledger, or an outside sender named as a service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Subject {
   User(i64),
   Unit(i64),
+  /// `system:root`, which owns a row no person and no unit owns.
+  System,
+  /// A run, `agency/run:<id>`, the subject of the right to act for its owner.
+  Run(i64),
+  /// `service:<name>`, a sender from outside judged by a relation the unit declares for it.
+  Service(&'static str),
 }
 
 impl fmt::Display for Subject {
@@ -31,6 +41,9 @@ impl fmt::Display for Subject {
     match self {
       Self::User(user) => write!(formatter, "user:{user}"),
       Self::Unit(unit) => write!(formatter, "unit:{unit}"),
+      Self::System => formatter.write_str("system:root"),
+      Self::Run(run) => write!(formatter, "agency/run:{run}"),
+      Self::Service(name) => write!(formatter, "service:{name}"),
     }
   }
 }
@@ -44,6 +57,8 @@ pub enum Relation {
   Viewer,
   Editor,
   Admin,
+  /// The right of a subject to act for the people it names: a run on its owner.
+  ActFor,
 }
 
 impl Relation {
@@ -55,6 +70,7 @@ impl Relation {
       Self::Viewer => "viewer",
       Self::Editor => "editor",
       Self::Admin => "admin",
+      Self::ActFor => "act_for",
     }
   }
 }
@@ -70,6 +86,8 @@ pub enum Kind {
   Repository,
   Node,
   Provider,
+  /// A person as the object of `act_for`, `agency/user:<id>`.
+  User,
 }
 
 impl Kind {
@@ -84,6 +102,7 @@ impl Kind {
       Self::Repository => "repository",
       Self::Node => "node",
       Self::Provider => "provider",
+      Self::User => "user",
     }
   }
 
@@ -243,13 +262,13 @@ impl Relations {
       .timeout(Duration::from_secs(ASK_SECONDS))
       .build()
       .map_err(unreadable)?;
-    let answer = client
-      .request(method, &url)
-      .bearer_auth(&self.service.token)
-      .json(&body)
-      .send()
-      .await
-      .map_err(unreadable)?;
+    let mut request = client.request(method, &url).bearer_auth(&self.service.token);
+
+    if let Some(key) = &self.service.key {
+      request = request.header(CALLER_KEY, key);
+    }
+
+    let answer = request.json(&body).send().await.map_err(unreadable)?;
     let status = answer.status();
 
     if !status.is_success() {

@@ -5,6 +5,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use credential::Credential;
+
 use crate::types::*;
 
 /// What a call came to short of the route's answer.
@@ -48,7 +50,7 @@ pub type Answer<T> = Result<T, ClientFailure>;
 pub struct AgencyClient {
   http: Client,
   base: Url,
-  token: String,
+  credential: Credential,
 }
 
 impl AgencyClient {
@@ -66,8 +68,16 @@ impl AgencyClient {
     Ok(Self {
       http,
       base,
-      token: token.into(),
+      credential: Credential::new("agency server", token),
     })
+  }
+
+  /// The same agency called with `old` as the token a call the agency refuses 401 or 403 under the token given is made
+  /// once more under: the key an agency process calls under, with the control token the deployment still accepts
+  /// behind it.
+  pub fn with_old_token(mut self, old: Option<String>) -> Self {
+    self.credential = self.credential.or_old(old);
+    self
   }
 
   /// The same agency called through another HTTP client, such as one with a timeout of its own.
@@ -84,11 +94,11 @@ impl AgencyClient {
         path.push(segment);
       }
     }
-    self.http.request(method, url).bearer_auth(&self.token)
+    self.http.request(method, url)
   }
 
-  async fn answered<T: DeserializeOwned>(request: RequestBuilder) -> Answer<T> {
-    let answer = Self::sent(request).await?;
+  async fn answered<T: DeserializeOwned>(&self, request: RequestBuilder) -> Answer<T> {
+    let answer = self.sent(request).await?;
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|why| ClientFailure::Unreadable(why.to_string()))?;
     match status.as_u16() {
@@ -108,15 +118,20 @@ impl AgencyClient {
   ) -> Answer<Value> {
     let request = self.request(method, segments);
 
-    Self::answered(match body {
-      Some(body) => request.json(body),
-      None => request,
-    })
-    .await
+    self
+      .answered(match body {
+        Some(body) => request.json(body),
+        None => request,
+      })
+      .await
   }
 
-  async fn sent(request: RequestBuilder) -> Answer<reqwest::Response> {
-    let answer = request.send().await.map_err(|why| ClientFailure::Unreachable(why.to_string()))?;
+  async fn sent(&self, request: RequestBuilder) -> Answer<reqwest::Response> {
+    let answer = self
+      .credential
+      .send(request)
+      .await
+      .map_err(|why| ClientFailure::Unreachable(why.to_string()))?;
     if answer.status().is_success() {
       return Ok(answer);
     }
@@ -129,8 +144,8 @@ impl AgencyClient {
   }
 
   // A member, or none where the route answers 204 with no body.
-  async fn maybe<T: DeserializeOwned>(request: RequestBuilder) -> Answer<Option<T>> {
-    let answer = Self::sent(request).await?;
+  async fn maybe<T: DeserializeOwned>(&self, request: RequestBuilder) -> Answer<Option<T>> {
+    let answer = self.sent(request).await?;
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|why| ClientFailure::Unreadable(why.to_string()))?;
     match status.as_u16() {
@@ -142,8 +157,8 @@ impl AgencyClient {
     }
   }
 
-  async fn nothing(request: RequestBuilder) -> Answer<()> {
-    let answer = Self::sent(request).await?;
+  async fn nothing(&self, request: RequestBuilder) -> Answer<()> {
+    let answer = self.sent(request).await?;
     match answer.status() {
       StatusCode::NO_CONTENT => Ok(()),
       status => Err(ClientFailure::Unreadable(format!("{status} where 204 was due"))),
@@ -423,43 +438,44 @@ pub struct ListJobsQuery {
 impl AgencyClient {
   /// `GET /health`: Readiness and version.
   pub async fn get_health(&self) -> Answer<Health> {
-    Self::answered(self.request(Method::GET, &["health"])).await
+    self.answered(self.request(Method::GET, &["health"])).await
   }
 
   /// `GET /quiet`: The work the server holds that the next server could not pick up.
   pub async fn get_quiet(&self) -> Answer<Quiet> {
-    Self::answered(self.request(Method::GET, &["quiet"])).await
+    self.answered(self.request(Method::GET, &["quiet"])).await
   }
 
   /// `GET /events`: The agency's one stream.
   pub async fn stream_events(&self, query: &StreamEventsQuery) -> Answer<EventPage> {
-    Self::answered(
-      self
-        .request(Method::GET, &["events"])
-        .query(query)
-        .header(reqwest::header::ACCEPT, "application/json"),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::GET, &["events"])
+          .query(query)
+          .header(reqwest::header::ACCEPT, "application/json"),
+      )
+      .await
   }
 
   /// `POST /events`: A process of the agency's own publishes an event.
   pub async fn create_events(&self, body: &PublishedEvent) -> Answer<PublishedEvent> {
-    Self::answered(self.request(Method::POST, &["events"]).json(body)).await
+    self.answered(self.request(Method::POST, &["events"]).json(body)).await
   }
 
   /// `GET /hooks`: The hook points and what is registered at each.
   pub async fn list_hooks(&self) -> Answer<HookPage> {
-    Self::answered(self.request(Method::GET, &["hooks"])).await
+    self.answered(self.request(Method::GET, &["hooks"])).await
   }
 
   /// `PUT /hooks/{point}`: Register a downstream's URL at a hook point.
   pub async fn put_hook(&self, point: &str, body: &HookRegistration) -> Answer<Hook> {
-    Self::answered(self.request(Method::PUT, &["hooks", point]).json(body)).await
+    self.answered(self.request(Method::PUT, &["hooks", point]).json(body)).await
   }
 
   /// `DELETE /hooks/{point}`: Take a registration away.
   pub async fn delete_hook(&self, point: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["hooks", point])).await
+    self.nothing(self.request(Method::DELETE, &["hooks", point])).await
   }
 
   /// `GET /prompt-documents`: Deployed prompt documents: base prompts, rulebooks, personas, agent definitions, system prompts.
@@ -467,12 +483,12 @@ impl AgencyClient {
     &self,
     query: &ListPromptDocumentsQuery,
   ) -> Answer<PromptDocumentPage> {
-    Self::answered(self.request(Method::GET, &["prompt-documents"]).query(query)).await
+    self.answered(self.request(Method::GET, &["prompt-documents"]).query(query)).await
   }
 
   /// `GET /prompt-documents/{documentName}`: One prompt document with its version.
   pub async fn get_prompt_document(&self, document_name: &str) -> Answer<PromptDocument> {
-    Self::answered(self.request(Method::GET, &["prompt-documents", document_name])).await
+    self.answered(self.request(Method::GET, &["prompt-documents", document_name])).await
   }
 
   /// `PATCH /prompt-documents/{documentName}`: Change a base prompt or its chooser.
@@ -481,53 +497,58 @@ impl AgencyClient {
     document_name: &str,
     body: &PromptDocumentChange,
   ) -> Answer<PromptDocument> {
-    Self::answered(self.request(Method::PATCH, &["prompt-documents", document_name]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["prompt-documents", document_name]).json(body))
+      .await
   }
 
   /// `POST /document-moves`: Word that session documents moved, so sessions read them again.
   pub async fn create_document_moves(&self, body: &DocumentMoveAsk) -> Answer<DocumentMove> {
-    Self::answered(self.request(Method::POST, &["document-moves"]).json(body)).await
+    self.answered(self.request(Method::POST, &["document-moves"]).json(body)).await
   }
 
   /// `GET /sessions`: Every session, by agent or scope.
   pub async fn list_sessions(&self, query: &ListSessionsQuery) -> Answer<SessionPage> {
-    Self::answered(self.request(Method::GET, &["sessions"]).query(query)).await
+    self.answered(self.request(Method::GET, &["sessions"]).query(query)).await
   }
 
   /// `POST /sessions`: Start a session for an agent at a scope; a throwaway one is scope apart with boundMs and its own options. A run on a runner line (search, browse) is such a session naming the line and handing its instructions in whole as systemPrompt; it calls the upstreams it needs through their own MCP servers.
   pub async fn create_sessions(&self, body: &SessionStart) -> Answer<Session> {
-    Self::answered(self.request(Method::POST, &["sessions"]).json(body)).await
+    self.answered(self.request(Method::POST, &["sessions"]).json(body)).await
   }
 
   /// `GET /sessions/{sessionId}`: A session's state: provider, model, place, holder, why the prefix changed.
   pub async fn get_session(&self, session_id: &str) -> Answer<Session> {
-    Self::answered(self.request(Method::GET, &["sessions", session_id])).await
+    self.answered(self.request(Method::GET, &["sessions", session_id])).await
   }
 
   /// `GET /sessions/{sessionId}/streaming`: The block the session's answer is writing right now, as the model
   /// gateway counts it; none where no block is to be read.
   pub async fn get_session_streaming(&self, session_id: &str) -> Answer<Option<StreamingBlock>> {
-    Self::maybe(self.request(Method::GET, &["sessions", session_id, "streaming"])).await
+    self.maybe(self.request(Method::GET, &["sessions", session_id, "streaming"])).await
   }
 
   /// `PATCH /sessions/{sessionId}`: Hand a session over to another holder.
   pub async fn change_session(&self, session_id: &str, body: &SessionChange) -> Answer<Session> {
-    Self::answered(self.request(Method::PATCH, &["sessions", session_id]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["sessions", session_id]).json(body)).await
   }
 
   /// `DELETE /sessions/{sessionId}`: End a session, or clear a room's session.
   pub async fn delete_session(&self, session_id: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["sessions", session_id])).await
+    self.nothing(self.request(Method::DELETE, &["sessions", session_id])).await
   }
 
   /// `POST /sessions/{sessionId}/turns`: Send a turn into a session; words to a worker are a turn into its session.
   pub async fn create_sessions_turns(&self, session_id: &str, body: &TurnSend) -> Answer<Turn> {
-    Self::answered(self.request(Method::POST, &["sessions", session_id, "turns"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["sessions", session_id, "turns"]).json(body))
+      .await
   }
 
   /// `GET /sessions/{sessionId}/turns/{turnId}`: A turn and what it has written so far.
   pub async fn get_sessions_turn(&self, session_id: &str, turn_id: i64) -> Answer<Turn> {
-    Self::answered(self.request(Method::GET, &["sessions", session_id, "turns", &turn_id.to_string()]))
+    self
+      .answered(self.request(Method::GET, &["sessions", session_id, "turns", &turn_id.to_string()]))
       .await
   }
 
@@ -538,12 +559,13 @@ impl AgencyClient {
     turn_id: i64,
     body: &TurnInterrupt,
   ) -> Answer<Turn> {
-    Self::answered(
-      self
-        .request(Method::PATCH, &["sessions", session_id, "turns", &turn_id.to_string()])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::PATCH, &["sessions", session_id, "turns", &turn_id.to_string()])
+          .json(body),
+      )
+      .await
   }
 
   /// `POST /sessions/{sessionId}/turns/{turnId}/inputs`: Push words into a working turn.
@@ -553,27 +575,32 @@ impl AgencyClient {
     turn_id: i64,
     body: &TurnWords,
   ) -> Answer<TurnInput> {
-    Self::answered(
-      self
-        .request(Method::POST, &["sessions", session_id, "turns", &turn_id.to_string(), "inputs"])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::POST, &["sessions", session_id, "turns", &turn_id.to_string(), "inputs"])
+          .json(body),
+      )
+      .await
   }
 
   /// `POST /sessions/{sessionId}/answers`: Answer a question a turn asked.
   pub async fn create_sessions_answers(&self, session_id: &str, body: &AnswerAsk) -> Answer<TurnAnswer> {
-    Self::answered(self.request(Method::POST, &["sessions", session_id, "answers"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["sessions", session_id, "answers"]).json(body))
+      .await
   }
 
   /// `POST /sessions/{sessionId}/folds`: Fold a session, compacting its context.
   pub async fn create_sessions_folds(&self, session_id: &str, body: &FoldAsk) -> Answer<Fold> {
-    Self::answered(self.request(Method::POST, &["sessions", session_id, "folds"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["sessions", session_id, "folds"]).json(body))
+      .await
   }
 
   /// `POST /turn-contexts`: The context the submit hook would add to a typed line.
   pub async fn make_turn_contexts(&self, body: &TurnContextAsk) -> Answer<TurnContext> {
-    Self::answered(self.request(Method::POST, &["turn-contexts"]).json(body)).await
+    self.answered(self.request(Method::POST, &["turn-contexts"]).json(body)).await
   }
 
   /// `GET /turn-marks/{place}`: The room turn the program standing in a place is carrying now.
@@ -583,57 +610,63 @@ impl AgencyClient {
 
   /// `GET /runs`: Runs by search: live, recent, by agent, room, model, job, worker, names; with the tokens spent so far.
   pub async fn list_runs(&self, query: &ListRunsQuery) -> Answer<RunPage> {
-    Self::answered(self.request(Method::GET, &["runs"]).query(query)).await
+    self.answered(self.request(Method::GET, &["runs"]).query(query)).await
   }
 
   /// `POST /runs`: Open a run in the ledger.
   pub async fn create_runs(&self, body: &RunOpen) -> Answer<Run> {
-    Self::answered(self.request(Method::POST, &["runs"]).json(body)).await
+    self.answered(self.request(Method::POST, &["runs"]).json(body)).await
   }
 
   /// `GET /runs/{runId}`: One run, its clock bound among its fields.
   pub async fn get_run(&self, run_id: i64) -> Answer<Run> {
-    Self::answered(self.request(Method::GET, &["runs", &run_id.to_string()])).await
+    self.answered(self.request(Method::GET, &["runs", &run_id.to_string()])).await
   }
 
   /// `PATCH /runs/{runId}`: Close a run, or stop it.
   pub async fn change_run(&self, run_id: i64, body: &RunClose) -> Answer<Run> {
-    Self::answered(self.request(Method::PATCH, &["runs", &run_id.to_string()]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["runs", &run_id.to_string()]).json(body))
+      .await
   }
 
   /// `GET /log-lines`: Log lines across runs: by run, job or agent, kinds, before or after.
   pub async fn list_log_lines(&self, query: &ListLogLinesQuery) -> Answer<LogLinePage> {
-    Self::answered(self.request(Method::GET, &["log-lines"]).query(query)).await
+    self.answered(self.request(Method::GET, &["log-lines"]).query(query)).await
   }
 
   /// `POST /log-lines`: Add a line to a run's log: a note, a turn record, a program's output.
   pub async fn create_log_lines(&self, body: &LogLineAsk) -> Answer<LogLine> {
-    Self::answered(self.request(Method::POST, &["log-lines"]).json(body)).await
+    self.answered(self.request(Method::POST, &["log-lines"]).json(body)).await
   }
 
   /// `GET /executions`: Executions, latest first.
   pub async fn list_executions(&self, query: &ListExecutionsQuery) -> Answer<ExecutionPage> {
-    Self::answered(self.request(Method::GET, &["executions"]).query(query)).await
+    self.answered(self.request(Method::GET, &["executions"]).query(query)).await
   }
 
   /// `POST /executions`: Launch a run's program in the agent host.
   pub async fn create_executions(&self, body: &ExecutionLaunch) -> Answer<Execution> {
-    Self::answered(self.request(Method::POST, &["executions"]).json(body)).await
+    self.answered(self.request(Method::POST, &["executions"]).json(body)).await
   }
 
   /// `GET /executions/{executionId}`: One execution.
   pub async fn get_execution(&self, execution_id: i64) -> Answer<Execution> {
-    Self::answered(self.request(Method::GET, &["executions", &execution_id.to_string()])).await
+    self
+      .answered(self.request(Method::GET, &["executions", &execution_id.to_string()]))
+      .await
   }
 
   /// `PATCH /executions/{executionId}`: Cancel an execution or take the cancel back.
   pub async fn change_execution(&self, execution_id: i64, body: &ExecutionChange) -> Answer<Execution> {
-    Self::answered(self.request(Method::PATCH, &["executions", &execution_id.to_string()]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["executions", &execution_id.to_string()]).json(body))
+      .await
   }
 
   /// `GET /background-work`: The background work supervisors' programs still run.
   pub async fn list_background_work(&self, query: &ListBackgroundWorkQuery) -> Answer<BackgroundWorkPage> {
-    Self::answered(self.request(Method::GET, &["background-work"]).query(query)).await
+    self.answered(self.request(Method::GET, &["background-work"]).query(query)).await
   }
 
   /// `POST /background-work/{task}/stop`: Stop one task of a supervisor's background work.
@@ -642,7 +675,9 @@ impl AgencyClient {
     task: &str,
     body: &BackgroundWorkStopAsk,
   ) -> Answer<BackgroundWorkStopped> {
-    Self::answered(self.request(Method::POST, &["background-work", task, "stop"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["background-work", task, "stop"]).json(body))
+      .await
   }
 
   /// `GET /background-work/{task}/output`: What one task of a supervisor's background work has written.
@@ -651,7 +686,9 @@ impl AgencyClient {
     task: &str,
     query: &ReadBackgroundWorkOutputQuery,
   ) -> Answer<BackgroundWorkOutput> {
-    Self::answered(self.request(Method::GET, &["background-work", task, "output"]).query(query)).await
+    self
+      .answered(self.request(Method::GET, &["background-work", task, "output"]).query(query))
+      .await
   }
 
   /// `GET /overtime-requests`: Runs asking for more time.
@@ -659,7 +696,7 @@ impl AgencyClient {
     &self,
     query: &ListOvertimeRequestsQuery,
   ) -> Answer<OvertimeRequestPage> {
-    Self::answered(self.request(Method::GET, &["overtime-requests"]).query(query)).await
+    self.answered(self.request(Method::GET, &["overtime-requests"]).query(query)).await
   }
 
   /// `PATCH /overtime-requests/{requestId}`: Answer an overtime request.
@@ -668,78 +705,83 @@ impl AgencyClient {
     request_id: i64,
     body: &OvertimeAnswer,
   ) -> Answer<OvertimeRequest> {
-    Self::answered(self.request(Method::PATCH, &["overtime-requests", &request_id.to_string()]).json(body))
+    self
+      .answered(self.request(Method::PATCH, &["overtime-requests", &request_id.to_string()]).json(body))
       .await
   }
 
   /// `GET /stop-marks/{jobId}`: Why a job is to stop, if it is.
   pub async fn get_stop_mark(&self, job_id: i64) -> Answer<StopMark> {
-    Self::answered(self.request(Method::GET, &["stop-marks", &job_id.to_string()])).await
+    self.answered(self.request(Method::GET, &["stop-marks", &job_id.to_string()])).await
   }
 
   /// `PUT /stop-marks/{jobId}`: Mark a job to stop.
   pub async fn put_stop_mark(&self, job_id: i64, body: &StopMarkAsk) -> Answer<StopMark> {
-    Self::answered(self.request(Method::PUT, &["stop-marks", &job_id.to_string()]).json(body)).await
+    self
+      .answered(self.request(Method::PUT, &["stop-marks", &job_id.to_string()]).json(body))
+      .await
   }
 
   /// `DELETE /stop-marks/{jobId}`: Clear a job's stop mark.
   pub async fn delete_stop_mark(&self, job_id: i64) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["stop-marks", &job_id.to_string()])).await
+    self.nothing(self.request(Method::DELETE, &["stop-marks", &job_id.to_string()])).await
   }
 
   /// `GET /reservations`: Held seat reservations.
   pub async fn list_reservations(&self, query: &ListReservationsQuery) -> Answer<ReservationPage> {
-    Self::answered(self.request(Method::GET, &["reservations"]).query(query)).await
+    self.answered(self.request(Method::GET, &["reservations"]).query(query)).await
   }
 
   /// `POST /reservations`: Reserve seats for an owner.
   pub async fn create_reservations(&self, body: &ReservationAsk) -> Answer<Reservation> {
-    Self::answered(self.request(Method::POST, &["reservations"]).json(body)).await
+    self.answered(self.request(Method::POST, &["reservations"]).json(body)).await
   }
 
   /// `PATCH /reservations/{token}`: Release a reservation with its outcome.
   pub async fn change_reservation(&self, token: &str, body: &ReservationChange) -> Answer<Reservation> {
-    Self::answered(self.request(Method::PATCH, &["reservations", token]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["reservations", token]).json(body)).await
   }
 
   /// `GET /places`: Branch places, by node and checkout.
   pub async fn list_places(&self, query: &ListPlacesQuery) -> Answer<PlacePage> {
-    Self::answered(self.request(Method::GET, &["places"]).query(query)).await
+    self.answered(self.request(Method::GET, &["places"]).query(query)).await
   }
 
   /// `POST /places`: Take a branch place and its folder.
   pub async fn create_places(&self, body: &PlaceAsk) -> Answer<Place> {
-    Self::answered(self.request(Method::POST, &["places"]).json(body)).await
+    self.answered(self.request(Method::POST, &["places"]).json(body)).await
   }
 
   /// `GET /places/{placeId}`: One place.
   pub async fn get_place(&self, place_id: &str) -> Answer<Place> {
-    Self::answered(self.request(Method::GET, &["places", place_id])).await
+    self.answered(self.request(Method::GET, &["places", place_id])).await
   }
 
   /// `PATCH /places/{placeId}`: Prepare, remember or retire a place, or record its last write.
   pub async fn change_place(&self, place_id: &str, body: &PlaceChange) -> Answer<Place> {
-    Self::answered(self.request(Method::PATCH, &["places", place_id]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["places", place_id]).json(body)).await
   }
 
   /// `GET /providers`: Providers in walk order.
   pub async fn list_providers(&self) -> Answer<ProviderPage> {
-    Self::answered(self.request(Method::GET, &["providers"])).await
+    self.answered(self.request(Method::GET, &["providers"])).await
   }
 
   /// `GET /providers/{providerName}`: One provider.
   pub async fn get_provider(&self, provider_name: &str) -> Answer<Provider> {
-    Self::answered(self.request(Method::GET, &["providers", provider_name])).await
+    self.answered(self.request(Method::GET, &["providers", provider_name])).await
   }
 
   /// `PATCH /providers/{providerName}`: Change a provider.
   pub async fn change_provider(&self, provider_name: &str, body: &ProviderChange) -> Answer<Provider> {
-    Self::answered(self.request(Method::PATCH, &["providers", provider_name]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["providers", provider_name]).json(body))
+      .await
   }
 
   /// `GET /gateway-members`: The gateway's members, each with its road, label and owner.
   pub async fn list_gateway_members(&self) -> Answer<GatewayMemberPage> {
-    Self::answered(self.request(Method::GET, &["gateway-members"])).await
+    self.answered(self.request(Method::GET, &["gateway-members"])).await
   }
 
   /// `PATCH /gateway-members/{memberName}`: Set or take away a member's owner.
@@ -748,32 +790,34 @@ impl AgencyClient {
     member_name: &str,
     body: &GatewayMemberChange,
   ) -> Answer<GatewayMember> {
-    Self::answered(self.request(Method::PATCH, &["gateway-members", member_name]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["gateway-members", member_name]).json(body))
+      .await
   }
 
   /// `GET /models`: Registered models, by provider or tier.
   pub async fn list_models(&self, query: &ListModelsQuery) -> Answer<ModelPage> {
-    Self::answered(self.request(Method::GET, &["models"]).query(query)).await
+    self.answered(self.request(Method::GET, &["models"]).query(query)).await
   }
 
   /// `POST /models`: Register a model.
   pub async fn create_models(&self, body: &ModelChange) -> Answer<Model> {
-    Self::answered(self.request(Method::POST, &["models"]).json(body)).await
+    self.answered(self.request(Method::POST, &["models"]).json(body)).await
   }
 
   /// `GET /models/{modelKey}`: One model and its health.
   pub async fn get_model(&self, model_key: &str) -> Answer<Model> {
-    Self::answered(self.request(Method::GET, &["models", model_key])).await
+    self.answered(self.request(Method::GET, &["models", model_key])).await
   }
 
   /// `PATCH /models/{modelKey}`: Change a model's registration.
   pub async fn change_model(&self, model_key: &str, body: &ModelChange) -> Answer<Model> {
-    Self::answered(self.request(Method::PATCH, &["models", model_key]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["models", model_key]).json(body)).await
   }
 
   /// `DELETE /models/{modelKey}`: Take a model's registration away.
   pub async fn delete_model(&self, model_key: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["models", model_key])).await
+    self.nothing(self.request(Method::DELETE, &["models", model_key])).await
   }
 
   /// `PUT /models/{modelKey}/addresses/{node}`: Set one address of a model's registration.
@@ -783,110 +827,114 @@ impl AgencyClient {
     node: &str,
     body: &ModelAddressAsk,
   ) -> Answer<Model> {
-    Self::answered(self.request(Method::PUT, &["models", model_key, "addresses", node]).json(body)).await
+    self
+      .answered(self.request(Method::PUT, &["models", model_key, "addresses", node]).json(body))
+      .await
   }
 
   /// `GET /model-catalogue`: The model files the deployment's engines serve, and each engine's latest
   /// choice.
   pub async fn list_model_catalogue(&self) -> Answer<ModelCatalogueView> {
-    Self::answered(self.request(Method::GET, &["model-catalogue"])).await
+    self.answered(self.request(Method::GET, &["model-catalogue"])).await
   }
 
   /// `POST /model-catalogue`: Save or remove an entry, or choose one for its engine.
   pub async fn change_model_catalogue(&self, body: &ModelCatalogueChange) -> Answer<ModelCatalogueView> {
-    Self::answered(self.request(Method::POST, &["model-catalogue"]).json(body)).await
+    self.answered(self.request(Method::POST, &["model-catalogue"]).json(body)).await
   }
 
   /// `POST /pin-checks`: Read a worker pin value: auto, a provider, or a provider's model.
   pub async fn make_pin_checks(&self, body: &PinCheckAsk) -> Answer<PinCheck> {
-    Self::answered(self.request(Method::POST, &["pin-checks"]).json(body)).await
+    self.answered(self.request(Method::POST, &["pin-checks"]).json(body)).await
   }
 
   /// `GET /fallback`: The fallback roads and whether the fallback is answering.
   pub async fn get_fallback(&self, query: &GetFallbackQuery) -> Answer<Fallback> {
-    Self::answered(self.request(Method::GET, &["fallback"]).query(query)).await
+    self.answered(self.request(Method::GET, &["fallback"]).query(query)).await
   }
 
   /// `PATCH /fallback`: Change the fallback roads.
   pub async fn change_fallback(&self, body: &FallbackChange) -> Answer<Fallback> {
-    Self::answered(self.request(Method::PATCH, &["fallback"]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["fallback"]).json(body)).await
   }
 
   /// `POST /item-filings`: File an item in the job service for the turn an agent is carrying now.
   pub async fn create_item_filings(&self, body: &ItemFilingAsk) -> Answer<ItemFiled> {
-    Self::answered(self.request(Method::POST, &["item-filings"]).json(body)).await
+    self.answered(self.request(Method::POST, &["item-filings"]).json(body)).await
   }
 
   /// `POST /item-rewrites`: Put a further instruction on an item filed already, for the turn an agent is carrying
   /// now: its own words rewritten and this turn's messages added to its conversation, in one save.
   pub async fn create_item_rewrites(&self, body: &ItemRewriteAsk) -> Answer<ItemRewritten> {
-    Self::answered(self.request(Method::POST, &["item-rewrites"]).json(body)).await
+    self.answered(self.request(Method::POST, &["item-rewrites"]).json(body)).await
   }
 
   /// `GET /item-states`: Where each item named stands on its whole road: one kebab-case code, and the facts of that
   /// state.
   pub async fn read_item_states(&self, query: &ReadItemStatesQuery) -> Answer<ItemStates> {
-    Self::answered(self.request(Method::GET, &["item-states"]).query(query)).await
+    self.answered(self.request(Method::GET, &["item-states"]).query(query)).await
   }
 
   /// `POST /job-stops`: Stop a job, by its id or by its item, for the turn an agent is carrying now.
   pub async fn create_job_stops(&self, body: &JobStopAsk) -> Answer<Job> {
-    Self::answered(self.request(Method::POST, &["job-stops"]).json(body)).await
+    self.answered(self.request(Method::POST, &["job-stops"]).json(body)).await
   }
 
   /// `POST /job-moves`: Change the seat one stage of a running job runs on, for the turn an agent is carrying now.
   pub async fn create_job_moves(&self, body: &JobMoveAsk) -> Answer<JobMoved> {
-    Self::answered(self.request(Method::POST, &["job-moves"]).json(body)).await
+    self.answered(self.request(Method::POST, &["job-moves"]).json(body)).await
   }
 
   /// `POST /job-reviews`: Examine a job's report under review, for the turn an agent is carrying now.
   pub async fn create_job_reviews(&self, body: &JobReviewAsk) -> Answer<JobReviewed> {
-    Self::answered(self.request(Method::POST, &["job-reviews"]).json(body)).await
+    self.answered(self.request(Method::POST, &["job-reviews"]).json(body)).await
   }
 
   /// `GET /road-blocks`: Roads blocked now, by model or worker; none means open.
   pub async fn list_road_blocks(&self, query: &ListRoadBlocksQuery) -> Answer<RoadBlockPage> {
-    Self::answered(self.request(Method::GET, &["road-blocks"]).query(query)).await
+    self.answered(self.request(Method::GET, &["road-blocks"]).query(query)).await
   }
 
   /// `POST /road-blocks`: Block a road until a time.
   pub async fn create_road_blocks(&self, body: &RoadBlockAsk) -> Answer<RoadBlock> {
-    Self::answered(self.request(Method::POST, &["road-blocks"]).json(body)).await
+    self.answered(self.request(Method::POST, &["road-blocks"]).json(body)).await
   }
 
   /// `DELETE /road-blocks/{blockId}`: Open a road again.
   pub async fn delete_road_block(&self, block_id: i64) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["road-blocks", &block_id.to_string()])).await
+    self
+      .nothing(self.request(Method::DELETE, &["road-blocks", &block_id.to_string()]))
+      .await
   }
 
   /// `GET /launch-room`: Whether a launch may start, why not, and the jobs and browsers running.
   pub async fn get_launch_room(&self) -> Answer<LaunchRoom> {
-    Self::answered(self.request(Method::GET, &["launch-room"])).await
+    self.answered(self.request(Method::GET, &["launch-room"])).await
   }
 
   /// `PATCH /launch-room`: Record that launches are held, and why.
   pub async fn change_launch_room(&self, body: &LaunchHeldAsk) -> Answer<LaunchRoom> {
-    Self::answered(self.request(Method::PATCH, &["launch-room"]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["launch-room"]).json(body)).await
   }
 
   /// `GET /queue/standing`: The queue as the last minute pass read it, each subject with why it does not start.
   pub async fn get_queue_standing(&self) -> Answer<QueueStanding> {
-    Self::answered(self.request(Method::GET, &["queue", "standing"])).await
+    self.answered(self.request(Method::GET, &["queue", "standing"])).await
   }
 
   /// `GET /accounts`: Accounts: held, home, usage window, rest.
   pub async fn list_accounts(&self, query: &ListAccountsQuery) -> Answer<AccountPage> {
-    Self::answered(self.request(Method::GET, &["accounts"]).query(query)).await
+    self.answered(self.request(Method::GET, &["accounts"]).query(query)).await
   }
 
   /// `GET /personal-supply`: A person's own gateway keys, or each person's roads for the administrator.
   pub async fn list_personal_supply(&self) -> Answer<PersonalSupplyPage> {
-    Self::answered(self.request(Method::GET, &["personal-supply"])).await
+    self.answered(self.request(Method::GET, &["personal-supply"])).await
   }
 
   /// `POST /personal-supply`: Add a key of the signed-in person's for a gateway road.
   pub async fn create_personal_supply(&self, body: &PersonalSupplyAsk) -> Answer<PersonalSupplyKey> {
-    Self::answered(self.request(Method::POST, &["personal-supply"]).json(body)).await
+    self.answered(self.request(Method::POST, &["personal-supply"]).json(body)).await
   }
 
   /// `PATCH /personal-supply/{supplyId}`: Change one of the person's keys: its place or its switch.
@@ -895,43 +943,50 @@ impl AgencyClient {
     supply_id: i64,
     body: &PersonalSupplyChange,
   ) -> Answer<PersonalSupplyKey> {
-    Self::answered(self.request(Method::PATCH, &["personal-supply", &supply_id.to_string()]).json(body))
+    self
+      .answered(self.request(Method::PATCH, &["personal-supply", &supply_id.to_string()]).json(body))
       .await
   }
 
   /// `DELETE /personal-supply/{supplyId}`: Remove one of the person's keys.
   pub async fn delete_personal_supply(&self, supply_id: i64) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["personal-supply", &supply_id.to_string()])).await
+    self
+      .nothing(self.request(Method::DELETE, &["personal-supply", &supply_id.to_string()]))
+      .await
   }
 
   /// `GET /usage-sources`: The signed-in person's own usage sources with their last readings.
   pub async fn list_usage_sources(&self) -> Answer<UsageSourcePage> {
-    Self::answered(self.request(Method::GET, &["usage-sources"])).await
+    self.answered(self.request(Method::GET, &["usage-sources"])).await
   }
 
   /// `POST /usage-sources`: Add a usage source of the signed-in person's.
   pub async fn create_usage_source(&self, body: &UsageSourceAsk) -> Answer<UsageSource> {
-    Self::answered(self.request(Method::POST, &["usage-sources"]).json(body)).await
+    self.answered(self.request(Method::POST, &["usage-sources"]).json(body)).await
   }
 
   /// `PATCH /usage-sources/{sourceId}`: Change one of the person's usage sources.
   pub async fn change_usage_source(&self, source_id: i64, body: &UsageSourceChange) -> Answer<UsageSource> {
-    Self::answered(self.request(Method::PATCH, &["usage-sources", &source_id.to_string()]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["usage-sources", &source_id.to_string()]).json(body))
+      .await
   }
 
   /// `DELETE /usage-sources/{sourceId}`: Remove one of the person's usage sources.
   pub async fn delete_usage_source(&self, source_id: i64) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["usage-sources", &source_id.to_string()])).await
+    self
+      .nothing(self.request(Method::DELETE, &["usage-sources", &source_id.to_string()]))
+      .await
   }
 
   /// `GET /personal-models`: The signed-in person's own local AIs.
   pub async fn list_personal_models(&self) -> Answer<PersonalModels> {
-    Self::answered(self.request(Method::GET, &["personal-models"])).await
+    self.answered(self.request(Method::GET, &["personal-models"])).await
   }
 
   /// `PUT /personal-models/{name}`: Add or change a local AI of the signed-in person's own.
   pub async fn put_personal_model(&self, name: &str, body: &PersonalModelAsk) -> Answer<PersonalModel> {
-    Self::answered(self.request(Method::PUT, &["personal-models", name]).json(body)).await
+    self.answered(self.request(Method::PUT, &["personal-models", name]).json(body)).await
   }
 
   /// `PATCH /personal-models/{name}`: Turn one of the person's local AIs on or off.
@@ -940,32 +995,36 @@ impl AgencyClient {
     name: &str,
     body: &PersonalModelChange,
   ) -> Answer<PersonalModel> {
-    Self::answered(self.request(Method::PATCH, &["personal-models", name]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["personal-models", name]).json(body)).await
   }
 
   /// `DELETE /personal-models/{name}`: Remove one of the person's local AIs.
   pub async fn delete_personal_model(&self, name: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["personal-models", name])).await
+    self.nothing(self.request(Method::DELETE, &["personal-models", name])).await
   }
 
   /// `POST /supply-test`: Test whether a supply source of a road answers now.
   pub async fn test_supply(&self, body: &SupplyTestAsk) -> Answer<SupplyTested> {
-    Self::answered(self.request(Method::POST, &["supply-test"]).json(body)).await
+    self.answered(self.request(Method::POST, &["supply-test"]).json(body)).await
   }
 
   /// `POST /people/{user}/off-boarding`: Switch a person's supply off and revoke their call key.
   pub async fn off_board_person(&self, user: i64) -> Answer<OffBoarded> {
-    Self::answered(self.request(Method::POST, &["people", &user.to_string(), "off-boarding"])).await
+    self
+      .answered(self.request(Method::POST, &["people", &user.to_string(), "off-boarding"]))
+      .await
   }
 
   /// `GET /owners/{account}/removal`: Count what removing a login account for good would take, changing nothing.
   pub async fn count_owner_removal(&self, account: i64) -> Answer<RemovalCounts> {
-    Self::answered(self.request(Method::GET, &["owners", &account.to_string(), "removal"])).await
+    self
+      .answered(self.request(Method::GET, &["owners", &account.to_string(), "removal"]))
+      .await
   }
 
   /// `DELETE /owners/{account}`: Remove everything agency keeps of a login account, for good.
   pub async fn remove_owner(&self, account: i64) -> Answer<RemovalDone> {
-    Self::answered(self.request(Method::DELETE, &["owners", &account.to_string()])).await
+    self.answered(self.request(Method::DELETE, &["owners", &account.to_string()])).await
   }
 
   /// `GET /org-units/{unit}/removal`: Count what removing an organisation unit for good would take, changing
@@ -975,98 +1034,111 @@ impl AgencyClient {
     unit: i64,
     query: &OrgUnitRemovalQuery,
   ) -> Answer<RemovalCounts> {
-    Self::answered(self.request(Method::GET, &["org-units", &unit.to_string(), "removal"]).query(query))
+    self
+      .answered(self.request(Method::GET, &["org-units", &unit.to_string(), "removal"]).query(query))
       .await
   }
 
   /// `DELETE /org-units/{unit}`: Remove everything agency keeps of an organisation unit, for good.
   pub async fn remove_org_unit(&self, unit: i64, query: &OrgUnitRemovalQuery) -> Answer<RemovalDone> {
-    Self::answered(self.request(Method::DELETE, &["org-units", &unit.to_string()]).query(query)).await
+    self
+      .answered(self.request(Method::DELETE, &["org-units", &unit.to_string()]).query(query))
+      .await
   }
 
   /// `PATCH /accounts/{accountId}`: Record an account's usage and its rest.
   pub async fn change_account(&self, account_id: &str, body: &AccountUsage) -> Answer<Account> {
-    Self::answered(self.request(Method::PATCH, &["accounts", account_id]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["accounts", account_id]).json(body)).await
   }
 
   /// `GET /rest`: Whether the deployment rests, until when, of what kind.
   pub async fn get_rest(&self) -> Answer<Rest> {
-    Self::answered(self.request(Method::GET, &["rest"])).await
+    self.answered(self.request(Method::GET, &["rest"])).await
   }
 
   /// `PATCH /rest`: Set the rest, or clear a rest that has passed.
   pub async fn change_rest(&self, body: &RestAsk) -> Answer<Rest> {
-    Self::answered(self.request(Method::PATCH, &["rest"]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["rest"]).json(body)).await
   }
 
   /// `DELETE /rest`: End the rest by hand.
   pub async fn end_rest(&self) -> Answer<Rest> {
-    Self::answered(self.request(Method::DELETE, &["rest"])).await
+    self.answered(self.request(Method::DELETE, &["rest"])).await
   }
 
   /// `GET /usage`: Usage by model, agent, user or room over a span, with session contexts.
   pub async fn get_usage(&self, query: &GetUsageQuery) -> Answer<Usage> {
-    Self::answered(self.request(Method::GET, &["usage"]).query(query)).await
+    self.answered(self.request(Method::GET, &["usage"]).query(query)).await
   }
 
   /// `GET /settings`: The agency's own switches: keepalive, downgrade return.
   pub async fn get_settings(&self) -> Answer<Settings> {
-    Self::answered(self.request(Method::GET, &["settings"])).await
+    self.answered(self.request(Method::GET, &["settings"])).await
   }
 
   /// `PATCH /settings`: Change the agency's switches.
   pub async fn change_settings(&self, body: &SettingsAsk) -> Answer<Settings> {
-    Self::answered(self.request(Method::PATCH, &["settings"]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["settings"]).json(body)).await
   }
 
   /// `GET /repositories/{repositoryName}/definition`: The worker's agent definition: trailer, handoff.
   pub async fn get_workers_definition(&self, worker_name: &str) -> Answer<WorkerDefinition> {
-    Self::answered(self.request(Method::GET, &["repositories", worker_name, "definition"])).await
+    self
+      .answered(self.request(Method::GET, &["repositories", worker_name, "definition"]))
+      .await
   }
 
   /// `GET /repositories/{repositoryName}/workbench`: The worker's workbench and scratch folders.
   pub async fn get_workers_workbench(&self, worker_name: &str) -> Answer<Workbench> {
-    Self::answered(self.request(Method::GET, &["repositories", worker_name, "workbench"])).await
+    self
+      .answered(self.request(Method::GET, &["repositories", worker_name, "workbench"]))
+      .await
   }
 
   /// `DELETE /repositories/{repositoryName}/servers`: Take down what the ended runs in the checkout left running.
   pub async fn delete_workers_servers(&self, worker_name: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["repositories", worker_name, "servers"])).await
+    self
+      .nothing(self.request(Method::DELETE, &["repositories", worker_name, "servers"]))
+      .await
   }
 
   /// `POST /prefix-checks`: Which of these files are in a worker's session prefix.
   pub async fn make_prefix_checks(&self, body: &PrefixCheckAsk) -> Answer<PrefixCheck> {
-    Self::answered(self.request(Method::POST, &["prefix-checks"]).json(body)).await
+    self.answered(self.request(Method::POST, &["prefix-checks"]).json(body)).await
   }
 
   /// `GET /room-holdings/{roomId}`: What the agency holds of a room.
   pub async fn get_room_holding(&self, room_id: i64) -> Answer<RoomHolding> {
-    Self::answered(self.request(Method::GET, &["room-holdings", &room_id.to_string()])).await
+    self.answered(self.request(Method::GET, &["room-holdings", &room_id.to_string()])).await
   }
 
   /// `DELETE /room-holdings/{roomId}`: Let a room's data go; dryRun says what would go.
   pub async fn delete_room_holding(&self, room_id: i64, query: &DeleteRoomHoldingQuery) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["room-holdings", &room_id.to_string()]).query(query)).await
+    self
+      .nothing(self.request(Method::DELETE, &["room-holdings", &room_id.to_string()]).query(query))
+      .await
   }
 
   /// `POST /room-moves`: Move what names a room to another room's number, its messages' numbers with it.
   pub async fn make_room_move(&self, body: &RoomMoveAsk) -> Answer<RoomMoved> {
-    Self::answered(self.request(Method::POST, &["room-moves"]).json(body)).await
+    self.answered(self.request(Method::POST, &["room-moves"]).json(body)).await
   }
 
   /// `GET /assignments`: Worker assignments, by holder, worker or state.
   pub async fn list_assignments(&self, query: &ListAssignmentsQuery) -> Answer<AssignmentPage> {
-    Self::answered(self.request(Method::GET, &["assignments"]).query(query)).await
+    self.answered(self.request(Method::GET, &["assignments"]).query(query)).await
   }
 
   /// `POST /assignments`: Assign a worker to an item for the harness holding it: the agency picks the worker from the item's content and the assignee it names, and holds it until the job starts or the hold runs out.
   pub async fn create_assignments(&self, body: &AssignWorker) -> Answer<Assignment> {
-    Self::answered(self.request(Method::POST, &["assignments"]).json(body)).await
+    self.answered(self.request(Method::POST, &["assignments"]).json(body)).await
   }
 
   /// `POST /role-agents/{agentName}/roads`: Add one road to an agent's list, at a position.
   pub async fn create_role_agent_roads(&self, agent_name: &str, body: &RoadAdd) -> Answer<RoleAgent> {
-    Self::answered(self.request(Method::POST, &["role-agents", agent_name, "roads"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["role-agents", agent_name, "roads"]).json(body))
+      .await
   }
 
   /// `PATCH /role-agents/{agentName}/roads/{position}`: Change one road of an agent's list.
@@ -1078,7 +1150,8 @@ impl AgencyClient {
   ) -> Answer<RoleAgent> {
     let position = position.to_string();
 
-    Self::answered(self.request(Method::PATCH, &["role-agents", agent_name, "roads", &position]).json(body))
+    self
+      .answered(self.request(Method::PATCH, &["role-agents", agent_name, "roads", &position]).json(body))
       .await
   }
 
@@ -1086,7 +1159,9 @@ impl AgencyClient {
   pub async fn delete_role_agent_road(&self, agent_name: &str, position: i64) -> Answer<RoleAgent> {
     let position = position.to_string();
 
-    Self::answered(self.request(Method::DELETE, &["role-agents", agent_name, "roads", &position])).await
+    self
+      .answered(self.request(Method::DELETE, &["role-agents", agent_name, "roads", &position]))
+      .await
   }
 
   /// `POST /role-agents/{agentName}/roads/{position}/move`: Move one road of an agent's list to another position.
@@ -1098,27 +1173,30 @@ impl AgencyClient {
   ) -> Answer<RoleAgent> {
     let position = position.to_string();
 
-    Self::answered(
-      self
-        .request(Method::POST, &["role-agents", agent_name, "roads", &position, "move"])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::POST, &["role-agents", agent_name, "roads", &position, "move"])
+          .json(body),
+      )
+      .await
   }
 
   /// `POST /borrowings`: Lend a running job a free checkout of another repository on its own machine.
   pub async fn create_borrowings(&self, body: &BorrowAsk) -> Answer<Borrowing> {
-    Self::answered(self.request(Method::POST, &["borrowings"]).json(body)).await
+    self.answered(self.request(Method::POST, &["borrowings"]).json(body)).await
   }
 
   /// `POST /work-done`: Say, from a running job, that the step its turn works is done.
   pub async fn create_work_done(&self, body: &WorkDoneAsk) -> Answer<WorkDone> {
-    Self::answered(self.request(Method::POST, &["work-done"]).json(body)).await
+    self.answered(self.request(Method::POST, &["work-done"]).json(body)).await
   }
 
   /// `GET /assignments/{assignmentId}`: One assignment.
   pub async fn read_assignments_by_assignment_id(&self, assignment_id: i64) -> Answer<Assignment> {
-    Self::answered(self.request(Method::GET, &["assignments", &assignment_id.to_string()])).await
+    self
+      .answered(self.request(Method::GET, &["assignments", &assignment_id.to_string()]))
+      .await
   }
 
   /// `PATCH /assignments/{assignmentId}`: Release an assignment, or hold it longer.
@@ -1127,49 +1205,52 @@ impl AgencyClient {
     assignment_id: i64,
     body: &AssignmentChange,
   ) -> Answer<Assignment> {
-    Self::answered(self.request(Method::PATCH, &["assignments", &assignment_id.to_string()]).json(body))
+    self
+      .answered(self.request(Method::PATCH, &["assignments", &assignment_id.to_string()]).json(body))
       .await
   }
 
   /// `GET /jobs`: Jobs: recent, by room, by worker, by holder, running.
   pub async fn list_jobs(&self, query: &ListJobsQuery) -> Answer<JobPage> {
-    Self::answered(self.request(Method::GET, &["jobs"]).query(query)).await
+    self.answered(self.request(Method::GET, &["jobs"]).query(query)).await
   }
 
   /// `POST /jobs`: Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. The agency calls nothing of the job service.
   pub async fn create_jobs(&self, body: &RunJob) -> Answer<Job> {
-    Self::answered(self.request(Method::POST, &["jobs"]).json(body)).await
+    self.answered(self.request(Method::POST, &["jobs"]).json(body)).await
   }
 
   /// `POST /github/deliveries`: One GitHub delivery of a pull request event, its body as GitHub sent it; the
   /// gateway hands its `X-GitHub-Event` and `X-Hub-Signature-256` headers on with it.
   pub async fn create_github_deliveries(&self, body: &serde_json::Value) -> Answer<GithubDeliveryTaken> {
-    Self::answered(self.request(Method::POST, &["github", "deliveries"]).json(body)).await
+    self.answered(self.request(Method::POST, &["github", "deliveries"]).json(body)).await
   }
 
   /// `POST /translation-runs`: Translate one text on the translator runner's road, answered whole.
   pub async fn create_translation_runs(&self, body: &TranslationRunAsk) -> Answer<TranslationRun> {
-    Self::answered(self.request(Method::POST, &["translation-runs"]).json(body)).await
+    self.answered(self.request(Method::POST, &["translation-runs"]).json(body)).await
   }
 
   /// `GET /jobs/{jobId}`: One job and the tokens its model has spent.
   pub async fn read_jobs_by_job_id(&self, job_id: i64) -> Answer<Job> {
-    Self::answered(self.request(Method::GET, &["jobs", &job_id.to_string()])).await
+    self.answered(self.request(Method::GET, &["jobs", &job_id.to_string()])).await
   }
 
   /// `PATCH /jobs/{jobId}`: End a job with its outcome, or stop it; its assignment is released, and the harness gives the lease back or closes the item in the job service.
   pub async fn change_jobs_by_job_id(&self, job_id: i64, body: &JobChange) -> Answer<Job> {
-    Self::answered(self.request(Method::PATCH, &["jobs", &job_id.to_string()]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["jobs", &job_id.to_string()]).json(body))
+      .await
   }
 
   /// `GET /jobs/{jobId}/prompt`: The prompt the job was launched with, with its English where it was translated.
   pub async fn list_jobs_prompt_by_job_id(&self, job_id: i64) -> Answer<JobPrompt> {
-    Self::answered(self.request(Method::GET, &["jobs", &job_id.to_string(), "prompt"])).await
+    self.answered(self.request(Method::GET, &["jobs", &job_id.to_string(), "prompt"])).await
   }
 
   /// `GET /session-work/{sessionId}`: The item and results a worker session holds.
   pub async fn read_session_work_by_session_id(&self, session_id: &str) -> Answer<SessionWork> {
-    Self::answered(self.request(Method::GET, &["session-work", session_id])).await
+    self.answered(self.request(Method::GET, &["session-work", session_id])).await
   }
 
   /// `PATCH /session-work/{sessionId}`: Record the item a session serves.
@@ -1178,7 +1259,9 @@ impl AgencyClient {
     session_id: &str,
     body: &SessionWorkChange,
   ) -> Answer<SessionWork> {
-    Self::answered(self.request(Method::PATCH, &["session-work", session_id]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["session-work", session_id]).json(body))
+      .await
   }
 
   /// `PUT /session-work/{sessionId}/results/{resultKey}`: Record a result sent into a session.
@@ -1188,22 +1271,25 @@ impl AgencyClient {
     result_key: &str,
     body: &Value,
   ) -> Answer<SessionWork> {
-    Self::answered(
-      self
-        .request(Method::PUT, &["session-work", session_id, "results", result_key])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::PUT, &["session-work", session_id, "results", result_key])
+          .json(body),
+      )
+      .await
   }
 
   /// `DELETE /session-work/{sessionId}/results`: Forget a session's results as it folds.
   pub async fn delete_session_work_results_by_session_id(&self, session_id: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["session-work", session_id, "results"])).await
+    self
+      .nothing(self.request(Method::DELETE, &["session-work", session_id, "results"]))
+      .await
   }
 
   /// `GET /session-loads/{sessionId}`: The documents loaded into a session.
   pub async fn read_session_loads_by_session_id(&self, session_id: &str) -> Answer<SessionLoads> {
-    Self::answered(self.request(Method::GET, &["session-loads", session_id])).await
+    self.answered(self.request(Method::GET, &["session-loads", session_id])).await
   }
 
   /// `PUT /session-loads/{sessionId}`: Keep a session's loads.
@@ -1212,27 +1298,29 @@ impl AgencyClient {
     session_id: &str,
     body: &SessionLoadsAsk,
   ) -> Answer<SessionLoads> {
-    Self::answered(self.request(Method::PUT, &["session-loads", session_id]).json(body)).await
+    self
+      .answered(self.request(Method::PUT, &["session-loads", session_id]).json(body))
+      .await
   }
 
   /// `DELETE /session-loads/{sessionId}`: Forget a session's loads.
   pub async fn delete_session_loads_by_session_id(&self, session_id: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["session-loads", session_id])).await
+    self.nothing(self.request(Method::DELETE, &["session-loads", session_id])).await
   }
 
   /// `GET /supervisors`: Every supervisor, each with the login account that owns it.
   pub async fn list_supervisors(&self) -> Answer<SupervisorList> {
-    Self::answered(self.request(Method::GET, &["supervisors"])).await
+    self.answered(self.request(Method::GET, &["supervisors"])).await
   }
 
   /// `POST /supervisors`: Register a supervisor; it is given its brain.
   pub async fn create_supervisor(&self, body: &SupervisorAsk) -> Answer<SupervisorRegistered> {
-    Self::answered(self.request(Method::POST, &["supervisors"]).json(body)).await
+    self.answered(self.request(Method::POST, &["supervisors"]).json(body)).await
   }
 
   /// `GET /supervisors/{supervisorName}`: One supervisor: its road, warming, threshold, gates, voice.
   pub async fn get_supervisor(&self, supervisor_name: &str) -> Answer<Supervisor> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name])).await
+    self.answered(self.request(Method::GET, &["supervisors", supervisor_name])).await
   }
 
   /// `PATCH /supervisors/{supervisorName}`: Change a supervisor's road, warming, threshold, gates, sampling or voice.
@@ -1241,7 +1329,9 @@ impl AgencyClient {
     supervisor_name: &str,
     body: &SupervisorChange,
   ) -> Answer<Supervisor> {
-    Self::answered(self.request(Method::PATCH, &["supervisors", supervisor_name]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["supervisors", supervisor_name]).json(body))
+      .await
   }
 
   /// `DELETE /supervisors/{supervisorName}`: End a supervisor's registration; forgetBrain lets its brain go with it.
@@ -1250,32 +1340,34 @@ impl AgencyClient {
     supervisor_name: &str,
     query: &DeleteSupervisorQuery,
   ) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["supervisors", supervisor_name]).query(query)).await
+    self
+      .nothing(self.request(Method::DELETE, &["supervisors", supervisor_name]).query(query))
+      .await
   }
 
   /// `GET /roles`: Every role, every bundle a role may give and every line a role may name.
   pub async fn list_roles(&self) -> Answer<RoleList> {
-    Self::answered(self.request(Method::GET, &["roles"])).await
+    self.answered(self.request(Method::GET, &["roles"])).await
   }
 
   /// `POST /roles`: Add a role.
   pub async fn create_role(&self, body: &RoleAsk) -> Answer<Role> {
-    Self::answered(self.request(Method::POST, &["roles"]).json(body)).await
+    self.answered(self.request(Method::POST, &["roles"]).json(body)).await
   }
 
   /// `GET /roles/{roleName}`: One role, with how many of its runs go and wait.
   pub async fn get_role(&self, role_name: &str) -> Answer<Role> {
-    Self::answered(self.request(Method::GET, &["roles", role_name])).await
+    self.answered(self.request(Method::GET, &["roles", role_name])).await
   }
 
   /// `PATCH /roles/{roleName}`: Change any field of a role.
   pub async fn change_role(&self, role_name: &str, body: &RoleChange) -> Answer<Role> {
-    Self::answered(self.request(Method::PATCH, &["roles", role_name]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["roles", role_name]).json(body)).await
   }
 
   /// `DELETE /roles/{roleName}`: Remove a role no run holds or waits for and no default names.
   pub async fn delete_role(&self, role_name: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["roles", role_name])).await
+    self.nothing(self.request(Method::DELETE, &["roles", role_name])).await
   }
 
   /// `GET /roles/{roleName}/sessions`: The sessions the role's runs opened, newest first.
@@ -1284,27 +1376,31 @@ impl AgencyClient {
     role_name: &str,
     query: &RoleSessionsQuery,
   ) -> Answer<RoleSessionPage> {
-    Self::answered(self.request(Method::GET, &["roles", role_name, "sessions"]).query(query)).await
+    self
+      .answered(self.request(Method::GET, &["roles", role_name, "sessions"]).query(query))
+      .await
   }
 
   /// `GET /repositories`: Every repository.
   pub async fn list_repositories(&self) -> Answer<RepositoryList> {
-    Self::answered(self.request(Method::GET, &["repositories"])).await
+    self.answered(self.request(Method::GET, &["repositories"])).await
   }
 
   /// `POST /repositories`: Add a repository.
   pub async fn create_repository(&self, body: &RepositoryAsk) -> Answer<Repository> {
-    Self::answered(self.request(Method::POST, &["repositories"]).json(body)).await
+    self.answered(self.request(Method::POST, &["repositories"]).json(body)).await
   }
 
   /// `GET /repositories/{repositoryName}`: One repository: checkouts, node, prefix documents, preamble, rules, pin.
   pub async fn get_repository(&self, repository_name: &str) -> Answer<Repository> {
-    Self::answered(self.request(Method::GET, &["repositories", repository_name])).await
+    self.answered(self.request(Method::GET, &["repositories", repository_name])).await
   }
 
   /// `PATCH /repositories/{repositoryName}`: Change a repository: fields, checkouts, node placement, pin, sampling.
   pub async fn change_repository(&self, repository_name: &str, body: &RepositoryAsk) -> Answer<Repository> {
-    Self::answered(self.request(Method::PATCH, &["repositories", repository_name]).json(body)).await
+    self
+      .answered(self.request(Method::PATCH, &["repositories", repository_name]).json(body))
+      .await
   }
 
   /// `DELETE /repositories/{repositoryName}`: Remove a repository no job holds a checkout of, in two calls: one naming
@@ -1315,64 +1411,74 @@ impl AgencyClient {
     repository_name: &str,
     query: &DeleteRepositoryQuery,
   ) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["repositories", repository_name]).query(query)).await
+    self
+      .nothing(self.request(Method::DELETE, &["repositories", repository_name]).query(query))
+      .await
   }
 
   /// `GET /slots`: Every role's slots: the runs let in, reserved and waiting.
   pub async fn list_slots(&self) -> Answer<Slots> {
-    Self::answered(self.request(Method::GET, &["slots"])).await
+    self.answered(self.request(Method::GET, &["slots"])).await
   }
 
   /// `GET /slot-requests`: Open slot requests, by role, by owner or waiting.
   pub async fn list_slot_requests(&self, query: &SlotRequestsQuery) -> Answer<SlotRequestPage> {
-    Self::answered(self.request(Method::GET, &["slot-requests"]).query(query)).await
+    self.answered(self.request(Method::GET, &["slot-requests"]).query(query)).await
   }
 
   /// `POST /slot-requests`: Ask for a slot of a role; its provider and model are the role's order's.
   pub async fn create_slot_request(&self, body: &SlotRequestAsk) -> Answer<SlotRequest> {
-    Self::answered(self.request(Method::POST, &["slot-requests"]).json(body)).await
+    self.answered(self.request(Method::POST, &["slot-requests"]).json(body)).await
   }
 
   /// `GET /slot-requests/{token}`: One slot request.
   pub async fn get_slot_request(&self, token: &str) -> Answer<SlotRequest> {
-    Self::answered(self.request(Method::GET, &["slot-requests", token])).await
+    self.answered(self.request(Method::GET, &["slot-requests", token])).await
   }
 
   /// `PATCH /slot-requests/{token}`: Move a slot request: admitted, bound to its launched run, finished.
   pub async fn move_slot_request(&self, token: &str, body: &SlotRequestMove) -> Answer<SlotRequestMoved> {
-    Self::answered(self.request(Method::PATCH, &["slot-requests", token]).json(body)).await
+    self.answered(self.request(Method::PATCH, &["slot-requests", token]).json(body)).await
   }
 
   /// `GET /provider-models/{providerName}`: The models a provider holds, for an order's chooser.
   pub async fn list_provider_models(&self, provider_name: &str) -> Answer<ProviderModels> {
-    Self::answered(self.request(Method::GET, &["provider-models", provider_name])).await
+    self.answered(self.request(Method::GET, &["provider-models", provider_name])).await
   }
 
   /// `DELETE /slot-requests`: An owner's release: every request, reservation and bound role session the owner
   /// holds given back.
   pub async fn release_owner_slots(&self, query: &OwnerReleaseQuery) -> Answer<OwnerRelease> {
-    Self::answered(self.request(Method::DELETE, &["slot-requests"]).query(query)).await
+    self.answered(self.request(Method::DELETE, &["slot-requests"]).query(query)).await
   }
 
   /// `GET /supervisors/{supervisorName}/rooms`: The rooms a supervisor's turns went into, each with its last run
   /// there.
   pub async fn list_supervisor_rooms(&self, supervisor_name: &str) -> Answer<SupervisorRoomList> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "rooms"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "rooms"]))
+      .await
   }
 
   /// `GET /supervisors/{supervisorName}/reset-point`: A supervisor's reset point alone.
   pub async fn get_supervisor_reset_point(&self, supervisor_name: &str) -> Answer<SupervisorResetPoint> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "reset-point"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "reset-point"]))
+      .await
   }
 
   /// `GET /supervisors/{supervisorName}/road`: A supervisor's one road, and whether it can take a turn now.
   pub async fn get_supervisor_road(&self, supervisor_name: &str) -> Answer<SupervisorRoad> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "road"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "road"]))
+      .await
   }
 
   /// `POST /supervisors/{supervisorName}/roads`: Add one road to a supervisor's list, at a position.
   pub async fn create_supervisor_roads(&self, supervisor_name: &str, body: &RoadAdd) -> Answer<Supervisor> {
-    Self::answered(self.request(Method::POST, &["supervisors", supervisor_name, "roads"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["supervisors", supervisor_name, "roads"]).json(body))
+      .await
   }
 
   /// `PATCH /supervisors/{supervisorName}/roads/{position}`: Change one road of a supervisor's list.
@@ -1384,12 +1490,13 @@ impl AgencyClient {
   ) -> Answer<Supervisor> {
     let position = position.to_string();
 
-    Self::answered(
-      self
-        .request(Method::PATCH, &["supervisors", supervisor_name, "roads", &position])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::PATCH, &["supervisors", supervisor_name, "roads", &position])
+          .json(body),
+      )
+      .await
   }
 
   /// `DELETE /supervisors/{supervisorName}/roads/{position}`: Remove one road of a supervisor's list, never its
@@ -1397,7 +1504,8 @@ impl AgencyClient {
   pub async fn delete_supervisor_road(&self, supervisor_name: &str, position: i64) -> Answer<Supervisor> {
     let position = position.to_string();
 
-    Self::answered(self.request(Method::DELETE, &["supervisors", supervisor_name, "roads", &position]))
+    self
+      .answered(self.request(Method::DELETE, &["supervisors", supervisor_name, "roads", &position]))
       .await
   }
 
@@ -1411,12 +1519,13 @@ impl AgencyClient {
   ) -> Answer<Supervisor> {
     let position = position.to_string();
 
-    Self::answered(
-      self
-        .request(Method::POST, &["supervisors", supervisor_name, "roads", &position, "move"])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::POST, &["supervisors", supervisor_name, "roads", &position, "move"])
+          .json(body),
+      )
+      .await
   }
 
   /// `POST /supervisors/{supervisorName}/roads/{position}/use`: Run a supervisor on one road of its list now, the
@@ -1428,13 +1537,16 @@ impl AgencyClient {
   ) -> Answer<Supervisor> {
     let position = position.to_string();
 
-    Self::answered(self.request(Method::POST, &["supervisors", supervisor_name, "roads", &position, "use"]))
+    self
+      .answered(self.request(Method::POST, &["supervisors", supervisor_name, "roads", &position, "use"]))
       .await
   }
 
   /// `GET /supervisors/{supervisorName}/accounts`: A supervisor's accounts on chat services, by service.
   pub async fn list_supervisor_accounts(&self, supervisor_name: &str) -> Answer<SupervisorAccounts> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "accounts"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "accounts"]))
+      .await
   }
 
   /// `PUT /supervisors/{supervisorName}/accounts/{service}`: Stand a supervisor's account on a chat service: its
@@ -1445,12 +1557,13 @@ impl AgencyClient {
     service: &str,
     body: &SupervisorAccountChange,
   ) -> Answer<SupervisorAccount> {
-    Self::answered(
-      self
-        .request(Method::PUT, &["supervisors", supervisor_name, "accounts", service])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::PUT, &["supervisors", supervisor_name, "accounts", service])
+          .json(body),
+      )
+      .await
   }
 
   /// `PATCH /supervisors/{supervisorName}/accounts/{service}`: Change the fields named of a supervisor's account
@@ -1461,12 +1574,13 @@ impl AgencyClient {
     service: &str,
     body: &SupervisorAccountChange,
   ) -> Answer<SupervisorAccount> {
-    Self::answered(
-      self
-        .request(Method::PATCH, &["supervisors", supervisor_name, "accounts", service])
-        .json(body),
-    )
-    .await
+    self
+      .answered(
+        self
+          .request(Method::PATCH, &["supervisors", supervisor_name, "accounts", service])
+          .json(body),
+      )
+      .await
   }
 
   /// `DELETE /supervisors/{supervisorName}/accounts/{service}`: Remove a supervisor's account on a chat service.
@@ -1475,14 +1589,17 @@ impl AgencyClient {
     supervisor_name: &str,
     service: &str,
   ) -> Answer<SupervisorAccountRemoved> {
-    Self::answered(self.request(Method::DELETE, &["supervisors", supervisor_name, "accounts", service]))
+    self
+      .answered(self.request(Method::DELETE, &["supervisors", supervisor_name, "accounts", service]))
       .await
   }
 
   /// `GET /supervisors/{supervisorName}/settings`: A supervisor's settings, its system prompt and its room
   /// sessions.
   pub async fn get_supervisor_settings(&self, supervisor_name: &str) -> Answer<SupervisorSettings> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "settings"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "settings"]))
+      .await
   }
 
   /// `PATCH /supervisors/{supervisorName}/settings`: Change a supervisor's reference switch, persona,
@@ -1492,19 +1609,24 @@ impl AgencyClient {
     supervisor_name: &str,
     body: &SupervisorSettingsChange,
   ) -> Answer<SupervisorSettings> {
-    Self::answered(self.request(Method::PATCH, &["supervisors", supervisor_name, "settings"]).json(body))
+    self
+      .answered(self.request(Method::PATCH, &["supervisors", supervisor_name, "settings"]).json(body))
       .await
   }
 
   /// `GET /supervisors/{supervisorName}/sleep`: Whether a supervisor sleeps, at what hour, and its record.
   pub async fn get_supervisor_sleep(&self, supervisor_name: &str) -> Answer<SupervisorSleep> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "sleep"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "sleep"]))
+      .await
   }
 
   /// `GET /supervisors/{supervisorName}/typed-turn`: The turn a person typed into a supervisor's program that
   /// it is on now.
   pub async fn get_supervisor_typed_turn(&self, supervisor_name: &str) -> Answer<SupervisorTypedTurn> {
-    Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "typed-turn"])).await
+    self
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "typed-turn"]))
+      .await
   }
 
   /// `PUT /supervisors/{supervisorName}/sleep`: Set whether a supervisor sleeps and its own hour.
@@ -1513,7 +1635,9 @@ impl AgencyClient {
     supervisor_name: &str,
     body: &SupervisorSleepChange,
   ) -> Answer<SupervisorSleep> {
-    Self::answered(self.request(Method::PUT, &["supervisors", supervisor_name, "sleep"]).json(body)).await
+    self
+      .answered(self.request(Method::PUT, &["supervisors", supervisor_name, "sleep"]).json(body))
+      .await
   }
 
   /// `POST /supervisors/{supervisorName}/resets`: Start a supervisor afresh in the ranges named; dryRun counts it
@@ -1523,11 +1647,13 @@ impl AgencyClient {
     supervisor_name: &str,
     body: &SupervisorResetAsk,
   ) -> Answer<SupervisorReset> {
-    Self::answered(self.request(Method::POST, &["supervisors", supervisor_name, "resets"]).json(body)).await
+    self
+      .answered(self.request(Method::POST, &["supervisors", supervisor_name, "resets"]).json(body))
+      .await
   }
 
   /// `GET /nodes`: The nodes the node service keeps, each with whether it takes jobs.
   pub async fn list_nodes(&self) -> Answer<WorkNodeList> {
-    Self::answered(self.request(Method::GET, &["nodes"])).await
+    self.answered(self.request(Method::GET, &["nodes"])).await
   }
 }

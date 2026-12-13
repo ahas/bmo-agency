@@ -13,8 +13,8 @@ use policy::prompt_layers::{Kind, PROMPT_LAYERS};
 use serde_json::{Value, json};
 use tool_call::account_service::{AccountService, Mode};
 
-/// The chain as agency asks it: the account service's address and token, agency named as the unit declaring its
-/// kinds (bmo-chat's `docs/chain.md`).
+/// The chain as agency asks it: the account service's address and token, agency's key beside the token where it
+/// holds one, agency named as the unit declaring its kinds (bmo-chat's `docs/chain.md`).
 pub fn of(service: &AccountService) -> Chain {
   Chain::new(
     &service.address,
@@ -23,6 +23,7 @@ pub fn of(service: &AccountService) -> Chain {
     Duration::from_secs(PROMPT_LAYERS.ask_seconds),
   )
   .with_road(bmo_app_transport::apply)
+  .keyed(service.key.clone())
 }
 
 /// Every kind agency declares: the prompt layers' and the organisation's.

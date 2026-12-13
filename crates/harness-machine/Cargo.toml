@@ -21,6 +21,7 @@ doctest = false
 [dependencies]
 bmo-app-transport.workspace = true
 clap.workspace = true
+credential.workspace = true
 dotenvy.workspace = true
 libc.workspace = true
 policy = { path = "../policy" }

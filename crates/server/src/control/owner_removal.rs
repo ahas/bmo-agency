@@ -15,7 +15,7 @@ use store::{all, one, run};
 
 use super::supervisor_removal::{Left, remove};
 use super::supervisor_reset::{reset_whole, to_its_end};
-use super::{Bearer, Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer};
 use crate::account_isolation::Isolation;
 use crate::order_run::dispatch;
 use crate::places::Ground;
@@ -87,11 +87,11 @@ fn forbidden() -> Refused {
   .with_code("forbidden")
 }
 
-/// A platform administrator's call: the control token with an `Owner-Key` naming a person the account service's
+/// A platform administrator's call: a service's call (the control token or a key judged at the door) with an `Owner-Key` naming a person the account service's
 /// relations answer `admin` on the platform (docs/api.md, 「Who a caller acts for」). `Owner-Role` vouches for no
 /// standing.
 fn administrator(call: &Call) -> impl std::future::Future<Output = Result<(), Refused>> + Send + 'static {
-  let control = *call.bearer() == Bearer::Control;
+  let control = call.bearer().is_service();
   let acting = crate::access::Acting::of(call);
   let ground = call.shared_ground();
 

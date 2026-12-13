@@ -650,6 +650,13 @@ pub async fn spec(
   // An account's isolation node is this machine's under a user of its own, reached with neither SSH nor a hub
   // (docs/account-isolation.md, 「The link」).
   let isolation = crate::account_isolation::Isolation::of_node(node);
+
+  if isolation.is_none()
+    && let Err(refused) = crate::verbs::work_node::judge_reach(&roots.data, node).await
+  {
+    return Ok(Err(refused.to_string()));
+  }
+
   let ssh = match &isolation {
     Some(_) => None,
     None => nodes.ssh_login(node).await?,

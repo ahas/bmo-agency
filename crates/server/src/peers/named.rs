@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use credential::Credential;
+
 fn setting<'a>(vars: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
   vars.get(name).map(String::as_str).map(str::trim).filter(|value| !value.is_empty())
 }
@@ -36,4 +38,28 @@ pub fn address(vars: &BTreeMap<String, String>, variable: &str) -> Option<String
   }
 
   setting(vars, variable).map(|url| url.trim_end_matches('/').to_owned())
+}
+
+/// The credential a unit of the migrated set is called with (the receiver, the job service's shared caller): agency's own
+/// key, `service:agency`, where the data root holds one, with the token the deployment names for it as the old token
+/// a refusal of the key is asked again under (the `credential` crate); else that token alone. A ground a test stands
+/// reaches no peer.
+pub fn service_credential(
+  vars: &BTreeMap<String, String>,
+  callee: &'static str,
+  variable: &str,
+  file: &str,
+) -> Option<Credential> {
+  if test_ground(vars) {
+    return None;
+  }
+
+  let old = token(vars, variable, file);
+  let key = setting(vars, "BMO_DATA_DIR")
+    .and_then(|root| tool_call::account_service::identity_key(std::path::Path::new(root)));
+
+  match key {
+    Some(key) => Some(Credential::new(callee, key).or_old(old)),
+    None => old.map(|old| Credential::new(callee, old)),
+  }
 }

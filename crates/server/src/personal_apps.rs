@@ -345,7 +345,8 @@ pub async fn read_secrets(
       return Err(Fault::Refused(format!("{name:?} is no secret's name")));
     }
 
-    let space = crate::secret_spaces::holding(&spaces, &ground.roots.data, name);
+    let space = crate::secret_spaces::holding(&spaces, &ground.roots.data, name)
+      .unwrap_or_else(|| tool_call::secret_space::SecretSpace::Person(account.to_owned()));
     let bytes = std::fs::read(space.folder(&ground.roots.data).join(name))
       .map_err(|_| Fault::SecretMissing(name.clone()))?;
 

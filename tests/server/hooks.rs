@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::support::grounds::ground_on;
 use crate::support::scratch::Scratch;
+use crate::support::bearers::{Callee, KEY, OLD, carrying, data_root_with_key};
 
 struct Pick;
 
@@ -493,4 +494,50 @@ async fn a_hand_over_is_taken_where_nobody_follows_it_and_not_where_its_keeper_d
     .expect("nothing here answers job-session-handed-over");
 
   assert!(!hooks.ask::<SessionHandedOver>("a-session".to_owned()).await);
+}
+
+#[tokio::test]
+async fn a_consumer_on_this_machine_is_asked_under_agency_s_key_with_its_token_behind_it() {
+  let root = data_root_with_key();
+
+  for (callee, asked) in [(Callee::old(401).await, &[KEY, OLD][..]), (Callee::new().await, &[KEY][..])] {
+    let hooks = Hooks::default();
+    let token = Some(OLD.to_owned());
+
+    // The key is the hooks' to read, whether it was set before a consumer registered or after.
+    register_remote::<Pick>(
+      &hooks,
+      Remote {
+        url: format!("{}/hook", callee.address),
+        token,
+      },
+    )
+    .unwrap();
+    hooks.under_key(root.path());
+    hooks.ask::<Pick>(3).await;
+
+    assert_eq!(callee.bearers(), carrying(asked));
+  }
+}
+
+#[tokio::test]
+async fn a_consumer_off_the_loopback_is_never_sent_agency_s_key() {
+  let root = data_root_with_key();
+  let callee = Callee::old(401).await;
+  let hooks = Hooks::default();
+  // The wildcard address reaches this machine and is no loopback address.
+  let url = format!("{}/hook", callee.address.replace("127.0.0.1", "0.0.0.0"));
+
+  hooks.under_key(root.path());
+  register_remote::<Pick>(
+    &hooks,
+    Remote {
+      url,
+      token: Some(OLD.to_owned()),
+    },
+  )
+  .unwrap();
+  hooks.ask::<Pick>(3).await;
+
+  assert_eq!(callee.bearers(), carrying(&[OLD]));
 }

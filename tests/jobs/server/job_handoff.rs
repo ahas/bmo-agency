@@ -510,6 +510,7 @@ async fn job_on(scratch: &Scratch, home: &std::path::Path, id: i64, item: i64, p
 async fn a_running_job_whose_model_changed_opens_its_next_session_on_the_handoff_its_last_session_wrote() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let handoff =
@@ -704,6 +705,7 @@ async fn a_review_turn_whose_session_record_is_gone_opens_on_the_handoff_its_rec
 {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let mut log = RunLog::new(Target {
@@ -827,6 +829,7 @@ async fn a_review_turn_whose_prefix_moved_mid_job_asks_its_session_for_the_hando
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let handoff = "Done: stage one. Found: the fixture lacks the field. Left: stage two, in tests/area.rs.";

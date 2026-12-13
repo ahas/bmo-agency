@@ -138,6 +138,7 @@ async fn held_for(scratch: &Scratch, id: i64) -> Option<String> {
 async fn a_launch_lends_each_repository_its_item_names_on_the_job_s_branch_and_names_them_in_its_prompt() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let (web, ui) = (home.path().join("web"), home.path().join("ui"));
@@ -573,6 +574,7 @@ async fn a_lent_library_and_its_lent_consumer_reach_one_another_until_they_are_g
 async fn a_machine_at_its_count_of_jobs_still_makes_a_checkout_for_a_loan() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
   let ground = seeded_with(scratch.db(), home.path(), &vars).await;
   let ui = home.path().join("ui");

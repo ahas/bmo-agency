@@ -180,19 +180,21 @@ here.
 - **A unit's caller is answered the unit's space,** `env/units/<unit>/`, where its agent row stands filed under an
   organisation unit, whatever account it otherwise acts for; no standing is read for it.
 - **A person's secrets are read from their own space,** `env/users/<account>/`, **and, where the account service's
-  relations answer them `admin` on the platform, from the platform's beside it,** the space the console's secret
+  relations answer them `viewer` on `agency/secret-space:platform`, which a platform administrator holds, from the
+  platform's beside it,** the space the console's secret
   store writes a platform administrator's secrets to unless it is asked for their own folder. A secret agency's
   server reads by name is taken from the first of the two holding it; a session record, whose tools read one
   folder, names the store's space for them, the platform's for a platform administrator and their own for anyone
   else. A standing the account service does not answer leaves a person their own space alone. Nothing is moved
   between the spaces: the store keeps each where it wrote it.
-- **What no account owns is the platform's,** in `env/` itself: a key file of the deployment's own, a caller of no
-  account, a row of supply or a registration no account owns.
+- **What no account owns is the platform's,** in `env/` itself: a key file of the deployment's own, a row of supply or
+  a registration no account owns. It is read only for a key that holds `viewer` on `agency/secret-space:platform`
+  (`docs/account-isolation.md`, 「Relations」); a caller of no account and no unit is answered no space by this rule.
 - **A secret's address** is its path under `env/`: the name alone in the platform space, `users/<account>/<name>`
   in a person's, `units/<unit>/<name>` in a unit's. A key file a row keeps is that address, named as the row is
   written; the model gateway names each owner's space as it reads its rows (`docs/own-llm.md`, 「Personal
   members」).
-- **A person is never shown the platform space unless the relations answer them `admin` on the platform:** no
+- **A person is never shown the platform space unless the relations answer them `viewer` on it:** no
   other answer made for them names a path under it or says whether a file stands there.
 
 ## Agency's server as a tool reaches it
@@ -271,7 +273,8 @@ here.
   the record names in `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, into English, bounded at two minutes; what the
   gate answered goes into the run's turn, and the words as written where it answered nothing in time or the
   record names no gate, each told once on the tool's error stream (`docs/worker-language.md`, 「What agency
-  translates on the way in」). The slot's title keeps the words as written.
+  translates on the way in」). The slot's title keeps the words as written. The gate and the receiver are asked
+  under agency's key, and once more under their own token where they refuse it 401 or 403.
 - **An app names a personal app of the person the session acts for** (`docs/person-nodes.md`, 「Personal apps」):
   its name, a lower-case letter, then lower-case letters, digits and `_`, which is the tool's and its entry's. The
   run works in that app's folder of 'my apps', `my-apps/<name>` under the data root, which the person's PC reads as
@@ -553,8 +556,8 @@ here.
   4. Where no such mail comes within the wait, or no mail account carries the login's address, or the mail
      service cannot be asked, the call ends before any card is entered, as a person's step below.
   - No code or link leaves the tool: none is answered, written to its error stream or kept.
-  - The tool needs no capability or grant of the tool host for it: it reaches the mail service directly, with
-    the mail unit's own token.
+  - The tool needs no capability or grant of the tool host for it: it reaches the mail service directly, under
+    agency's key with the mail unit's own token behind it.
 - **The tool does nothing a person must do, and stops where the platform asks for one:**
   - **a human check, or a sign-in check no mail approved.** Where DeepSeek shows a human check, or holds the
     sign-in for a check the mailbox did not approve, the call ends before any card is entered, saying so. The

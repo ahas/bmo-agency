@@ -201,6 +201,12 @@ pub struct Recourse {
 }
 
 impl Refused {
+  /// A refusal of agency's own helpers answered under the status and the code it carries, where a plain conversion
+  /// says it as an unexpected failure.
+  pub fn kept(refusal: crate::Refusal) -> Self {
+    Self::new(refusal.status, refusal.detail).with_code(refusal.code)
+  }
+
   /// A refusal under the status the route gives it.
   pub fn new(status: StatusCode, error: impl Into<String>) -> Self {
     Self {
@@ -386,8 +392,11 @@ pub struct Call {
 /// Whom a request comes from, as its bearer token says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Bearer {
-  /// The control token's holder, who reaches every route.
+  /// The control token's holder, who reaches every route: the deployment's token still accepted beside the keys.
   Control,
+  /// A unit calling under its own key: the unit the account service names, which holds the relation the route's
+  /// door asks (`crate::designed`), and a person's call only where it holds `act_for` on them.
+  Caller { caller: String, key: Key },
   /// A run's program by the session token the tool host issued it: the holder its record names, the agent the
   /// run works for, and the capabilities the record holds.
   Run {
@@ -396,10 +405,63 @@ pub enum Bearer {
   },
 }
 
+/// The key a call carried, kept to ask the account service again what the unit holds on an object beside the route's
+/// door; it prints as nothing.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Key(String);
+
+impl std::fmt::Debug for Key {
+  fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    formatter.write_str("Key(..)")
+  }
+}
+
+impl Bearer {
+  /// Whether the call comes from a unit or process of the deployment, by the control token or by a key, rather than
+  /// from a run's program: the one that carries no person but the one it names.
+  pub fn is_service(&self) -> bool {
+    matches!(self, Self::Control | Self::Caller { .. })
+  }
+}
+
 impl Call {
   /// Whom the request comes from.
   pub fn bearer(&self) -> &Bearer {
     &self.bearer
+  }
+
+  /// Whether the calling service holds `relation` on `object`, beside the door of the route the front judged: the
+  /// control token's holder, the deployment's own, holds every one; a unit calling under its key holds what the
+  /// account service answers; a run's program holds none. The account service not answering is refused as
+  /// unchecked.
+  pub fn service_holds(
+    &self,
+    relation: &'static str,
+    object: String,
+  ) -> impl std::future::Future<Output = Result<bool, Refused>> + Send + 'static {
+    let (bearer, ground) = (self.bearer.clone(), self.ground.clone());
+
+    async move {
+      match bearer {
+        Bearer::Control => Ok(true),
+        Bearer::Run { .. } => Ok(false),
+        Bearer::Caller { key, .. } => crate::designed::holds(&ground, &key.0, relation, &object).await,
+      }
+    }
+  }
+
+  /// Whose key a read of the platform's own, its supply or its secret space, is made under: the control token's
+  /// holder is the deployment's own processes and asks under agency's key, a unit calling under its key under that
+  /// one; a run's program reads none and is refused 403.
+  pub fn asker(&self) -> Result<crate::platform_reads::Asker, Refused> {
+    match &self.bearer {
+      Bearer::Control => Ok(crate::platform_reads::Asker::Own),
+      Bearer::Caller { key, .. } => Ok(crate::platform_reads::Asker::Key(key.0.clone())),
+      Bearer::Run { .. } => Err(
+        Refused::new(StatusCode::FORBIDDEN, "A run's program reads no platform's own")
+          .with_code("forbidden"),
+      ),
+    }
   }
 
   /// The ground the server stands on: its store, configuration, peers, events, hooks and trees.
@@ -669,25 +731,50 @@ impl Front {
     self
   }
 
-  /// Whom a request comes from: the control token's holder, or, on a route that takes a run's session token,
-  /// the holder of the record the tool host keeps for the token it carries; none for any other request. An empty
-  /// control token is no token, and matches nothing.
-  async fn bearer(&self, authorization: Option<String>, route: Option<&dyn Answers>) -> Option<Bearer> {
-    let given = authorization?.strip_prefix("Bearer ")?.to_owned();
+  /// Whom a request comes from: the control token's holder; on a route that takes a run's session token, the holder of
+  /// the record the tool host keeps for the token it carries; else a unit calling under its own key, which the account
+  /// service answers by the door of the route and the person the call names (`door`, `person`). A call carrying no
+  /// bearer, or a bearer none of these takes where the account service is not named, is refused 401; a key the
+  /// account service does not hold for the door is refused 403. An empty control token is no token, and matches
+  /// nothing.
+  async fn bearer(
+    &self,
+    authorization: Option<String>,
+    route: Option<&dyn Answers>,
+    person: Option<i64>,
+  ) -> Result<Bearer, Refused> {
+    let unauthorized = || Refused::new(StatusCode::UNAUTHORIZED, "unauthorized");
+    let given = authorization
+      .as_deref()
+      .and_then(|text| text.strip_prefix("Bearer "))
+      .filter(|given| !given.is_empty())
+      .ok_or_else(unauthorized)?
+      .to_owned();
 
     if !self.token.is_empty() && given == self.token {
-      return Some(Bearer::Control);
+      return Ok(Bearer::Control);
     }
 
-    if given.is_empty() || !route.is_some_and(|route| route.takes_run_token()) {
-      return None;
-    }
-
-    crate::lines::token::holder_of(&self.ground, &given)
-      .await
-      .map(|(holder, capabilities)| Bearer::Run {
+    if route.is_some_and(|route| route.takes_run_token())
+      && let Some((holder, capabilities)) = crate::lines::token::holder_of(&self.ground, &given).await
+    {
+      return Ok(Bearer::Run {
         holder,
         capabilities,
+      });
+    }
+
+    // A path no route answers has no door to judge a key by, so any other bearer is refused 401 on it.
+    let door = match route {
+      Some(route) => crate::designed::Door::of(&route.method(), route.path()),
+      None => return Err(unauthorized()),
+    };
+
+    crate::designed::judge(&self.ground, &given, &door, person)
+      .await
+      .map(|caller| Bearer::Caller {
+        caller,
+        key: Key(given),
       })
   }
 }
@@ -708,8 +795,14 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
     .get(header::AUTHORIZATION)
     .and_then(|value| value.to_str().ok())
     .map(str::to_owned);
-  let Some(bearer) = front.bearer(authorization, found.as_ref().map(|(route, _)| *route)).await else {
-    return Refused::new(StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+  let person = request
+    .headers()
+    .get("owner-key")
+    .and_then(|value| value.to_str().ok())
+    .and_then(|text| text.trim().parse::<i64>().ok());
+  let bearer = match front.bearer(authorization, found.as_ref().map(|(route, _)| *route), person).await {
+    Ok(bearer) => bearer,
+    Err(refused) => return refused.into_response(),
   };
 
   // A server that drains takes no new call; its caller asks again once the next server stands

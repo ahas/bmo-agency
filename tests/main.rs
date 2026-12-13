@@ -8,6 +8,7 @@ mod support;
 mod agent_host;
 mod brain_holder;
 mod cache_siren;
+mod credential;
 mod deploy_quiet;
 mod first_lessons;
 mod harness_machine;

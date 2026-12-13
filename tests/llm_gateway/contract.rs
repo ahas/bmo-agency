@@ -20,6 +20,7 @@ use sqlx::postgres::PgConnection;
 use sqlx::{Connection, Executor, Row};
 use tokio::net::TcpStream;
 
+use crate::support::bearers::{Callee, KEY, OLD, carrying, put_key};
 use crate::support::scratch::Scratch;
 
 const GATEWAY_KEY: &str = "gateway-key-0123456789";
@@ -389,6 +390,10 @@ impl World {
     command.env_remove("AGENCY_ARBITER_URL").env_remove("AGENCY_ARBITER_TOKEN_FILE");
     if let Some(master) = &self.master {
       command.env("AGENCY_ARBITER_URL", master);
+      let settings = self.root().join("arbiter.env");
+      if settings.exists() {
+        command.env("AGENCY_ARBITER_TOKEN_FILE", settings);
+      }
     }
     command
       .env_remove("LLM_GATEWAY_STALL_MS")
@@ -1400,6 +1405,24 @@ async fn master_standin(held: Vec<Value>) -> (String, Shared) {
   (address, shared)
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_master_is_asked_under_agency_s_key_and_once_more_under_its_token_where_it_refuses_the_key() {
+  let master = Callee::old(401).await;
+  let mut world = World::new(&format!("{PAIR}{CARDED}")).await;
+  put_key(&world.root().join("data"), KEY);
+  private(&world.root().join("arbiter.env"), &format!("CARD_MASTER_TOKEN={OLD}\n"), 0o600);
+  world.master = Some(master.address.clone());
+  let _world = world.start().await;
+
+  let bound = Instant::now() + Duration::from_secs(20);
+  while master.bearers().len() < 2 {
+    assert!(Instant::now() < bound, "the master was never asked: {:?}", master.heard());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  assert_eq!(&master.bearers()[..2], carrying(&[KEY, OLD]).as_slice());
+}
+
 async fn carded_world(held: Vec<Value>) -> (World, Shared) {
   let (address, master) = master_standin(held).await;
   let mut world = World::new(&format!("{PAIR}{CARDED}")).await;
@@ -2274,4 +2297,54 @@ async fn the_costs_route_writes_one_request_record_each_and_takes_the_gateways_k
       }),
     ]
   );
+}
+
+// The account service standing in: `key-unit` is a unit's that holds the gateway, `key-other` a unit's that does not.
+async fn unit_keys(axum::Json(asked): axum::Json<Value>) -> axum::Json<Value> {
+  let holds =
+    asked["key"] == "key-unit" && asked["relation"] == "editor" && asked["object"] == "agency/gateway:*";
+
+  axum::Json(json!({ "caller": "unit-a", "holds": holds }))
+}
+
+#[tokio::test]
+async fn a_unit_s_key_reaches_the_names_no_one_owns_and_the_request_routes_alone() {
+  let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let app = axum::Router::new().route("/callers/check", axum::routing::post(unit_keys));
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let world = World::new(&format!(
+    "{PAIR}{SINGLE}UPDATE registered_models SET owner_account = 7 WHERE name = 'pair-0-1';"
+  ))
+  .await;
+  private(
+    &world.root().join("data/env/web.env"),
+    &format!("WEB_ADDRESS={address}\nWEB_TOKEN=token\n"),
+    0o600,
+  );
+  let world = world.start().await;
+  world.serving(None).await;
+
+  let unit = bearer("key-unit");
+  let ask = async |key: &str, path: &str, model: &str| {
+    let body = format!(r#"{{"model":"{model}"}}"#);
+
+    world.ask("POST", path, &[("authorization", key)], &body).await
+  };
+
+  let (status, _, body) = ask(&unit, "/v1/chat/completions", "single").await;
+  assert_eq!(status, 200, "{body}");
+  let asked: Value = serde_json::from_str(&body).unwrap();
+  assert_eq!(asked["headers"]["authorization"], bearer(GATEWAY_KEY), "the unit's key goes no further");
+  assert_eq!(asked["headers"]["x-bmo-payer"], "platform");
+
+  let (status, _, body) = ask(&unit, "/v1/chat/completions", "pair-0-1").await;
+  assert_eq!(status, 403, "a name a person owns: {body}");
+
+  let (status, _, body) = ask(&unit, "/model/new", "single").await;
+  assert_eq!(status, 403, "a route of the gateway's own key: {body}");
+  assert!(body.contains("gateway-key-only"), "{body}");
+
+  assert_refused(ask(&bearer("key-other"), "/v1/chat/completions", "single").await);
 }

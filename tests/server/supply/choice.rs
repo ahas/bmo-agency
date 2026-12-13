@@ -37,6 +37,7 @@ fn closed(choice: Choice) -> (String, String) {
 async fn the_deployment_s_own_runs_go_out_unreserved_and_unasked() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = ground_on(scratch.db().clone(), home.path());
   let consumer = Consumer::stand().await;
 

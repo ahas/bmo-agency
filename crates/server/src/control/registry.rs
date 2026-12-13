@@ -18,6 +18,7 @@ use policy::registry::{REGISTRY, WholeBounds};
 use regex::Regex;
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait};
 use serde_json::{Value, json};
+use tool_call::account_service::identity_key;
 
 use super::Refused;
 use super::fault::{Fault, refused};
@@ -245,10 +246,18 @@ pub async fn registration_health<C: ConnectionTrait>(
   Ok(health)
 }
 
+/// The arbiter's master the variables name through `variable`, asked under agency's key where `data_root` holds one;
+/// none where no address is named or it does not read.
+pub fn card_master(data_root: &Path, variable: impl Fn(&str) -> Option<String>) -> Option<Master> {
+  let address = MasterAddress::read(variable).ok().flatten()?;
+
+  Some(Master::new(address.under_held(identity_key(data_root).as_deref())))
+}
+
 // The health of a card service as the arbiter's master shows it, none where the master is named nowhere,
 // cannot be read or places no such service.
 async fn card_health(data_root: &Path, service: &str) -> Option<EngineHealth> {
-  let master = Master::new(MasterAddress::of_process().ok().flatten()?);
+  let master = card_master(data_root, |name| std::env::var(name).ok())?;
   let standing = master.standing(service).await.ok().flatten()?;
   let addresses: Vec<engine_health::Address> = standing
     .instances

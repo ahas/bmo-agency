@@ -3993,11 +3993,12 @@ them run a browser, and whose a place is.
   the failure and close the question `unsent`. One seat holds one ask and one item stands one ask, so an item is
   asked about once however many seats could take it; the seat asks nothing else while its ask stands open, and
   the next seat asks when that one closes.
-- **The ask goes out under the supervisors' own caller, and nothing else of the take does.** The caller is
-  `BMO_JOB_CHAT_TOKEN`, or the file `BMO_JOB_CHAT_TOKEN_FILE` names, the one the service's settings mark as
-  supervising the work: it takes a question the supervisor alone answers from that caller alone and answers any
-  other 403 `not-the-addressee`. Every other road the take works goes under the deployment's own token, which the
-  service answers alike on them: the question's withdrawal and its `unsent` close, which move its state and name no
+- **The ask goes out under the supervisors' own caller, and nothing else of the take does.** The caller is one
+  the service marks as supervising the work: agency's key, whose unit the service's relations make a member of its
+  supervisors, with the token `BMO_JOB_CHAT_TOKEN`, or the file `BMO_JOB_CHAT_TOKEN_FILE` names, behind it. The
+  service takes a question the supervisor alone answers from that caller alone and answers any
+  other 403 `not-the-addressee`. Every other road the take works goes under agency's key with the deployment's own
+  token behind it, which the service answers alike on them: the question's withdrawal and its `unsent` close, which move its state and name no
   addressee; the readings the ask is worded from, of items, queues, notes and work orders; the two roads that write
   an item's labels; and the lease, whose holder it reads only for an item a caller raises from another. The answer
   is not read at all, but comes on the service's event, and neither the reminder nor the refusal told back is a

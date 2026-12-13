@@ -13,6 +13,7 @@ doctest = false
 
 [dependencies]
 bmo-app-transport.workspace = true
+credential.workspace = true
 reqwest.workspace = true
 schemars.workspace = true
 serde.workspace = true

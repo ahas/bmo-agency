@@ -1206,6 +1206,7 @@ fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 async fn a_worker_role_s_turn_on_a_gateway_road_holds_the_worker_line_s_tools_and_servers() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let machine = machine(home.path());
 
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
@@ -1255,6 +1256,7 @@ async fn a_worker_role_s_turn_on_a_gateway_road_holds_the_worker_line_s_tools_an
 async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let machine = machine(home.path());
 
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
@@ -1310,6 +1312,7 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let machine = machine(home.path());
 
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
@@ -1392,6 +1395,7 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
 async fn a_voyager_s_turn_on_a_gateway_road_holds_the_web_bundles_and_the_eye_and_research() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let machine = machine(home.path());
 
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
@@ -1490,6 +1494,7 @@ fn block_of(answered: &[String]) -> Value {
 async fn a_job_on_a_registered_model_is_held_where_its_final_answer_is_a_tool_call_written_as_text() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let machine = machine(home.path());
 
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();

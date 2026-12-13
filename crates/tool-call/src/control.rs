@@ -7,15 +7,24 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
+use credential::Credential;
+
 const DEFAULT_PORT: u16 = 3220;
 const PORT: &str = "AGENCY_CONTROL_PORT";
 const TOKEN: &str = "AGENCY_CONTROL_TOKEN";
 
-/// Where agency's control routes answer, and the token they are asked with.
+// What agency's server is called in what is said of it.
+const SERVER: &str = "agency server";
+
+/// Where agency's control routes answer, and the credential they are asked with: the key every process of agency
+/// calls under (`service:agency`) where the data root holds one, with the control token the deployment still
+/// accepts beside it as the old token a refusal of the key is asked again under (the `credential` crate); else the
+/// control token alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Control {
   pub port: u16,
   pub token: String,
+  pub old_token: Option<String>,
 }
 
 impl Control {
@@ -44,23 +53,51 @@ impl Control {
     };
     // The token by value, else the file its `_FILE` variable names.
     let token_file = format!("{TOKEN}_FILE");
-    let token = match (named(TOKEN), named(&token_file)) {
-      (Some(token), _) => token,
+    let control = match (named(TOKEN), named(&token_file)) {
+      (Some(token), _) => Some(token),
       (None, Some(file)) => {
         let token = std::fs::read_to_string(&file)
           .map_err(|why| format!("{token_file} names {file}, which cannot be read: {why}"))?;
 
         match token.trim() {
           "" => return Err(format!("{token_file} names {file}, which holds no token")),
-          token => token.to_owned(),
+          token => Some(token.to_owned()),
         }
       }
-      (None, None) => {
-        return Err(format!("agency's control token is named by neither {TOKEN} nor {token_file}"));
+      (None, None) => None,
+    };
+
+    // The key first, the control token behind it.
+    let (token, old_token) = match crate::account_service::identity_key(data_root) {
+      Some(key) => {
+        let old = control.filter(|control| *control != key);
+
+        (key, old)
+      }
+      None => {
+        let control = control
+          .ok_or_else(|| format!("agency's control token is named by neither {TOKEN} nor {token_file}"))?;
+
+        (control, None)
       }
     };
 
-    Ok(Self { port, token })
+    Ok(Self {
+      port,
+      token,
+      old_token,
+    })
+  }
+
+  /// The credential a call is made under.
+  pub fn credential(&self) -> Credential {
+    Credential::new(SERVER, self.token.clone()).or_old(self.old_token.clone())
+  }
+
+  /// `request` sent under the credential: the key, and once more the old token where the server refuses the key
+  /// 401 or 403.
+  pub async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
+    credential::send(Some(&self.credential()), request).await
   }
 
   /// The base address the control routes stand at.

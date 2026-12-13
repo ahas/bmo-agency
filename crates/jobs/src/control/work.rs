@@ -2145,7 +2145,7 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
         spent: None,
       };
 
-      if let Err(why) = run_ledger::close(&ground.db, run_id, &closing).await {
+      if let Err(why) = run_ledger::end(ground, run_id, &closing).await {
         println!("job {id}: its run {run_id} was not closed: {why:?}");
       }
     }
@@ -5211,7 +5211,7 @@ async fn closed(
     spent,
   };
 
-  if let Err(NotClosed::Store(why)) = run_ledger::close(&ground.db, ledger, &closing).await {
+  if let Err(NotClosed::Store(why)) = run_ledger::end(ground, ledger, &closing).await {
     eprintln!("run {ledger}: the job's run could not be closed in the ledger: {}", why.detail);
   }
 }

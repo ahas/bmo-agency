@@ -323,6 +323,30 @@ pub async fn close<C: ConnectionTrait>(db: &C, id: i64, closing: &Closing) -> Re
   })
 }
 
+/// Opens a run and, where its agent is an account's, writes the right of the run to act for its owner at once
+/// (docs/account-isolation.md, 「Relations」), answering its id. The right stands from the moment the run does, and a
+/// store the relation could not be written to leaves the run open and the beat of `relations::reconcile_runs` to
+/// write it.
+pub async fn start(ground: &Ground, opening: &Opening) -> Result<i64, Refusal> {
+  let id = open(&ground.db, opening).await?;
+
+  crate::relations::settle_run(ground, id).await;
+
+  Ok(id)
+}
+
+/// Closes a run that is still open and takes away its right to act for its owner at once. A run closed before
+/// keeps its closing, and its right is taken away all the same.
+pub async fn end(ground: &Ground, id: i64, closing: &Closing) -> Result<(), NotClosed> {
+  let closed = close(&ground.db, id, closing).await;
+
+  if !matches!(closed, Err(NotClosed::Store(_))) {
+    crate::relations::settle_run(ground, id).await;
+  }
+
+  closed
+}
+
 // What a run is read with.
 const RUN_FIELDS: &str = r#""id", "agent", "chat_id", "work_unit", "owner_account", "owner_unit", "title", "depth",
   "started_at", "finished_at", "outcome",
@@ -601,7 +625,7 @@ pub async fn launch(ground: &Ground, id: i64, launch: Launch) -> Result<(), NotL
     spent: None,
   };
 
-  if let Err(NotClosed::Store(why)) = close(&ground.db, id, &closing).await {
+  if let Err(NotClosed::Store(why)) = end(ground, id, &closing).await {
     eprintln!("{}: the run's row could not be closed: {}", run.work_unit, why.detail);
   }
 

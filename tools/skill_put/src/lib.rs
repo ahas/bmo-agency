@@ -62,8 +62,7 @@ pub async fn put_with(control: &Control, session: &Session, input: PutInput) -> 
     "remove" => reqwest::Client::new().delete(address),
     other => return Answer::failure(format!("{other} is no action: one of {}", ACTIONS.join(", "))),
   };
-  let request = request.bearer_auth(&control.token);
-  let answered = match request.send().await {
+  let answered = match control.send(request).await {
     Ok(answered) => answered,
     Err(why) => {
       return Answer::failure(format!("agency could not be asked to {action} the skill {name}: {why}"));

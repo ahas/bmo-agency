@@ -1,12 +1,17 @@
 //! GitHub's deliveries of pull request events (docs/pull-request-reviews.md, 「The delivery」; docs/api.md,
-//! 「pull request reviews」): checked against the webhook secret, answered at once, and acted on after.
+//! 「pull request reviews」): checked against the webhook secret, judged by the relation of `service:github`, answered at
+//! once, and acted on after.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer};
+use crate::relations::{Relation, Subject, Tuple, holds};
 use crate::watches::pull_requests::{act, holders, read_delivery, secret, signed};
+
+/// What `service:github` must hold `editor` on for a signed delivery to be taken.
+pub const DOOR: &str = "agency/route:github";
 
 /// One delivery of GitHub's.
 pub struct GithubDelivery;
@@ -31,6 +36,14 @@ impl Route for GithubDelivery {
       return Err(
         Refused::new(StatusCode::UNAUTHORIZED, "the delivery is not signed by the webhook secret")
           .with_code("bad-signature"),
+      );
+    }
+
+    // GitHub holds no key, so once its signature stands the relation of its own subject is asked.
+    if !holds(&ground, &Tuple::new(Subject::Service("github"), Relation::Editor, DOOR)).await? {
+      return Err(
+        Refused::new(StatusCode::FORBIDDEN, format!("service:github holds no editor on {DOOR}"))
+          .with_code("forbidden"),
       );
     }
 

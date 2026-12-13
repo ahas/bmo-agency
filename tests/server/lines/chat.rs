@@ -14,6 +14,7 @@ use policy::chat_line::CHAT_LINE;
 use policy::job_notices::JOB_NOTICES;
 
 use super::token::{PARAGRAPH, tool_host};
+use crate::support::bearers::{KEY, put_key};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
@@ -740,6 +741,10 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   assert_eq!(std::fs::read_to_string(job_file).unwrap(), "job-token-value");
   assert_eq!(std::fs::read_to_string(control_file).unwrap(), "control-token-value");
   assert!(config["mcpServers"]["job"]["env"].get("BMO_JOB_APPROVAL_ACCOUNT").is_none(), "{config}");
+  assert!(config["mcpServers"]["job"]["env"].get("BMO_JOB_KEY_FILE").is_none(), "{config}");
+
+  // Once the data root holds agency's key, the job plugin is handed the file it stands in.
+  put_key(&home.path().join("data"), KEY);
 
   // Another supervisor's configuration carries the same servers, agency's own plugin among them, under its
   // own name, and the job plugin approves as the account its row names.
@@ -764,6 +769,10 @@ async fn the_chat_s_servers_file_items_for_its_agent_and_the_job_plugin_serves_n
   );
 
   assert!(agency.windows(2).any(|pair| pair == ["--agent", "supervisor-agent"]), "{config}");
+
+  let key_file = config["mcpServers"]["job"]["env"]["BMO_JOB_KEY_FILE"].as_str().unwrap();
+
+  assert_eq!(std::fs::read_to_string(key_file).unwrap().trim(), KEY);
   assert!(config["mcpServers"]["job"].is_object(), "{config}");
   assert!(config["mcpServers"]["explorer"].is_object(), "{config}");
 

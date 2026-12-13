@@ -357,7 +357,7 @@ pub async fn top_up_with(
 async fn top_up(session: &Session, input: &TopUpInput) -> Result<Answer, String> {
   let data_root = session.data_root()?;
   let control = Control::read(&data_root, |name| std::env::var(name).ok())?;
-  let agency = AgencyClient::new(&control.base(), control.token)?;
+  let agency = AgencyClient::new(&control.base(), control.token)?.with_old_token(control.old_token);
 
   top_up_with(&agency, &data_root, &Payer::of(&data_root)?, input).await
 }

@@ -60,6 +60,8 @@ pub struct Settings {
 #[serde(deny_unknown_fields)]
 pub struct Relations {
   pub reconcile_seconds: u64,
+  /// The seconds between two passes that set the open runs' rights to act for their owners right.
+  pub run_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]

@@ -57,13 +57,27 @@ crate::moved!(ListPersonNodes);
 /// Who a call sets a record or gives a unit a node as, read as every caller is (docs/api.md, 「Who a caller acts
 /// for」): the person `Owner-Key` names, an administrator where the account service's relations answer them `admin`
 /// on the platform and never by `Owner-Role`; else the deployment's own call.
-fn setter_of(call: &Call) -> impl std::future::Future<Output = Result<Setter, Refused>> + Send + 'static {
+///
+/// A service sets or clears a node record only where it holds `editor` on the node, as the relations name it, or on
+/// every node where none is named (`agency/node:*`).
+fn setter_of(
+  call: &Call,
+  node: Option<&str>,
+) -> impl std::future::Future<Output = Result<Setter, Refused>> + Send + 'static {
   let acting = Acting::of(call);
   let ground = call.shared_ground();
+  let object = format!("agency/node:{}", node.unwrap_or("*"));
+  let holds = call.service_holds("editor", object.clone());
 
   async move {
     Ok(match acting.await? {
-      Acting::Platform => Setter::Deployment,
+      Acting::Service => {
+        if !holds.await? {
+          return Err(forbidden(format!("The calling service holds no editor on {object}")));
+        }
+
+        Setter::Deployment
+      }
       Acting::Person(person) => Setter::Person {
         person,
         administrator: crate::relations::is_admin(&ground, person).await?,
@@ -220,9 +234,9 @@ impl Route for SetPersonNode {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
-    let setter = setter_of(&call).await?;
     let body = call.body().await?;
     let node = node_in(&body)?;
+    let setter = setter_of(&call, Some(&node)).await?;
     let marks = marks_in(&body)?;
     let administrators = account_is_admin(call.ground(), &account).await?;
 
@@ -254,8 +268,8 @@ impl Route for ClearPersonNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
-    let setter = setter_of(&call).await?;
     let node = given(&call, "node");
+    let setter = setter_of(&call, node.as_deref()).await?;
 
     may_clear(call.ground(), setter, &account, node.as_deref()).await?;
 
@@ -411,9 +425,9 @@ impl Route for SetUnitNode {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let unit = unit_of(&call)?;
-    let setter = setter_of(&call).await?;
     let body = call.body().await?;
     let node = node_in(&body)?;
+    let setter = setter_of(&call, Some(&node)).await?;
 
     if let Some(why) =
       person_nodes::refusal(call.ground().peers.node.as_ref(), &node, person_nodes::Marks::default(), true)
@@ -449,9 +463,9 @@ impl Route for ClearUnitNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let unit = unit_of(&call)?;
-    let setter = setter_of(&call).await?;
     let node = given(&call, "node")
       .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "node is required").with_field("node"))?;
+    let setter = setter_of(&call, Some(&node)).await?;
 
     may_give(call.ground(), setter, unit, &node).await?;
 

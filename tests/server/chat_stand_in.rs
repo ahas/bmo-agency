@@ -185,6 +185,7 @@ async fn a_codex_step_with_no_kept_thread_opens_one() {
 #[tokio::test]
 async fn an_openrouter_member_step_stands_claude_code_on_the_gateway() {
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   // A launch on the gateway asks the store whose run it is, for the key its requests carry.
   let scratch = Scratch::new().await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
@@ -243,6 +244,7 @@ async fn an_openrouter_member_step_stands_claude_code_on_the_gateway() {
 #[tokio::test]
 async fn a_gateway_step_opens_its_session_under_the_id_its_run_chose() {
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let scratch = Scratch::new().await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
   let key = ground.roots.data.join("env/llm-gateway.key");
@@ -292,6 +294,7 @@ async fn a_gateway_step_opens_its_session_under_the_id_its_run_chose() {
 #[tokio::test]
 async fn an_anthropic_member_step_keeps_claude_code_s_attribution_block() {
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let scratch = Scratch::new().await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
   let key = ground.roots.data.join("env/llm-gateway.key");
@@ -346,6 +349,7 @@ async fn an_anthropic_member_step_keeps_claude_code_s_attribution_block() {
 #[tokio::test]
 async fn a_job_s_turn_on_the_gateway_carries_its_mark_into_the_place_s_run_and_not_into_the_program() {
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let scratch = Scratch::new().await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
   let key = ground.roots.data.join("env/llm-gateway.key");

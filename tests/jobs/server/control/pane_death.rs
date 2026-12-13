@@ -11,6 +11,7 @@ use agency_server::config::Config;
 use agency_server::places::Ground;
 use harness_providers::Machine;
 
+use crate::support::bearers::{Callee, KEY, OLD, carrying, data_root_with_key};
 use crate::support::scratch::Scratch;
 
 #[tokio::test]
@@ -101,6 +102,52 @@ async fn the_head_loop_starts_pane_head_with_the_agents_name() {
 
   assert!(status.success(), "the loop ends 0 on the one exit it obeys");
   assert_eq!(std::fs::read_to_string(&argument).unwrap().trim(), "worker");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_head_s_death_is_reported_under_the_key_and_again_under_the_control_token_where_it_is_refused() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+  let variables = HashMap::<String, String>::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+  let root = data_root_with_key();
+  let ground = Ground::new(
+    &service,
+    &Machine::with_env(
+      [("HOME".to_owned(), home.path().to_string_lossy().into_owned())],
+      home.path().join("data"),
+    ),
+    None,
+  );
+  let head = home.path().join("bin").join("pane-head");
+  let died = home.path().join("died");
+
+  // A head that dies once, then lets go of the pane.
+  std::fs::create_dir_all(head.parent().unwrap()).unwrap();
+  std::fs::write(&head, format!("#!/bin/sh\n[ -e '{0}' ] && exit 3\n: > '{0}'\nexit 1\n", died.display()))
+    .unwrap();
+  std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+  let command = ground.head_command("worker", home.path());
+
+  for (callee, asked) in [(Callee::old(401).await, &[KEY, OLD][..]), (Callee::new().await, &[KEY][..])] {
+    let _ = std::fs::remove_file(&died);
+    let status = tokio::process::Command::new(&command[0])
+      .args(&command[1..])
+      .env("BMO_HEAD_PAUSE", "0")
+      .env("BMO_DATA_DIR", root.path())
+      .env("AGENCY_CONTROL_PORT", callee.address.rsplit(':').next().unwrap())
+      .env("AGENCY_CONTROL_TOKEN", OLD)
+      .kill_on_drop(true)
+      .status()
+      .await
+      .unwrap();
+
+    assert!(status.success());
+    assert_eq!(callee.bearers(), carrying(asked));
+    assert_eq!(callee.heard()[0].path, "/pane-deaths");
+  }
 }
 
 #[tokio::test]

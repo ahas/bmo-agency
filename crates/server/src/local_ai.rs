@@ -36,9 +36,11 @@ pub fn given_name(account: i64, registration: &str) -> Option<&str> {
 /// in the first of their secret spaces holding it, their own where none does (docs/tools.md, 「Whose secret
 /// space」).
 pub async fn key_file(ground: &crate::places::Ground, account: i64, secret: &str) -> String {
-  let spaces = crate::secret_spaces::of_owner(ground, Some(account)).await;
+  let spaces = crate::secret_spaces::of_person(ground, &account.to_string()).await;
 
-  crate::secret_spaces::holding(&spaces, &ground.roots.data, secret).address(secret)
+  crate::secret_spaces::holding(&spaces, &ground.roots.data, secret)
+    .unwrap_or_else(|| SecretSpace::Person(account.to_string()))
+    .address(secret)
 }
 
 /// The secret's name a key file of the person's names, in their own space or, for an address written before every

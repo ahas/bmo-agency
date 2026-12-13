@@ -32,12 +32,12 @@ fn each_space_names_its_folder_its_addresses_and_its_label() {
   }
 }
 
-// "a unit's caller is answered the unit's space"; "a person their own space whatever their standing"; "what no
-// account owns is the platform's"
+// "a unit's caller is answered the unit's space"; "a person their own space whatever their standing"; a caller no
+// account and no unit owns is answered none, the platform's space being a relation's to give
 #[test]
-fn a_unit_s_caller_takes_its_unit_s_space_a_person_their_own_and_no_account_the_platform_s() {
-  assert_eq!(SecretSpace::of(Some(12), Some("8")), SecretSpace::Unit(12));
-  assert_eq!(SecretSpace::of(Some(12), None), SecretSpace::Unit(12));
-  assert_eq!(SecretSpace::of(None, Some("8")), SecretSpace::Person("8".to_owned()));
-  assert_eq!(SecretSpace::of(None, None), SecretSpace::Platform);
+fn a_unit_s_caller_takes_its_unit_s_space_a_person_their_own_and_no_account_none() {
+  assert_eq!(SecretSpace::of(Some(12), Some("8")), Some(SecretSpace::Unit(12)));
+  assert_eq!(SecretSpace::of(Some(12), None), Some(SecretSpace::Unit(12)));
+  assert_eq!(SecretSpace::of(None, Some("8")), Some(SecretSpace::Person("8".to_owned())));
+  assert_eq!(SecretSpace::of(None, None), None);
 }

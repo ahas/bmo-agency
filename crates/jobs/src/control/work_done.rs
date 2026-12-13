@@ -12,6 +12,8 @@ use store::one;
 
 use agency_server::control::{Bearer, Call, Refused, Route, answer};
 use agency_server::places::Ground;
+use agency_server::relations::{Kind, Relation};
+use agency_server::run_acting::{self, Needs};
 
 fn refused(status: StatusCode, code: &str, error: String) -> Refused {
   Refused::new(status, error).with_code(code)
@@ -24,12 +26,14 @@ pub struct RunningJob {
   pub id: i64,
   pub checkout: String,
   pub holder: String,
+  /// The run its row names, none where it names none.
+  pub run: Option<i64>,
 }
 
 pub async fn running_job(ground: &Ground, bearer: &Bearer, run_name: &str) -> Result<RunningJob, Refused> {
   let job = one(
     &ground.db,
-    r#"SELECT "id", "worker_name", "holder_name" FROM "jobs"
+    r#"SELECT "id", "worker_name", "holder_name", "run_id" FROM "jobs"
        WHERE "run_name" = $1 AND "state" IN ('starting', 'running')
        ORDER BY "id" DESC LIMIT 1"#,
     vec![run_name.into()],
@@ -40,6 +44,7 @@ pub async fn running_job(ground: &Ground, bearer: &Bearer, run_name: &str) -> Re
     id: job.try_get("", "id")?,
     checkout: job.try_get("", "worker_name")?,
     holder: job.try_get("", "holder_name")?,
+    run: job.try_get("", "run_id").ok().flatten(),
   };
 
   if let Bearer::Run { holder, .. } = bearer
@@ -134,7 +139,20 @@ impl Route for SayDone {
     }
 
     let ground = call.ground();
-    let job_id = running_job(ground, call.bearer(), run_name).await?.id;
+    let job = running_job(ground, call.bearer(), run_name).await?;
+    let job_id = job.id;
+
+    // A run's program says it only for a run that is open and stands for an owner who edits the job's holder.
+    if matches!(call.bearer(), Bearer::Run { .. }) {
+      let kind = match agency_server::supervisors::named(&ground.db, &job.holder).await? {
+        Some(_) => Kind::Supervisor,
+        None => Kind::Agent,
+      };
+      let runs = run_acting::of_job(ground, job.run, &job.checkout, run_name).await?;
+
+      run_acting::judge(ground, &runs, &Needs::on(Relation::Editor, &kind.object(&job.holder))).await?;
+    }
+
     let heads =
       crate::job_review::say_done(ground, job_id, live_checks.clone(), parts.clone(), blocked.clone())
         .await?;

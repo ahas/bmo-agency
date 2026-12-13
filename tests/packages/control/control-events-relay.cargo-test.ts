@@ -39,14 +39,14 @@ describe("an event a TypeScript process publishes", () => {
 
     // A token named without a port reaches the server on its default port; a port that is no port is refused.
     process.env.AGENCY_CONTROL_TOKEN = token;
-    expect(controlServer()).toEqual({ port: 3220, token });
+    expect(controlServer()).toEqual({ port: 3220, token, oldToken: null });
     process.env.AGENCY_CONTROL_PORT = "1e3";
     expect(() => controlServer()).toThrow("AGENCY_CONTROL_PORT");
 
     process.env.AGENCY_CONTROL_PORT = String(front!.port);
     process.env.AGENCY_CONTROL_TOKEN = token;
 
-    expect(controlServer()).toEqual({ port: front!.port, token });
+    expect(controlServer()).toEqual({ port: front!.port, token, oldToken: null });
 
     const reading = new AbortController();
     const stream = await fetch(`http://127.0.0.1:${front!.port}/events?kinds=account-login-notice`, {
