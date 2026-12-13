@@ -460,11 +460,13 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
     )
     .await;
 
-  let mark = |provider: &str, model: &str| {
-    json!({ "provider": provider, "model": model, "account": null }).to_string()
-  };
-  let choose = async |kept: String| {
-    scratch.run(r#"UPDATE "supervisors" SET "road_in_use" = $1"#, vec![kept.into()]).await;
+  let choose = async |position: usize| {
+    let path = format!("/supervisors/chat-agent/roads/{position}/use");
+    let (status, answer) = send(reqwest::Method::POST, port, token, &path, json!({})).await;
+
+    assert_eq!((status, &answer["roadInUse"]), (200, &json!(position)), "{answer}");
+
+    answer
   };
   let going = async || get(port, token, "/supervisors/chat-agent/road").await.1["model"].clone();
   let kept = async || {
@@ -489,19 +491,17 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
     ranked(&answer)
   };
 
-  choose(mark("claude-code", "claude-sonnet-5")).await;
+  let chosen = choose(2).await;
 
-  let (_, road) = get(port, token, "/supervisors/chat-agent/road").await;
-
-  assert_eq!(road["model"], json!("claude-sonnet-5"), "{road}");
-  assert_eq!(ranked(&road), ["claude-opus-5", "gpt-5.6-sol", "claude-sonnet-5"]);
-  assert_eq!(get(port, token, "/supervisors/chat-agent").await.1["model"], json!("claude-opus-5"));
+  assert_eq!(ranked(&chosen), ["claude-opus-5", "gpt-5.6-sol", "claude-sonnet-5"]);
+  assert_eq!(chosen["model"], json!("claude-opus-5"), "the row's own fields stay the first road's");
+  assert_eq!(going().await, json!("claude-sonnet-5"));
 
   // The road in use cannot answer, so the walk goes to the top of the list, not to the road ranked after it.
-  choose(mark("codex", "gpt-5.6-sol")).await;
+  choose(1).await;
   assert_eq!(going().await, json!("claude-opus-5"));
 
-  choose(mark("claude-code", "claude-sonnet-5")).await;
+  choose(2).await;
   assert_eq!(
     written(reqwest::Method::POST, "/2/move", json!({ "to": 1 })).await,
     ["claude-opus-5", "claude-sonnet-5", "gpt-5.6-sol"]
@@ -509,6 +509,13 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
   assert_eq!(
     (kept().await, going().await),
     (Some("claude-sonnet-5".into()), json!("claude-sonnet-5"))
+  );
+  assert_eq!(get(port, token, "/supervisors/chat-agent").await.1["roadInUse"], json!(1));
+  assert_eq!(
+    send(reqwest::Method::POST, port, token, "/supervisors/chat-agent/roads/3/use", json!({}))
+      .await
+      .0,
+    404
   );
 
   // A change to the road in use keeps it in use under its new model.
@@ -527,8 +534,13 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
   written(reqwest::Method::DELETE, "/1", json!({})).await;
   assert_eq!((kept().await, going().await), (None, json!("claude-opus-5")));
 
+  // The first road chosen clears the mark.
+  choose(1).await;
+  choose(0).await;
+  assert_eq!((kept().await, going().await), (None, json!("claude-opus-5")));
+
   // The road in use moved to the top is the plain order again.
-  choose(mark("claude-code", "claude-sonnet-5")).await;
+  choose(1).await;
   written(reqwest::Method::POST, "/1/move", json!({ "to": 0 })).await;
   assert_eq!((kept().await, going().await), (None, json!("claude-sonnet-5")));
 }

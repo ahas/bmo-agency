@@ -1411,6 +1411,19 @@ impl AgencyClient {
     .await
   }
 
+  /// `POST /supervisors/{supervisorName}/roads/{position}/use`: Run a supervisor on one road of its list now, the
+  /// list's order unchanged.
+  pub async fn create_supervisor_road_use(
+    &self,
+    supervisor_name: &str,
+    position: i64,
+  ) -> Answer<Supervisor> {
+    let position = position.to_string();
+
+    Self::answered(self.request(Method::POST, &["supervisors", supervisor_name, "roads", &position, "use"]))
+      .await
+  }
+
   /// `GET /supervisors/{supervisorName}/accounts`: A supervisor's accounts on chat services, by service.
   pub async fn list_supervisor_accounts(&self, supervisor_name: &str) -> Answer<SupervisorAccounts> {
     Self::answered(self.request(Method::GET, &["supervisors", supervisor_name, "accounts"])).await

@@ -2061,6 +2061,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/roads/{position}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a supervisor on one road of its list now, the list's order unchanged. */
+        post: operations["useSupervisorRoad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/relays": {
         parameters: {
             query?: never;
@@ -6941,11 +6958,16 @@ export interface components {
              */
             advisor: string | null;
             /**
-             * @description its roads in order, a turn going out on the first that can answer (docs/supervisors.md, 「What a supervisor row
-             *     holds」)
+             * @description its roads by rank (docs/supervisors.md, 「What a supervisor row holds」)
              * @default []
              */
             roads: components["schemas"]["AgentRoad"][];
+            /**
+             * Format: int64
+             * @description the position in `roads` of the road in use, which a turn tries first before the others from the top
+             * @default 0
+             */
+            roadInUse: number;
             /** @description for each provider, whether its prefix is kept warm there */
             warming: {
                 [key: string]: boolean;
@@ -15144,6 +15166,32 @@ export interface operations {
                 "application/json": components["schemas"]["FallbackMove"];
             };
         };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supervisor"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    useSupervisorRoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Answered. */
             200: {

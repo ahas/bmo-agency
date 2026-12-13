@@ -8436,6 +8436,61 @@
         }
       }
     },
+    "/supervisors/{supervisorName}/roads/{position}/use": {
+      "post": {
+        "operationId": "useSupervisorRoad",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Run a supervisor on one road of its list now, the list's order unchanged.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Supervisor"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the road's position, counted from 0"
+            }
+          }
+        ]
+      }
+    },
     "/relays": {
       "post": {
         "operationId": "createRelay",
@@ -23328,8 +23383,14 @@
             "items": {
               "$ref": "#/components/schemas/AgentRoad"
             },
-            "description": "its roads in order, a turn going out on the first that can answer (docs/supervisors.md, 「What a supervisor row\nholds」)",
+            "description": "its roads by rank (docs/supervisors.md, 「What a supervisor row holds」)",
             "default": []
+          },
+          "roadInUse": {
+            "type": "integer",
+            "format": "int64",
+            "description": "the position in `roads` of the road in use, which a turn tries first before the others from the top",
+            "default": 0
           },
           "warming": {
             "type": "object",
@@ -23409,6 +23470,7 @@
           "answerTokens",
           "advisor",
           "roads",
+          "roadInUse",
           "warming",
           "foldRatio",
           "cardRank",

@@ -4632,10 +4632,12 @@ pub struct Supervisor {
   /// the model its program may consult, a model of the provider or a family word; null for none
   #[serde(default)]
   pub advisor: Option<String>,
-  /// its roads in order, a turn going out on the first that can answer (docs/supervisors.md, 「What a supervisor row
-  /// holds」)
+  /// its roads by rank (docs/supervisors.md, 「What a supervisor row holds」)
   #[serde(default)]
   pub roads: Vec<AgentRoad>,
+  /// the position in `roads` of the road in use, which a turn tries first before the others from the top
+  #[serde(default)]
+  pub road_in_use: i64,
   /// for each provider, whether its prefix is kept warm there
   pub warming: BTreeMap<String, bool>,
   /// its compaction threshold

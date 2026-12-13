@@ -50,7 +50,9 @@ person's run goes out inside its road is `docs/supply.md`.
   hold the same provider and model on several accounts, and roads of different providers between them, as
   a subscription login, then an API key, then another login, then another key.
 - **A run goes out on the first road of its list that can take it now** (「Whether a road can answer」 below),
-  judged from the top as the run starts. A road that cannot take it for a clear reason — read before anything
+  judged from the top as the run starts. A supervisor's list is walked from its road in use and then from the top
+  (`docs/supervisors.md`, 「What a supervisor row holds」). A road that cannot take it for a clear reason — read
+  before anything
   goes out, or a turn its provider refused for the credential or a limit (「A road that fails」) — is passed
   over for the next; a road that cannot take it for anything else is waited for, never left
   (`docs/role-agents.md`, 「An agent's roads」).
@@ -64,9 +66,10 @@ person's run goes out inside its road is `docs/supply.md`.
   that road names the same provider, model, effort, thinking and advisor on another account, as a list of logins
   and keys of one provider is meant to be walked. A road of another provider or model is taken by a job's next
   turn (「A road that fails」), never inside the same run. A supervisor's turn walks none: its next turn stands on
-  the first road of its list that answers (`docs/supervisors.md`).
-- **The list is judged from the top every time,** so a row returns to its first road as soon as that road can
-  answer again, and a supervisor's session moves back through its handoff as it moved away.
+  the first road of its walk that answers (`docs/supervisors.md`).
+- **The list is judged from the top every time,** so a row returns to the head of its walk — its first road, or a
+  supervisor's road in use — as soon as that road can answer again, and a supervisor's session moves back through
+  its handoff as it moved away.
 - **A supervisor always holds one road at least.** An agent may hold none and follow the supervisor that asks it
   (「Runs on another's road」 below).
 - **The first road stands for the row where one is read alone:** a listing, a screen or a caller that reads a row's
@@ -121,7 +124,7 @@ person's run goes out inside its road is `docs/supply.md`.
   default of the gateway member or the registration the model is, which is read beside the model
   (「Models a provider holds」); a model of the Claude CLI's catalogue states none, and its thinking is the
   line's own.
-- **A supervisor's turn goes out on the first road of its list that can take it,** and where none can it fails at
+- **A supervisor's turn goes out on the first road of its walk that can take it,** and where none can it fails at
   once and says why. The turn ends failed with one sentence for each road of its list: the road, its reason, the moment it reopens where a window names one, and what a person does
   where only a person can reopen it — an account waiting for a person with the sign-in command and that
   account's own configuration directory, a spent balance where its provider's member says it is topped up.

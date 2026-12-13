@@ -2810,6 +2810,17 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "POST",
+    path: "/supervisors/{supervisorName}/roads/{position}/use",
+    id: "useSupervisorRoad",
+    tag: "supervisors",
+    summary: "Run a supervisor on one road of its list now, the list's order unchanged.",
+    params: &[SUPERVISOR_NAME_IN_PATH, POSITION_IN_PATH],
+    body: None,
+    answers: &[(200, Some("Supervisor"), false)],
+    codes: &["not-found", "bad-request"],
+  },
+  Operation {
+    method: "POST",
     path: "/relays",
     id: "createRelay",
     tag: "relays",

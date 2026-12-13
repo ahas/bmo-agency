@@ -301,6 +301,7 @@ removes both. `road-verbs` is what agency asks a room's road, for a caller that 
 | PATCH | `/supervisors/{supervisorName}/roads/{position}` | Change one road of a supervisor's list. |
 | DELETE | `/supervisors/{supervisorName}/roads/{position}` | Remove one road of a supervisor's list, never its last. |
 | POST | `/supervisors/{supervisorName}/roads/{position}/move` | Move one road of a supervisor's list to another position. |
+| POST | `/supervisors/{supervisorName}/roads/{position}/use` | Run a supervisor on one road of its list now, the list's order unchanged. |
 | GET | `/supervisors/{supervisorName}/settings` | A supervisor's settings, its system prompt and its room sessions. |
 | PATCH | `/supervisors/{supervisorName}/settings` | Change a supervisor's reference switch, persona, generation settings, registration or thinking. |
 | GET | `/supervisors/{supervisorName}/sleep` | Whether a supervisor sleeps, at what hour, and its record. |
@@ -323,7 +324,9 @@ removes both. `road-verbs` is what agency asks a room's road, for a caller that 
   tag」); `icon`, its own icon, the role's where it holds none; `accounts`, its accounts on chat services, each `service`, `number` and `secret` (「Its accounts on chat
   services」); `sessionScope`,
   `turnShape`, `brainFolder`, `repository`, the repository its TODO items go to; its road, `provider`, `model`, `effort`,
-  `thinking`, `thinkingBudget`, `answerTokens` and `advisor` (below), every turn of it going out there; `cardRank`, the rank of the demands of
+  `thinking`, `thinkingBudget`, `answerTokens` and `advisor`, its first road's; `roads`, its roads by rank, and
+  `roadInUse`, the position in them of the road its turns try first (`docs/supervisors.md`, 「What a supervisor row
+  holds」); `cardRank`, the rank of the demands of
   the runs for it, or null; `researchRoad`, the road the researches it asks go out on (`docs/supervisors.md`,
   「The road its researches take」); `warming`, for each provider whether its prefix is kept warm there; `foldRatio`, its
   compaction threshold; `gates`, `voice` and `sampling`; `seeded`, true for a supervisor the deployment seeds,
@@ -659,7 +662,8 @@ removes both. `road-verbs` is what agency asks a room's road, for a caller that 
   the agent may change its roads; a member's change is refused 403 `declared-fixed` on an agent given of a fixed
   declaration, and a person's change of their own agent's 403 `road-choice-withheld` where their chain withholds
   `agency.road-choice`. A supervisor's roads are changed the same way through
-  `/supervisors/{supervisorName}/roads`, which refuses the removal of its last road 422.
+  `/supervisors/{supervisorName}/roads`, which refuses the removal of its last road 422; `POST
+  .../roads/{position}/use` takes no body and puts that road in use, the order unchanged.
 - **`DELETE /roles/{roleName}`** answers 204; 404 `not-found` for a role the store does not hold, and 409
   `conflict` while a run of it goes or waits, or for a role the roles policy names as a default.
 - **`GET /roles/{roleName}/sessions` answers `items`,** the sessions the role's runs opened, newest first, a

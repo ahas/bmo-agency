@@ -106,6 +106,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "answerTokens": road.and_then(|road| road.answer_tokens),
     "advisor": road.and_then(|road| road.advisor.as_ref()),
     "roads": supervisor.ranked(),
+    "roadInUse": supervisor.in_use(),
     "warming": supervisor.warming,
     "foldRatio": supervisor.fold_ratio,
     "cardRank": supervisor.card_rank,
@@ -1083,6 +1084,26 @@ impl Route for SupervisorRoadMove {
 }
 
 crate::moved!(SupervisorRoadMove);
+
+/// `POST /supervisors/{supervisorName}/roads/{position}/use`: the road at that position made the one in use, its
+/// list's order unchanged.
+pub struct SupervisorRoadUse;
+
+impl Route for SupervisorRoadUse {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/supervisors/{supervisorName}/roads/{position}/use";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("supervisorName").unwrap_or_default().to_owned();
+    let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
+    let roads = held.ranked();
+    let mark = Road::of(&roads[road_position(&call, &name, roads.len())?]);
+
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads, Some(mark)).await
+  }
+}
+
+crate::moved!(SupervisorRoadUse);
 
 // Whether the query switches a flag on.
 fn switched(call: &Call, name: &str) -> bool {
