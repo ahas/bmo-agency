@@ -468,11 +468,16 @@ fn harness_servers(
       args.push(Ordered::text(without.join(",")));
     }
 
-    // The chat's own caller token where the deployment names one, so the job service records what the
-    // chat does under the chat's name; the shared token otherwise. Each is handed as the file it stands in,
-    // which a shell in front of the plugin reads, since the plugin takes its token from its environment
-    // alone; one only held by value goes as it is (docs/agent-control.md, 「A token is handed as the file it
-    // stands in」).
+    // The plugin asks under agency's key, handed by the file it stands in where the data root holds one, so the job
+    // service records what the chat does as agency's. Behind the key stands the old token a service that refuses
+    // the key is asked again under: the chat's own caller token where the deployment names one, the shared token
+    // otherwise. Each token is handed as the file it stands in, which a shell in front of the plugin reads, since
+    // the plugin takes its token from its environment alone; one only held by value goes as it is
+    // (docs/agent-control.md, 「A token is handed as the file it stands in」).
+    let key_file = ground.roots.data.join("env").join("identity").join("agency.token");
+    let keyed = key_file
+      .is_file()
+      .then(|| ("BMO_JOB_KEY_FILE", Ordered::text(key_file.to_string_lossy().into_owned())));
     let readable = |variable: &str| {
       env
         .get(&file_variable(variable))
@@ -495,6 +500,7 @@ fn harness_servers(
 
         let mut server_env = vec![("BMO_JOB_TOKEN_FILE", Ordered::text(file))];
         server_env.extend(approving);
+        server_env.extend(keyed);
 
         vec![
           ("type", Ordered::text("stdio")),
@@ -515,6 +521,7 @@ fn harness_servers(
           server_env.push(("BMO_JOB_TOKEN", Ordered::text(token)));
         }
         server_env.extend(approving);
+        server_env.extend(keyed);
 
         if !server_env.is_empty() {
           fields.push(("env", Ordered::map(server_env)));

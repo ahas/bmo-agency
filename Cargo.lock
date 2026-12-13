@@ -16,6 +16,7 @@ dependencies = [
  "base64 0.22.1",
  "bmo-agency-client",
  "bmo-app-transport",
+ "bmo-chain",
  "bmo-gate-client",
  "bmo-job-client",
  "bmo-secret-shapes",
@@ -1086,6 +1087,7 @@ version = "0.0.0"
 dependencies = [
  "bmo-agency-client",
  "chrono",
+ "credential",
  "futures-util",
  "harness-providers",
  "libc",
@@ -2139,6 +2141,7 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "bmo-app-transport",
+ "bmo-chain",
  "futures-util",
  "harness-machine",
  "http-body-util",

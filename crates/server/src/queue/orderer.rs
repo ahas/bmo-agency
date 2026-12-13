@@ -25,6 +25,10 @@ pub const JOB_SERVICE: &str = "job service";
 /// The service's list of items, the one road that changes several at once and merges their labels.
 const LIST_PATH: &str = "/items";
 
+/// The variable naming the supervisors' own token, and the one naming a file that holds it.
+pub const SUPERVISORS_TOKEN: &str = "BMO_JOB_CHAT_TOKEN";
+pub const SUPERVISORS_TOKEN_FILE: &str = "BMO_JOB_CHAT_TOKEN_FILE";
+
 /// Whom a change of an item is told to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Orderer {
@@ -100,9 +104,10 @@ impl JobService {
     Some(Self { url, credential })
   }
 
-  /// The job service under the supervisors' own token: the caller the service's settings mark as supervising the
-  /// work, which is the only caller that asks a person, settles a question put to the supervisor or puts a
-  /// question the supervisor alone answers (its docs/api.md, 「The addressee」).
+  /// The job service as the supervisors' caller, the one that asks a person, settles a question put to the
+  /// supervisor or puts a question the supervisor alone answers (its docs/api.md, 「The addressee」): agency's key,
+  /// whose unit the service's relations make a member of its supervisors, with the supervisors' own token behind
+  /// it as the old token a refusal of the key is asked again under.
   ///
   /// None where the deployment names no supervisors' token, in `BMO_JOB_CHAT_TOKEN` or the file
   /// `BMO_JOB_CHAT_TOKEN_FILE` names. The deployment's shared token is never put in its place: it names no
@@ -111,17 +116,16 @@ impl JobService {
   /// them a move that silently goes nowhere the caller meant. What needs this caller and does not hold it says
   /// so itself, with what to set.
   pub fn of_supervisor(vars: &BTreeMap<String, String>) -> Option<Self> {
-    let (Some(url), Some(token)) = (
+    token(vars, SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE)?;
+
+    let (Some(url), Some(credential)) = (
       address(vars, "BMO_JOB_URL"),
-      token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE"),
+      service_credential(vars, JOB_SERVICE, SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE),
     ) else {
       return None;
     };
 
-    Some(Self {
-      url,
-      credential: Credential::new(JOB_SERVICE, token),
-    })
+    Some(Self { url, credential })
   }
 
   /// A request to the service at `path`, with no credential on it yet: it is sent through `send`.

@@ -436,6 +436,7 @@ async fn mail_service(fake: &Fake) -> MailService {
   MailService {
     address: format!("http://127.0.0.1:{port}"),
     token: MAIL_TOKEN.to_owned(),
+    key: None,
     owner: MAIL_OWNER.to_owned(),
   }
 }

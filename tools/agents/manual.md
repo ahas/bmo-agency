@@ -198,5 +198,5 @@ the `error` sentence says why and `next` the step past it.
 | status 409, `built-in` | A built-in provider is never removed and takes `enabled` alone, and `workspace` where it takes one. |
 | status 400 on a provider, with `field` | Fix the field named (a label taken, a node label twice, an address off its protocol's path, a model unknown or twice) and call again; a change or removal leaving a model something names with no address names what names it, to change first. |
 | status 422 on a provider | Fix what the sentence names, a workspace on a provider that takes none among them. |
-| status 401 | Agency's server refused the deployment's control token; tell the owner. |
+| status 401 | Agency's server refused the tool's credential; tell the owner. |
 | `agency's server did not answer` | Call again once it answers, or tell the owner. |

@@ -5,21 +5,27 @@
 //! reads, lease holds and filings, and the arbiter's master. The published clients of the node service, the brain and
 //! the gate stand in `peers`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::time::Duration;
 
+use agency_server::Service;
+use agency_server::config::Config;
 use agency_server::control::item_filings::filing_credential;
 use agency_server::control::registry::card_master;
 use agency_server::handoff::{Asking, Cause, Handed, ask, tell};
 use agency_server::job_leases::hold_launch;
 use agency_server::outbox::Receiver;
 use agency_server::queue::orderer::JobService;
+use agency_server::verbs::node_service;
 use agency_server::watches::pull_requests::{Delivered, PullRequest, act};
+use deepseek_top_up_tool::MailService;
 use harness_machine::card_master::{Master, MasterAddress};
 use serde_json::json;
 
 use crate::support::bearers::{Callee, KEY, OLD, carrying, data_root_with_key};
+use crate::support::binary;
+use crate::support::scratch::Scratch;
 
 // The settings of a deployment whose receiver and job service stand at `address`, naming the old token for each
 // beside the key of the data root.
@@ -162,7 +168,7 @@ async fn the_job_service_is_asked_again_under_the_old_token_by_every_call_it_is_
   assert_eq!(callee.heard()[5].path, "/leases/7");
   assert_eq!(callee.heard()[4].body, callee.heard()[5].body);
 
-  // The supervisors' own token is no key: it is sent once.
+  // The supervisors' caller asks under the key, with the supervisors' own token behind it and never the shared one.
   let mut chat = vars.clone();
 
   chat.insert("BMO_JOB_CHAT_TOKEN".to_owned(), "supervisors-token".to_owned());
@@ -170,8 +176,14 @@ async fn the_job_service_is_asked_again_under_the_old_token_by_every_call_it_is_
   let supervisor = JobService::of_supervisor(&chat).unwrap();
 
   assert!(supervisor.item(5).await.is_err());
-  assert_eq!(callee.bearers().len(), 7);
-  assert_eq!(callee.bearers()[6].as_deref(), Some("supervisors-token"));
+  assert_eq!(&callee.bearers()[6..], carrying(&[KEY, "supervisors-token"]).as_slice());
+
+  let new = Callee::new().await;
+
+  chat.insert("BMO_JOB_URL".to_owned(), new.address.clone());
+
+  assert!(JobService::of_supervisor(&chat).unwrap().item(5).await.unwrap().is_some());
+  assert_eq!(new.bearers(), carrying(&[KEY]));
 }
 
 #[tokio::test]
@@ -282,8 +294,7 @@ async fn the_master_a_registration_s_health_reads_is_asked_under_the_key_with_it
 }
 
 #[tokio::test]
-async fn an_item_is_filed_under_the_key_with_the_old_token_behind_it_and_under_the_supervisors_token_once()
-{
+async fn an_item_is_filed_under_the_key_with_the_shared_or_the_supervisors_token_behind_it() {
   let root = data_root_with_key();
   let callee = Callee::old(401).await;
   let mut vars = settings(&callee.address, root.path(), true);
@@ -309,7 +320,140 @@ async fn an_item_is_filed_under_the_key_with_the_old_token_behind_it_and_under_t
 
   vars.insert("BMO_JOB_CHAT_TOKEN".to_owned(), "supervisors-token".to_owned());
 
-  assert_eq!(filing(filing_credential(&vars).unwrap()).await, 401, "the supervisors' token is no key");
-  assert_eq!(callee.bearers().len(), 3, "and is sent once");
-  assert_eq!(callee.bearers()[2].as_deref(), Some("supervisors-token"));
+  assert_eq!(
+    filing(filing_credential(&vars).unwrap()).await,
+    401,
+    "this unit takes the shared token alone"
+  );
+  assert_eq!(&callee.bearers()[2..], carrying(&[KEY, "supervisors-token"]).as_slice());
+}
+
+// A verb of `bmo-agency` as a shell runs it against the server `callee` stands in for, the control token named and
+// `run` as the session token of a run where one is given.
+async fn verb(callee: &Callee, root: &Path, args: &[&str], run: Option<&str>) {
+  let port = callee.address.rsplit(':').next().unwrap();
+  let mut command = tokio::process::Command::new(binary::path("bmo-agency"));
+
+  command
+    .args(args)
+    .env("BMO_DATA_DIR", root)
+    .env("AGENCY_CONTROL_PORT", port)
+    .env("AGENCY_CONTROL_TOKEN", OLD)
+    .env("BMO_RUN_NAME", "a-job")
+    .env_remove("BMO_AGENT_PLACE")
+    .env_remove("BMO_MCP_TOKEN")
+    .envs(run.map(|token| ("BMO_MCP_TOKEN", token)))
+    .stdin(std::process::Stdio::null())
+    .kill_on_drop(true);
+  command.output().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_verb_asks_agency_s_server_under_the_key_with_the_control_token_behind_it() {
+  let root = data_root_with_key();
+
+  for args in [&["quiet"][..], &["job", "done", "--live-check", "the list shows"][..]] {
+    let old = Callee::old(401).await;
+
+    verb(&old, root.path(), args, None).await;
+    assert_eq!(old.bearers(), carrying(&[KEY, OLD]), "{args:?}");
+
+    let new = Callee::new().await;
+
+    verb(&new, root.path(), args, None).await;
+    assert_eq!(new.bearers(), carrying(&[KEY]), "{args:?}");
+  }
+
+  // A run's session token names its run, so it is sent as it is.
+  let callee = Callee::old(401).await;
+
+  verb(&callee, root.path(), &["job", "done", "--live-check", "the list shows"], Some(OLD)).await;
+  assert_eq!(callee.bearers(), carrying(&[OLD]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_mcp_server_s_calls_are_made_under_the_key_with_the_control_token_behind_it() {
+  use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+  let root = data_root_with_key();
+  let callee = Callee::old(401).await;
+  let mut child = tokio::process::Command::new(binary::path("bmo-agency"))
+    .args(["mcp", "--url", &callee.address, "--agent", "worker-a"])
+    .env("BMO_DATA_DIR", root.path())
+    .env("AGENCY_CONTROL_TOKEN", OLD)
+    .env_remove("BMO_MCP_TOKEN")
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .kill_on_drop(true)
+    .spawn()
+    .unwrap();
+  let mut input = child.stdin.take().unwrap();
+  let mut answers = BufReader::new(child.stdout.take().unwrap()).lines();
+
+  for message in [
+    json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+      "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "0" } } }),
+    json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+    json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+      "name": "supervisor_account_list", "arguments": { "supervisor": "worker-a" } } }),
+  ] {
+    input.write_all(format!("{message}\n").as_bytes()).await.unwrap();
+  }
+
+  let answered = tokio::time::timeout(Duration::from_secs(30), async {
+    while let Some(line) = answers.next_line().await.unwrap() {
+      let answer: serde_json::Value = serde_json::from_str(&line).unwrap();
+
+      if answer["id"] == 2 {
+        return answer;
+      }
+    }
+
+    panic!("the server ended before it answered");
+  })
+  .await
+  .expect("the tool call is answered");
+
+  drop(input);
+  child.wait().await.unwrap();
+  assert_eq!(callee.bearers(), carrying(&[KEY, OLD]), "{answered}");
+}
+
+#[tokio::test]
+async fn a_node_verb_s_node_service_read_from_the_settings_file_is_asked_under_the_key() {
+  let root = data_root_with_key();
+  let callee = Callee::old(401).await;
+  let scratch = Scratch::new().await;
+  let variables = HashMap::<String, String>::new();
+  let service =
+    Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
+
+  std::fs::write(
+    root.path().join("env/agency.env"),
+    format!("AGENCY_NODE_URL={}\nAGENCY_NODE_TOKEN={OLD}\n", callee.address),
+  )
+  .unwrap();
+
+  // What the stand-in answers is no node list; the bearers are what is read here.
+  let _ = node_service(root.path(), &service).node_rows().await;
+
+  assert_eq!(callee.bearers(), carrying(&[KEY, OLD]));
+}
+
+#[tokio::test]
+async fn the_top_up_reads_the_mail_under_the_key_with_the_mail_token_behind_it() {
+  let root = data_root_with_key();
+
+  for (callee, asked) in [(Callee::old(401).await, &[KEY, OLD][..]), (Callee::new().await, &[KEY][..])] {
+    let mail = MailService::read(root.path(), |name| match name {
+      "BMO_MAIL_ADDRESS" => Some(callee.address.clone()),
+      "BMO_MAIL_TOKEN" => Some(OLD.to_owned()),
+      "BMO_MAIL_OWNER" => Some("1".to_owned()),
+      _ => None,
+    })
+    .unwrap();
+
+    assert_eq!(mail.account_for("owner@example.com").await, None);
+    assert_eq!(callee.bearers(), carrying(asked));
+  }
 }

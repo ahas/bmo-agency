@@ -106,5 +106,5 @@ the `error` sentence says why and `next` the step past it.
 | status 403, `not-in-unit` | A unit's node takes only an account standing in a unit holding it: ask the unit's head, or tell the owner. |
 | status 502, `upstream-failed` | The node service did not answer: call again once it does, or tell the owner. |
 | status 503, `access-unchecked` | The account service did not answer: call again once it does, or tell the owner. |
-| status 401 | Agency's server refused the deployment's control token; tell the owner. |
+| status 401 | Agency's server refused the tool's credential; tell the owner. |
 | `agency's server did not answer` | Call again once it answers, or tell the owner. |

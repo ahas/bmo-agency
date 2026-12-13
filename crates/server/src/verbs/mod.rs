@@ -41,6 +41,7 @@ pub mod work_node_teardown;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use credential::Credential;
 use sea_orm::DatabaseConnection;
 
 use crate::Service;
@@ -227,7 +228,9 @@ static PUBLISHED: std::sync::Mutex<Vec<crate::events::WireSubscription>> =
 /// ([`relay_events`]).
 pub async fn service(data_root: &Path) -> Result<Service, VerbError> {
   let db = store(data_root).await?;
-  let config = Config::read(|name| std::env::var(name).ok()).map_err(VerbError::Refused)?;
+  let config = Config::read(|name| std::env::var(name).ok())
+    .map_err(VerbError::Refused)?
+    .under_key(tool_call::account_service::identity_key(data_root).as_deref());
   let service = Service::new(db, config);
 
   PUBLISHED
@@ -252,7 +255,14 @@ pub fn node_service(
   }
 
   match crate::peers::PeerAddress::read(address, |name| deployment_setting(data_root, name)) {
-    Ok(named) => crate::peers::node::client(named),
+    Ok(named) => {
+      let key = tool_call::account_service::identity_key(data_root);
+
+      crate::peers::node::client(named.map(|named| match &key {
+        Some(key) => named.under_key(key),
+        None => named,
+      }))
+    }
     Err(why) => {
       eprintln!("agency: the node service's address in env/agency.env did not read: {why}");
       service.peers.node.clone()
@@ -364,9 +374,24 @@ pub fn control_or_run_token() -> Option<String> {
   })
 }
 
-/// One call to agency's server under its token: the status and the JSON it answered with, none where the
-/// answer did not read as JSON; the transport's own fault where the connection was refused or broken. The
-/// call waits for the server's answer however long it takes.
+/// What a call to agency's server is sent under, `token` being what this process holds for it. The control token
+/// stands behind agency's key: the call goes out under the key of `data_root` and once more under the token where
+/// the server refuses the key 401 or 403. A run's session token names its run and is sent as it is, as is a token
+/// where the data root holds no key.
+pub fn server_credential(token: &str, data_root: &Path) -> Credential {
+  const SERVER: &str = "agency server";
+
+  let of_a_run = std::env::var(crate::lines::token::TOKEN_VARIABLE).is_ok_and(|run| run.trim() == token);
+
+  match tool_call::account_service::identity_key(data_root) {
+    Some(key) if !of_a_run => Credential::new(SERVER, key).or_old(Some(token.to_owned())),
+    _ => Credential::new(SERVER, token),
+  }
+}
+
+/// One call to agency's server under `token` (「server_credential」): the status and the JSON it answered with, none
+/// where the answer did not read as JSON; the transport's own fault where the connection was refused or broken.
+/// The call waits for the server's answer however long it takes.
 pub async fn control_call(
   token: &str,
   method: reqwest::Method,
@@ -374,15 +399,13 @@ pub async fn control_call(
   body: Option<&serde_json::Value>,
 ) -> Result<(u16, Option<serde_json::Value>), reqwest::Error> {
   let own = format!("http://127.0.0.1:{}", control_port());
-  let mut call = crate::transport_road::client(&own)
-    .request(method, format!("{own}{path}"))
-    .bearer_auth(token);
+  let mut call = crate::transport_road::client(&own).request(method, format!("{own}{path}"));
 
   if let Some(body) = body {
     call = call.json(body);
   }
 
-  let answer = call.send().await?;
+  let answer = server_credential(token, &data_root()).send(call).await?;
   let status = answer.status().as_u16();
 
   Ok((status, answer.json().await.ok()))

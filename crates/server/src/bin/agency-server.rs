@@ -102,6 +102,9 @@ async fn serve(args: Args) -> Result<(), String> {
     .under_key(tool_call::account_service::identity_key(&data_root).as_deref());
   let service = Service::new(db.clone(), config);
 
+  // A hook's consumer on this machine is asked under agency's key, its registered token behind it.
+  service.hooks.under_key(&data_root);
+
   // The stream's events are kept in the store and numbered above every number a process before this one
   // gave, before anything publishes one (docs/api.md, 「events」).
   service

@@ -10,9 +10,11 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 
+use credential::Credential;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -49,9 +51,17 @@ type Registered<H> =
 #[derive(Clone, Default)]
 pub struct Hooks {
   registered: Arc<RwLock<HashMap<TypeId, Box<dyn Any + Send + Sync>>>>,
+  // The data root agency's own key is read from, where the server set one.
+  keyed: Arc<RwLock<Option<PathBuf>>>,
 }
 
 impl Hooks {
+  /// Every consumer standing on this machine asked under agency's key of `data_root` first, and once more under
+  /// the token it registered where it refuses the key 401 or 403; a consumer elsewhere is handed no key.
+  pub fn under_key(&self, data_root: &Path) {
+    *self.keyed.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(data_root.to_path_buf());
+  }
+
   /// The consumer's answer at a point, standing in for any registered there before.
   pub fn register<H, Answer, Answered>(&self, answer: Answer)
   where
@@ -103,8 +113,9 @@ impl Hooks {
   }
 }
 
-/// A consumer's answer at a point, reached at its address: each ask posted as `{ point, ask }`, under its
-/// token where it names one, and the answer read from the `answer` of what it answers.
+/// A consumer's answer at a point, reached at its address: each ask posted as `{ point, ask }`, under agency's
+/// key where the consumer stands on this machine (`Hooks::under_key`), with its token behind the key or alone
+/// where no key is sent, and the answer read from the `answer` of what it answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Remote {
   pub url: String,
@@ -157,16 +168,19 @@ where
 {
   let client = reqwest::Client::new();
   let remote = Arc::new(remote);
+  // The cell alone, so the answer kept in the hooks does not hold the hooks.
+  let keyed = hooks.keyed.clone();
 
   hooks.register::<H, _, _>(move |ask: H::Ask| {
     let (client, remote) = (client.clone(), remote.clone());
+    let keyed = keyed.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
 
     // The ask is written out before anything is awaited, and kept for the default.
     let body = serde_json::to_value(&ask).map(|ask| json!({ "point": H::NAME, "ask": ask }));
 
     async move {
       let answered = match body {
-        Ok(body) => asked::<H>(&client, &remote, &body).await,
+        Ok(body) => asked::<H>(&client, &remote, keyed, &body).await,
         Err(why) => Err(why.to_string()),
       };
 
@@ -185,22 +199,38 @@ where
   });
 }
 
+// Whether an address names this machine by its loopback, the one place agency's key is sent to.
+fn on_this_machine(address: &str) -> bool {
+  match reqwest::Url::parse(address).ok().as_ref().and_then(reqwest::Url::host) {
+    Some(url::Host::Domain(name)) => name == "localhost",
+    Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+    Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+    None => false,
+  }
+}
+
 async fn asked<H>(
   client: &reqwest::Client,
   remote: &Remote,
+  keyed: Option<PathBuf>,
   body: &serde_json::Value,
 ) -> Result<H::Answer, String>
 where
   H: HookPoint,
   H::Answer: DeserializeOwned,
 {
-  let mut call = client.post(&remote.url).json(body);
+  const CONSUMER: &str = "consumer of a hook";
 
-  if let Some(token) = &remote.token {
-    call = call.bearer_auth(token);
-  }
-
-  let answer = call.send().await.map_err(|why| why.to_string())?;
+  let key = keyed
+    .filter(|_| on_this_machine(&remote.url))
+    .and_then(|root| tool_call::account_service::identity_key(&root));
+  let credential = match key {
+    Some(key) => Some(Credential::new(CONSUMER, key).or_old(remote.token.clone())),
+    None => remote.token.clone().map(|token| Credential::new(CONSUMER, token)),
+  };
+  let answer = credential::send(credential.as_ref(), client.post(&remote.url).json(body))
+    .await
+    .map_err(|why| why.to_string())?;
   let status = answer.status();
 
   if !status.is_success() {

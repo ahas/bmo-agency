@@ -760,19 +760,22 @@ async fn a_typed_line_goes_on_with_a_line_saying_why_where_the_service_cannot_co
     said["hookSpecificOutput"]["additionalContext"].as_str().unwrap().to_owned()
   };
   let refused = refusing().await;
+  // A data root holding no key, so the token the program names is the one bearer.
+  let data = tempfile::tempdir().unwrap();
   // A port nothing listens on: one bound and let go.
   let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
 
   assert!(
-    context(typed_hook_output("plan", SESSION, gone, None).await)
+    context(typed_hook_output("plan", SESSION, gone, None, data.path()).await)
       .contains("could not be composed (the program has no AGENCY_CONTROL_TOKEN to ask agency with)")
   );
   assert!(
-    context(typed_hook_output("plan", SESSION, refused, Some("t")).await)
+    context(typed_hook_output("plan", SESSION, refused, Some("t"), data.path()).await)
       .contains("(agency answered 501: no consumer composes a typed line)")
   );
   assert!(
-    context(typed_hook_output("plan", SESSION, gone, Some("t")).await).ends_with("so it goes on as typed.")
+    context(typed_hook_output("plan", SESSION, gone, Some("t"), data.path()).await)
+      .ends_with("so it goes on as typed.")
   );
 }
 

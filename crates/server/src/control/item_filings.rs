@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use super::{Call, Refused, Route, answer};
 use crate::job_end::{address, service_credential, token};
 use crate::places::Ground;
+use crate::queue::orderer::{SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE};
 use crate::role_agents::ItemSeats;
 use crate::turn_marks;
 
@@ -454,15 +455,16 @@ impl Route for FileItem {
   }
 }
 
-/// The credential an item is filed under: the supervisors' own token where the deployment names one, which is no key
-/// and is sent once; else agency's key with the deployment's shared token behind it, which a refusal of the key is
-/// asked again under.
+/// The credential an item is filed under: agency's key, with an old token behind it that a refusal of the key is
+/// asked again under, the supervisors' own where the deployment names one and the deployment's shared token else.
 pub fn filing_credential(vars: &BTreeMap<String, String>) -> Option<credential::Credential> {
-  token(vars, "BMO_JOB_CHAT_TOKEN", "BMO_JOB_CHAT_TOKEN_FILE")
-    .map(|chat| credential::Credential::new(crate::queue::orderer::JOB_SERVICE, chat))
-    .or_else(|| {
-      service_credential(vars, crate::queue::orderer::JOB_SERVICE, "BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")
-    })
+  let (variable, file) = if token(vars, SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE).is_some() {
+    (SUPERVISORS_TOKEN, SUPERVISORS_TOKEN_FILE)
+  } else {
+    ("BMO_JOB_TOKEN", "BMO_JOB_TOKEN_FILE")
+  };
+
+  service_credential(vars, crate::queue::orderer::JOB_SERVICE, variable, file)
 }
 
 crate::moved!(FileItem);

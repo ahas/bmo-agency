@@ -548,8 +548,8 @@ here.
   4. Where no such mail comes within the wait, or no mail account carries the login's address, or the mail
      service cannot be asked, the call ends before any card is entered, as a person's step below.
   - No code or link leaves the tool: none is answered, written to its error stream or kept.
-  - The tool needs no capability or grant of the tool host for it: it reaches the mail service directly, with
-    the mail unit's own token.
+  - The tool needs no capability or grant of the tool host for it: it reaches the mail service directly, under
+    agency's key with the mail unit's own token behind it.
 - **The tool does nothing a person must do, and stops where the platform asks for one:**
   - **a human check, or a sign-in check no mail approved.** Where DeepSeek shows a human check, or holds the
     sign-in for a check the mailbox did not approve, the call ends before any card is entered, saying so. The

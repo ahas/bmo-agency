@@ -895,8 +895,9 @@ async fn mcp(
     .filter(|token| !token.is_empty())
     .or_else(agency_server::verbs::control_token)
     .unwrap_or_default();
-  let client = match AgencyClient::new(&url, token) {
-    Ok(client) => client,
+  let credential = agency_server::verbs::server_credential(&token, &agency_server::verbs::data_root());
+  let client = match AgencyClient::new(&url, credential.token()) {
+    Ok(client) => client.with_old_token(credential.old().map(str::to_owned)),
     Err(why) => {
       eprintln!("bmo-agency mcp: {why}");
       return ExitCode::FAILURE;

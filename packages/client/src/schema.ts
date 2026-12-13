@@ -1668,7 +1668,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the turn's end to take, and refused while a checkout holds files no commit took. Asked with the control token, or with the job's own session token. */
+        /** Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the turn's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token. */
         post: operations["createWorkDone"];
         delete?: never;
         options?: never;
@@ -1685,7 +1685,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lend a running job a free checkout of another repository on its own machine, held in the job's name until the job no longer runs. Asked with the control token, or with the job's own session token. */
+        /** Lend a running job a free checkout of another repository on its own machine, held in the job's name until the job no longer runs. Asked with the control token or a unit's key, or with the job's own session token. */
         post: operations["createBorrowings"];
         delete?: never;
         options?: never;

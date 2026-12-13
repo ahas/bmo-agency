@@ -33,7 +33,7 @@ why = "A console call naming no person sets or clears any node record of the dep
 subject = "service:agency"
 relation = "editor"
 object = "agency/route:*"
-why = "Agency's own processes (harness, herdr, pane head, agent host, tool host, the MCP servers, the verbs and the ordered take) call its server under the one key of the unit."
+why = "Agency's own processes (the harness, the pane head, the hosted tools, the MCP servers and the verbs) call its server under the one key of the unit."
 
 [[relation]]
 subject = "service:agency"
@@ -115,57 +115,15 @@ why = "The receiver reads the run ledger."
 
 [[relation]]
 subject = "service:job"
-relation = "editor"
+relation = "viewer"
 object = "agency/route:jobs"
-why = "The job service reads the jobs of its items and has one ended or stopped."
-
-[[relation]]
-subject = "service:job"
-relation = "editor"
-object = "agency/route:assignments"
-why = "The job service's harness holds an item's worker and releases it."
-
-[[relation]]
-subject = "service:job"
-relation = "editor"
-object = "agency/route:stop-marks"
-why = "The job consumer puts, reads and clears a job's stop mark."
-
-[[relation]]
-subject = "service:job"
-relation = "editor"
-object = "agency/route:road-blocks"
-why = "The job consumer puts, reads and clears a road's block."
-
-[[relation]]
-subject = "service:job"
-relation = "editor"
-object = "agency/route:rest"
-why = "The job consumer reads and writes an account's rest."
-
-[[relation]]
-subject = "service:job"
-relation = "editor"
-object = "agency/route:item-filings"
-why = "A job's tools file items on agency's queue."
-
-[[relation]]
-subject = "service:job"
-relation = "editor"
-object = "agency/route:item-rewrites"
-why = "A job's tools rewrite an item through agency."
+why = "`bmo-job job reassign` reads the jobs of an item, under the job key."
 
 [[relation]]
 subject = "service:job"
 relation = "editor"
 object = "agency/route:job-stops"
-why = "A job's tools stop a job."
-
-[[relation]]
-subject = "service:job"
-relation = "viewer"
-object = "agency/route:item-states"
-why = "The job service reads an item's state."
+why = "`bmo-job job reassign` stops the item's job, under the job key."
 
 [[relation]]
 subject = "service:node"
@@ -358,11 +316,14 @@ why = "The brain's embeddings and its classifier ask the gateway's models."
 # no relation: the platform rule `app.<key>.offered` is a value of the delegation chain, not a relation.
 # no relation: a client that is handed a bearer (packages/client) passes whatever it is given; the caller it stands
 # for is the key it carries.
-# no relation: agency's calls to other units (brain, node, gate, job, receiver, artifact, explorer, the tool host's
-# issuer, the arbiter's master, mail) are `service:agency` lines in each callee's own relations.toml; none can be
-# declared here, since a unit declares objects in its own namespace alone.
+# no relation: agency's calls to other units (the account service, brain, node, gate, job, receiver, artifact,
+# pocket, the tool host's issuer, the arbiter's master) are `service:agency` lines in each callee's own
+# relations.toml; none can be declared here, since a unit declares objects in its own namespace alone. The explorer
+# is a program its caller starts, with no call to judge.
+# no relation: the mail service is asked under its own token where it takes no key; its lines are its repository's.
 # no relation: a consumer's hook that agency calls with the bearer the consumer registered it with is the consumer's
 # own credential for its own route.
 # no relation: agency's own runs reach the model gateway under the gateway's key and the account call keys, not under agency's unit key.
 # no relation: the cache siren reads the quota source agency stands on a loopback port of its own, which checks no caller.
 # no relation: the platform's own declarations are listed to every person by the route itself, which judges no object.
+# no relation: job's hosted tools file, rewrite and read items at agency under agency's key, judged by the `service:agency` lines; the job service calls agency under its own key for `job reassign` alone.

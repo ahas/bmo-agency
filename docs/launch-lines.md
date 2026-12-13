@@ -192,13 +192,14 @@
   where the supervisor's own tools stand — sending, its brain's memory tools, and the gate's translator
   among them; the artifact and explorer services as first-class servers of the line, `artifact` and
   `explorer`, which publish a document and read a page; the job service's harness plugin, `job`, which
-  leases an item from a queue, started on the chat's own caller token where the deployment names one
-  (`BMO_JOB_CHAT_TOKEN`, or the file `BMO_JOB_CHAT_TOKEN_FILE` names), so the job service records what the
-  chat does under the chat's name — an approval among it, which opens a draft where the deployment marks the
-  chat's caller an approver and stands as a recommendation where it does not — and on the deployment's
-  shared token otherwise — either handed as the file it stands in and read by a shell in front of the
-  plugin, which takes its token from its environment alone (`docs/agent-control.md`, 「A token is handed as
-  the file it stands in」) — subscribed to no queue and so named no holder, since the plugin's `mcp` verb takes a
+  leases an item from a queue, asking under agency's key, whose file `BMO_JOB_KEY_FILE` names where the data root
+  holds one, so the job service records what the chat does as agency's, and behind the key on the old token a
+  service that refuses it is asked again under: the chat's own caller token where the deployment names one
+  (`BMO_JOB_CHAT_TOKEN`, or the file `BMO_JOB_CHAT_TOKEN_FILE` names), the deployment's shared token otherwise —
+  either handed as the file it stands in and read by a shell in front of the plugin, which takes its token from its
+  environment alone (`docs/agent-control.md`, 「A token is handed as the file it stands in」). An approval the plugin
+  gives is made for the account the program acts as, `BMO_JOB_APPROVAL_ACCOUNT` (`docs/agent-ownership.md`, 「What the
+  supervisor's row carries」) — the plugin subscribed to no queue and so named no holder, since the plugin's `mcp` verb takes a
   holder only beside the queues it subscribes for it and refuses to start on one alone (`docs/agent-control.md`,
   「An item's change is told to its orderer」) — its own item creation left out of what it serves (`--without job_item_create`) and, on Claude Code, among the line's denied tools
   as well; and the agency's own, `agency`, started for the supervisor the configuration is

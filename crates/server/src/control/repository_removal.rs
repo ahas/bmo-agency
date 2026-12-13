@@ -91,9 +91,10 @@ fn withheld() -> Refused {
 
 /// Who asks, as a token is bound to it, where the caller may remove a repository at all: a run whose holder holds
 /// the capability, by its holder, its record's or what a record issued for it now would hold (「operates_now」); the
-/// control token's call carrying no key, as the deployment's own, or naming a person the relations answer `admin`
-/// on the platform, by their account, whose standing on the repository itself the managed routes' judgement
-/// (`crate::access::judge`) read before; a key naming any other account is refused, whatever its `Owner-Role`
+/// control token's or a unit key's call carrying no `Owner-Key`, as the deployment's own, or naming a person the
+/// relations answer `admin` on the platform, by their account, whose standing on the repository itself the managed
+/// routes' judgement (`crate::access::judge`) read before; a call naming any other account is refused, whatever its
+/// `Owner-Role`
 /// (docs/api.md, 「Who a caller acts for」).
 fn remover(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
   let run = match call.bearer() {

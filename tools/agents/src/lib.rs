@@ -1,7 +1,8 @@
 //! `agents`: a role's agents, and the providers their roads go out on, listed, shown, added, changed and removed for
 //! the owner's supervisors alone, acting as the deployment (docs/tools.md, 「The role agent tools」;
 //! docs/role-agents.md, 「Changing the agents」; docs/providers.md, 「Where it is changed」). Each call is one
-//! `/role-agents` or `/providers` route of agency's server, asked at home with its control token.
+//! `/role-agents` or `/providers` route of agency's server, asked at home under agency's key with its control token
+//! behind it.
 
 use reqwest::{Method, RequestBuilder, Url};
 use schemars::JsonSchema;
@@ -494,7 +495,7 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
     (_, 422, _) => {
       "Fix the field the sentence names and call again; a road is changed one at a time with agent_road_add, agent_road_set, agent_road_remove or agent_road_move."
     }
-    (_, 401, _) => "Agency's server refused the deployment's control token; tell the owner.",
+    (_, 401, _) => "Agency's server refused the tool's credential; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",
   }
 }
@@ -515,7 +516,7 @@ fn provider_next(status: u16, code: Option<&str>) -> &'static str {
     (422, _) => {
       "Fix what the sentence names and call again; a provider that takes no workspace takes none."
     }
-    (401, _) => "Agency's server refused the deployment's control token; tell the owner.",
+    (401, _) => "Agency's server refused the tool's credential; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",
   }
 }

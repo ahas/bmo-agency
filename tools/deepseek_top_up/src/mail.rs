@@ -1,11 +1,14 @@
 //! The mail service, bmo-mail, as the top-up reads DeepSeek's sign-in mail from it (docs/api.md, 「Calls agency
 //! makes」; docs/tools.md, 「Where a person is asked」): its address, its token and the owner key it is read for,
-//! each from the tool's environment, else from the mail unit's settings file under the data root. The token is
-//! read to be sent and nowhere else; a body read here is handed back whole and never written anywhere.
+//! each from the tool's environment, else from the mail unit's settings file under the data root. It is asked
+//! under agency's key first, where the data root holds one, with the token behind it as the old token a refusal of
+//! the key is asked again under. Neither is read for anything but sending; a body read here is handed back whole
+//! and never written anywhere.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use credential::Credential;
 use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
@@ -43,6 +46,8 @@ struct Accounts {
 pub struct MailService {
   pub address: String,
   pub token: String,
+  /// Agency's key, sent before the token where the data root holds one.
+  pub key: Option<String>,
   pub owner: String,
 }
 
@@ -81,6 +86,7 @@ impl MailService {
     Some(Self {
       address: address.trim_end_matches('/').to_owned(),
       token,
+      key: tool_call::account_service::identity_key(data_root),
       owner,
     })
   }
@@ -95,15 +101,16 @@ impl MailService {
 
   /// A route's answer, or none where the service cannot be asked or refuses.
   async fn read_route(&self, route: Url, query: &[(&str, String)]) -> Option<Value> {
-    let answer = reqwest::Client::new()
+    let request = reqwest::Client::new()
       .get(route)
       .query(query)
-      .bearer_auth(&self.token)
       .header("Owner-Role", ROLE)
-      .header("Owner-Key", &self.owner)
-      .send()
-      .await
-      .ok()?;
+      .header("Owner-Key", &self.owner);
+    let credential = match &self.key {
+      Some(key) => Credential::new("mail service", key).or_old(Some(self.token.clone())),
+      None => Credential::new("mail service", &self.token),
+    };
+    let answer = credential.send(request).await.ok()?;
 
     if !answer.status().is_success() {
       return None;

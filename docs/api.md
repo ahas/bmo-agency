@@ -39,8 +39,10 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 ## The control port
 
 - Every route is answered by agency's server, `bin/agency-server`, on the loopback, on the port
-  `AGENCY_CONTROL_PORT` names (3220 where it names none), under `Authorization: Bearer <token>` with the
-  token `AGENCY_CONTROL_TOKEN` holds. A request without the token is answered 401.
+  `AGENCY_CONTROL_PORT` names (3220 where it names none), under `Authorization: Bearer <bearer>`: a unit's key, the
+  token `AGENCY_CONTROL_TOKEN` holds (the old token a key is followed by: `docs/account-isolation.md`, 「A unit's
+  key」) or, on the routes below, a run's session token. A request with no bearer, or one the server cannot take for
+  any of them, is answered 401, as is any such bearer on a path no route answers.
 - **A route a run calls for itself also takes the run's session token,** the `BMO_MCP_TOKEN` the tool host
   issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer
@@ -57,8 +59,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 - Both variables stand in the data root's `env/agency.env`. A verb whose environment names no port reads the
   port there, under the data root `BMO_DATA_DIR` names: a job's own program is handed neither variable
   (`docs/agent-control.md`, 「A run apart is handed the launcher's `HOME` by name」), and a verb it runs reaches
-  the server on the deployment's port all the same. The token is read there by `bmo-agency quiet` alone, the
-  deployment's own verb; a job asks with its session token instead (above). A program agency starts that
+  the server on the deployment's port all the same. Of the verbs `bmo-agency quiet` alone reads the token there,
+  the deployment's own verb, as do the hosted tools and the agent host's own calls; a job asks with its session token instead (above). A program agency starts that
   holds the token is handed it as the file it stands in, `AGENCY_CONTROL_TOKEN_FILE` (`docs/agent-control.md`,
   「A token is handed as the file it stands in」), and every reader of the token reads that file where the
   variable is not set.
@@ -286,7 +288,8 @@ A point nobody registers answers its default, which composes or claims nothing. 
 where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line` and
 `supply` — keeps its address in the store's settings and its token in a file under the data root's `env/`,
 `agency-hooks/<point>.token`, and is registered again from them as the server starts; taking it away removes
-both. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road performs.
+both. A consumer standing on this machine's loopback is asked under agency's key first, its registered token sent
+only where it refuses the key 401 or 403; a consumer elsewhere is sent its registered token alone. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road performs.
 
 ### supervisors
 
@@ -2005,7 +2008,7 @@ new login the same way where it names neither, a name another account here holds
 | GET | `/org-units/{unit}/removal` | Count what removing an organisation unit for good would take, changing nothing. |
 | DELETE | `/org-units/{unit}` | Remove everything agency keeps of an organisation unit, for good. |
 
-- **A platform administrator's alone.** Each route takes the control token with an `Owner-Key` naming a person
+- **A platform administrator's alone.** Each route takes the control token or a unit's key with an `Owner-Key` naming a person
   the account service's relations answer `admin` on the platform (「Who a caller acts for」), whatever its
   `Owner-Role`; any other caller — a member's key, a role with no key, or the deployment's own caller carrying no
   key — is refused 403 `forbidden` before anything is read, and a check the account service does not answer 503
@@ -2208,8 +2211,8 @@ new login the same way where it names neither, a name another account here holds
   one; a body naming none leaves them as they stand.
 - **A change is judged whole before anything is written:** its fields, its placement, its node checkouts and its
   sampling each judged first, and a refusal of any of them leaves the repository as it stood.
-- **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's
-  call carrying no `Owner-Key` or one whose `Owner-Key` names a person the relations answer `admin` on the
+- **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's or a
+  unit key's call carrying no `Owner-Key` or one whose `Owner-Key` names a person the relations answer `admin` on the
   platform (「Who a caller acts for」), whatever its `Owner-Role`, or a run's session token whose holder holds the capability
   `repositories.remove`, which the route takes beside the control token (「The control port」). The holder holds it
   where its record does, or where a record issued for it now would: a record keeps what was true when it was
@@ -2439,8 +2442,8 @@ where the shell stands in an agent's program, else the owner.
   the account reaches: every node of the node service's list the account's records name and, where the account is
   the administrator's, the platform's shared nodes besides, a node no record and no unit names, the nodes the
   platform's own services stand on among them. They come in the node service's own order, and one it keeps no
-  longer is left out of them. The route answers on the control token as every other route here, for any account
-  named, and judges no caller of its own; it answers nothing else about the account. An `account` that is no
+  longer is left out of them. The route answers on the control token or a unit's key as every other route here, for any account
+  named, and judges no caller of its own beyond the door; it answers nothing else about the account. An `account` that is no
   positive whole number, or none, is 400 `bad-request`, and a node service that cannot answer 502
   `upstream-failed`.
 - **The administrator's grant is written into the records agency issues** (`docs/tools.md`, 「The session record」):
@@ -2756,7 +2759,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
 - **`POST /borrowings` lends a job a checkout,** the route under `bmo job borrow` (`docs/worker-slots.md`,
   「A job writes only in its own checkout」). Its body names the job by `runName`, the run it works in, the
   repository by `repositoryName`, and `wait`, true to wait for a checkout rather than be refused for none.
-  - **Who may ask:** the control token's holder for any running job, or the job's own program by its session
+  - **Who may ask:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`.
   - **What it takes:** a checkout of the repository on the machine the job's own checkout stands on, chosen as
     every loan is — the one standing on the job's branch where one does, else the lowest-numbered support
@@ -2783,7 +2786,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
   the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
   characters, else 400 `bad-request`.
-  - **Who may say it:** the control token's holder for any running job, or the job's own program by its session
+  - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
     starting or running job works in 404 `no-job`.
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the turn's end to take; a
@@ -2929,7 +2932,8 @@ service.
     way is written behind the work as steps, or is its own item; and where the goal as it now stands cannot hold
     what was asked without turning it into a different work, that work is filed as a new item rather than folded
     into a longer goal;
-  - the job service is asked on the supervisors' own caller (`BMO_JOB_CHAT_TOKEN`), as a plan is, and its refusal
+  - the job service is asked as the supervisors' caller, as a plan is (agency's key, the token
+    `BMO_JOB_CHAT_TOKEN` behind it), and its refusal
     keeps its status, its code and its sentence with nothing moved: 400 `bad-request` for a word left blank or a
     plan naming no step for its mark, 403 `steps-supervisor` where the item's work runs and the caller does not
     supervise it, 409 `conflict` for an item that has ended or a step the work reached, and any other failure 502
@@ -3604,9 +3608,9 @@ input, so `bmo` finds it from any directory.
 | `supervisor reset` | `<supervisor>`, `--conversation`, `--person`, `--dry-run`, `--alone <rooms>` and `--shared <rooms>` | the service's `/supervisors/{supervisorName}/resets` route |
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
-| `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; it calls with the control token where the process holds one and with the job's session token `BMO_MCP_TOKEN` otherwise, and is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
-| `job done` | `[--live-check <what>]…`, run inside a job, which names it by `BMO_RUN_NAME`; it calls with the control token where the process holds one and with the job's session token `BMO_MCP_TOKEN` otherwise, and is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
-| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; it calls with the control token where the process holds one and with the run's session token `BMO_MCP_TOKEN` otherwise | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
+| `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
+| `job done` | `[--live-check <what>]…`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
+| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN` | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
 | `run list` | `--json`, or `--full` for every row whole | the store, herdr, and the machine's proc files |
 | `run say` | `<kind>:<id>` — `session:`, `job:`, `repository:` or `worker:` — `--words <text>`, `--file <path>` repeated, `--by <name>` | the server's words routes |
 | `run stop` | `<kind>:<id>` — `unit:`, `execution:` or `item:` — `--why <reason>` for an item, `--all`, or no target to list what is running | the store, herdr and systemd |
@@ -3617,8 +3621,8 @@ input, so `bmo` finds it from any directory.
 - **`agent status` and `agent-status` are one noun:** the two-word spelling is read as the command's own
   `agent-status`, and both reach the same hooks and shell guard.
 - **`quiet` is the deployment's, not a noun `bmo` dispatches** (`docs/sessions.md`, 「A restart hands the
-  session over」): it asks the running server's `GET /quiet` on the port and under the token the environment
-  names, else the data root's `env/agency.env`, and ends with 0 where the server holds no work its restart
+  session over」): it asks the running server's `GET /quiet` under agency's key, with the control token behind
+  it, on the port and with the token the environment names, else the data root's `env/agency.env`, and ends with 0 where the server holds no work its restart
   would cut, no server listens, or the server's build answers no such route (404), with 1 and a line for each
   piece of work where it holds some, and with 2 where it could not tell: no token, another refusal, or an
   answer that does not read.
@@ -3783,11 +3787,12 @@ mail service the DeepSeek top-up asks, while DeepSeek's sign-in waits on a code 
 /accounts/{accountName}/messages/{messageId}` for each message's bodies (`docs/tools.md`, 「Where a person is
 asked」). It reaches the service at `BMO_MAIL_ADDRESS` with `BMO_MAIL_TOKEN`, acting for `BMO_MAIL_OWNER` with the
 role `administrator`, each else from the mail unit's settings file `env/mail.toml` under the data root: its
-`server.listen`, `server.token` and `accounts.administrator`.
+`server.listen`, `server.token` and `accounts.administrator`. The bearer is agency's key, with that token behind it
+(`docs/account-isolation.md`, 「A unit's key」).
 
 - **Whom a call to the receiver acts for.** Every receiver route above, the instructions, the handoffs and the kept
-  lines, is the deployment's own delivery to the agent or room it names, made on the receiver's token with no
-  `Owner-Key`, the receiver's grant for the platform's own calls. No call agency makes to the receiver or to the
+  lines, is the deployment's own delivery to the agent or room it names, made under agency's key, the receiver's
+  token behind it, with no `Owner-Key`, the receiver's grant for the platform's own calls. No call agency makes to the receiver or to the
   artifact service acts for an agent; an agent's own reach of the artifact service is its MCP server's and its
   archive verb's, under the account or the unit its program holds (`docs/agent-ownership.md`, 「What the
   supervisor's row carries」).

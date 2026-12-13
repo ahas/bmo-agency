@@ -1,7 +1,7 @@
 //! `person-nodes`: the records of the nodes an account stands on listed, shown, added, changed and removed for the
 //! owner's supervisors alone, acting as the deployment (docs/tools.md, 「The person-node tools」; docs/person-nodes.md,
-//! 「Working an account's records」). Each call asks the `/person-nodes` routes of agency's server, at home with its
-//! control token.
+//! 「Working an account's records」). Each call asks the `/person-nodes` routes of agency's server, at home under
+//! agency's key with its control token behind it.
 
 use reqwest::{Method, RequestBuilder, Url};
 use schemars::JsonSchema;
@@ -456,7 +456,7 @@ fn next(entry: &str, status: u16, code: Option<&str>) -> &'static str {
     (_, 502, _) => "Call again once the node service answers, or tell the owner.",
     (_, 503, _) => "Call again once the account service answers, or tell the owner.",
     (_, 400, _) => "Fix the argument the sentence names and call again.",
-    (_, 401, _) => "Agency's server refused the deployment's control token; tell the owner.",
+    (_, 401, _) => "Agency's server refused the tool's credential; tell the owner.",
     _ => "Act on what the sentence says, or tell the owner.",
   }
 }
