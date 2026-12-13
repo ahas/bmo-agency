@@ -99,6 +99,20 @@ pub struct Apart {
   /// command stands under another key is put back to its caller before anything goes in, its prefix having moved
   /// under the session (docs/sessions.md, 「The handoff a job's session leaves」).
   pub resume_prefix: Option<String>,
+  /// The parts of its road its caller resolved for it, where it resolved them: each turn then goes out on these
+  /// rather than on what its role's order holds for its provider and model (docs/sessions.md, 「A role's
+  /// session」).
+  pub road: Option<RoadParts>,
+}
+
+/// The parts of a road a caller resolved for a role's session: its answer ceiling, whether it thinks, the most its
+/// thinking may spend, and the accounts its turn walks, in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct RoadParts {
+  pub answer_tokens: Option<u64>,
+  pub thinking: Option<bool>,
+  pub thinking_budget: Option<i64>,
+  pub accounts: Vec<String>,
 }
 
 impl Apart {

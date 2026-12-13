@@ -131,6 +131,11 @@ pub struct WorkAsk {
   pub hears_words: Option<bool>,
   #[serde(default)]
   pub variables: Option<std::collections::BTreeMap<String, String>>,
+  /// The supervisor the run works for, whose own variables its program holds beside the data root's, so it acts
+  /// as that supervisor's account (docs/agent-ownership.md, 「What the supervisor's row carries」). Named by a
+  /// caller in agency's own process alone.
+  #[serde(skip)]
+  pub orderer: Option<String>,
 }
 
 /// The road fields a turn's body may not name: a turn's road is its session's (docs/api.md, 「sessions」).
@@ -181,31 +186,51 @@ async fn walked_for(db: &sea_orm::DatabaseConnection, agent: &str, apart: &Apart
 /// it — and what the turn names of its own, a run name and a title given where it names none.
 pub async fn work_of(
   db: &sea_orm::DatabaseConnection,
+  data_root: &std::path::Path,
   agent: &str,
   apart: &Apart,
   asked: WorkAsk,
-) -> WorkParts {
+) -> Result<WorkParts, crate::Refusal> {
   let role = apart.role.clone().unwrap_or_else(|| crate::agent_roles::job_role().to_owned());
-  let road = match apart.provider.as_str() {
-    "" => None,
-    provider => crate::order::road_entry(db, &role, provider, &apart.model, apart.asked_by.as_deref())
-      .await
-      .ok(),
+  // The road's parts its caller resolved, or what the role's order holds for the session's provider and model.
+  let road = match (&apart.road, apart.provider.as_str()) {
+    (Some(road), _) => Some(road.clone()),
+    (None, "") => None,
+    (None, provider) => {
+      crate::order::road_entry(db, &role, provider, &apart.model, apart.asked_by.as_deref())
+        .await
+        .ok()
+        .map(|entry| agent_session::RoadParts {
+          answer_tokens: entry.answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
+          thinking: entry.thinks(),
+          thinking_budget: entry.thinking_budget,
+          accounts: Vec::new(),
+        })
+    }
   };
-  let answer_tokens = road.as_ref().and_then(|entry| entry.answer_tokens);
-  let thinking = road.as_ref().and_then(|entry| entry.thinks());
-  let thinking_budget = road.as_ref().and_then(|entry| entry.thinking_budget);
+  let accounts = match &apart.road {
+    Some(road) => road.accounts.clone(),
+    None => walked_for(db, agent, apart).await,
+  };
+  let mut variables = std::collections::BTreeMap::new();
 
-  WorkParts {
+  if let Some(orderer) = &asked.orderer {
+    variables.insert("BMO_DATA_DIR".to_owned(), data_root.to_string_lossy().into_owned());
+    variables.extend(crate::supervisors::own_variables(db, orderer).await?);
+  }
+
+  variables.extend(asked.variables.unwrap_or_default());
+
+  Ok(WorkParts {
     provider: apart.provider.clone(),
     model: apart.model.clone(),
     mapping: agent_session::Mapping {
       model: apart.model.clone(),
       effort: apart.effort.clone(),
       tier: None,
-      answer_tokens: answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
-      thinking,
-      thinking_budget,
+      answer_tokens: road.as_ref().and_then(|road| road.answer_tokens),
+      thinking: road.as_ref().and_then(|road| road.thinking),
+      thinking_budget: road.as_ref().and_then(|road| road.thinking_budget),
     },
     resume: asked.resume.unwrap_or(agent_session::Resume::Auto),
     cwd: apart.cwd.clone(),
@@ -222,9 +247,9 @@ pub async fn work_of(
     // and a caller that wants none says so (docs/agent-control.md, 「Words that arrive while a turn is
     // working」).
     hears_words: asked.hears_words.unwrap_or(true),
-    variables: asked.variables.unwrap_or_default(),
-    accounts: walked_for(db, agent, apart).await,
-  }
+    variables,
+    accounts,
+  })
 }
 
 /// The turn's context a body names, or why it does not read as one. A role's session's work parts are no part
@@ -1155,7 +1180,8 @@ impl Route for SessionTurn {
     let scoped = match sessions.held_scope(&turn.session).await {
       Ok((_, Scope::Worker)) => Err(retired(&session)),
       Ok((agent, Scope::Apart(apart))) if turn.context.gate.is_none() => {
-        turn.context.work = Some(work_of(call.store(), &agent, &apart, asked).await);
+        turn.context.work =
+          Some(work_of(call.store(), &call.ground().roots.data, &agent, &apart, asked).await?);
         Ok(())
       }
       _ => Ok(()),

@@ -559,6 +559,11 @@ statements below about either are kept for a rollback to the road a deployment l
   below read that agent, and the run stands where the seat's home node stands (`docs/role-agents.md`, 「What a
   run reads off its agent」; `docs/api.md`, 「sessions」). The session is known by its role's name and not its
   seat's: an `agent` named on such a start says what the run goes out as, never what the session is called.
+- **A turn's parts are built in one place,** whichever caller sends it: the road the session went out on, the
+  folder, and what the turn names of its own. A caller that resolved its road itself — a job, whose road an
+  agent's list, an item's model or a repository's pin may give — hands the session that road's answer ceiling,
+  thinking, thinking cap and accounts, and each turn goes out on those rather than on what the role's order
+  holds; a turn run for a supervisor holds the data root and that supervisor's own variables.
 - **The path is the folder the run works in:** a repository's checkout for a job, a support worktree for a
   job there, the task's folder for a worker ask, a place for a co-work branch, the line's own
   directory for a search. A session is kept per folder by the program itself, so a folder that moved is a

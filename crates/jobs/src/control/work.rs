@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use agent_session::{
-  Apart, JobMark, Mapping as WorkMapping, Resume, Scope, SessionId, Sessions, Start, Turn, TurnContext,
-  TurnEnd, WorkParts,
+  Apart, JobMark, RoadParts, Scope, SessionId, Sessions, Start, Turn, TurnContext, TurnEnd, WorkParts,
 };
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -18,10 +17,10 @@ use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait, Value as DbValue};
 use serde_json::{Value, json};
 
 use crate::job_waits;
+use agency_server::control::session_ops::{WorkAsk, work_of};
 use agency_server::control::{Call, Refused, Route, answer};
 use agency_server::events::Named;
 use agency_server::herdr_backend::turn_spent;
-use agency_server::lines::{Trees, worker};
 use agency_server::now_ms;
 use agency_server::order::Entry;
 use agency_server::order_run::dispatch;
@@ -1333,53 +1332,43 @@ pub(crate) async fn role_work_parts(
   title: &str,
   entry: &Entry,
 ) -> Result<WorkParts, String> {
-  // The entry names the provider, model, effort and answer ceiling the turn goes out with, whichever road it
-  // is: an agent's own, an item's model, a repository's pin, or the road a role that names none follows.
-  let provider = entry.provider.clone();
-  let effort = entry.effort.clone();
-  let answer_tokens = entry.answer_tokens;
-  let model = entry.model.clone();
   let row = AgentRow::checkout_named(&ground.db, worker_name)
     .await
     .map_err(|why| why.detail)?
     .ok_or_else(|| format!("no worker is named {worker_name}"))?;
   let cwd = row.cwd.ok_or_else(|| format!("worker {worker_name} names no checkout directory"))?;
-  let trees = Trees::of(ground);
-  let mut line = worker::worker_run(ground, &trees, Some(worker_name), None, &model, &cwd)
-    .await
-    .map_err(|why| why.detail)?;
-  line.effort = effort.clone().unwrap_or(line.effort);
-  let mut variables = BTreeMap::new();
-  variables.insert("BMO_DATA_DIR".to_owned(), ground.roots.data.to_string_lossy().into_owned());
-  variables.extend(
-    agency_server::supervisors::own_variables(&ground.db, orderer)
-      .await
-      .map_err(|why| why.detail)?,
-  );
-
-  Ok(WorkParts {
-    provider,
-    model: model.clone(),
-    mapping: WorkMapping {
-      model,
-      effort,
-      tier: None,
-      answer_tokens: answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
-      thinking: entry.thinks(),
-      thinking_budget: entry.thinking_budget,
-    },
-    resume: Resume::Auto,
+  let apart = Apart {
+    provider: entry.provider.clone(),
+    model: entry.model.clone(),
+    effort: entry.effort.clone(),
     cwd,
-    name: name.to_owned(),
-    title: title.to_owned(),
-    chat: room,
+    role: Some(role.to_owned()),
+    road: Some(road_parts(entry)),
+    ..Apart::default()
+  };
+  let asked = WorkAsk {
+    name: Some(name.to_owned()),
+    title: Some(title.to_owned()),
+    chat: Some(room),
     unit: Some(name.to_owned()),
-    user: None,
-    work_key: role.to_owned(),
-    hears_words: true,
-    variables,
+    orderer: Some(orderer.to_owned()),
+    ..WorkAsk::default()
+  };
+
+  work_of(&ground.db, &ground.roots.data, worker_name, &apart, asked)
+    .await
+    .map_err(|why| why.detail)
+}
+
+/// The parts of a road entry a role's session goes out on: its answer ceiling, whether it thinks, its thinking's
+/// cap, and the account it names.
+pub(crate) fn road_parts(entry: &Entry) -> RoadParts {
+  RoadParts {
+    answer_tokens: entry.answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
+    thinking: entry.thinks(),
+    thinking_budget: entry.thinking_budget,
     accounts: entry.account.iter().cloned().collect(),
-  })
+  }
 }
 
 // The jobs this process carries now, from their launch until their end is written: one waiting for a road, or

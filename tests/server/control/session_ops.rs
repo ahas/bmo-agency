@@ -5,15 +5,16 @@
 //! its end though its caller lets go. The interrupt's answer says stopped only of a turn that ended.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use agency_server::control::session_ops::{
-  answer_read, carried, context_read, ended_within, interrupted, scope_asked, scope_read, scope_value,
-  state_value, work_asked, work_of,
+  WorkAsk, answer_read, carried, context_read, ended_within, interrupted, scope_asked, scope_read,
+  scope_value, state_value, work_asked, work_of,
 };
 use agent_session::{
   AccountFailure, Answer, Apart, Asks, Context, Conversation, Failure, GateAsk, JobMark, Mapping, Outcome,
-  Question, Reply, Resume, RoomBlock, RunEnding, Scope, SessionId, Span, Spend, State, TurnContext,
-  TurnEnd, WentOut, WorkParts,
+  Question, Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SessionId, Span, Spend, State,
+  TurnContext, TurnEnd, WentOut, WorkParts,
 };
 use serde_json::json;
 
@@ -130,10 +131,48 @@ fn session_on_slot() -> Apart {
 }
 
 #[tokio::test]
+async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_turns_parts() {
+  let scratch = Scratch::new().await;
+  let apart = Apart {
+    road: Some(RoadParts {
+      answer_tokens: Some(64_000),
+      thinking: Some(true),
+      thinking_budget: Some(8_000),
+      accounts: vec!["login-2".into()],
+    }),
+    ..session_on_slot()
+  };
+  let asked = WorkAsk {
+    name: Some("job-41".into()),
+    orderer: Some("nobody-filed".into()),
+    ..WorkAsk::default()
+  };
+  let work = work_of(scratch.db(), Path::new("/data"), "worker", &apart, asked).await.unwrap();
+
+  assert_eq!(
+    (work.mapping.answer_tokens, work.mapping.thinking, work.mapping.thinking_budget),
+    (Some(64_000), Some(true), Some(8_000)),
+    "the road its caller resolved stands in place of the role's order"
+  );
+  assert_eq!(work.accounts, vec!["login-2".to_owned()]);
+  assert_eq!(
+    work.variables,
+    BTreeMap::from([("BMO_DATA_DIR".into(), "/data".into())]),
+    "a run for an orderer holds the data root, and the orderer's own variables where the store names it"
+  );
+  assert!(
+    work_asked(&json!({ "orderer": "agent-a" })).unwrap().orderer.is_none(),
+    "a turn's body names no orderer: only agency's own process does"
+  );
+}
+
+#[tokio::test]
 async fn a_role_sessions_turn_goes_out_on_the_sessions_road_with_the_parts_it_names_of_its_own() {
   let scratch = Scratch::new().await;
   let asked = work_asked(&work_body()).unwrap();
-  let work = work_of(scratch.db(), "worker", &session_on_slot(), asked).await;
+  let work = work_of(scratch.db(), Path::new("/data"), "worker", &session_on_slot(), asked)
+    .await
+    .unwrap();
 
   assert_eq!(
     context_read(&work_body()).unwrap().work,
@@ -180,11 +219,13 @@ async fn a_role_sessions_turn_goes_out_on_the_sessions_road_with_the_parts_it_na
 
   let least = work_of(
     scratch.db(),
+    Path::new("/data"),
     "worker",
     &session_on_slot(),
     work_asked(&json!({ "prompt": "p" })).unwrap(),
   )
-  .await;
+  .await
+  .unwrap();
 
   assert_eq!(least.resume, Resume::Auto);
   assert_eq!(
