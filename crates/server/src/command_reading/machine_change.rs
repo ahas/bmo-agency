@@ -1,6 +1,6 @@
 //! A supervisor's command that installs or kills on the operations machine (docs/live-claude-guard.md, 「A
-//! supervisor installs and kills nothing on the machine」): read as the guard reads every command, it is refused,
-//! the step being the owner's own, and nobody is asked.
+//! supervisor installs and kills only in the owner's turn」): read as the guard reads every command, it is refused
+//! outside a turn of the owner's own, and nobody is asked.
 
 use super::reading::{Run, program_of, read_command, shell_text, shortly};
 use super::shell;

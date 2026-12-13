@@ -326,8 +326,9 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
     }
   }
 
-  // A supervisor's program, which refuses Claude Code and holds no job, writes in no code checkout
-  // (docs/live-claude-guard.md, 「A supervisor writes in no code repository」).
+  // A supervisor's program, which refuses Claude Code and holds no job, writes in a code checkout only in the
+  // owner's turn (docs/live-claude-guard.md, 「A supervisor writes in a registered repository only in the owner's
+  // turn」).
   if refuses.claude
     && !refuses.job
     && let Ok(read) = hook_input(input)

@@ -337,47 +337,66 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **Nothing opens it.** The refusal names the program and the word it was read in, and says how to read the
   file's keys.
 
-## A supervisor writes in no code repository
+## A supervisor's three refusals open in the owner's own turn
 
-- **Why:** a change of code is a job's: it runs in a checkout of its own, is checked, and lands through its
-  close. A supervisor that edits a checkout or commits there lands nothing through a check, and its edit stands
-  under whatever job holds the checkout.
-- **What it refuses:** on a supervisor's program — the shell hook that refuses Claude Code and judges no job — a
-  shell command that writes into a code checkout agency holds on the machine, or changes one through git, read
-  as the job guard reads a write into another worker's checkout, and a file tool's write of a file inside one.
-  Every checkout of every repository the store holds counts.
-- **What it lets through:** reading a checkout, git's reading verbs there, and every write outside the code
-  checkouts: the supervisor's own place, its brain's documents and any other folder.
+- **Which three:** the three sections below, a write into a registered repository, a write into a deploy tree,
+  and an install or a stop on the machine. Every other refusal of the hook stands whatever the turn.
+- **The owner's own turn** is a room turn agency marked privileged that answers at least one message. The mark
+  alone is not enough: a turn no person's message opened is privileged too, and a system line opens nothing.
+- **How the hook reads it:** its process holds none of the server's marks, so it asks `GET /turn-marks/{place}`
+  (`docs/api.md`, 「turn-marks」) at the control port, with the control token, for the place its `--place` names.
+  It asks only once one of the three has decided to refuse a call, so no other call pays for it.
+- **Closed where it cannot read:** a place carrying no room turn (a line typed into the pane, a turn carried over
+  a restart), no port or token, or a server that does not answer within five seconds leaves the refusal standing.
+- **What the hook does not judge:** the turn opens all three at once. Whether the owner's message asked for that
+  very step, and telling them what was done, are the supervisor's own (`prompts/rules/self-preservation.md`,
+  「When a task would need it」; `prompts/agents/chat/system.md`).
+
+## A supervisor writes in a registered repository only in the owner's turn
+
+- **Why:** a change of a registered repository's code is a job's: it runs in a checkout of its own, is checked,
+  and lands through its close. A supervisor that edits a checkout or commits there lands nothing through a check,
+  and its edit stands under whatever job holds the checkout.
+- **Which repositories:** those agency's store holds, which `GET /repositories` lists. A folder or a repository
+  it does not list is not guarded, and a supervisor edits and commits there itself.
+- **What it refuses:** on a supervisor's program — the shell hook that refuses Claude Code and judges no job —
+  outside the owner's own turn, a shell command that writes into a checkout agency holds on the machine, changes
+  one through git or pushes its commits, read as the job guard reads a write into another worker's checkout, and
+  a file tool's write of a file inside one. Every checkout of every repository the store holds counts.
+- **What it lets through:** reading a checkout, git's reading verbs there, every write outside those checkouts
+  (the supervisor's own place, its brain's documents, any other folder), and in the owner's own turn the writes,
+  commits and pushes above.
 - **What it answers with:** the refusal names the checkout and its repository and says to file the change as an
   item and launch it.
 
-## A supervisor deploys only through the hosted tool
+## A supervisor writes into a deploy tree only in the owner's turn
 
 - **Why:** a repository goes live through the testbed's deployment, asked with the hosted deploy tool once its
   change has landed through a job's close; the testbed's own deploy verb already refuses a harness's shell. A
   supervisor that copies a build, flips a deploy link or edits a file in a deploy tree by hand puts code live
   that no check passed and no deployment recorded.
-- **What it refuses:** on a supervisor's program, the same hook as above, a shell command that writes into a
-  repository's deploy tree, or changes one through git, read as a write into a code checkout is, and a file
-  tool's write of a file inside one. A deploy tree is the root the testbed declaration of a repository agency
-  holds a checkout of on this machine names, in any spelling of the home.
-- **What it lets through:** reading a deploy tree, and every write outside the deploy trees, the data root among
-  them.
+- **What it refuses:** on a supervisor's program, the same hook as above, outside the owner's own turn, a shell
+  command that writes into a repository's deploy tree, or changes one through git, read as a write into a code
+  checkout is, and a file tool's write of a file inside one. A deploy tree is the root the testbed declaration of
+  a repository agency holds a checkout of on this machine names, in any spelling of the home.
+- **What it lets through:** reading a deploy tree, every write outside the deploy trees, the data root among
+  them, and in the owner's own turn the writes above.
 - **What it answers with:** the refusal names the tree and its repository and says a change lands through a job's
   close and goes live with its repository's batch deployment, through the hosted deploy tool.
 
-## A supervisor installs and kills nothing on the machine
+## A supervisor installs and kills only in the owner's turn
 
-- **Why:** an action that changes the operations machine, an install for the machine or a stop of a process, is the
-  owner's own step. A supervisor's own shell stands on the operations machine, so it is held to that, and a question
-  to the owner is no way around it: a question is a decision between options open to doubt, never an approval of a
-  command.
+- **Why:** an action that changes the operations machine, an install for the machine or a stop of a process, is
+  the owner's to ask for. A supervisor's own shell stands on the operations machine, so it is held to that, and a
+  question to the owner is no way around it: a question is a decision between options open to doubt, never an
+  approval of a command.
 - **What it holds:** on a supervisor's program, the same hook as above, a shell command any of whose simple
   commands, read as the guard reads every command (past `sudo` and the other runners, into a shell's `-c` text
   and a substitution), stops a process (`kill`, `pkill`, `killall`, `fuser -k`, `systemctl stop` or `kill`) or
   installs, removes or upgrades a package for the machine (the system's package managers, `dpkg` and `rpm`,
   `pip`, `pipx`, `cargo`, `gem` and `go install`, `uv tool`, `make install`, and `npm`, `pnpm`, `yarn` or `bun`
-  run globally) is refused, saying what it does and that the step is the owner's; nobody is asked.
+  run globally) is refused outside the owner's own turn, saying what it does and that the step opens on the
+  owner's message; nobody is asked.
 - **An environment of the supervisor's own is not the machine:** a package installed by an environment's own
   installer, a `pip` named by its path in a virtualenv's `bin` (a virtualenv made in the supervisor's scratchpad
   among them), or `python -m pip` and `uv pip`, lands in that environment alone and runs as every other command

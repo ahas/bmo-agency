@@ -1,5 +1,5 @@
-//! The reading of a supervisor's command for an install or a stop of a process, which is refused as the owner's own
-//! step (docs/live-claude-guard.md, 「A supervisor installs and kills nothing on the machine」).
+//! The reading of a supervisor's command for an install or a stop of a process, which is refused outside the
+//! owner's turn (docs/live-claude-guard.md, 「A supervisor installs and kills only in the owner's turn」).
 
 use agency_server::command_reading::machine_change::{machine_change, refused};
 

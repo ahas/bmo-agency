@@ -529,9 +529,9 @@ async fn a_supervisor_writes_in_no_code_checkout_and_reads_and_writes_elsewhere(
   );
 }
 
-// A supervisor deploys only through the hosted tool: a shell command or a file tool's call that writes into a
-// repository's deploy tree, by any spelling of its root, is refused, whether or not any code checkout stands; a
-// read of the tree and a write into the data root beside it go through.
+// Outside the owner's turn a supervisor deploys only through the hosted tool: a shell command or a file tool's
+// call that writes into a repository's deploy tree, by any spelling of its root, is refused, whether or not any
+// code checkout stands; a read of the tree and a write into the data root beside it go through.
 #[tokio::test]
 async fn a_supervisor_writes_into_no_deploy_tree() {
   let stand = Stand {
