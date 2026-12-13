@@ -1417,17 +1417,11 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
   );
 }
 
-// A job whose stage names no agent, its first login resting at its limit, moves on to the next road of the seats
-// it may be let in on rather than waiting: the second login of its own account's seat, never the login of a seat
-// its account may not take (docs/role-agents.md, 「An agent's roads」).
-#[tokio::test(flavor = "multi_thread")]
-async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_role_s_seats() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let ground = two_logins(&scratch, home.path()).await;
+// Job 7 with a stage naming no agent, on two seats of the worker role: the first, by name, one its account may not
+// take, the second its account's own, the first login ahead of the second.
+async fn unnamed_on_two_logins(scratch: &Scratch, home: &Path) -> Arc<Ground> {
+  let ground = two_logins(scratch, home).await;
 
-  // The first seat, by name, is nobody's the job may take; the second is the job's account's, the first login
-  // ahead of the second.
   crate::support::rows::seats(
     scratch.db(),
     "worker",
@@ -1449,21 +1443,39 @@ async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_ro
     )
     .await;
   let seats = json!({ "place": "global", "account": crate::support::grounds::SEED_OWNER, "stages": {} });
+
   scratch
     .run(
       r#"UPDATE "jobs" SET "item_agent" = NULL, "stage_seats" = $1 WHERE "id" = 7"#,
       vec![seats.to_string().into()],
     )
     .await;
+
+  ground
+}
+
+// The login rests at its limit for a day: a clear reason, read before anything goes out.
+async fn rests(scratch: &Scratch, login: &str) {
   let until = chrono::Utc::now().timestamp() + 86_400;
 
   scratch
     .run(
-      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:default', $1)
-         ON CONFLICT ("key") DO UPDATE SET "value" = $1"#,
-      vec![until.to_string().into()],
+      r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2) ON CONFLICT ("key") DO UPDATE SET "value" = $2"#,
+      vec![format!("rest_until:{login}").into(), until.to_string().into()],
     )
     .await;
+}
+
+// A job whose stage names no agent, its first login resting at its limit, moves on to the next road of the seats
+// it may be let in on rather than waiting: the second login of its own account's seat, never the login of a seat
+// its account may not take (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_role_s_seats() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = unnamed_on_two_logins(&scratch, home.path()).await;
+
+  rests(&scratch, "default").await;
 
   let mut carrier = Ends {
     ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
@@ -1487,6 +1499,46 @@ async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_ro
     notes.iter().any(|note| note.contains("fallback road claude-code/item-model")),
     "{notes:?}"
   );
+}
+
+// A job held with every login of its seats resting goes out as soon as a later login reopens, the first still
+// resting.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_waiting_on_every_login_goes_out_as_a_later_one_reopens() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = unnamed_on_two_logins(&scratch, home.path()).await;
+
+  rests(&scratch, "default").await;
+  rests(&scratch, "second").await;
+
+  let mut carrier = Ends {
+    ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
+    turns: vec![],
+  };
+  let reopen = async {
+    while job_column(&scratch, "held_for").await.is_none() {
+      tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    scratch.run(r#"DELETE FROM "settings" WHERE "key" = 'rest_until:second'"#, vec![]).await;
+    ground.events.publish(agency_server::rest::DeploymentResting::of(
+      agency_server::rest::RestKind::Limit,
+      "second",
+      0,
+    ));
+  };
+  let carried_job = job();
+  let (carried, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+    tokio::join!(carry_job(&ground, &carried_job, &mut carrier), reopen)
+  })
+  .await
+  .expect("the job goes out as its second login reopens");
+
+  carried.unwrap().expect("an end");
+
+  assert_eq!(carrier.turns[0].0.account.as_deref(), Some("second"));
+  assert_eq!(job_column(&scratch, "held_for").await, None);
 }
 
 // A job whose item names a model another agent of the role holds first, on a login resting at its limit, goes out

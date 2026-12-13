@@ -2475,6 +2475,8 @@ async fn wait_for_road(
   job: &Carried<'_>,
   resolution: &road::Resolution,
   blocked: Option<&Road>,
+  standing: Option<&agency_server::order::Entry>,
+  left: &[Closed],
 ) -> Result<bool, String> {
   // Asked again as each usage reading, account change, rest or road fact comes in, and on the policy's clock
   // where none does.
@@ -2495,6 +2497,13 @@ async fn wait_for_road(
   noted_line(ground, job.id, &sentence).await;
 
   let every = ground.road_wait();
+  // A fallback that reads open though the job waits was left for what no reading sees, so the wait passes over the
+  // roads the job left; where none does, each of them is closed by its reading and wakes the job as it reopens.
+  let role = role_of_job(ground, job.id).await?;
+  let left = match fallback_for_job(ground, job, Some(&role), standing, resolution, &[]).await? {
+    Some(_) => left,
+    None => &[],
+  };
 
   loop {
     if let Ok(None) = tokio::time::timeout(every, moved.next()).await {
@@ -2524,7 +2533,7 @@ async fn wait_for_road(
       .or(Some(job.holder))
       .filter(|name| !name.is_empty());
 
-    if road::for_job(
+    let now = road::for_job(
       ground,
       Some(&role),
       Some(job.worker),
@@ -2533,9 +2542,10 @@ async fn wait_for_road(
       asked_by,
       job_carrying(ground, job.id, job.holder).await,
     )
-    .await?
-    .road()
-    .is_some()
+    .await?;
+
+    if now.road().is_some()
+      || (now.clear() && fallback_for_job(ground, job, Some(&role), standing, &now, left).await?.is_some())
     {
       hold_job(ground, job.id, None, false).await;
       noted_line(ground, job.id, "A road is open, going out").await;
@@ -2703,7 +2713,7 @@ pub async fn carry_job<C: Carrier>(
 
       let blocked = if answered_it_cannot_serve { roads.last().map(|(road, _)| road) } else { None };
 
-      if !wait_for_road(ground, job, &resolution, blocked).await? {
+      if !wait_for_road(ground, job, &resolution, blocked, on_fallback.as_ref(), &left).await? {
         return Ok(None);
       }
 
