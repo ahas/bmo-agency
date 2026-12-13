@@ -258,7 +258,12 @@
   is asked to use, the same the chat line denies beside its own, and every subagent type the line's carries
   do not keep (「What a line carries」 below). Beside those, every subagent type is denied a run seated on a
   model of two seats or fewer, whose seats its main lane and one delegated request already fill
-  (`docs/own-llm.md`, 「What a registration holds」). A job asks its supervisor with
+  (`docs/own-llm.md`, 「What a registration holds」). A job makes every change itself, so the line keeps the
+  `Explore` type alone, which holds no file-editing tool, and also denies `Agent(fork)`, which would inherit
+  the job's own tools, and `Workflow`, whose agents the program's concurrent limit does not count. A job's
+  program takes the `job_variables` of `policy/providers/claude-code.toml` in its settings' `env`: a spawn depth
+  of one, so a subagent opens no agent of its own, and four subagents at once, both enforced by the program
+  (code.claude.com/docs/en/sub-agents). A job asks its supervisor with
   `bmo job ask`, which waits on the answer the supervisor gives or the owner gives once the supervisor puts it
   to him. The claude.ai account's connectors — Gmail, Google Calendar,
   Google Drive, Claude Docs and whatever else the login has connected — are not loaded at all:
@@ -636,7 +641,7 @@
   |---|---|---|---|---|---|---|
   | chat | harness, persona, platform-rules, organisation, role, personal | none | own, attached | line, attached | yes | `Explore`, `general-purpose` |
   | gate | instructions | none | none | none | yes | none |
-  | worker | opening, organisation, role, personal, rules | project, local | role, attached | line, attached | yes | `Explore`, `general-purpose` |
+  | worker | opening, organisation, role, personal, rules | project, local | role, attached | line, attached | yes | `Explore` |
   | search, browse | harness, instructions | none | none | line | yes | none |
   | plain | instructions | none | none | line | no | none |
   | translate | role, purpose | none | none | none | no | none |

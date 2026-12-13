@@ -40,9 +40,9 @@ for something else, the plan is the whole of your work: you change no repository
   stops.
 - **Read until where and how are settled, and stop.**
 - **A wide search goes to subagents on a cheaper model.** Where finding the places the steps need means sweeping
-  many files, modules or repositories, hand it to several Explore subagents at once with `model: "haiku"`, each
-  with one narrow question, and take back their conclusions with file and line; then confirm yourself only the
-  places the steps rest on. A subagent named no model runs on yours.
+  many files, modules or repositories, hand it to Explore subagents with `model: "haiku"`, several at once up to
+  the standing rules' cap, each with one narrow question, and take back their conclusions with file and line;
+  then confirm yourself only the places the steps rest on. A subagent named no model runs on yours.
 - **The advisor is asked once,** on the finished plan.
 - **The thing itself is the ground.** A summary, a comment or another agent's account is a lead; read the source
   before you rest a step on it.

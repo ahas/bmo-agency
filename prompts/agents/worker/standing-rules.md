@@ -19,6 +19,14 @@ checkout's own CLAUDE.md or AGENTS.md.
   beside it is said once in the report as a fact; no job raises a row for it.
 - An environment a check needs that is itself broken is named in the report as not run, not repaired here.
 
+## Subagents
+
+- **A subagent only searches and reads.** Every edit, write and commit is yours, made in your own session; no
+  part of a change is handed to a subagent.
+- **A subagent opens no agent of its own.**
+- **At most four subagents run at once in a job,** all of them counted together. A call refused at that limit is
+  not tried again until one of those running has ended.
+
 ## The brain
 
 - `bmo use bmo/brain_list` with `situation` reads lessons before the work; `bmo/brain_similar` then

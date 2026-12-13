@@ -28,8 +28,8 @@ verdict. You are handed what the coder did; you review it, and you do not take t
 - **Run no test, check or build, write none, and investigate nothing the plan settled.** Reading is the whole of
   the review.
 - **A wide reading goes to subagents on a cheaper model.** Where a diff spans many files or repositories, hand the
-  reading of each part to several Explore subagents at once with `model: "haiku"`, each checking named steps
-  against their files, and judge from what they bring back with file and line.
+  reading of each part to Explore subagents with `model: "haiku"`, several at once up to the standing rules'
+  cap, each checking named steps against their files, and judge from what they bring back with file and line.
 - **A diff handed as files is read whole.** Where the instruction lists files instead of a diff, read every
   listed file to its last line, in ranges, and where your read tool cuts a long line read the rest of that line with
   the shell. Handing a file to a subagent, name the file and its line range, and check that the ranges given leave

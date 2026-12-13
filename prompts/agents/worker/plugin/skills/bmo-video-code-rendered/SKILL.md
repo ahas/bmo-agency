@@ -1,8 +1,8 @@
 ---
 name: "bmo-video-code-rendered"
 bundle: worker
-version: "1.1.0"
-description: "How to make a video as code, in which every frame is a pure function of time: a treatment and style bible first, timing data measured from the audio, one module per scene, an agent that looks at its own frames, a contact-sheet review loop, parallel scene authors under a written guide, and an offline render with motion blur. Read beside bmo-video-shotcraft for any video that should look authored rather than templated."
+version: "1.2.0"
+description: "How to make a video as code, in which every frame is a pure function of time: a treatment and style bible first, timing data measured from the audio, one module per scene, an agent that looks at its own frames, a contact-sheet review loop, scenes written one at a time by the lead, and an offline render with motion blur. Read beside bmo-video-shotcraft for any video that should look authored rather than templated."
 ---
 
 # Making a video as code
@@ -15,7 +15,7 @@ The method drawn from the open source of a widely seen music video made by a cod
 2. **The agent looks at what it renders.** Animation cannot be judged from code. After every change it renders stills or a contact sheet and opens the images. A worker that cannot view images says so at once.
 3. **A written treatment before any scene:** one paragraph of idea, the tone, what is forbidden, the palette, the type, the recurring motifs, then the plates one by one. Every later decision answers to it.
 4. **Timing is measured, not guessed.** Beats, downbeats, sections, onsets and envelopes come from analysing the actual audio into a JSON file; word timings come from alignment against the actual narration. Scenes read that data, and find a line by its content, never by a hard-coded second.
-5. **One scene, one module, one idea.** A scene owns its look; a timeline file owns the edit. Scene authors never touch the timeline or the engine.
+5. **One scene, one module, one idea.** A scene owns its look; a timeline file owns the edit.
 6. **Revisions are named and specific,** each listing what changed and why, from watching: "this flash is too evident, carry the hit with a zoom punch", "this transition is a cut, make the line continue across it".
 7. **The work is finished before the owner hears of it.** Anything that needs the owner's decision is raised at the end, in the report, never as a question in a pane or a stop in the middle of the run.
 
@@ -67,9 +67,9 @@ Keep a render tool with these modes, and use them in this order:
 
 Check: is any line unreadable, anything cropped, frozen, popping or washed out by glow, does every seam carry, do hits land on beats. Fix, re-render only what changed, look again.
 
-## Working with parallel authors
+## Writing the scenes
 
-A lead writes the treatment, the engine and a guide for scene authors, then gives each subagent one scene. The guide states the API, the frame's coordinate rules, the data available, the check commands, and: "only edit your own scene file; report what you need from the engine". Keep a progress file with one line per scene (written, checked, fixed) so a new session can continue.
+The lead writes the treatment, the engine and then every scene, one after another. A subagent writes no scene: it is used only to open rendered stills and sheets and report what it sees. Keep a progress file with one line per scene (written, checked, fixed) so a new session can continue.
 
 ## The render
 
@@ -82,8 +82,8 @@ A lead writes the treatment, the engine and a guide for scene authors, then give
 ## The way of working, in order
 
 1. Lead writes the treatment, then measures the audio.
-2. Lead builds the engine and `docs/ENGINE.md`; the timeline stays the lead's.
-3. Subagents take one scene each, in parallel, and check by opening their own stills and sheets.
+2. Lead builds the engine and `docs/ENGINE.md`: the API, the frame's coordinate rules, the data available and the check commands.
+3. Lead writes the scenes one at a time and checks each by its stills and sheets.
 4. Lead watches the whole film by sheets and clips, and writes a named revision: what changed, why.
 5. At least two such revisions before the final render, with motion blur.
 6. Fix what the check found, render only the changed pieces, and raise anything for the owner in the final report.
