@@ -160,9 +160,10 @@ async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_turns_parts() {
     BTreeMap::from([("BMO_DATA_DIR".into(), "/data".into())]),
     "a run for an orderer holds the data root, and the orderer's own variables where the store names it"
   );
-  assert!(
-    work_asked(&json!({ "orderer": "agent-a" })).unwrap().orderer.is_none(),
-    "a turn's body names no orderer: only agency's own process does"
+  assert_eq!(
+    work_asked(&json!({ "orderer": "agent-a" })).unwrap().orderer.as_deref(),
+    Some("agent-a"),
+    "a turn's body names the supervisor it is run for, which the route lets the control token's holder alone name"
   );
 }
 

@@ -3604,6 +3604,14 @@ export interface components {
             continues?: string | null;
             /** @description The words a turn goes out with where the session `continues` names cannot be resumed; needs `continues`. */
             continuesElse?: string | null;
+            /** @description The key of the command the session `continues` names last went out under; needs `continues`. */
+            continuesPrefix?: string | null;
+            /** @description Whether a start naming no session opens a new one rather than the one its agent kept. */
+            fresh?: boolean | null;
+            /** @description The parts of its road the caller resolved for the session's turns, in place of the role's order's. */
+            road?: components["schemas"]["RoadParts"] | null;
+            /** @description False where the slot the start names stays unbound, so its lease outlives the session. */
+            bindSlot?: boolean | null;
             /** @description What the session's record carries under each key of its labels, for the placed tools that read them. */
             labels?: {
                 [key: string]: unknown;
@@ -3639,6 +3647,18 @@ export interface components {
              *     holding no slot must name.
              */
             role?: string | null;
+        };
+        /**
+         * @description The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its
+         *     thinking may spend, and the accounts its turn walks, in order.
+         */
+        RoadParts: {
+            /** Format: uint64 */
+            answerTokens?: number | null;
+            thinking?: boolean | null;
+            /** Format: int64 */
+            thinkingBudget?: number | null;
+            accounts?: string[] | null;
         };
         /** @description A pool the demands of a work stand in: its key, and the most cards they use of one service at once. */
         CardPool: {
@@ -3815,6 +3835,8 @@ export interface components {
             user?: string | null;
             hearsWords?: boolean | null;
             variables?: unknown;
+            /** @description The supervisor the run works for, whose own variables its program holds; the control token's holder alone. */
+            orderer?: string | null;
         };
         /** @description A room's block as a turn's body names it. */
         RoomBlockAsk: {

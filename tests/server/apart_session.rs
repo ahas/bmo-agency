@@ -548,6 +548,51 @@ fn a_start_names_the_program_session_its_turns_continue_and_the_words_that_stand
   }
 }
 
+#[test]
+fn a_role_start_names_a_fresh_session_the_key_its_continued_one_went_out_under_and_the_road_it_resolved() {
+  let read = scope_asked(&json!({
+    "agentName": "worker-1", "scope": "role", "role": "coder", "slot": "t-1", "cwd": "/checkouts/a",
+    "continues": "s-1", "continuesElse": "the whole words", "continuesPrefix": "key-1", "fresh": false,
+    "road": { "answerTokens": 64000, "thinking": true, "thinkingBudget": 8000, "accounts": ["login-2"] },
+  }))
+  .unwrap();
+  let Scope::Apart(apart) = read else { panic!("a role's session") };
+
+  assert_eq!(apart.resume_prefix.as_deref(), Some("key-1"));
+  assert!(!apart.fresh);
+  assert_eq!(
+    apart.road,
+    Some(agent_session::RoadParts {
+      answer_tokens: Some(64_000),
+      thinking: Some(true),
+      thinking_budget: Some(8_000),
+      accounts: vec!["login-2".into()],
+    })
+  );
+
+  let fresh =
+    scope_asked(&json!({ "agentName": "worker-1", "scope": "role", "role": "coder", "fresh": true }))
+      .unwrap();
+  let Scope::Apart(fresh) = fresh else { panic!("a role's session") };
+
+  assert!(fresh.fresh && fresh.road.is_none());
+
+  for (body, why) in [
+    (json!({ "continuesPrefix": "key-1" }), "a key for no session"),
+    (json!({ "fresh": "yes" }), "a fresh that is no boolean"),
+    (json!({ "road": { "model": "m" } }), "a road naming what is the session's"),
+    (json!({ "road": { "answerTokens": -1 } }), "a negative ceiling"),
+  ] {
+    let mut asked = json!({ "agentName": "worker-1", "scope": "role", "role": "coder" });
+
+    for (field, value) in body.as_object().unwrap() {
+      asked[field] = value.clone();
+    }
+
+    assert!(scope_asked(&asked).is_err(), "{why} is refused");
+  }
+}
+
 // A tool host that keeps the record each token is issued for, answering it as issued.
 fn issuing_host(socket: &std::path::Path) -> Arc<std::sync::Mutex<Vec<serde_json::Value>>> {
   let issued = Arc::new(std::sync::Mutex::new(Vec::new()));

@@ -934,6 +934,17 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   (`docs/sessions.md`, 「A role's session」). A turn's own `resume` word stands over it: where a turn names a
   session of its own or asks a fresh one, `continues` and the `continuesElse` that answers for it hold the
   turns that name nothing (below).
+- **`continuesPrefix`:** the key of the command the session `continues` names last went out under, a text that is not
+  empty, refused 400 without `continues`: a turn whose own command stands under another key is put back to its
+  caller before anything goes in, its prefix having moved under the session (`docs/sessions.md`, 「The handoff a
+  job's session leaves」).
+- **`fresh`:** true where a start naming no session opens a new one rather than the one its agent kept, as a job's
+  first turn does; false where it names none, and refused 400 where it is no boolean.
+- **`road`:** the parts of its road the caller resolved for the session's turns — `answerTokens`, `thinking`,
+  `thinkingBudget` and `accounts`, each optional within and nothing else — which each turn then goes out on in
+  place of what the role's order holds for the session's provider and model; refused 400 otherwise.
+- **`bindSlot`:** false where the slot the start names stays unbound, so its lease outlives the session, as a job's
+  does across its turns; a start naming none binds it.
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
@@ -947,9 +958,11 @@ leaves no session a later run of that key resumes, whatever the agent's `session
 session goes on that one while its record stands and on a new session of its own words where it does not,
 taking none of the keeps; `auto`, or none, follows the agent's `sessions` as before
 (`docs/sessions.md`, 「A role's session」); `hearsWords`, whether words pushed into the turn reach it, true
-where it names none, so every run stands to be spoken to unless its caller says otherwise; and `variables`,
-what its program is started with beside its own. A turn's road is its session's: a turn body naming
-`provider`, `model`, `mapping`, `workKey` or `tier` is refused 400.
+where it names none, so every run stands to be spoken to unless its caller says otherwise; `variables`,
+what its program is started with beside its own; and `orderer`, the supervisor the run works for, whose own
+variables its program holds beside the data root's, named by the control token's holder alone and refused 403
+otherwise. A turn's road is its session's: a turn body naming `provider`, `model`, `mapping`, `workKey` or `tier`
+is refused 400.
 
 Each turn of a role's session that asks nothing of its own goes out in a pane of its own, on the session the
 role gives it: the one kept

@@ -133,8 +133,8 @@ pub struct WorkAsk {
   pub variables: Option<std::collections::BTreeMap<String, String>>,
   /// The supervisor the run works for, whose own variables its program holds beside the data root's, so it acts
   /// as that supervisor's account (docs/agent-ownership.md, 「What the supervisor's row carries」). Named by a
-  /// caller in agency's own process alone.
-  #[serde(skip)]
+  /// caller holding the control token alone (`SessionTurn`).
+  #[serde(default)]
   pub orderer: Option<String>,
 }
 
@@ -576,10 +576,25 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
   };
   let continues = named("continues")?;
   let continues_else = named("continuesElse")?;
+  let continues_prefix = named("continuesPrefix")?;
 
   if continues_else.is_some() && continues.is_none() {
     return Err(bad("continuesElse stands in for the session continues names, and the start names none"));
   }
+
+  if continues_prefix.is_some() && continues.is_none() {
+    return Err(bad(
+      "continuesPrefix is the key the session continues names went out under, and the start names none",
+    ));
+  }
+
+  // Whether a start naming no session opens a new one rather than the one its agent kept (docs/sessions.md, 「A
+  // role's session」).
+  let fresh = match body.get("fresh") {
+    None | Some(Value::Null) => false,
+    Some(Value::Bool(fresh)) => *fresh,
+    Some(_) => return Err(bad("fresh is true or false")),
+  };
 
   // The demands of the caller's own a registration whose engine the arbiter stands runs on: one granted to
   // stand on, or the run's demand each turn's own is asked within (docs/own-llm.md, 「An engine the arbiter
@@ -604,8 +619,44 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
     card_pool: card_pool(body)?,
     resume: continues,
     resume_else: continues_else,
+    resume_prefix: continues_prefix,
+    fresh,
+    road: road_asked(body)?,
     ..Apart::default()
   })
+}
+
+// The parts of its road a role's start resolved for its turns, where it names them: `answerTokens`, `thinking`,
+// `thinkingBudget` and `accounts`, each optional within (docs/api.md, 「sessions」).
+fn road_asked(body: &Value) -> Result<Option<agent_session::RoadParts>, Refused> {
+  #[derive(Deserialize)]
+  #[serde(rename_all = "camelCase", deny_unknown_fields)]
+  struct RoadRead {
+    #[serde(default)]
+    answer_tokens: Option<u64>,
+    #[serde(default)]
+    thinking: Option<bool>,
+    #[serde(default)]
+    thinking_budget: Option<i64>,
+    #[serde(default)]
+    accounts: Vec<String>,
+  }
+
+  match body.get("road") {
+    None | Some(Value::Null) => Ok(None),
+    Some(road) => {
+      let read: RoadRead = serde_json::from_value(road.clone()).map_err(|why| {
+        bad(format!("road names answerTokens, thinking, thinkingBudget and accounts: {why}"))
+      })?;
+
+      Ok(Some(agent_session::RoadParts {
+        answer_tokens: read.answer_tokens,
+        thinking: read.thinking,
+        thinking_budget: read.thinking_budget,
+        accounts: read.accounts,
+      }))
+    }
+  }
 }
 
 /// The rank a body names for the demands of its work (docs/api.md, 「sessions」).
@@ -778,7 +829,9 @@ impl Route for SessionStart {
       Ok(session) => {
         // The slot the start names is bound to the session it opened, where it is bound to nothing yet, so
         // the lease ends with the session (docs/role-slots.md, 「The line」).
-        if let Some(token) = slot_named(&body) {
+        if let Some(token) = slot_named(&body)
+          && body.get("bindSlot").and_then(Value::as_bool) != Some(false)
+        {
           crate::order_run::dispatch::bind_session(call.store(), call.events(), &token, &session.id.0)
             .await
             .map_err(Refused::failed)?;
@@ -1159,6 +1212,16 @@ impl Route for SessionTurn {
       context: context_read(&body)?,
     };
     let asked = work_asked(&body)?;
+
+    // The run's program holds the variables of the supervisor it is run for: only the control token's holder runs
+    // one for another supervisor.
+    if asked.orderer.is_some() && !matches!(call.bearer(), super::Bearer::Control) {
+      return Err(Refused::new(
+        StatusCode::FORBIDDEN,
+        "a turn is run for a supervisor by the control token's holder alone",
+      ));
+    }
+
     let sessions = backend(&call)?;
     let ground = call.shared_ground();
     let prompt = text(&body, "prompt")?.to_owned();

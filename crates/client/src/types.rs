@@ -3511,6 +3511,18 @@ pub struct SessionStart {
   /// The words a turn goes out with where the session `continues` names cannot be resumed; needs `continues`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub continues_else: Option<String>,
+  /// The key of the command the session `continues` names last went out under; needs `continues`.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub continues_prefix: Option<String>,
+  /// Whether a start naming no session opens a new one rather than the one its agent kept.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub fresh: Option<bool>,
+  /// The parts of its road the caller resolved for the session's turns, in place of the role's order's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub road: Option<RoadParts>,
+  /// False where the slot the start names stays unbound, so its lease outlives the session.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub bind_slot: Option<bool>,
   /// What the session's record carries under each key of its labels, for the placed tools that read them.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub labels: Option<serde_json::Map<String, Value>>,
@@ -3648,6 +3660,24 @@ pub struct TurnSend {
   pub hears_words: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub variables: Option<Value>,
+  /// The supervisor the run works for, whose own variables its program holds; the control token's holder alone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub orderer: Option<String>,
+}
+
+/// The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its
+/// thinking may spend, and the accounts its turn walks, in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadParts {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub answer_tokens: Option<u64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub thinking: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub thinking_budget: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub accounts: Option<Vec<String>>,
 }
 
 /// The body that interrupts a turn.
