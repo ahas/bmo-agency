@@ -3118,9 +3118,10 @@ async fn personal_refused(
   agency_server::supply::told::refused(ground, &told, &chosen.run, &chosen.provider, why).await;
 }
 
-/// The next fallback road of a job's agent that can answer now, after the road it stands on, with the reason the
-/// road before it gave; none where its agent holds no fallback past it, or where a fallback refuses for no clear
-/// reason, which is waited for as any road is (docs/role-agents.md, 「An agent's fallback roads」).
+/// The next fallback road of a job that can answer now, after the road it stands on, with the reason the road
+/// before it gave: of its agent's roads, or, where its stage names none, of every seat it may be let in on. None
+/// where no fallback is left past it, or where one refuses for no clear reason, which is waited for as any road
+/// is (docs/role-agents.md, 「An agent's fallback roads」).
 async fn fallback_for_job(
   ground: &Ground,
   job: &Carried<'_>,
@@ -3129,16 +3130,17 @@ async fn fallback_for_job(
   refused: &road::Resolution,
   left: &[Closed],
 ) -> Result<Option<(agency_server::order::Entry, String)>, String> {
-  let Some(name) = item_agent_of_job(ground, job.id).await else {
-    return Ok(None);
+  let roads = match item_agent_of_job(ground, job.id).await {
+    Some(name) => {
+      match agency_server::role_agents::named(&ground.db, &name).await.map_err(|why| why.detail)? {
+        Some(agent) => agent.roads(),
+        None => return Ok(None),
+      }
+    }
+    None => unnamed_roads(ground, job, role).await?,
   };
-  let Some(agent) = agency_server::role_agents::named(&ground.db, &name).await.map_err(|why| why.detail)?
-  else {
-    return Ok(None);
-  };
-  let roads = agent.roads();
-  // Past the road the job stands on, its login with it, where it stands on one of the agent's roads; from the
-  // agent's first road where it stands on none, since the road its first turn was refused on is the one its item
+  // Past the road the job stands on, its login with it, where it stands on one of these roads; from the first
+  // road where it stands on none, since the road its first turn was refused on is the one its item
   // names, which need not be the agent's own (docs/role-agents.md, 「An agent's roads」).
   let from = standing
     .and_then(|standing| {
@@ -3187,6 +3189,45 @@ async fn fallback_for_job(
   }
 
   Ok(None)
+}
+
+// The roads of the seats the line may let a stage naming no agent in on, every seat's first before any's second:
+// those of the job's account, standing where its checkout does and open to its place, so no other owner's login
+// is walked (docs/role-agents.md, 「An agent's roads」).
+async fn unnamed_roads(
+  ground: &Ground,
+  job: &Carried<'_>,
+  role: Option<&str>,
+) -> Result<Vec<agency_server::order::Entry>, String> {
+  let role = role.unwrap_or_else(|| agency_server::agent_roles::job_role());
+  let Some(held) = agency_server::agent_roles::named(&ground.db, role).await.map_err(|why| why.detail)?
+  else {
+    return Ok(vec![]);
+  };
+  let account = item_account(ground, job.id, job.holder).await?;
+  let account = account.as_deref();
+  let node = agency_server::queue::workers::worker_row(&ground.db, job.worker)
+    .await
+    .map_err(|why| why.detail)?
+    .and_then(|worker| worker.node)
+    .filter(|node| !node.trim().is_empty());
+  let place = stage_seats_of(ground, job.id).await?.map(|config| config.place);
+  let serving = agency_server::role_agents::serving_place(
+    &held.agents,
+    &held.name,
+    account,
+    place.as_deref().unwrap_or(agency_server::queue::GLOBAL_PLACE),
+  );
+  let seats = held
+    .agents
+    .iter()
+    .filter(|seat| {
+      seat.may_take(account) && seat.stands_on(node.as_deref()) && seat.open_to_unnamed(serving)
+    })
+    .cloned()
+    .collect();
+
+  Ok(held.seated(seats, &[]).order.entries)
 }
 
 /// The job's row moved onto a fallback road of its agent, so a screen and a relaunch read the road it stands on.
@@ -3403,6 +3444,10 @@ async fn seat_runs(
 /// The account a job's launch was for, as its stage seats keep it; none where they keep none, an error where the
 /// job or its stage seats cannot be read.
 async fn launch_account(ground: &Ground, id: i64) -> Result<Option<i64>, String> {
+  Ok(stage_seats_of(ground, id).await?.and_then(|config| config.account))
+}
+
+async fn stage_seats_of(ground: &Ground, id: i64) -> Result<Option<StageSeats>, String> {
   let row = one(&ground.db, r#"SELECT "stage_seats" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
     .await
     .map_err(|why| format!("job {id}: its stage seats could not be read: {why}"))?
@@ -3411,7 +3456,7 @@ async fn launch_account(ground: &Ground, id: i64) -> Result<Option<i64>, String>
     .try_get::<Option<String>>("", "stage_seats")
     .map_err(|why| format!("job {id}: its stage seats could not be read: {why}"))?;
 
-  Ok(StageSeats::read(id, kept.as_deref())?.and_then(|config| config.account))
+  StageSeats::read(id, kept.as_deref())
 }
 
 /// The model a job's item names, as its row keeps it from the launch (docs/repositories.md, 「A model an item
@@ -4135,7 +4180,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
     // let in on (docs/role-slots.md, 「Accounts」; docs/repositories.md, 「An agent an item names」).
     let agent_account = match self.agent {
       Some(agent) => named_agent_account(&self.ground.db, agent).await?,
-      None => item_account(self.ground, id, self.member).await?,
+      None => item_account(self.ground, id, self.member["holderName"].as_str().unwrap_or_default()).await?,
     };
     let asked = dispatch::Asked {
       request_key: format!("job-{id}-{}-{}", self.began, self.roads),
@@ -4325,12 +4370,10 @@ async fn job_held(ground: &Ground, id: i64) -> bool {
 
 // The account a job's slot ask belongs to where its stage names no agent: the account its launch was for, kept on
 // its stage seats, else its holder's, the supervisor or the seat that launched it (docs/role-slots.md, 「Accounts」).
-async fn item_account(ground: &Ground, id: i64, member: &Value) -> Result<Option<String>, String> {
+async fn item_account(ground: &Ground, id: i64, holder: &str) -> Result<Option<String>, String> {
   if let Some(account) = launch_account(ground, id).await? {
     return Ok(Some(account.to_string()));
   }
-
-  let holder = member["holderName"].as_str().unwrap_or_default();
 
   if holder.is_empty() {
     return Ok(None);

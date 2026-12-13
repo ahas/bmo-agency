@@ -1417,6 +1417,78 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
   );
 }
 
+// A job whose stage names no agent, its first login resting at its limit, moves on to the next road of the seats
+// it may be let in on rather than waiting: the second login of its own account's seat, never the login of a seat
+// its account may not take (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_role_s_seats() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = two_logins(&scratch, home.path()).await;
+
+  // The first seat, by name, is nobody's the job may take; the second is the job's account's, the first login
+  // ahead of the second.
+  crate::support::rows::seats(
+    scratch.db(),
+    "worker",
+    &[("claude-code", ITEM_MODEL), ("claude-code", ITEM_MODEL)],
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'another', "owner_account" = $1 WHERE "name" = 'worker-01'"#,
+      vec![(crate::support::grounds::SEED_OWNER + 1).into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'default',
+           "fallbacks" = '[{"provider":"claude-code","account":"second","model":"item-model"}]'
+         WHERE "name" = 'worker-02'"#,
+      vec![],
+    )
+    .await;
+  let seats = json!({ "place": "global", "account": crate::support::grounds::SEED_OWNER, "stages": {} });
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "item_agent" = NULL, "stage_seats" = $1 WHERE "id" = 7"#,
+      vec![seats.to_string().into()],
+    )
+    .await;
+  let until = chrono::Utc::now().timestamp() + 86_400;
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:default', $1)
+         ON CONFLICT ("key") DO UPDATE SET "value" = $1"#,
+      vec![until.to_string().into()],
+    )
+    .await;
+
+  let mut carrier = Ends {
+    ends: VecDeque::from([TurnEnd::answered("job-7", "Done.")]),
+    turns: vec![],
+  };
+  tokio::time::timeout(Duration::from_secs(60), carry_job(&ground, &job(), &mut carrier))
+    .await
+    .expect("the job does not wait for its first login")
+    .unwrap()
+    .expect("an end");
+
+  let (taken, _, prompt) = &carrier.turns[0];
+
+  assert_eq!(taken.account.as_deref(), Some("second"), "the next login the job may walk");
+  assert!(prompt.contains("fallback road claude-code/item-model"), "{prompt}");
+  assert_eq!(job_column(&scratch, "held_for").await, None);
+
+  let notes = job_notes(&scratch).await;
+
+  assert!(
+    notes.iter().any(|note| note.contains("fallback road claude-code/item-model")),
+    "{notes:?}"
+  );
+}
+
 // A job whose item names a model another agent of the role holds first, on a login resting at its limit, goes out
 // on its own agent's road for that model from its first turn, with no line of moving and no handoff: the item's model
 // is read off the role's first agent by name, whose login need not be the job's own agent's (docs/role-agents.md,

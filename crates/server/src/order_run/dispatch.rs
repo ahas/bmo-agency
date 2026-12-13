@@ -468,7 +468,7 @@ pub async fn enqueue(
     return Err(format!("The {} role holds no agent {wanted} that is switched on", role.name));
   }
 
-  // A road its caller names is one an agent of the role is on, or one an agent that names no road takes
+  // A road its caller names is one an agent of the role holds, or one an agent that names no road takes
   // (docs/role-agents.md, 「Which agent a run takes」).
   if let Some(named) = fixed {
     let roads: Vec<String> = role
@@ -482,7 +482,7 @@ pub async fn enqueue(
 
     if !roads.is_empty()
       && !follows
-      && !role.agents.iter().any(|agent| agent.on(&named.provider, &named.model))
+      && !role.agents.iter().any(|agent| agent.holds(&named.provider, &named.model))
     {
       return Err(format!(
         "No agent of the {} role is on {} {}; its agents are on: {}",
@@ -848,7 +848,10 @@ async fn seats_on(
     on.clone().filter(|agent| agent.on(&held.provider, &held.model)).collect();
   let taken: Vec<&crate::role_agents::RoleAgent> = match named.is_empty() {
     false => named,
-    true => on.filter(|agent| agent.entry().is_none()).collect(),
+    // None on it first: the seats that hold it as a fallback, and those that name no road.
+    true => on
+      .filter(|agent| agent.entry().is_none() || agent.holds(&held.provider, &held.model))
+      .collect(),
   };
 
   if taken.is_empty() {
@@ -1350,7 +1353,7 @@ fn could_take(
     true => seat.entry().is_some() || asked_by.is_some(),
     false => {
       seat.on(provider, model)
-        || (seat.entry().is_none()
+        || ((seat.entry().is_none() || seat.holds(provider, model))
           && !role.agents.iter().any(|other| other.enabled && other.on(provider, model)))
     }
   }

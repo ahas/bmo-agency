@@ -1736,6 +1736,44 @@ async fn a_run_let_in_on_a_seat_s_own_fallback_road_goes_out_on_it_though_the_or
   );
 }
 
+// A request fixed to a model no seat stands on first is let in on a seat that holds it further down its roads, as
+// a job does that moved onto a fallback of another model (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_on_a_model_a_seat_holds_only_as_a_fallback_is_let_in_on_that_seat() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  provider_balance(&ground, "deepseek", 5.0).await;
+  crate::support::rows::seats_of_no_owner(scratch.db(), "producer", &[("anthropic", "claude-sonnet-5")])
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash"}]'
+         WHERE "role" = 'producer'"#,
+      vec![],
+    )
+    .await;
+
+  let mut ask = asked("producer", "fallback-only");
+
+  ask.wanted.fixed = Some(agency_server::order::Entry {
+    provider: "deepseek".to_owned(),
+    account: None,
+    model: "deepseek-flash".to_owned(),
+    effort: None,
+    thinking: None,
+    thinking_budget: None,
+    answer_tokens: None,
+    advisor: None,
+  });
+
+  let held = enqueue(&ground, &ask, "job", async |_, _| Ok(())).await.unwrap();
+
+  assert!(admitted(&ground, &held).await, "the seat holds the road as a fallback");
+  assert_eq!(the_seat(&ground, &held).await.as_deref(), Some("producer-01"));
+}
+
 // A job's request going back to the agent it last held in the role is let in on it before any other request
 // waiting for it, whoever asked first (docs/role-slots.md, 「The line」).
 static ASKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

@@ -154,6 +154,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job whose item names a model goes out first on its own agent's road for that model,** its login with it,
   where its agent holds one: the role's road for that model is read off its first agent by name, whose login need
   not be the job's own agent's.
+- **A job whose stage names no agent takes as its fallbacks the roads of every seat of its role it may be let in
+  on,** every seat's first road before any seat's second.
 - **A job that went out on a road stays on it to its end,** turn after turn and through its review; the agent's
   next run asks its list from the top again. A job whose road can no longer answer for a clear reason when its
   next turn is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,
@@ -346,8 +348,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   `model` label is read from all judge it in that one rule.
 - **A run that names a road takes an agent of that road alone.** An ask naming a provider and a model, or a
   model alone, is let in only on an agent whose road is that one, and waits for such an agent however long
-  it takes; where no agent of the role stands on that road it is let in on an agent that names none, and
-  where the role holds no such agent either it is refused with the roads the role's agents hold.
+  it takes; where no agent of the role stands on that road it is let in on one that holds it as a fallback or
+  names no road, and where the role holds no such agent either it is refused with the roads the role's agents
+  stand on.
 - **A role's session started with no slot names its seat outright.** The seat is one of that role's agents,
   taken by its key and switched on, or the start is refused (`docs/api.md`, 「sessions」). The start is no
   launch: nothing asks whose seat it is and no candidate list is walked, so a seat of no place is taken here for

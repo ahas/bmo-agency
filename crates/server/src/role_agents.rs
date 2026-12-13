@@ -269,6 +269,11 @@ impl RoleAgent {
     self.provider.as_deref() == Some(provider) && self.model.as_deref() == Some(model)
   }
 
+  /// Whether any road of it, its first or a fallback, is this provider and model.
+  pub fn holds(&self, provider: &str, model: &str) -> bool {
+    self.roads().iter().any(|road| road.provider == provider && road.model == model)
+  }
+
   /// Whether it may carry a run whose checkout stands on `node`, none for a checkout on this machine: an agent
   /// that names a home of another node may not, and one that names none may stand wherever its run is placed
   /// (docs/role-agents.md, 「What an agent is」).
