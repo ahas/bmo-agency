@@ -224,7 +224,7 @@ seeds. The other crates and the server reach the store only through it.
     says it, the one word a screen has fixed words of its own for, whose
     it is (`system` or `orderer`), since when the same reason holds and when the minute pass last read it —, written
     whole by each pass; and `queue_asks`, one row an ask a seat put to its supervisor over one item — the seat, the
-    place it belongs to, the job service's question it was answered on, its state (`open` while the supervisor holds
+    item's place, the job service's question it was answered on, its state (`open` while the supervisor holds
     it, `pending` while a `start` answer waits for the machine's room or a free checkout to pass, then `launched`,
     `waiting`, `refused` or `withdrawn`), the answer it got, the sentence of why, when it was last told, and for a
     kept answer the moment the item last changed, from which its lapse is read;

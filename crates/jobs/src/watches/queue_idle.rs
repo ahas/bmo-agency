@@ -222,18 +222,17 @@ impl Standing {
     held(assignee) || agency_server::repositories::now_named(assignee).is_some_and(|now| held(&now))
   }
 
-  /// The agents of a place, of a role, switched on, whose road runs a model: the candidates of an item naming that
-  /// place, that role and that model (docs/role-agents.md, 「The place a seat belongs to」 and 「Which agent a run
-  /// takes」). An item naming a role and a model with no candidate in its own place has none anywhere else: work of
-  /// one place never reaches another place's seats, whatever model they run.
-  pub fn candidates<'a>(
-    &'a self,
-    place: &'a str,
-    role: &'a str,
-    model: &'a str,
-  ) -> impl Iterator<Item = &'a RoleAgent> {
+  /// The agents switched on, of the item's role, whose road runs `model`, in the place that serves the item: the
+  /// candidates of an item naming that model (docs/role-agents.md, 「The place a seat belongs to」 and 「Which agent
+  /// a run takes」).
+  pub fn candidates<'a>(&'a self, item: &'a Open, model: &'a str) -> impl Iterator<Item = &'a RoleAgent> {
+    let place = serving(&self.agents, item);
+
     self.agents.iter().filter(move |agent| {
-      agent.enabled && agent.place.as_deref() == Some(place) && agent.role == role && agent.runs(model)
+      agent.enabled
+        && agent.place.as_deref() == Some(place)
+        && agent.role == item.role()
+        && agent.runs(model)
     })
   }
 
@@ -245,7 +244,7 @@ impl Standing {
     let named = match &item.agent {
       Some(name) => name == &agent.name,
       None => {
-        agent.place.as_deref() == Some(item.queue.as_str())
+        serves(&self.agents, agent, item)
           && item.role() == agent.role
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }
@@ -293,6 +292,23 @@ impl Standing {
   pub fn free_agent(&self, agent: &RoleAgent) -> bool {
     self.free_now(agent) && !self.unusable.contains_key(&agent.name) && !agent.rest
   }
+}
+
+/// The place whose seats take `item` where it names no agent, `agents` being every agent the store holds
+/// (`role_agents::serving_place`).
+pub fn serving<'a>(agents: &[RoleAgent], item: &'a Open) -> &'a str {
+  let account = item.account.map(|owner| owner.to_string());
+
+  agency_server::role_agents::serving_place(agents, item.role(), account.as_deref(), &item.queue)
+}
+
+/// Whether `agent` stands where the queue offers it `item`: in the item's own queue, or in the place that serves it
+/// (docs/agent-control.md, 「A free seat asks for the top item of its place」).
+pub fn serves(agents: &[RoleAgent], agent: &RoleAgent, item: &Open) -> bool {
+  agent
+    .place
+    .as_deref()
+    .is_some_and(|place| place == item.queue || place == serving(agents, item))
 }
 
 /// A job a free agent holds that stands in the machine's turn: its number, the item it works, and which part of
@@ -352,7 +368,7 @@ pub fn without_candidate(standing: &Standing) -> Vec<&Open> {
     .filter(|item| {
       item
         .asked_model()
-        .is_some_and(|model| standing.candidates(&item.queue, item.role(), model).next().is_none())
+        .is_some_and(|model| standing.candidates(item, model).next().is_none())
     })
     .collect()
 }
@@ -1071,15 +1087,8 @@ async fn setting_number(db: &DatabaseConnection, key: &str) -> Result<Option<i64
   )
 }
 
-/// What agency itself holds of the queue's standing: its checkouts, its jobs, the machine's room a launch is
-/// judged by and the alarm's own rows, the open items split by whether their queue gives a lease.
-pub async fn held(
-  db: &DatabaseConnection,
-  nodes: &dyn agency_server::peers::node::NodeService,
-  open: Vec<Open>,
-) -> Result<Standing, Refusal> {
-  // Each item is for the account its label names, else its ordering supervisor's owner; the queue offers each such
-  // account's seats to its own items alone.
+/// Each item as it is for an account: the one its label names, else its ordering supervisor's owner.
+pub async fn for_accounts(db: &DatabaseConnection, open: Vec<Open>) -> Result<Vec<Open>, Refusal> {
   let owners: BTreeMap<String, i64> = all(
     db,
     r#"SELECT "name", "owner_account" FROM "supervisors" WHERE "owner_account" IS NOT NULL"#,
@@ -1091,16 +1100,30 @@ pub async fn held(
     Some((row.try_get::<String>("", "name").ok()?, row.try_get::<i64>("", "owner_account").ok()?))
   })
   .collect();
-  let open: Vec<Open> = open
-    .into_iter()
-    .map(|mut item| {
-      if item.account.is_none() {
-        item.account = item.ordered_by.as_ref().and_then(|name| owners.get(name).copied());
-      }
 
-      item
-    })
-    .collect();
+  Ok(
+    open
+      .into_iter()
+      .map(|mut item| {
+        if item.account.is_none() {
+          item.account = item.ordered_by.as_ref().and_then(|name| owners.get(name).copied());
+        }
+
+        item
+      })
+      .collect(),
+  )
+}
+
+/// What agency itself holds of the queue's standing: its checkouts, its jobs, the machine's room a launch is
+/// judged by and the alarm's own rows, the open items split by whether their queue gives a lease.
+pub async fn held(
+  db: &DatabaseConnection,
+  nodes: &dyn agency_server::peers::node::NodeService,
+  open: Vec<Open>,
+) -> Result<Standing, Refusal> {
+  // The queue offers each account's seats to its own items alone.
+  let open = for_accounts(db, open).await?;
   let accounts: BTreeSet<i64> = open.iter().filter_map(|item| item.account).collect();
   // An item a job of agency's is still at work on waits on nothing, its lease run out or not. The seat a job of
   // its own holds it off by is read from the name the job carries (`item_agent`), which is not the checkout the
@@ -1432,7 +1455,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
 
   if let Some(model) = item.asked_model()
     && item.agent.is_none()
-    && standing.candidates(&item.queue, item.role(), model).next().is_none()
+    && standing.candidates(item, model).next().is_none()
   {
     return Why::system(
       crate::queue::take::CODE_NO_SEAT,
@@ -1471,7 +1494,7 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     .filter(|agent| match &item.agent {
       Some(name) => &agent.name == name,
       None => {
-        agent.place.is_some()
+        serves(&standing.agents, agent, item)
           && Standing::launches(item, agent)
           && agent.role == item.role()
           && item.model.as_deref().is_none_or(|model| agent.runs(model))

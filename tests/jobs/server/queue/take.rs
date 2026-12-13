@@ -110,7 +110,7 @@ fn ask_of(number: i64, agent: &str, state: &str) -> Ask {
   }
 }
 
-// The top item of the seat's own place, in the queue's order, over what nothing holds.
+// The top item the seat's place serves, in the queue's order, over what nothing holds.
 #[test]
 fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
   let coder = seat("coder-a", Some(GLOBAL_PLACE));
@@ -124,9 +124,10 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
   let mut in_project = item(25, "project-3");
   in_project.priority = -99;
 
+  let project = seat("coder-p", Some("project-3"));
   let read = standing(
     vec![lowest, item(22, GLOBAL_PLACE), second, other_role, in_project],
-    vec![coder.clone()],
+    vec![coder.clone(), project.clone()],
   );
   let none: BTreeMap<i64, Ask> = BTreeMap::new();
 
@@ -149,7 +150,6 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
 
   // A project's seat sees only its project's items, however low a global one's priority stands; a seat of no
   // place sees none of either, and takes only the runs that name it.
-  let project = seat("coder-p", Some("project-3"));
   assert_eq!(
     take::top_item(&read, &project, &read.open, &none).map(|found| (found.id, found.queue.clone())),
     Some((25, "project-3".to_owned()))
@@ -170,6 +170,49 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
     said.contains("its repository is mid-release") && said.contains("item #9 to end"),
     "{said}"
   );
+}
+
+// A global seat takes a project's item where the project holds no seat of the item's role that the item's account
+// may take, and leaves it to the project's own where it does (docs/role-agents.md, 「The place a seat belongs to」).
+#[test]
+fn a_global_seat_asks_for_a_project_s_item_only_where_the_project_holds_no_seat_of_its_role() {
+  let coder = seat("coder-a", Some(GLOBAL_PLACE));
+  let mut in_project = item(25, "project-3");
+  in_project.priority = -9;
+  let none: BTreeMap<i64, Ask> = BTreeMap::new();
+  let top = |agents: Vec<RoleAgent>| {
+    let read = standing(vec![item(21, GLOBAL_PLACE), in_project.clone()], agents);
+
+    take::top_item(&read, &coder, &read.open, &none).map(|found| found.id)
+  };
+
+  assert_eq!(top(vec![coder.clone()]), Some(25), "one order over the global items and the project's");
+
+  let mut reviewer = seat("reviewer-p", Some("project-3"));
+  reviewer.role = "reviewer".to_owned();
+  let mut another_s = seat("coder-o", Some("project-3"));
+  another_s.owner_account = Some(ACCOUNT + 1);
+  assert_eq!(
+    top(vec![coder.clone(), reviewer, another_s]),
+    Some(25),
+    "a seat of another role, or one the item's account may not take, serves it no coder"
+  );
+
+  let mut own = seat("coder-p", Some("project-3"));
+  own.enabled = false;
+  assert_eq!(
+    top(vec![coder.clone(), own]),
+    Some(21),
+    "a seat of its own, switched off too, keeps the project"
+  );
+
+  // A label naming the global seat does not lift it over the project's own.
+  let named = Open {
+    agent: Some("coder-a".to_owned()),
+    ..item(26, "project-3")
+  };
+  let read = standing(vec![named], vec![coder.clone(), seat("coder-p", Some("project-3"))]);
+  assert_eq!(take::top_item(&read, &coder, &read.open, &none).map(|found| found.id), None);
 }
 
 // Only a seat that is switched on, free here, of a place, not resting, and whose engine has room asks for work of
@@ -1858,6 +1901,96 @@ async fn a_kept_answer_lapses_where_the_item_or_the_seat_moves() {
     assert_eq!(ask_state(db, number).await, "none", "item #{number} waits on a seat that asks nothing");
   }
   assert_eq!(peers.bodies("POST /questions").len(), 1, "asked once, by the seat whose answer lapsed");
+}
+
+// The ask a global seat puts over a project's item says both places and stands while the project holds no seat of
+// the role; once it takes one, the ask is taken back and an answer `start` for it launches nothing. A fresh item
+// is offered to its first stage's role, the scout.
+#[tokio::test]
+async fn a_global_seat_s_ask_over_a_project_s_item_lapses_once_the_project_takes_a_seat_of_the_role() {
+  let peers = Peers::default();
+  let vars = stand(&peers).await;
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::TempDir::new().unwrap();
+  let front = crate::support::grounds::front_on(db, home.path());
+  let service = JobService::of(&vars).expect("the job service");
+
+  seat_row(&scratch, "scout-a", true).await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "role" = 'scout' WHERE "name" = 'scout-a'"#, vec![])
+    .await;
+
+  let scout = |name: &str, place: &str| RoleAgent {
+    role: "scout".to_owned(),
+    ..seat(name, Some(place))
+  };
+  let in_project = |number: i64| Open {
+    role: Some("scout".to_owned()),
+    ..item(number, "project-3")
+  };
+  peers.set(
+    43,
+    json!({ "id": 43, "state": "open", "queueName": "project-3", "assigneeName": "w1", "roomId": 5,
+            "labels": { "account": ACCOUNT.to_string() } }),
+  );
+
+  let read = standing(vec![in_project(43)], vec![scout("scout-a", GLOBAL_PLACE)]);
+  take::pass(db, &vars, &front, &read, now_ms()).await.expect("the take looked");
+
+  let words = asked_text(&peers);
+  assert!(words.contains("of todo is free") && words.contains("Place project-3."), "{words}");
+
+  take::pass(db, &vars, &front, &read, now_ms()).await.expect("the take looked again");
+  assert_eq!(
+    ask_state(db, 43).await,
+    "open",
+    "the ask stands while the global seats serve the project"
+  );
+
+  let ask = take::open(db).await.expect("the asks").remove(0);
+  take::answered(db, &vars, &front, &service, ask.question, START, None)
+    .await
+    .expect("the answer was read");
+  assert_eq!(peers.bodies("POST /leases").len(), 1, "the global seat takes the project's item up");
+
+  let ask = stand_an_ask(&scratch, 44, "scout-a", 902).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "enabled", "place", "rest", "owner_account")
+         VALUES ('scout-p', 'scout', 1, 'project-3', 0, $1)"#,
+      vec![ACCOUNT.into()],
+    )
+    .await;
+  // The item is for the account of the ask's seat, as its label says.
+  peers.set(
+    44,
+    json!({ "id": 44, "state": "open", "queueName": "project-3", "assigneeName": "w1",
+            "labels": { "account": ACCOUNT.to_string() } }),
+  );
+  take::answered(db, &vars, &front, &service, ask.question, START, None)
+    .await
+    .expect("the answer was read");
+
+  let refused = take::by_question(db, ask.question).await.expect("read").expect("the ask");
+  assert_eq!(
+    (refused.outcome.as_deref(), refused.why.as_deref()),
+    (Some("refused"), Some("the seat serves the item's place no longer")),
+    "{refused:?}"
+  );
+  assert_eq!(peers.bodies("POST /leases").len(), 1, "nothing of the item is taken");
+
+  // The same move seen by a look takes a standing ask back.
+  stand_an_ask(&scratch, 45, "scout-a", 903).await;
+  scratch
+    .run(r#"UPDATE "queue_asks" SET "place" = 'project-3' WHERE "item_id" = 45"#, vec![])
+    .await;
+  let both = standing(
+    vec![in_project(45)],
+    vec![scout("scout-a", GLOBAL_PLACE), scout("scout-p", "project-3")],
+  );
+  take::pass(db, &vars, &front, &both, now_ms()).await.expect("the take looked");
+  assert_eq!(ask_state(db, 45).await, "none", "the project's own seat serves it now");
 }
 
 /// What stands on `number` now: the state of the ask the take has open or kept for it, or `none` where it holds

@@ -982,6 +982,37 @@ fn an_item_naming_a_model_no_agent_of_its_role_runs_has_no_candidate() {
   assert!(roads.contains("- coder-c: claude-code/local, switched off"), "{roads}");
 }
 
+// A project's queue with no seat of the role is served by the global seats: its item is theirs to take, and its
+// candidates are read among them; a seat of its own takes the role over.
+#[test]
+fn a_project_s_item_is_the_global_seats_until_the_project_seats_its_own() {
+  use agency_jobs::watches::queue_idle::without_candidate;
+
+  let in_project = |id, model: &str| Open {
+    queue: "project-3".to_owned(),
+    ..on_model(id, model)
+  };
+  let mut held = coders(vec![in_project(1, "opus")], &[]);
+
+  assert!(without_candidate(&held).is_empty(), "the global coders run it");
+  assert_eq!(
+    idle(&held),
+    [("coder-a".to_owned(), vec![1]), ("coder-b".to_owned(), vec![1])],
+    "and could take it"
+  );
+
+  let mut own = coder("coder-p", "local");
+  own.place = Some("project-3".to_owned());
+  held.agents.push(own);
+
+  assert_eq!(
+    without_candidate(&held),
+    vec![&in_project(1, "opus")],
+    "the project's own coder is the only candidate now, and runs another model"
+  );
+  assert!(idle(&held).is_empty(), "no global coder could take it");
+}
+
 #[tokio::test]
 async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent_runs_it() {
   use agency_jobs::watches::queue_idle::NO_CANDIDATE_TOLD_PREFIX;

@@ -39,7 +39,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
 use serde_json::{Value, json};
 use store::{all, one, run};
 
-use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL, open_of};
+use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL, for_accounts, open_of, serves};
 use agency_server::control::Front;
 use agency_server::outbox;
 use agency_server::outbox::{Keep, Notice, Receiver};
@@ -69,7 +69,8 @@ pub const CODE_WAIT: &str = "seat-wait";
 /// The seat's engine serves all of its runs at once already (docs/agent-control.md, 「A seat whose engine is full
 /// asks for nothing」).
 pub const CODE_LIMIT: &str = "server-concurrency";
-/// The item's place holds no seat of its role and model (docs/repositories.md, 「An agent an item names」).
+/// The place that serves the item holds no seat of its role and model (docs/repositories.md, 「An agent an item
+/// names」).
 pub const CODE_NO_SEAT: &str = "no-seat-of-place";
 /// An answer `start` could not be carried out, so the launch never started; the item keeps its place in the order.
 pub const CODE_LAUNCH: &str = "launch-refused";
@@ -710,19 +711,17 @@ fn stands_to_ask(fresh: &Value, was: &Open) -> Option<Open> {
   read.waiting_why.is_none().then_some(read)
 }
 
-/// The item `agent` would ask about now: the top of its place, in the queue's order, that it could take and that
-/// nothing holds (docs/agent-control.md, 「A free seat asks for the top item of its place」).
+/// The item `agent` would ask about now: the top of what its place serves, in the queue's order, that it could take
+/// and that nothing holds (docs/agent-control.md, 「A free seat asks for the top item of its place」).
 pub fn top_item<'a>(
   standing: &Standing,
   agent: &RoleAgent,
   items: &'a [Open],
   held: &BTreeMap<i64, Ask>,
 ) -> Option<&'a Open> {
-  let place = agent.place.as_deref()?;
-
   let mut askable: Vec<&Open> = items
     .iter()
-    .filter(|item| item.queue == place && standing.could_take(agent, item))
+    .filter(|item| serves(&standing.agents, agent, item) && standing.could_take(agent, item))
     .collect();
 
   askable.sort_by_key(|item| item.ordered());
@@ -763,7 +762,7 @@ pub async fn pass(
     let item = items.get(&ask.item).copied();
     let seat = seats.get(ask.agent.as_str()).copied();
     let moved = item.is_none_or(|item| item.queue != ask.place);
-    let gone = seat.is_none_or(|seat| seat.place.as_deref() != Some(ask.place.as_str()));
+    let gone = seat.is_none_or(|seat| item.is_some_and(|item| !serves(&standing.agents, seat, item)));
     // A kept answer holds only while the item stands as it did when the answer was given and the seat still
     // waits to carry it: an item changed or put on hold, or a seat resting or switched off, is asked about again.
     let lapsed = ask.state == PENDING
@@ -817,7 +816,7 @@ pub async fn pass(
       "the item changed, was taken or was put on hold, or the seat rests, is gone or has moved, so its kept \
        answer is asked about again"
     } else {
-      "the item was taken, changed state or was put on hold, or the seat moved"
+      "the item was taken, changed state or was put on hold, or the seat serves its place no longer"
     };
 
     match withdraw(db, vars, &service, ask, said).await {
@@ -925,18 +924,17 @@ async fn carried_out(
   standing: &Standing,
   now: i64,
 ) -> Result<(), String> {
-  let seat = match agency_server::role_agents::named(db, &ask.agent).await.map_err(|why| why.detail)? {
-    Some(seat) if seat.place.as_deref() == Some(ask.place.as_str()) => seat,
-    // Its seat went or moved to another place between this look's reading and this answer: the next look takes
-    // the ask back with it.
-    _ => return Ok(()),
+  // Its seat went between this look's reading and this answer: the next look takes the ask back with it.
+  let Some(seat) = agency_server::role_agents::named(db, &ask.agent).await.map_err(|why| why.detail)?
+  else {
+    return Ok(());
   };
 
   let Some(item) = service.item(ask.item).await? else { return Ok(()) };
 
   // The item was taken, changed state or was put on hold since this look read the queue: nothing is launched on a
   // kept answer that no longer stands, and the next look takes the ask back, after which it is asked about again.
-  if item["state"] != "open" {
+  if item["state"] != "open" || !still_serves(db, &seat, &item).await? {
     return Ok(());
   }
 
@@ -1096,7 +1094,8 @@ async fn order(
       ("role", &agent.role),
       ("provider", agent.provider.as_deref().unwrap_or_default()),
       ("model", agent.model.as_deref().unwrap_or_default()),
-      ("place", &item.queue),
+      ("place", agent.place.as_deref().unwrap_or_default()),
+      ("queue", &item.queue),
       ("item", &item.id.to_string()),
       ("title", &item.title),
       ("priority", &item.priority.to_string()),
@@ -1113,9 +1112,7 @@ async fn order(
       ),
       (
         "answered",
-        &carried_answer(db, &agent.name, &item.queue)
-          .await?
-          .map_or(String::new(), |said| format!("\n{said}")),
+        &carried_answer(db, &agent.name).await?.map_or(String::new(), |said| format!("\n{said}")),
       ),
     ],
   ))
@@ -1156,17 +1153,13 @@ async fn seat_road(ground: Option<&agency_server::places::Ground>, agent: &RoleA
 /// where no job of the seat has gone out since that answer was given (docs/agent-control.md, 「A seat's run of asks
 /// stands under the answer already given it」). None where the seat's last ask was taken back unanswered or was
 /// answered `start`, where a job of the seat has gone out since, or where no ask of its own was answered yet.
-async fn carried_answer(
-  db: &DatabaseConnection,
-  seat: &str,
-  place: &str,
-) -> Result<Option<String>, String> {
+async fn carried_answer(db: &DatabaseConnection, seat: &str) -> Result<Option<String>, String> {
   let Some(last) = one(
     db,
     r#"SELECT "item_id", "why", "answered_at", "outcome" FROM "queue_asks"
-        WHERE "agent" = $1 AND "place" = $2 AND "outcome" IS NOT NULL
+        WHERE "agent" = $1 AND "outcome" IS NOT NULL
         ORDER BY "id" DESC LIMIT 1"#,
-    vec![seat.into(), place.into()],
+    vec![seat.into()],
   )
   .await
   .map_err(|why| why.detail)?
@@ -1326,8 +1319,10 @@ async fn started(
   seat: Option<&RoleAgent>,
   now: i64,
 ) -> Result<bool, String> {
-  let Some(seat) = seat.filter(|seat| seat.place.as_deref() == Some(ask.place.as_str())) else {
-    return refused(db, vars, service, ask, "the seat no longer belongs to this place", now).await;
+  const UNSERVED: &str = "the seat serves the item's place no longer";
+
+  let Some(seat) = seat else {
+    return refused(db, vars, service, ask, UNSERVED, now).await;
   };
 
   if !seat.enabled {
@@ -1340,6 +1335,10 @@ async fn started(
 
   if item["state"] != "open" {
     return refused(db, vars, service, ask, "the item is no longer open to be taken", now).await;
+  }
+
+  if !still_serves(db, seat, &item).await? {
+    return refused(db, vars, service, ask, UNSERVED, now).await;
   }
 
   match launched(service, front, seat, &item).await {
@@ -1363,6 +1362,16 @@ async fn started(
     }
     Err(stop) => refused(db, vars, service, ask, &stop.said, now).await,
   }
+}
+
+/// Whether `seat` still stands where the queue offers it `item`, both read as they are now: what an answer `start`
+/// is carried out on, since the seat or the item may have moved, or the item's queue taken a seat of its own.
+async fn still_serves(db: &DatabaseConnection, seat: &RoleAgent, item: &Value) -> Result<bool, String> {
+  let read: Vec<Open> = open_of(item, false).into_iter().collect();
+  let read = for_accounts(db, read).await.map_err(|why| why.detail)?;
+  let agents = agency_server::role_agents::every(db).await.map_err(|why| why.detail)?;
+
+  Ok(read.iter().any(|item| serves(&agents, seat, item)))
 }
 
 /// The `wait` answer taken: its reason and what it names go on the item, and no seat asks about it until that has

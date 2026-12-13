@@ -3964,9 +3964,10 @@ them run a browser, and whose a place is.
 
 ### A free seat asks for the top item of its place
 
-- **The queue's order is its priority.** A seat of a place takes the top open item of that place it could
-  take, the order being the job service's own: the lowest priority (a negative one first of all), then the earliest
-  place, then the lowest number. Nothing is launched because a seat is free: the seat asks first, and the supervisor answers.
+- **The queue's order is its priority.** A seat of a place takes the top open item its place serves that it
+  could take, the order being the job service's own: the lowest priority (a negative one first of all), then the
+  earliest place, then the lowest number. Nothing is launched because a seat is free: the seat asks first, and the
+  supervisor answers.
 - **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
   is switched on, a seat of the account an open item is for, which that item's launch, made for that account,
   may take, and its road names a provider and a model; it can be used now
@@ -3975,10 +3976,16 @@ them run a browser, and whose a place is.
   reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
   (`docs/role-agents.md`, 「The place a seat belongs to」 and 「A seat at rest」); and it holds no ask already. An
   item it could take stands open (approved, or raised with an unattended label), its queue is open and holds
-  nothing, and it is the seat's: the item's place is the seat's place, and its
+  nothing, and it is the seat's: the seat's place serves the item (below), and its
   `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an item names」). What a
   job of agency's is at work on, what its close merged and only waits to go live, and what has its notices
   switched off are no items to ask for.
+- **A seat's place serves its own items, and a global seat those of a queue with no seat of the role.** An item
+  is served by its queue's seats where that queue holds a seat of the item's role that the item's account may
+  take, and by the global seats where it holds none (`docs/role-agents.md`, 「The place a seat belongs to」). So a
+  global seat asks over its own items and a project's in one order, and the queue's standing, its reasons and the
+  items no agent runs are read by the same rule. An ask is taken back, and a `start` answer not carried out, where
+  the seat serves the item no longer, as once the project has taken a seat of the role.
 - **The ask is a question of the job service, put in the seat's name.** `askerName` is the seat, `itemId` the
   item, `addressee` the supervisor and `supervisorOnly` true, so it never stands before a person; it carries
   the two choices `start` and `wait`, and no recommendation, because whether the work may start is the
@@ -4014,9 +4021,9 @@ them run a browser, and whose a place is.
   notice's place in it, and where the earlier one was carried, the next ask says only the item now asked for and
   what has moved in the standing since it (「The queue's standing, and why each item waits」).
 - **A seat's run of asks stands under the answer already given it.** While the seat works down the queue it holds no
-  job of its own, and each ask it puts is told with the `wait` answer the orderer gave the ask before it — the item
-  waited and the reason it gave — which holds for the whole run, so the orderer reads one continuing stretch of work
-  down the queue rather than a fresh question out of nowhere per item. A `start` that put a job on the seat, or a job
+  job of its own, and each ask it puts is told with the `wait` answer the orderer gave the ask before it, whatever
+  queue its item waits in — the item waited and the reason it gave — which holds for the whole run, so the orderer
+  reads one continuing stretch of work down the queue rather than a fresh question out of nowhere per item. A `start` that put a job on the seat, or a job
   of it started by hand, ends the run, and an ask taken back with no answer carries nothing onward. So does time: an
   answer older than `run_answer_seconds` (`policy/queue-idle.toml`, thirty minutes) is carried no further, and the
   seat's next ask is a fresh question, since a wait given for what stood then — a login at its limit, a job running
@@ -4025,7 +4032,7 @@ them run a browser, and whose a place is.
   not answered, the job service's question wait returns the question to the same supervisor and tells
   `question.due`; the notice is put again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in
   place of the one not yet read, so a supervisor inside one long turn is told once and not every minute. An ask whose
-  item was taken, changed state or was put on hold, or whose seat no longer belongs to that place, is taken back: its
+  item was taken, changed state or was put on hold, or whose seat serves it no longer, is taken back: its
   question is withdrawn, its seat's notice with it, and the seat asks the next item.
 - **`start` is carried out by the agency's queue, on the same pass that reads the job service's events.** The
   event of an answer reaches that pass within its `check_seconds`, so an answered ask is worked out by the next
@@ -4484,7 +4491,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 |---|---|---|---|
 | An open item a free seat of its place asks its supervisor to launch (「A free seat asks for the top item of its place」) | the orderer | instruction, kept while the ask stands open, owed again once `ask_again_seconds` passes with no answer, withdrawn once the ask is answered, lapses or the item leaves the open state | `queue-ask:<item>@<seat>` |
 | An answer to such an ask that could not be carried out, for a reason that neither the machine's room nor a checkout freeing will pass by itself (「A kept answer is carried out when the block has passed」) | the orderer | instruction, told once for each answer that fails, replacing any copy of the same ask still pending | `queue-ask:<item>@<seat>` |
-| An open item whose `model` label names a model no agent of its role, switched on, runs, or, as its launch is refused, none its launch may take, each such agent named with why | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once until the item gains a candidate or names another role or model | `item-no-candidate:<item>`, `item-no-candidate:#<item>` |
+| An open item whose `model` label names a model no agent of its role in the place that serves it, switched on, runs, or, as its launch is refused, none its launch may take, each such agent named with why | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once until the item gains a candidate or names another role or model | `item-no-candidate:<item>`, `item-no-candidate:#<item>` |
 | An open item in a queue paused or under a hold | the orderer | instruction | `item-queue-paused:<item>`, `item-queue-paused:#<item>` |
 | An open item whose assignee is no checkout and no repository agency holds, so no launch ever takes it | the orderer | instruction | `item-unlaunchable:<item>`, `item-unlaunchable:#<item>` |
 | An open item whose `agent` label names no agent agency registers, one switched off, or one that names no road | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once for each label | `item-agent-refused:<item>`, `item-agent-refused:#<item>` |
