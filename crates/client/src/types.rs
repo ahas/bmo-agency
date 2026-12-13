@@ -539,6 +539,9 @@ pub struct LogLine {
   pub id: i64,
   pub run_id: i64,
   pub job_id: Option<i64>,
+  /// The stage of the job's plan the line was written under, counted from 1; null for a line of no stage.
+  #[serde(default)]
+  pub stage: Option<i64>,
   pub agent_name: String,
   pub kind: String,
   pub text: String,

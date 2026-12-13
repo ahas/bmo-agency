@@ -971,7 +971,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/log-lines",
     id: "listLogLines",
     tag: "log-lines",
-    summary: "Log lines across runs: by run, job or agent, kinds, before or after.",
+    summary: "Log lines across runs: by run, job or agent, kinds, stage, before or after.",
     params: &[
       Param {
         name: "runId",
@@ -986,6 +986,13 @@ pub const OPERATIONS: &[Operation] = &[
         required: false,
         kind: "integer",
         description: "",
+      },
+      Param {
+        name: "stage",
+        place: "query",
+        required: false,
+        kind: "integer",
+        description: "only the lines of this stage of the job's plan, counted from 1",
       },
       AGENT_NAME_IN_QUERY,
       KINDS_IN_QUERY,

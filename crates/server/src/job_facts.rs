@@ -12,6 +12,9 @@ use crate::Refusal;
 /// (docs/job-review.md, 「The close's turn」).
 pub const CLOSE: &str = "close";
 
+/// The turn that asks a job for its final report, past every stage of its plan.
+const FINAL: &str = "final";
+
 // The states a job is at work or under review in, as the rest of agency reads "at work".
 pub const LIVE: &str = "('starting', 'running', 'reviewing')";
 
@@ -45,6 +48,56 @@ pub async fn item_of(db: &DatabaseConnection, job: i64) -> Result<Option<i64>, R
     Some(row) => row.try_get::<Option<i64>>("", "item_id")?,
     None => None,
   })
+}
+
+/// The stage of the item's work order a job's next turn works, as its row stands (docs/run-records.md, 「The
+/// run ledger」): the stage under way, which every turn the review asks for keeps, the rework, the answer to a
+/// question, the correction's work and the close's turn among them; the final report's turn stands past every
+/// stage and works the plan's last one, or its one where the item holds no plan of steps. None where the row
+/// stands at no stage and no final report, which no turn going out does.
+pub async fn stage_worked(db: &DatabaseConnection, id: i64) -> Result<Option<i64>, String> {
+  let fault =
+    |why: &dyn std::fmt::Display| format!("job {id}: where its review stands could not be read: {why}");
+  let Some(row) = one(
+    db,
+    r#"SELECT "review_stage" AS "stage", "review_turn" AS "turn", "review_stages" AS "stages"
+         FROM "jobs" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  .map_err(|why| fault(&why.detail))?
+  else {
+    return Ok(None);
+  };
+
+  match row.try_get::<Option<i64>>("", "stage").map_err(|why| fault(&why))? {
+    Some(stage) => Ok(Some(stage)),
+    None
+      if row.try_get::<Option<String>>("", "turn").map_err(|why| fault(&why))?.as_deref()
+        == Some(FINAL) =>
+    {
+      let stages: Vec<String> =
+        kept(row.try_get::<Option<String>>("", "stages").map_err(|why| fault(&why))?, "review_stages")
+          .map_err(|why| format!("job {id}: {why}"))?;
+
+      Ok(Some(i64::try_from(stages.len()).unwrap_or_default().max(1)))
+    }
+    None => Ok(None),
+  }
+}
+
+/// What a column keeps as JSON, empty where it keeps nothing; text that cannot be read is an error naming the
+/// column.
+pub fn kept<T: serde::de::DeserializeOwned + Default>(
+  text: Option<String>,
+  column: &str,
+) -> Result<T, String> {
+  match text {
+    Some(text) => {
+      serde_json::from_str(&text).map_err(|why| format!("its {column} could not be read: {why}"))
+    }
+    None => Ok(T::default()),
+  }
 }
 
 /// Where a job stands: `starting`, `running`, `reviewing` or how it ended; none where the job is unknown.

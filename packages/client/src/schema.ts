@@ -479,7 +479,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Log lines across runs: by run, job or agent, kinds, before or after. */
+        /** Log lines across runs: by run, job or agent, kinds, stage, before or after. */
         get: operations["listLogLines"];
         put?: never;
         /** Add a note in the bot's own words to a run's log, beside the run's own lines. */
@@ -4112,6 +4112,12 @@ export interface components {
             runId: number;
             /** Format: int64 */
             jobId: number | null;
+            /**
+             * Format: int64
+             * @description The stage of the job's plan the line was written under, counted from 1; null for a line of no stage.
+             * @default null
+             */
+            stage: number | null;
             agentName: string;
             kind: string;
             text: string;
@@ -11696,6 +11702,7 @@ export interface operations {
             query?: {
                 runId?: number;
                 jobId?: number;
+                stage?: number;
                 agentName?: string;
                 kinds?: string;
                 after?: number;

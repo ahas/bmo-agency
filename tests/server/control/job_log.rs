@@ -445,3 +445,71 @@ async fn a_clock_note_reads_with_its_fields_and_one_filed_before_them_reads_them
   );
   assert_eq!(items[2]["metadata"], Value::Null, "any other note carries none");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_s_lines_carry_the_stage_their_writer_s_turn_works_and_are_read_by_it() {
+  use agency_server::run_log::lines::Line;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let port = server.port;
+
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",
+           "started_at", "prompt", "item_agent", "review_stages", "review_stage")
+         VALUES (42, 4, 1, 'runner', 1, 'checkout-a', 'running', $1, 'the work', 'agent-a', '["one","two"]', 1)"#,
+      vec![agency_server::now_ms().into()],
+    )
+    .await;
+
+  // Each turn has a writer of its own; the first stage is sent back once the second has run, and the final
+  // report's turn stands past every stage.
+  let turns = [
+    (r#""review_stage" = 1"#, "investigated"),
+    (r#""review_stage" = 2"#, "implemented"),
+    (r#""review_stage" = 1"#, "investigated again"),
+    (r#""review_stage" = NULL, "review_turn" = 'final'"#, "reported"),
+  ];
+
+  for (standing_at, words) in turns {
+    scratch
+      .run(&format!(r#"UPDATE "jobs" SET {standing_at} WHERE "id" = 42"#), vec![])
+      .await;
+
+    let mut log = agency_server::run_log::RunLog::new(agency_server::run_log::Target {
+      agent: "checkout-a".to_owned(),
+      kind: agency_server::run_log::AgentKind::Unnamed,
+      run: "job-42".to_owned(),
+      chat_id: None,
+      job_id: Some(42),
+    });
+
+    log.write(scratch.db(), Line::note(words.to_owned())).await.unwrap();
+  }
+
+  let read = async |query: &str| -> Vec<(String, Option<i64>)> {
+    let (status, page) = get(port, token, &format!("/log-lines?jobId=42{query}")).await;
+
+    assert_eq!(status, 200, "{page}");
+
+    page["items"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|line| (line["text"].as_str().unwrap().to_owned(), line["stage"].as_i64()))
+      .collect()
+  };
+  let line = |words: &str, stage: i64| (words.to_owned(), Some(stage));
+
+  assert_eq!(read("&stage=1").await, [line("investigated", 1), line("investigated again", 1)]);
+  assert_eq!(read("&stage=2").await, [line("implemented", 2), line("reported", 2)]);
+  assert_eq!(read("&stage=1&limit=1").await, [line("investigated", 1)]);
+  assert_eq!(read("").await.len(), 4);
+}

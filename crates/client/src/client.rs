@@ -234,6 +234,9 @@ pub struct ListLogLinesQuery {
   pub run_id: Option<i64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub job_id: Option<i64>,
+  /// a stage of the job's plan, counted from 1
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub stage: Option<i64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub agent_name: Option<String>,
   /// a comma-separated list

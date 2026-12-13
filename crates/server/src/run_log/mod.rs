@@ -14,6 +14,7 @@ pub mod spans;
 
 use std::path::Path;
 
+use axum::http::StatusCode;
 use policy::deployment::DEPLOYMENT;
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use sha2::Digest;
@@ -111,9 +112,9 @@ async fn filed<C: sea_orm::ConnectionTrait>(db: &C, values: Vec<sea_orm::Value>)
          ("agent", "run", "chat_id", "at", "kind", "name", "parent", "ref", "truncated", "text",
           "job_id", "sequence", "source", "source_event", "source_block", "source_id", "state",
           "upstream_truncated", "detail_complete", "detail_length", "metadata_length", "detail", "metadata",
-          "agent_kind")
+          "agent_kind", "stage")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-         $24)
+         $24, $25)
        RETURNING "id""#,
     values,
   )
@@ -134,8 +135,10 @@ pub struct RunLog {
   keeps_launch: bool,
   // The calls a pane program's record says began and has not yet said settled.
   pane_calls: PaneCalls,
-  // Whether a job's lines were put under the agent its item names, read once before its first line.
-  agent_named: bool,
+  // Whether what a job's row says of its lines, the agent its item names and the stage it works, was read, once
+  // before its first line.
+  job_read: bool,
+  stage: Option<i64>,
 }
 
 /// What a line keeps of its text: the first `limit` characters, counted as the store counts them, and
@@ -157,7 +160,8 @@ impl RunLog {
       source_event: 0,
       keeps_launch: false,
       pane_calls: PaneCalls::default(),
-      agent_named: false,
+      job_read: false,
+      stage: None,
     }
   }
 
@@ -205,7 +209,8 @@ impl RunLog {
 
     // A job's lines stand under the agent its item names, the one doing the work, not the checkout it runs in
     // (docs/run-records.md, 「Agent log」); a job that names none keeps the name it was opened under.
-    if let (Some(job), false) = (job_id, self.agent_named) {
+    // Each also carries the stage of the item's plan this writer's turn works, by the run ledger's rule.
+    if let (Some(job), false) = (job_id, self.job_read) {
       let named = crate::job_facts::agent_of(db, job).await?.filter(|agent| !agent.trim().is_empty());
 
       if let Some(agent) = named {
@@ -213,8 +218,12 @@ impl RunLog {
         self.target.kind = AgentKind::Role;
       }
 
-      self.agent_named = true;
+      self.stage = crate::job_facts::stage_worked(db, job)
+        .await
+        .map_err(|why| Refusal::new(StatusCode::INTERNAL_SERVER_ERROR, "store-failed", why))?;
+      self.job_read = true;
     }
+
     let own = match line.kind {
       "tool" | "tool-result" => Some(MAX_TOOL_CHARS),
       "prompt" if !self.keeps_launch => Some(MAX_PROMPT_CHARS),
@@ -263,6 +272,7 @@ impl RunLog {
         detail.clone().into(),
         metadata.clone().into(),
         self.target.kind.column().into(),
+        self.stage.into(),
       ]
     };
 

@@ -95,7 +95,7 @@ async fn running(scratch: &Scratch, worker: &str, job: i64, item: i64, stages: &
 // The stage the job's next turn works, as its row stands: what the runner keeps on the run it opens with
 // (crates/jobs/src/control/work.rs).
 async fn worked(scratch: &Scratch, job: i64) -> Value {
-  json!(agency_jobs::job_review::stage_worked(scratch.db(), job).await.expect("the row reads"))
+  json!(agency_server::job_facts::stage_worked(scratch.db(), job).await.expect("the row reads"))
 }
 
 // A stage that ran on hands the next one over in the same writing, and the row stands at that stage before
@@ -189,7 +189,7 @@ async fn a_final_report_over_an_unreadable_plan_works_no_stage() {
     )
     .await;
 
-  let why = agency_jobs::job_review::stage_worked(scratch.db(), 93)
+  let why = agency_server::job_facts::stage_worked(scratch.db(), 93)
     .await
     .expect_err("it cannot be read");
 

@@ -4680,7 +4680,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       .map_err(|fault| fault.message)?;
     // The stage of the plan this turn works, kept on the run it opens with, so every figure the turn leaves
     // is counted to a stage of the item (docs/run-records.md, 「The run ledger」).
-    let stage = crate::job_review::stage_worked(&ground.db, id).await?;
+    let stage = agency_server::job_facts::stage_worked(&ground.db, id).await?;
     let ledger = run_ledger::open(
       &ground.db,
       &Opening {

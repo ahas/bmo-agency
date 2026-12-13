@@ -34,7 +34,7 @@ const CALLED: &str = r#"COALESCE("detail", "text")"#;
 
 // One line as every log route reads it.
 const LINE_COLUMNS: &str = r#""id", "agent", "run", "chat_id", "at", "kind", "name", "parent", "ref",
-  "text", "job_id", "state", "truncated", "detail", "metadata""#;
+  "text", "job_id", "state", "truncated", "detail", "metadata", "stage""#;
 
 /// The agent names a member's log read keeps: a member's read carries the agents it reaches, and the
 /// platform's read carries none, which asks no reached-names condition of any query. The condition stands
@@ -128,6 +128,7 @@ async fn line_of(
     "round": ledger.as_ref().and_then(|ledger| ledger.round.clone()),
     "messageId": ledger.as_ref().and_then(|ledger| ledger.message_id),
     "jobId": number("job_id")?,
+    "stage": number("stage")?,
     "agentName": row.try_get::<String>("", "agent")?,
     "kind": kind,
     "text": words,
@@ -155,8 +156,8 @@ fn query_number(call: &Call, name: &str) -> Option<i64> {
   call.query(name).and_then(|value| value.parse::<i64>().ok())
 }
 
-/// Log lines across runs (docs/api.md, 「log-lines」): a run's, a job's or an agent's, of the kinds named, the
-/// page after an id or the page before one.
+/// Log lines across runs (docs/api.md, 「log-lines」): a run's, a job's or an agent's, of the kinds named and the
+/// stage named, the page after an id or the page before one.
 pub struct RunLogLines;
 
 impl Route for RunLogLines {
@@ -183,6 +184,7 @@ impl Route for RunLogLines {
       .unwrap_or_default();
     let after = query_number(&call, "after");
     let before = query_number(&call, "before");
+    let stage = query_number(&call, "stage");
     let limit = query_number(&call, "limit").unwrap_or(PAGE).clamp(1, PAGE);
 
     if run.is_none() && job.is_none() && agent.is_none() {
@@ -231,7 +233,7 @@ impl Route for RunLogLines {
         reached
       }
     };
-    let reached_sql = reached.appended(9);
+    let reached_sql = reached.appended(10);
     // Before a cursor with none after it, the nearest lines are the newest of the older ones, so they are read
     // downward and turned back to stand oldest first.
     let downward = before.is_some() && after.is_none();
@@ -244,6 +246,7 @@ impl Route for RunLogLines {
       after.unwrap_or(0).into(),
       before.into(),
       (limit + 1).into(),
+      stage.into(),
     ];
 
     reached.push(&mut params);
@@ -257,7 +260,8 @@ impl Route for RunLogLines {
              AND ($4::text IS NULL OR "agent" = $4)
              AND ($5::jsonb = '[]'::jsonb OR "kind" IN (SELECT jsonb_array_elements_text($5::jsonb)))
              AND "id" > $6
-             AND ($7::bigint IS NULL OR "id" < $7){reached_sql}
+             AND ($7::bigint IS NULL OR "id" < $7)
+             AND ($9::bigint IS NULL OR "stage" = $9){reached_sql}
            ORDER BY "id" {} LIMIT $8"#,
         if downward { "DESC" } else { "ASC" }
       ),

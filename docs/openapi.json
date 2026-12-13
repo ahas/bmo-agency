@@ -2023,7 +2023,7 @@
         "tags": [
           "log-lines"
         ],
-        "summary": "Log lines across runs: by run, job or agent, kinds, before or after.",
+        "summary": "Log lines across runs: by run, job or agent, kinds, stage, before or after.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -2059,6 +2059,15 @@
             "schema": {
               "type": "integer",
               "description": ""
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "only the lines of this stage of the job's plan, counted from 1"
             }
           },
           {
@@ -16131,6 +16140,15 @@
             ],
             "format": "int64"
           },
+          "stage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The stage of the job's plan the line was written under, counted from 1; null for a line of no stage.",
+            "default": null
+          },
           "agentName": {
             "type": "string"
           },
@@ -16180,6 +16198,7 @@
           "id",
           "runId",
           "jobId",
+          "stage",
           "agentName",
           "kind",
           "text",

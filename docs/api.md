@@ -1280,13 +1280,15 @@ longer there — is 404 `no-output`.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/log-lines` | Log lines across runs: by run, job or agent, kinds, before or after. |
+| GET | `/log-lines` | Log lines across runs: by run, job or agent, kinds, stage, before or after. |
 | POST | `/log-lines` | Add a note in the bot's own words to a run's log, beside the run's own lines. |
 | GET | `/log/agents/{agentName}/lines` | One agent's log across its runs: the newest page, a page before or after an id, or the page at a moment. |
 
 `GET /log-lines` reads the lines that meet every filter it is given: `runId`, `jobId` and `agentName` (the
-agent the lines stand under), at least one of them, else it is refused 400; and `kinds`, a comma-separated
-list of line kinds. With no cursor, or with `after`, it reads the page after that line id; with `before`
+agent the lines stand under), at least one of them, else it is refused 400; `kinds`, a comma-separated
+list of line kinds; and `stage`, a stage of a job's plan counted from 1, which keeps the lines written under
+that stage alone. Every line answers its `stage`, null for a line of no stage (`docs/run-records.md`,
+「Agent log」). With no cursor, or with `after`, it reads the page after that line id; with `before`
 alone, the page just before that line id; with both, the lines between them. Each page stands oldest line
 first and answers `items`, with `more` saying further lines wait the way it was read; `limit` is 500 where
 left out and at most 500.

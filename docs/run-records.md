@@ -91,6 +91,11 @@ about a message is not agency's: the judgement records belong to the units that 
   own words. Each line's number is read and the
   line filed under a lock of the job's own, so two writers of one job never take the same number and no line is
   lost to a word said into the job while its turn writes.
+- **A job's line carries the stage of the item's work order it was written under,** in `stage`: the number the
+  ledger keeps on that turn's run (「The run ledger」), read once by the line's writer before its first line, so a
+  stage sent back and run again keeps its own lines apart from those of the stages between. A line that is no
+  job's, or whose job stood at no stage, has none. The log-lines route reads one stage of a job by it
+  (`docs/api.md`, 「log-lines」).
 - **A job's lines are read by the job,** across every run its turns were logged under: its last line,
   and its top-level tool calls and their results with how many model requests it made and how often
   its context was compacted, which is what the job unit's figures and its watch on a running job are
