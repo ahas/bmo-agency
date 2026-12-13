@@ -15,7 +15,9 @@ use agency_server::road::*;
 use agent_session::{EngineError, Failure, Outcome, TurnEnd};
 use cache_siren::{KeptWindow, Reading, Slot, Window};
 
-use crate::support::grounds::{SEED_OWNER, deepseek_balance, openrouter_road, provider_balance, seeded};
+use crate::support::grounds::{
+  SEED_OWNER, deepseek_balance, openrouter_road, provider_balance, seeded, signed_in,
+};
 use crate::support::scratch::Scratch;
 use agency_server::control::claude_accounts::Carrying;
 
@@ -306,6 +308,80 @@ async fn a_claude_login_short_of_full_is_offered_and_a_full_one_is_not() {
   let full = used(1.0).await;
 
   assert!(full.road().is_none(), "{full:?}");
+}
+
+// A role's list carries every road of its agents, so a job naming nothing and a run that is no job go on to a seat's
+// second login while its first is at its weekly limit (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_goes_on_to_its_seats_second_login_while_the_first_is_at_its_weekly_limit() {
+  const OPUS: &str = "claude-opus-5-5";
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let now = agency_server::now_ms() / 1000;
+  let second = home.path().join("second-login");
+
+  signed_in(&second);
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ('second', 'claude-02', 2, 1, 'directory', $1, 0, $2)"#,
+      vec![second.to_string_lossy().into_owned().into(), SEED_OWNER.into()],
+    )
+    .await;
+  crate::support::rows::seats(scratch.db(), "worker", &[("claude-code", OPUS)]).await;
+
+  let fallback = Entry {
+    account: Some("second".into()),
+    ..entry("claude-code", OPUS)
+  };
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'default', "fallbacks" = $1 WHERE "role" = 'worker'"#,
+      vec![serde_json::to_string(&[fallback]).unwrap().into()],
+    )
+    .await;
+  ground
+    .windows
+    .replace(
+      Slot {
+        mode: "claude-code",
+        account: "default",
+      },
+      &[Window {
+        name: "seven_day".into(),
+        utilization: 1.0,
+        resets_at: Some(now + 3_600),
+        duration_minutes: Some(10_080),
+        limit_name: None,
+      }],
+      now,
+    )
+    .await
+    .unwrap();
+
+  let role = agency_server::agent_roles::named(scratch.db(), "worker").await.unwrap().unwrap();
+  let ask = Ask::of(Row::Role("worker"), &role.line, &role.order).carrying(Carrying::Own(SEED_OWNER));
+  let job = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let own = resolve(&ground, &ask).await.unwrap();
+
+  for walked in [job, own] {
+    assert_eq!(walked.road().and_then(|road| road.account.as_deref()), Some("second"), "{walked:?}");
+    assert_eq!(
+      walked.closed().iter().map(|closed| closed.account.as_deref()).collect::<Vec<_>>(),
+      [Some("default")],
+      "{walked:?}"
+    );
+  }
+
+  assert_eq!(
+    agency_server::queue::routes::worker_selections(scratch.db(), None).await.unwrap(),
+    [format!("claude-code::{OPUS}")],
+    "a model on two logins is one selection"
+  );
 }
 
 #[tokio::test(flavor = "multi_thread")]

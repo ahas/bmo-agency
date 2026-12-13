@@ -123,8 +123,12 @@ pub async fn worker_selections(
   let mut selections = vec![];
 
   for entry in &role.order.entries {
-    if provider_enabled(db, &entry.provider).await.map_err(|refused| Unrouted(refused.error))? {
-      selections.push(format!("{}::{}", entry.provider, entry.model));
+    let selection = format!("{}::{}", entry.provider, entry.model);
+
+    if !selections.contains(&selection)
+      && provider_enabled(db, &entry.provider).await.map_err(|refused| Unrouted(refused.error))?
+    {
+      selections.push(selection);
     }
   }
 

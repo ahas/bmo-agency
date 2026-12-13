@@ -24,7 +24,6 @@ use crate::lines::{Trees, read_required, role_prompt};
 use crate::order::Entry;
 use crate::places::Ground;
 use crate::road::{self, Ask};
-use crate::role_agents::RoleAgent;
 use crate::run_ledger;
 use crate::run_log::lines::Line;
 use crate::run_log::{AgentKind, RunLog, Target};
@@ -356,17 +355,10 @@ pub async fn translate(
   let answer = if on_the_gateway(&taken.provider) {
     recorded(ground, (Work::Translation(purpose), language), &taken, &system, &input).await
   } else if taken.provider == crate::lines::runner::PROVIDER {
-    let entry = held.agent_of_road(&taken.provider, &taken.model).and_then(RoleAgent::entry);
+    let entry = resolution.taken().map(|step| &step.entry);
 
-    apart_on_claude(
-      ground,
-      &trees,
-      Work::Translation(purpose),
-      (&taken.model, entry.as_ref()),
-      &system,
-      &input,
-    )
-    .await
+    apart_on_claude(ground, &trees, Work::Translation(purpose), (&taken.model, entry), &system, &input)
+      .await
   } else {
     Err(format!("{} carries no translation", taken.provider))
   }

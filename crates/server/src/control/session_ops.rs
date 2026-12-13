@@ -1097,7 +1097,7 @@ pub async fn on_seat(
   // (docs/role-agents.md, 「Which agent a run takes」); a run a supervisor asks takes only a seat its account may.
   let open = |agent: &&crate::role_agents::RoleAgent| agent.open_to_unnamed(crate::queue::GLOBAL_PLACE);
   let seat = seat.or_else(|| match &asker {
-    None => held.agent_of_road(&road.provider, &road.model).filter(open),
+    None => held.agent_of_road(&road.provider, &road.model, road.account.as_deref()).filter(open),
     Some(asker) => held
       .agents
       .iter()

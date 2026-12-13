@@ -616,9 +616,15 @@ pub async fn row_entry<C: sea_orm::ConnectionTrait>(
     return Ok(entry);
   }
 
+  // The role's entry for a provider is a seat's first road: a fallback answers for its own model alone, as
+  // `road_entry` reads it, never for another of its provider.
   held
     .order
-    .entry(provider)
+    .entries
+    .iter()
+    .find(|entry| {
+      entry.provider == provider && held.agents.iter().any(|agent| agent.entry().as_ref() == Some(*entry))
+    })
     .cloned()
     .ok_or_else(|| format!("the {row} role's order holds no entry for {provider}"))
 }
@@ -637,7 +643,7 @@ pub async fn road_entry<C: sea_orm::ConnectionTrait>(
   let seated = crate::agent_roles::named(db, row)
     .await
     .map_err(|why| why.detail)?
-    .is_some_and(|role| role.agent_of_road(provider, model).is_some());
+    .is_some_and(|role| role.agent_of_road(provider, model, None).is_some());
 
   if !seated
     && let Some(name) = supervisor
