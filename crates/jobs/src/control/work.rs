@@ -2533,16 +2533,14 @@ async fn wait_for_road(
       .or(Some(job.holder))
       .filter(|name| !name.is_empty());
 
-    let now = road::for_job(
-      ground,
-      Some(&role),
-      Some(job.worker),
-      item.as_ref(),
-      &[],
-      asked_by,
-      job_carrying(ground, job.id, job.holder).await,
-    )
-    .await?;
+    // The road the job's next turn asks first: the one it stands on, where it stands on one.
+    let user = job_carrying(ground, job.id, job.holder).await;
+    let now = match standing {
+      Some(standing) => road::for_job_on(ground, Some(&role), standing, &[], user).await?,
+      None => {
+        road::for_job(ground, Some(&role), Some(job.worker), item.as_ref(), &[], asked_by, user).await?
+      }
+    };
 
     if now.road().is_some()
       || (now.clear() && fallback_for_job(ground, job, Some(&role), standing, &now, left).await?.is_some())
@@ -2608,9 +2606,9 @@ pub async fn carry_job<C: Carrier>(
   // The model the job was asked on, written back on its row where it leaves a fallback that cannot carry it; none
   // where the job stood on a fallback before this carrying began, whose row names that fallback's alone.
   let asked_on = item.filter(|_| standing.is_none()).cloned();
-  // The job's own agent's road for its item's model, the road it goes out on first; a road it stands on that is not
-  // this one is a fallback it moved onto.
-  let own_road = own_road_on(ground, job.id, item).await;
+  // The job's own road for its item's model, the road it goes out on first; a road it stands on that is not this
+  // one is a fallback it moved onto.
+  let own_road = own_road_on(ground, job, role, item).await?;
   // Whom the job's runs are for: its seat's owner, else its holder's, whose logins alone its roads walk.
   let user = job_carrying(ground, job.id, job.holder).await;
   let mut on_fallback: Option<agency_server::order::Entry> = standing.or_else(|| own_road.clone());
@@ -3140,15 +3138,7 @@ async fn fallback_for_job(
   refused: &road::Resolution,
   left: &[Closed],
 ) -> Result<Option<(agency_server::order::Entry, String)>, String> {
-  let roads = match item_agent_of_job(ground, job.id).await {
-    Some(name) => {
-      match agency_server::role_agents::named(&ground.db, &name).await.map_err(|why| why.detail)? {
-        Some(agent) => agent.roads(),
-        None => return Ok(None),
-      }
-    }
-    None => unnamed_roads(ground, job, role).await?,
-  };
+  let roads = roads_of_job(ground, job, role).await?;
   // Past the road the job stands on, its login with it, where it stands on one of these roads; from the first
   // road where it stands on none, since the road its first turn was refused on is the one its item
   // names, which need not be the agent's own (docs/role-agents.md, 「An agent's roads」).
@@ -3255,11 +3245,6 @@ async fn fallback_written(ground: &Ground, job: i64, fallback: &agency_server::o
   .await;
 }
 
-/// The first road of the job's own agent on the model its item names, its login with it: the road a job that stands
-/// on none goes out on first. The item's model alone is read off the first agent of the role by name, whose login
-/// need not be the job's own agent's, so a job asked on it would move onto its own road on its first turn and open
-/// that turn on a handoff (docs/role-agents.md, 「An agent's roads」). None where the item names no model or the
-/// agent holds no road on it.
 /// The logins a job's runs walk: its seat's owner's, none where its seat is gone or names no owner.
 /// Whom a job's runs are for, whose logins alone its roads walk (docs/supply.md, 「Who owns a login」): the owner of the
 /// seat it runs on, else the account or the unit its holder, the supervisor or the seat that holds it, acts for;
@@ -3304,15 +3289,42 @@ async fn carrying_or_holder(
   }
 }
 
-async fn own_road_on(ground: &Ground, job: i64, item: Option<&Pin>) -> Option<agency_server::order::Entry> {
-  let item = item?;
-  let name = item_agent_of_job(ground, job).await?;
-  let agent = agency_server::role_agents::named(&ground.db, &name).await.ok().flatten()?;
+/// The first of the job's roads on the model its item names, its login with it: the road a job that stands on none
+/// goes out on first. The item's model alone is read off the first agent of the role by name, whose login need not
+/// be the job's own, nor one its account may walk (docs/role-agents.md, 「An agent's roads」). None where the item
+/// names no model or the job holds no road on it.
+async fn own_road_on(
+  ground: &Ground,
+  job: &Carried<'_>,
+  role: Option<&str>,
+  item: Option<&Pin>,
+) -> Result<Option<agency_server::order::Entry>, String> {
+  let Some(item) = item else { return Ok(None) };
 
-  agent
-    .roads()
-    .into_iter()
-    .find(|road| road.provider == item.provider && road.model == item.model)
+  Ok(
+    roads_of_job(ground, job, role)
+      .await?
+      .into_iter()
+      .find(|road| road.provider == item.provider && road.model == item.model),
+  )
+}
+
+// The roads a job goes out on: its agent's, or, where its stage names none, those of the seats it may be let in on.
+async fn roads_of_job(
+  ground: &Ground,
+  job: &Carried<'_>,
+  role: Option<&str>,
+) -> Result<Vec<agency_server::order::Entry>, String> {
+  match item_agent_of_job(ground, job.id).await {
+    Some(name) => Ok(
+      agency_server::role_agents::named(&ground.db, &name)
+        .await
+        .map_err(|why| why.detail)?
+        .map(|agent| agent.roads())
+        .unwrap_or_default(),
+    ),
+    None => unnamed_roads(ground, job, role).await,
+  }
 }
 
 /// The job's row moved off the fallback road it stood on, so a relaunch asks its agent's list from the top again;

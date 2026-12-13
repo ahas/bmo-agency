@@ -1421,6 +1421,20 @@ async fn a_job_whose_agent_s_road_cannot_answer_for_a_clear_reason_goes_on_on_it
 // take, the second its account's own, the first login ahead of the second.
 async fn unnamed_on_two_logins(scratch: &Scratch, home: &Path) -> Arc<Ground> {
   let ground = two_logins(scratch, home).await;
+  // Another person's login, signed in and open.
+  let another = home.join("logins").join("another");
+
+  std::fs::create_dir_all(&another).unwrap();
+  std::fs::copy(home.join("logins").join("second").join(CREDENTIAL_FILE), another.join(CREDENTIAL_FILE))
+    .unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at",
+           "owner_account")
+         VALUES ('another', 'another', 3, 1, 'directory', $1, 1, $2)"#,
+      vec![another.to_string_lossy().into_owned().into(), (crate::support::grounds::SEED_OWNER + 1).into()],
+    )
+    .await;
 
   crate::support::rows::seats(
     scratch.db(),

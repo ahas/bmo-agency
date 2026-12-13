@@ -155,7 +155,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   where its agent holds one: the role's road for that model is read off its first agent by name, whose login need
   not be the job's own agent's.
 - **A job whose stage names no agent takes as its fallbacks the roads of every seat of its role it may be let in
-  on,** every seat's first road before any seat's second.
+  on,** every seat's first road before any seat's second; where its item names a model, it goes out first on the
+  first of those roads on that model.
 - **A job that went out on a road stays on it to its end,** turn after turn and through its review; the agent's
   next run asks its list from the top again. A job whose road can no longer answer for a clear reason when its
   next turn is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,
