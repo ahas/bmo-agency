@@ -1740,6 +1740,34 @@ fn a_subagent_noticed_by_its_task_alone_ends_on_its_last_notice() {
   assert_eq!(read_round(&finished, Notices::Joined).state, RoundState::Ended);
 }
 
+/// A resumed subagent's notice writes the call that resumed it: its task still finds the call that launched it.
+#[test]
+fn a_resumed_subagent_noticed_with_the_resuming_call_ends_its_launch() {
+  let notice = "<task-notification>\n<task-id>a7f3</task-id>\n<tool-use-id>toolu_m</tool-use-id>\n<status>killed</status>\n<summary>Agent \"Review\" was stopped</summary>\n</task-notification>";
+  let records = vec![
+    words("ROUND"),
+    tool(
+      "toolu_a",
+      "Agent",
+      json!({ "description": "Review", "prompt": "x", "run_in_background": true }),
+    ),
+    launched_as("toolu_a", "Async agent launched successfully.\nagentId: a7f3 (internal ID)"),
+    tool("toolu_m", "SendMessage", json!({ "to": "a7f3", "message": "go on" })),
+    launched_as("toolu_m", r#"{"success":true,"resumedAgentId":"a7f3"}"#),
+    response("b", "handed back to the subagent"),
+    end(),
+    json!({ "type": "queue-operation", "operation": "enqueue", "content": notice }),
+    queue("dequeue"),
+    words(notice),
+    response("c", "the review is in"),
+    end(),
+  ];
+
+  assert!(!branches_going(&records));
+  assert!(!background_going(&records));
+  assert_eq!(read_round(&records, Notices::Joined).state, RoundState::Ended);
+}
+
 /// the shape these programs' records hold, measured: a notice the program took up once it had rested goes in as
 /// the round's next turn, and the line that took it off the queue stands a moment behind its own line. The round
 /// is not over while that turn works, and once it has written its end the round answers with its words

@@ -1236,10 +1236,10 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
 }
 
 /// Whether a subagent or a workflow the record launched in the background is still going: launched by a call
-/// answered at once with the line saying it now runs in the background, and no notice after it naming that call
-/// with the status it ended on. Its notice opens a turn of the program's own once it ends, which a round read
-/// with notices joined owes (docs/agent-control.md, 「What a round owes, read off the record」). A shell put in the
-/// background is none of them: [`shells_left`] reads those.
+/// answered at once with the line saying it now runs in the background, and no notice after it of its task or
+/// that call with the status it ended on. Its notice opens a turn of the program's own once it ends, which a
+/// round read with notices joined owes (docs/agent-control.md, 「What a round owes, read off the record」). A
+/// shell put in the background is none of them: [`shells_left`] reads those.
 pub fn branches_going(records: &[Value]) -> bool {
   let mut launched: Vec<String> = vec![];
   let mut calls = CallsByTask::default();
@@ -1280,9 +1280,9 @@ pub fn branches_going(records: &[Value]) -> bool {
   launched.iter().any(|id| !ended.contains(id))
 }
 
-// The calls a record launched in the background, by the task each launch named, so that a notice naming its task
-// alone finds its call: a subagent's notices name only the task once it has been resumed or has stopped with
-// work of its own, as Claude Code writes them.
+// The calls a record launched in the background, by the task each launch named, so that a notice finds its
+// launch by its task: a resumed subagent's notice names the call that resumed it, and one of a subagent that
+// stopped with work of its own may name no call, as Claude Code writes them.
 #[derive(Default)]
 struct CallsByTask(HashMap<String, String>);
 
@@ -1300,12 +1300,13 @@ impl CallsByTask {
     true
   }
 
-  // The call a notice's body names: its own call where it names one, else the call that launched its task.
+  // The call a notice's body belongs to: the one that launched its task, else the one it names.
   fn named(&self, body: &str) -> Option<String> {
     static TASK: LazyLock<Regex> = LazyLock::new(|| tag("task-id"));
 
-    tagged(body, call_tag())
-      .or_else(|| tagged(body, &TASK).and_then(|task| self.0.get(task.trim()).cloned()))
+    tagged(body, &TASK)
+      .and_then(|task| self.0.get(task.trim()).cloned())
+      .or_else(|| tagged(body, call_tag()))
   }
 }
 
