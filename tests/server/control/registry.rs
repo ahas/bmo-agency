@@ -159,6 +159,29 @@ async fn a_role_names_every_registration_an_agent_of_it_stands_on() {
   assert!(!referrers(db, "model-c").await.unwrap().contains(&"role worker".to_owned()));
 }
 
+// A supervisor names the registration of the road it runs on now beside its first road's
+// (docs/provider-order.md, 「A row's roads, in their order」).
+#[tokio::test]
+async fn a_supervisor_names_the_registration_of_the_road_it_runs_on() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let db = scratch.db();
+
+  crate::support::rows::supervisor(
+    db,
+    "pal",
+    &[("fallbacks", r#"[{"provider":"registered","model":"model-a"}]"#.into())],
+  )
+  .await;
+
+  assert!(!referrers(db, "model-a").await.unwrap().contains(&"supervisor pal".to_owned()));
+
+  let mark = r#"{"provider":"registered","model":"model-a","account":null}"#;
+
+  scratch.run(r#"UPDATE "supervisors" SET "road_in_use" = $1"#, vec![mark.into()]).await;
+
+  assert!(referrers(db, "model-a").await.unwrap().contains(&"supervisor pal".to_owned()));
+}
+
 // One model is registered once for one owner (docs/own-llm.md, 「What a registration holds」): a second
 // registration of a model, or a change moving one onto a model another serves, is refused naming the one that
 // serves it, and leaves nothing written.

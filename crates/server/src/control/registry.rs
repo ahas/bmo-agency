@@ -660,12 +660,12 @@ pub async fn referrers<C: ConnectionTrait>(db: &C, name: &str) -> Result<Vec<Str
   };
   let mut used = vec![];
 
-  // A supervisor names it where its road stands on it.
+  // A supervisor names it where its first road or the one it runs on now stands on it.
   for supervisor in crate::supervisors::every(db).await? {
-    if supervisor
-      .road
-      .as_ref()
-      .is_some_and(|road| road.provider == PROVIDER && road.model == name)
+    if [supervisor.road.clone(), supervisor.road()]
+      .iter()
+      .flatten()
+      .any(|road| road.provider == PROVIDER && road.model == name)
     {
       used.push(format!("supervisor {}", supervisor.name));
     }
