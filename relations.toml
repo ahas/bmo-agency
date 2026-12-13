@@ -479,3 +479,11 @@ subject = "service:theater"
 relation = "viewer"
 object = "agency/route:person-ground"
 why = "The theater unit reads the ground a person's session stands on."
+
+# --- #4923
+
+[[relation]]
+subject = "service:telegram"
+relation = "viewer"
+object = "agency/route:supervisors"
+why = "The telegram provider reads the supervisors to find the bot tokens their registrations name."

@@ -249,3 +249,25 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
     "only the project names a person"
   );
 }
+
+#[tokio::test]
+async fn the_telegram_provider_s_key_reads_the_supervisors_and_changes_none() {
+  let stub = Stub::new().await;
+  let data = tempfile::tempdir().unwrap();
+
+  std::fs::create_dir_all(data.path().join("env/identity")).unwrap();
+  std::fs::write(data.path().join("env/identity/agency.token"), "agency-key").unwrap();
+  stub.key("agency-key", "agency").key("telegram-key", "telegram");
+  declare(&service(&stub, Mode::Console), data.path()).await;
+
+  let chain = chain::of(&service(&stub, Mode::Console));
+
+  for (relation, holds) in [("viewer", true), ("editor", false)] {
+    let verdict = chain
+      .check_caller("telegram-key", relation, "agency/route:supervisors", None)
+      .await
+      .unwrap();
+
+    assert_eq!(verdict.holds, holds, "{relation}");
+  }
+}
