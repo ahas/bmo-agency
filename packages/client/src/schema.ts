@@ -5081,6 +5081,12 @@ export interface components {
              */
             nodeTokenCommand: string | null;
             /**
+             * Format: int64
+             * @description When the token kept apart for the work nodes ends, in epoch seconds, or null where none is held.
+             * @default null
+             */
+            nodeTokenEndsAt: number | null;
+            /**
              * @description Whether its runs here go out on its token for the work nodes now, its login here having ended, waiting
              *     for a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).
              * @default false

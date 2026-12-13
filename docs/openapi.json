@@ -18795,6 +18795,15 @@
             "description": "The command that makes its token for the work nodes, or null for an account that has none.",
             "default": null
           },
+          "nodeTokenEndsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the token kept apart for the work nodes ends, in epoch seconds, or null where none is held.",
+            "default": null
+          },
           "onToken": {
             "type": "boolean",
             "description": "Whether its runs here go out on its token for the work nodes now, its login here having ended, waiting\nfor a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).",
@@ -18859,6 +18868,7 @@
           "loginEndsAt",
           "nodeToken",
           "nodeTokenCommand",
+          "nodeTokenEndsAt",
           "onToken",
           "restUntil",
           "session",

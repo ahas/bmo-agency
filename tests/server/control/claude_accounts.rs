@@ -398,4 +398,25 @@ async fn an_account_never_signed_in_here_is_listed_as_holding_no_login() {
       &[("deploy", &ground.roots.deploy.to_string_lossy()), ("name", "fresh")],
     )
   );
+  assert_eq!(held["nodeTokenEndsAt"], serde_json::Value::Null);
+
+  let data = tempfile::tempdir().unwrap();
+  let tokens = data.path().join("env").join(&CLAUDE_CODE.node_login.token_dir);
+
+  std::fs::create_dir_all(&tokens).unwrap();
+  std::fs::write(tokens.join("fresh"), "token").unwrap();
+
+  let carried = views(Judging {
+    data_root: data.path(),
+    ..judging
+  })
+  .await
+  .unwrap()
+  .remove(0);
+  let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() as i64;
+
+  assert!(
+    carried["nodeTokenEndsAt"].as_i64().unwrap() > now + 300 * 24 * 60 * 60,
+    "a token just made stands for its year"
+  );
 }

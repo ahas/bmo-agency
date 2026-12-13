@@ -1673,7 +1673,8 @@ account names one, switch, login standing, `onToken` — whether its runs here g
 now (`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, `loginCommand`, the command that
 signs its login in again, null where this machine holds no login, `nodeToken`, its token for the work nodes where it
 is `gone`, `missing` or `ending`, as `stands` with `endsAt` in epoch seconds or null, else null, `nodeTokenCommand`,
-the command that makes that token, null for an account that has none, its rest and its own `session`,
+the command that makes that token, null for an account that has none, `nodeTokenEndsAt`, when the token kept apart
+for the work nodes ends in epoch seconds, null where none is held, its rest and its own `session`,
 `week` and `balance`, the same the accounts list answers (「accounts, rest and usage」), and `roads`, how many roads
 of supervisors and agents name it. Its change takes the account actions `add-account`, `update-account`,
 `remove-account` and `set-account-enabled` (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), an

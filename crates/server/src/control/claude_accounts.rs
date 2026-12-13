@@ -1307,6 +1307,9 @@ pub async fn views_of(
     let node_token = node_token_standing(judging.db, &account, judging.data_root, now).await?.map(|held| {
       json!({ "stands": held.stands.word(), "endsAt": held.end.map(|end| (end / 1000.0).floor() as i64) })
     });
+    let node_token_ends_at = account
+      .node_token_end(judging.data_root)
+      .filter(|_| account.credential.node_token_apart());
     let node_token_command = account
       .node_token_file(judging.data_root)
       .map(|_| node_token_command(&account, &judging.ground.roots.deploy));
@@ -1331,6 +1334,7 @@ pub async fn views_of(
       "loginEndsAt": login_end(&account).map(|end| (end / 1000.0).floor() as i64),
       "nodeToken": node_token,
       "nodeTokenCommand": node_token_command,
+      "nodeTokenEndsAt": node_token_ends_at.map(|end| (end / 1000.0).floor() as i64),
       "workspace": account.workspace,
       "roads": rows_naming(judging.db, &account.id).await?.len(),
       "restUntil": rest,

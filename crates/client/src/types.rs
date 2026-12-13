@@ -1544,6 +1544,9 @@ pub struct FallbackAccount {
   /// The command that makes its token for the work nodes, or null for an account that has none.
   #[serde(default)]
   pub node_token_command: Option<String>,
+  /// When the token kept apart for the work nodes ends, in epoch seconds, or null where none is held.
+  #[serde(default)]
+  pub node_token_ends_at: Option<i64>,
   /// Whether its runs here go out on its token for the work nodes now, its login here having ended, waiting
   /// for a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).
   #[serde(default)]
