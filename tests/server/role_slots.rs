@@ -6,6 +6,7 @@
 use agency_server::order_run::dispatch;
 use agency_server::order_run::dispatch::{Asked, Wanted, acquire, enqueue, finish, used};
 use agency_server::places::Ground;
+use agency_server::role_agents::{ItemSeats, item_seats};
 
 use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded};
 use crate::support::scratch::Scratch;
@@ -1637,6 +1638,23 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
     "on that project's seat alone"
   );
 
+  // A job's launch reads the same rule: its own seats where a project holds the role, else the global ones.
+  for (place, seat) in [("project-7", "worker-p7"), ("project-9", "worker-01"), ("todo", "worker-01")] {
+    for model in [None, Some("deepseek-flash")] {
+      let seats = item_seats(&ground, None, model, "worker", None, place, false).await.unwrap();
+      let candidates = match seats {
+        Ok(ItemSeats::Role { candidates } | ItemSeats::Model { candidates, .. }) => candidates,
+        _ => panic!("an item of {place} naming no agent reads candidates"),
+      };
+
+      assert_eq!(
+        candidates.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(),
+        [seat],
+        "{place} {model:?}"
+      );
+    }
+  }
+
   // The same seat, resting and free again: it asks for nothing of its own, and the line still seats a run on
   // it. The two asks above give their slots back first, since an agent at work takes no second run.
   for held in [&global, &project] {
@@ -1651,6 +1669,25 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
 
   assert!(admitted(&ground, &resting).await, "rest is no bar to being let in on a run");
   assert_eq!(the_seat(&ground, &resting).await.as_deref(), Some("worker-01"));
+  assert!(finish(&ground.db, &ground.events, &resting.token, "done", false).await.unwrap());
+
+  let unseated = enqueue(
+    &ground,
+    &Asked {
+      seat_place: Some("project-9"),
+      ..asked("worker", "unseated")
+    },
+    "job",
+    async |_, _| Ok(()),
+  )
+  .await
+  .unwrap();
+
+  assert!(
+    admitted(&ground, &unseated).await,
+    "a project holding no seat of the role takes the global one"
+  );
+  assert_eq!(the_seat(&ground, &unseated).await.as_deref(), Some("worker-01"));
 }
 
 // The seat one request was let in on, as the line now keeps it.

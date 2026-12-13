@@ -1388,9 +1388,10 @@ goes out on: it is let in on an agent of the role that stands on that road alone
 the roads the role's agents hold where none does (`docs/role-agents.md`, 「Which agent a run takes」); or
 `model` alone, whose
 provider is that of the role's first agent naming that model; a `provider` named alone is refused 400. It
-may name `placeKey`, the key only one active request holds at once, and `seatPlace`, the queue whose seats an
-ask naming no agent may be let in on: an ask naming none is for the global place, and a run of a project's queue
-names that project (`docs/role-agents.md`, 「The place a seat belongs to」). A slot let in on an agent that names no
+may name `placeKey`, the key only one active request holds at once, and `seatPlace`, the queue the run is for,
+whose seats an ask naming no agent may be let in on, the global ones standing in for a queue that holds no seat
+of the role: an ask naming none is for the global place, and a run of a project's queue names that project
+(`docs/role-agents.md`, 「The place a seat belongs to」). A slot let in on an agent that names no
 road goes out on the road of the supervisor its `askedBy` names; asked under no supervisor the store holds,
 it is refused 422
 `unprocessable-entity` saying the role follows the supervisor that asks it. A request answers `seat`, the

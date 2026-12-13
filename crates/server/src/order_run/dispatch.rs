@@ -90,8 +90,8 @@ pub struct Request {
   pub agent_name: Option<String>,
   /// The one agent of its role it asks to be let in on, where its asker named one.
   pub agent_wanted: Option<String>,
-  /// The queue whose seats it takes where it names no agent, none for the global place
-  /// (docs/role-agents.md, 「The place a seat belongs to」).
+  /// The queue whose run it is, none for the global place: where it names no agent, the seats that serve that
+  /// queue take it (docs/role-agents.md, 「The place a seat belongs to」).
   pub seat_place: Option<String>,
   /// The agent of its role it was let in on, its seat (docs/role-agents.md); none until it is let in.
   pub seat: Option<String>,
@@ -103,7 +103,7 @@ pub struct Request {
 }
 
 impl Request {
-  /// The queue whose seats this request takes where it names no agent: its own place, or the global one
+  /// The queue this request's run is for: its own place, or the global one
   /// (docs/role-agents.md, 「The place a seat belongs to」).
   pub fn run_place(&self) -> &str {
     self.seat_place.as_deref().unwrap_or(crate::queue::GLOBAL_PLACE)
@@ -715,6 +715,8 @@ async fn seats_on(
   // A request that names an agent is let in on that agent alone (docs/role-agents.md, 「Which agent a run
   // takes」).
   // A request is let in only on the agents its account may take: its own (docs/role-slots.md, 「Accounts」).
+  let place =
+    crate::role_agents::serving_place(&role.agents, &role.name, held.account.as_deref(), held.run_place());
   let on = role.agents.iter().filter(|agent| {
     agent.enabled
       && agent.may_take(held.account.as_deref())
@@ -722,7 +724,7 @@ async fn seats_on(
       && held
         .agent_wanted
         .as_deref()
-        .map_or_else(|| agent.open_to_unnamed(held.run_place()), |wanted| wanted == agent.name)
+        .map_or_else(|| agent.open_to_unnamed(place), |wanted| wanted == agent.name)
   });
   let mut seats: Vec<Seat> = vec![];
 

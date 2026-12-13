@@ -33,8 +33,9 @@ is and which one a run takes is `docs/role-agents.md`.
 - **A slot is let in on one agent of its role, and goes out on that agent's road** (`docs/role-agents.md`,
   「Which agent a run takes」): the first agent, by its place among the role's, that is switched on, is free
   (`docs/role-agents.md`, 「When an agent is busy」) and whose road can answer now. An ask that names no agent is
-  let in only on a seat of the place its run is for, which its ask carries as `seatPlace` and which the line
-  keeps on the request: an ask carrying none is for the global place, and a run of a project's queue names that
+  let in only on a seat of the place that serves its run: the queue the run is for, which its ask carries as
+  `seatPlace` and which the line keeps on the request, where that holds a seat of the role the account may take,
+  else the global place. An ask carrying none is for the global place, and a run of a project's queue names that
   project (`docs/role-agents.md`, 「The place a seat belongs to」). A job's ask names the agent its launch took,
   so the place answers nothing for it. This is no place key: a place key keeps one run out of one spot, the
   place says whose seats a run naming no agent may take at all. An ask may name a provider and a model together, or a model alone,
