@@ -229,7 +229,7 @@ impl SessionHolder for Supervisor {
         let held = crate::supervisors::named(db, &name).await?;
         let models: Vec<Value> = held
           .iter()
-          .filter_map(|held| held.road.as_ref().map(|road| Value::String(road.model.clone())))
+          .filter_map(|held| held.road().map(|road| Value::String(road.model)))
           .collect();
         let rooms = all(
           db,

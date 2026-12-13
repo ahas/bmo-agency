@@ -10,6 +10,7 @@ use store::{Fault, all, one};
 
 use crate::Refusal;
 use crate::order::{Entry, Order};
+use crate::road::Road;
 use crate::rooms::Stays;
 
 crate::room_stays!(Stays {
@@ -112,6 +113,8 @@ pub struct Supervisor {
   pub road: Option<Entry>,
   /// The roads after its first, in order.
   pub later: Vec<Entry>,
+  /// The road of its list its owner chose to run on now, apart from its rank; none for the first of the list.
+  pub road_in_use: Option<Road>,
   /// For each provider, whether its prefix is kept warm while idle there.
   pub warming: BTreeMap<String, bool>,
   pub fold_ratio: f64,
@@ -186,6 +189,11 @@ impl Supervisor {
         .flatten()
         .and_then(|kept| serde_json::from_str(&kept).ok())
         .unwrap_or_default(),
+      road_in_use: row
+        .try_get::<Option<String>>("", "road_in_use")
+        .ok()
+        .flatten()
+        .and_then(|kept| serde_json::from_str(&kept).ok()),
       warming: serde_json::from_str(&warming).unwrap_or_default(),
       fold_ratio: row.try_get("", "fold_ratio")?,
       card_rank: row.try_get::<Option<i32>>("", "card_rank")?.and_then(|rank| u32::try_from(rank).ok()),
@@ -217,15 +225,36 @@ impl Supervisor {
       .collect()
   }
 
-  /// The road it stands on, which its turns and a run that follows it go out on; none where its row names no
+  /// The road it runs on now, which its turns and a run that follows it go out on; none where its row names no
   /// road (docs/provider-order.md, 「Runs on another's road」).
   pub fn road(&self) -> Option<Entry> {
-    self.road.clone()
+    self.roads().into_iter().next()
   }
 
-  /// Every road of its list, in order (docs/provider-order.md, 「A row's roads, in their order」).
-  pub fn roads(&self) -> Vec<Entry> {
+  /// Every road of its list, by rank (docs/provider-order.md, 「A row's roads, in their order」).
+  pub fn ranked(&self) -> Vec<Entry> {
     self.road.iter().cloned().chain(self.later.iter().cloned()).collect()
+  }
+
+  /// The position by rank of the road it runs on now: the first where its row marks none its list holds.
+  pub fn in_use(&self) -> usize {
+    let mark = self.road_in_use.as_ref();
+
+    mark
+      .and_then(|mark| self.ranked().iter().position(|road| mark.names(road)))
+      .unwrap_or(0)
+  }
+
+  /// Every road of its list as a turn walks them: the one in use, then the others by rank.
+  pub fn roads(&self) -> Vec<Entry> {
+    let mut roads = self.ranked();
+    let at = self.in_use();
+
+    if at > 0 {
+      roads[..=at].rotate_right(1);
+    }
+
+    roads
   }
 
   /// The roads the researches it asks go out on before any a research agent follows or holds, in order: none
@@ -238,7 +267,7 @@ impl Supervisor {
     }
   }
 
-  /// Its roads as the road judgement takes them: its list in order, nothing forced over it
+  /// Its roads as the road judgement takes them: as a turn walks them, nothing forced over them
   /// (docs/provider-order.md, 「Whether a road can answer」).
   pub fn order(&self) -> Order {
     Order {

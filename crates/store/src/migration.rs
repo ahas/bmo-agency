@@ -63,6 +63,7 @@ mod m20271223_000001_job_stage_taken;
 mod m20271224_000001_job_resumed_from;
 mod m20271225_000001_job_word_told;
 mod m20271226_000001_job_review_live_checks;
+mod m20271227_000001_supervisor_road_in_use;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -220,6 +221,8 @@ pub const JOB_RESUMED_FROM: &str = m20271224_000001_job_resumed_from::NAME;
 pub const JOB_WORD_TOLD: &str = m20271225_000001_job_word_told::NAME;
 /// The migration that keeps the checks owed once the change is live that the word running a stage on named.
 pub const JOB_REVIEW_LIVE_CHECKS: &str = m20271226_000001_job_review_live_checks::NAME;
+/// The migration that keeps, on a supervisor, the road of its list it runs on now.
+pub const SUPERVISOR_ROAD_IN_USE: &str = m20271227_000001_supervisor_road_in_use::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -489,6 +492,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271224_000001_job_resumed_from::Migration),
       Box::new(m20271225_000001_job_word_told::Migration),
       Box::new(m20271226_000001_job_review_live_checks::Migration),
+      Box::new(m20271227_000001_supervisor_road_in_use::Migration),
     ]
   }
 

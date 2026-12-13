@@ -93,6 +93,20 @@ pub struct Road {
 }
 
 impl Road {
+  /// The road an entry of a list goes out on.
+  pub fn of(entry: &Entry) -> Self {
+    Self {
+      provider: entry.provider.clone(),
+      model: entry.model.clone(),
+      account: entry.account.clone(),
+    }
+  }
+
+  /// Whether an entry of a list is this road: the same provider, account and model.
+  pub fn names(&self, entry: &Entry) -> bool {
+    (&self.provider, &self.account, &self.model) == (&entry.provider, &entry.account, &entry.model)
+  }
+
   /// The road as a sentence names it: its provider and model, and its login where it has one.
   pub fn words(&self) -> String {
     match &self.account {

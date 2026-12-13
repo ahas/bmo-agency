@@ -653,7 +653,7 @@ where
 
   let supervisor = crate::supervisors::named(&ground.db, agent).await.ok().flatten();
   let Some((supervisor, road)) =
-    supervisor.and_then(|supervisor| supervisor.road.clone().map(|road| (supervisor, road)))
+    supervisor.and_then(|supervisor| supervisor.road().map(|road| (supervisor, road)))
   else {
     return turn.await;
   };
@@ -940,7 +940,7 @@ async fn choice_of(
 ) -> Result<(&'static dyn harness_providers::Provider, String), String> {
   let supervisor = &pinned.supervisor;
 
-  if supervisor.road.is_none() {
+  if supervisor.road().is_none() {
     return Err(format!("{} names no road to go out on", supervisor.name));
   }
 
@@ -3053,7 +3053,7 @@ impl HerdrSessions {
       Err(NoAnswer::Failed(_)) if self.stopped_by_name(run).await => return Ok(Came::Stopped),
       Err(no) => {
         let (reason, engine) = failure_of(no);
-        let road = crate::supervisors::named(&db, agent).await.ok().flatten().and_then(|held| held.road);
+        let road = crate::supervisors::named(&db, agent).await.ok().flatten().and_then(|held| held.road());
         let (provider, model) = road
           .map_or_else(|| (CHAT_PROVIDER.to_owned(), String::new()), |road| (road.provider, road.model));
 
@@ -4775,12 +4775,9 @@ impl Sessions for HerdrSessions {
         let (provider, model) = match road.and_then(|road| road.split_once("::")) {
           Some((provider, model)) => (provider.to_owned(), model.to_owned()),
           None => match pinned(ground, &agent).await? {
-            Some(pinned) => pinned
-              .supervisor
-              .road
-              .as_ref()
-              .map(|road| (road.provider.clone(), road.model.clone()))
-              .unwrap_or_default(),
+            Some(pinned) => {
+              pinned.supervisor.road().map(|road| (road.provider, road.model)).unwrap_or_default()
+            }
             None => Default::default(),
           },
         };
@@ -5128,9 +5125,9 @@ pub fn folds_itself(session: &SessionId, inbox: bool) -> Option<Fault> {
   })
 }
 
-// The road a supervisor's session across rooms stands on: its one road, with the model it names.
+// The road a supervisor's session across rooms stands on: the one it runs on now, with the model it names.
 fn road_of(supervisor: &crate::supervisors::Supervisor) -> Option<(String, Option<String>)> {
-  supervisor.road.as_ref().map(|road| (road.provider.clone(), Some(road.model.clone())))
+  supervisor.road().map(|road| (road.provider, Some(road.model)))
 }
 
 // A turn across rooms as the chat line launches it: the room's block, the road and the base persona its
@@ -5140,7 +5137,8 @@ fn road_of(supervisor: &crate::supervisors::Supervisor) -> Option<(String, Optio
 async fn answered_road(db: &sea_orm::DatabaseConnection, lane: Lane<'_>) -> Option<crate::road::Road> {
   let held = crate::supervisors::named(db, lane.agent()).await.ok().flatten()?;
   let (provider, model) = lane.last_answered(db).await?;
-  let names = held.road.as_ref().map(|road| (road.provider.as_str(), road.model.as_str()));
+  let road = held.road();
+  let names = road.as_ref().map(|road| (road.provider.as_str(), road.model.as_str()));
 
   (names != Some((provider.as_str(), model.as_str()))).then_some(crate::road::Road {
     provider,

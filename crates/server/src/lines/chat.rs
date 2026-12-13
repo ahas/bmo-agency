@@ -802,7 +802,7 @@ pub async fn chat_run(
       let road = crate::supervisors::named(&ground.db, agent)
         .await
         .map_err(|why| fault(why.detail))?
-        .and_then(|held| held.road)
+        .and_then(|held| held.road())
         .ok_or_else(|| fault(format!("{agent} names no road to go out on")))?;
       let effort = if road.provider == CLAUDE {
         effort_of(ground, machine, CLAUDE, &road.model, road.effort.as_deref(), Some(&reasoning))

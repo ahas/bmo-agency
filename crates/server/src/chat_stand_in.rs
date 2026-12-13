@@ -107,7 +107,7 @@ pub async fn road_turn(
     .map_err(|why| failed(why.detail))?
     .ok_or_else(|| failed(format!("No supervisor named {agent} is held")))?;
 
-  if supervisor.road.is_none() {
+  if supervisor.road().is_none() {
     return Err(failed(format!("{agent} names no road to go out on")));
   }
 

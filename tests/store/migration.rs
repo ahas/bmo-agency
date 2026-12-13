@@ -15,8 +15,9 @@ use store::migration::{
   OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE,
   QUEUE_NOTICES, QUEUE_TAKE, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISORS_NO_UNIT, SUPPORT_PATHS,
-  SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
+  SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_OWN_ROAD,
+  UNIT_REACH, USAGE_SOURCES,
 };
 
 use crate::support::scratch::Scratch;
@@ -68,6 +69,8 @@ const JOB_STANDING_ROAD_SQL: &str = include_str!("../../crates/store/src/migrati
 const OWN_ROOMS_SQL: &str = include_str!("../../crates/store/src/migration/own_rooms.sql");
 const SUPERVISOR_RESEARCH_ROAD_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_research_road.sql");
+const SUPERVISOR_ROAD_IN_USE_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_road_in_use.sql");
 const RUN_TOOLS_RECOUNTED_SQL: &str =
   include_str!("../../crates/store/src/migration/run_tools_recounted.sql");
 const SUPPORT_PATHS_SQL: &str = include_str!("../../crates/store/src/migration/support_paths.sql");
@@ -355,6 +358,7 @@ fn every_run() -> Vec<String> {
       JOB_RESUMED_FROM.to_owned(),
       JOB_WORD_TOLD.to_owned(),
       JOB_REVIEW_LIVE_CHECKS.to_owned(),
+      SUPERVISOR_ROAD_IN_USE.to_owned(),
     ])
     .collect()
 }
@@ -446,6 +450,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(JOB_RESUMED_FROM_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_WORD_TOLD_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_REVIEW_LIVE_CHECKS_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_ROAD_IN_USE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

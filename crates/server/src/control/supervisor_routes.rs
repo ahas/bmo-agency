@@ -32,7 +32,7 @@ use crate::peers::brain::{Brain, Made};
 use crate::places::Ground;
 use crate::places::locks::{agent_lock_path, held};
 use crate::queue::settings;
-use crate::road::{self, Ask, Row};
+use crate::road::{self, Ask, Road, Row};
 use crate::supervisors::{self, ResearchRoad, Supervisor};
 
 /// The most characters a supervisor's name tag holds.
@@ -105,7 +105,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "thinkingBudget": road.and_then(|road| road.thinking_budget),
     "answerTokens": road.and_then(|road| road.answer_tokens),
     "advisor": road.and_then(|road| road.advisor.as_ref()),
-    "roads": supervisor.roads(),
+    "roads": supervisor.ranked(),
     "warming": supervisor.warming,
     "foldRatio": supervisor.fold_ratio,
     "cardRank": supervisor.card_rank,
@@ -222,7 +222,8 @@ impl Route for SupervisorRoad {
       .carrying(crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None));
     // A person's supervisor is judged on the logins its supply would carry, and where none is left, by the one
     // sentence its turn would end with (docs/api.md, 「supervisors」).
-    let closed = match &supervisor.road {
+    let running = supervisor.road();
+    let closed = match &running {
       None => None,
       Some(first) => {
         let asked = crate::supply::Asked {
@@ -258,8 +259,8 @@ impl Route for SupervisorRoad {
     let resolution = road::resolve(call.ground(), &ask).await.map_err(Refused::failed)?;
     let answers = closed.is_none() && resolution.road().is_some();
     let reason = closed.or_else(|| (!answers).then(|| resolution.sentence()));
-    // The road its next turn goes out on: the first of its list that can answer, else its first.
-    let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| supervisor.road.clone());
+    // The road its next turn goes out on: the first of its walk that can answer, else the one it runs on now.
+    let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| running.clone());
     let road = going.as_ref();
 
     Ok(answer(
@@ -272,7 +273,7 @@ impl Route for SupervisorRoad {
         "effort": road.and_then(|road| road.effort.as_ref()),
         "thinking": road.and_then(|road| road.thinking.as_ref()),
         "thinkingBudget": road.and_then(|road| road.thinking_budget),
-        "roads": supervisor.roads(),
+        "roads": supervisor.ranked(),
         "answers": answers,
         "reason": reason,
       }),
@@ -695,12 +696,16 @@ impl Route for SupervisorChange {
     if let Some(road) = &road {
       super::role_agents::account_judged(call.ground(), road, held.owner_account, None).await?;
     }
-    // A road the body moves — another provider, model, effort, thinking or answer ceiling — is what makes the
+    // Where the body moves the road it runs on — another provider, model, effort, thinking or answer ceiling — the
     // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
     // supervisor's turn runs」). An advisor alone moves no session: the program takes it as it is started again on
     // its own session (docs/provider-order.md, 「The advisor」).
-    let moved = match (&held.road, &road) {
-      (Some(held), Some(road)) => road.moved_from(held),
+    let written = Supervisor {
+      road: road.clone(),
+      ..held.clone()
+    };
+    let moved = match (held.road(), written.road()) {
+      (Some(held), Some(road)) => road.moved_from(&held),
       (held, road) => held != road,
     };
     let research_road = research_road_of(call.ground(), &body, &held).await?;
@@ -877,22 +882,30 @@ async fn supervisor_road(ground: &Ground, held: &Supervisor, body: &Value) -> Re
   Ok(road)
 }
 
-// The supervisor's roads written as this list: the first road's fields on the row, the rest after it; its sessions
-// handed over where its first road moved, and the row answered as the routes answer it.
+// The supervisor's roads written as this list: the first road's fields on the row, the rest after it, and the mark
+// of the road in use, none where that is the first; its sessions handed over where the road it runs on moved, and
+// the row answered as the routes answer it.
 async fn supervisor_roads_written(
   ground: &Ground,
   sessions: Option<crate::herdr_backend::Shared>,
   held: &Supervisor,
   roads: Vec<Entry>,
+  mark: Option<Road>,
 ) -> Result<Response, Refused> {
   let Some(first) = roads.first() else {
     return Err(bad("position", "A supervisor holds one road at least."));
   };
+  let at = mark
+    .as_ref()
+    .and_then(|mark| roads.iter().position(|road| mark.names(road)))
+    .unwrap_or(0);
+  let kept = mark.filter(|_| at > 0).map(|mark| serde_json::to_string(&mark)).transpose();
 
   run(
     &ground.db,
     r#"UPDATE "supervisors" SET "provider" = $2, "account" = $3, "model" = $4, "effort" = $5, "thinking" = $6,
-         "thinking_budget" = $11, "answer_tokens" = $7, "advisor" = $8, "fallbacks" = $9, "updated_at" = $10
+         "thinking_budget" = $11, "answer_tokens" = $7, "advisor" = $8, "fallbacks" = $9, "updated_at" = $10,
+         "road_in_use" = $12
        WHERE "name" = $1"#,
     vec![
       held.name.clone().into(),
@@ -906,11 +919,12 @@ async fn supervisor_roads_written(
       serde_json::to_string(&roads[1..]).map_err(Refused::failed)?.into(),
       now_ms().into(),
       first.thinking_budget.into(),
+      kept.map_err(Refused::failed)?.into(),
     ],
   )
   .await?;
 
-  let moved = held.road.as_ref().is_none_or(|was| first.moved_from(was));
+  let moved = held.road().is_none_or(|was| roads[at].moved_from(&was));
 
   if moved && let Some(sessions) = sessions {
     let name = held.name.clone();
@@ -954,7 +968,7 @@ impl Route for SupervisorRoadAdd {
     let body = call.body().await?;
     let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
     let road = supervisor_road(call.ground(), &held, &body).await?;
-    let mut roads = held.roads();
+    let mut roads = held.ranked();
 
     if holds_road(&roads, &road, None) {
       return Err(bad("provider", format!("{name} already holds that road.")));
@@ -972,7 +986,7 @@ impl Route for SupervisorRoadAdd {
     };
 
     roads.insert(at, road);
-    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads, held.road_in_use.clone()).await
   }
 }
 
@@ -989,7 +1003,7 @@ impl Route for SupervisorRoadChange {
     let name = call.param("supervisorName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
-    let mut roads = held.roads();
+    let mut roads = held.ranked();
     let at = road_position(&call, &name, roads.len())?;
     let mut merged = serde_json::to_value(&roads[at]).unwrap_or(Value::Null);
 
@@ -1005,8 +1019,10 @@ impl Route for SupervisorRoadChange {
       return Err(bad("provider", format!("{name} already holds that road.")));
     }
 
+    let mark = if at == held.in_use() { Some(Road::of(&road)) } else { held.road_in_use.clone() };
+
     roads[at] = road;
-    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads, mark).await
   }
 }
 
@@ -1022,15 +1038,17 @@ impl Route for SupervisorRoadRemove {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("supervisorName").unwrap_or_default().to_owned();
     let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
-    let mut roads = held.roads();
+    let mut roads = held.ranked();
     let at = road_position(&call, &name, roads.len())?;
 
     if roads.len() == 1 {
       return Err(bad("position", "A supervisor holds one road at least, so its last is not removed."));
     }
 
+    let mark = held.road_in_use.clone().filter(|_| at != held.in_use());
+
     roads.remove(at);
-    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads, mark).await
   }
 }
 
@@ -1047,7 +1065,7 @@ impl Route for SupervisorRoadMove {
     let name = call.param("supervisorName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
-    let mut roads = held.roads();
+    let mut roads = held.ranked();
     let at = road_position(&call, &name, roads.len())?;
     let to = body
       .get("to")
@@ -1060,7 +1078,7 @@ impl Route for SupervisorRoadMove {
     let moved = roads.remove(at);
 
     roads.insert(to, moved);
-    supervisor_roads_written(call.ground(), call.sessions(), &held, roads).await
+    supervisor_roads_written(call.ground(), call.sessions(), &held, roads, held.road_in_use.clone()).await
   }
 }
 

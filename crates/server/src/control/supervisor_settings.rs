@@ -672,8 +672,8 @@ async fn write(
 ) -> Result<Saved, Fault> {
   let at = now_ms() / 1000;
   let mut fields_changed = vec![];
-  let mut road = road_of(row)?;
-  let held_road = road.clone();
+  let was = crate::supervisors::Supervisor::of(row)?;
+  let mut road = was.road.clone();
   let held_registration = pinned_registration(row)?;
 
   // A registration named moves the supervisor's road to it on the registry's provider; none leaves the road as it
@@ -699,7 +699,11 @@ async fn write(
     road.thinking = saved.thinking.map(|on| if on { "on" } else { "off" }.to_owned());
   }
 
-  let road_moved = road != held_road;
+  let written = crate::supervisors::Supervisor {
+    road: road.clone(),
+    ..was.clone()
+  };
+  let road_moved = written.road() != was.road();
 
   run(
     db,

@@ -576,7 +576,7 @@ pub async fn supervisor_entry<C: sea_orm::ConnectionTrait>(
   let held = held.ok_or_else(|| format!("No supervisor named {supervisor} is held"))?;
 
   held
-    .road
+    .road()
     .filter(|road| road.provider == provider)
     .ok_or_else(|| format!("{supervisor}'s road is not on {provider}"))
 }
