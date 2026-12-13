@@ -399,6 +399,7 @@ export async function tellAboutLogin(
   // login is the owner's to answer and nobody else's (docs/api.md, 「Events」).
   emitAgencyEvent("account-login-notice", {
     account: account.id,
+    name: account.name,
     login: "here",
     stands: standing === "gone" ? "gone" : "ending",
     leftMs: left,

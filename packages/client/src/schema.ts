@@ -5061,10 +5061,25 @@ export interface components {
             /** @description One of `none` (no login held on this machine), `standing`, `ending` or `gone`. */
             login: string;
             /**
+             * @description The command that signs the login in again on this machine, or null where no login is held.
+             * @default null
+             */
+            loginCommand: string | null;
+            /**
              * Format: int64
              * @description epoch seconds
              */
             loginEndsAt: number | null;
+            /**
+             * @description The account's token for the work nodes where it is gone, never made or near its end, else null.
+             * @default null
+             */
+            nodeToken: components["schemas"]["NodeTokenNotice"] | null;
+            /**
+             * @description The command that makes its token for the work nodes, or null for an account that has none.
+             * @default null
+             */
+            nodeTokenCommand: string | null;
             /**
              * @description Whether its runs here go out on its token for the work nodes now, its login here having ended, waiting
              *     for a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).
@@ -5085,6 +5100,19 @@ export interface components {
             opus?: string | null;
             sonnet?: string | null;
             haiku?: string | null;
+        };
+        /**
+         * @description An account's token for the work nodes where there is something to tell of it (docs/work-nodes.md, 「The
+         *     logins on a node」).
+         */
+        NodeTokenNotice: {
+            /** @description One of `gone`, `missing` or `ending`. */
+            stands: string;
+            /**
+             * Format: int64
+             * @description epoch seconds, or null where no end is read.
+             */
+            endsAt: number | null;
         };
         /** @description A person's supply as the platform reads it: the person and the roads their own credentials serve. */
         PersonSupply: {

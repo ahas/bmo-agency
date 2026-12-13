@@ -4,9 +4,15 @@
 use std::path::Path;
 
 use agency_server::control::claude_accounts::{Account, Credential};
-use agency_server::keepalive::logins::{NodeToken, moment_text, node_notice, node_token_lead, notice};
+use agency_server::keepalive::logins::{
+  AccountLoginNotice, NodeToken, mark_node_token_gone, moment_text, node_notice, node_token_lead,
+  node_token_standing, notice, tell_node_token,
+};
 use policy::fill_marks;
 use policy::providers::claude_code::CLAUDE_CODE;
+
+use crate::support::grounds::ground_on;
+use crate::support::scratch::Scratch;
 
 fn account(kind: &str) -> Account {
   let path = "/logins/spare".into();
@@ -101,6 +107,63 @@ fn a_token_s_year_is_told_at_each_lead_before_its_end() {
   assert_eq!(node_token_lead(furthest * day), Some(furthest as i64));
   assert_eq!(node_token_lead(0.5 * day), Some(nearest));
   assert_eq!(node_token_lead(-day), Some(nearest));
+}
+
+// What the account's view and the watch's telling both read: a token never made or no longer answering where it
+// is marked so, one inside a lead before its year's end, and nothing otherwise.
+#[tokio::test]
+async fn a_token_for_the_nodes_stands_missing_ending_gone_or_as_nothing_to_tell() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground_on(db.clone(), home.path());
+  let data = &ground.roots.data;
+  let account = account("directory");
+  let day = 24 * 3_600_000_i64;
+  let standing = |now: i64| {
+    let account = &account;
+
+    async move { node_token_standing(db, account, data, now).await.unwrap() }
+  };
+
+  assert_eq!(standing(0).await, None, "a token nobody found missing is nothing to tell of");
+
+  mark_node_token_gone(db, &account, data).await.unwrap();
+
+  let missing = standing(0).await.unwrap();
+
+  assert_eq!((missing.stands, missing.end), (NodeToken::Missing, None));
+
+  let file = account.node_token_file(data).unwrap();
+
+  std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+  std::fs::write(&file, "token\n").unwrap();
+
+  let written = account.node_token_written(data).unwrap() as i64;
+  let end = account.node_token_end(data).unwrap();
+
+  assert_eq!(standing(written).await, None, "a token made since stands clear of the mark");
+
+  let ending = standing(end as i64 - day).await.unwrap();
+
+  assert_eq!((ending.stands, ending.end), (NodeToken::Ending, Some(end)));
+
+  let mut told = ground.events.subscribe::<AccountLoginNotice>();
+
+  tell_node_token(db, &ground.events, &account, &ground.roots, end as i64 - day)
+    .await
+    .unwrap();
+
+  assert_eq!(
+    told.ready().map(|event| (event.name, event.stands)),
+    Some((account.name.clone(), "ending"))
+  );
+
+  mark_node_token_gone(db, &account, data).await.unwrap();
+
+  let gone = standing(written).await.unwrap();
+
+  assert_eq!((gone.stands, gone.end), (NodeToken::Gone, Some(end)));
 }
 
 // A program that stood past its bound marks its login waiting for its person only where its screen asks for a login

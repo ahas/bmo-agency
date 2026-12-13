@@ -11,6 +11,8 @@ use agency_server::control::claude_accounts::*;
 use agency_server::now_ms;
 use cache_siren::reader::Passing;
 use cache_siren::{Keeping, Reader, Slot, Window};
+use policy::fill_marks;
+use policy::providers::claude_code::CLAUDE_CODE;
 
 use crate::support::grounds::{ground_on, signed_in};
 use crate::support::scratch::Scratch;
@@ -372,11 +374,28 @@ async fn an_account_never_signed_in_here_is_listed_as_holding_no_login() {
     )
     .await;
 
-  let login = || async { views(judging).await.unwrap()[0]["login"].clone() };
+  let view = || async { views(judging).await.unwrap().remove(0) };
+  let never = view().await;
 
-  assert_eq!(login().await, "none", "a CLI never signed in holds no login");
+  assert_eq!(never["login"], "none", "a CLI never signed in holds no login");
+  assert_eq!(never["loginCommand"], serde_json::Value::Null);
 
   signed_in(&home);
 
-  assert_eq!(login().await, "standing", "a credentials file that stands is a login");
+  let held = view().await;
+  let path = home.to_string_lossy();
+
+  assert_eq!(held["login"], "standing", "a credentials file that stands is a login");
+  assert_eq!(
+    held["loginCommand"],
+    fill_marks(&CLAUDE_CODE.login.directory_command, &[("path", &path)])
+  );
+  assert_eq!(held["nodeToken"], serde_json::Value::Null);
+  assert_eq!(
+    held["nodeTokenCommand"],
+    fill_marks(
+      &CLAUDE_CODE.node_login.command,
+      &[("deploy", &ground.roots.deploy.to_string_lossy()), ("name", "fresh")],
+    )
+  );
 }

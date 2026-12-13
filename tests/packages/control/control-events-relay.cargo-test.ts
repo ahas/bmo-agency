@@ -56,7 +56,7 @@ describe("an event a TypeScript process publishes", () => {
 
     expect(stream.status).toBe(200);
 
-    const notice = { account: "second", login: "here" as const, stands: "gone" as const, leftMs: null, notice: "Sign in again." };
+    const notice = { account: "second", name: "Second", login: "here" as const, stands: "gone" as const, leftMs: null, notice: "Sign in again." };
 
     emitAgencyEvent("account-login-notice", notice);
     await agencyEventsRelayed();

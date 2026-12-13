@@ -1533,8 +1533,17 @@ pub struct FallbackAccount {
   pub roads: i64,
   /// One of `none` (no login held on this machine), `standing`, `ending` or `gone`.
   pub login: String,
+  /// The command that signs the login in again on this machine, or null where no login is held.
+  #[serde(default)]
+  pub login_command: Option<String>,
   /// epoch seconds
   pub login_ends_at: Option<i64>,
+  /// The account's token for the work nodes where it is gone, never made or near its end, else null.
+  #[serde(default)]
+  pub node_token: Option<NodeTokenNotice>,
+  /// The command that makes its token for the work nodes, or null for an account that has none.
+  #[serde(default)]
+  pub node_token_command: Option<String>,
   /// Whether its runs here go out on its token for the work nodes now, its login here having ended, waiting
   /// for a person or near its end (docs/cache-fallback.md, 「A directory account carries on by its token」).
   #[serde(default)]
@@ -1544,6 +1553,17 @@ pub struct FallbackAccount {
   pub session: Option<UsageWindow>,
   pub week: Option<UsageWindow>,
   pub balance: Option<Balance>,
+}
+
+/// An account's token for the work nodes where there is something to tell of it (docs/work-nodes.md, 「The
+/// logins on a node」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeTokenNotice {
+  /// One of `gone`, `missing` or `ending`.
+  pub stands: String,
+  /// epoch seconds, or null where no end is read.
+  pub ends_at: Option<i64>,
 }
 
 /// What a paid account has left, as its balance reader last read it (docs/usage-windows.md, 「Balances」).

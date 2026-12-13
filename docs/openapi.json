@@ -18759,6 +18759,14 @@
             "type": "string",
             "description": "One of `none` (no login held on this machine), `standing`, `ending` or `gone`."
           },
+          "loginCommand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that signs the login in again on this machine, or null where no login is held.",
+            "default": null
+          },
           "loginEndsAt": {
             "type": [
               "integer",
@@ -18766,6 +18774,26 @@
             ],
             "format": "int64",
             "description": "epoch seconds"
+          },
+          "nodeToken": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeTokenNotice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's token for the work nodes where it is gone, never made or near its end, else null.",
+            "default": null
+          },
+          "nodeTokenCommand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that makes its token for the work nodes, or null for an account that has none.",
+            "default": null
           },
           "onToken": {
             "type": "boolean",
@@ -18827,7 +18855,10 @@
           "workspace",
           "roads",
           "login",
+          "loginCommand",
           "loginEndsAt",
+          "nodeToken",
+          "nodeTokenCommand",
           "onToken",
           "restUntil",
           "session",
@@ -18859,6 +18890,28 @@
           }
         },
         "description": "An endpoint's model ids by the family word Claude Code picks a model by:"
+      },
+      "NodeTokenNotice": {
+        "type": "object",
+        "properties": {
+          "stands": {
+            "type": "string",
+            "description": "One of `gone`, `missing` or `ending`."
+          },
+          "endsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "epoch seconds, or null where no end is read."
+          }
+        },
+        "required": [
+          "stands",
+          "endsAt"
+        ],
+        "description": "An account's token for the work nodes where there is something to tell of it (docs/work-nodes.md, 「The\nlogins on a node」)."
       },
       "PersonSupply": {
         "type": "object",

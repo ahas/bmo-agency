@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import { agencyEventsSince, emitAgencyEvent, subscribeAgencyEvents } from "@agency/agent/events";
 
-const notice = { account: "second", login: "here", stands: "ending", leftMs: 60_000, notice: "sign in again" } as const;
+const notice = { account: "second", name: "Second", login: "here", stands: "ending", leftMs: 60_000, notice: "sign in again" } as const;
 
 describe("agency's events", () => {
   test("reach every listener until it unsubscribes", () => {

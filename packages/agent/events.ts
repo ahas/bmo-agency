@@ -13,6 +13,7 @@ import { dataPath } from "@agency/support/roots";
 /** A login's end told (docs/cache-fallback.md, 「A login that is about to end」). */
 export interface AccountLoginNotice {
   account: string;
+  name: string;
   // Which login it is: the one on this machine, or the account's token for the work nodes.
   login: "here" | "node-token";
   stands: "gone" | "ending" | "missing";

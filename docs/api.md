@@ -1670,7 +1670,10 @@ nor changes them.
 
 The fallback's view answers `accounts`, every Claude account with its kind, path, workspace where an `api-key`
 account names one, switch, login standing, `onToken` — whether its runs here go out on its token for the work nodes
-now (`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, its rest and its own `session`,
+now (`docs/cache-fallback.md`, 「A directory account carries on by its token」) —, `loginCommand`, the command that
+signs its login in again, null where this machine holds no login, `nodeToken`, its token for the work nodes where it
+is `gone`, `missing` or `ending`, as `stands` with `endsAt` in epoch seconds or null, else null, `nodeTokenCommand`,
+the command that makes that token, null for an account that has none, its rest and its own `session`,
 `week` and `balance`, the same the accounts list answers (「accounts, rest and usage」), and `roads`, how many roads
 of supervisors and agents name it. Its change takes the account actions `add-account`, `update-account`,
 `remove-account` and `set-account-enabled` (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」), an
@@ -3601,6 +3604,10 @@ notice to a reader resuming too late (「events」 above), never published as an
   they are set. It is published when an ask opens a waiting request, when the line lets a request in, raises
   a reserved slot or binds a lease to its run, when a request is given back by its holder, its owner, a job's
   end or the line on evidence its run ended, and when a reservation's seats are raised or given back.
+- **`account.changed`** carries a login's end the watch found (`docs/cache-fallback.md`, 「A login that is about
+  to end」): `account`, the account's id, and `name`; `login`, `here` or `node-token`; `stands`, `gone`, `ending`
+  or `missing`; `leftMs`, or null where nothing says; and `notice`, the words with the command the owner runs.
+  The same body told by the TypeScript side crosses the stream as `account-login-notice`.
 - **`supervisor-reset.created`** carries a supervisor's reset (`docs/supervisors.md`, 「Starting it afresh」) in
   two shapes: each move of its reset point, `agent` and `point` in epoch milliseconds, so the rooms' owner lets
   go what waited for its turns; and the reset once agency's part is taken, `agent`, `ranges`, `alone` and

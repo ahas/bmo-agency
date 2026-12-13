@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use store::{all, run};
 
 use super::{Refused, setting};
+use crate::keepalive::logins::{login_command, node_token_command, node_token_standing};
 use crate::now_ms;
 use crate::places::Ground;
 
@@ -1300,6 +1301,15 @@ pub async fn views_of(
     let (endpoint, _, models) = account.credential.endpoint_parts();
     let (session, week) = super::fallback::account_headlines(judging.windows, &account).await?;
     let balance = super::fallback::account_balance(judging.windows, &account).await?;
+    let login = login_standing(&account, now);
+    let login_command =
+      (login != "none" && account.credential_file().is_some()).then(|| login_command(&account));
+    let node_token = node_token_standing(judging.db, &account, judging.data_root, now).await?.map(|held| {
+      json!({ "stands": held.stands.word(), "endsAt": held.end.map(|end| (end / 1000.0).floor() as i64) })
+    });
+    let node_token_command = account
+      .node_token_file(judging.data_root)
+      .map(|_| node_token_command(&account, &judging.ground.roots.deploy));
 
     views.push(json!({
       "id": account.id,
@@ -1315,9 +1325,12 @@ pub async fn views_of(
       "userId": account.owner_account,
       "unitId": account.owner_unit,
       "node": account.node,
-      "login": login_standing(&account, now),
+      "login": login,
+      "loginCommand": login_command,
       "onToken": account.carrying_token(judging.data_root, now).is_some(),
       "loginEndsAt": login_end(&account).map(|end| (end / 1000.0).floor() as i64),
+      "nodeToken": node_token,
+      "nodeTokenCommand": node_token_command,
       "workspace": account.workspace,
       "roads": rows_naming(judging.db, &account.id).await?.len(),
       "restUntil": rest,

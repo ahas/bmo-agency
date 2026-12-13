@@ -259,6 +259,7 @@ describe("an endpoint account's login", () => {
 
 describe("what the owner is told, and how often", () => {
   const sent: string[] = [];
+  const named: string[] = [];
 
   // A login's end is published as `account-login-notice`, which the consumer holding the owner's chat
   // says there; what the stream carries is caught here, the notice's words.
@@ -267,8 +268,12 @@ describe("what the owner is told, and how often", () => {
   function catching(): void {
     unsubscribe?.();
     sent.length = 0;
+    named.length = 0;
     unsubscribe = subscribeAgencyEvents((event) => {
-      if (event.name === "account-login-notice") sent.push(event.body.notice);
+      if (event.name !== "account-login-notice") return;
+
+      sent.push(event.body.notice);
+      named.push(event.body.name);
     });
   }
 
@@ -283,6 +288,7 @@ describe("what the owner is told, and how often", () => {
 
     expect(await tellAboutLogin({ archive }, held!)).toBe(true);
     expect(sent).toHaveLength(1);
+    expect(named).toEqual(["Second account"]);
     expect(sent[0]).toContain("Second account");
     expect(sent[0]).toContain(loginCommand(held!));
     // What is in the message is the path and the command. The credential itself never is.
