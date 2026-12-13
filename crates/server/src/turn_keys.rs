@@ -42,12 +42,20 @@ pub struct KeptEnd {
   /// The program's own session the turn answered on, which a later start names to continue it.
   #[serde(default)]
   pub harness_session: Option<String>,
+  /// The whole end as `turn.ended` carries it, with the command's `prefix` beside; null in a row kept before it was.
+  #[serde(default)]
+  pub end: Value,
   pub at: i64,
 }
 
 impl KeptEnd {
   /// A turn's end as it is kept under its session and key.
   pub fn of(session: &str, key: &str, end: &TurnEnd) -> Self {
+    let mut whole = serde_json::to_value(end).unwrap_or_default();
+
+    // The event's form of an end leaves the prefix out.
+    whole["prefix"] = json!(end.prefix);
+
     Self {
       session: session.to_owned(),
       key: key.to_owned(),
@@ -59,6 +67,7 @@ impl KeptEnd {
       answer: end.answer.clone(),
       answers: end.answers.clone(),
       harness_session: end.reply.as_ref().and_then(|reply| reply.session_id.clone()),
+      end: whole,
       at: now_ms(),
     }
   }
@@ -78,6 +87,7 @@ impl KeptEnd {
       "answer": self.answer,
       "answers": self.answers,
       "harnessSession": self.harness_session,
+      "end": self.end,
       "text": self.answer.as_ref().map(|answer| json!([answer])).unwrap_or_else(|| json!([])),
       "waiting": Value::Null,
     })
@@ -92,7 +102,7 @@ pub fn outcome_word(outcome: Outcome) -> String {
 /// How a turn standing under a key settled: its end, or the refusal its send met before it began.
 #[derive(Clone, Debug)]
 pub enum Settled {
-  Ended(KeptEnd),
+  Ended(Box<KeptEnd>),
   Refused(Fault),
 }
 
@@ -100,7 +110,7 @@ pub enum Settled {
 /// turn this send now begins, whose settling it waits on.
 pub enum Claim {
   Standing(Waiting),
-  Kept(KeptEnd),
+  Kept(Box<KeptEnd>),
   New(Waiting),
 }
 
@@ -151,6 +161,8 @@ impl TurnKeys {
 
     match kept(db, session, key).await {
       Some(end) => {
+        let end = Box::new(end);
+
         self.settle(session, key, Settled::Ended(end.clone()));
         Claim::Kept(end)
       }
@@ -189,7 +201,7 @@ impl TurnKeys {
       eprintln!("{session}: the end of the turn under key {key} was not kept: {}", why.detail);
     }
 
-    self.settle(session, key, Settled::Ended(kept));
+    self.settle(session, key, Settled::Ended(Box::new(kept)));
   }
 }
 

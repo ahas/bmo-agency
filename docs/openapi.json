@@ -15202,6 +15202,10 @@
             "description": "The program's own session the turn answered on, where its road reads one; a later start names it as\n`continues`.",
             "default": null
           },
+          "end": {
+            "description": "A send's ended turn whole, as `turn.ended` carries it plus the command's `prefix`; null while the turn runs\nand on a progress read or an interrupt.",
+            "default": null
+          },
           "text": {
             "type": "array",
             "items": true
@@ -15232,6 +15236,7 @@
           "answer",
           "answers",
           "harnessSession",
+          "end",
           "text",
           "waiting"
         ],

@@ -361,6 +361,10 @@ pub struct Turn {
   /// `continues`.
   #[serde(default)]
   pub harness_session: Option<String>,
+  /// A send's ended turn whole, as `turn.ended` carries it plus the command's `prefix`; null while the turn runs
+  /// and on a progress read or an interrupt.
+  #[serde(default)]
+  pub end: Option<Value>,
   pub text: Vec<Value>,
   /// What the running turn waits for before its program is put to work; none while nothing holds it back
   /// and once it has ended.

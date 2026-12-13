@@ -1048,8 +1048,8 @@ the turn while it goes and with its end once it has ended, and `turn.ended` carr
   standing under the key, the one this server sent or the one it picked up at its start, and is answered
   with that turn's end as the first send would have been, its `prompt` and `context` the repeat's own.
 - **A repeat after the turn has ended** is answered at once with its end, as kept: its `id`, `state`,
-  `delivery`, `outcome`, `ending`, `reason`, `answer`, `answers` and `harnessSession`, `text` holding the
-  answer. An end is kept for
+  `delivery`, `outcome`, `ending`, `reason`, `answer`, `answers`, `harnessSession` and `end`, `text` holding
+  the answer. An end is kept for
   `kept_seconds` in `policy/turn-keys.toml`; a repeat after that, or one naming a key no turn of the
   session stood under, is a send of a new turn.
 - **A send refused before its turn began** — the session in a turn, unknown, or the turn's body refused —
@@ -1062,7 +1062,9 @@ the turn while it goes and with its end once it has ended, and `turn.ended` carr
 
 A turn is named from its start: `turn.created` carries its `turnId`, and the send answers with that same
 id once the turn ends. The send's answer carries `harnessSession` beside it: the program's own session the turn
-answered on, where its road reads one, and null otherwise; a repeat of a keyed send answers it as kept. The progress read answers the turn named, on every scope that carries turns, with
+answered on, where its road reads one, and null otherwise; a repeat of a keyed send answers it as kept. It also
+carries the whole end as `end`, in the shape `turn.ended` carries it with the command's `prefix` added, which
+the event never carries; a repeat of a keyed send answers that as kept too. The progress read answers the turn named, on every scope that carries turns, with
 its `id`, `sessionId`, `prompt`, `context`, `state` (`running` or `ended`), `delivery`, `outcome`,
 `answer`, `text`, the last holding every text block the turn has written so far, and `waiting`. The
 progress read answers the turn named while it runs, and the session's last turn once it has ended; the

@@ -3763,6 +3763,12 @@ export interface components {
              * @default null
              */
             harnessSession: string | null;
+            /**
+             * @description A send's ended turn whole, as `turn.ended` carries it plus the command's `prefix`; null while the turn runs
+             *     and on a progress read or an interrupt.
+             * @default null
+             */
+            end: unknown;
             text: unknown[];
             /**
              * @description What the running turn waits for before its program is put to work; none while nothing holds it back

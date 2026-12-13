@@ -18,7 +18,9 @@ use agency_server::places::Ground;
 use agency_server::queue::settings;
 use agency_server::turn_keys::{Claim, KeptEnd, Settled, TurnKeys, kept, prune};
 use agency_server::turn_pickup::{Carrying, InFlight, at_start, keep, mark_node_wait, unresumable};
-use agent_session::{Fault, FaultKind, SessionId, TurnEnd};
+use agent_session::{
+  EngineError, Failure, Fault, FaultKind, Outcome, Reply, SessionId, Span, Spend, TurnEnd, WentOut,
+};
 use harness_providers::Machine;
 use serde_json::json;
 
@@ -182,7 +184,7 @@ async fn a_keyed_end_is_kept_answered_to_a_repeat_and_dropped_past_its_span() {
   let old = KeptEnd {
     at: now_ms() - 10 * 86_400_000,
     key: "round-0".into(),
-    ..again.clone()
+    ..*again.clone()
   };
 
   settings::set(scratch.db(), "turn_end:chat-agent@-5:round-0", &serde_json::to_string(&old).unwrap())
@@ -192,6 +194,117 @@ async fn a_keyed_end_is_kept_answered_to_a_repeat_and_dropped_past_its_span() {
   assert!(kept(scratch.db(), "chat-agent@-5", "round-0").await.is_none());
   assert_eq!(prune(scratch.db()).await, 1);
   assert!(kept(scratch.db(), "chat-agent@-5", "round-1").await.is_some(), "a fresh end stays");
+}
+
+#[tokio::test]
+async fn a_keyed_send_and_its_repeat_answer_the_whole_end_with_the_prefix_the_event_leaves_out() {
+  let scratch = Scratch::new().await;
+  let keys = TurnKeys::default();
+  let end = TurnEnd {
+    ending: Some("errored".into()),
+    reason: Some("the login's window is full".into()),
+    engine_error: Some(EngineError {
+      kind: Some("rate_limit".into()),
+    }),
+    went_out: Some(WentOut {
+      provider: "a-provider".into(),
+      model: "a-model".into(),
+      effort: Some("high".into()),
+      tier: None,
+    }),
+    reply: Some(Box::new(Reply {
+      mode: "a-mode".into(),
+      model: Some("a-model".into()),
+      effort: None,
+      text: "Half done.".into(),
+      session_id: Some("the-program-session".into()),
+      account: Some("an-account".into()),
+      context_ratio: Some(0.5),
+      context_tokens: Some(1_000),
+      session_usage: Some(json!({ "inputTokens": 12 })),
+      spend: vec![Spend {
+        mode: None,
+        model: "a-model".into(),
+        tokens: 15,
+        input_tokens: Some(10),
+        output_tokens: Some(5),
+        cache_read_tokens: None,
+        cache_write_tokens: None,
+        cost: Some(0.25),
+      }],
+      live_tasks: Vec::new(),
+      workflows: Vec::new(),
+      upstream: None,
+      request_usages: None,
+    })),
+    failure: Some(Failure::Limit {
+      resets_at: Some(1_000),
+      account: Some("an-account".into()),
+      silenced: false,
+      model: None,
+    }),
+    spans: vec![Span {
+      kind: "tool".into(),
+      name: "Bash".into(),
+      seconds: 1.5,
+      times: 2,
+      tokens: None,
+      input_tokens: None,
+      output_tokens: None,
+      cache_read_tokens: None,
+      cache_write_tokens: None,
+    }],
+    compacted: true,
+    continues: Some("the-earlier-session".into()),
+    prefix: Some("program --model a-model".into()),
+    ..TurnEnd {
+      turn: 42,
+      ..TurnEnd::of("run-1", Outcome::Failed)
+    }
+  };
+  let Claim::New(waiting) = keys.claim(scratch.db(), "chat-agent@-5", "round-1").await else {
+    panic!("the first send begins the turn");
+  };
+
+  keys.ended(scratch.db(), "chat-agent@-5", "round-1", &end).await;
+
+  let Some(Settled::Ended(first)) = waiting.settled().await else {
+    panic!("the waiting send is answered")
+  };
+  // Read from the store, as a repeat after a restart is.
+  let Claim::Kept(again) = keys.claim(scratch.db(), "chat-agent@-5", "round-1").await else {
+    panic!("a repeat after the end is answered with it");
+  };
+
+  for kept in [first, again] {
+    let answered = kept.answer("the prompt", json!({}))["end"].clone();
+
+    assert_eq!(serde_json::from_value::<TurnEnd>(answered).unwrap(), end);
+  }
+
+  let told = serde_json::to_value(TurnEnded {
+    session: "chat-agent@-5".into(),
+    key: Some("round-1".into()),
+    end,
+  })
+  .unwrap();
+
+  assert!(told.get("prefix").is_none(), "the event carries no command prefix");
+
+  let before = json!({
+    "session": "chat-agent@-5", "key": "round-0", "turn": 7, "outcome": "answered", "delivered": true,
+    "at": now_ms(),
+  });
+
+  settings::set(scratch.db(), "turn_end:chat-agent@-5:round-0", &before.to_string())
+    .await
+    .unwrap();
+
+  let old = kept(scratch.db(), "chat-agent@-5", "round-0")
+    .await
+    .expect("an end kept without it still reads");
+
+  assert_eq!(old.answer("the prompt", json!({}))["end"], json!(null));
 }
 
 #[tokio::test]
