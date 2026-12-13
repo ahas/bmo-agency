@@ -576,6 +576,11 @@ impl AgencyClient {
     Self::answered(self.request(Method::POST, &["turn-contexts"]).json(body)).await
   }
 
+  /// `GET /turn-marks/{place}`: The room turn the program standing in a place is carrying now.
+  pub async fn get_turn_mark(&self, place: &str) -> Answer<TurnMark> {
+    Self::answered(self.request(Method::GET, &["turn-marks", place])).await
+  }
+
   /// `GET /runs`: Runs by search: live, recent, by agent, room, model, job, worker, names; with the tokens spent so far.
   pub async fn list_runs(&self, query: &ListRunsQuery) -> Answer<RunPage> {
     Self::answered(self.request(Method::GET, &["runs"]).query(query)).await

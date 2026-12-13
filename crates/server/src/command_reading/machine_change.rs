@@ -123,15 +123,15 @@ fn own_environment(word: &str) -> bool {
   !root.is_empty() && !["/", "/usr", "/usr/local"].contains(&root.as_str()) && !root.ends_with("/.local")
 }
 
-/// Why a supervisor's command is refused, or nothing: one that installs for the machine or stops a process is the
-/// owner's own step.
+/// Why a supervisor's command is refused, or nothing: one that installs for the machine or stops a process.
 pub fn refused(command: &str) -> Option<String> {
   let what = machine_change(command)?;
   let named = shortly(command);
 
   Some(format!(
-    "refused: {named} — {what}, and on the operations machine that step is the owner's own; install into an \
-     environment of your own instead, a virtualenv under your scratchpad run by its own bin/pip, or leave the step \
-     to the owner (docs/live-claude-guard.md, 「A supervisor installs and kills nothing on the machine」)."
+    "refused: {named} — {what}, and on the operations machine that step opens only where the owner's own message \
+     asked for it in this turn; install into an environment of your own instead, a virtualenv under your scratchpad \
+     run by its own bin/pip, or leave the step to the owner (docs/live-claude-guard.md, 「A supervisor installs and \
+     kills only in the owner's turn」)."
   ))
 }

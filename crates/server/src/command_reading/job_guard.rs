@@ -59,6 +59,11 @@ pub trait JobGround {
   fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
     async { Vec::new() }
   }
+  /// Whether the turn this program carries now is the owner's own: privileged and answering messages. Not where
+  /// it cannot be read.
+  fn owner_turn(&self) -> impl Future<Output = bool> {
+    async { false }
+  }
 }
 
 // Whether a command's text could name a path of another checkout by itself: every spelling of one holds a slash
@@ -210,7 +215,7 @@ fn edit_many(file: &str, old: &str, found: usize) -> String {
 /// What a refusal of a supervisor's write into a code checkout says.
 pub fn code_refusal(checkout: &ForeignCheckout, why: &str) -> String {
   format!(
-    "refused: {why} — {cwd} is a checkout of {repository}, and a supervisor writes in no code repository: a change of code is a job's. File it as an item with file_item and launch it, and its close lands it after the check (docs/live-claude-guard.md, 「A supervisor writes in no code repository」).",
+    "refused: {why} — {cwd} is a checkout of {repository}, and a supervisor writes in a registered repository only where the owner's own message asked for it in this turn: a change of code is otherwise a job's. File it as an item with file_item and launch it, and its close lands it after the check (docs/live-claude-guard.md, 「A supervisor writes in a registered repository only in the owner's turn」).",
     cwd = checkout.cwd,
     repository = checkout.repository,
   )
@@ -219,16 +224,29 @@ pub fn code_refusal(checkout: &ForeignCheckout, why: &str) -> String {
 /// What a refusal of a supervisor's write into a deploy tree says.
 pub fn deploy_refusal(tree: &DeployTree, why: &str) -> String {
   format!(
-    "refused: {why} — {root} is where {repository} stands live, and a supervisor deploys only through the testbed's hosted deploy tool: a change lands through a job's close and goes live with its repository's batch deployment (docs/live-claude-guard.md, 「A supervisor deploys only through the hosted tool」).",
+    "refused: {why} — {root} is where {repository} stands live, and a supervisor writes there only where the owner's own message asked for it in this turn: a change otherwise lands through a job's close and goes live with its repository's batch deployment, through the testbed's hosted deploy tool (docs/live-claude-guard.md, 「A supervisor writes into a deploy tree only in the owner's turn」).",
     root = tree.root,
     repository = tree.repository,
   )
 }
 
 /// Why a supervisor's shell command or file tool's call may not run as asked, or nothing: a command that installs or
-/// stops a process the owner has not approved, then a write into a deploy tree or a code checkout agency holds, or a
-/// change through git there.
+/// stops a process, then a write into a deploy tree or a code checkout agency holds, or a change through git there.
+/// Each of them is let through in a turn of the owner's own, which the ground is asked only once one is decided.
 pub async fn supervisor_refusal(
+  command: Option<&str>,
+  path: Option<&str>,
+  home: &str,
+  cwd: Option<&str>,
+  ground: &impl JobGround,
+) -> Option<String> {
+  let refused = supervisor_rule(command, path, home, cwd, ground).await?;
+
+  (!ground.owner_turn().await).then_some(refused)
+}
+
+// What the supervisor's rules say of the call, whoever's turn it is.
+async fn supervisor_rule(
   command: Option<&str>,
   path: Option<&str>,
   home: &str,

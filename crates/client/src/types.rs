@@ -461,6 +461,17 @@ pub struct TurnContext {
   pub context: Option<String>,
 }
 
+/// TurnMark: the room turn a program is carrying now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnMark {
+  pub chat_id: i64,
+  /// Whether every new message in the turn is the owner's, or no person's message opened it.
+  pub privileged: bool,
+  /// The numbers of the messages the turn answers.
+  pub answers: Vec<i64>,
+}
+
 /// StreamingBlock: the block a session's answer is writing right now, as the model gateway counts it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

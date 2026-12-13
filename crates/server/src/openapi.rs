@@ -366,6 +366,14 @@ const SESSION_ID_IN_PATH: Param = Param {
   description: "",
 };
 
+const PLACE_IN_PATH: Param = Param {
+  name: "place",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the key of the place a program stands in, the last folder of its path",
+};
+
 const SOURCE_ID_IN_PATH: Param = Param {
   name: "sourceId",
   place: "path",
@@ -872,6 +880,17 @@ pub const OPERATIONS: &[Operation] = &[
     body: Some("TurnContextAsk"),
     answers: &[(200, Some("TurnContext"), false)],
     codes: &[],
+  },
+  Operation {
+    method: "GET",
+    path: "/turn-marks/{place}",
+    id: "getTurnMark",
+    tag: "turn-marks",
+    summary: "The room turn the program standing in a place is carrying now.",
+    params: &[PLACE_IN_PATH],
+    body: None,
+    answers: &[(200, Some("TurnMark"), false)],
+    codes: &["no-turn"],
   },
   Operation {
     method: "GET",
@@ -4420,6 +4439,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "Fold" => g.subschema_for::<Fold>(),
     "TurnContextAsk" => g.subschema_for::<TurnContextAsk>(),
     "TurnContext" => g.subschema_for::<TurnContext>(),
+    "TurnMark" => g.subschema_for::<TurnMark>(),
     "Run" => g.subschema_for::<Run>(),
     "StreamingBlock" => g.subschema_for::<StreamingBlock>(),
     "LogLine" => g.subschema_for::<LogLine>(),

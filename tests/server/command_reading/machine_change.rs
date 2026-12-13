@@ -60,7 +60,7 @@ fn an_environments_own_installer_is_no_machine_change() {
 fn a_machine_change_is_refused_naming_the_owners_step_and_asks_nobody() {
   let why = refused("sudo apt install ffmpeg").expect("refused");
 
-  assert!(why.contains("the owner's own"), "{why}");
+  assert!(why.contains("only where the owner's own message asked for it"), "{why}");
   assert!(why.contains("virtualenv"), "{why}");
   assert_eq!(refused("cargo build"), None);
 }

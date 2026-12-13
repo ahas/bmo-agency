@@ -1183,6 +1183,17 @@ Every route that takes a body names the request type it reads, holding only the 
 |---|---|---|
 | POST | `/turn-contexts` | The context the submit hook would add to a typed line. |
 
+### turn-marks
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/turn-marks/{place}` | The room turn the program standing in a place is carrying now. |
+
+`{place}` is the key of the place the program stands in. The answer holds `chatId`, the room the turn answers;
+`privileged`, whether every new message in it is the owner's or no person's message opened it; and `answers`,
+the numbers of the messages it answers. A place carrying no room turn answers 409 `no-turn`. The marks stand in the
+server's memory, so a turn carried over a restart has none.
+
 ### runs
 
 | Method | Path | Does |

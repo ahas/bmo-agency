@@ -22,6 +22,8 @@ struct Stand {
   opening: Option<i64>,
   checkouts: Checkouts,
   trees: Vec<DeployTree>,
+  owner_turn: bool,
+  asked_owner: Mutex<usize>,
   asked_dirs: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
@@ -58,6 +60,12 @@ impl JobGround for Stand {
 
   async fn deploy_trees(&self) -> Vec<DeployTree> {
     self.trees.clone()
+  }
+
+  async fn owner_turn(&self) -> bool {
+    *self.asked_owner.lock().unwrap() += 1;
+
+    self.owner_turn
   }
 }
 
@@ -494,7 +502,9 @@ async fn a_supervisor_writes_in_no_code_checkout_and_reads_and_writes_elsewhere(
     "git -C /home/tester/repos/web-w2 push origin HEAD",
   ] {
     match answered(command, SUPERVISOR, &stand).await {
-      Answered::Refused(why) => assert!(why.contains("a supervisor writes in no code repository"), "{why}"),
+      Answered::Refused(why) => {
+        assert!(why.contains("only where the owner's own message asked for it"), "{why}")
+      }
       Answered::Sent(sent) => panic!("{command} went through as {sent}"),
     }
   }
@@ -512,7 +522,7 @@ async fn a_supervisor_writes_in_no_code_checkout_and_reads_and_writes_elsewhere(
       .await
       .unwrap();
 
-  assert!(refused.contains("a supervisor writes in no code repository"), "{refused}");
+  assert!(refused.contains("a supervisor writes in a registered repository only"), "{refused}");
   assert_eq!(
     shell_hook(&file_call("Write", "/home/tester/notes/a.md"), SUPERVISOR, HOME, &stand).await,
     None
@@ -539,7 +549,10 @@ async fn a_supervisor_writes_into_no_deploy_tree() {
   ] {
     match answered(command, SUPERVISOR, &stand).await {
       Answered::Refused(why) => {
-        assert!(why.contains("deploys only through the testbed's hosted deploy tool"), "{why}")
+        assert!(
+          why.contains("a supervisor writes there only where the owner's own message asked"),
+          "{why}"
+        )
       }
       Answered::Sent(sent) => panic!("{command} went through as {sent}"),
     }
@@ -573,7 +586,9 @@ async fn a_supervisors_kill_or_install_is_refused_and_asks_nobody() {
 
   for command in ["pkill -f bmo-web", "sudo apt-get install -y ffmpeg", "zsh -c 'kill 4242'"] {
     match answered(command, SUPERVISOR, &stand).await {
-      Answered::Refused(why) => assert!(why.contains("the owner's own"), "{command}: {why}"),
+      Answered::Refused(why) => {
+        assert!(why.contains("only where the owner's own message asked for it"), "{command}: {why}")
+      }
       Answered::Sent(_) => panic!("{command} ran"),
     }
   }
@@ -582,6 +597,45 @@ async fn a_supervisors_kill_or_install_is_refused_and_asks_nobody() {
   for command in ["ps -ef", "bmo job stop 7", "$S/venv/bin/pip install -q opencv-python-headless"] {
     assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
   }
+}
+
+#[tokio::test]
+async fn a_supervisor_s_refused_steps_go_through_in_the_owner_s_turn() {
+  let stand = Stand {
+    checkouts: web(),
+    trees: vec![DeployTree {
+      repository: "web".to_owned(),
+      root: "/home/tester/.local/share/bmo-web".to_owned(),
+    }],
+    owner_turn: true,
+    ..Stand::default()
+  };
+
+  assert!(matches!(answered("ps -ef", SUPERVISOR, &stand).await, Answered::Sent(_)));
+  assert_eq!(
+    *stand.asked_owner.lock().unwrap(),
+    0,
+    "a command nothing refuses asks nobody whose turn it is"
+  );
+
+  for command in [
+    "systemctl --user stop x",
+    "cp web /home/tester/.local/share/bmo-web/deploy/bin/web",
+    "cd /home/tester/repos/web-w2 && git commit -am fix",
+    "git -C /home/tester/repos/web-w2 push origin HEAD",
+  ] {
+    assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
+  }
+
+  for path in [
+    "/home/tester/.local/share/bmo-web/deploy/settings.toml",
+    "/home/tester/repos/web-w2/src/a.rs",
+  ] {
+    assert_eq!(shell_hook(&file_call("Edit", path), SUPERVISOR, HOME, &stand).await, None, "{path}");
+  }
+
+  // The owner's turn opens no other guard: Claude Code stays refused on a supervisor's program.
+  assert!(matches!(answered("claude -p hi", SUPERVISOR, &stand).await, Answered::Refused(_)));
 }
 
 #[tokio::test]
