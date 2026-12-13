@@ -96,12 +96,18 @@ pub async fn heard(ground: &Ground, job: i64, moment: Moment) -> Option<Marked> 
     Moment::Waits { hold, begins } => crate::control::work::hold_job(ground, job, Some(hold), begins).await,
     Moment::WaitsNoMore => crate::control::work::hold_job(ground, job, None, false).await,
     Moment::Resumes { worked, words } => job_review::keep_resumption(db, job, &worked, &words).await,
-    Moment::PickedUpEnded { worked, end } => {
+    Moment::PickedUpEnded {
+      worked,
+      end,
+      prefix,
+    } => {
       if let Some(worked) = &worked {
         job_review::session_picked_up(db, job, worked).await;
       }
 
-      crate::control::work::job_turn_ended(ground, job, *end).await;
+      let end = agent_session::TurnEnd { prefix, ..*end };
+
+      crate::control::work::job_turn_ended(ground, job, end).await;
     }
     Moment::Ended => {
       let item = item(ground, job).await?;

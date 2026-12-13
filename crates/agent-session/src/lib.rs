@@ -258,7 +258,7 @@ pub enum Resume {
 }
 
 /// Whether the program took a turn's words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Delivery {
   /// The program took the words.
@@ -269,7 +269,7 @@ pub enum Delivery {
 }
 
 /// How a turn ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
   Answered,
@@ -284,13 +284,13 @@ pub enum Outcome {
 
 /// The error an engine ended a turn with: its kind as the program names it, `rate_limit`, `overloaded`,
 /// `max_output_tokens` and the rest of its list, or none where it named none.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineError {
   pub kind: Option<String>,
 }
 
 /// What a turn went out on once its line was settled.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WentOut {
   pub provider: String,
   pub model: String,
@@ -299,7 +299,7 @@ pub struct WentOut {
 }
 
 /// A turn's answer as the program's record reported it, carried on unjudged.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reply {
   pub mode: String,
@@ -341,7 +341,7 @@ pub enum Opened {
 
 /// What one model of a turn spent: `tokens` the kinds it reported together, and each kind none where the
 /// model did not report it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Spend {
   pub mode: Option<String>,
@@ -355,14 +355,14 @@ pub struct Spend {
 }
 
 /// A background task of the run's own, still running when the turn ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveTask {
   pub id: String,
   pub description: String,
 }
 
 /// A workflow the run launched, with how it ended where it did.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Workflow {
   pub call: String,
   pub name: String,
@@ -370,7 +370,7 @@ pub struct Workflow {
 }
 
 /// What one model request of a turn spent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestUsage {
   pub input_tokens: i64,
@@ -380,7 +380,7 @@ pub struct RequestUsage {
 }
 
 /// Why a turn did not answer, as its backend read it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Failure {
   /// A limit reached: the login's window full, or, where `model` is named, that model's own limit on the
@@ -453,7 +453,7 @@ impl Failure {
 }
 
 /// What a failed turn's login said of itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountFailure {
   Limit,
@@ -463,14 +463,14 @@ pub enum AccountFailure {
 }
 
 /// How a run that died ended.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RunEnding {
   Exit { code: i64 },
 }
 
 /// Where one part of a turn's time or spending went.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Span {
   pub kind: String,
   pub name: String,
@@ -486,7 +486,7 @@ pub struct Span {
 /// A turn's end, as its send answers it and its `turn.ended` carries it (docs/api.md, 「Sessions」, a
 /// turn's end): a part a scope's turn does not carry is none or empty, and its id is the one its start
 /// carried on `turn.created`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TurnEnd {
   pub turn: i64,
   pub delivery: Delivery,
@@ -513,7 +513,7 @@ pub struct TurnEnd {
   /// The key of the command the turn went out under, where its line reads one: every word of it but its
   /// session's, the system prompt's text standing for its file, so a later turn tells a moved prefix by it.
   /// The caller in agency's own process reads it; it is no part of the end a turn's event carries.
-  #[serde(skip_serializing)]
+  #[serde(skip_serializing, default)]
   pub prefix: Option<String>,
 }
 

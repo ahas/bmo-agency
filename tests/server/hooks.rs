@@ -81,14 +81,14 @@ async fn a_remote_answer_is_the_consumer_s_and_a_failing_one_the_default() {
     consumer(|body| (StatusCode::OK, json!({ "answer": format!("{} {}", body["point"], body["ask"]) })))
       .await;
 
-  register_remote::<Pick>(&hooks, Remote { url, token: None });
+  register_remote::<Pick>(&hooks, Remote { url, token: None }).expect("nothing here answers pick");
 
   assert!(hooks.registered::<Pick>());
   assert_eq!(hooks.ask::<Pick>(3).await, "\"pick\" 3");
 
   let url = consumer(|_| (StatusCode::INTERNAL_SERVER_ERROR, json!({}))).await;
 
-  register_remote::<Pick>(&hooks, Remote { url, token: None });
+  register_remote::<Pick>(&hooks, Remote { url, token: None }).expect("nothing here answers pick");
 
   assert_eq!(hooks.ask::<Pick>(4).await, "default for 4");
 }
@@ -111,6 +111,212 @@ fn the_points_a_consumer_registers_at_are_each_named_once() {
 }
 
 #[tokio::test]
+async fn an_address_neither_takes_over_nor_lets_go_a_point_this_process_answers() {
+  use agency_server::hooks::HeldHere;
+
+  let hooks = Hooks::default();
+
+  hooks.register::<Pick, _, _>(|ask| async move { format!("here {ask}") });
+
+  let url = consumer(|body| (StatusCode::OK, json!({ "answer": format!("there {}", body["ask"]) }))).await;
+
+  assert_eq!(register_remote::<Pick>(&hooks, Remote { url, token: None }), Err(HeldHere));
+  assert_eq!(hooks.ask::<Pick>(3).await, "here 3");
+
+  hooks.unregister::<Pick>();
+
+  assert!(!hooks.held_here::<Pick>());
+}
+
+#[test]
+fn the_job_points_are_registered_by_address_and_outlive_a_restart() {
+  for wanted in ["job-moment", "job-road-left", "job-session-handed-over", "agents-changed"] {
+    let point =
+      agency_server::hooks::wired_named(wanted).unwrap_or_else(|| panic!("{wanted} is not wired"));
+
+    assert!(point.kept, "{wanted} does not outlive a restart");
+  }
+}
+
+#[test]
+fn every_job_moment_reads_back_as_it_was_written() {
+  use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
+  use agency_server::door::tool_clock::runlog::{Counts, LogRead};
+  use agency_server::door::tool_clock::{FailingCommand, FinishedRun};
+  use agency_server::door::turn::RoundStanding;
+  use agency_server::job_hold::{Hold, SEAT};
+  use agency_server::job_listener::{Moment, Resumed};
+  use agent_session::{
+    AccountFailure, EngineError, Failure, LiveTask, Opened, Reply, RequestUsage, Spend, TurnAnswer,
+    TurnEnd, WentOut, Workflow,
+  };
+
+  let log = LogRead {
+    path: "/tmp/run.log".into(),
+    grew_at: 5,
+    lines: vec!["test a ... FAILED".into()],
+    counts: Some(Counts {
+      passed: 3,
+      failed: 1,
+    }),
+  };
+  let stood = RoundStanding {
+    waited: 90,
+    turns_owed: 1,
+    queued: 2,
+  };
+  let worked = Resumed {
+    provider: "claude-code".into(),
+    account: Some("a1".into()),
+    model: "m".into(),
+    session: "s".into(),
+    effort: Some("high".into()),
+    prefix: Some("key".into()),
+  };
+  let end = TurnEnd {
+    turn: 4,
+    ending: Some("answered".into()),
+    reason: Some("why".into()),
+    engine_error: Some(EngineError {
+      kind: Some("overloaded".into()),
+    }),
+    went_out: Some(WentOut {
+      provider: "claude-code".into(),
+      model: "m".into(),
+      effort: Some("high".into()),
+      tier: None,
+    }),
+    reply: Some(Box::new(Reply {
+      mode: "print".into(),
+      model: Some("m".into()),
+      effort: None,
+      text: "done".into(),
+      session_id: Some("s".into()),
+      account: Some("a1".into()),
+      context_ratio: Some(0.5),
+      context_tokens: Some(10),
+      session_usage: Some(json!({ "tokens": 1 })),
+      spend: vec![Spend {
+        mode: None,
+        model: "m".into(),
+        tokens: 7,
+        input_tokens: Some(3),
+        output_tokens: Some(4),
+        cache_read_tokens: None,
+        cache_write_tokens: None,
+        cost: Some(0.25),
+      }],
+      live_tasks: vec![LiveTask {
+        id: "t".into(),
+        description: "d".into(),
+      }],
+      workflows: vec![Workflow {
+        call: "c".into(),
+        name: "n".into(),
+        status: None,
+      }],
+      upstream: None,
+      request_usages: Some(vec![RequestUsage {
+        input_tokens: 1,
+        output_tokens: 2,
+        cache_read_tokens: 3,
+        cache_write_tokens: 4,
+      }]),
+    })),
+    failure: Some(Failure::Account {
+      failure: AccountFailure::Login,
+      detail: "signed out".into(),
+    }),
+    compacted: true,
+    continues: Some("s".into()),
+    ..TurnEnd::answered_of(
+      "run-1",
+      "done",
+      vec![TurnAnswer {
+        text: "done".into(),
+        opened: Opened::Program,
+      }],
+    )
+  };
+  let moments = [
+    Moment::Stall(StallChange::Stalled(Stalled {
+      since: 1,
+      at: 2,
+      waits: vec![Waits {
+        tool: "Bash".into(),
+        lines: vec!["running".into()],
+        resting: Some(RestingWait {
+          minutes: 3,
+          log: Some(log.clone()),
+        }),
+      }],
+    })),
+    Moment::Stall(StallChange::Resumed),
+    Moment::RunFailing(FailingCommand {
+      task: "b1".into(),
+      command: "cargo test".into(),
+      minutes: 4,
+      log: log.clone(),
+    }),
+    Moment::RunFinished(FinishedRun {
+      command: "cargo test".into(),
+      started_at: 1,
+      at: 2,
+      rested: true,
+      errored: Some(false),
+      counts: Some(Counts {
+        passed: 2,
+        failed: 0,
+      }),
+    }),
+    Moment::Woken(stood),
+    Moment::Killed(stood),
+    Moment::Looped,
+    Moment::Waits {
+      hold: Hold::naming(SEAT, "coder", "every seat is taken"),
+      begins: true,
+    },
+    Moment::WaitsNoMore,
+    Moment::Ended,
+    Moment::Resumes {
+      worked: worked.clone(),
+      words: "go on".into(),
+    },
+    Moment::PickedUpEnded {
+      worked: Some(worked),
+      // The key travels beside the end, which keeps it to agency's own process.
+      end: Box::new(TurnEnd {
+        prefix: None,
+        ..end
+      }),
+      prefix: Some("key".into()),
+    },
+  ];
+
+  for moment in moments {
+    let written = serde_json::to_value((7_i64, &moment)).expect("a moment is written");
+    let read: (i64, Moment) = serde_json::from_value(written.clone()).expect("a moment reads back");
+
+    assert_eq!(read, (7, moment), "{written}");
+  }
+
+  // A hold of a kind a newer agency added still reads, as that kind.
+  let newer =
+    json!({ "waits": { "hold": { "kind": "newer-kind", "of": null, "why": "w" }, "begins": false } });
+  let Moment::Waits { hold, .. } = serde_json::from_value::<Moment>(newer).expect("a newer hold reads")
+  else {
+    panic!("not a wait");
+  };
+
+  assert_eq!(hold.kind, "newer-kind");
+
+  // What crosses is written in the boundary's own case.
+  let written = serde_json::to_value(Moment::Woken(stood)).expect("a moment is written");
+
+  assert_eq!(written, json!({ "woken": { "waited": 90, "turnsOwed": 1, "queued": 2 } }));
+}
+
+#[tokio::test]
 async fn a_typed_line_registration_keeps_its_address_and_stands_again_as_the_server_starts() {
   use crate::support::scratch::Scratch;
 
@@ -127,7 +333,7 @@ async fn a_typed_line_registration_keeps_its_address_and_stands_again_as_the_ser
   };
   let hooks = Hooks::default();
 
-  register_remote::<TypedLine>(&hooks, registered.clone());
+  register_remote::<TypedLine>(&hooks, registered.clone()).expect("nothing here answers typed-line");
 
   assert_eq!(
     hooks

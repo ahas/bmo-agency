@@ -2343,6 +2343,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
     // that end came: an earlier turn's session never stands in its place.
     let ended = Moment::PickedUpEnded {
       worked,
+      prefix: end.prefix.clone(),
       end: Box::new(end),
     };
 

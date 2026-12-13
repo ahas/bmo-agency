@@ -28,7 +28,8 @@ use super::written_files;
 const TAIL_BYTES: u64 = 262_144;
 
 /// What a runner counted, summed over the summary lines of its own shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Counts {
   pub passed: u64,
   pub failed: u64,
@@ -44,7 +45,8 @@ impl Counts {
 
 /// What the watch read of one command's log: the path a person opens, the moment it was last seen growing, the
 /// last lines it holds, and what the runner counted where it prints counts.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LogRead {
   pub path: String,
   pub grew_at: i64,

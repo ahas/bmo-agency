@@ -600,7 +600,8 @@ pub fn kill_line(owed: &Owed, ended: usize) -> String {
 }
 
 /// What a round's wait counted when it came to one of its moments, for whoever is told of it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RoundStanding {
   /// How long the program had rested on a record that wrote nothing new, in seconds.
   pub waited: u64,

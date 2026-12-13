@@ -8,7 +8,7 @@
 //! `env/`, and the server registers it again from them as it starts.
 
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
@@ -49,11 +49,38 @@ type Registered<H> =
 #[derive(Clone, Default)]
 pub struct Hooks {
   registered: Arc<RwLock<HashMap<TypeId, Box<dyn Any + Send + Sync>>>>,
+  // The points a consumer in this process answers: an address may not take one of them over, nor let it go.
+  held_here: Arc<RwLock<HashSet<TypeId>>>,
 }
 
 impl Hooks {
-  /// The consumer's answer at a point, standing in for any registered there before.
+  /// The answer of a consumer in this process at a point, standing in for any registered there before: from now on
+  /// no address registers there, nor takes it away.
   pub fn register<H, Answer, Answered>(&self, answer: Answer)
+  where
+    H: HookPoint,
+    Answer: Fn(H::Ask) -> Answered + Send + Sync + 'static,
+    Answered: Future<Output = H::Answer> + Send + 'static,
+  {
+    self
+      .held_here
+      .write()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .insert(TypeId::of::<H>());
+    self.put::<H, _, _>(answer);
+  }
+
+  /// Whether a consumer in this process answers the point.
+  pub fn held_here<H: HookPoint>(&self) -> bool {
+    self
+      .held_here
+      .read()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .contains(&TypeId::of::<H>())
+  }
+
+  // An answer put at a point, by whoever registers it.
+  fn put<H, Answer, Answered>(&self, answer: Answer)
   where
     H: HookPoint,
     Answer: Fn(H::Ask) -> Answered + Send + Sync + 'static,
@@ -70,6 +97,11 @@ impl Hooks {
 
   /// The point's registered answer taken away, so it answers its default again.
   pub fn unregister<H: HookPoint>(&self) {
+    self
+      .held_here
+      .write()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .remove(&TypeId::of::<H>());
     self
       .registered
       .write()
@@ -115,10 +147,17 @@ pub struct Remote {
 pub struct Wired {
   pub name: &'static str,
   pub kept: bool,
-  pub register: fn(&Hooks, Remote),
+  /// Registers the address; refused where a consumer in this process answers the point.
+  pub register: fn(&Hooks, Remote) -> Result<(), HeldHere>,
   pub unregister: fn(&Hooks),
   pub registered: fn(&Hooks) -> bool,
+  /// Whether a consumer in this process answers the point, so no address takes it over or lets it go.
+  pub held_here: fn(&Hooks) -> bool,
 }
+
+/// An address refused at a point a consumer in this process answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldHere;
 
 inventory::collect!(Wired);
 
@@ -133,6 +172,7 @@ macro_rules! wired {
         register: $crate::hooks::register_remote::<$point>,
         unregister: $crate::hooks::Hooks::unregister::<$point>,
         registered: $crate::hooks::Hooks::registered::<$point>,
+        held_here: $crate::hooks::Hooks::held_here::<$point>,
       }
     }
   };
@@ -148,17 +188,25 @@ pub fn wired_named(name: &str) -> Option<&'static Wired> {
   wired().find(|point| point.name == name)
 }
 
-/// A consumer's address registered at a point: every ask there posted to it.
-pub fn register_remote<H>(hooks: &Hooks, remote: Remote)
+// How long an address is given to answer one ask before the point's unanswered answer stands.
+const REMOTE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A consumer's address registered at a point: every ask there posted to it. Refused where a consumer in this
+/// process answers the point.
+pub fn register_remote<H>(hooks: &Hooks, remote: Remote) -> Result<(), HeldHere>
 where
   H: HookPoint,
   H::Ask: Serialize,
   H::Answer: DeserializeOwned,
 {
-  let client = reqwest::Client::new();
+  if hooks.held_here::<H>() {
+    return Err(HeldHere);
+  }
+
+  let client = reqwest::Client::builder().timeout(REMOTE_WAIT).build().unwrap_or_default();
   let remote = Arc::new(remote);
 
-  hooks.register::<H, _, _>(move |ask: H::Ask| {
+  hooks.put::<H, _, _>(move |ask: H::Ask| {
     let (client, remote) = (client.clone(), remote.clone());
 
     // The ask is written out before anything is awaited, and kept for the default.
@@ -183,6 +231,8 @@ where
       }
     }
   });
+
+  Ok(())
 }
 
 async fn asked<H>(
@@ -304,13 +354,19 @@ pub async fn restore<C: sea_orm::ConnectionTrait>(hooks: &Hooks, db: &C) -> Resu
       .map(|token| token.trim().to_owned())
       .filter(|token| !token.is_empty());
 
-    (point.register)(
-      hooks,
-      Remote {
-        url: kept.url,
-        token,
-      },
-    );
+    let remote = Remote {
+      url: kept.url,
+      token,
+    };
+
+    if (point.register)(hooks, remote).is_err() {
+      println!(
+        "hook {}: a consumer in this process answers it; its kept address is not registered",
+        point.name
+      );
+      continue;
+    }
+
     restored += 1;
   }
 

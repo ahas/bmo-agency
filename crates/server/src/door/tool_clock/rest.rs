@@ -62,7 +62,8 @@ impl RestCall {
 
 /// One command a resting round waits on whose own log keeps reporting failures, held for its telling before
 /// that run has ended: the task, the command, how long it has run, and what its log says.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FailingCommand {
   pub task: String,
   pub command: String,

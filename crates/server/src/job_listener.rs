@@ -13,7 +13,8 @@ use crate::places::Ground;
 use crate::road::{Road, continued};
 
 /// One moment of a job's turn.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Moment {
   /// The turn stands still, or moves again after it did.
   Stall(StallChange),
@@ -41,11 +42,14 @@ pub enum Moment {
   PickedUpEnded {
     worked: Option<Resumed>,
     end: Box<agent_session::TurnEnd>,
+    /// The key of the command the turn went out under, which its end keeps to agency's own process.
+    prefix: Option<String>,
   },
 }
 
 /// A check of the turn marked as going round in a loop: what the turn is told, and what its log keeps.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Marked {
   pub words: String,
   pub note: String,
@@ -58,6 +62,7 @@ impl HookPoint for JobMoment {
   type Ask = (i64, Moment);
   type Answer = Option<Marked>;
   const NAME: &'static str = "job-moment";
+  const KEPT: bool = true;
 
   fn default_answer(_ask: Self::Ask) -> Self::Answer {
     None
@@ -65,7 +70,8 @@ impl HookPoint for JobMoment {
 }
 
 /// A login a job's turn left for the next one of its road, why, and the prompt it was carrying.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RoadLeft {
   pub job: i64,
   pub from: Road,
@@ -82,6 +88,7 @@ impl HookPoint for JobRoadLeft {
   type Ask = RoadLeft;
   type Answer = String;
   const NAME: &'static str = "job-road-left";
+  const KEPT: bool = true;
 
   fn default_answer(left: RoadLeft) -> String {
     continued(&left.from, &left.why, &left.prompt)
@@ -129,6 +136,7 @@ impl HookPoint for SessionHandedOver {
   type Ask = String;
   type Answer = ();
   const NAME: &'static str = "job-session-handed-over";
+  const KEPT: bool = true;
 
   fn default_answer(_session: String) {}
 }
@@ -140,6 +148,12 @@ impl HookPoint for AgentsChanged {
   type Ask = ();
   type Answer = ();
   const NAME: &'static str = "agents-changed";
+  const KEPT: bool = true;
 
   fn default_answer(_: ()) {}
 }
+
+crate::wired!(JobMoment);
+crate::wired!(JobRoadLeft);
+crate::wired!(SessionHandedOver);
+crate::wired!(AgentsChanged);

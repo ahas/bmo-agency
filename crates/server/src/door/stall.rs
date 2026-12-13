@@ -53,7 +53,8 @@ impl StallClock {
 }
 
 /// One running call a stalled turn waits on: its tool and command, and the last lines of what it waits on.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Waits {
   pub tool: String,
   pub lines: Vec<String>,
@@ -63,7 +64,8 @@ pub struct Waits {
 
 /// A command a resting round waits on, as its reader must check it: how long it has run, and the log its output
 /// really reaches with the moment that grew, its last lines and what the runner counted (`LogRead`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RestingWait {
   pub minutes: i64,
   pub log: Option<super::tool_clock::runlog::LogRead>,
@@ -71,7 +73,8 @@ pub struct RestingWait {
 
 /// A turn that has made no progress since `since`, told at `at`, and the calls it waits on, none where the
 /// model's own turn is what stands.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Stalled {
   pub since: i64,
   pub at: i64,
@@ -79,7 +82,8 @@ pub struct Stalled {
 }
 
 /// What became of a turn's progress: it stalled, or it moved again after a stall was told.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum StallChange {
   Stalled(Stalled),
   Resumed,

@@ -276,15 +276,16 @@ reader narrows with `kinds`.
 The hook points are `typed-line`, `room-title` and `road-verbs`, registered by the receiver, `pane-claims`,
 registered by the consumer that owns which panes it keeps standing, and `supply`, registered by the consumer
 that answers who pays for a person's run (「Hook points」).
-The job pipeline answers four more inside the server, which no address registers at (`agency_server::job_listener`):
-`job-moment`, each moment of a job's turn; `job-road-left`, the prompt a job's turn goes out with on the next login of
-its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told as an agent or
-a role changes.
+The job pipeline answers four more (`agency_server::job_listener`): `job-moment`, each moment of a job's turn, answered
+with the mark of a check going round in a loop or null; `job-road-left`, the prompt a job's turn goes out with on the
+next login of its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told
+as an agent or a role changes. In the server's own process the pipeline registers them as it stands; a pipeline in a
+process of its own registers them by address, and each outlives a restart.
 A point nobody registers answers its default, which composes or claims nothing. A registration takes `url` and,
-where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line` and
-`supply` — keeps its address in the store's settings and its token in a file under the data root's `env/`,
-`agency-hooks/<point>.token`, and is registered again from them as the server starts; taking it away removes
-both. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road performs.
+where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line`, `supply`
+and the job pipeline's four — keeps its address in the store's settings and its token in a file under the data
+root's `env/`, `agency-hooks/<point>.token`, and is registered again from them as the server starts; taking it away
+removes both. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road performs.
 
 ### supervisors
 
@@ -3641,6 +3642,20 @@ notice to a reader resuming too late (「events」 above), never published as an
   answers personal supply alone, `reserve` and `extend` are refused, and `capture` and `release` stay owed in
   the supply outbox until they are taken. A capture may exceed its reservation, and one whose reservation the
   consumer let go at its expiry is taken as a charge of that amount.
+- **The job pipeline's points** (`agency_server::job_listener`) are answered in agency's own process while the pipeline
+  stands there: an address registered at one of them, or a call to take it away, is refused `409` then, and a kept
+  address is not registered again as the server starts. Each ask is `{ "point", "ask" }` in the boundary's camelCase,
+  the answer read from `answer`.
+
+  | Point | Ask | Answer | Unanswered |
+  |---|---|---|---|
+  | `job-moment` | `[job, moment]`: one of `stall` (`{ "stalled": { since, at, waits } }` or `"resumed"`), `runFailing`, `runFinished`, `woken`, `killed`, `looped`, `waits` (`hold`, `begins`), `waitsNoMore`, `ended`, `resumes` (`worked`, `words`) and `pickedUpEnded` (`worked`, `end`, the turn's end as `turn.ended` carries it, and `prefix`, the key of the command it went out under) | for `runFinished`, the mark of a check going round in a loop, `{ words, note }`, or null; null for every other moment | null: the turn goes on as one whose moments nobody follows |
+  | `job-road-left` | `{ job, from, to, why, prompt }` | the prompt the turn goes out with on `to` | the carried prompt opened with the line saying it continues the work |
+  | `job-session-handed-over` | the session's id | nothing | nothing |
+  | `agents-changed` | nothing | nothing | nothing |
+
+  A moment no address took is not asked again, so a consumer in a process of its own reads a job's state back
+  from its turn's end, which a repeat of its keyed send answers.
 
 ## Tables a consumer shares
 

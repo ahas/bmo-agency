@@ -417,7 +417,8 @@ impl QuestionWait for NoQuestion {
 /// ran, when it ended and what it came to. A run read in the turn says whether its program counted it an error
 /// (a nonzero exit) and what the runner counted in the output; a command the round rested on says only what its
 /// log counted, since the program's own notice of it holds no status the clock reads.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FinishedRun {
   pub command: String,
   pub started_at: i64,

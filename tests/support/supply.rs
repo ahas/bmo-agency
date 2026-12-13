@@ -316,7 +316,8 @@ impl Consumer {
         url: self.url.clone(),
         token: None,
       },
-    );
+    )
+    .expect("nothing in the test's process answers the supply point");
   }
 
   pub async fn down(self) {
