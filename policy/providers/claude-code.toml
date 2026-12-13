@@ -41,6 +41,9 @@ suffix = "-cc.json"
 # switched off, so every tool a line shows is loaded up front and no call is spent fetching a deferred one's
 # schema, the line's own few tools and `TaskStop` among them.
 variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1", CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = "120000", ENABLE_TOOL_SEARCH = "false" }
+# The variables a job's program takes beside them, in its settings' env: a subagent opens no agent of its own,
+# and no more than four run at once (the maker's sub-agents document, code.claude.com/docs/en/sub-agents).
+job_variables = { CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "1", CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = "4" }
 # The program's own subagent types, each denied by name as Agent(<type>) on a line whose carries do not keep it
 # (docs/launch-lines.md, 「What a line carries」).
 agent_types = ["claude", "claude-code-guide", "Explore", "general-purpose", "Plan", "statusline-setup"]

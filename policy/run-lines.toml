@@ -166,7 +166,9 @@ carries.subagents = []
 #   answer and a job's pane has nobody to answer; a job asks its supervisor through bmo job ask; the program's
 #   worktree tools, since a job works in the checkout it was handed and a worktree of its own would take its work
 #   out of what its close merges; its notebook editor, since no repository holds a notebook; and the program's
-#   own tools no job is asked to use, the same the chat line names beside its own.
+#   own tools no job is asked to use, the same the chat line names beside its own. Its subagent types that hold
+#   the file tools are kept out, a fork, which inherits the job's own, among them, since a job makes every change
+#   itself; so is Workflow, whose agents the program's concurrent subagent limit does not count.
 [worker]
 needs = []
 keeps_session = true
@@ -175,7 +177,7 @@ carries.setting_sources = ["project", "local"]
 carries.skills = ["role", "attached"]
 carries.mcp = ["line", "attached"]
 carries.slash_commands = true
-carries.subagents = ["Explore", "general-purpose"]
+carries.subagents = ["Explore"]
 holds_stops = true
 guards_job_shell = true
 # `bmo` and `review` stand in the record alone, reached with `bmo use`: `bmo` for the brain's lessons form, `review`
@@ -194,7 +196,7 @@ tools_denied = [
   "mcp__claude_ai_Claude_Docs", "Monitor", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
   "AskUserQuestion", "EnterWorktree", "ExitWorktree", "NotebookEdit",
   "DesignSync", "EnterPlanMode", "ExitPlanMode", "PushNotification", "RemoteTrigger", "ReportFindings",
-  "SendFeedback", "SendToProject", "SendToProjectContext",
+  "SendFeedback", "SendToProject", "SendToProjectContext", "Agent(fork)", "Workflow",
 ]
 
 # A run of the plain line goes out with the instructions its caller hands in as the whole of its system prompt

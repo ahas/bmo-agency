@@ -52,6 +52,26 @@ fn a_guard_the_place_s_verb_stands_is_the_program_s_and_another_hook_is_not() {
 }
 
 #[test]
+fn a_program_whose_settings_came_to_set_another_env_is_another_program() {
+  let dir = tempfile::tempdir().unwrap();
+  let settings = dir.path().join("settings.json");
+  let command = ResidentCommand {
+    args: vec!["claude".into(), "--settings".into(), settings.to_string_lossy().into_owned()],
+    cwd: dir.path().to_path_buf(),
+    env: BTreeMap::new(),
+    login_file: None,
+  };
+  let digest = |limit: &str| {
+    let text = json!({ "statusLine": { "command": "s" }, "env": { "LIMIT": limit } }).to_string();
+
+    std::fs::write(&settings, text).unwrap();
+    command_digest(&command)
+  };
+
+  assert_ne!(digest("4"), digest("5"));
+}
+
+#[test]
 fn a_command_opening_its_session_is_compared_by_the_form_that_resumes_it() {
   let machine = Machine::with_env([("HOME".to_owned(), "/fixture/home".to_owned())], "/data");
   let place = Path::new("/data/agent-places/worker");
@@ -199,6 +219,35 @@ fn a_places_settings_name_every_built_in_plugin_off() {
   assert_eq!(plugins["cc-plugin-tips@builtin"], json!(true), "the line's own word stands");
   assert_eq!(plugins["own@market"], json!(true));
   assert_eq!(builtin_plugins_off().len(), named.len());
+}
+
+// A job's program is held to its subagent depth and count by its settings' env, beside the env they were given;
+// no other program is.
+#[test]
+fn a_job_s_place_alone_limits_its_subagents() {
+  let dir = tempfile::tempdir().unwrap();
+  let env = |line: &str| {
+    let mut given = Map::new();
+
+    given.insert("env".into(), json!({ "A": "1", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "40" }));
+
+    let path =
+      write_place_settings(&dir.path().join(line), given, Path::new("/deploy"), Holds::of_line(line))
+        .unwrap();
+    let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+
+    settings["env"].clone()
+  };
+
+  assert_eq!(
+    env("worker"),
+    json!({
+      "A": "1",
+      "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1",
+      "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4",
+    })
+  );
+  assert_eq!(env("chat"), json!({ "A": "1", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "40" }));
 }
 
 // The worker line's programs are jobs', so their place's shell hook is started as the job guard, and takes

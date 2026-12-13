@@ -327,6 +327,17 @@ pub fn write_place_settings(
 
   settings.insert("enabledPlugins".to_owned(), Value::Object(plugins));
 
+  // A job's limits stand over any value the given settings hold for them.
+  if holds.job_guard {
+    let mut env = settings.get("env").and_then(Value::as_object).cloned().unwrap_or_default();
+
+    for (name, value) in &policy::providers::claude_code::CLAUDE_CODE.launch.job_variables {
+      env.insert(name.clone(), Value::String(value.clone()));
+    }
+
+    settings.insert("env".to_owned(), Value::Object(env));
+  }
+
   let path = place.join("settings.json");
   let text = serde_json::to_string_pretty(&settings).map_err(|why| fault(why.to_string()))?;
 
@@ -393,9 +404,9 @@ pub fn is_turn_variable(name: &str) -> bool {
 
 /// The identity of a command a program was started on: its words, where it stands, what it is handed,
 /// and the status command the settings file it is handed names now, with every guard the place's own verb
-/// stands before a tool call, in a fixed order. Two commands with one digest start the same program; a
-/// program keeps the status line and hooks it started with, so one whose settings came to call another
-/// command, or to guard its tools otherwise, is another program.
+/// stands before a tool call and the env that file sets, in a fixed order. Two commands with one digest start
+/// the same program; a program keeps the status line, hooks and env it started with, so one whose settings
+/// came to call another command, to guard its tools otherwise, or to set another env, is another program.
 pub fn command_digest(command: &ResidentCommand) -> String {
   #[derive(Serialize)]
   struct Hashed<'a> {
@@ -424,7 +435,9 @@ pub fn command_digest(command: &ResidentCommand) -> String {
             .filter_map(|hook| hook["command"].as_str().map(str::to_owned))
             .filter(|command| command.contains(STATUS_VERB));
 
-          Some(std::iter::once(status).chain(guards).collect::<Vec<_>>().join("\n"))
+          let env = settings.get("env").map(Value::to_string);
+
+          Some(std::iter::once(status).chain(guards).chain(env).collect::<Vec<_>>().join("\n"))
         })
         .unwrap_or_default()
     })

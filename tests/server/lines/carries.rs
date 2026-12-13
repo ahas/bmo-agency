@@ -181,6 +181,11 @@ async fn worker(ground: &Ground, trees: &Trees, role: &str, carries: &Carries) {
   assert_eq!(carries.mcp, [McpSource::Line, McpSource::Attached], "{role}");
   assert!(after(&args, "--plugin-dir").is_some(), "{role}: its role's plugin");
   assert_eq!(after(&args, "--disallowedTools"), Some(line_denied("worker").as_str()), "{role}");
+  // A job's subagents only find and read: no type that holds the file tools, and no Workflow.
+  assert_eq!(carries.subagents, ["Explore"], "{role}");
+  for denied in ["Agent(general-purpose)", "Agent(fork)", "Workflow"] {
+    assert!(line_denied("worker").split(',').any(|named| named == denied), "{role}: {denied}");
+  }
   subagents_denied(&line_denied("worker"), carries);
 }
 

@@ -156,6 +156,8 @@ pub struct Cache {
 pub struct Launch {
   /// The variables every line sets for its part.
   pub variables: BTreeMap<String, String>,
+  /// The variables a job's program takes beside them, in its settings' env.
+  pub job_variables: BTreeMap<String, String>,
   /// The variables the program reads a login off.
   pub login_variables: Vec<String>,
   /// The variable the program reads its MCP tool idle window from, in milliseconds.
