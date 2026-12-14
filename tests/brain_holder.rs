@@ -63,4 +63,7 @@ fn the_held_line_on_jobs_waits_on_the_owner_only_for_what_he_stopped_or_held() {
     "{text}"
   );
   assert!(text.contains("waitsFor") && !text.contains("only on the owner's word"), "{text}");
+  for said in ["take a hold off once", "put merged work live", "A turn no person's message opened"] {
+    assert!(text.contains(said), "{said}: {text}");
+  }
 }
