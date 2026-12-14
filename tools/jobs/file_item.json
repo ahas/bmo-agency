@@ -67,7 +67,7 @@
     },
     "queueName": {
       "type": "string",
-      "description": "The queue it is filed in."
+      "description": "The queue it is filed in, unless the room's owning service answers a queue and scope of its own."
     },
     "repository": {
       "type": [

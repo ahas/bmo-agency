@@ -9408,7 +9408,7 @@ export interface components {
              *     who said it and when, as they were said. Name it only for words standing in no message of that turn.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
-            /** @description The queue it is filed in. */
+            /** @description The queue it is filed in, unless the room's owning service answers a queue and scope of its own. */
             queueName: string;
             /**
              * @description The repository the work is in, by its internal name, so only that repository's worker takes it;

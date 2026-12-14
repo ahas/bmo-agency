@@ -25,7 +25,8 @@ approver approves it.
 - `conversation`: the words the item was asked in, left out in almost every filing: agency writes the messages of
   the turn you call in, each with who said it and when, as they were said. Name pieces only for words that stand in
   no message of that turn, such as a document's own terms or a word handed to you outside the room.
-- `queueName` (required): the queue it is filed in.
+- `queueName` (required): the queue it is filed in. In a room whose owning service answers a queue of its own, the
+  item goes to that queue and scope, whatever `queueName` names.
 - `repository`: the repository the work is in, exactly as `bmo repository list` names it, so only that
   repository's worker takes it. Leave it out for host work. One change that reaches two or more repositories is
   one item: `repository` the one it runs in (the umbrella repository where it has no home of its own), and the
@@ -158,7 +159,8 @@ why.
 | `unknown-agent` | Name an agent the sentence or `agent-unnamed` lists. |
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
 | `the job service refused the item: ...` | Change the item as the sentence says (a label it does not hold, a queue it does not know) and file again. |
-| `upstream-failed` | The job service did not answer; call again once it does, or tell the owner. |
+| `upstream-failed` | The job service, or the room's owning service, did not answer; call again once it does, or tell the owner. |
+| status 422 to a filing | The room's owning service refused it; the `error` sentence says why. |
 | `not-owner` | Only a turn whose every message is the owner's stops a job; tell the asker so. |
 | `no-job` | No such job, or no starting or running job of that item; read the item or the job again. |
 | status 409, `job <id> is <state>` | The job already ended or stopped; nothing to stop. |

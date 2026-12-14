@@ -40,7 +40,9 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    Host work names none. One change across two or more
    repositories is one item: its repository the one it runs in (the umbrella repository where it has no home of
    its own), its label `repositories` naming every one, comma-separated. Work that is not one change stays one
-   item per repository, tied by a `series=<name>` label.
+   item per repository, tied by a `series=<name>` label. Where the service that owns the room has a rule of its own
+   for filing the room's work, that rule stands over this step; a `file_item` call made in such a room goes to the
+   queue and scope that service answers, whatever `queueName` names.
 3. The item says three things of itself, and nothing of how the work is done.
    - `goal`: what the work is to reach, in the language the person who asked wrote in, and his own words where his
      wording is itself the requirement. It holds no file name, no repository and no procedure, and it is short enough to read at a glance, since every word agency hands the job opens with it.

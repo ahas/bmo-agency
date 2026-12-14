@@ -1691,7 +1691,7 @@ pub struct FileItem {
   )]
   #[schemars(skip)]
   pub brief: Option<Option<String>>,
-  /// The queue it is filed in.
+  /// The queue it is filed in, unless the room's owning service answers a queue and scope of its own.
   pub queue_name: String,
   /// The repository the work is in, by its internal name, so only that repository's worker takes it;
   /// left out for host work, which is in no repository. One change that reaches two or more repositories is one

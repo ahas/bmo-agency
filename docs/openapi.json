@@ -30043,7 +30043,7 @@
           },
           "queueName": {
             "type": "string",
-            "description": "The queue it is filed in."
+            "description": "The queue it is filed in, unless the room's owning service answers a queue and scope of its own."
           },
           "repository": {
             "type": [
@@ -31839,7 +31839,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service from this turn, with this turn's own messages as the item's conversation: an item the owner asked for opens at once, any other is a draft until it is approved.",
+      "description": "File an item in the job service from this turn, with this turn's own messages as the item's conversation: an item the owner asked for opens at once, any other is a draft until it is approved. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },
