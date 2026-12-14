@@ -32,7 +32,12 @@ pub fn stand(ground: &Ground, front: &Front) {
   let Some(base) = crate::sessions::over_asked(ground, front, VARIABLE, "seats") else {
     return;
   };
-  let over = AgencySeats::new(&base, front.token()).expect("a bound address reads");
+  stand_over(&base, front.token());
+}
+
+/// Has the pipeline reach its seats over the slot routes of the agency at `base`.
+pub(crate) fn stand_over(base: &str, token: &str) {
+  let over = AgencySeats::new(base, token).expect("a bound address reads");
 
   OVER.get_or_init(|| Arc::new(over));
   println!("agency: the jobs' seats are reached over {base}");

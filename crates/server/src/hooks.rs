@@ -367,9 +367,37 @@ pub async fn is_kept<C: sea_orm::ConnectionTrait>(db: &C, point: &str) -> Result
 
 /// Every kept registration registered again, as the server starts: how many were.
 pub async fn restore<C: sea_orm::ConnectionTrait>(hooks: &Hooks, db: &C) -> Result<usize, crate::Refusal> {
+  restored_of(hooks, db, wired().filter(|point| point.kept)).await
+}
+
+/// The kept registrations another process took or let go brought into these hooks, for a process beside the
+/// server: every point no consumer here answers is registered as the store keeps it, and let go where it keeps
+/// none. Answers how many stand.
+pub async fn follow_kept<C: sea_orm::ConnectionTrait>(
+  hooks: &Hooks,
+  db: &C,
+) -> Result<usize, crate::Refusal> {
+  let mut kept = vec![];
+
+  for point in wired().filter(|point| point.kept && !(point.held_here)(hooks)) {
+    if is_kept(db, point.name).await? {
+      kept.push(point);
+    } else {
+      (point.unregister)(hooks);
+    }
+  }
+
+  restored_of(hooks, db, kept.into_iter()).await
+}
+
+async fn restored_of<C: sea_orm::ConnectionTrait>(
+  hooks: &Hooks,
+  db: &C,
+  points: impl Iterator<Item = &'static Wired>,
+) -> Result<usize, crate::Refusal> {
   let mut restored = 0;
 
-  for point in wired().filter(|point| point.kept) {
+  for point in points {
     let Some(text) = crate::queue::settings::get(db, &format!("{KEPT_PREFIX}{}", point.name)).await? else {
       continue;
     };

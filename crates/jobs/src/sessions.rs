@@ -9,8 +9,8 @@ use agency_server::control::{Call, Front};
 use agency_server::herdr_backend::Shared;
 use agency_server::places::Ground;
 use agent_session::{
-  Answer, Apart, Aside, Context, Conversation, Fault, FaultKind, Output, Resume, Scope, Session, SessionId,
-  Sessions, Start, State, Turn, TurnContext, TurnEnd,
+  Answer, Apart, Aside, Context, Conversation, Fault, FaultKind, JobMark, Output, Resume, Scope, Session,
+  SessionId, Sessions, Start, State, Turn, TurnContext, TurnEnd,
 };
 use bmo_agency_client::{
   AgencyClient, Answer as Answered, ClientFailure, FoldAsk, ListSessionsQuery, RoadParts, SessionChange,
@@ -32,7 +32,13 @@ pub enum JobSessions {
 /// Has the pipeline reach its sessions over HTTP, on the front's own control port, where the variable asks.
 pub fn stand(ground: &Arc<Ground>, front: &Front) {
   let Some(base) = over_asked(ground, front, VARIABLE, "sessions") else { return };
-  let over = AgencySessions::new(&base, front.token(), ground.clone()).expect("a bound address reads");
+
+  stand_over(ground, &base, front.token());
+}
+
+/// Has the pipeline reach its sessions over the routes of the agency at `base`.
+pub(crate) fn stand_over(ground: &Arc<Ground>, base: &str, token: &str) {
+  let over = AgencySessions::new(base, token, ground.clone()).expect("a bound address reads");
 
   OVER.get_or_init(|| Arc::new(JobSessions::Over(over)));
   println!("agency: the jobs' sessions are reached over {base}");
@@ -90,6 +96,14 @@ impl JobSessions {
       Self::Over(over) => {
         Ok(over.member(session).await?.turn_going.map(|going| (going.turn_id, going.run)))
       }
+    }
+  }
+
+  /// The routes the sessions are reached by; none where this process stands them.
+  pub(crate) fn over(&self) -> Option<&AgencySessions> {
+    match self {
+      Self::Here(_) => None,
+      Self::Over(over) => Some(over),
     }
   }
 
@@ -193,6 +207,31 @@ impl AgencySessions {
   async fn member(&self, session: &SessionId) -> Result<bmo_agency_client::Session, Fault> {
     self.asked(|| self.client.get_session(&session.0)).await
   }
+
+  /// The end of the job's turn that went out into a session, waited for under its key or answered as kept: a send
+  /// repeated under a key begins no turn of its own.
+  pub(crate) async fn attach(
+    &self,
+    session: &SessionId,
+    job: JobMark,
+    words: String,
+  ) -> Result<TurnEnd, Fault> {
+    let body = TurnSend {
+      prompt: words,
+      key: Some(turn_key(job.job, &session.0)),
+      job: Some(job.job),
+      item: job.item,
+      ..TurnSend::default()
+    };
+    let sent = self.asked(|| self.client.create_sessions_turns(&session.0, &body)).await?;
+
+    ended(sent.end)
+  }
+}
+
+/// The key a job's turn goes out under, its session standing for that one turn.
+pub(crate) fn turn_key(job: i64, session: &str) -> String {
+  format!("job-{job}-{session}")
 }
 
 // A call asked again, for as long as it takes, while agency drains or does not answer: a draining server
@@ -402,7 +441,7 @@ impl Sessions for AgencySessions {
     let session = turn.session.0;
     let body = TurnSend {
       prompt: turn.prompt,
-      key: Some(format!("job-{}-{session}", job.job)),
+      key: Some(turn_key(job.job, &session)),
       job: Some(job.job),
       item: job.item,
       name: Some(work.name.clone()),

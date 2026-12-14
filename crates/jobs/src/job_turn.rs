@@ -103,6 +103,12 @@ pub async fn heard(ground: &Ground, job: i64, moment: Moment) -> Option<Marked> 
       end,
       prefix,
     } => {
+      // A pipeline standing apart outlives agency's restart: it may wait on this very turn under its key, or have
+      // heard its end already.
+      if crate::agency::apart().is_some() && !crate::control::work::end_unheard(ground, job).await {
+        return None;
+      }
+
       if let Some(worked) = &worked {
         job_review::session_picked_up(db, job, worked).await;
       }

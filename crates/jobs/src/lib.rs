@@ -4,6 +4,7 @@
 
 pub mod after_work;
 pub mod agency;
+pub mod apart;
 pub mod clocks;
 pub mod events;
 pub mod item_states;
@@ -68,6 +69,9 @@ use agency_server::places::Ground;
 use agency_server::program::{Above, Asked};
 use tokio::net::TcpListener;
 
+// The module the pipeline's own routes are written in.
+const ROUTES: &str = module_path!();
+
 /// The pipeline as the server program stands it above the service.
 pub struct Pipeline;
 
@@ -99,13 +103,13 @@ impl Above for Pipeline {
   }
 
   fn routes_of(&self) -> Option<&'static str> {
-    Some(module_path!())
+    Some(ROUTES)
   }
 
   fn serve_routes(&self, front: &Arc<Front>, listener: TcpListener) {
     let address = listener.local_addr().expect("a bound listener has an address");
     let own = front
-      .narrowed(module_path!())
+      .narrowed(ROUTES)
       .expect("the linked routes already stood in agency's front")
       .with_address(address);
     let agency = front.address().expect("the control port is bound before the routes are served");

@@ -1,6 +1,6 @@
 [package]
 name = "agency-programs"
-description = "The agency server: the service with the job pipeline over it."
+description = "The agency server, the service with the job pipeline over it, and the pipeline apart."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,11 @@ publish = false
 [[bin]]
 name = "agency-server"
 path = "src/agency-server.rs"
+test = false
+
+[[bin]]
+name = "agency-pipeline"
+path = "src/agency-pipeline.rs"
 test = false
 
 [dependencies]

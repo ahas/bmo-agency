@@ -1023,6 +1023,14 @@ and the turn it carries. The
 pipeline's tests that start the server take `http` where their environment names it, as
 `bmo-testbed cargo test --config 'env.AGENCY_JOB_ROUTES="http"' -p agency-job-checks --test jobs` does.
 
+**The process there is `agency-pipeline`**, on the server's machine and data root: its port is `--port` or
+`AGENCY_PIPELINE_PORT`, the server's control port `AGENCY_CONTROL_PORT` on the loopback, and the token
+`AGENCY_CONTROL_TOKEN`. It reaches sessions, seats, events, a run's cancel, a turn's mark, words for a working turn
+and the turn waits over the server's routes, registers its four points at `POST /job-hooks` (「Hooks」), follows
+the store's kept registrations each minute, reads `job.moment` on from the number kept in the setting
+`job-moments-read`, and runs its take-up and clocks. Started again under a job's turn, it sends that turn's key
+again and writes the end the send answers, the turn going in the job's session or its end kept.
+
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
 the turn's own, every part optional: `name`, the run's name, one agency gives where none is named; `title`,

@@ -71,6 +71,7 @@ repository = "bmo-chat"
 # the executables of agency's tools.
 binaries = [
   "agency-server",
+  "agency-pipeline",
   "bmo-agency",
   "agent-host",
   "pane-head",

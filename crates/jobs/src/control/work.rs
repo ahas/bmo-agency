@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use agent_session::{
-  Apart, JobMark, RoadParts, Scope, SessionId, Sessions, Start, Turn, TurnContext, TurnEnd, WorkParts,
+  Apart, FaultKind, JobMark, RoadParts, Scope, SessionId, Sessions, Start, Turn, TurnContext, TurnEnd,
+  WorkParts,
 };
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -1546,6 +1547,10 @@ pub async fn resume_launches<S: Sessions + 'static>(
       continue;
     }
 
+    if reattached(ground, id).await {
+      continue;
+    }
+
     if let Some(run_name) = run_name.as_deref().filter(|name| !name.is_empty())
       && agency_server::turn_pickup::kept(&ground.db, run_name).await
     {
@@ -1582,6 +1587,92 @@ pub async fn resume_launches<S: Sessions + 'static>(
   }
 
   resumed
+}
+
+/// Whether the end of the job's turn is still to be heard: no turn of the job is carried here and the run its
+/// last turn opened stands open.
+pub(crate) async fn end_unheard(ground: &Ground, id: i64) -> bool {
+  if is_carrying(id) {
+    return false;
+  }
+
+  let Ok((member, _)) = job(&ground.db, id).await else { return false };
+
+  run_open(&ground.db, member["runId"].as_i64()).await
+}
+
+// Whether the run the ledger holds under this number stands open.
+async fn run_open(db: &sea_orm::DatabaseConnection, run: Option<i64>) -> bool {
+  match run.filter(|run| *run > 0) {
+    Some(run) => run_ledger::read(db, run)
+      .await
+      .map(|held| held.is_some_and(|held| held.finished_at.is_none()))
+      .unwrap_or(false),
+    None => false,
+  }
+}
+
+// Where the pipeline stands apart and was started again under a job's turn, agency carries the turn on: it goes
+// in the job's session under the job's run name, or ended there while nothing here heard it. The job is then
+// carried again, waiting on that turn under the key it went out under, and its end written as a turn picked up
+// is. Answers whether the job's turn is so followed, or cannot yet be told apart from one that is.
+async fn reattached(ground: &Ground, id: i64) -> bool {
+  if crate::agency::apart().is_none() {
+    return false;
+  }
+
+  let Some(sessions) = sessions::of_ground(ground) else { return false };
+  let Ok((member, prompt)) = job(&ground.db, id).await else { return false };
+  let named = |field: &str| member[field].as_str().filter(|text| !text.is_empty()).map(str::to_owned);
+  let (Some("running"), Some(session), Some(run_name)) =
+    (member["state"].as_str(), named("sessionId"), named("runName"))
+  else {
+    return false;
+  };
+  let session = SessionId(session);
+  let going = match sessions.turn_going(&session).await {
+    Ok(going) => going.is_some_and(|(_, run)| run == run_name),
+    Err(fault) if fault.kind == FaultKind::Unknown => false,
+    Err(fault) => {
+      eprintln!("job {id}: left as it stands, its session not read: {}", fault.message);
+      return true;
+    }
+  };
+  let key = sessions::turn_key(id, &session.0);
+  let ended = !going
+    && run_open(&ground.db, member["runId"].as_i64()).await
+    && agency_server::turn_keys::kept(&ground.db, &session.0, &key).await.is_some();
+
+  if !going && !ended {
+    return false;
+  }
+
+  let carried = Carrying::of(id);
+  let ground = sessions.ground();
+  let mark = JobMark {
+    job: id,
+    item: member["itemId"].as_i64(),
+  };
+  let words = kept_turn_words(&ground.db, id).await.unwrap_or(prompt);
+
+  println!("job {id}: its turn in {} is waited on again", session.0);
+
+  tokio::spawn(async move {
+    let _carried = carried;
+    let Some(over) = sessions.over() else { return };
+    let end = match over.attach(&session, mark, words).await {
+      Ok(end) => end,
+      Err(fault) => TurnEnd::failed(run_name, fault.message, None),
+    };
+
+    if let Some(road) = roads_kept(&ground, id).await.and_then(|(roads, _)| roads.last().cloned()) {
+      crate::job_review::session_left(&ground.db, id, &road.0, &end).await;
+    }
+
+    job_turn_ended(&ground, id, end).await;
+  });
+
+  true
 }
 
 // A job's turn carried again from the words its row keeps, the job marked carried meanwhile: a job that never
@@ -2093,7 +2184,7 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
     let started_at: i64 = row.try_get("", "started_at")?;
     let state: String = row.try_get("", "state")?;
 
-    if now - started_at < REAP_GRACE_MS || is_carrying(id) {
+    if now - started_at < REAP_GRACE_MS || is_carrying(id) || reattached(ground, id).await {
       continue;
     }
 
