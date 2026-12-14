@@ -7,12 +7,8 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad};
 use crate::hooks::{Remote, wired, wired_named};
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
 
 fn point_named(name: &str) -> Result<&'static crate::hooks::Wired, Refused> {
   wired_named(name)

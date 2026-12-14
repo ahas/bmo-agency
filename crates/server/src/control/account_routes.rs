@@ -22,14 +22,10 @@ use cache_siren::claude::MODE as CLAUDE_CODE_MODE;
 
 use super::claude_accounts::{Judging, accounts, login_homes};
 use super::fallback::{account_balance, account_headlines};
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad};
 use crate::door::record::SessionUsage;
 use crate::now_ms;
 use crate::rest::{RestKind, rest_until_after, tell_silence, write_rest};
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
 
 /// A done job's session usage, as its answer reported it on the login.
 #[derive(Deserialize)]

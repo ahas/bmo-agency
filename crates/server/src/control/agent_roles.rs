@@ -15,7 +15,7 @@ use regex::Regex;
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, unprocessable};
 use crate::access::Acting;
 use crate::agent_roles::{self, AgentRole};
 use crate::lines::{Trees, agent_plugin};
@@ -35,10 +35,6 @@ static NAME: LazyLock<Regex> =
 
 // The lines a role may name: every line agency carries but the supervisors' and the gate's.
 const NOT_A_ROLES_LINE: [&str; 2] = ["chat", "gate"];
-
-fn unprocessable(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error)
-}
 
 fn unknown(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, fill_marks(&CONTROL_WORDS.agent_roles.unknown, &[("name", name)]))

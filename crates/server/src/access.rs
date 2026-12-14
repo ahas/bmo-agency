@@ -10,7 +10,7 @@
 
 use axum::http::{Method, StatusCode};
 
-use crate::control::{Bearer, Call, Refused};
+use crate::control::{Bearer, Call, Refused, forbidden};
 use crate::places::Ground;
 use crate::relations::Kind;
 
@@ -195,11 +195,6 @@ pub(crate) async fn judge_as(
     )),
     Row::Unnamed | Row::Unjudged => Ok(()),
   }
-}
-
-/// A member's refusal, saying what was asked and why.
-fn forbidden(error: String) -> Refused {
-  Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
 }
 
 /// Whether work held by an account may stand on a repository (docs/api.md, 「assignments and jobs」): a holder's

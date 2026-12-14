@@ -19,7 +19,7 @@ use bmo_agency_client::{Usage, UsageGroup};
 use serde_json::{Value, json};
 
 use super::claude_accounts::Judging;
-use super::{Call, Refused, Route, answer, whole};
+use super::{Call, Refused, Route, answer, bad, ok, text, whole};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::queue::paths::resolve;
@@ -33,24 +33,8 @@ use crate::rest::{
   write_rest,
 };
 
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
-
-fn ok() -> Response {
-  answer(StatusCode::OK, json!({ "ok": true }))
-}
-
 fn job_of(value: Option<&Value>) -> Result<i64, Refused> {
   value.and_then(whole).ok_or_else(|| bad("job (a whole number) is required"))
-}
-
-fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str, Refused> {
-  body
-    .get(field)
-    .and_then(Value::as_str)
-    .filter(|value| !value.is_empty())
-    .ok_or_else(|| bad(format!("{field} (string) is required")))
 }
 
 fn names(body: &Value, field: &str) -> Vec<String> {

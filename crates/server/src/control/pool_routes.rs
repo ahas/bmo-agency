@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use bmo_chat::{ErrorCode, WireError};
 use serde_json::{Value, json};
 
-use super::{Bearer, Call, Refused, Route, answer, whole};
+use super::{Bearer, Call, Refused, Route, answer, bad, demand, text, whole};
 use crate::agent_roles;
 use crate::now_ms;
 use crate::order_run::dispatch::{
@@ -22,10 +22,6 @@ use crate::order_run::places::{self, Held};
 use crate::places::{Ground, dev};
 use crate::watches::links::checkout_shadow;
 
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
-
 // A place named in a path: a checkout path is one segment of it, percent-encoded, which the front decodes.
 fn place_named(call: &Call) -> String {
   call.param("placeId").unwrap_or_default().to_owned()
@@ -34,14 +30,6 @@ fn place_named(call: &Call) -> String {
 // A slot step that did not go through, in the line's own words.
 fn refused(fault: dispatch::Fault) -> Refused {
   Refused::new(StatusCode::UNPROCESSABLE_ENTITY, fault)
-}
-
-fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str, Refused> {
-  body
-    .get(field)
-    .and_then(Value::as_str)
-    .filter(|value| !value.is_empty())
-    .ok_or_else(|| bad(format!("{field} (string) is required")))
 }
 
 fn optional<'a>(body: &'a Value, field: &str) -> Option<&'a str> {
@@ -271,17 +259,9 @@ impl Route for SlotMove {
       None => {
         // The demands of the caller's own an admission names: one granted the slot stands on, or the run's
         // demand the slot's own is asked within.
-        let demand = |field: &str| match body.get(field) {
-          None | Some(Value::Null) => Ok(None),
-          Some(value) => value
-            .as_i64()
-            .filter(|id| *id > 0)
-            .map(Some)
-            .ok_or_else(|| bad(format!("{field} is the id of a demand the arbiter's master granted"))),
-        };
         let ask = crate::cards::Ask {
-          own: demand("demandId")?,
-          within: demand("within")?,
+          own: demand(&body, "demandId")?,
+          within: demand(&body, "within")?,
           terms: crate::cards::terms(
             super::session_ops::card_rank(&body)?,
             super::session_ops::card_pool(&body)?,

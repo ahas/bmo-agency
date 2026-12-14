@@ -7,7 +7,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, forbidden, query_text};
 use crate::access::Acting;
 use crate::peers::PeerFault;
 use crate::person_nodes::{self, Marks, PersonNode, Setter};
@@ -119,10 +119,6 @@ async fn may_clear(
   };
 
   person_nodes::may_clear(setter, account, Some(&held), heads).map_err(refused)
-}
-
-fn forbidden(why: String) -> Refused {
-  Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden")
 }
 
 /// Whether the person heads any of `units`, as the chain answers each unit's link.
@@ -268,7 +264,7 @@ impl Route for ClearPersonNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let account = account_of(&call)?;
-    let node = given(&call, "node");
+    let node = query_text(&call, "node");
     let setter = setter_of(&call, node.as_deref()).await?;
 
     may_clear(call.ground(), setter, &account, node.as_deref()).await?;
@@ -291,10 +287,6 @@ impl Route for ClearPersonNode {
 
 crate::moved!(ClearPersonNode);
 
-fn given(call: &Call, name: &str) -> Option<String> {
-  call.query(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())
-}
-
 /// `GET /nodes/{nodeName}/access`: whose node it is, and whether a caller named as `agent` reaches it. The
 /// `agent` may stand out: the node service's owners' read wants the owners alone and names no tool session.
 pub struct NodeAccess;
@@ -310,9 +302,9 @@ impl Route for NodeAccess {
       .filter(|node| !node.is_empty())
       .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "a node is required"))?
       .to_owned();
-    let agent = given(&call, "agent");
-    let role = given(&call, "role");
-    let checkout = given(&call, "checkout");
+    let agent = query_text(&call, "agent");
+    let role = query_text(&call, "role");
+    let checkout = query_text(&call, "checkout");
     let caller = person_nodes::Caller {
       agent: agent.as_deref().unwrap_or_default(),
       role: role.as_deref(),
@@ -348,7 +340,7 @@ impl Route for NodeReach {
       Refused::new(StatusCode::BAD_REQUEST, "account must be a positive decimal account id")
         .with_code("bad-request")
     };
-    let account = given(&call, "account").ok_or_else(no_account)?;
+    let account = query_text(&call, "account").ok_or_else(no_account)?;
 
     if account.parse::<i64>().ok().filter(|id| *id > 0).is_none() {
       return Err(no_account());
@@ -463,7 +455,7 @@ impl Route for ClearUnitNode {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let unit = unit_of(&call)?;
-    let node = given(&call, "node")
+    let node = query_text(&call, "node")
       .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "node is required").with_field("node"))?;
     let setter = setter_of(&call, Some(&node)).await?;
 

@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use store::{all, one};
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad, read_body};
 use crate::door::tool_clock::ClockNote;
 use crate::run_ledger;
 use crate::run_log::lines::{LINE_STATES, Line};
@@ -145,10 +145,6 @@ async fn line_of(
     },
     "metadata": metadata.unwrap_or(Value::Null),
   }))
-}
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
 }
 
 // A query parameter read as a whole number, none where it is left out or reads as none.
@@ -548,10 +544,6 @@ fn job_of(call: &Call) -> Result<i64, Refused> {
     .param("job")
     .and_then(|job| job.parse().ok())
     .ok_or_else(|| bad("a job's id is a whole number"))
-}
-
-async fn read_body<T: DeserializeOwned>(call: &mut Call, what: &str) -> Result<T, Refused> {
-  serde_json::from_value(call.body().await?).map_err(|error| bad(format!("{what}: {error}")))
 }
 
 // The agents whose lines a member reaches among those the job wrote, as the reached-names read a job's

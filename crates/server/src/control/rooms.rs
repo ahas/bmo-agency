@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use bmo_agency_client::{RoomMoveAsk, RoomMoved};
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer, whole};
+use super::{Call, Refused, Route, answer, bad, whole};
 use crate::rooms::MessageMove;
 
 /// A room's rows forgotten, or counted.
@@ -67,10 +67,6 @@ impl Route for RoomHolding {
 }
 
 crate::moved!(RoomHolding);
-
-fn bad(sentence: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, sentence)
-}
 
 /// A room moved to another number, with how its messages' numbers changed.
 pub struct RoomMove;

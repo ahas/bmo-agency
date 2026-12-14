@@ -10,7 +10,7 @@ use axum::http::{Method, StatusCode};
 use bmo_chain::{Chain, Designed};
 use tool_call::account_service::{AccountService, Mode, NAMESPACE};
 
-use crate::control::Refused;
+use crate::control::{Refused, forbidden};
 use crate::places::Ground;
 
 /// The unit's own relations, compiled into the binary.
@@ -70,10 +70,6 @@ impl Door {
       object: format!("{NAMESPACE}/route:{segment}"),
     }
   }
-}
-
-fn forbidden(error: String) -> Refused {
-  Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
 }
 
 /// The unit a key belongs to, where it holds the door and, naming `person`, may act for them: refused 403 for a key

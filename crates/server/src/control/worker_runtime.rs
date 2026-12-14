@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad, read_body};
 use crate::lines::prefix::touches_prefix;
 use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::{rules_of, worker_run};
@@ -25,10 +25,6 @@ use crate::places::{AgentRow, dev};
 use crate::worker_session::held::{self, SessionRun};
 use crate::worker_session::{PROVIDER, records};
 
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
-
 // The repository the path names.
 fn worker_of(call: &Call) -> Result<String, Refused> {
   call
@@ -36,10 +32,6 @@ fn worker_of(call: &Call) -> Result<String, Refused> {
     .filter(|repository| !repository.is_empty())
     .map(str::to_owned)
     .ok_or_else(|| bad("a repository's name is required"))
-}
-
-async fn read_body<T: DeserializeOwned>(call: &mut Call, what: &str) -> Result<T, Refused> {
-  serde_json::from_value(call.body().await?).map_err(|error| bad(format!("{what}: {error}")))
 }
 
 /// A handover as the job's runner asks it.

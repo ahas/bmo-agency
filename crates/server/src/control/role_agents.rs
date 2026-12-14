@@ -12,7 +12,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::claude_accounts::Judging;
-use super::{Call, Refused, Route, answer, whole};
+use super::{Call, Refused, Route, answer, unprocessable, whole};
 use crate::access::Acting;
 use crate::agent_roles::{self, AgentRole};
 use crate::now_ms;
@@ -23,10 +23,6 @@ use crate::role_agents::{self, RoleAgent};
 
 static NAME: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(&ROLES.name_pattern).expect("the policy's role name pattern reads"));
-
-fn unprocessable(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error)
-}
 
 fn unknown(name: &str) -> Refused {
   Refused::new(

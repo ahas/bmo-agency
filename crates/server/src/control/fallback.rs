@@ -19,7 +19,7 @@ use super::claude_accounts::{
   self, Account, CredentialKind, EndpointModels, Judging, SEED_ACCOUNT, accounts, walk_for_user,
 };
 use super::harness::{missing, named};
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad};
 use crate::access::Acting;
 
 /// One slot's two headline windows, the session's and the week's, as the provider picks them out of every
@@ -245,10 +245,6 @@ impl Route for FallbackView {
 }
 
 crate::moved!(FallbackView);
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::failed(error.into())
-}
 
 // An account's secret not resolved: a name the caller fixes.
 fn secret_refused(refused: SecretRefused) -> Refused {

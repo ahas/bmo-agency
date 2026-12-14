@@ -7,7 +7,7 @@ use axum::response::Response;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad};
 use crate::relays::{self, HANDED, OPENED, Verdict};
 
 #[derive(Deserialize)]
@@ -28,10 +28,6 @@ struct Line {
   to: String,
   room: i64,
   text: String,
-}
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
 }
 
 fn named(value: &str, field: &str) -> Result<String, Refused> {

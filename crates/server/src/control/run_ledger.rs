@@ -19,12 +19,8 @@ use serde_json::{Value, json};
 use store::{all, one};
 
 use super::supervisor_reset::to_its_end;
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad, query_flag, query_number, query_text, read_body};
 use crate::run_ledger::{self, Closing, Launch, NotClosed, NotLaunched, Opening, SearchId};
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
 
 /// One run as the boundary answers it.
 fn member(run: &run_ledger::Run) -> Value {
@@ -70,10 +66,6 @@ fn id_of(call: &Call) -> Result<i64, Refused> {
 
 fn nothing_held(id: i64) -> Response {
   WireError::new(ErrorCode::NotFound, format!("the ledger holds no run {id}")).into_response()
-}
-
-async fn read_body<T: DeserializeOwned>(call: &mut Call, what: &str) -> Result<T, Refused> {
-  serde_json::from_value(call.body().await?).map_err(|error| bad(format!("{what}: {error}")))
 }
 
 /// A run opened.
@@ -170,30 +162,17 @@ const FILTERS: [&str; 12] = [
 
 // What a list of runs is narrowed by, as the query names it.
 fn list_search(call: &Call) -> Result<run_ledger::Search, Refused> {
-  let named =
-    |name: &str| call.query(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
-  let number = |name: &str| {
-    named(name)
-      .map(|value| value.parse::<i64>().map_err(|_| bad(format!("{name} is a whole number"))))
-      .transpose()
-  };
-  let live = named("live")
-    .map(|value| match value.as_str() {
-      "true" => Ok(true),
-      "false" => Ok(false),
-      _ => Err(bad("live is true or false")),
-    })
-    .transpose()?;
+  let live = query_flag(call, "live")?;
 
   Ok(run_ledger::Search {
-    after: number("after")?,
-    before: number("before")?,
-    limit: number("limit")?.unwrap_or(50).clamp(1, 500),
+    after: query_number(call, "after")?,
+    before: query_number(call, "before")?,
+    limit: query_number(call, "limit")?.unwrap_or(50).clamp(1, 500),
     live,
-    agent: named("agentName"),
-    room: number("roomId")?,
-    round: named("round"),
-    names: named("names")
+    agent: query_text(call, "agentName"),
+    room: query_number(call, "roomId")?,
+    round: query_text(call, "round"),
+    names: query_text(call, "names")
       .map(|names| {
         names
           .split(',')

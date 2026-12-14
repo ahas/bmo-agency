@@ -7,17 +7,13 @@ use axum::response::Response;
 use serde_json::{Value, json};
 
 use super::role_agents::{Standing, judged, view};
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, forbidden};
 
 use crate::access::Acting;
 use crate::agent_roles;
 use crate::organisation::declared::{PLATFORM, locked_above, unit_link};
 use crate::places::Ground;
 use crate::role_agents::{self, Group, RoleAgent};
-
-fn forbidden(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
-}
 
 fn not_found(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("No declaration is named {name}.")).with_code("not-found")

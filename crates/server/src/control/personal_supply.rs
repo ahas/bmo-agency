@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use store::{all, one, run};
 
 use super::claude_account_changes::plain_secret;
-use super::{Call, Refused, Route, answer, whole};
+use super::{Call, Refused, Route, answer, forbidden, whole};
 use crate::access::Acting;
 use crate::now_ms;
 
@@ -23,10 +23,6 @@ const CLAUDE_CODE_ROAD: &str = "claude-code";
 
 fn words() -> &'static PersonalSupplyWords {
   &CONTROL_WORDS.personal_supply
-}
-
-fn forbidden(why: &str) -> Refused {
-  Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden")
 }
 
 // The person a call on their own keys acts for, or the refusal of a call naming none.

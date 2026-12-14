@@ -95,6 +95,7 @@ use axum::response::{IntoResponse, Json, Response};
 use harness_providers::Machine;
 use policy::control_words::CONTROL_WORDS;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
@@ -592,9 +593,78 @@ pub fn whole(value: &Value) -> Option<i64> {
     .or_else(|| value.as_f64().filter(|number| number.fract() == 0.0).map(|number| number as i64))
 }
 
+/// A 400 refusal in the route's own words.
+pub fn bad(error: impl Into<String>) -> Refused {
+  Refused::new(StatusCode::BAD_REQUEST, error)
+}
+
+/// A 422 refusal in the route's own words.
+pub fn unprocessable(error: impl Into<String>) -> Refused {
+  Refused::new(StatusCode::UNPROCESSABLE_ENTITY, error)
+}
+
+/// A 403 refusal under the code `forbidden`.
+pub fn forbidden(error: impl Into<String>) -> Refused {
+  Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
+}
+
+// The text a body must carry under `field`.
+fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str, Refused> {
+  body
+    .get(field)
+    .and_then(Value::as_str)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| bad(format!("{field} (string) is required")))
+}
+
+// The body read as a `T`, refused under the name `what` where it does not read as one.
+async fn read_body<T: DeserializeOwned>(call: &mut Call, what: &str) -> Result<T, Refused> {
+  serde_json::from_value(call.body().await?).map_err(|error| bad(format!("{what}: {error}")))
+}
+
+// The id of a demand the body names under `field`, none where it names none.
+fn demand(body: &Value, field: &str) -> Result<Option<i64>, Refused> {
+  match body.get(field) {
+    None | Some(Value::Null) => Ok(None),
+    Some(value) => value
+      .as_i64()
+      .filter(|id| *id > 0)
+      .map(Some)
+      .ok_or_else(|| bad(format!("{field} is the id of a demand the arbiter's master granted"))),
+  }
+}
+
+/// A query parameter's trimmed text, none where it is left out or blank.
+pub fn query_text(call: &Call, name: &str) -> Option<String> {
+  call.query(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())
+}
+
+/// A query parameter as a whole number, refused where it reads as none.
+pub fn query_number(call: &Call, name: &str) -> Result<Option<i64>, Refused> {
+  query_text(call, name)
+    .map(|value| value.parse::<i64>().map_err(|_| bad(format!("{name} is a whole number"))))
+    .transpose()
+}
+
+/// A query parameter as `true` or `false`, refused where it is neither.
+pub fn query_flag(call: &Call, name: &str) -> Result<Option<bool>, Refused> {
+  query_text(call, name)
+    .map(|value| match value.as_str() {
+      "true" => Ok(true),
+      "false" => Ok(false),
+      _ => Err(bad(format!("{name} is true or false"))),
+    })
+    .transpose()
+}
+
 /// An answer: a JSON body under a status.
 pub fn answer(status: StatusCode, body: Value) -> Response {
   (status, Json(body)).into_response()
+}
+
+// The answer of a route that has only to say it is done.
+fn ok() -> Response {
+  answer(StatusCode::OK, json!({ "ok": true }))
 }
 
 type Routes = HashMap<Method, matchit::Router<&'static dyn Answers>>;

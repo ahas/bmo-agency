@@ -12,13 +12,9 @@ use super::claude_accounts::Judging;
 use super::custom_providers::{self, Custom};
 use super::fault::Fault;
 use super::harness::{self, named, provider_enabled, set_provider_enabled};
-use super::{Call, Refused, Route, answer, registry};
+use super::{Call, Refused, Route, answer, bad, registry};
 use crate::places::Ground;
 use crate::queue::pins::pin_choice;
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
 
 /// One provider as the routes answer it: its switch, its declaration, why it cannot answer now and what it has
 /// left as an order reads it.

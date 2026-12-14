@@ -23,7 +23,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer};
+use super::{Call, Refused, Route, answer, bad, demand, ok, text};
 use crate::herdr_backend::Shared;
 use crate::lines::Trees;
 use crate::lines::runner;
@@ -337,24 +337,12 @@ pub fn state_value(state: &State) -> Value {
   })
 }
 
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
-
 // The turn a path names, or why it names none.
 fn turn_asked(call: &Call) -> Result<i64, Refused> {
   call
     .param("turnId")
     .and_then(|id| id.trim().parse::<i64>().ok())
     .ok_or_else(|| bad("turnId (a whole number) is required"))
-}
-
-fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str, Refused> {
-  body
-    .get(field)
-    .and_then(Value::as_str)
-    .filter(|value| !value.is_empty())
-    .ok_or_else(|| bad(format!("{field} (string) is required")))
 }
 
 /// The scope a start's body names, or why it does not read as one.
@@ -411,10 +399,6 @@ pub fn scope_read(body: &Value) -> Result<Scope, Refused> {
     }
     _ => Err(bad("scope.kind is agent, room, own-room, role or conversation")),
   }
-}
-
-fn ok() -> Response {
-  answer(StatusCode::OK, json!({ "ok": true }))
 }
 
 /// The word a session's scope goes by across the boundary.
@@ -596,25 +580,16 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
     Some(_) => return Err(bad("fresh is true or false")),
   };
 
-  // The demands of the caller's own a registration whose engine the arbiter stands runs on: one granted to
-  // stand on, or the run's demand each turn's own is asked within (docs/own-llm.md, 「An engine the arbiter
-  // stands」).
-  let demand = |field: &str| match body.get(field) {
-    None | Some(Value::Null) => Ok(None),
-    Some(value) => value
-      .as_i64()
-      .filter(|id| *id > 0)
-      .map(Some)
-      .ok_or_else(|| bad(format!("{field} is the id of a demand the arbiter's master granted"))),
-  };
-
   Ok(Apart {
     line,
     system_prompt,
     labels,
     tools_allowed,
-    demand: demand("demandId")?,
-    within: demand("within")?,
+    // The demands of the caller's own a registration whose engine the arbiter stands runs on: one granted to
+    // stand on, or the run's demand each turn's own is asked within (docs/own-llm.md, 「An engine the arbiter
+    // stands」).
+    demand: demand(body, "demandId")?,
+    within: demand(body, "within")?,
     card_rank: card_rank(body)?,
     card_pool: card_pool(body)?,
     resume: continues,
