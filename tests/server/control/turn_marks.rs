@@ -1,10 +1,7 @@
-//! The turn mark a supervisor's program carries, read (docs/api.md, 「turn-marks」): by its route, and by the
-//! shell hook's own process, which lets what a supervisor is refused through in the owner's turn alone.
+//! The turn mark a supervisor's program carries, read by its route (docs/api.md, 「turn-marks」).
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::Arc;
 
 use agency_server::control::{Front, router};
@@ -133,69 +130,4 @@ async fn a_session_token_reads_the_marks_of_its_own_supervisor_s_places_alone() 
   assert_eq!(read_as(port, room, "unknown").await.0, 401);
 
   turn_marks::ended(room, "run-reader");
-}
-
-// Whether the hook's own process refuses a command that stops a process, for a program standing in `place` and
-// holding `token` in the variable named.
-async fn hook_refuses(port: u16, (variable, token): (&str, &str), data: &Path, place: &str) -> bool {
-  let call = json!({ "tool_name": "Bash", "tool_input": { "command": "systemctl --user stop x" } });
-  let mut hook = std::process::Command::new(crate::support::binary::path("bmo-agency"));
-
-  hook
-    .args(["agent-status", "shell", "--refuse-claude", "--place"])
-    .arg(data.join("agent-places").join(place))
-    .env_clear()
-    .env("PATH", "/usr/bin:/bin")
-    .env("HOME", data)
-    .env("BMO_DATA_DIR", data)
-    .env("AGENCY_CONTROL_PORT", port.to_string())
-    .env(variable, token)
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped());
-
-  let done = tokio::task::spawn_blocking(move || {
-    let mut running = hook.spawn().unwrap();
-
-    running.stdin.take().unwrap().write_all(call.to_string().as_bytes()).unwrap();
-    running.wait_with_output().unwrap()
-  })
-  .await
-  .unwrap();
-  let said: Value = serde_json::from_slice(&done.stdout).unwrap();
-
-  said["hookSpecificOutput"]["permissionDecision"] == "deny"
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_shell_hook_opens_in_the_owner_s_turn_and_stays_shut_in_every_other_case() {
-  let scratch = Scratch::new().await;
-  let home = tempfile::tempdir().unwrap();
-  let data = tempfile::tempdir().unwrap();
-  let port = standing(&scratch, home.path()).await;
-  let place = "hooked";
-  // A supervisor's program holds its session token and no control token.
-  let own = ("BMO_MCP_TOKEN", "hooked-token");
-
-  assert!(hook_refuses(port, own, data.path(), place).await, "no turn is carried");
-
-  for (turn, refused) in [(mark(true, &[7]), false), (mark(true, &[]), true), (mark(false, &[7]), true)] {
-    turn_marks::carrying(place, "run-hooked", turn.clone());
-
-    assert_eq!(hook_refuses(port, own, data.path(), place).await, refused, "{turn:?}");
-  }
-
-  turn_marks::carrying(place, "run-hooked", mark(true, &[7]));
-
-  assert!(!hook_refuses(port, ("AGENCY_CONTROL_TOKEN", TOKEN), data.path(), place).await);
-
-  for token in ["worker-token", "unknown"] {
-    assert!(hook_refuses(port, ("BMO_MCP_TOKEN", token), data.path(), place).await, "{token}");
-  }
-
-  // A port nothing listens on: one bound and let go.
-  let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
-
-  assert!(hook_refuses(gone, own, data.path(), place).await, "no server answers");
-
-  turn_marks::ended(place, "run-hooked");
 }

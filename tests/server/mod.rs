@@ -28,7 +28,6 @@ mod command_reading {
   mod alongside;
   mod habits;
   mod job_guard;
-  mod machine_change;
   mod reading;
   mod records;
   mod removal;

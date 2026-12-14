@@ -23,9 +23,8 @@ use super::removal::removal_refusal;
 use super::saved_values::print_refusal;
 use super::testbed::{Classified, testbed_refusal};
 use super::writes::{
-  Checkouts, DeployTree, ForeignCheckout, Standing, deploy_command_write, deploy_file_write,
-  foreign_command_write, foreign_file_write, foreign_refusal, may_write, sealed_command_write,
-  sealed_file_write, sealed_refusal,
+  Checkouts, DeployTree, Standing, deploy_command_write, deploy_file_write, foreign_command_write,
+  foreign_file_write, foreign_refusal, may_write, sealed_command_write, sealed_file_write, sealed_refusal,
 };
 
 /// The file tools that write, whose calls the guard reads for the file they name, and for the passages an edit
@@ -49,20 +48,10 @@ pub trait JobGround {
   /// The job's own checkout and those it borrowed, every other worker's on the job's machine, and the files its
   /// own folder tracks where that is an umbrella's; none where the job or the store cannot be read.
   fn checkouts(&self) -> impl Future<Output = Checkouts>;
-  /// Every code checkout agency holds on this machine, each as a checkout no supervisor writes in; none where the
-  /// store cannot be read.
-  fn code_checkouts(&self) -> impl Future<Output = Checkouts> {
-    async { Checkouts::default() }
-  }
   /// The deploy tree of every repository agency holds a checkout of on this machine, as its testbed declaration
   /// names it; none where the store cannot be read.
   fn deploy_trees(&self) -> impl Future<Output = Vec<DeployTree>> {
     async { Vec::new() }
-  }
-  /// Whether the turn this program carries now is the owner's own: privileged and answering messages. Not where
-  /// it cannot be read.
-  fn owner_turn(&self) -> impl Future<Output = bool> {
-    async { false }
   }
 }
 
@@ -212,41 +201,18 @@ fn edit_many(file: &str, old: &str, found: usize) -> String {
   )
 }
 
-/// What a refusal of a supervisor's write into a code checkout says.
-pub fn code_refusal(checkout: &ForeignCheckout, why: &str) -> String {
-  format!(
-    "refused: {why} — {cwd} is a checkout of {repository}, and a supervisor writes in a registered repository only where the owner's own message asked for it in this turn: a change of code is otherwise a job's. File it as an item with file_item and launch it, and its close lands it after the check (docs/live-claude-guard.md, 「A supervisor writes in a registered repository only in the owner's turn」).",
-    cwd = checkout.cwd,
-    repository = checkout.repository,
-  )
-}
-
 /// What a refusal of a supervisor's write into a deploy tree says.
 pub fn deploy_refusal(tree: &DeployTree, why: &str) -> String {
   format!(
-    "refused: {why} — {root} is where {repository} stands live, and a supervisor writes there only where the owner's own message asked for it in this turn: a change otherwise lands through a job's close and goes live with its repository's batch deployment, through the testbed's hosted deploy tool (docs/live-claude-guard.md, 「A supervisor writes into a deploy tree only in the owner's turn」).",
+    "refused: {why} — {root} is where {repository} stands live, and a supervisor never writes into a deploy tree by hand: a change goes live once it has landed on main, with its repository's batch deployment, through the testbed's hosted deploy tool (docs/live-claude-guard.md, 「A supervisor never writes into a deploy tree」).",
     root = tree.root,
     repository = tree.repository,
   )
 }
 
-/// Why a supervisor's shell command or file tool's call may not run as asked, or nothing: a command that installs or
-/// stops a process, then a write into a deploy tree or a code checkout agency holds, or a change through git there.
-/// Each of them is let through in a turn of the owner's own, which the ground is asked only once one is decided.
+/// Why a supervisor's shell command or file tool's call may not run as asked, or nothing: a write into a deploy
+/// tree of a repository agency holds, or a change through git there. Nothing opens it.
 pub async fn supervisor_refusal(
-  command: Option<&str>,
-  path: Option<&str>,
-  home: &str,
-  cwd: Option<&str>,
-  ground: &impl JobGround,
-) -> Option<String> {
-  let refused = supervisor_rule(command, path, home, cwd, ground).await?;
-
-  (!ground.owner_turn().await).then_some(refused)
-}
-
-// What the supervisor's rules say of the call, whoever's turn it is.
-async fn supervisor_rule(
   command: Option<&str>,
   path: Option<&str>,
   home: &str,
@@ -257,12 +223,6 @@ async fn supervisor_rule(
     at: cwd.map(str::to_owned),
     home: home.to_owned(),
   };
-  if let Some(command) = command
-    && let Some(refused) = super::machine_change::refused(command)
-  {
-    return Some(refused);
-  }
-
   let trees = ground.deploy_trees().await;
 
   if let Some(path) = path
@@ -271,44 +231,9 @@ async fn supervisor_rule(
     return Some(deploy_refusal(tree, "it edits a file there"));
   }
 
-  if let Some(command) = command
-    && let Some((tree, why)) = deploy_command_write(command, &trees, &standing)
-  {
-    return Some(deploy_refusal(tree, &why));
-  }
+  let (tree, why) = deploy_command_write(command?, &trees, &standing)?;
 
-  let checkouts = ground.code_checkouts().await;
-
-  if checkouts.foreign.is_empty() {
-    return None;
-  }
-
-  if let Some(path) = path {
-    return foreign_file_write(path, &checkouts)
-      .map(|checkout| code_refusal(checkout, "it edits a file there"));
-  }
-
-  let command = command?;
-
-  if let Some((checkout, why)) = foreign_command_write(command, &checkouts, &standing) {
-    return Some(code_refusal(checkout, &why));
-  }
-
-  // A push lands a checkout's commits without a close: refused where it names a code checkout or stands in one.
-  let pushes = super::reading::read_command(command).commands.iter().any(|segment| {
-    super::reading::program_of(&segment.words)
-      .is_some_and(|run| run.program == "git" && run.args.iter().any(|arg| arg == "push"))
-  });
-  let inside = |checkout: &&ForeignCheckout| {
-    command.contains(&checkout.cwd)
-      || cwd.is_some_and(|at| at == checkout.cwd || at.starts_with(&format!("{}/", checkout.cwd)))
-  };
-
-  if pushes && let Some(checkout) = checkouts.foreign.iter().find(inside) {
-    return Some(code_refusal(checkout, "it pushes that checkout's commits"));
-  }
-
-  None
+  Some(deploy_refusal(tree, &why))
 }
 
 /// What a refusal of a command the job has not opened the live-Claude guard for says.

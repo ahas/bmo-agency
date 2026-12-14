@@ -22,8 +22,6 @@ struct Stand {
   opening: Option<i64>,
   checkouts: Checkouts,
   trees: Vec<DeployTree>,
-  owner_turn: bool,
-  asked_owner: Mutex<usize>,
   asked_dirs: Mutex<usize>,
   asked_checkouts: Mutex<usize>,
   recorded: Mutex<Vec<(i64, String)>>,
@@ -54,18 +52,8 @@ impl JobGround for Stand {
     self.checkouts.clone()
   }
 
-  async fn code_checkouts(&self) -> Checkouts {
-    self.checkouts.clone()
-  }
-
   async fn deploy_trees(&self) -> Vec<DeployTree> {
     self.trees.clone()
-  }
-
-  async fn owner_turn(&self) -> bool {
-    *self.asked_owner.lock().unwrap() += 1;
-
-    self.owner_turn
   }
 }
 
@@ -490,7 +478,7 @@ const SUPERVISOR: Refuses = Refuses {
 };
 
 #[tokio::test]
-async fn a_supervisor_writes_in_no_code_checkout_and_reads_and_writes_elsewhere() {
+async fn a_supervisor_writes_commits_and_pushes_in_a_code_checkout() {
   let stand = Stand {
     checkouts: web(),
     ..Stand::default()
@@ -501,37 +489,17 @@ async fn a_supervisor_writes_in_no_code_checkout_and_reads_and_writes_elsewhere(
     "cd /home/tester/repos/web-w2 && git commit -am fix",
     "git -C /home/tester/repos/web-w2 push origin HEAD",
   ] {
-    match answered(command, SUPERVISOR, &stand).await {
-      Answered::Refused(why) => {
-        assert!(why.contains("only where the owner's own message asked for it"), "{why}")
-      }
-      Answered::Sent(sent) => panic!("{command} went through as {sent}"),
-    }
-  }
-
-  for command in [
-    "cat /home/tester/repos/web-w2/README.md",
-    "git -C /home/tester/repos/web-w2 log -3",
-    "echo x > /home/tester/notes/today.md",
-  ] {
     assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
   }
 
-  let refused =
-    shell_hook(&file_call("Edit", "/home/tester/repos/web-w2/src/a.rs"), SUPERVISOR, HOME, &stand)
-      .await
-      .unwrap();
-
-  assert!(refused.contains("a supervisor writes in a registered repository only"), "{refused}");
   assert_eq!(
-    shell_hook(&file_call("Write", "/home/tester/notes/a.md"), SUPERVISOR, HOME, &stand).await,
+    shell_hook(&file_call("Edit", "/home/tester/repos/web-w2/src/a.rs"), SUPERVISOR, HOME, &stand).await,
     None
   );
 }
 
-// Outside the owner's turn a supervisor deploys only through the hosted tool: a shell command or a file tool's
-// call that writes into a repository's deploy tree, by any spelling of its root, is refused, whether or not any
-// code checkout stands; a read of the tree and a write into the data root beside it go through.
+// A supervisor deploys only through the hosted tool: a shell command or a file tool's call that writes into a
+// repository's deploy tree, by any spelling of its root, is refused; a read of the tree and a write into the data root beside it go through.
 #[tokio::test]
 async fn a_supervisor_writes_into_no_deploy_tree() {
   let stand = Stand {
@@ -549,10 +517,7 @@ async fn a_supervisor_writes_into_no_deploy_tree() {
   ] {
     match answered(command, SUPERVISOR, &stand).await {
       Answered::Refused(why) => {
-        assert!(
-          why.contains("a supervisor writes there only where the owner's own message asked"),
-          "{why}"
-        )
+        assert!(why.contains("a supervisor never writes into a deploy tree"), "{why}")
       }
       Answered::Sent(sent) => panic!("{command} went through as {sent}"),
     }
@@ -581,60 +546,18 @@ async fn a_supervisor_writes_into_no_deploy_tree() {
 }
 
 #[tokio::test]
-async fn a_supervisors_kill_or_install_is_refused_and_asks_nobody() {
+async fn a_supervisors_kill_or_install_runs() {
   let stand = Stand::default();
 
-  for command in ["pkill -f bmo-web", "sudo apt-get install -y ffmpeg", "zsh -c 'kill 4242'"] {
-    match answered(command, SUPERVISOR, &stand).await {
-      Answered::Refused(why) => {
-        assert!(why.contains("only where the owner's own message asked for it"), "{command}: {why}")
-      }
-      Answered::Sent(_) => panic!("{command} ran"),
-    }
-  }
-
-  // A supervisor's reading commands, its own environment's installs and the system's verbs run.
-  for command in ["ps -ef", "bmo job stop 7", "$S/venv/bin/pip install -q opencv-python-headless"] {
-    assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
-  }
-}
-
-#[tokio::test]
-async fn a_supervisor_s_refused_steps_go_through_in_the_owner_s_turn() {
-  let stand = Stand {
-    checkouts: web(),
-    trees: vec![DeployTree {
-      repository: "web".to_owned(),
-      root: "/home/tester/.local/share/bmo-web".to_owned(),
-    }],
-    owner_turn: true,
-    ..Stand::default()
-  };
-
-  assert!(matches!(answered("ps -ef", SUPERVISOR, &stand).await, Answered::Sent(_)));
-  assert_eq!(
-    *stand.asked_owner.lock().unwrap(),
-    0,
-    "a command nothing refuses asks nobody whose turn it is"
-  );
-
   for command in [
+    "pkill -x bmo-web",
     "systemctl --user stop x",
-    "cp web /home/tester/.local/share/bmo-web/deploy/bin/web",
-    "cd /home/tester/repos/web-w2 && git commit -am fix",
-    "git -C /home/tester/repos/web-w2 push origin HEAD",
+    "sudo apt-get install -y ffmpeg",
+    "zsh -c 'kill 4242'",
   ] {
     assert!(matches!(answered(command, SUPERVISOR, &stand).await, Answered::Sent(_)), "{command}");
   }
 
-  for path in [
-    "/home/tester/.local/share/bmo-web/deploy/settings.toml",
-    "/home/tester/repos/web-w2/src/a.rs",
-  ] {
-    assert_eq!(shell_hook(&file_call("Edit", path), SUPERVISOR, HOME, &stand).await, None, "{path}");
-  }
-
-  // The owner's turn opens no other guard: Claude Code stays refused on a supervisor's program.
   assert!(matches!(answered("claude -p hi", SUPERVISOR, &stand).await, Answered::Refused(_)));
 }
 

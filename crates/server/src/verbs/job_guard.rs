@@ -2,20 +2,16 @@
 //! `classify` verb for a heavy command, agency's store for the accounts' record directories, the job's
 //! live-Claude opening, its own checkout and the ones it borrowed, the machine's own configuration directory,
 //! and the job service for the job's item. The store is opened once, and only where a reading needs it; one
-//! that cannot be reached answers that nothing is known. Whose turn the program carries is the server's own to
-//! say, asked at its control port with the control token, else the program's own session token; a server that
-//! does not answer leaves it nobody's.
+//! that cannot be reached answers that nothing is known.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
 
-use bmo_agency_client::TurnMark;
 use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 use tokio::sync::OnceCell;
 
-use super::{control_or_run_token, control_port_in, live_claude};
+use super::live_claude;
 use crate::command_reading::job_guard::JobGround;
 use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
@@ -31,15 +27,10 @@ use store::{all, one, run};
 /// The testbed's binary, found on the path as every caller finds it.
 const TESTBED: &str = "bmo-testbed";
 
-// Well inside the hook's own time limit: a hook the program gives up on lets its call run.
-const TURN_MARK_WAIT: Duration = Duration::from_secs(5);
-
 /// The job guard's ground for one call of the hook.
 pub struct StoreGround {
   data_root: PathBuf,
   machine: Machine,
-  // The key of the place the calling program stands in, by which the server keeps its turn's mark.
-  place: Option<String>,
   run: Option<String>,
   store: OnceCell<Option<DatabaseConnection>>,
   job: OnceCell<Option<Job>>,
@@ -53,13 +44,11 @@ struct Job {
 }
 
 impl StoreGround {
-  /// The ground under a data root, for the program standing in the place at `place`, and for the job this process
-  /// runs for where it is a job's.
-  pub fn new(data_root: &Path, machine: Machine, place: &str) -> Self {
+  /// The ground under a data root, for the job this process runs for where it is a job's.
+  pub fn new(data_root: &Path, machine: Machine) -> Self {
     Self {
       data_root: data_root.to_path_buf(),
       machine,
-      place: Path::new(place).file_name().and_then(|key| key.to_str()).map(str::to_owned),
       run: live_claude::job_run(),
       store: OnceCell::new(),
       job: OnceCell::new(),
@@ -164,35 +153,6 @@ impl JobGround for StoreGround {
     }
   }
 
-  async fn owner_turn(&self) -> bool {
-    let (Some(place), Ok(port), Some(token)) =
-      (self.place.as_deref(), control_port_in(&self.data_root), control_or_run_token())
-    else {
-      return false;
-    };
-    let asked = async {
-      reqwest::Client::builder()
-        .no_proxy()
-        .timeout(TURN_MARK_WAIT)
-        .build()?
-        .get(format!("http://127.0.0.1:{port}/turn-marks/{place}"))
-        .bearer_auth(token)
-        .send()
-        .await?
-        .error_for_status()?
-        .json::<TurnMark>()
-        .await
-    };
-
-    match asked.await {
-      Ok(mark) => mark.privileged && !mark.answers.is_empty(),
-      Err(why) => {
-        eprintln!("supervisor-guard: {why}");
-        false
-      }
-    }
-  }
-
   async fn deploy_trees(&self) -> Vec<DeployTree> {
     let (Some(db), Some(home)) = (self.db().await, self.machine.var("HOME").map(Path::new)) else {
       return Vec::new();
@@ -210,33 +170,6 @@ impl JobGround for StoreGround {
         })
       })
       .collect()
-  }
-
-  async fn code_checkouts(&self) -> Checkouts {
-    let Some(db) = self.db().await else { return Checkouts::default() };
-    let known = match workers(db).await {
-      Ok(known) => known,
-      Err(why) => {
-        eprintln!("supervisor-guard: {}", why.detail);
-        return Checkouts::default();
-      }
-    };
-    let path = |checkout: &Worker| resolve(&checkout.cwd).to_string_lossy().into_owned();
-
-    // Every code checkout standing on this machine: a node's stand on other machines, and the built-in worker
-    // is no repository's.
-    Checkouts {
-      foreign: known
-        .iter()
-        .filter(|checkout| !checkout.cwd.is_empty() && checkout.node.is_none())
-        .map(|checkout| ForeignCheckout {
-          worker: checkout.name.clone(),
-          repository: checkout.repository().to_owned(),
-          cwd: path(checkout),
-        })
-        .collect(),
-      ..Checkouts::default()
-    }
   }
 
   async fn checkouts(&self) -> Checkouts {

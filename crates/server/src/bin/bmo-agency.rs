@@ -760,7 +760,7 @@ async fn run(verb: Verb) -> ExitCode {
 
       if asked.kind == SHELL_KIND {
         let home = machine.var("HOME").unwrap_or_default().to_owned();
-        let job = job_guard::StoreGround::new(&data_root, machine, &asked.place);
+        let job = job_guard::StoreGround::new(&data_root, machine);
         let answer = agent_status::shell_hook(&input, asked.refuses, &home, &job).await;
 
         return ended(Ok(answer.into_iter().collect::<Vec<_>>().into()));

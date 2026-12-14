@@ -633,8 +633,7 @@ fn reason_at(
 }
 
 /// A repository's deploy tree on this machine: the root its testbed declaration names, which the testbed's
-/// deployment writes (docs/live-claude-guard.md, 「A supervisor writes into a deploy tree only in the owner's
-/// turn」).
+/// deployment writes (docs/live-claude-guard.md, 「A supervisor never writes into a deploy tree」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeployTree {
   pub repository: String,
