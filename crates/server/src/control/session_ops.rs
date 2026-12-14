@@ -35,7 +35,7 @@ use crate::worker_session::held as held_session;
 use crate::worker_session::held::SessionRun;
 use crate::worker_session::records;
 
-fn backend(call: &Call) -> Result<Shared, Refused> {
+pub fn backend(call: &Call) -> Result<Shared, Refused> {
   call.sessions().ok_or_else(|| {
     Refused::new(StatusCode::SERVICE_UNAVAILABLE, "agency stands no places to carry sessions on")
   })

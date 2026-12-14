@@ -926,6 +926,35 @@ async fn ran_out(
   })
 }
 
+// A verifier's ruling as its write left it: its cost added where the job took it, a failed write said as `what`.
+async fn cost_written(
+  db: &DatabaseConnection,
+  id: i64,
+  spent: Option<Spent>,
+  written: Result<u64, store::Fault>,
+  what: &str,
+) -> Option<()> {
+  match written {
+    Ok(0) => None,
+    Ok(_) => {
+      crate::control::work::add_job_cost(db, id, spent, None).await;
+      Some(())
+    }
+    Err(why) => {
+      eprintln!("job {id}: {what}: {}", why.detail);
+      None
+    }
+  }
+}
+
+// The labels of a report's entry: the heads its job's checkouts stand on.
+async fn head_labels(db: &DatabaseConnection, id: i64, standing: &Standing) -> Value {
+  let mut labels = json!({});
+  tell_heads(&mut labels, held_heads(db, id, standing).await);
+
+  labels
+}
+
 /// The verifier's pass written as the stage's ruling: its report entered, and the close owed where a commit stands
 /// outside its main, or the report put to the final examination where none does, since the verification stands
 /// last and checks the whole work once (docs/job-review.md, 「Stages」).
@@ -979,17 +1008,9 @@ async fn verifier_passed(
   )
   .await;
 
-  match written {
-    Ok(0) => return None,
-    Ok(_) => crate::control::work::add_job_cost(db, id, spent, None).await,
-    Err(why) => {
-      eprintln!("job {id}: the verifier's pass was not written: {}", why.detail);
-      return None;
-    }
-  }
+  cost_written(db, id, spent, written, "the verifier's pass was not written").await?;
 
-  let mut labels = json!({});
-  tell_heads(&mut labels, held_heads(db, id, standing).await);
+  let labels = head_labels(db, id, standing).await;
 
   // Where the verifier's report is the final one, the checks the work named ride under it in the record.
   let written_words = if merges { words.to_owned() } else { with_live_checks(words.to_owned(), &kept) };
@@ -1103,17 +1124,9 @@ async fn verifier_failed(
   )
   .await;
 
-  match written {
-    Ok(0) => return None,
-    Ok(_) => crate::control::work::add_job_cost(db, id, spent, None).await,
-    Err(why) => {
-      eprintln!("job {id}: the verifier's failed verdict was not written: {}", why.detail);
-      return None;
-    }
-  }
+  cost_written(db, id, spent, written, "the verifier's failed verdict was not written").await?;
 
-  let mut labels = json!({});
-  tell_heads(&mut labels, held_heads(db, id, standing).await);
+  let labels = head_labels(db, id, standing).await;
 
   entry(ground.vars(), id, standing, "report", words, &standing.worker, labels).await;
   let mut rejection = json!({});
@@ -1193,17 +1206,10 @@ async fn verifier_examined(
   )
   .await;
 
-  match written {
-    Ok(0) => return None,
-    Ok(_) => crate::control::work::add_job_cost(db, id, spent, None).await,
-    Err(why) => {
-      eprintln!("job {id}: the verifier's failed report was not handed to the orderer: {}", why.detail);
-      return None;
-    }
-  }
+  cost_written(db, id, spent, written, "the verifier's failed report was not handed to the orderer")
+    .await?;
 
-  let mut labels = json!({});
-  tell_heads(&mut labels, held_heads(db, id, standing).await);
+  let labels = head_labels(db, id, standing).await;
 
   entry(ground.vars(), id, standing, "report", &told, &standing.worker, labels).await;
   tell_check(db, ground.vars(), id, &moved, Heard::Report, &Said::Unsaid, None).await;

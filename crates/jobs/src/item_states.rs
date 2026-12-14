@@ -462,7 +462,7 @@ fn waiting_of(item: &Value, record: &[Close]) -> Vec<Value> {
 
 /// The repository a close's entry waits for: the one the entry names, else the one the item is assigned to, which
 /// is how a change in one repository that named none is deployed.
-fn repository_of(close: &Close, item: &Value) -> Option<String> {
+pub(crate) fn repository_of(close: &Close, item: &Value) -> Option<String> {
   close.repository.clone().or_else(|| item["assigneeName"].as_str().map(str::to_owned))
 }
 

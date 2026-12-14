@@ -22,7 +22,7 @@ use policy::worker_words::WORKER_WORDS;
 use store::{all, one};
 
 use crate::job_words;
-use agency_server::control::Refused;
+use agency_server::control::{Refused, bad};
 use agency_server::door::aside;
 use agency_server::door::turn::{AsideOutcome, Overrun, Overtime, Watch};
 use agency_server::herdr_backend::Shared;
@@ -48,10 +48,6 @@ static HANDING: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::
 
 fn handing() -> MutexGuard<'static, HashMap<String, String>> {
   HANDING.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
 }
 
 fn faulted(fault: Fault) -> Refused {

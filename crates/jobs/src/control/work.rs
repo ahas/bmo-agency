@@ -20,7 +20,7 @@ use crate::job_waits;
 use crate::seats;
 use crate::sessions::{self, JobSessions};
 use agency_server::control::session_ops::{WorkAsk, work_of};
-use agency_server::control::{Call, Refused, Route, answer};
+use agency_server::control::{Call, Refused, Route, answer, bad, query_flag, query_number, query_text};
 use agency_server::events::Named;
 use agency_server::herdr_backend::turn_spent;
 use agency_server::now_ms;
@@ -39,10 +39,6 @@ use agency_server::run_ledger::{Closing, NotClosed, Opening, Spent};
 use agency_server::run_log::lines::Line;
 use agency_server::run_log::{AgentKind, RunLog, Target};
 use store::{all, one, run};
-
-fn bad(error: impl Into<String>) -> Refused {
-  Refused::new(StatusCode::BAD_REQUEST, error)
-}
 
 fn missing(what: impl std::fmt::Display) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("no {what} stands"))
@@ -1445,16 +1441,7 @@ impl Drop for Carrying {
 // ended from outside while it waited for a road keeps the end written for it. The job stays carried until its
 // end is written, so no pass that ends a job left running takes it in between.
 async fn launch<S: Sessions + 'static>(ground: Arc<Ground>, sessions: Option<Arc<S>>, id: i64) {
-  let _carried = Carrying::of(id);
-  let ended = launched(&ground, sessions.clone(), id, None).await;
-  let handed = finish(&ground, sessions.clone(), id, ended).await;
-
-  agency_server::places::base_mains::after_turn(&ground);
-  agency_server::places::workspace::after_turn(&ground);
-
-  if let (Some(sessions), Some(handed)) = (sessions, handed) {
-    crate::job_review::carried_on(ground, sessions, id, handed).await;
-  }
+  carry(ground, sessions, id, None).await;
 }
 
 /// A turn a job's review asks for (docs/job-review.md, 「The turns the review asks for」): carried as the job's
@@ -1466,8 +1453,18 @@ pub async fn carry_review_turn<S: Sessions + 'static>(
   id: i64,
   turn: crate::job_review::Turn,
 ) {
+  carry(ground, sessions, id, Some(turn)).await;
+}
+
+// One turn of a job carried, its end written, and the turn its review hands back carried on.
+async fn carry<S: Sessions + 'static>(
+  ground: Arc<Ground>,
+  sessions: Option<Arc<S>>,
+  id: i64,
+  turn: Option<crate::job_review::Turn>,
+) {
   let _carried = Carrying::of(id);
-  let ended = launched(&ground, sessions.clone(), id, Some(turn)).await;
+  let ended = launched(&ground, sessions.clone(), id, turn).await;
   let handed = finish(&ground, sessions.clone(), id, ended).await;
 
   agency_server::places::base_mains::after_turn(&ground);
@@ -1783,15 +1780,7 @@ async fn finish<S: Sessions + 'static>(
 
       // The turn's answer to the stop words is the job's handoff (docs/sessions.md, 「The handoff a job's
       // session leaves」); a turn that ended with none leaves its run log instead.
-      let answer = ended.as_ref().and_then(|(state, outcome, report, _)| {
-        (state == "ended" && outcome.is_none()).then_some(report.as_deref()).flatten()
-      });
-      let handoff = match crate::job_handoff::answered(answer) {
-        Some(handoff) => handoff,
-        None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.no_answer).await,
-      };
-
-      job_handoff_noted(ground, id, &handoff).await;
+      handoff_noted(ground, id, &ended).await;
 
       let spent = ended.and_then(|(_, _, _, spent)| spent);
 
@@ -1845,15 +1834,8 @@ async fn moved_on(
   whole: bool,
 ) -> Option<crate::job_review::Handover> {
   let ended = ended.ok().flatten();
-  let answer = ended.as_ref().and_then(|(state, outcome, report, _)| {
-    (state == "ended" && outcome.is_none()).then_some(report.as_deref()).flatten()
-  });
-  let handoff = match crate::job_handoff::answered(answer) {
-    Some(handoff) => handoff,
-    None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.no_answer).await,
-  };
+  let handoff = handoff_noted(ground, id, &ended).await;
 
-  job_handoff_noted(ground, id, &handoff).await;
   spent_added(&ground.db, id, ended.and_then(|(_, _, _, spent)| spent)).await;
   hold_job(ground, id, None, false).await;
 
@@ -1910,6 +1892,21 @@ async fn spent_added(db: &sea_orm::DatabaseConnection, id: i64, spent: Option<Sp
   {
     eprintln!("job {id}: what its turn spent was not added: {why}");
   }
+}
+
+// The handoff of a turn asked to end, its answer or else the job's run log, noted on the job's item.
+async fn handoff_noted(ground: &Ground, id: i64, ended: &Option<Ended>) -> crate::job_handoff::Handoff {
+  let answer = ended.as_ref().and_then(|(state, outcome, report, _)| {
+    (state == "ended" && outcome.is_none()).then_some(report.as_deref()).flatten()
+  });
+  let handoff = match crate::job_handoff::answered(answer) {
+    Some(handoff) => handoff,
+    None => crate::job_handoff::from_log(ground, id, &JOB_HANDOFF.why.no_answer).await,
+  };
+
+  job_handoff_noted(ground, id, &handoff).await;
+
+  handoff
 }
 
 // A handoff noted on the item of the job it was written for.
@@ -5427,32 +5424,19 @@ fn job_search(call: &Call) -> Result<JobSearch, Refused> {
     return Err(bad(format!("the jobs are not narrowed by {name}")));
   }
 
-  let named =
-    |name: &str| call.query(name).map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
-  let number = |name: &str| {
-    named(name)
-      .map(|value| value.parse::<i64>().map_err(|_| bad(format!("{name} is a whole number"))))
-      .transpose()
-  };
-  let running = named("running")
-    .map(|value| match value.as_str() {
-      "true" => Ok(true),
-      "false" => Ok(false),
-      _ => Err(bad("running is true or false")),
-    })
-    .transpose()?;
-  let limit = match number("limit")? {
+  let running = query_flag(call, "running")?;
+  let limit = match query_number(call, "limit")? {
     Some(limit) if limit < 1 => return Err(bad("limit is a whole number of at least 1")),
     Some(limit) => usize::try_from(limit).unwrap_or(500).min(500),
     None => 50,
   };
 
   Ok(JobSearch {
-    after: number("after")?,
-    before: number("before")?,
+    after: query_number(call, "after")?,
+    before: query_number(call, "before")?,
     limit,
     running,
-    states: named("state")
+    states: query_text(call, "state")
       .map(|states| {
         states
           .split(',')
@@ -5462,12 +5446,12 @@ fn job_search(call: &Call) -> Result<JobSearch, Refused> {
           .collect()
       })
       .unwrap_or_default(),
-    item: number("itemId")?,
-    room: number("roomId")?,
-    repository: named("repositoryName"),
-    worker: named("workerName"),
-    role: named("roleName"),
-    holder: named("holderName"),
+    item: query_number(call, "itemId")?,
+    room: query_number(call, "roomId")?,
+    repository: query_text(call, "repositoryName"),
+    worker: query_text(call, "workerName"),
+    role: query_text(call, "roleName"),
+    holder: query_text(call, "holderName"),
   })
 }
 

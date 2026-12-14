@@ -12,6 +12,7 @@ use policy::job_notices::JOB_NOTICES;
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
+use crate::item_states::repository_of;
 use crate::watches::closes;
 use crate::watches::deploy_stalls;
 use crate::watches::deploy_stalls::{Stall, Wait};
@@ -107,12 +108,6 @@ pub fn why(items: &[i64]) -> String {
     .join(", ");
 
   fill_marks(&JOB_NOTICES.deploy_flush_why, &[("items", &listed)])
-}
-
-// The repository a close's commit waits for: the close's own, else the item's assignee on an item that carries no
-// repository's pair.
-fn repository_of(close: &closes::Close, item: &Value) -> Option<String> {
-  close.repository.clone().or_else(|| item["assigneeName"].as_str().map(str::to_owned))
 }
 
 // What one read of the items under a close leaves: the commits still waiting for each repository, and the entries

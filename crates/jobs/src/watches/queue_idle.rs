@@ -972,30 +972,10 @@ pub async fn tell_agent_refused(
   label: &str,
   why: &str,
 ) -> Result<bool, String> {
-  if Receiver::of(vars).is_none() {
-    return Ok(false);
-  }
+  let notice = |orderer: &Orderer| job_notices::agent_refused(id, label, why, orderer);
+  let said = format!("queue: item #{id} names agent={label}, which no job can run on, owed to its orderer");
 
-  let fault = |why: Refusal| why.detail;
-  let key = format!("{AGENT_TOLD_PREFIX}{id}");
-
-  if settings::get(db, &key).await.map_err(fault)?.as_deref() == Some(label) {
-    return Ok(false);
-  }
-
-  let mut item = item.clone();
-
-  item["id"] = json!(id);
-
-  let orderer = orderer(JobService::of(vars).as_ref(), &item).await?;
-
-  let notice = job_notices::agent_refused(id, label, why, &orderer);
-
-  outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
-  settings::set(db, &key, label).await.map_err(fault)?;
-  println!("queue: item #{id} names agent={label}, which no job can run on, owed to its orderer");
-
-  Ok(true)
+  tell_once(db, vars, id, item, label, AGENT_TOLD_PREFIX, notice, said).await
 }
 
 /// An item whose `role` label names no role agency holds told to its orderer, once for that label, with the roles it
@@ -1008,12 +988,31 @@ pub async fn tell_role_unknown(
   label: &str,
   roles: &[String],
 ) -> Result<bool, String> {
+  let notice = |orderer: &Orderer| job_notices::role_unknown(id, label, roles, orderer);
+  let said =
+    format!("queue: item #{id} names role={label}, which agency does not hold, owed to its orderer");
+
+  tell_once(db, vars, id, item, label, ROLE_TOLD_PREFIX, notice, said).await
+}
+
+// A label told to its item's orderer once, the label told kept by the item under `prefix`.
+#[allow(clippy::too_many_arguments)]
+async fn tell_once(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  id: i64,
+  item: &Value,
+  label: &str,
+  prefix: &str,
+  notice: impl FnOnce(&Orderer) -> Value,
+  said: String,
+) -> Result<bool, String> {
   if Receiver::of(vars).is_none() {
     return Ok(false);
   }
 
   let fault = |why: Refusal| why.detail;
-  let key = format!("{ROLE_TOLD_PREFIX}{id}");
+  let key = format!("{prefix}{id}");
 
   if settings::get(db, &key).await.map_err(fault)?.as_deref() == Some(label) {
     return Ok(false);
@@ -1024,11 +1023,10 @@ pub async fn tell_role_unknown(
   item["id"] = json!(id);
 
   let orderer = orderer(JobService::of(vars).as_ref(), &item).await?;
-  let notice = job_notices::role_unknown(id, label, roles, &orderer);
 
-  outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
+  outbox::owe(db, vars, Notice::instruction(notice(&orderer), Keep::Once)).await?;
   settings::set(db, &key, label).await.map_err(fault)?;
-  println!("queue: item #{id} names role={label}, which agency does not hold, owed to its orderer");
+  println!("{said}");
 
   Ok(true)
 }

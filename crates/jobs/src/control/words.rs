@@ -9,15 +9,10 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 
 use crate::words;
+use agency_server::control::session_ops::backend;
 use agency_server::control::{Call, Refused, Route, answer};
 
 use bmo_agency_client::WordsSent;
-
-fn backend(call: &Call) -> Result<agency_server::herdr_backend::Shared, Refused> {
-  call.sessions().ok_or_else(|| {
-    Refused::new(StatusCode::SERVICE_UNAVAILABLE, "agency stands no places to carry sessions on")
-  })
-}
 
 /// Words said to one run's session, answered with what became of them.
 pub struct RunWords;
