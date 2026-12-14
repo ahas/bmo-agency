@@ -71,7 +71,6 @@ repository = "bmo-chat"
 # the executables of agency's tools.
 binaries = [
   "agency-server",
-  "agency-pipeline",
   "bmo-agency",
   "agent-host",
   "pane-head",
@@ -83,7 +82,6 @@ binaries = [
   "app-put-tool",
   "skill-put-tool",
   "secret-request-tool",
-  "jobs-tool",
   "agents-tool",
   "person-nodes-tool",
   "relay-tool",
@@ -305,17 +303,6 @@ rm -rf tools/secret_request/.placed
 mkdir -p tools/secret_request/.placed
 cp bin/secret-request-tool tools/secret_request/tool.toml tools/secret_request/secret_request.json tools/secret_request/manual.md tools/secret_request/.placed/
 bmo-pocket put tools/secret_request/.placed --placed --service agency --allow room.tools
-'''
-
-[[deploy.step]]
-id = "place-jobs"
-phase = "before-flip"
-command = '''
-set -eu
-rm -rf tools/jobs/.placed
-mkdir -p tools/jobs/.placed
-cp bin/jobs-tool tools/jobs/tool.toml tools/jobs/file_item.json tools/jobs/rewrite_item.json tools/jobs/stop_job.json tools/jobs/move_job.json tools/jobs/review_job.json tools/jobs/manual.md tools/jobs/.placed/
-bmo-pocket put tools/jobs/.placed --placed --service agency --allow jobs.file
 '''
 
 [[deploy.step]]

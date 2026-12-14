@@ -1,8 +1,8 @@
 //! Agency's server as a program: the store settled with the deployment's seeds and the ground stood on it, the places
 //! stood in this machine's herdr, the clocks started, the cache siren's quota source on its loopback port, and the
 //! control routes on the control port under the server's token, for as long as the process runs (docs/api.md). What
-//! stands above the service in the same process, the job pipeline, is handed in (`Above`); run in a process of its
-//! own, it is asked over its routes, and stands on a ground of its own (`apart_ground`).
+//! stands above the service, the job pipeline, runs in a process of its own: it is asked over its routes and stands
+//! on a ground of its own (`apart_ground`). The program also takes it handed in (`Above`), in the server's process.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,6 @@ use policy::keepalive::KEEPALIVE;
 use policy::machine_room::MACHINE_ROOM;
 use policy::sleep::SLEEP;
 use sea_orm::DatabaseConnection;
-use tokio::net::TcpListener;
 use url::Url;
 
 /// The variable naming the quota source's loopback port, and the port it takes where none is named.
@@ -96,9 +95,6 @@ pub trait Above: Send + Sync {
   fn routes_of(&self) -> Option<&'static str> {
     None
   }
-
-  /// Answers its own routes on a listener of its own, agency sending their calls there.
-  fn serve_routes(&self, _front: &Arc<control::Front>, _listener: TcpListener) {}
 }
 
 /// An ask of what stands above, answered.
@@ -232,19 +228,12 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
   // Where the routes of what stands above are answered. Where it stands in a process of its own, nothing of it
   // stands here.
   let routes_of = above.routes_of();
-  let (above, own_routes, away) = match job_routes(ground.vars().get(JOB_ROUTES).map(String::as_str)) {
-    JobRoutes::Here => (above, None, None),
-    JobRoutes::Over => {
-      let listener = control::bind(0).await.map_err(|why| format!("the jobs' routes' port: {why}"))?;
-      let address = listener.local_addr().map_err(|why| why.to_string())?;
-      let to = Url::parse(&format!("http://{address}")).map_err(|why| why.to_string())?;
-
-      (above, Some(listener), Some(to))
-    }
+  let (above, away) = match job_routes(ground.vars().get(JOB_ROUTES).map(String::as_str)) {
+    JobRoutes::Here => (above, None),
     JobRoutes::Apart(to) => {
       let pipeline = AgencyClient::new(to.as_str(), token.clone())?;
 
-      (Arc::new(PipelineApart { pipeline }) as Arc<dyn Above>, None, Some(to))
+      (Arc::new(PipelineApart { pipeline }) as Arc<dyn Above>, Some(to))
     }
   };
 
@@ -311,11 +300,6 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 
   if let Some(sessions) = front.sessions() {
     sessions.number_past_kept().await;
-  }
-
-  // Its routes stand before it takes anything up, so what that publishes already goes over.
-  if let Some(listener) = own_routes {
-    above.serve_routes(&front, listener);
   }
 
   // What stands above takes up what the last process left of its own before the routes stand.
@@ -454,8 +438,6 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 enum JobRoutes {
   // By agency's own front.
   Here,
-  // In this process, on a port of their own.
-  Over,
   // By the process at this address.
   Apart(Url),
 }
@@ -475,11 +457,9 @@ fn job_routes(said: Option<&str>) -> JobRoutes {
 
   match said {
     None | Some("") => JobRoutes::Here,
-    Some("http") => JobRoutes::Over,
     Some(other) => apart(other).map(JobRoutes::Apart).unwrap_or_else(|| {
       eprintln!(
-        "agency: {JOB_ROUTES} reads http, an http://host:port address or nothing: the jobs' routes stay in \
-         process"
+        "agency: {JOB_ROUTES} reads an http://host:port address or nothing: the jobs' routes stay in process"
       );
       JobRoutes::Here
     }),

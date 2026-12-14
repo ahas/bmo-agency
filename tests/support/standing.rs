@@ -46,11 +46,6 @@ impl Standing {
     }
   }
 
-  /// The process the server runs as, for a test that reads what its environment came to.
-  pub fn pid(&self) -> u32 {
-    self.child.id()
-  }
-
   /// Asked to stop as the service manager asks it, by `SIGTERM`, and waited on until it has ended: how it
   /// ended, or none where it stood past `bound`.
   pub fn stop(&mut self, bound: std::time::Duration) -> Option<std::process::ExitStatus> {
@@ -115,42 +110,11 @@ pub fn stand_server_seated(
   command
     .env("AGENCY_CONTROL_PORT", "0")
     .env("AGENCY_QUOTA_PORT", "0")
-    // The roads the run of the suite asks the jobs' sessions, seats and routes to take (docs/api.md, 「Sessions」
-    // and 「The control port」).
-    .envs(
-      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS", "AGENCY_JOB_ROUTES"]
-        .into_iter()
-        .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
-    )
     .envs(variables.iter().copied());
 
   let mut standing = started(command, seat);
 
   standing.port = address_said(&mut standing, "agency: control routes on http://");
-  standing
-}
-
-/// The job pipeline started apart from the agency on `agency_port`, on its data root and store, answering its
-/// routes on `port`, standing once it has taken the jobs up. It stands on the seats its agency's test took.
-pub fn stand_pipeline(
-  home: &Path,
-  data: &Path,
-  store: &str,
-  token: &str,
-  (port, agency_port): (u16, u16),
-  variables: &[(&str, &str)],
-) -> Standing {
-  let mut command = program("agency-pipeline", home, data, store, token);
-
-  command
-    .env("AGENCY_PIPELINE_PORT", port.to_string())
-    .env("AGENCY_CONTROL_PORT", agency_port.to_string())
-    .envs(variables.iter().copied());
-
-  let mut standing = started(command, Seat::take_of(0));
-
-  standing.said_line("agency-pipeline: the jobs are taken up");
-  standing.port = port;
   standing
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "agency-programs"
-description = "The agency server, the service with the job pipeline over it, and the pipeline apart."
+description = "The agency server."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,13 +11,7 @@ name = "agency-server"
 path = "src/agency-server.rs"
 test = false
 
-[[bin]]
-name = "agency-pipeline"
-path = "src/agency-pipeline.rs"
-test = false
-
 [dependencies]
-agency-jobs = { path = "../jobs" }
 agency-server = { path = "../server" }
 bmo-agency-client.workspace = true
 clap.workspace = true

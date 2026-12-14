@@ -47,39 +47,6 @@ pub async fn supervisor(db: &DatabaseConnection, name: &str, with: &[(&str, Valu
   insert(db, "supervisors", columns).await;
 }
 
-/// The holders a test's launches name, each a supervisor filed under `OWNER` as every holder is someone's and serving
-/// the platform, so its work keeps this machine as the deployment's own supervisor's does (docs/supervisors.md,
-/// 「Serving the platform」), and the store's own seats of no owner filed under `OWNER` too, so those launches take
-/// them as seats of their account; laid once however often it is asked, beside a supervisor a test laid itself.
-pub async fn holders(db: &DatabaseConnection, names: &[&str]) {
-  for name in names {
-    store::run(
-      db,
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "owner_account",
-           "serves_platform", "created_at", "updated_at")
-         VALUES ($1, 'agent', 'window', 'claude-code', 'claude-opus-5', $2, 1, 0, 0)
-         ON CONFLICT ("name") DO NOTHING"#,
-      vec![(*name).into(), OWNER.into()],
-    )
-    .await
-    .unwrap();
-  }
-
-  store::run(
-    db,
-    r#"UPDATE "role_agents" SET "owner_account" = $1
-       WHERE "owner_account" IS NULL AND "owner_unit" IS NULL AND "declared" = 0"#,
-    vec![OWNER.into()],
-  )
-  .await
-  .unwrap();
-}
-
-/// The holder the tests' launches name most, `harness` (`holders`).
-pub async fn harness(db: &DatabaseConnection) {
-  holders(db, &["harness"]).await;
-}
-
 /// A key of an account's own on a gateway road, its first: the personal supply a run of that account's on the road
 /// goes out on (`docs/supply.md`, 「The sources」).
 pub async fn own_key(db: &DatabaseConnection, account: i64, road: &str) {
@@ -222,15 +189,5 @@ pub async fn supports(db: &DatabaseConnection, repository: &str, count: i64) {
       vec![("repository", repository.into()), ("slot", slot.into()), ("made_at", 0i64.into())],
     )
     .await;
-  }
-}
-
-/// Where a checkout stands by its name, as its record reads now: a support checkout made under the data root's
-/// workbench, or beside its base where its record names no folder (docs/worker-slots.md, 「Names and places」).
-pub async fn checkout_at(db: &DatabaseConnection, name: &str) -> String {
-  match agency_server::worker_session::records::checkout_path(db, name).await {
-    Ok(Some(path)) => path,
-    Ok(None) => panic!("{name} has no record"),
-    Err(_) => panic!("{name}'s record cannot be read"),
   }
 }

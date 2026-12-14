@@ -109,15 +109,6 @@ fn a_token_file_that_cannot_be_read_or_holds_nothing_is_refused_naming_the_file(
   }
 }
 
-#[tokio::test]
-async fn a_tool_called_under_a_record_naming_no_data_root_is_refused_before_agency_is_asked() {
-  let answer =
-    jobs_tool::call(&tool_call::Session::default(), "bmo/file_item", serde_json::json!({})).await;
-
-  assert!(answer.is_error);
-  assert!(answer.plain().contains("BMO_DATA_DIR"), "{}", answer.plain());
-}
-
 fn port_of(callee: &Callee) -> u16 {
   callee.address.rsplit(':').next().unwrap().parse().unwrap()
 }

@@ -6,9 +6,7 @@
 members = [
   "crates/client",
   "crates/credential",
-  "crates/jobs",
   "crates/programs",
-  "tests/jobs",
   "crates/agent-session",
   "crates/herdr",
   "crates/agent-host",
@@ -25,7 +23,6 @@ members = [
   "tools/agents",
   "tools/app_put",
   "tools/deepseek_top_up",
-  "tools/jobs",
   "tools/person-nodes",
   "tools/relay",
   "tools/secret_request",
@@ -65,7 +62,6 @@ bmo-pocket-client = { path = "../pocket/client" }
 brush-parser = "0.4.0"
 chrono = { version = "0.4.41", default-features = false, features = ["std"] }
 clap = { version = "4.5.40", features = ["derive", "env", "string"] }
-diffy = "0.5.2"
 dotenvy = "0.15.7"
 futures-util = "0.3.34"
 glob = "0.3.4"
@@ -121,8 +117,7 @@ publish = false
 autotests = false
 autobins = false
 
-# The crates this harness tests, so a change of one runs it. The pipeline's crate and the server with the pipeline in it
-# are tested by `tests/jobs`.
+# The crates this harness tests, so a change of one runs it.
 [package.metadata.bmo]
 reads = [
   "crates/agent-host/**",
@@ -136,6 +131,7 @@ reads = [
   "crates/node-link/**",
   "crates/pane-head/**",
   "crates/policy/**",
+  "crates/programs/**",
   "crates/server/**",
   "crates/store/**",
   "crates/tool-call/**",
@@ -184,7 +180,7 @@ test-binaries = [
 
 [[bin]]
 name = "test-agency-server"
-path = "tests/programs/agency-server.rs"
+path = "crates/programs/src/agency-server.rs"
 required-features = ["test-binaries"]
 test = false
 doc = false
@@ -262,7 +258,6 @@ agency-server = { path = "crates/server" }
 bmo-agency-client = { path = "crates/client" }
 credential.workspace = true
 bmo-gate-client.workspace = true
-bmo-job-client.workspace = true
 agent-host = { path = "crates/agent-host" }
 agent-session = { path = "crates/agent-session" }
 cache-siren = { path = "crates/cache-siren" }
@@ -290,7 +285,6 @@ agents-tool = { path = "tools/agents" }
 app-put-tool = { path = "tools/app_put" }
 skill-put-tool = { path = "tools/skill_put" }
 deepseek-top-up-tool = { path = "tools/deepseek_top_up" }
-jobs-tool = { path = "tools/jobs" }
 person-nodes-tool = { path = "tools/person-nodes" }
 relay-tool = { path = "tools/relay" }
 secret-request-tool = { path = "tools/secret_request" }
@@ -344,9 +338,6 @@ strip = "debuginfo"
 opt-level = 0
 
 [profile.release.package.agency-programs]
-opt-level = 1
-
-[profile.release.package.agency-jobs]
 opt-level = 1
 
 [profile.release.package.bmo-agency-client]

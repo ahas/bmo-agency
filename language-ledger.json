@@ -1,9 +1,6 @@
 {
   "crates/server/src/wording.rs": 3,
   "crates/server/src/worker_english.rs": 1,
-  "tests/jobs/server/control/preamble.rs": 3,
-  "tests/jobs/server/job_words.rs": 2,
-  "tests/jobs/server/watches/job_events.rs": 4,
   "tests/literals.rs": 2,
   "tests/packages/agent/execution-identity.test.ts": 1,
   "tests/packages/agent/pane-process.test.ts": 2,

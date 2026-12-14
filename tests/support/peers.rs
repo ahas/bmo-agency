@@ -19,10 +19,7 @@ use tokio::net::TcpListener;
 pub struct Heard {
   pub method: Method,
   pub path: String,
-  pub query: String,
   pub body: Value,
-  /// The bearer token the call carried, where it carried one.
-  pub bearer: Option<String>,
 }
 
 /// What the stand-in holds; a test sets it and reads the calls back.
@@ -441,13 +438,7 @@ fn respond(
   held.calls.push(Heard {
     method: method.clone(),
     path: uri.path().to_owned(),
-    query: uri.query().unwrap_or_default().to_owned(),
     body: body.clone(),
-    bearer: headers
-      .get("authorization")
-      .and_then(|value| value.to_str().ok())
-      .and_then(|value| value.strip_prefix("Bearer "))
-      .map(str::to_owned),
   });
 
   let path = uri.path().to_owned();
