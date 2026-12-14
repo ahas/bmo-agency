@@ -85,7 +85,7 @@ pub fn keep(ground: &Arc<Ground>, front: &Arc<Front>) {
 
   // Every deployment that ended without going live, told to the orderers of the items it carries.
   on!("deploy watch", at_once, deployments, [ground], {
-    deploy_failures::pass(&ground.db, ground.vars(), &ground.roots.home).await;
+    deploy_failures::pass(&ground.db, ground.vars(), &*ground.peers.brain, &ground.roots.home).await;
 
     Ok(())
   });

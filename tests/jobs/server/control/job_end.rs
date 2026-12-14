@@ -11,6 +11,7 @@ use agency_jobs::job_end::{delivered, delivered_with, instruction_body, order};
 use agency_jobs::job_leases::{Kept, pass};
 use agency_server::Service;
 use agency_server::config::Config;
+use agency_server::peers::brain::NoBrain;
 use agency_server::places::Ground;
 use agency_server::queue::orderer::Orderer;
 use axum::body::Bytes;
@@ -232,7 +233,7 @@ async fn an_ended_job_keeps_its_lease_through_the_close_and_its_item_never_passe
 
   // The end as the server delivers it: the lease kept for the close, and the room told.
   delivered(&ground(&scratch, home.path()), &ended).await;
-  delivered_with(scratch.db(), &vars, &ended).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &ended).await;
 
   {
     let heard = heard.lock().unwrap();
@@ -298,7 +299,7 @@ async fn a_stopped_job_takes_back_the_permission_it_never_used_before_its_lease_
   heard.lock().unwrap().record =
     vec![entry("one", "open"), entry("two", "testing"), entry("three", "waiting-batch")];
 
-  delivered_with(scratch.db(), &peers(&address), &stopped).await;
+  delivered_with(scratch.db(), &peers(&address), &NoBrain, &stopped).await;
 
   let heard = heard.lock().unwrap();
   let posted = closes_posted(&heard);
@@ -332,7 +333,7 @@ async fn an_ended_job_takes_back_its_permission_and_keeps_its_lease() {
 
   heard.lock().unwrap().record = vec![entry("one", "testing")];
 
-  delivered_with(scratch.db(), &peers(&address), &member(Some("The work is done."), None)).await;
+  delivered_with(scratch.db(), &peers(&address), &NoBrain, &member(Some("The work is done."), None)).await;
 
   let heard = heard.lock().unwrap();
 
@@ -356,7 +357,7 @@ async fn a_refused_take_back_is_left_and_never_fails_the_end() {
     held.refuses = Some("one".to_owned());
   }
 
-  delivered_with(scratch.db(), &peers(&address), &stopped).await;
+  delivered_with(scratch.db(), &peers(&address), &NoBrain, &stopped).await;
 
   let heard = heard.lock().unwrap();
 
@@ -375,7 +376,7 @@ async fn a_stopped_job_gives_its_lease_back_so_its_item_is_open_for_a_rerun() {
 
   let scratch = Scratch::new().await;
 
-  delivered_with(scratch.db(), &peers(&address), &stopped).await;
+  delivered_with(scratch.db(), &peers(&address), &NoBrain, &stopped).await;
 
   let heard = heard.lock().unwrap();
   let lease = heard
@@ -408,8 +409,8 @@ async fn a_jobs_end_keeps_its_item_a_waiting_reason_on_either_road() {
 
   stopped["state"] = json!("stopped");
 
-  delivered_with(scratch.db(), &vars, &member(Some("The work is done."), None)).await;
-  delivered_with(scratch.db(), &vars, &stopped).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &member(Some("The work is done."), None)).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &stopped).await;
 
   let heard = heard.lock().unwrap();
   let merges: Vec<&Call> = heard
@@ -471,7 +472,7 @@ async fn a_test_ground_reaches_no_peer_even_one_it_names() {
   ]
   .into();
 
-  delivered_with(scratch.db(), &vars, &member(Some("The work is done."), None)).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &member(Some("The work is done."), None)).await;
   assert!(agency_jobs::job_leases::pass(scratch.db(), &vars).await.unwrap().is_empty());
   let house = tempfile::TempDir::new().unwrap();
   let own = crate::support::grounds::front_on(scratch.db(), house.path());

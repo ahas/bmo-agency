@@ -12,11 +12,16 @@
 //! working turn; a held item's ended wait told once to its orderer; and an item's title asked of the gate as the
 //! item is raised or changed.
 
+use std::sync::Arc;
+
 use agency_jobs::watches::job_events::{CURSOR_KEY, DEPLOY_OWED, QUESTION_OWED};
+use agency_server::control::Front;
 use agency_server::outbox::owed;
 use agency_server::queue::settings;
 use serde_json::{Value, json};
 
+use crate::server::after_work::Held;
+use crate::support::grounds::FRONT_TOKEN;
 use crate::support::peers::{item, stand};
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
@@ -151,6 +156,44 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
 // The job service tells a held item's ended wait as the item waited on changes: the event is owed once to the held
 // item's orderer with its reason and its moments, and one whose notices are off, or that no longer stands held,
 // owes nothing.
+#[tokio::test]
+async fn an_orderer_s_own_close_is_told_only_for_what_it_keeps_to_do_after_it() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let home = tempfile::TempDir::new().unwrap();
+  let mut ground = crate::support::grounds::ground_on(db.clone(), home.path());
+
+  ground.peers.brain = Arc::new(Held::holding(&[(71, 11, "Tell the owner")]));
+
+  let front = Arc::new(Front::new(FRONT_TOKEN.to_owned(), Arc::new(ground)).unwrap());
+
+  supervisor(db, "chat", &[]).await;
+  settings::set(db, CURSOR_KEY, "10").await.unwrap();
+  peers.lock().unwrap().events = [(11, 71), (12, 72)]
+    .map(|(id, item_id)| {
+      let changed =
+        json!({ "previousState": "leased", "changedBy": "chat", "labels": { "ordered-by": "chat" } });
+
+      event(id, "item.changed", item(item_id, "done", changed))
+    })
+    .into();
+
+  agency_jobs::watches::job_events::pass(db, &vars, &crate::support::gates::none(), &front)
+    .await
+    .unwrap();
+
+  let told = peers.lock().unwrap().instructed();
+
+  assert_eq!(told.len(), 1, "a close with nothing kept tells its own orderer nothing: {told:?}");
+  assert_eq!(told[0]["kind"], "item-closed:71");
+
+  let said = told[0]["said"]["order"].as_str().unwrap();
+
+  assert!(said.starts_with("#71 closed: done; "), "{said}");
+  assert!(said.contains("memory 11: Tell the owner"), "{said}");
+}
+
 #[tokio::test]
 async fn a_held_item_s_ended_wait_is_told_once_to_its_orderer_as_the_job_service_tells_it() {
   let scratch = Scratch::new().await;

@@ -11,6 +11,7 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::after_work;
 use crate::job_notices;
 use crate::job_notices::Moved;
 use crate::watches::closes;
@@ -20,7 +21,8 @@ use agency_server::deployed::held_by;
 use agency_server::deployed::read_json;
 use agency_server::outbox;
 use agency_server::outbox::{Keep, Notice};
-use agency_server::queue::orderer::{JobService, Orderer};
+use agency_server::peers::brain::Brain;
+use agency_server::queue::orderer::{JobService, Orderer, ordered_by_of};
 use agency_server::queue::settings;
 
 /// The settings row what the watch has read stands in.
@@ -259,11 +261,12 @@ pub(crate) fn keyed_by_room(notice: Notice, several: bool, room: Option<i64>) ->
 }
 
 /// One instruction a room owed, each built by `body` for its room's items, keyed by its room where there are
-/// several.
+/// several. Where a `brain` is given, each carries what every item's own orderer keeps about it.
 async fn owe_by_room(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
   rooms: BTreeMap<Option<i64>, Vec<Value>>,
+  brain: Option<&dyn Brain>,
   body: impl Fn(&[Value], &Orderer) -> Value,
 ) -> Result<(), String> {
   let several = rooms.len() > 1;
@@ -275,7 +278,18 @@ async fn owe_by_room(
       requester: None,
       ordered_by: None,
     };
-    let notice = keyed_by_room(Notice::instruction(body(&items, &orderer), Keep::Once), several, room);
+    let mut body = body(&items, &orderer);
+
+    if let Some(brain) = brain {
+      for item in &items {
+        let supervisor = ordered_by_of(item);
+        let id: Vec<i64> = item["id"].as_i64().into_iter().collect();
+
+        body = after_work::attached(brain, supervisor.as_deref(), &id, body).await.0;
+      }
+    }
+
+    let notice = keyed_by_room(Notice::instruction(body, Keep::Once), several, room);
 
     outbox::owe(db, vars, notice).await?;
   }
@@ -300,8 +314,10 @@ async fn tell(
     rooms.insert(None, vec![]);
   }
 
-  owe_by_room(db, vars, rooms, |items, orderer| job_notices::deploy_failed(failure, items, orderer))
-    .await?;
+  owe_by_room(db, vars, rooms, None, |items, orderer| {
+    job_notices::deploy_failed(failure, items, orderer)
+  })
+  .await?;
 
   println!(
     "deploy watch: {} of {} ended {} without going live, owed",
@@ -318,6 +334,7 @@ async fn tell(
 async fn tell_moved(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
+  brain: &dyn Brain,
   root: &Root,
   record: &Value,
   unit: &str,
@@ -344,7 +361,9 @@ async fn tell_moved(
     (false, _) => Moved::Started,
   };
 
-  owe_by_room(db, vars, rooms, |items, orderer| {
+  let after_work = (!matches!(moved, Moved::Started)).then_some(brain);
+
+  owe_by_room(db, vars, rooms, after_work, |items, orderer| {
     job_notices::deploy_moved(&repository, &commit, unit, moved, items, orderer)
   })
   .await?;
@@ -366,6 +385,7 @@ async fn tell_moved(
 pub async fn watched(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
+  brain: &dyn Brain,
   roots: &[Root],
   units: &impl Units,
 ) -> Result<(), String> {
@@ -390,7 +410,7 @@ pub async fn watched(
       // A run first seen running is told as started once; one the first pass finds is only remembered.
       if telling
         && !state.running.contains_key(&unit)
-        && let Err(why) = tell_moved(db, vars, root, &record, &unit, false).await
+        && let Err(why) = tell_moved(db, vars, brain, root, &record, &unit, false).await
       {
         eprintln!("deploy watch: the start of {unit} was not owed, so it is read again: {why}");
         continue;
@@ -402,7 +422,7 @@ pub async fn watched(
 
     let told = match (telling, judgement) {
       (true, Judgement::Failed(failure)) => tell(db, vars, root, &failure).await,
-      (true, Judgement::Live) => tell_moved(db, vars, root, &record, &unit, true).await,
+      (true, Judgement::Live) => tell_moved(db, vars, brain, root, &record, &unit, true).await,
       _ => Ok(()),
     };
 
@@ -467,7 +487,12 @@ async fn roots(db: &DatabaseConnection, home: &Path) -> Result<Vec<Root>, String
 }
 
 /// One pass of the deployment watch over this machine's deploy roots; a test's ground reads nothing.
-pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, home: &Path) {
+pub async fn pass(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  brain: &dyn Brain,
+  home: &Path,
+) {
   if agency_server::peers::named::test_ground(vars) {
     return;
   }
@@ -477,7 +502,7 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, home
     Err(why) => return eprintln!("deploy watch: the repositories were not read: {why}"),
   };
 
-  if let Err(why) = watched(db, vars, &roots, &Journal).await {
+  if let Err(why) = watched(db, vars, brain, &roots, &Journal).await {
     eprintln!("deploy watch: the pass did not end: {why}");
   }
 }

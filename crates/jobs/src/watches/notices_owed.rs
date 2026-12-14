@@ -6,10 +6,11 @@
 
 use std::collections::BTreeMap;
 
+use agency_server::peers::brain::Brain;
 use sea_orm::DatabaseConnection;
 
 /// One pass before the sender's. A condition that could not be read is said and lets nothing go, and owes nothing.
-pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
+pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>, brain: &dyn Brain) {
   if let Err(why) = crate::job_review::checks_owed(db, vars).await {
     eprintln!("notices owed: the checks owed were not brought up to date: {why}");
   }
@@ -22,7 +23,7 @@ pub async fn pass(db: &DatabaseConnection, vars: &BTreeMap<String, String>) {
     eprintln!("notices owed: the waits with no notice were not owed: {why}");
   }
 
-  if let Err(why) = crate::job_end::unowed_ends(db, vars).await {
+  if let Err(why) = crate::job_end::unowed_ends(db, vars, brain).await {
     eprintln!("notices owed: the ends with no notice were not owed: {why}");
   }
 }

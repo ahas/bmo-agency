@@ -1,8 +1,8 @@
 //! The job service's events an item's orderer and the owner are told of (docs/agent-control.md, 「An item's
 //! change is told to its orderer」): read as a page past the cursor agency keeps, each event's notice owed in
 //! agency's outbox — a close that handed its commit over and waits on its deployment, told once for each commit
-//! and kept until it no longer waits, an item closed by somebody other than its orderer, a run's question asked,
-//! a job's question the job service put to the owner once the supervisor's minute passed, a held item every moment
+//! and kept until it no longer waits, an item closed by somebody other than its orderer, or by anybody where its
+//! orderer keeps something to do after it, a run's question asked, a job's question the job service put to the owner once the supervisor's minute passed, a held item every moment
 //! its hold waits for has ended for, a question past its due time, a settling reply that withdraws the question's
 //! instruction, and one the job service gave on the question's recommendation, told to the owner — and a note
 //! added to the item of a job that runs, handed to that job (「Words for a running job」); and the title of an item
@@ -18,6 +18,7 @@ use std::sync::Arc;
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
+use crate::after_work;
 use crate::job_notices;
 use crate::watches::closes;
 use crate::watches::closes::Close;
@@ -322,12 +323,22 @@ async fn told(
       let by = data["changedBy"].as_str().unwrap_or("the shared token");
       let orderer = service.orderer_of(data).await?;
 
-      if by_orderer(db, by, &orderer).await {
+      let own = by_orderer(db, by, &orderer).await;
+      let items: Vec<i64> = data["id"].as_i64().into_iter().collect();
+      let (notice, after_work) = after_work::attached(
+        &*front.ground().peers.brain,
+        orderer.ordered_by.as_deref(),
+        &items,
+        job_notices::closed(data, by, &orderer),
+      )
+      .await;
+
+      // Its own close is told only for what it keeps to do after it.
+      if own && !after_work {
         return Ok(());
       }
 
-      outbox::owe(db, vars, Notice::instruction(job_notices::closed(data, by, &orderer), Keep::Once))
-        .await?;
+      outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
       println!("queue: item #{} closed by {by}, owed to its orderer", data["id"]);
     }
     // The moment a held item's hold waited for has come, or can no longer come, for every moment it names: the job

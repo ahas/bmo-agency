@@ -14,7 +14,9 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::run;
 
+use crate::after_work;
 use agency_server::outbox::{Keep, Notice};
+use agency_server::peers::brain::Brain;
 use agency_server::peers::named::test_ground;
 use agency_server::places::Ground;
 
@@ -67,11 +69,16 @@ pub async fn delivered(ground: &Ground, member: &Value) {
     return;
   }
 
-  delivered_with(&ground.db, ground.vars(), member).await;
+  delivered_with(&ground.db, ground.vars(), &*ground.peers.brain, member).await;
 }
 
 /// The same, kept from the settings the deployment names, so a test reaches it with a map of its own.
-pub async fn delivered_with(db: &DatabaseConnection, vars: &BTreeMap<String, String>, member: &Value) {
+pub async fn delivered_with(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  brain: &dyn Brain,
+  member: &Value,
+) {
   if test_ground(vars) {
     eprintln!("job {}: its end was not delivered: the ground is a test's", id_of(member));
 
@@ -87,7 +94,7 @@ pub async fn delivered_with(db: &DatabaseConnection, vars: &BTreeMap<String, Str
     return_lease(vars, member).await;
   }
 
-  tell_room(db, vars, member).await;
+  tell_room(db, vars, brain, member).await;
 }
 
 /// The item told why it waits, as its job's end is delivered: the reason kept under the label at this moment,
@@ -170,11 +177,16 @@ async fn return_lease(vars: &BTreeMap<String, String>, member: &Value) {
 }
 
 /// The job's report owed to the item's orderer: an instruction that waits in the receiver for the next turn,
-/// naming the item and carrying the report whole, in the room the item was asked in, else in the private room of
-/// the account whose supervisor ordered it; and a failure in a room other than that account's own owed to that
-/// account as well. Once both rows are written the job's end is marked owed, so the sender owes no end twice and
-/// owes one a stop cut off. No receiver named is a deployment that carries none, and then no one is told.
-async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, member: &Value) {
+/// naming the item and carrying the report whole, with what the orderer's brain holds about the item, in the room
+/// the item was asked in, else in the private room of the account whose supervisor ordered it; and a failure in a
+/// room other than that account's own owed to that account as well. Once both rows are written the job's end is
+/// marked owed, so the sender owes no end twice and owes one a stop cut off. No receiver named is a deployment that carries none, and then no one is told.
+async fn tell_room(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  brain: &dyn Brain,
+  member: &Value,
+) {
   if agency_server::outbox::Receiver::of(vars).is_none() {
     eprintln!("job {}: its end was not told to the room: no receiver is named", id_of(member));
 
@@ -187,7 +199,10 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
 
   orderer.room = orderer.room.or(owner_room);
 
-  let ended = Notice::instruction(instruction_body(member, &orderer), Keep::Once);
+  let items: Vec<i64> = member["itemId"].as_i64().filter(|item| *item > 0).into_iter().collect();
+  let supervisor = orderer.ordered_by.as_deref();
+  let (body, _) = after_work::attached(brain, supervisor, &items, instruction_body(member, &orderer)).await;
+  let ended = Notice::instruction(body, Keep::Once);
   let mut owed = true;
 
   if let Err(why) = agency_server::outbox::owe(db, vars, ended).await {
@@ -197,8 +212,9 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
 
   if heard_apart && owner_room != orderer.room {
     // Keyed by the job, so the orderer's own `job-ended` and another failure of the item are never replaced by it.
-    let failed = Notice::instruction(crate::job_notices::failed(member, owner_room), Keep::Once)
-      .keyed(format!("job-failed:{}@owner", id_of(member)));
+    let body = crate::job_notices::failed(member, owner_room);
+    let (body, _) = after_work::attached(brain, supervisor, &items, body).await;
+    let failed = Notice::instruction(body, Keep::Once).keyed(format!("job-failed:{}@owner", id_of(member)));
 
     if let Err(why) = agency_server::outbox::owe(db, vars, failed).await {
       eprintln!("job {}: its failure was not owed to the owner's room: {why}", id_of(member));
@@ -220,6 +236,7 @@ async fn tell_room(db: &DatabaseConnection, vars: &BTreeMap<String, String>, mem
 pub async fn unowed_ends(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
+  brain: &dyn Brain,
 ) -> Result<usize, String> {
   if agency_server::outbox::Receiver::of(vars).is_none() {
     return Ok(0);
@@ -241,7 +258,7 @@ pub async fn unowed_ends(
     let id: i64 = row.try_get("", "id").map_err(|why| why.to_string())?;
     let (member, _) = crate::control::work::job(db, id).await.map_err(|why| why.error)?;
 
-    tell_room(db, vars, &member).await;
+    tell_room(db, vars, brain, &member).await;
     println!("job {id}: its end owed, no notice of it having been written");
     owed += 1;
   }

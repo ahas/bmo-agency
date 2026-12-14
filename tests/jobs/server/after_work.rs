@@ -9,10 +9,24 @@ use serde_json::{Value, json};
 
 /// A brain that answers each item's memories from `held`, faults where `down`, and writes down each read.
 #[derive(Default)]
-struct Held {
+pub(crate) struct Held {
   held: Vec<(i64, i64, &'static str)>,
   down: bool,
   read: Mutex<Vec<(String, i64)>>,
+}
+
+impl Held {
+  pub(crate) fn holding(held: &[(i64, i64, &'static str)]) -> Self {
+    Self {
+      held: held.to_vec(),
+      ..Self::default()
+    }
+  }
+
+  /// Each read so far, by the agent asked of and the item.
+  pub(crate) fn read(&self) -> Vec<(String, i64)> {
+    self.read.lock().unwrap().clone()
+  }
 }
 
 fn unreachable() -> PeerFault {

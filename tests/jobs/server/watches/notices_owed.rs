@@ -20,6 +20,7 @@ use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::job_hold::Hold;
 use agency_server::outbox::{Keep, Notice, owe, owed, restarted};
+use agency_server::peers::brain::NoBrain;
 use agency_server::places::Ground;
 use agency_server::queue::settings;
 use harness_providers::Machine;
@@ -35,7 +36,7 @@ async fn pass(
   db: &sea_orm::DatabaseConnection,
   vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<usize, String> {
-  notices_owed::pass(db, vars).await;
+  notices_owed::pass(db, vars, &NoBrain).await;
 
   agency_server::outbox::send_due(db, vars).await
 }

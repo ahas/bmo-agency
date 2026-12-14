@@ -85,7 +85,7 @@ impl Above for Pipeline {
   }
 
   fn owe<'a>(&'a self, ground: &'a Arc<Ground>) -> Asked<'a> {
-    Box::pin(watches::notices_owed::pass(&ground.db, ground.vars()))
+    Box::pin(watches::notices_owed::pass(&ground.db, ground.vars(), &*ground.peers.brain))
   }
 
   fn reconciled<'a>(&'a self, ground: &'a Arc<Ground>) -> Asked<'a, Result<(), String>> {

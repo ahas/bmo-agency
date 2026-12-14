@@ -13,10 +13,12 @@ use std::sync::Mutex;
 use agency_jobs::watches::deploy_failures::{
   Failure, Judgement, Root, STATE_KEY, State, Units, event_line, from_event, judged, watched,
 };
+use agency_server::peers::brain::NoBrain;
 use agency_server::queue::settings;
 use policy::job_notices::JOB_NOTICES;
 use serde_json::{Value, json};
 
+use crate::server::after_work::Held;
 use crate::support::peers::{Peers, item, stand};
 use crate::support::scratch::Scratch;
 
@@ -184,12 +186,12 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
     place.path(),
     &record("bmo-deploy-1", &head, json!({ "outcome": "failed", "why": "old" })),
   );
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
   assert!(peers.lock().unwrap().instructed().is_empty());
 
   units.running.lock().unwrap().insert("bmo-deploy-2".to_owned());
   write(place.path(), &record("bmo-deploy-2", &head, Value::Null));
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
   let started = told_as(&peers, "deploy-started:");
 
   assert_eq!(
@@ -198,7 +200,7 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
     "a run first seen running is told as started, once a room: {started:#?}"
   );
   assert_eq!(started[0]["kind"], "deploy-started:bmo-deploy-2");
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
   assert_eq!(told_as(&peers, "deploy-started:").len(), 2, "and not again while it runs");
 
   units.running.lock().unwrap().clear();
@@ -206,8 +208,8 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
     place.path(),
     &record("bmo-deploy-2", &head, json!({ "outcome": "stopped", "why": "the gate failed" })),
   );
-  watched(db, &vars, &roots, &units).await.unwrap();
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
 
   let told = told_as(&peers, "deploy-failed:");
   let rooms: Vec<Value> = told.iter().map(|told| told["room"].clone()).collect();
@@ -259,14 +261,14 @@ async fn a_run_whose_record_was_written_over_is_told_from_its_journal_in_the_own
     .extend(["bmo-deploy-5".to_owned(), "bmo-deploy-6".to_owned()]);
   settings::set(db, STATE_KEY, "{}").await.unwrap();
   write(place.path(), &record("bmo-deploy-5", "feedface", Value::Null));
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
 
   // A second run of the repository writes over the record while the first still runs, which then fails.
   write(place.path(), &record("bmo-deploy-6", "feedface", Value::Null));
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
   units.running.lock().unwrap().remove("bmo-deploy-5");
-  watched(db, &vars, &roots, &units).await.unwrap();
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
 
   assert_eq!(told_as(&peers, "deploy-started:").len(), 2, "each run told as started");
 
@@ -311,7 +313,7 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries() {
 
   deployed("Batch deploy of web main: #71, #72");
   write(place.path(), &record("bmo-deploy-7", &head, json!({ "outcome": "live" })));
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
 
   let own = told_as(&peers, "deploy-live:");
 
@@ -319,7 +321,7 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries() {
 
   deployed(&why(&[71, 72]));
   write(place.path(), &record("bmo-deploy-8", &head, json!({ "outcome": "live" })));
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
 
   let told: Vec<Value> = told_as(&peers, "deploy-live:bmo-deploy-8");
   let rooms: Vec<Value> = told.iter().map(|told| told["room"].clone()).collect();
@@ -329,8 +331,54 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries() {
   assert_eq!(order(&told[1]), format!("web {} live: #71", &head[..12]));
   assert_eq!(told[1].get("whisper"), None, "a deployment gone live is told in the room");
 
-  watched(db, &vars, &roots, &units).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
   assert_eq!(told_as(&peers, "deploy-live:").len(), 4, "a run is judged once");
+}
+
+#[tokio::test]
+async fn a_run_gone_live_carries_what_each_item_s_own_orderer_keeps_about_it_and_a_started_one_does_not() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let (peers, vars) = stand().await;
+  let place = tempfile::tempdir().unwrap();
+  let (handed, head) = checkout(place.path());
+  let roots = [Root {
+    path: place.path().to_path_buf(),
+    checkout: place.path().to_path_buf(),
+    repository: "web".to_owned(),
+  }];
+  let brain = Held::holding(&[(71, 11, "Tell the owner"), (72, 12, "Turn the flag on")]);
+  let units = StandIn::default();
+
+  for (id, commit, supervisor) in [(71, &handed, "keeper"), (72, &head, "warden")] {
+    let mut carried = waiting(id, "-700", commit);
+
+    carried["labels"] = json!({ "ordered-by": supervisor });
+    peers.lock().unwrap().items.insert(id, carried);
+  }
+
+  settings::set(db, STATE_KEY, "{}").await.unwrap();
+  units.running.lock().unwrap().insert("bmo-deploy-3".to_owned());
+  write(place.path(), &record("bmo-deploy-3", &head, Value::Null));
+  watched(db, &vars, &brain, &roots, &units).await.unwrap();
+
+  let started = told_as(&peers, "deploy-started:");
+
+  assert_eq!(order(&started[0]).matches("memory ").count(), 0, "{}", order(&started[0]));
+  assert!(brain.read().is_empty(), "a start reads nothing");
+
+  units.running.lock().unwrap().clear();
+  write(place.path(), &record("bmo-deploy-3", &head, json!({ "outcome": "live" })));
+  watched(db, &vars, &brain, &roots, &units).await.unwrap();
+
+  let live = told_as(&peers, "deploy-live:");
+  let said = order(&live[0]);
+
+  assert!(
+    said.contains("memory 11: Tell the owner") && said.contains("memory 12: Turn the flag on"),
+    "{said}"
+  );
+  assert_eq!(brain.read(), [("keeper".to_owned(), 71), ("warden".to_owned(), 72)]);
 }
 
 // "A run whose record names the live commit as `containedIn` laid nothing down ... told under the same event ... but
@@ -354,7 +402,7 @@ async fn a_run_that_laid_nothing_down_is_told_so_with_the_commit_live_and_the_wa
   settings::set(db, STATE_KEY, "{}").await.unwrap();
   peers.lock().unwrap().items.insert(71, waiting(71, "-700", &handed));
   write(place.path(), &unchanged);
-  watched(db, &vars, &roots, &StandIn::default()).await.unwrap();
+  watched(db, &vars, &NoBrain, &roots, &StandIn::default()).await.unwrap();
 
   let told = told_as(&peers, "deploy-live:bmo-deploy-9");
   let said = order(&told[0]);

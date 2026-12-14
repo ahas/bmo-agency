@@ -8,9 +8,11 @@ use agency_jobs::job_notices::{
   agent_refused, awaits_close, closed, failed, long_reviews, long_starts, moved, owner_hears_failure,
   paused, question, question_due, question_settled, role_unknown, tell_waiting, unlaunchable, waiting,
 };
+use agency_server::peers::brain::NoBrain;
 use agency_server::queue::orderer::Orderer;
 use serde_json::{Value, json};
 
+use crate::server::after_work::Held;
 use crate::support::peers::{item, stand};
 use crate::support::scratch::Scratch;
 use crate::support::wording::assert_no_instruction;
@@ -103,7 +105,7 @@ async fn a_job_s_end_on_a_derived_item_is_told_to_the_orderer_of_its_parent_s_pa
     held.items.insert(52, item(52, "leased", json!({ "raisedBy": 51 })));
   }
 
-  delivered_with(scratch.db(), &vars, &member(52, None, None)).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &member(52, None, None)).await;
 
   let held = peers.lock().unwrap();
   let told = held.instructed();
@@ -123,8 +125,8 @@ async fn a_failed_job_in_another_room_is_told_in_the_owner_s_room_as_well_and_no
   peers.lock().unwrap().items.insert(60, item(60, "leased", json!({ "scope": "-600" })));
   peers.lock().unwrap().items.insert(61, item(61, "leased", json!({})));
 
-  delivered_with(scratch.db(), &vars, &member(60, Some("failed"), None)).await;
-  delivered_with(scratch.db(), &vars, &member(61, Some("blocked"), None)).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &member(60, Some("failed"), None)).await;
+  delivered_with(scratch.db(), &vars, &NoBrain, &member(61, Some("blocked"), None)).await;
 
   let held = peers.lock().unwrap();
   let told: Vec<(Value, Value)> = held
@@ -639,4 +641,27 @@ async fn a_review_waiting_past_its_park_span_gives_its_checkout_up_and_tells_its
       .await,
     1
   );
+}
+
+#[tokio::test]
+async fn a_job_s_end_and_its_failure_carry_what_the_orderer_keeps_about_the_item() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+  let brain = Held::holding(&[(62, 11, "Tell the owner")]);
+  let kept = json!({ "scope": "-600", "labels": { "ordered-by": "keeper" } });
+
+  peers.lock().unwrap().items.insert(62, item(62, "leased", kept));
+
+  delivered_with(scratch.db(), &vars, &brain, &member(62, Some("failed"), None)).await;
+
+  let told = peers.lock().unwrap().instructed();
+  let kinds: Vec<&Value> = told.iter().map(|body| &body["kind"]).collect();
+
+  assert_eq!(kinds, [&json!("job-ended:62"), &json!("job-failed:62")], "{told:?}");
+
+  for body in &told {
+    let said = body["said"]["order"].as_str().unwrap();
+
+    assert!(said.contains("memory 11: Tell the owner"), "{said}");
+  }
 }
