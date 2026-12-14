@@ -9,7 +9,7 @@ mod job_move_turns;
 mod job_moves;
 mod job_prompt;
 mod job_reaper;
-mod job_restart;
+pub(super) mod job_restart;
 mod job_resume;
 mod job_reviews;
 mod job_roads;

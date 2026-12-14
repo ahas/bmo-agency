@@ -20,6 +20,7 @@ use axum::{Json, Router};
 use harness_providers::ARCHIVE_PROVIDERS;
 use serde_json::{Value, json};
 
+use super::control::job_restart::tool_host;
 use super::review_sessions::{TAKEN, standing_on_registered};
 use crate::support::grounds::{OrderEntry, seeded_with, set_provider_order, signed_in};
 use crate::support::rows::repository;
@@ -112,11 +113,14 @@ async fn read_on_the_routes(ground: &Arc<Ground>, handed: &[(Start, Turn)]) {
 async fn the_starts_and_turns_of_a_job_read_on_agencys_routes_as_the_ones_its_backend_was_handed() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let (_peers, vars) = crate::support::peers::stand().await;
-  let ground = seeded_with(scratch.db(), home.path(), &vars).await;
+  let ground = Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
 
-  crate::support::rows::harness(scratch.db()).await;
   standing_on_registered(&scratch, home.path(), 41, 410).await;
+  // The supervisor that ordered the item, whose own variables the job's turns hold.
+  crate::support::rows::supervisor(scratch.db(), "filer", &[]).await;
+  scratch.run(r#"UPDATE "jobs" SET "ordered_by" = 'filer' WHERE "id" = 41"#, vec![]).await;
 
   // A turn of the review on the session the job left, and one asked at another effort, which asks that session for
   // its handoff and opens a new one.
@@ -141,10 +145,14 @@ async fn the_starts_and_turns_of_a_job_read_on_agencys_routes_as_the_ones_its_ba
       fresh: false,
     };
 
-    launched(&ground, Some(sessions.clone()), 41, Some(turn))
-      .await
-      .unwrap()
-      .expect("the turn went out");
+    tokio::time::timeout(
+      Duration::from_secs(60),
+      launched(&ground, Some(sessions.clone()), 41, Some(turn)),
+    )
+    .await
+    .expect("the turn went out within its bound")
+    .unwrap()
+    .expect("the turn went out");
   }
 
   let handed: Vec<(Start, Turn)> = sessions
@@ -209,10 +217,12 @@ async fn run_to_its_end(road: &str) -> Ran {
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
   let login = home.path().join("login-a");
+  let host = home.path().join("mcp-host.sock");
 
   std::fs::create_dir_all(&data).unwrap();
   signed_in(&login);
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
+  tool_host(&host);
   repository(
     scratch.db(),
     "helper",
@@ -246,7 +256,11 @@ async fn run_to_its_end(road: &str) -> Ran {
     &data,
     &scratch.address(),
     TOKEN,
-    &[("AGENCY_JOB_SESSIONS", road)],
+    &[
+      ("AGENCY_JOB_SESSIONS", road),
+      ("BMO_MCP_HOST_SOCKET", &host.to_string_lossy()),
+      ("BMO_MCP_HOST_ISSUER_TOKEN", "issuer"),
+    ],
   );
 
   crate::support::rows::seated_on_order(scratch.db(), "worker").await;

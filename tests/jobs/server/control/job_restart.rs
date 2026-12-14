@@ -113,7 +113,7 @@ async fn resumed(scratch: &Scratch, id: i64) -> i64 {
 }
 
 // A tool host on the socket given, issuing one token to every record and taking every token back.
-fn tool_host(socket: &std::path::Path) {
+pub(in crate::server) fn tool_host(socket: &std::path::Path) {
   let listener = tokio::net::UnixListener::bind(socket).unwrap();
   let app = axum::Router::new()
     .route(
