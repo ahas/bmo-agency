@@ -3110,7 +3110,7 @@ pub struct Job {
   /// `loop` for a job stopped for its loop; none where its turns ended as they should.
   #[serde(default)]
   pub end_cause: Option<String>,
-  /// The job this one took up again from the stage it had stopped at; none for a job launched from its
+  /// The job this one took up again from the stage it stood at; none for a job launched from its
   /// first stage.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub resumed_from: Option<i64>,
@@ -3344,8 +3344,9 @@ pub struct RunJob {
   /// The job's small-model instruction, over any its item carries.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub instruction: Option<JobInstruction>,
-  /// True to take the item's job that stopped past its first stage up again from the stage it stopped at:
-  /// agency reads the turn the call came from and refuses one holding another person's message.
+  /// True to take up again the item's job that stopped or failed past its first stage, from that stage, or that is
+  /// past its verification without its close, from the verification: agency reads the turn the call came from and
+  /// refuses one holding another person's message.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub resume: Option<bool>,
   /// The place of the program whose turn this is; the agency's server for an agent fills it in, whatever a call

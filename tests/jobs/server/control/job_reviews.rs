@@ -881,6 +881,49 @@ async fn a_resumed_verification_is_given_the_stopped_job_s_last_implementation_r
   assert!(opening.contains("work.txt"), "the change's diff is handed over: {opening}");
 }
 
+// A job past its verification keeps no stage: resumed, it opens on the verification again, and the checks its stages
+// named as owed once the change is live go with it.
+#[tokio::test]
+async fn a_job_resumed_from_past_the_verification_opens_on_it_with_the_live_checks() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let _port = front(ground.clone()).await;
+
+  stopped_and_resumed(&scratch, 78, 79, 122, 3).await;
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "state" = 'ended', "review_stage" = NULL, "review_live_checks" = '["Open the page."]'
+         WHERE "id" = 78"#,
+      vec![],
+    )
+    .await;
+
+  let opening = agency_jobs::job_review::opened(&ground, 79)
+    .await
+    .expect("the review opens on the verification");
+
+  assert!(
+    opening.contains(&policy::job_review::JOB_REVIEW.resumed_stage.replace("{job}", "78")),
+    "{opening}"
+  );
+
+  let row = store::one(
+    scratch.db(),
+    r#"SELECT "review_stage", "review_live_checks" FROM "jobs" WHERE "id" = 79"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(row.try_get::<Option<i64>>("", "review_stage").unwrap(), Some(3));
+  assert_eq!(
+    row.try_get::<Option<String>>("", "review_live_checks").unwrap().as_deref(),
+    Some(r#"["Open the page."]"#)
+  );
+}
+
 // A checkout of the repository `name`, standing on `work/<item>` with one commit adding a file of `lines` lines of
 // about a hundred bytes each, the first and last line carrying `name`.
 async fn changed_repository(

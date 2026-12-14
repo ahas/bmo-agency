@@ -95,7 +95,7 @@ pub struct JobReview {
   pub take_it_why: String,
   /// The review opened.
   pub opened: String,
-  /// The review opened on a job resumed from a stopped one.
+  /// The review opened on a job resumed from an earlier one.
   pub resumed: String,
   /// What the first turn of a job of several stages is told.
   pub first_stage: String,
@@ -103,7 +103,7 @@ pub struct JobReview {
   pub one_stage: String,
   /// A stage handed over.
   pub next_stage: String,
-  /// A stage that goes on from where a stopped job left off.
+  /// A stage that goes on from where an earlier job left off.
   pub resumed_stage: String,
   /// The turn asking for the close, once the examination reached it: `{permitted}` each repository and the commit
   /// the review permitted, joined by a semicolon.

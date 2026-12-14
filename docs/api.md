@@ -2723,7 +2723,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `loop` for a job stopped for making the same call again and again (`docs/agent-control.md`, 「A call made again
   and again is told in the turn」); none where its turns ended as they should. The job's end tells it to the
   orderer in a line of its own.
-- **A job names the job it took up again** as `resumedFrom`, the id of the stopped job a launch with `resume` went on
+- **A job names the job it took up again** as `resumedFrom`, the id of the job a launch with `resume` went on
   from (「A supervisor resumes a stopped job」 below); none for a job launched from its first
   stage.
 - **A job's `state` is one of five,** and every route that answers a job — the list, one job, a launch, a
@@ -3042,14 +3042,15 @@ service.
   privilege decides, and is read before anything is written:
   - an agent carrying no turn now resumes nothing: 409 `no-turn`; a turn holding another person's message:
     409 `not-owner`;
-  - the job taken up is the item's newest job that stopped, or ended without an answer, past its first stage, with
-    no job that ended with an answer after it; a job that stopped in the first stage is none, since launching from
+  - the job taken up is the item's newest job that stopped, or ended without an answer, past its first stage, or
+    that is past its verification without its close, whether it ended, stopped or failed there, with no job that
+    ended with an answer after it; a job that stopped in the first stage is none, since launching from
     the first stage is no resume. An item with none is 409 `nothing-to-resume`, and nothing is written: the
     assignment stays `held`;
   - the launch is the same as any other, but its seat is the one the item's labels name now for the stage the
-    stopped job stood at, so changing `agent-<stage>` or `model-<stage>` before the call moves the stage to
-    another seat; the job's `resumedFrom` is the stopped job's id and its review opens at that stage with the plan,
-    the parts and the finding the stopped job kept (`docs/job-review.md`, 「A stopped job resumed」).
+    job taken up stood at (the verification for one past it), so changing `agent-<stage>` or `model-<stage>` before the call moves the stage to
+    another seat; the job's `resumedFrom` is that job's id and its review opens at that stage with the plan,
+    the parts, the finding and the live checks that job kept (`docs/job-review.md`, 「A stopped job resumed」).
   The answer is the new job's, 201.
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
@@ -3814,8 +3815,8 @@ as a failure. The jobs tool on a node answers the same way.
 - `assign_worker` calls `POST /assignments`, naming the repository and the role.
 - `release_worker` calls `PATCH /assignments/{assignmentId}` with `state` `released`, giving back a hold the
   harness will not run.
-- `run_job` calls `POST /jobs`; its `resume` takes the item's job that stopped past its first stage up again from
-  that stage, and the server fills in the `place` the call is judged for.
+- `run_job` calls `POST /jobs`; its `resume` takes up again the item's job that stopped past its first stage, or is
+  past its verification without its close, and the server fills in the `place` the call is judged for.
 - Where the server was started for an agent, `assign_worker` and `run_job` name that agent as `holderName`,
   whatever the call names: a supervisor's tools hold and launch as that supervisor alone, so its launches
   take only its own seats (`docs/role-agents.md`, 「Which agent a run takes」).

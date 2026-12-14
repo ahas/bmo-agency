@@ -1,7 +1,8 @@
 //! A stopped job resumed (docs/api.md, 「assignments and jobs」; docs/job-review.md, 「A stopped job resumed」): a
 //! launch with `resume` is refused on a turn holding another person's message, read from the turn the call
-//! came from before anything is written, takes up the item's job that stopped past its first stage, and runs on the seat the item's labels name
-//! for that stage, the job naming the one it resumed.
+//! came from before anything is written, takes up the item's job that stopped past its first stage or is past its
+//! verification without its close, and runs on the seat the item's labels name for that stage, the job naming the
+//! one it resumed.
 
 use std::sync::Arc;
 
@@ -20,6 +21,8 @@ const TOKEN: &str = "secret";
 // Each test names a holder of its own, since a turn mark stands for the whole process.
 const REFUSED: &str = "refused-supervisor";
 const RESUMING: &str = "resuming-supervisor";
+const UNCLOSED: &str = "unclosed-supervisor";
+const CLOSING: &str = "closing-supervisor";
 
 async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
   let mut request = reqwest::Client::new()
@@ -51,14 +54,14 @@ fn owner(holder: &str) {
   );
 }
 
-// A job of item 51 that ended as `state` says, standing at `stage` of a plan of three.
+// A job of item 51 that ended as `state` says, standing at `stage` of a plan of three; no stage is past the last.
 async fn ended_at(
   scratch: &Scratch,
   holder: &str,
   id: i64,
   state: &str,
   outcome: Option<&str>,
-  stage: i64,
+  stage: Option<i64>,
 ) {
   let now = now_ms();
 
@@ -130,7 +133,7 @@ async fn a_resume_is_the_owner_s_alone_and_needs_a_job_stopped_past_its_investig
     );
   };
 
-  ended_at(&scratch, REFUSED, 5, "stopped", None, 2).await;
+  ended_at(&scratch, REFUSED, 5, "stopped", None, Some(2)).await;
 
   let (status, refused) = resume(json!({})).await;
 
@@ -165,7 +168,20 @@ async fn a_resume_is_the_owner_s_alone_and_needs_a_job_stopped_past_its_investig
   nothing_written(1).await;
 
   scratch.run(r#"UPDATE "jobs" SET "review_stage" = 2 WHERE "id" = 5"#, vec![]).await;
-  ended_at(&scratch, REFUSED, 6, "ended", None, 3).await;
+  ended_at(&scratch, REFUSED, 6, "ended", None, Some(3)).await;
+
+  let (status, refused) = resume(json!({})).await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("nothing-to-resume")), "{refused}");
+  nothing_written(2).await;
+
+  // A plan of one stage has no verification a job could be past.
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = NULL, "review_stages" = '["plan one"]' WHERE "id" = 6"#,
+      vec![],
+    )
+    .await;
 
   let (status, refused) = resume(json!({})).await;
 
@@ -175,9 +191,8 @@ async fn a_resume_is_the_owner_s_alone_and_needs_a_job_stopped_past_its_investig
   turn_marks::ended(REFUSED, "run-1");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_resume_takes_the_stopped_stage_s_seat_and_names_the_job_it_resumes() {
-  let scratch = Scratch::new().await;
+// The job a resume of item 51 writes for `holder`, and the seats it took, once its launch has ended it.
+async fn resumed_by(scratch: &Scratch, holder: &str) -> (Value, Value) {
   let home = tempfile::tempdir().unwrap();
   let (peers, vars) = crate::support::peers::stand().await;
   crate::support::grounds::standalone(&home.path().join("data"));
@@ -192,20 +207,19 @@ async fn a_resume_takes_the_stopped_stage_s_seat_and_names_the_job_it_resumes() 
   repository(scratch.db(), "helper", &home.path().join("helper").to_string_lossy(), &[]).await;
   std::fs::create_dir_all(home.path().join("helper")).unwrap();
   stage_roles(scratch.db()).await;
-  seats_of_no_owner(scratch.db(), "scout", &[("deepseek", "deepseek-flash")]).await;
-  seats_of_no_owner(scratch.db(), "coder", &[("deepseek", "deepseek-flash")]).await;
-  holders(scratch.db(), &[RESUMING]).await;
 
-  // The job that stopped in the implementation, and a later one that stopped in the investigation.
-  ended_at(&scratch, RESUMING, 5, "stopped", None, 2).await;
-  ended_at(&scratch, RESUMING, 6, "stopped", None, 1).await;
-  owner(RESUMING);
+  for role in ["scout", "coder", "verifier"] {
+    seats_of_no_owner(scratch.db(), role, &[("deepseek", "deepseek-flash")]).await;
+  }
+
+  holders(scratch.db(), &[holder]).await;
+  owner(holder);
 
   let (status, assignment) = call(
     port,
     reqwest::Method::POST,
     "/assignments",
-    Some(json!({ "itemId": 51, "holderName": RESUMING, "assigneeName": "helper", "item": item() })),
+    Some(json!({ "itemId": 51, "holderName": holder, "assigneeName": "helper", "item": item() })),
   )
   .await;
 
@@ -216,15 +230,13 @@ async fn a_resume_takes_the_stopped_stage_s_seat_and_names_the_job_it_resumes() 
     reqwest::Method::POST,
     "/jobs",
     Some(json!({
-      "assignmentId": assignment["id"], "itemId": 51, "leaseId": 1, "holderName": RESUMING, "item": item(),
+      "assignmentId": assignment["id"], "itemId": 51, "leaseId": 1, "holderName": holder, "item": item(),
       "resume": true,
     })),
   )
   .await;
 
   assert_eq!(status, 201, "{resumed}");
-  assert_eq!(resumed["resumedFrom"], 5, "{resumed}");
-  assert_eq!(resumed["roleName"], "coder", "{resumed}");
 
   let row = store::one(
     scratch.db(),
@@ -235,9 +247,6 @@ async fn a_resume_takes_the_stopped_stage_s_seat_and_names_the_job_it_resumes() 
   .unwrap()
   .unwrap();
   let taken: Value = serde_json::from_str(&row.try_get::<String>("", "stage_taken").unwrap()).unwrap();
-
-  assert_eq!(taken["2"]["role"], "coder", "{taken}");
-  assert!(taken.get("1").is_none(), "{taken}");
 
   // The launch ends the job itself where no session can carry it; it is waited out, so nothing of it still holds the
   // store when the test's database is dropped.
@@ -258,5 +267,52 @@ async fn a_resume_takes_the_stopped_stage_s_seat_and_names_the_job_it_resumes() 
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
   }
 
-  turn_marks::ended(RESUMING, "run-1");
+  turn_marks::ended(holder, "run-1");
+
+  (resumed, taken)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resume_takes_the_stopped_stage_s_seat_and_names_the_job_it_resumes() {
+  let scratch = Scratch::new().await;
+
+  // The job that stopped in the implementation, and a later one that stopped in the investigation.
+  ended_at(&scratch, RESUMING, 5, "stopped", None, Some(2)).await;
+  ended_at(&scratch, RESUMING, 6, "stopped", None, Some(1)).await;
+
+  let (resumed, taken) = resumed_by(&scratch, RESUMING).await;
+
+  assert_eq!(resumed["resumedFrom"], 5, "{resumed}");
+  assert_eq!(resumed["roleName"], "coder", "{resumed}");
+  assert_eq!(taken["2"]["role"], "coder", "{taken}");
+  assert!(taken.get("1").is_none(), "{taken}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_ended_past_its_verification_without_its_close_is_resumed_on_the_verification() {
+  let scratch = Scratch::new().await;
+
+  // An earlier stop, the job that ended with an answer past its verification, and a launch that opened no review.
+  ended_at(&scratch, UNCLOSED, 5, "stopped", None, Some(2)).await;
+  ended_at(&scratch, UNCLOSED, 6, "ended", None, None).await;
+  ended_at(&scratch, UNCLOSED, 7, "ended", Some("failed"), None).await;
+  scratch.run(r#"UPDATE "jobs" SET "review_stages" = NULL WHERE "id" = 7"#, vec![]).await;
+
+  let (resumed, taken) = resumed_by(&scratch, UNCLOSED).await;
+
+  assert_eq!(resumed["resumedFrom"], 6, "{resumed}");
+  assert_eq!(resumed["roleName"], "verifier", "{resumed}");
+  assert_eq!(taken["3"]["role"], "verifier", "{taken}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_stopped_during_its_close_is_resumed_on_the_verification() {
+  let scratch = Scratch::new().await;
+
+  ended_at(&scratch, CLOSING, 5, "stopped", None, None).await;
+
+  let (resumed, taken) = resumed_by(&scratch, CLOSING).await;
+
+  assert_eq!(resumed["resumedFrom"], 5, "{resumed}");
+  assert_eq!(taken["3"]["role"], "verifier", "{taken}");
 }

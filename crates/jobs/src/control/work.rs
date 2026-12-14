@@ -910,43 +910,45 @@ pub fn under_title(prompt: &str, section: &str) -> String {
   format!("{section}\n{prompt}")
 }
 
-/// The job of an item a resume takes up, and the stage it stopped at: the newest job that ended short past its first
-/// stage, which no job that ended with an answer has come after (docs/job-review.md, 「A stopped job resumed」).
-/// Refused 409 `nothing-to-resume` where the item has none, since a job launched from the first stage is no resume.
+/// The job of an item a resume takes up, and the stage it goes on from: the newest job that ended short past its first
+/// stage, or that is past its verification without its close, which keeps no stage and goes on from the last one,
+/// with no job that ended with an answer after it (docs/job-review.md, 「A stopped job resumed」). Refused 409
+/// `nothing-to-resume` where the item has none, since a job launched from the first stage is no resume.
 async fn resumable(db: &sea_orm::DatabaseConnection, item_id: i64) -> Result<(i64, i64, usize), Refused> {
   let row = one(
     db,
     r#"SELECT "id", "review_stage", "review_stages" FROM "jobs"
-       WHERE "item_id" = $1 AND "review_stage" > 1
-         AND ("state" = 'stopped' OR ("state" = 'ended' AND "outcome" IS NOT NULL))
-         AND "id" > COALESCE(
+       WHERE "item_id" = $1 AND "state" IN ('stopped', 'ended')
+         AND (("review_stage" > 1 AND ("state" = 'stopped' OR "outcome" IS NOT NULL))
+           OR ("review_stage" IS NULL AND "review_stages" IS NOT NULL))
+         AND "id" >= COALESCE(
            (SELECT MAX("id") FROM "jobs" WHERE "item_id" = $1 AND "state" = 'ended' AND "outcome" IS NULL), 0)
        ORDER BY "id" DESC LIMIT 1"#,
     vec![item_id.into()],
   )
   .await?;
 
-  match row {
+  if let Some(row) = row {
     // The plan's length, so the stage resumed reads its seat as that plan lays its stages out
     // (docs/job-review.md, 「Parts」).
-    Some(row) => {
-      let count = row
-        .try_get::<Option<String>>("", "review_stages")?
-        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-        .map_or(0, |stages| stages.len());
+    let count = row
+      .try_get::<Option<String>>("", "review_stages")?
+      .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+      .map_or(0, |stages| stages.len());
+    let stage = row.try_get::<Option<i64>>("", "review_stage")?.unwrap_or(count as i64);
 
-      Ok((row.try_get("", "id")?, row.try_get("", "review_stage")?, count))
+    if stage > 1 {
+      return Ok((row.try_get("", "id")?, stage, count));
     }
-    None => Err(
-      Refused::new(
-        StatusCode::CONFLICT,
-        format!(
-          "item #{item_id} has no job stopped past its first stage to resume; run it without `resume`"
-        ),
-      )
-      .with_code("nothing-to-resume"),
-    ),
   }
+
+  Err(
+    Refused::new(
+      StatusCode::CONFLICT,
+      format!("item #{item_id} has no job past its first stage to resume; run it without `resume`"),
+    )
+    .with_code("nothing-to-resume"),
+  )
 }
 
 /// Run an item on its assigned worker.

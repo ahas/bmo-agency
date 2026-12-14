@@ -128,7 +128,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.
-- **A review opens on the investigation,** or, on a job resumed from a stopped one, on the stage that job stopped at
+- **A review opens on the investigation,** or, on a job resumed from an earlier one, on the stage that job stood at
   (「A stopped job resumed」), and a rejection sends the stage under way back whole. A verifier's
   fail is a sending back to the implementation and is counted as one.
 
@@ -530,10 +530,13 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 ## A stopped job resumed
 
 - **A supervisor resumes a job on its own judgement, and agency resumes none by itself.** `POST /jobs` with
-  `resume` (`docs/api.md`, 「assignments and jobs」) launches the item's job that stopped past its first stage
-  again; the queue's own take never sends it.
-- **The new job opens on the stage the stopped one stood at.** Its row takes the stopped job's plan, stage, parts
-  and finding, with the round at 1, and its `resumedFrom` names that job. It runs in the item's checkouts on the same
+  `resume` (`docs/api.md`, 「assignments and jobs」) launches the item's job that stopped past its first stage, or
+  is past its verification without its close, again; the queue's own take never sends it.
+- **A job past its verification without its close goes on from the verification,** whether it ended, stopped or
+  failed there. Its checkouts were given back, so nothing says the branch still holds the commit its review
+  permitted: the verification is run again, and its pass hands the close over.
+- **The new job opens on the stage the stopped one stood at.** Its row takes the stopped job's plan, stage, parts,
+  finding and live checks, with the round at 1, and its `resumedFrom` names that job. It runs in the item's checkouts on the same
   job branch, so what was committed is there, and the stopped job's handoff stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
   finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as

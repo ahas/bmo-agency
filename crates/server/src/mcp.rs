@@ -374,7 +374,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   ));
   tools.push(tool::<RunJob, Job, _, _>(
     "run_job",
-    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at: the agency refuses it on a turn holding another person's message.",
+    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification: the agency refuses it on a turn holding another person's message.",
     "POST /jobs",
     move |client, mut body: RunJob| {
       if let Some(agent) = &launcher {

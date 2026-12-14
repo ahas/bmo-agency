@@ -5634,7 +5634,7 @@ export interface components {
             endCause: string | null;
             /**
              * Format: int64
-             * @description The job this one took up again from the stage it had stopped at; none for a job launched from its
+             * @description The job this one took up again from the stage it stood at; none for a job launched from its
              *     first stage.
              */
             resumedFrom?: number | null;
@@ -6843,8 +6843,9 @@ export interface components {
             /** @description The job's small-model instruction, over any its item carries. */
             instruction?: components["schemas"]["JobInstruction"] | null;
             /**
-             * @description True to take the item's job that stopped past its first stage up again from the stage it stopped at:
-             *     agency reads the turn the call came from and refuses one holding another person's message.
+             * @description True to take up again the item's job that stopped or failed past its first stage, from that stage, or that is
+             *     past its verification without its close, from the verification: agency reads the turn the call came from and
+             *     refuses one holding another person's message.
              */
             resume?: boolean | null;
             /**

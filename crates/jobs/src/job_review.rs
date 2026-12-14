@@ -1273,21 +1273,23 @@ pub async fn opened(ground: &Ground, id: i64) -> Result<String, String> {
   // stopped, before it merged, and only this review's own close permits a commit now.
   crate::job_end::permission_withdrawn(ground.vars(), id, standing.item, "as its review opened").await;
 
-  // A job resumed opens where the job it took up stood, with the plan, the parts and the finding that job kept; a
-  // job that took none up opens on the first stage of the fixed plan, and one whose job cannot be read is an error.
+  // A job resumed opens where the job it took up stood, with the plan, the parts, the finding and the live checks
+  // that job kept; a job that took none up opens on the first stage of the fixed plan, and one whose job cannot be
+  // read is an error.
   let stopped = match standing.resumed_from {
     Some(from) => stopped_review(&ground.db, from).await?,
     None => None,
   };
-  let (stages, seed, parts, finding) = match stopped {
-    Some(stopped) => (stopped.stages, stopped.stage, stopped.parts, stopped.finding),
-    None => (fixed_plan().steps, 1, None, None),
+  let (stages, seed, parts, finding, live_checks) = match stopped {
+    Some(stopped) => (stopped.stages, stopped.stage, stopped.parts, stopped.finding, stopped.live_checks),
+    None => (fixed_plan().steps, 1, None, None, None),
   };
 
   if let Err(why) = run(
     &ground.db,
     r#"UPDATE "jobs" SET "review_stages" = $1, "review_stage" = $4, "review_round" = 1, "review_turn" = $2,
-         "review_parts" = COALESCE($5, "review_parts"), "review_finding" = COALESCE($6, "review_finding")
+         "review_parts" = COALESCE($5, "review_parts"), "review_finding" = COALESCE($6, "review_finding"),
+         "review_live_checks" = COALESCE($7, "review_live_checks")
        WHERE "id" = $3"#,
     vec![
       serde_json::to_string(&stages).unwrap_or_default().into(),
@@ -1296,6 +1298,7 @@ pub async fn opened(ground: &Ground, id: i64) -> Result<String, String> {
       seed.into(),
       parts.clone().into(),
       finding.clone().into(),
+      live_checks.into(),
     ],
   )
   .await
@@ -1340,24 +1343,26 @@ pub async fn opened(ground: &Ground, id: i64) -> Result<String, String> {
   opening(ground, id, &standing, examiner).await
 }
 
-/// What a stopped job's review kept: the plan it ran, the stage it stopped at, and the parts and the finding the
-/// investigation left, as the row writes them.
+/// What the review of a job resumed from kept: the plan it ran, the stage it goes on from, the parts and the
+/// finding the investigation left, and the checks owed once the change is live, as the row writes them.
 struct Stopped {
   stages: Vec<String>,
   stage: i64,
   parts: Option<String>,
   finding: Option<String>,
+  live_checks: Option<String>,
 }
 
-// The review a job resumed from kept, where it stopped past its first stage; none where it did not. A row that
-// cannot be read is an error naming the job.
+// The review a job resumed from kept, where it stood past its first stage; none where it did not. A job past its
+// verification keeps no stage and goes on from the last one. A row that cannot be read is an error naming the job.
 async fn stopped_review(db: &DatabaseConnection, id: i64) -> Result<Option<Stopped>, String> {
   let fault = |why: &dyn std::fmt::Display| {
     format!("job {id}: the review it is resumed from could not be read: {why}")
   };
   let Some(row) = one(
     db,
-    r#"SELECT "review_stages", "review_stage", "review_parts", "review_finding" FROM "jobs" WHERE "id" = $1"#,
+    r#"SELECT "review_stages", "review_stage", "review_parts", "review_finding", "review_live_checks"
+       FROM "jobs" WHERE "id" = $1"#,
     vec![id.into()],
   )
   .await
@@ -1368,19 +1373,21 @@ async fn stopped_review(db: &DatabaseConnection, id: i64) -> Result<Option<Stopp
   let text = |column: &str| row.try_get::<Option<String>>("", column).map_err(|why| fault(&why));
   let stages: Vec<String> =
     kept(text("review_stages")?, "review_stages").map_err(|why| format!("job {id}: {why}"))?;
-  let Some(stage) = row
+  let stage = row
     .try_get::<Option<i64>>("", "review_stage")
     .map_err(|why| fault(&why))?
-    .filter(|stage| *stage > 1)
-  else {
-    return Ok(None);
-  };
+    .unwrap_or(stages.len() as i64);
 
-  Ok((stage <= stages.len() as i64).then_some(Stopped {
+  if stage <= 1 || stage > stages.len() as i64 {
+    return Ok(None);
+  }
+
+  Ok(Some(Stopped {
     stages,
     stage,
     parts: text("review_parts")?,
     finding: text("review_finding")?,
+    live_checks: text("review_live_checks")?,
   }))
 }
 
@@ -1399,7 +1406,7 @@ async fn opening(
 
   // A stage after the investigation is given what a stage handed over is: the investigation's finding to an
   // implementation, the report of the implementation it checks, the plan and the change so far to a verification,
-  // under the words of a stage that goes on from where a stopped job left off (docs/job-review.md, 「A stopped job
+  // under the words of a stage that goes on from where an earlier job left off (docs/job-review.md, 「A stopped job
   // resumed」).
   if stage > 1 && standing.stages.len() > 1 {
     let content = match stage_key(stage, standing.stages.len()) {

@@ -20069,7 +20069,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The job this one took up again from the stage it had stopped at; none for a job launched from its\nfirst stage."
+            "description": "The job this one took up again from the stage it stood at; none for a job launched from its\nfirst stage."
           },
           "chosenBy": {
             "anyOf": [
@@ -23050,7 +23050,7 @@
               "boolean",
               "null"
             ],
-            "description": "True to take the item's job that stopped past its first stage up again from the stage it stopped at:\nagency reads the turn the call came from and refuses one holding another person's message."
+            "description": "True to take up again the item's job that stopped or failed past its first stage, from that stage, or that is\npast its verification without its close, from the verification: agency reads the turn the call came from and\nrefuses one holding another person's message."
           },
           "place": {
             "type": [
@@ -32004,7 +32004,7 @@
     },
     {
       "name": "run_job",
-      "description": "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, on a turn holding no other person's message. The agency calls nothing of the job service.",
+      "description": "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification, on a turn holding no other person's message. The agency calls nothing of the job service.",
       "input": {
         "$ref": "#/components/schemas/RunJob"
       },
