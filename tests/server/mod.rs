@@ -276,6 +276,7 @@ mod verbs {
   mod node_service;
   mod quiet;
   mod reload;
+  mod step_recall;
   mod tool_brief;
   mod work_node_setup;
 }

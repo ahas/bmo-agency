@@ -15,8 +15,8 @@ use agency_server::door::place_run::{
   read_status,
 };
 use agency_server::verbs::agent_status::{
-  Asked, CLOSED_INPUT, Ground, Refuses, agent_status, notice_mark_output, shell_guard, typed_hook_output,
-  typed_submission,
+  Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
+  typed_hook_output, typed_submission,
 };
 use agency_server::wording::{WORDING_DOCUMENT, parse_glossary};
 use axum::Router;
@@ -998,6 +998,86 @@ async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice
   assert!(
     matches!(&lines[1], BackgroundLine::Notice { notice, .. } if notice.task == "a60" && notice.ended())
   );
+}
+
+/// a call's hook asks the brain nothing where the program holds no session token, and the memories a prompt calls
+/// up join what the submit hook already adds, in its one answer
+#[tokio::test]
+async fn the_step_recall_needs_the_session_s_token_and_answers_a_submit_once() {
+  let hook = Hook::new();
+  let call = json!({ "session_id": "s", "tool_name": "Read", "tool_input": { "file_path": "/a/b.rs" } });
+
+  assert!(hook.call("recall", &[], &call).await.is_empty());
+  assert!(!hook.path().join("step-recall").exists());
+
+  let mut printed = vec![notice_mark_output()];
+
+  add_context(&mut printed, "Memories this step calls up:\n- one");
+
+  let said: Value = serde_json::from_str(&printed[0]).unwrap();
+  let context = said["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+
+  assert_eq!(printed.len(), 1);
+  assert_eq!(said["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
+  assert!(context.contains("not a new instruction"), "{context}");
+  assert!(context.ends_with("\n\nMemories this step calls up:\n- one"), "{context}");
+}
+
+/// a call's hook calls `bmo use bmo/brain_recall` for a step and hands the program the memories under their line,
+/// and nothing where the answer's block is empty
+#[tokio::test]
+async fn a_call_s_hook_hands_on_what_the_brain_calls_up_and_nothing_for_an_empty_block() {
+  let hook = Hook::new();
+  let bin = tempfile::tempdir().unwrap();
+  let answered = |block: &str| {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let answer = json!({ "block": block, "chosen": [] });
+    let stand_in = bin.path().join("bmo");
+    let asked = bin.path().join("asked");
+
+    std::fs::write(&stand_in, format!("#!/bin/sh\necho \"$@\" > '{}'\necho '{answer}'\n", asked.display()))
+      .unwrap();
+    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+  };
+  let called = |file: &str| {
+    let payload = json!({ "session_id": "s", "hook_event_name": "PostToolUse", "tool_name": "Read",
+      "tool_input": { "file_path": file } });
+    let mut child = std::process::Command::new(crate::support::binary::path("bmo-agency"))
+      .args(["agent-status", "recall", "--place"])
+      .arg(hook.path())
+      .env_clear()
+      .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
+      .env("BMO_DATA_DIR", hook.data.path())
+      .env("BMO_MCP_TOKEN", "a-session-token")
+      .stdin(std::process::Stdio::piped())
+      .stdout(std::process::Stdio::piped())
+      .spawn()
+      .unwrap();
+
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), payload.to_string().as_bytes()).unwrap();
+
+    String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+  };
+
+  answered("- [#1 tip] Walk first.");
+
+  let said: Value = serde_json::from_str(called("/a/one.rs").trim()).unwrap();
+  let asked = std::fs::read_to_string(bin.path().join("asked")).unwrap();
+
+  assert_eq!(said["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+  assert_eq!(
+    said["hookSpecificOutput"]["additionalContext"],
+    "Memories this step calls up:\n- [#1 tip] Walk first."
+  );
+  assert!(
+    asked.starts_with("use bmo/brain_recall --json ") && asked.contains("\"step\":true"),
+    "{asked}"
+  );
+
+  answered("");
+
+  assert_eq!(called("/a/two.rs"), "");
 }
 
 /// a job's line carries nothing apart: neither its stop nor a notice's submit writes a background record, and

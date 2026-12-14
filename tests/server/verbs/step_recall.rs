@@ -1,0 +1,131 @@
+//! The step recall (docs/agent-control.md, 「The step recall」): what a prompt and a tool call ask the brain by, what
+//! a session keeps between them, and the memories read out of the brain's answer.
+
+use agency_server::verbs::step_recall::{asked_after_call, asked_at_prompt, memories_in};
+use serde_json::{Value, json};
+
+fn prompt(text: &str) -> Value {
+  json!({ "session_id": "session-a", "cwd": "/trees/own", "prompt": text })
+}
+
+fn call(tool: &str, input: Value) -> Value {
+  json!({ "session_id": "session-a", "cwd": "/trees/own", "tool_name": tool, "tool_input": input })
+}
+
+#[test]
+fn a_prompt_s_items_and_checkouts_are_its_subjects_and_the_origin_stands_where_none_is_named() {
+  let place = tempfile::tempdir().unwrap();
+  let named =
+    prompt("Item #12 (a goal). This job runs in `own-w2`, a checkout of `own-repo` at `/x`. Item #12.");
+  let ask = asked_at_prompt(place.path(), &named, Some("origin-repo")).unwrap();
+
+  assert_eq!(ask["step"], true);
+  assert_eq!(
+    ask["subjects"],
+    json!([{ "type": "item", "key": "12" }, { "type": "repository", "key": "own-repo" }])
+  );
+  assert_eq!(ask["concepts"], json!([]));
+
+  let next = asked_at_prompt(place.path(), &prompt("Now item #13."), Some("origin-repo")).unwrap();
+
+  assert_eq!(
+    next["subjects"],
+    json!([{ "type": "repository", "key": "own-repo" }, { "type": "item", "key": "13" }])
+  );
+
+  let other = tempfile::tempdir().unwrap();
+  let unnamed = asked_at_prompt(other.path(), &prompt("Go on."), Some("origin-repo")).unwrap();
+
+  assert_eq!(unnamed["subjects"], json!([{ "type": "repository", "key": "origin-repo" }]));
+}
+
+#[test]
+fn a_background_notice_is_a_concept_and_a_secret_shaped_value_is_not_asked_by() {
+  let place = tempfile::tempdir().unwrap();
+  let notice =
+    prompt("<task-notification><task-id>a1</task-id><status>completed</status></task-notification>");
+  let ask = asked_at_prompt(place.path(), &notice, None).unwrap();
+
+  assert_eq!(ask["concepts"], json!(["background work finished"]));
+
+  let secret = format!("ghp_{}", "a1B2".repeat(9));
+  let ask = asked_at_prompt(place.path(), &prompt(&format!("Push with {secret} now.")), None).unwrap();
+  let words = ask["words"].as_str().unwrap();
+
+  assert!(!words.contains(&secret) && words.contains("[redacted]"), "{words}");
+}
+
+#[test]
+fn a_shell_call_asks_by_the_command_s_first_two_words_about_what_the_prompt_named() {
+  let place = tempfile::tempdir().unwrap();
+
+  asked_at_prompt(place.path(), &prompt("Item #12"), None).unwrap();
+
+  let command =
+    "exec </dev/null\ncd crates && timeout 60 cargo test --workspace -p a-package-with-a-long-name";
+  let ran = call("Bash", json!({ "command": command, "description": "Run the tests" }));
+  let ask = asked_after_call(place.path(), &ran).unwrap();
+  let words = ask["words"].as_str().unwrap();
+
+  assert_eq!(ask["concepts"], json!(["cargo test"]));
+  assert_eq!(ask["subjects"], json!([{ "type": "item", "key": "12" }]));
+  assert!(words.contains("Run the tests") && words.ends_with("cargo test"), "{words}");
+  assert!(!words.contains("/dev/null"), "{words}");
+  assert_eq!(
+    asked_after_call(place.path(), &ran),
+    None,
+    "the words last asked by are not asked again"
+  );
+}
+
+#[test]
+fn a_file_s_top_folders_and_a_failure_s_first_line_are_among_a_call_s_words() {
+  let place = tempfile::tempdir().unwrap();
+  let inside = call("Read", json!({ "file_path": "/trees/own/crates/server/src/verbs/a.rs" }));
+  let words = asked_after_call(place.path(), &inside).unwrap()["words"].as_str().unwrap().to_owned();
+
+  assert!(words.ends_with("crates server"), "{words}");
+
+  let outside = call(
+    "Read",
+    json!({ "file_path": "/trees/another-checkout-with-a-long-name/docs/design/a.md" }),
+  );
+  let words = asked_after_call(place.path(), &outside).unwrap()["words"].as_str().unwrap().to_owned();
+
+  assert!(words.ends_with("docs design"), "{words}");
+
+  let mut failed = call("mcp__bmo__node_exec", json!({ "node": "node-a" }));
+
+  failed["error"] = json!("Exit code 101\n\nerror[E0432]: unresolved import\nmore");
+
+  let words = asked_after_call(place.path(), &failed).unwrap()["words"].as_str().unwrap().to_owned();
+
+  assert!(words.starts_with("bmo node exec"), "{words}");
+  assert!(words.ends_with("error[E0432]: unresolved import"), "{words}");
+}
+
+#[test]
+fn a_subagent_s_call_and_an_interrupted_one_ask_nothing() {
+  let place = tempfile::tempdir().unwrap();
+  let mut theirs = call("Read", json!({ "file_path": "/a/b.rs" }));
+
+  theirs["agent_id"] = json!("agent-1");
+
+  assert_eq!(asked_after_call(place.path(), &theirs), None);
+
+  let mut stopped = call("Read", json!({ "file_path": "/a/b.rs" }));
+
+  stopped["is_interrupt"] = json!(true);
+
+  assert_eq!(asked_after_call(place.path(), &stopped), None);
+}
+
+#[test]
+fn an_answer_with_an_empty_block_hands_nothing() {
+  assert_eq!(memories_in(&json!({ "block": "", "chosen": [] }).to_string()), None);
+  assert_eq!(memories_in("the agent \"worker\" has no brain"), None);
+  assert_eq!(
+    memories_in(&json!({ "block": "- [#1 tip] Walk first.\n", "chosen": [] }).to_string()).as_deref(),
+    Some("Memories this step calls up:\n- [#1 tip] Walk first.")
+  );
+}

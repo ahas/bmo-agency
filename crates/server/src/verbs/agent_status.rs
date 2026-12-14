@@ -1,4 +1,4 @@
-//! The status-line command and the four hooks of an agent's resident program (docs/agent-control.md, 「What
+//! The status-line command and the hooks of an agent's resident program (docs/agent-control.md, 「What
 //! a resident turn reads」). Claude Code runs it with what it has to say on standard input: the status
 //! line's running totals, or a hook's word that a prompt was submitted, a turn ended or failed, or a
 //! session started. Each is written into the agent's place with the moment it came, and the status line is
@@ -38,10 +38,11 @@ use crate::door::place_run::{
 use crate::door::record::{Notices, background_going, read_turn, turns_owed};
 use crate::door::turn::program_login;
 use crate::door::written_call::text_tool_call;
-use crate::lines::place::{FAILURE_KIND, SHELL_KIND, TOOL_KIND};
+use crate::lines::place::{FAILURE_KIND, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::wording::{banned_terms_in, banned_terms_line, read_glossary};
 
-const KINDS: [&str; 7] = ["status", "stop", FAILURE_KIND, "submit", "start", SHELL_KIND, TOOL_KIND];
+const KINDS: [&str; 8] =
+  ["status", "stop", FAILURE_KIND, "submit", "start", SHELL_KIND, TOOL_KIND, RECALL_KIND];
 
 /// What one call of the hook is asked: the kind of call, the place, and what its line asks of it.
 #[derive(Clone, Debug, Default)]
@@ -72,7 +73,7 @@ pub struct Ground<'a> {
 /// The usage line, said on the error stream where the hook was started without a kind it knows or a place.
 pub const USAGE: &str = concat!(
   "usage: bmo-agency agent-status <status|stop|failure|submit|start> --place <dir>, ",
-  "or shell [--refuse-claude] [--guard-job], or tool --place <dir>"
+  "or shell [--refuse-claude] [--guard-job], or <tool|recall> --place <dir>"
 );
 
 // The session record's lines written since a moment, or none where it cannot be read.
@@ -264,19 +265,36 @@ pub async fn typed_hook_output(
     }
   };
 
+  submit_output(&context)
+}
+
+// The submit hook's answer adding `context` to the turn.
+fn submit_output(context: &str) -> String {
   json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context } })
     .to_string()
+}
+
+/// The submit hook's one answer with `more` behind the context it already adds: the program reads one JSON
+/// object of a hook.
+pub fn add_context(printed: &mut Vec<String>, more: &str) {
+  let added = printed.pop().and_then(|said| {
+    let said = serde_json::from_str::<Value>(&said).ok()?;
+
+    said.pointer("/hookSpecificOutput/additionalContext")?.as_str().map(str::to_owned)
+  });
+  let context = match added {
+    Some(added) => format!("{added}\n\n{more}"),
+    None => more.to_owned(),
+  };
+
+  printed.push(submit_output(&context));
 }
 
 /// What the submit hook prints for a background task's notice the program hands itself: added context marking
 /// it as the harness's word that background work ended, never a new instruction (docs/agent-control.md, 「A
 /// notice's submit is marked as the program's own」).
 pub fn notice_mark_output() -> String {
-  json!({ "hookSpecificOutput": {
-    "hookEventName": "UserPromptSubmit",
-    "additionalContext": policy::background_work::BACKGROUND_WORK.words.notice_mark,
-  } })
-  .to_string()
+  submit_output(&policy::background_work::BACKGROUND_WORK.words.notice_mark)
 }
 
 /// The line put ahead of every shell command, so the shell's own standard input is empty for everything the
@@ -417,6 +435,13 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
 
     return super::tool_brief::brief(place, &payload).await.into_iter().collect();
   }
+
+  if kind == RECALL_KIND {
+    let payload = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+
+    return super::step_recall::after_call(place, &payload, ground.env).await.into_iter().collect();
+  }
+
   // What was handed over is kept as it came where it is not the JSON the program promises.
   let payload = serde_json::from_str::<Value>(input).unwrap_or_else(|_| Value::String(input.to_owned()));
   // A person's line, on a line that composes typed lines: asked before the submit is recorded, since
@@ -430,8 +455,10 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
       eprintln!("agent-status: {why}");
     }
 
-    // The notice's words reach the chat as the line `[agency]` tells; nothing is added to the turn here.
-    return vec![];
+    // The notice's words reach the chat as the line `[agency]` tells; only what they call up is added here.
+    let memories = super::step_recall::at_prompt(place, &payload, ground.env).await;
+
+    return memories.map(|memories| submit_output(&memories)).into_iter().collect();
   }
 
   if kind == "stop"
@@ -514,6 +541,12 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
       Ok((port, root)) => typed_hook_output(&text, &session, port, token.as_deref(), run, &root).await,
       Err(why) => missing(&text, &why),
     });
+  }
+
+  if kind == "submit"
+    && let Some(memories) = super::step_recall::at_prompt(place, &payload, ground.env).await
+  {
+    add_context(&mut printed, &memories);
   }
 
   printed

@@ -4980,3 +4980,25 @@ Launch adapters require an installed archive before opening included work. Refus
   within a few seconds, or neither gives anything, the hook hands nothing and the call goes on as it would.
 - **What it hands is read, never written:** the manual is the tool's own and the lessons are the brain's; the hook
   keeps no copy of either beyond the session's list of tools it briefed.
+
+## The step recall
+
+- **The brain's memories reach a turn step by step.** The submit hook and a hook after every tool call read the
+  situation the step stands in and call `bmo use bmo/brain_recall` with `step` true under the run's own session
+  token, so only the rows the session was not handed yet come back. Where the answer's block is not empty the hook
+  hands it to the program as added context under "Memories this step calls up:"; the submit hook joins it to the
+  context it already adds, the program reading one answer of a hook. A call that failed fires `PostToolUseFailure`
+  in place of `PostToolUse`, and the same hook stands on both.
+- **A prompt's situation** is its words, the items it names (`Item #N`) and the repositories it names (a checkout
+  of one), the working directory's origin where the session names none, and the concept `background work finished`
+  for a background task's notice. What is named is kept for the session in the place, each kind until a prompt
+  names it anew.
+- **A call's situation** is the tool's name and its short input values, a shell command's first two words, which
+  are also its concept, the top folders of a file it names and the first line of a failure's error, about what the
+  prompts named.
+- **Nothing is asked** for a subagent's call, whose context is its own, for an interrupted call, where the words are
+  those the session last asked by, or where the program holds no session token. Words are cut to 4,000 characters,
+  a value shaped as a secret written as `[redacted]`.
+- **The step recall never stands in a turn's way:** a brain or a tool host that does not answer within a few
+  seconds hands nothing. A supervisor's `loopRecallOn` switches it off (`docs/supervisors.md`, 「Its settings」):
+  the brain's tool then answers an empty block without asking the brain.

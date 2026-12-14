@@ -122,7 +122,7 @@ enum Verb {
   /// its shell hook, which closes a shell command's standard input, refuses one that starts Claude Code, and
   /// refuses what the job guard refuses of a job's.
   AgentStatus {
-    /// status, stop, failure, submit, start, shell or tool.
+    /// status, stop, failure, submit, start, shell, tool or recall.
     kind: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     place: Option<String>,

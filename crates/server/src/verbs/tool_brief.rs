@@ -39,11 +39,14 @@ pub fn tool_named(payload: &Value) -> Option<String> {
   Some(format!("{server}/{tool}"))
 }
 
+// A session's id as the file it keeps something in is named.
+pub(super) fn session_name(session: &str) -> String {
+  session.chars().filter(|one| one.is_ascii_alphanumeric() || *one == '-').collect()
+}
+
 // The file a session's briefed tools stand in, one name a line.
 fn briefed_file(place: &Path, session: &str) -> PathBuf {
-  let session: String = session.chars().filter(|one| one.is_ascii_alphanumeric() || *one == '-').collect();
-
-  place.join("tool-briefs").join(format!("{session}.txt"))
+  place.join("tool-briefs").join(format!("{}.txt", session_name(session)))
 }
 
 fn briefed(place: &Path, session: &str) -> BTreeSet<String> {
@@ -65,12 +68,17 @@ fn mark_briefed(place: &Path, session: &str, tool: &str) {
   let _ = std::fs::write(&file, names.into_iter().collect::<Vec<_>>().join("\n") + "\n");
 }
 
-// One `bmo use` call's standard output, none where it fails or runs past the bound.
-async fn used(args: &[&str]) -> Option<String> {
-  let run = Command::new("bmo").arg("use").args(args).kill_on_drop(true).output();
+// A command's standard output, none where it fails or runs past the bound.
+pub(super) async fn printed(command: &mut Command) -> Option<String> {
+  let run = command.kill_on_drop(true).output();
   let output = tokio::time::timeout(Duration::from_secs(READ_SECONDS), run).await.ok()?.ok()?;
 
   output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+// One `bmo use` call's standard output.
+pub(super) async fn used(args: &[&str]) -> Option<String> {
+  printed(Command::new("bmo").arg("use").args(args)).await
 }
 
 /// The skill of a server, read from its service's deploy tree under `root` (the home's `.local/share`): of the

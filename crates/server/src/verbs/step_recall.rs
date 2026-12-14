@@ -1,0 +1,270 @@
+//! The step recall (docs/agent-control.md, 「The step recall」): at each submitted prompt and after each tool call a
+//! hook reads the situation the step stands in and asks the brain for what it calls up that the session was not
+//! handed yet; it hands the program nothing where nothing new comes or the brain cannot be asked in time.
+
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::process::Command;
+
+use super::agent_status::CLOSED_INPUT;
+use super::tool_brief::{printed, session_name, situation_of, tool_named, used};
+use crate::command_reading::shell::{program_of, split, unquoted};
+use crate::lines::token::TOKEN_VARIABLE;
+use crate::places::{file_variable, token_or_file};
+
+/// The line the memories a step calls up are handed under.
+pub const HEAD: &str = "Memories this step calls up:";
+
+// The most characters of a step's words the brain is asked by.
+const WORDS_CHARS: usize = 4_000;
+
+// The commands of a shell line that only set the ground for the one that does its work.
+const PREPARING: [&str; 5] = ["cd", "exec", "export", "set", "source"];
+
+const NOTICE_CONCEPT: &str = "background work finished";
+
+static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bitem #(\d+)").expect("an item pattern"));
+static CHECKOUT: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"checkout of `([^`\s]+)`").expect("a checkout pattern"));
+
+/// What a step is about, as a subject of the brain.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Subject {
+  #[serde(rename = "type")]
+  pub kind: String,
+  pub key: String,
+}
+
+// What a session keeps between its steps: what its prompts named, and the words it last asked by.
+#[derive(Debug, Default, Deserialize, Serialize)]
+struct Kept {
+  subjects: Vec<Subject>,
+  words: String,
+}
+
+fn kept_file(place: &Path, payload: &Value) -> PathBuf {
+  let session = payload.get("session_id").and_then(Value::as_str).unwrap_or("session");
+
+  place.join("step-recall").join(format!("{}.json", session_name(session)))
+}
+
+fn kept(file: &Path) -> Kept {
+  std::fs::read_to_string(file)
+    .ok()
+    .and_then(|text| serde_json::from_str(&text).ok())
+    .unwrap_or_default()
+}
+
+fn add(subjects: &mut Vec<Subject>, kind: &str, key: &str) {
+  let subject = Subject {
+    kind: kind.to_owned(),
+    key: key.to_owned(),
+  };
+
+  if !subjects.contains(&subject) {
+    subjects.push(subject);
+  }
+}
+
+// The words as the brain is handed them: no value shaped as a secret, and no more than the bound.
+fn bounded(words: &str) -> String {
+  bmo_secret_shapes::redact_shapes(words, "[redacted]", |_| true)
+    .text
+    .trim()
+    .chars()
+    .take(WORDS_CHARS)
+    .collect()
+}
+
+// The brain's ask for a step, its words kept as the last asked; none where it has no words or those of the last.
+fn asked(file: &Path, mut kept: Kept, words: String, concepts: Vec<String>) -> Option<Value> {
+  let fresh = !words.is_empty() && words != kept.words;
+
+  if fresh {
+    kept.words.clone_from(&words);
+  }
+
+  if let (Some(folder), Ok(text)) = (file.parent(), serde_json::to_string(&kept)) {
+    let _ = std::fs::create_dir_all(folder);
+    let _ = std::fs::write(file, text);
+  }
+
+  fresh.then(|| json!({ "words": words, "subjects": kept.subjects, "concepts": concepts, "step": true }))
+}
+
+/// The brain's ask for a submitted prompt. The items and the checkouts it names are kept for the session, each
+/// kind in place of what was kept of it; where no repository is named or kept, `origin`, the working directory's,
+/// is taken.
+pub fn asked_at_prompt(place: &Path, payload: &Value, origin: Option<&str>) -> Option<Value> {
+  let prompt = payload.get("prompt").and_then(Value::as_str)?;
+  let file = kept_file(place, payload);
+  let mut kept = kept(&file);
+
+  for (kind, named) in [("item", &*ITEM), ("repository", &*CHECKOUT)] {
+    let keys: Vec<&str> = named
+      .captures_iter(prompt)
+      .filter_map(|found| found.get(1))
+      .map(|key| key.as_str())
+      .collect();
+
+    if !keys.is_empty() {
+      kept.subjects.retain(|subject| subject.kind != kind);
+
+      for key in keys {
+        add(&mut kept.subjects, kind, key);
+      }
+    }
+  }
+
+  if let Some(origin) = origin
+    && !kept.subjects.iter().any(|subject| subject.kind == "repository")
+  {
+    add(&mut kept.subjects, "repository", origin);
+  }
+
+  let concepts = crate::door::record::is_notice(prompt).then(|| NOTICE_CONCEPT.to_owned());
+
+  asked(&file, kept, bounded(prompt), concepts.into_iter().collect())
+}
+
+// The program and the first word it is given, of the first command of a shell line that does its work.
+fn command_words(line: &str) -> Option<String> {
+  split(line)
+    .commands
+    .iter()
+    .filter_map(|command| program_of(&command.words))
+    .find(|run| !PREPARING.contains(&run.program.as_str()))
+    .map(|run| {
+      std::iter::once(run.program.clone())
+        .chain(run.args.iter().map(|arg| unquoted(arg)).filter(|arg| !arg.starts_with('-')))
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ")
+    })
+}
+
+// The top two folders of a file under the working directory, or the two nearest one outside it.
+fn folders_of(path: &str, cwd: Option<&str>) -> Option<String> {
+  let folder = Path::new(path).parent()?;
+  let inside = cwd.and_then(|cwd| folder.strip_prefix(cwd).ok());
+  let names: Vec<&str> = inside
+    .unwrap_or(folder)
+    .components()
+    .filter_map(|part| match part {
+      Component::Normal(name) => name.to_str(),
+      _ => None,
+    })
+    .collect();
+  let skipped = if inside.is_some() { 0 } else { names.len().saturating_sub(2) };
+  let folders = names.into_iter().skip(skipped).take(2).collect::<Vec<_>>().join(" ");
+
+  (!folders.is_empty()).then_some(folders)
+}
+
+// The first line of a failed call's error that says more than the status it exited with.
+fn error_line(error: &str) -> Option<&str> {
+  let mut lines = error.lines().map(str::trim).filter(|line| !line.is_empty());
+  let first = lines.next()?;
+
+  if first.starts_with("Exit code ") {
+    Some(lines.next().unwrap_or(first))
+  } else {
+    Some(first)
+  }
+}
+
+/// The brain's ask after a tool call: the tool and its short input values, a shell command's first two words, a
+/// file's folders and a failure's first line, about what the session's prompts named. None for a subagent's call,
+/// whose context is its own, or for an interrupted one.
+pub fn asked_after_call(place: &Path, payload: &Value) -> Option<Value> {
+  if payload.get("agent_id").is_some() || payload.get("is_interrupt").and_then(Value::as_bool) == Some(true)
+  {
+    return None;
+  }
+
+  let tool =
+    tool_named(payload).or_else(|| payload.get("tool_name").and_then(Value::as_str).map(str::to_owned))?;
+  let mut payload = payload.clone();
+
+  if let Some(command) = payload.pointer_mut("/tool_input/command")
+    && let Some(rest) = command.as_str().and_then(|line| line.strip_prefix(CLOSED_INPUT))
+  {
+    *command = Value::from(rest.trim_start());
+  }
+
+  let text = |pointer: &str| payload.pointer(pointer).and_then(Value::as_str);
+  let command = text("/tool_input/command").and_then(command_words);
+  let folders = ["/tool_input/file_path", "/tool_input/path", "/tool_input/notebook_path"]
+    .into_iter()
+    .find_map(text)
+    .and_then(|path| folders_of(path, text("/cwd")));
+  let mut words = vec![situation_of(&tool, &payload)];
+
+  words.extend(command.clone());
+  words.extend(folders);
+  words.extend(text("/error").and_then(error_line).map(str::to_owned));
+
+  let file = kept_file(place, &payload);
+
+  asked(&file, kept(&file), bounded(&words.join(" ")), command.into_iter().collect())
+}
+
+/// The memories a `bmo/brain_recall` answer hands, under their line; none where its block is empty or it reads as
+/// no such answer.
+pub fn memories_in(printed: &str) -> Option<String> {
+  let answer = serde_json::from_str::<Value>(printed).ok()?;
+  let block = answer.get("block")?.as_str()?.trim();
+
+  (!block.is_empty()).then(|| format!("{HEAD}\n{block}"))
+}
+
+// The repository the working directory's origin names: the last part of its address.
+async fn origin_of(cwd: &str) -> Option<String> {
+  let address = printed(Command::new("git").args(["-C", cwd, "remote", "get-url", "origin"])).await?;
+  let name = address.trim().trim_end_matches('/').rsplit(['/', ':']).next()?.trim_end_matches(".git");
+
+  (!name.is_empty()).then(|| name.to_owned())
+}
+
+// The tool host answers a call under the program's session token alone.
+fn holds_token(env: &BTreeMap<String, String>) -> bool {
+  token_or_file(env.get(TOKEN_VARIABLE).cloned(), env.get(&file_variable(TOKEN_VARIABLE)).cloned())
+    .is_some()
+}
+
+async fn recalled(ask: Value) -> Option<String> {
+  memories_in(&used(&["bmo/brain_recall", "--json", &ask.to_string()]).await?)
+}
+
+/// The memories a submitted prompt calls up, under their line.
+pub async fn at_prompt(place: &Path, payload: &Value, env: &BTreeMap<String, String>) -> Option<String> {
+  if !holds_token(env) {
+    return None;
+  }
+
+  let origin = match payload.get("cwd").and_then(Value::as_str) {
+    Some(cwd) => origin_of(cwd).await,
+    None => None,
+  };
+
+  recalled(asked_at_prompt(place, payload, origin.as_deref())?).await
+}
+
+/// The hook's JSON answer after a tool call, holding the memories the call calls up.
+pub async fn after_call(place: &Path, payload: &Value, env: &BTreeMap<String, String>) -> Option<String> {
+  if !holds_token(env) {
+    return None;
+  }
+
+  let context = recalled(asked_after_call(place, payload)?).await?;
+  let event = payload.get("hook_event_name").and_then(Value::as_str).unwrap_or("PostToolUse");
+
+  Some(
+    json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": context } }).to_string(),
+  )
+}
