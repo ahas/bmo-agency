@@ -12,7 +12,7 @@ import { dataPath } from "@agency/support/roots";
 
 const key = "key-of-agency-9f3a";
 const old = "old-token-of-agency-4c71";
-const notice = { account: "second", login: "here", stands: "gone", leftMs: null, notice: "Sign in again." } as const;
+const notice = { account: "second", name: "Second", login: "here", stands: "gone", leftMs: null } as const;
 
 const keyFile = dataPath("env", "identity", "agency.token");
 const saved = { port: process.env.AGENCY_CONTROL_PORT, token: process.env.AGENCY_CONTROL_TOKEN };
