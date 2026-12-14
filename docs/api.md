@@ -972,7 +972,9 @@ prompt. Beside them its road is checked, and the start may name the rest below:
 **The job pipeline's own road to its sessions** is the session contract in agency's process, or, with
 `AGENCY_JOB_SESSIONS=http` in the server's environment, these routes on its control port under its control
 token: a composed start, then the turn sent under the key `job-<job>-<session>` with its `orderer`. A call a
-draining server refuses, or one nothing answers, is asked again after the drain's `Retry-After` span.
+draining server refuses, or one nothing answers, is asked again after the drain's `Retry-After` span. The
+pipeline's tests that start the server take this road where their own environment names it, as
+`bmo-testbed cargo test --config 'env.AGENCY_JOB_SESSIONS="http"' -p agency-job-checks --test jobs` does.
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
