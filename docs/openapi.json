@@ -69,6 +69,7 @@
     "job.created",
     "job.changed",
     "job.ended",
+    "job.moment",
     "road-walked",
     "supply.changed",
     "background-work.created",
@@ -1055,11 +1056,15 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
           }
         },
         "x-codes": [
           "unauthorized",
-          "not-found"
+          "not-found",
+          "job-pipeline-unanswered"
         ],
         "parameters": [
           {
@@ -30880,6 +30885,16 @@
       },
       "JobAtWork": {
         "description": "job-at-work",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "JobPipelineUnanswered": {
+        "description": "job-pipeline-unanswered",
         "content": {
           "application/json": {
             "schema": {

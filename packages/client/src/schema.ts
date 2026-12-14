@@ -9964,6 +9964,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description job-pipeline-unanswered */
+        JobPipelineUnanswered: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description label-taken */
         LabelTaken: {
             headers: {
@@ -11318,6 +11327,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["JobPipelineUnanswered"];
         };
     };
     getSessionStreaming: {

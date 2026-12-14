@@ -1,12 +1,14 @@
 //! What a job's turn tells whoever keeps the jobs, and what it is handed back (docs/api.md, 「Hooks」). Agency carries
-//! the turn and knows nothing of what its moments mean to the job: each is asked at a hook point as it comes, and
-//! where nobody registered, the turn goes on as one whose moments nobody follows.
+//! the turn and knows nothing of what its moments mean to the job. A keeper in this process is asked each at a hook
+//! point as it comes; for one outside it, a moment that changes the job's state is published as an event it reads
+//! from where it left off, and only a finished command is asked at the point.
 
 use serde::{Deserialize, Serialize};
 
 use crate::door::stall::StallChange;
 use crate::door::tool_clock::{FailingCommand, FinishedRun};
 use crate::door::turn::RoundStanding;
+use crate::events::Event;
 use crate::hooks::HookPoint;
 use crate::job_hold::Hold;
 use crate::places::Ground;
@@ -45,6 +47,18 @@ pub enum Moment {
     /// The key of the command the turn went out under, which its end keeps to agency's own process.
     prefix: Option<String>,
   },
+}
+
+/// A moment that changes a job's state, published for a keeper outside agency's own process.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobMomentTold {
+  pub job: i64,
+  pub moment: Moment,
+}
+
+impl Event for JobMomentTold {
+  const NAME: &'static str = "job.moment";
 }
 
 /// A check of the turn marked as going round in a loop: what the turn is told, and what its log keeps.
@@ -95,9 +109,20 @@ impl HookPoint for JobRoadLeft {
   }
 }
 
-/// One moment of a job's turn told; the mark it was answered with. A turn of no job tells nobody.
+/// One moment of a job's turn told; the mark it was answered with. A turn of no job tells nobody. Where no keeper
+/// in this process answers the point, a moment other than a finished command is published and stored before this
+/// returns, so the caller may let go of what it told of.
 pub async fn tell(ground: &Ground, job: Option<i64>, moment: Moment) -> Option<Marked> {
-  ground.hooks.ask::<JobMoment>((job?, moment)).await
+  let job = job?;
+
+  if !ground.hooks.held_here::<JobMoment>() && !matches!(moment, Moment::RunFinished(_)) {
+    ground.events.publish(JobMomentTold { job, moment });
+    ground.events.flushed().await;
+
+    return None;
+  }
+
+  ground.hooks.ask::<JobMoment>((job, moment)).await
 }
 
 /// The session a job's last turn answered on, the road it stands on, the effort it answered at and the key of
@@ -129,16 +154,23 @@ impl Resumed {
   }
 }
 
-/// The point a job's session is told at before it is handed over, so what the job leaves is kept first.
+/// The point a job's session is told at before it is handed over, so what the job leaves is kept first; answered
+/// whether it was taken, which a registered keeper that does not answer has not.
 pub struct SessionHandedOver;
 
 impl HookPoint for SessionHandedOver {
   type Ask = String;
-  type Answer = ();
+  type Answer = bool;
   const NAME: &'static str = "job-session-handed-over";
   const KEPT: bool = true;
 
-  fn default_answer(_session: String) {}
+  fn default_answer(_session: String) -> bool {
+    true
+  }
+
+  fn unanswered(_session: String) -> bool {
+    false
+  }
 }
 
 /// The point told of an agent or a role added, changed, switched or removed, since what could not go may go now.

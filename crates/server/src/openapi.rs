@@ -758,7 +758,7 @@ pub const OPERATIONS: &[Operation] = &[
     params: &[SESSION_ID_IN_PATH],
     body: Some("SessionChange"),
     answers: &[(200, Some("Session"), false)],
-    codes: &["not-found"],
+    codes: &["not-found", "job-pipeline-unanswered"],
   },
   Operation {
     method: "DELETE",
@@ -4683,7 +4683,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
 }
 
 /// The events the agency publishes.
-pub const EVENTS: [&str; 39] = [
+pub const EVENTS: [&str; 40] = [
   "supervisor.changed",
   "role.changed",
   "session.created",
@@ -4719,6 +4719,7 @@ pub const EVENTS: [&str; 39] = [
   "job.created",
   "job.changed",
   "job.ended",
+  "job.moment",
   "road-walked",
   "supply.changed",
   "background-work.created",
@@ -4815,7 +4816,12 @@ fn status_of(code: &str) -> u16 {
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,
     "upstream-failed" | "runner-unreached" | "pane-unread" | "job-service-unreached" => 502,
-    "not-ready" | "no-login-open" | "no-word-road" | "stopping" | "members-unread" => 503,
+    "not-ready"
+    | "no-login-open"
+    | "no-word-road"
+    | "stopping"
+    | "members-unread"
+    | "job-pipeline-unanswered" => 503,
     _ => 422,
   }
 }

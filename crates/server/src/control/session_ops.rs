@@ -1575,7 +1575,15 @@ impl Route for SessionHandover {
     {
       // The job whose turn last answered on it writes its handoff before the session goes (docs/sessions.md,
       // 「The handoff a job's session leaves」).
-      call.ground().hooks.ask::<crate::job_listener::SessionHandedOver>(id.clone()).await;
+      if !call.ground().hooks.ask::<crate::job_listener::SessionHandedOver>(id.clone()).await {
+        return Err(
+          Refused::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("{id} is not handed over: the job pipeline did not answer"),
+          )
+          .with_code("job-pipeline-unanswered"),
+        );
+      }
 
       if let Some(role) = &apart.role {
         crate::apart_sessions::hand_over_key(call.store(), role, &apart.cwd, &apart.provider, &apart.model)

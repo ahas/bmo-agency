@@ -46,6 +46,8 @@ pub fn wire(ground: &Arc<Ground>) {
       {
         crate::control::work::handed_over(&ground, sessions.as_ref(), &session).await;
       }
+
+      true
     }
   });
 
