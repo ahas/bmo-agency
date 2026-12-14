@@ -78,7 +78,7 @@ impl Brain for Held {
 }
 
 fn body() -> Value {
-  json!({ "room": "room-1", "said": { "order": "#41 closed: done" } })
+  json!({ "room": "room-1", "said": { "order": "Job#41 closed: done" } })
 }
 
 fn order(body: &Value) -> &str {
@@ -91,7 +91,7 @@ fn each_memory_is_named_by_its_id_and_text_on_the_one_line_of_the_order() {
   let said = with_memories(body(), 41, Ok(memories));
   let line = order(&said);
 
-  assert!(line.starts_with("#41 closed: done; #41 "), "{line}");
+  assert!(line.starts_with("Job#41 closed: done; Job#41 "), "{line}");
   assert!(
     line.contains("memory 11: Tell the owner; memory 12: Turn the {item} flag; on"),
     "{line}"
@@ -111,7 +111,7 @@ fn a_brain_that_did_not_answer_is_said_with_where_the_memories_stand() {
   let said = with_memories(body(), 41, Err(unreachable()));
   let line = order(&said);
 
-  assert!(line.starts_with("#41 closed: done; #41 "), "{line}");
+  assert!(line.starts_with("Job#41 closed: done; Job#41 "), "{line}");
   assert!(line.contains("bmo/brain_list") && line.contains("key 41"), "{line}");
 }
 

@@ -7,28 +7,28 @@
 orderer_depth = 16
 any_worker = "any free checkout"
 
-paused_order = "#{item} is open in queue {queue}, which is paused or held and gives no lease"
-unlaunchable_order = "#{item} names {assignee}, which no checkout is of"
-agent_order = "#{item} agent={label} refused: {why}"
+paused_order = "Job#{item} is open in queue {queue}, which is paused or held and gives no lease"
+unlaunchable_order = "Job#{item} names {assignee}, which no checkout is of"
+agent_order = "Job#{item} agent={label} refused: {why}"
 # `{roles}` the roles agency holds, joined by a comma.
-role_order = "#{item} role={label} is no role here; roles: {roles}"
+role_order = "Job#{item} role={label} is no role here; roles: {roles}"
 # `{agents}` the role's agents with their roads, `{untaken}` those of them on the model that a launch may not take.
-no_candidate_order = "#{item} model={model} for {role}: no agent of its queue switched on runs it; agents: {agents}"
-no_candidate_untaken_order = "#{item} model={model} for {role}: no agent on it is taken, {untaken}; agents: {agents}"
-moved_order = "#{item} now {state}{merged} while job {job} runs on {worker}"
-closed_order = "#{item} closed: done"
+no_candidate_order = "Job#{item} model={model} for {role}: no agent of its queue switched on runs it; agents: {agents}"
+no_candidate_untaken_order = "Job#{item} model={model} for {role}: no agent on it is taken, {untaken}; agents: {agents}"
+moved_order = "Job#{item} now {state}{merged} while job {job} runs on {worker}"
+closed_order = "Job#{item} closed: done"
 # An item opened, its lease moved, run out, or its paused queue resumed, by somebody other than its orderer: `{item}`,
 # `{by}`; `{verb}` is `opened_from_draft` for an item opened from a draft, else `opened_other`.
-opened_order = "#{item} {verb}, waits for a seat"
+opened_order = "Job#{item} {verb}, waits for a seat"
 opened_from_draft = "approved"
 opened_other = "opened"
-lease_taken_order = "#{item} leased by {by}"
-lease_given_order = "#{item} lease given back by {by}, open again"
-lease_expired_order = "#{item} lease run out, open again"
-resumed_order = "#{item} in queue {queue}, which gives leases again"
+lease_taken_order = "Job#{item} leased by {by}"
+lease_given_order = "Job#{item} lease given back by {by}, open again"
+lease_expired_order = "Job#{item} lease run out, open again"
+resumed_order = "Job#{item} in queue {queue}, which gives leases again"
 # Two items at work changing the same files in one repository: `{clash}` is the files git cannot merge, else
 # `overlap_no_clash`.
-overlap_order = "#{item} and #{other} change the same files in {repository} ({files}); {clash}"
+overlap_order = "Job#{item} and Job#{other} change the same files in {repository} ({files}); {clash}"
 overlap_no_clash = "they merge cleanly"
 overlap_clash = "git cannot merge {files}"
 # A registration's or a node's change, told to the owner: `{name}`, `{was}`, `{now}` and `{agents}`, the agents whose
@@ -46,13 +46,13 @@ support_cleanup_failed_order = "support checkout {checkout} at {path} not taken 
 support_cleanup_not_worktree_order = "support checkout {checkout} at {path} is no worktree of {base}: {why}"
 # A held item whose hold's every moment has ended, the job service's `item.wait-ended` event: `{item}`, `{reason}`,
 # its hold's reason, and `{waited}`, each moment as `waited_moment` gives it, joined by a semicolon.
-wait_ended_order = "#{item} held ({reason}), every moment it waits for has ended: {waited}"
-waited_moment = "#{item} {until} ({outcome})"
+wait_ended_order = "Job#{item} held ({reason}), every moment it waits for has ended: {waited}"
+waited_moment = "Job#{item} {until} ({outcome})"
 wait_until = { done = "to be done", live = "to go live" }
 wait_outcome = { met = "it came", unreachable = "it can no longer come: that item was dropped or merged", waiting = "still to come" }
 # An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and `{merged}`,
 # each waiting commit as `merged_commit` gives it with `{commit}`, twelve characters, and `{repository}`.
-deploy_order = "#{item} merged {merged}, waits for batch deploy"
+deploy_order = "Job#{item} merged {merged}, waits for batch deploy"
 merged_commit = "{commit} into {repository} main"
 # The deploy queue's flush (docs/agent-control.md, 「The deploy queue is flushed every hour」): how many minutes pass
 # between two flushes, unless the owner's own settings row `deploy_flush_minutes` names another; how often the
@@ -62,7 +62,7 @@ merged_commit = "{commit} into {repository} main"
 deploy_flush_minutes = 60
 deploy_flush_read_seconds = 60
 deploy_flush_why = "Hourly flush of the deploy queue, carrying {items}"
-deploy_flush_item = "#{item}"
+deploy_flush_item = "Job#{item}"
 # A deployment told: `{repository}`, `{commit}` (twelve characters) and `{items}`, the waiting items it carries in
 # the room, each as `deploy_failed_item` gives it, joined by a comma, else `deploy_failed_no_items`. One that laid
 # nothing down names `{live}`, the commit live that already holds its own.
@@ -72,9 +72,9 @@ deploy_started_order = "{repository} {commit} started: {items}"
 # What is owed once an item's job ends, added to the notice of its end, its close and its going live: the active
 # memories the orderer's brain links to the subject of type `item` and the item's number, `{memories}`, each as
 # `after_work_memory` gives it with `{id}` and `{text}`; `after_work_unread` where the brain did not answer.
-after_work_order = "#{item} after-work memories, due now, each closed with bmo/brain_move done once carried out: {memories}"
+after_work_order = "Job#{item} after-work memories, due now, each closed with bmo/brain_move done once carried out: {memories}"
 after_work_memory = "memory {id}: {text}"
-after_work_unread = "#{item} after-work memories unread, the brain did not answer; bmo/brain_list of subject type item key {item} holds them"
+after_work_unread = "Job#{item} after-work memories unread, the brain did not answer; bmo/brain_list of subject type item key {item} holds them"
 # Commits waiting for their repositories' batch deployments that are not going live: a repository no deployment of
 # this machine puts live, told at once; and a commit still waiting `deploy_stale_minutes`, the default of agency's
 # setting `deployStaleMinutes`, after the first flush read it waiting, told once. `{repository}`, `{why}`, one of
@@ -83,7 +83,7 @@ after_work_unread = "#{item} after-work memories unread, the brain did not answe
 deploy_undeployable_order = "{repository} is put live by no deployment of this machine: {why}; waiting {items}"
 deploy_stale_minutes = 360
 deploy_stale_order = "{repository} waited {hours}h and is not live: {why}; waiting {items}"
-deploy_stalled_item = "#{item} at {commit}"
+deploy_stalled_item = "Job#{item} at {commit}"
 deploy_why_no_checkout = "agency holds no checkout of it on this machine"
 deploy_why_no_root = "the testbed declaration in its checkout names no [deploy] root, and the testbed refused its deployment: {said}"
 deploy_why_main_unread = "its main could not be read: {said}"
@@ -95,7 +95,7 @@ deploy_why_asked = "every flush asks its deployment, and none has put the commit
 # a run cut off with no outcome, one that named no stage, and one that gave no reason. How often the progress
 # records are read.
 deploy_failed_order = "{repository} {commit} failed at {stage}: {reason}; carries {items}"
-deploy_failed_item = "#{item}"
+deploy_failed_item = "Job#{item}"
 deploy_failed_no_items = "no waiting item"
 deploy_cut_off = "cut off"
 deploy_no_stage = "none named"
@@ -103,39 +103,39 @@ deploy_no_reason = "its run gave no reason"
 deploy_read_seconds = 5
 # A run's question put to the orderer, `{question}` and `{item}`; the question's words and choices are read by its
 # number.
-question_order = "#{question} on #{item} awaits an answer"
+question_order = "#{question} on Job#{item} awaits an answer"
 # A job waiting for a road or a slot: `{item}` and `{why}`, which says as short as it can what it waits for.
-waiting_order = "#{item} waiting: {why}"
+waiting_order = "Job#{item} waiting: {why}"
 # A wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): how long after it was
 # last told a job still waiting is told again, and how long it waits before the owner is told as well, in seconds,
 # the defaults of agency's settings `waitRetellSeconds` and `waitRaiseSeconds`; what each says, `{item}`, `{minutes}`
 # and `{why}`.
 wait_retell_seconds = 900
 wait_raise_seconds = 3600
-waiting_again_order = "#{item} waiting {minutes}m: {why}"
-waiting_long_order = "#{item} still waiting {minutes}m: {why}"
+waiting_again_order = "Job#{item} waiting {minutes}m: {why}"
+waiting_long_order = "Job#{item} still waiting {minutes}m: {why}"
 # A job standing under review with no turn running, told again and raised (docs/job-review.md, 「The checks」): what
 # each notice says, `{job}`, `{item}`, `{minutes}` and `{why}`, and what `{why}` says of the turn the review waits
 # on. The spans are the job review's own, `review_retell_seconds`, `review_raise_seconds` and `review_park_seconds`.
-review_waiting_order = "#{item} review of job {job} waits {minutes}m with no turn running: {why}"
-review_waiting_long_order = "#{item} review of job {job} still waits {minutes}m: {why}"
-review_held_order = "#{item} review of job {job} waited {minutes}m: {why}; checkout and seat given up"
+review_waiting_order = "Job#{item} review of job {job} waits {minutes}m with no turn running: {why}"
+review_waiting_long_order = "Job#{item} review of job {job} still waits {minutes}m: {why}"
+review_held_order = "Job#{item} review of job {job} waited {minutes}m: {why}; checkout and seat given up"
 review_why_close = "its close turn is owed"
 review_why_live = "its turn on the live system is owed"
 review_why_check = "its orderer's check is owed"
 review_why_unsaid = "no turn of it stands"
 # A job whose first turn went out: `{item}`, `{agent}` and `{model}`, the road's model.
-started_order = "#{item} started: {agent} ({model})"
+started_order = "Job#{item} started: {agent} ({model})"
 # A job standing `starting` past `starting_seconds`, the default of agency's setting `startingSeconds`, told once:
 # `{item}`, `{minutes}` and `{why}`, what it waits for as it stands now.
-starting_order = "#{item} starting {minutes}m: {why}"
+starting_order = "Job#{item} starting {minutes}m: {why}"
 starting_seconds = 900
 starting_unsaid = "it names nothing it waits for"
 # A job's turn that has made no progress for its stall span (docs/agent-control.md, 「A run's tool calls are held to a
 # clock」): `{item}`, `{minutes}`, `{since}`, the time of day of its last progress, and `{waiting}`, each thing it
 # waits on as `stalled_call`, `stalled_resting_call` or `stalled_resting_no_log` gives it, joined by a semicolon, else
 # `stalled_no_call`. A resting command's `{counts}` is `resting_counts` where the runner prints counts.
-stalled_order = "#{item} stalled {minutes}m since {since}: {waiting}"
+stalled_order = "Job#{item} stalled {minutes}m since {since}: {waiting}"
 stalled_call = "tool call {tool}"
 stalled_no_call = "no tool call, the model's own turn wrote nothing new"
 stalled_no_lines = "(nothing written)"
@@ -144,22 +144,22 @@ stalled_resting_call = "background {tool} {minutes}m, log {log} grew {grew}{coun
 resting_counts = " ({passed} passed, {failed} failed)"
 # The background run a resting job waits on keeps failing while it goes: `{item}`, `{command}`, `{minutes}`,
 # `{failed}`, `{passed}` and `{log}`.
-failing_order = "#{item} run failing: {command}, {minutes}m, {failed} failed, {passed} passed, log {log}"
+failing_order = "Job#{item} run failing: {command}, {minutes}m, {failed} failed, {passed} passed, log {log}"
 # A job's program resting on a background task's notice that never went into a turn of its own, woken with agency's
 # own words: `{item}`, `{minutes}`, `{owed}`, the turns its record owes, and `{queued}`, the entries in its queue;
 # and the same job's session still silent after the wake.
-woken_order = "#{item} woken after {minutes}m on a background notice no turn took: turns owed {owed}, queued {queued}"
-wake_unanswered_order = "#{item} silent {minutes}m since its wake: turns owed {owed}, queued {queued}"
-close_order = "#{item} job ended, still leased under lease {lease}"
+woken_order = "Job#{item} woken after {minutes}m on a background notice no turn took: turns owed {owed}, queued {queued}"
+wake_unanswered_order = "Job#{item} silent {minutes}m since its wake: turns owed {owed}, queued {queued}"
+close_order = "Job#{item} job ended, still leased under lease {lease}"
 # A question the supervisor holds, its wait passed once: `{question}`; a person's question still open past its due
 # time: `{question}` and `{item}`; a question its due time passed on with no answer, settled by the job service on
 # its recommendation: `{question}` and `{answer}`.
 question_due_supervisor_order = "#{question} wait passed; at the next one its recommendation settles it"
-question_due_order = "#{question} on #{item} still open past its due time"
+question_due_order = "#{question} on Job#{item} still open past its due time"
 question_settled_order = "#{question} settled by recommendation: {answer}"
 # A job ended failed or blocked in a room other than the owner's private room, told in the owner's private room as
 # well: `{item}` and `{outcome}`.
-failed_order = "#{item} failed: {outcome}"
+failed_order = "Job#{item} failed: {outcome}"
 
 # Agency's outbox: how often its sender sends what is due; the wait after a failed try, doubled after each
 # failure up to the most; how long a standing notice waits after it was last told before it is told again, the
@@ -254,7 +254,7 @@ idle_for = "it is idle and could take {items}"
 # Why a free agent keeps a row of its own instead of an idle one while a job of its own stands in the
 # machine's turn (docs/agent-control.md, 「When an agent is idle with a job of its own resting」): `{job}`,
 # `{item}` and `{wait}`, one of the three lines below, which are what the machine's turn reads of that job.
-job_resting = "its job {job} of item #{item} {wait}"
+job_resting = "its job {job} of Job#{item} {wait}"
 resting_work = "resting on its own background work"
 resting_command = "standing in a shell command of its turn"
 resting_marked = "standing in the machine's turn"

@@ -142,12 +142,12 @@ async fn every_repository_with_a_waiting_commit_is_put_live_once_the_flush_minut
       (
         drive.path().to_path_buf(),
         "drive-main".to_owned(),
-        "Hourly flush of the deploy queue, carrying #83".to_owned()
+        "Hourly flush of the deploy queue, carrying Job#83".to_owned()
       ),
       (
         web.path().to_path_buf(),
         "web-main".to_owned(),
-        "Hourly flush of the deploy queue, carrying #81, #82".to_owned()
+        "Hourly flush of the deploy queue, carrying Job#81, Job#82".to_owned()
       ),
     ],
     "every repository with a commit waiting, at its main, the done item's commit left out"
@@ -291,7 +291,7 @@ async fn a_live_commit_waits_no_more_and_a_main_its_last_run_failed_at_waits_for
     [(
       place.path().to_path_buf(),
       "a-mend".to_owned(),
-      "Hourly flush of the deploy queue, carrying #82".to_owned()
+      "Hourly flush of the deploy queue, carrying Job#82".to_owned()
     )],
     "a main moved past the failure is flushed"
   );
@@ -431,7 +431,7 @@ async fn a_repository_nothing_here_deploys_is_told_once_for_each_set_of_its_wait
   assert_eq!(site_told[0]["room"], json!(-700));
   assert_eq!(site_told[0]["events"], json!(["deploy-undeployable:#81"]));
   assert!(order(&site_told[0]).contains("names no [deploy] root"), "{}", order(&site_told[0]));
-  assert!(order(&site_told[0]).contains("#81 at aaaa1111"), "{}", order(&site_told[0]));
+  assert!(order(&site_told[0]).contains("Job#81 at aaaa1111"), "{}", order(&site_told[0]));
   assert_eq!(lost_told.len(), 1, "{lost_told:#?}");
   assert!(
     order(&lost_told[0]).contains(&JOB_NOTICES.deploy_why_no_checkout),
@@ -505,7 +505,7 @@ async fn a_commit_still_waiting_past_the_stale_minutes_is_told_once_with_why_it_
   assert_eq!(told[0]["events"], json!(["deploy-stale:#81"]));
   assert!(order(&told[0]).contains(&format!("waited {hours}h")), "{}", order(&told[0]));
   assert!(order(&told[0]).contains(&JOB_NOTICES.deploy_why_asked), "{}", order(&told[0]));
-  assert!(order(&told[0]).contains(&format!("#81 at {}", &second[..12])), "{}", order(&told[0]));
+  assert!(order(&told[0]).contains(&format!("Job#81 at {}", &second[..12])), "{}", order(&told[0]));
   assert!(
     told_of(&peers, "deploy-undeployable:web").is_empty(),
     "a repository that deploys is no such one"
@@ -625,7 +625,7 @@ async fn the_next_repository_of_a_change_is_asked_as_the_one_before_it_went_live
     [(
       first_place.path().to_path_buf(),
       first_head.clone(),
-      "Hourly flush of the deploy queue, carrying #90".to_owned()
+      "Hourly flush of the deploy queue, carrying Job#90".to_owned()
     )],
     "the change goes live in its order"
   );
@@ -641,7 +641,7 @@ async fn the_next_repository_of_a_change_is_asked_as_the_one_before_it_went_live
     [(
       next_place.path().to_path_buf(),
       next_head.clone(),
-      "Hourly flush of the deploy queue, carrying #90".to_owned()
+      "Hourly flush of the deploy queue, carrying Job#90".to_owned()
     )],
     "the next repository follows the one that went live, without waiting for the flush"
   );
@@ -730,7 +730,7 @@ async fn a_deployment_that_failed_holds_the_repositories_after_it_until_a_mend()
   let told = told_of(&peers, "deploy-stale:agency");
 
   assert_eq!(told.len(), 1, "{told:#?}");
-  assert!(order(&told[0]).contains("#91"), "{}", order(&told[0]));
+  assert!(order(&told[0]).contains("Job#91"), "{}", order(&told[0]));
   assert!(order(&told[0]).contains("bmo-deploy-7"), "{}", order(&told[0]));
   follow(&vars, &checkouts, home, &deployments).await.unwrap();
   assert!(deployments.started().is_empty(), "nothing stands lived, so no repository is carried on");
@@ -748,7 +748,7 @@ async fn a_deployment_that_failed_holds_the_repositories_after_it_until_a_mend()
     [(
       failed_place.path().to_path_buf(),
       "a-mend".to_owned(),
-      "Hourly flush of the deploy queue, carrying #91".to_owned()
+      "Hourly flush of the deploy queue, carrying Job#91".to_owned()
     )],
     "the failed repository goes first, and the one behind it still waits"
   );
@@ -762,7 +762,7 @@ async fn a_deployment_that_failed_holds_the_repositories_after_it_until_a_mend()
     [(
       next_place.path().to_path_buf(),
       next_head.clone(),
-      "Hourly flush of the deploy queue, carrying #91".to_owned()
+      "Hourly flush of the deploy queue, carrying Job#91".to_owned()
     )],
     "the repository behind it is reached once the failed one is live"
   );

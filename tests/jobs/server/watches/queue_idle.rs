@@ -642,7 +642,7 @@ fn a_draft_is_told_as_one_line_with_its_kind_event_who_raised_it_and_where() {
   assert_eq!(told["kind"], "item-awaits-approval:2434");
   assert_eq!(told["events"], json!(["item-awaits-approval:#2434"]));
   assert_eq!(told["room"], json!(-9_000_000_000_003_i64));
-  assert_eq!(told["said"]["order"], "#2434 draft awaits approval: raised by item #2432, w1");
+  assert_eq!(told["said"]["order"], "Job#2434 draft awaits approval: raised by item #2432, w1");
   assert_eq!(told.get("whisper"), None, "a draft awaiting approval is told in the room");
   assert_eq!(
     approval_instruction(&draft, &room(None))["room"],
@@ -931,8 +931,8 @@ fn a_held_item_whose_wait_ended_is_told_as_one_line_with_its_reason_and_each_mom
   assert_eq!(told["events"], json!(["item-wait-ended:#2650"]));
   assert_eq!(
     told["said"]["order"],
-    "#2650 held (waits on the parser and its deployment), every moment it waits for has ended: #2649 to be \
-     done (it came); #2651 to go live (it can no longer come: that item was dropped or merged)"
+    "Job#2650 held (waits on the parser and its deployment), every moment it waits for has ended: Job#2649 to be \
+     done (it came); Job#2651 to go live (it can no longer come: that item was dropped or merged)"
   );
   assert_eq!(told.get("whisper"), None, "the end of a wait is told in the room");
 }
@@ -1067,7 +1067,7 @@ async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent
 
   assert_eq!(
     order,
-    "#96 model=rare-model for scout: no agent of its queue switched on runs it; agents: - scout-01: deepseek/deepseek-flash",
+    "Job#96 model=rare-model for scout: no agent of its queue switched on runs it; agents: - scout-01: deepseek/deepseek-flash",
     "one line"
   );
   assert_no_instruction(&order);
@@ -1423,7 +1423,7 @@ fn a_seat_holding_a_resting_job_keeps_its_reason_with_that_job_and_never_reads_i
   let reason = kept.iter().find(|one| one.subject == "agent:coder-rest").expect("its reason");
 
   assert!(
-    reason.reason.contains("its job 7 of item #9 standing in a shell command of its turn"),
+    reason.reason.contains("its job 7 of Job#9 standing in a shell command of its turn"),
     "{}",
     reason.reason
   );

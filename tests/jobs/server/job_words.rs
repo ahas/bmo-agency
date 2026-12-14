@@ -330,7 +330,7 @@ async fn a_note_added_to_a_running_job_s_item_reaches_its_next_turn_and_is_never
 
   assert!(prompt.starts_with("Do stage 2 now."), "{prompt}");
   assert!(
-    prompt.contains("Item #8,"),
+    prompt.contains("Job#8,"),
     "the note opens with the head the job's words carry: {prompt}"
   );
   assert!(prompt.contains("A note was added to this item by harness"), "{prompt}");

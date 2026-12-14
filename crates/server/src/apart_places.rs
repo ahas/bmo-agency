@@ -64,8 +64,8 @@ pub fn session_agent(data: &Path, name: &str) -> Option<String> {
 
 /// A job's run as the place it works in is shown to a person: the item it works where the job holds one, the
 /// seat agent that does its work where the job has one yet, and the run's own name last, joined as the place's
-/// words join them. A part that is missing is left out and the order of the rest stands: `#721 · coder-01 ·
-/// job-814206`, `#721 · job-814206`, `coder-01 · job-814206`, `job-814206`. Reads look for the item first, which
+/// words join them. A part that is missing is left out and the order of the rest stands: `Job#721 · coder-01 ·
+/// job-814206`, `Job#721 · job-814206`, `coder-01 · job-814206`, `job-814206`. Reads look for the item first, which
 /// is what a person hunts for, and the run's name is never the part a label opens with.
 pub fn job_label(run: &str, item: Option<i64>, agent: Option<&str>) -> String {
   let words = &PLACE_WORDS.job_place;

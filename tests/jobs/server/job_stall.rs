@@ -58,7 +58,7 @@ async fn a_stalled_job_is_told_once_withdrawn_as_it_moves_and_told_again_as_it_s
 
   assert_eq!(
     order,
-    "#51 stalled 16m since 20:06:40: tool call Bash until rg -q '^exit ' /tmp/run-clip.txt; do sleep 30; done"
+    "Job#51 stalled 16m since 20:06:40: tool call Bash until rg -q '^exit ' /tmp/run-clip.txt; do sleep 30; done"
   );
   assert!(!order.contains('\n'), "the notice is one line: {order}");
   assert_no_instruction(order);
@@ -116,7 +116,7 @@ async fn a_round_at_rest_is_told_with_the_log_its_command_really_writes() {
 
   assert_eq!(
     order,
-    "#54 stalled 20m since 20:06:40: background bmo-testbed cargo test --workspace 26m, log /tmp/runs/cargo-suite.log grew 20:06:40 (122 passed, 1 failed)"
+    "Job#54 stalled 20m since 20:06:40: background bmo-testbed cargo test --workspace 26m, log /tmp/runs/cargo-suite.log grew 20:06:40 (122 passed, 1 failed)"
   );
 
   // The same command where its tree writes no log of its own: its age is all the notice can tell of it.
@@ -183,7 +183,7 @@ async fn a_job_s_turn_watch_reads_its_job_tells_its_stall_once_and_lets_it_go_as
 
   assert_eq!(told.len(), 1, "{told:?}");
   assert_eq!((&told[0]["kind"], &told[0]["room"]), (&json!("job-stalled:52"), &json!(-520)));
-  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#52 stalled 16m since"));
+  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("Job#52 stalled 16m since"));
 
   hear(Moment::Stall(StallChange::Resumed)).await;
   hear(Moment::Ended).await;

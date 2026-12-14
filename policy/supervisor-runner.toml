@@ -87,7 +87,7 @@ handoff_paced = "This session was asked for its handoff a moment ago, so this as
 no_handoff = "the session wrote no handoff note, so it goes on as it was"
 handed_over = "handed over: a note of {chars} characters in {seconds}s, generation {generation} opens with it"
 waits = "{name} waits for its engine: job {job}{item}"
-waits_item = " of item #{item}"
+waits_item = " of Job#{item}"
 # What a turn put into the supervisor's program is called on its pane, for a person watching herdr.
 title = "{agent}: a turn in a room"
 

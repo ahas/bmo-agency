@@ -20,7 +20,7 @@ owner_pass_words = "The owner passed this stage from the console after reading i
 # `stage_mark_one` for a job of one stage and `stage_mark_final` after the last. `{note}` says what the words under
 # review are, where they are not the report: `review_note_answer`, `review_note_ruling`, and where the orderer does
 # not examine the work, why agency hands it over, `self_handed_unsaid`, `self_handed_moved` or `self_handed_live`.
-review_order = "#{item} review: job {job}, stage {stage}, round {round}, check {check}{note}"
+review_order = "Job#{item} review: job {job}, stage {stage}, round {round}, check {check}{note}"
 stage_mark = "{stage}/{stages}"
 stage_mark_one = "1/1"
 stage_mark_final = "final"
@@ -38,10 +38,10 @@ stage_final = "its final report"
 # `{goal}` (what the work is to reach, as the item's own goal says it, or the one text of an item raised before a
 # goal was a field) and `{stage}`, which is where the work stands in the plan (docs/job-review.md, 「The head every
 # word opens with」). No other text of this file names the item or numbers the step: the head has already said it.
-turn_head = "Item #{item} ({goal}), {stage}."
-turn_head_untitled = "Item #{item}, {stage}."
+turn_head = "Job#{item} ({goal}), {stage}."
+turn_head_untitled = "Job#{item}, {stage}."
 # A job that gave its checkout up while the owner's question waits: `{item}`, `{job}` and `{question}`.
-parked_order = "#{item} review of job {job} waits on the owner's question #{question}, past its due time; checkout given up, item still leased"
+parked_order = "Job#{item} review of job {job} waits on the owner's question #{question}, past its due time; checkout given up, item still leased"
 # The question the review puts to the supervisor once sending the work back no longer settles it: `{words}`, `{job}`,
 # `{item}`, `{stage}` and `{rejections}`; the supervisor settles it or puts it to the owner in its own words.
 question_text = "{words}\n\nWhat this asks: a job working on this item (job {job}) reports its work, and the review examines each report before the job goes on. It sent this work back {rejections} times and another round would not settle it. Settle it yourself where the report and the review's words let you judge; put it to the owner, in his language and your own words, only where it is his to decide. Sending the work back hands the job the words above to work on, and it reports again. Taking it as it stands lets the job go on to its next stage, or finish, without what the words above find missing."

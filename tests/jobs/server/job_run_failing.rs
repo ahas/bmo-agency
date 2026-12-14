@@ -65,7 +65,7 @@ async fn a_run_that_keeps_failing_is_told_whole_before_it_ends_and_let_go_as_the
 
   assert_eq!(
     order,
-    "#56 run failing: bmo-testbed cargo test --workspace, 9m, 1 failed, 122 passed, log /tmp/runs/cargo-suite.log"
+    "Job#56 run failing: bmo-testbed cargo test --workspace, 9m, 1 failed, 122 passed, log /tmp/runs/cargo-suite.log"
   );
   assert!(!order.contains('\n'), "the notice is one line: {order}");
   assert_no_instruction(order);
@@ -125,7 +125,7 @@ async fn a_resting_job_s_watch_tells_its_failing_run_from_its_row_once() {
     (&told[0]["kind"], &told[0]["room"]),
     (&json!("job-run-failing:57:bcheck"), &json!(-570))
   );
-  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("#57 run failing:"));
+  assert!(told[0]["said"]["order"].as_str().unwrap().starts_with("Job#57 run failing:"));
 
   hear(Moment::Ended).await;
 

@@ -220,7 +220,10 @@ async fn a_failed_deployment_is_told_once_to_each_room_of_the_items_it_carries()
 
   let said = order(&told[1]);
 
-  assert_eq!(said, format!("web {} failed at check: the gate failed; carries #71, #74", &head[..12]));
+  assert_eq!(
+    said,
+    format!("web {} failed at check: the gate failed; carries Job#71, Job#74", &head[..12])
+  );
   assert_eq!(told[1]["whisper"], true, "a failed deployment is handled quietly");
   assert!(!said.contains("#73"), "an item of another repository: {said}");
   assert!(!said.contains("#75"), "an item waiting on another repository alone: {said}");
@@ -328,7 +331,7 @@ async fn a_run_that_went_live_is_told_to_the_rooms_of_the_items_it_carries() {
 
   assert_eq!(rooms, [json!(-800), json!(-700)], "one instruction a room: {told:#?}");
   assert_eq!(told[1]["events"], json!(["deploy-live:#71"]));
-  assert_eq!(order(&told[1]), format!("web {} live: #71", &head[..12]));
+  assert_eq!(order(&told[1]), format!("web {} live: Job#71", &head[..12]));
   assert_eq!(told[1].get("whisper"), None, "a deployment gone live is told in the room");
 
   watched(db, &vars, &NoBrain, &roots, &units).await.unwrap();
@@ -415,7 +418,7 @@ async fn a_run_that_laid_nothing_down_is_told_so_with_the_commit_live_and_the_wa
   );
   assert_eq!(
     said,
-    format!("web {} laid nothing down, {} live already holds it: #71", &handed[..12], &head[..12])
+    format!("web {} laid nothing down, {} live already holds it: Job#71", &handed[..12], &head[..12])
   );
   assert!(told[0]["summary"].as_str().unwrap().contains("unchanged"), "{}", told[0]["summary"]);
 }

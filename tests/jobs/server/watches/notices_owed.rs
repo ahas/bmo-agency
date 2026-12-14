@@ -287,7 +287,7 @@ async fn a_check_due_whose_row_a_stop_cut_off_is_owed_by_the_sender_as_the_line_
 
   assert_eq!(
     order,
-    "#12 review: job 7, stage 1/1, round 1, check promises, on its answer to your question"
+    "Job#12 review: job 7, stage 1/1, round 1, check promises, on its answer to your question"
   );
   assert_eq!(told[0]["whisper"], true, "a review's check is handled quietly");
   assert!(owed(db, "job-review:12").await.unwrap()[""].told_at.is_some(), "kept standing");
@@ -503,7 +503,7 @@ async fn a_review_check_cut_off_by_a_restart_before_its_row_is_told_until_the_or
 
   let order = peers.lock().unwrap().instructed()[0]["said"]["order"].as_str().unwrap().to_owned();
 
-  assert_eq!(order, "#12 review: job 23, stage 1/1, round 1, check promises");
+  assert_eq!(order, "Job#12 review: job 23, stage 1/1, round 1, check promises");
 
   // Standing, it is told again at the next start; once the orderer moves it is let go and withdrawn.
   restarted(db).await.unwrap();

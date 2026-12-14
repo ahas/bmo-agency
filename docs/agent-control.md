@@ -3498,7 +3498,7 @@ agent's character.
   looking for.
   - **A run that opens its own pane** is labelled with what the run is, its role and its model.
   - **A run whose turns go into the place of its own session** is labelled with the job it works: the item it
-    works, the seat agent that does its work and the run's own name last (`#721 · coder-01 · job-814206`), so a
+    works, the seat agent that does its work and the run's own name last (`Job#721 · coder-01 · job-814206`), so a
     person reading the list finds the item first. The item is left out where the job holds none and the agent
     where the job has none yet, and the rest keeps its order; a run that works for
     no job, and one whose job cannot be read, is labelled with that place's own name. The name a place is
@@ -4323,7 +4323,7 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   `queue-idle.toml`, `job-review.toml`): the item by its number, what changed and the figures the reader needs, and
   nothing a number can be read back from: no title, no goal, no report, no journal and no list of the queue. What a
   kind calls for is the chat's system page (`prompts/agents/chat/system.md`), which holds a row for each tag and
-  verb; the notice does not repeat it. The wording of the line names the item by `#<number>`.
+  verb; the notice does not repeat it. The wording of the line names the item by `Job#<number>`.
 - **Whether the room is told anything is the notice's `whisper` flag.** A kind the session handles and says
   nothing of in the room carries `"whisper": true` in its body (`policy/job-notices.toml`, `[tags] whisper`); the
   receiver shows it as `[whisper]` on the line. `[tags.publisher]` names the tag of a kind whose tag is not the

@@ -66,11 +66,11 @@ ask_chars = 400
 # command, `{cpu}` the share of one processor its processes burned across the window and `{minutes}` how long
 # it has stood silent and idle as the clock counted it when it opened the ask. What to do with it, and how to read
 # the log of a command the round rests on, is the chat's system page.
-what = "#{item} silent {minutes}m: {tool}, cpu {cpu}%"
+what = "Job#{item} silent {minutes}m: {tool}, cpu {cpu}%"
 
 # What the ask says the call is where its silence counts from the job's own work it waited on, not from its
 # own output: the marks of `what`, and `{awaited}`, what that work was and when it last moved.
-what_awaited = "#{item} silent {minutes}m since {awaited}: {tool}, cpu {cpu}%"
+what_awaited = "Job#{item} silent {minutes}m since {awaited}: {tool}, cpu {cpu}%"
 
 # What the job's own work in the background was, for an ask: `{path}` is the file its process wrote, which the
 # call's command names, and `{at}` the last moment that process was seen alive.
@@ -87,11 +87,11 @@ nothing_written = "it has written nothing"
 # rests waiting on it: the marks of `what` and `{log}`, what its own log says, as `ask_log` gives it. The same window and the same idle
 # share hold it as a call the turn is working (docs/agent-control.md, 「A command the round rests on is held to
 # the same clock」).
-what_background = "#{item} silent {minutes}m: {tool}, cpu {cpu}%{log}"
+what_background = "Job#{item} silent {minutes}m: {tool}, cpu {cpu}%{log}"
 
 # What the ask says of such a command where its silence counts from the job's own work it waited on, not from
 # its own output: the marks of `what`, and `{awaited}`.
-what_background_awaited = "#{item} silent {minutes}m since {awaited}: {tool}, cpu {cpu}%{log}"
+what_background_awaited = "Job#{item} silent {minutes}m since {awaited}: {tool}, cpu {cpu}%{log}"
 
 # The words put into the working turn when the supervisor cuts such a call. `{tool}` is the call, `{seconds}`
 # its age at the cut and `{why}` the supervisor's reason.

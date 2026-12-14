@@ -1129,7 +1129,7 @@ async fn an_ask_is_put_for_the_top_item_in_one_notice_and_taken_back_when_the_it
     "the seat's own ask, answered by the supervisor alone, offering the two answers and recommending neither"
   );
   assert!(
-    asked[0]["text"].as_str().unwrap_or_default().contains("item #40"),
+    asked[0]["text"].as_str().unwrap_or_default().contains("Job#40"),
     "the ask says which item"
   );
   // It says the road the seat's run would go out on now, judged on the ground, open or closed, so a supervisor
@@ -1282,10 +1282,13 @@ async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.starts_with("coder-a (") && said.contains(") asks for #41: question #"), "{said}");
+  assert!(
+    said.starts_with("coder-a (") && said.contains(") asks for Job#41: question #"),
+    "{said}"
+  );
   assert!(
     asked_text(&peers).contains(
-      "The answer you gave the seat's ask for item #40 stands for this run: it waits, because mid-release."
+      "The answer you gave the seat's ask for Job#40 stands for this run: it waits, because mid-release."
     ),
     "the answer already given stands for the run in the question the answer is given on"
   );
@@ -1304,7 +1307,7 @@ async fn a_seats_asks_stand_in_one_notice_under_the_answer_already_given() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains(" asks for #42: "), "{said}");
+  assert!(said.contains(" asks for Job#42: "), "{said}");
   assert!(
     !asked_text(&peers).contains("stands for this run"),
     "an ask taken back unanswered carries no answer"
@@ -1360,7 +1363,7 @@ async fn a_seat_s_wait_older_than_its_span_is_carried_no_further() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains(" asks for #41: "), "{said}");
+  assert!(said.contains(" asks for Job#41: "), "{said}");
   assert!(
     !asked_text(&peers).contains("stands for this run"),
     "an answer past its span is carried no further"
@@ -1418,7 +1421,7 @@ async fn a_job_of_the_seat_ends_the_run_its_asks_stood_under() {
 
   let said = said_of(&peers, "queue-ask:coder-a");
 
-  assert!(said.contains(" asks for #41: "), "{said}");
+  assert!(said.contains(" asks for Job#41: "), "{said}");
   assert!(!asked_text(&peers).contains("stands for this run"), "a job of the seat ended the run");
 }
 

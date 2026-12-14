@@ -149,7 +149,7 @@ async fn an_item_closed_by_somebody_else_is_told_once_to_its_orderer_and_its_own
     ),
     "the notice of the parent's room is spoken by the supervisor that ordered that item"
   );
-  assert_eq!(told[0]["said"]["order"], "#71 closed: done");
+  assert_eq!(told[0]["said"]["order"], "Job#71 closed: done");
   assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("15"));
 }
 
@@ -190,7 +190,7 @@ async fn an_orderer_s_own_close_is_told_only_for_what_it_keeps_to_do_after_it() 
 
   let said = told[0]["said"]["order"].as_str().unwrap();
 
-  assert!(said.starts_with("#71 closed: done; "), "{said}");
+  assert!(said.starts_with("Job#71 closed: done; "), "{said}");
   assert!(said.contains("memory 11: Tell the owner"), "{said}");
 }
 
@@ -237,7 +237,7 @@ async fn a_held_item_s_ended_wait_is_told_once_to_its_orderer_as_the_job_service
   let order = told[0]["said"]["order"].as_str().unwrap();
 
   assert!(
-    order.contains("starts once #4745 is live") && order.contains("#4745 to go live (it came)"),
+    order.contains("starts once #4745 is live") && order.contains("Job#4745 to go live (it came)"),
     "{order}"
   );
   assert_eq!(settings::get(db, CURSOR_KEY).await.unwrap().as_deref(), Some("13"));
@@ -360,7 +360,7 @@ async fn a_question_is_told_to_its_orderer_withdrawn_once_settled_and_told_to_it
       (&json!("question-awaits-answer:5"), &json!(["question-awaits-answer:#5"]), &json!(-800)),
       "the question's item's orderer, up the chain"
     );
-    assert_eq!(told[0]["said"]["order"], "#5 on #81 awaits an answer");
+    assert_eq!(told[0]["said"]["order"], "#5 on Job#81 awaits an answer");
     assert_eq!(told[1]["room"], json!(-900), "a question on its own: the room its scope names");
     assert_eq!(
       (&told[2]["kind"], &told[2]["events"], &told[2]["room"], &told[2]["sort"]),
@@ -899,7 +899,7 @@ async fn a_note_added_to_a_running_job_s_item_is_kept_before_the_cursor_moves_an
   .await
   .expect("the note was offered to the job's turn");
 
-  assert!(offered.words.starts_with("Item #8,"), "the note opens with the head: {}", offered.words);
+  assert!(offered.words.starts_with("Job#8,"), "the note opens with the head: {}", offered.words);
   assert!(
     offered.words.contains("A note was added to this item by chat-agent"),
     "{}",

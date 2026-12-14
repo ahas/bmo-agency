@@ -178,7 +178,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
 
   assert_eq!((ask.run.as_str(), ask.agent.as_str()), ("job-run-7/call/toolu_1", "worker-one"));
   assert!(
-    ask.what.starts_with("#2807 ") && ask.what.contains(&call.tool) && ask.what.contains("0.4%"),
+    ask.what.starts_with("Job#2807 ") && ask.what.contains(&call.tool) && ask.what.contains("0.4%"),
     "the ask names the item, the command and its share: {}",
     ask.what
   );
@@ -453,7 +453,7 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     "the ask says what kind of call it is, by its log: {}",
     ask.what
   );
-  assert!(ask.what.starts_with("#2900 "), "and the item it belongs to: {}", ask.what);
+  assert!(ask.what.starts_with("Job#2900 "), "and the item it belongs to: {}", ask.what);
 
   for said in ["log /tmp/runs/cargo-suite.log", "122 passed, 1 failed"] {
     assert!(

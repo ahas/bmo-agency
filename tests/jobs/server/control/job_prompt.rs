@@ -13,7 +13,7 @@ fn the_goal_stands_under_its_heading() {
   );
 
   assert!(prompt.starts_with("# Mend the guard"), "{prompt}");
-  assert!(prompt.contains("item #12"), "the item's number is named: {prompt}");
+  assert!(prompt.contains("Job#12"), "the item's number is named: {prompt}");
   assert!(prompt.contains("## Goal\n\nThe guard refuses a good command once.\n"), "{prompt}");
 }
 

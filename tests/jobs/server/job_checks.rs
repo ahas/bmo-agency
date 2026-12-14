@@ -248,7 +248,7 @@ async fn a_marked_job_is_told_as_a_standing_notice_and_answered_with_its_moment_
 
   for said in [
     "job 914",
-    "item #61",
+    "Job#61",
     "w2",
     BROWSER,
     "24 times",

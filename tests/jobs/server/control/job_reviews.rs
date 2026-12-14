@@ -456,7 +456,7 @@ async fn one_check_and_one_verdict_settle_a_report_and_the_move_answers_where_th
     .collect();
   let order = orders.iter().find(|told| told.ends_with("check promises")).unwrap();
 
-  assert!(order.starts_with("#66 review: job 26, stage "), "{order}");
+  assert!(order.starts_with("Job#66 review: job 26, stage "), "{order}");
   assert!(orders.iter().all(|told| !told.contains('\n') && !told.contains(report)), "{orders:?}");
 
   // The one verdict carries the stage on, its entry written once under the check it passed, and the answer carries
@@ -2512,7 +2512,7 @@ async fn a_check_owed_across_a_cut_receiver_and_a_restart_is_told_as_its_one_lin
   let last = told.last().unwrap();
 
   assert_eq!(last["kind"], "job-review:67");
-  assert_eq!(last["said"]["order"], "#67 review: job 27, stage 2/3, round 1, check promises");
+  assert_eq!(last["said"]["order"], "Job#67 review: job 27, stage 2/3, round 1, check promises");
   assert_eq!(last["whisper"], true, "the verdict is the call alone, so the room is told nothing");
 }
 
@@ -2793,7 +2793,7 @@ async fn a_word_naming_checks_owed_once_live_goes_to_the_orderer_with_them() {
 
   let order = last_order(&peers).expect("the orderer told");
 
-  assert!(order.starts_with("#85 review: job 45, "), "{order}");
+  assert!(order.starts_with("Job#85 review: job 45, "), "{order}");
   assert!(
     order.ends_with(&format!(", its turn named checks owed once it is live: {check}")),
     "{order}"
@@ -3538,7 +3538,10 @@ async fn a_step_whose_turn_did_not_say_it_is_done_is_told_with_what_was_found() 
   let told = peers.lock().unwrap().instructed().pop().expect("the orderer was told");
 
   assert!(
-    told["said"]["order"].as_str().unwrap_or_default().starts_with("#103 review: job 63, "),
+    told["said"]["order"]
+      .as_str()
+      .unwrap_or_default()
+      .starts_with("Job#103 review: job 63, "),
     "{told}"
   );
 
@@ -3906,7 +3909,7 @@ fn no_text_of_the_review_repeats_the_head_it_opens_with() {
       continue;
     }
 
-    for marker in ["#{item}", "Item #", "item #", "of {stages}"] {
+    for marker in ["#{item}", "Job#{item}", "Item #", "item #", "of {stages}"] {
       assert!(!text.contains(marker), "`{key}` says the head's `{marker}` again: {text}");
     }
   }
@@ -3927,14 +3930,14 @@ fn the_head_names_the_item_and_where_the_work_stands() {
     &fills.iter().map(|(name, value)| (*name, *value)).collect::<Vec<_>>(),
   );
 
-  assert_eq!(head, "Item #4541 (The road reads nothing again.), stage 3 of 11 (Verify the guard).");
+  assert_eq!(head, "Job#4541 (The road reads nothing again.), stage 3 of 11 (Verify the guard).");
 
   let stands = policy::fill_marks(
     &policy::job_review::JOB_REVIEW.turn_head_untitled,
     &[("item", "4541"), ("stage", &policy::job_review::JOB_REVIEW.stage_one)],
   );
 
-  assert_eq!(stands, "Item #4541, its one stage.");
+  assert_eq!(stands, "Job#4541, its one stage.");
 }
 
 // The owner's own pass from the console (docs/job-review.md, 「The owner's pass」): it carries no turn of his, it
@@ -4109,7 +4112,7 @@ async fn the_verifier_s_report_is_the_final_one_where_there_is_nothing_to_merge(
 
   let order = last_order(&peers).expect("the orderer was told the final report");
 
-  assert_eq!(order, "#123 review: job 83, stage final, round 1, check promises");
+  assert_eq!(order, "Job#123 review: job 83, stage final, round 1, check promises");
   assert_eq!(
     last_report(&peers, 123).as_deref(),
     Some("The change passes every check."),
@@ -4161,7 +4164,7 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_where_nothing_is
   assert_eq!(
     order,
     format!(
-      "#141 review: job 95, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+      "Job#141 review: job 95, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
     )
   );
   assert_eq!(
@@ -4215,7 +4218,7 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   assert_eq!(
     order,
     format!(
-      "#140 review: job 94, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+      "Job#140 review: job 94, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
     )
   );
   assert_eq!(
@@ -4240,7 +4243,7 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   assert_eq!(
     order,
     format!(
-      "#142 review: job 96, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+      "Job#142 review: job 96, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
     )
   );
   assert_eq!(
@@ -4838,7 +4841,7 @@ async fn the_checks_a_running_stage_named_ride_the_final_report_to_the_orderer()
   assert_eq!(
     order,
     format!(
-      "#130 review: job 90, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
+      "Job#130 review: job 90, stage final, round 1, check promises, its turn named checks owed once it is live: {check}"
     )
   );
   assert_eq!(
@@ -4930,7 +4933,7 @@ async fn the_verifier_s_failed_verdict_at_the_ceiling_goes_to_the_orderer() {
     .unwrap_or_default()
     .to_owned();
 
-  assert!(order.starts_with("#122 review: job 82, stage "), "{order}");
+  assert!(order.starts_with("Job#122 review: job 82, stage "), "{order}");
   assert!(order.ends_with("check promises"), "{order}");
 }
 

@@ -17,6 +17,6 @@ coworker_place = "co-worker {pool} {number}"
 # only where the job holds one and its agent only where it has one yet, and {between} stands between the
 # parts named.
 [job_place]
-item = "#{item}"
+item = "Job#{item}"
 agent = "{agent}"
 between = " · "
