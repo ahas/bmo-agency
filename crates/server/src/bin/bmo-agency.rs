@@ -331,7 +331,8 @@ enum JobVerb {
 
 #[derive(Subcommand)]
 enum RepositoryVerb {
-  /// Add a repository's registration, refused where its name is taken.
+  /// Add a repository's registration, refused where its name is taken. A supervisor's session adds one for its
+  /// account, at a path on that account's own ground.
   Add {
     name: String,
     /// The base checkout the repository works in.

@@ -190,7 +190,7 @@ async fn a_removal_answers_what_goes_and_removes_only_at_the_call_naming_its_tok
 }
 
 // A run of each agent open in the ledger, and the tuple that stands for it as its owner's.
-async fn open_runs(scratch: &Scratch, stub: &crate::support::relations::Stub, agents: &[&str]) {
+pub(super) async fn open_runs(scratch: &Scratch, stub: &crate::support::relations::Stub, agents: &[&str]) {
   use agency_server::relations::{Relation, Subject, Tuple};
 
   for agent in agents {

@@ -1,7 +1,7 @@
 //! The repositories' routes (docs/api.md, 「repositories, prefix-checks and room-holdings」;
 //! docs/repositories.md): every repository read with its checkouts, one added, changed — its fields, its
-//! checkouts, its node, its pin and its sampling — and its bench readied; its removal is
-//! `repository_removal`'s.
+//! checkouts, its node, its pin and its sampling — and its bench readied; a run's add is judged by
+//! `repository_addition`, and its removal is `repository_removal`'s.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use store::{all, run};
 
 use super::claude_accounts::Judging;
-use super::{Call, Refused, Route, agent_sampling, answer};
+use super::{Bearer, Call, Refused, Route, agent_sampling, answer, repository_addition};
 use crate::access::Acting;
 use crate::now_ms;
 use crate::places::{Ground, checkout_key};
@@ -19,7 +19,7 @@ use crate::queue::settings;
 use crate::queue::workers::{self, Worker, WorkerRemoved};
 use crate::repositories::{self, Repository};
 
-fn bad(field: &str, error: impl Into<String>) -> Refused {
+pub(super) fn bad(field: &str, error: impl Into<String>) -> Refused {
   Refused::new(StatusCode::BAD_REQUEST, error).with_field(field)
 }
 
@@ -434,9 +434,15 @@ pub struct RepositoryCreate;
 impl Route for RepositoryCreate {
   const METHOD: Method = Method::POST;
   const PATH: &'static str = "/repositories";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let body = call.body().await?;
+    let mut body = call.body().await?;
+    // A run's add is judged whole before the name is read or anything is written.
+    let acting = match call.bearer() {
+      Bearer::Run { holder, .. } => repository_addition::by_run(call.ground(), holder, &mut body).await?,
+      Bearer::Control | Bearer::Caller { .. } => Acting::of(&call).await?,
+    };
     let name = body.get("name").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
 
     let shape = regex::Regex::new(&policy::workers::WORKERS.name_pattern).map_err(Refused::failed)?;
@@ -453,7 +459,6 @@ impl Route for RepositoryCreate {
 
     // A member's repository is filed under their own account (docs/api.md, 「Who a caller acts for」), or under a
     // unit they head where the body names one (docs/repositories.md, 「An organisation's repository」).
-    let acting = Acting::of(&call).await?;
     let unit = body.get("ownerUnit").and_then(Value::as_i64);
     let owner = match unit {
       Some(unit) => {

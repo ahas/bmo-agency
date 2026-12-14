@@ -46,6 +46,7 @@ pub mod queue;
 pub mod quota;
 pub mod registry;
 pub mod relay_routes;
+mod repository_addition;
 mod repository_removal;
 mod repository_routes;
 pub mod usage_source_routes;
