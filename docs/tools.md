@@ -252,9 +252,8 @@ here.
   their own BMO for an app of their own is held by the chain's `personal-apps.make` at the app's put
   (`docs/person-nodes.md`, 「Personal apps」).
 - **Its arguments** are the words and an optional folder or app. The folder is the asking supervisor's scratch
-  workspace under the data root where neither is named, made on first use; a repository's checkout may be named
-  only in the owner's turn, and the run is then handed that repository's own (`docs/repositories.md`, 「What a
-  run in a repository is handed」).
+  workspace under the data root where neither is named, made on first use; a run in a repository's checkout is
+  handed that repository's own (`docs/repositories.md`, 「What a run in a repository is handed」).
 - **A named folder is judged against the caller's own ground** (`docs/account-isolation.md`, 「A hosted entry's
   path」), before its name is carried to any unit: the folders `GET /acting-account` of the receiver answers for the
   supervisor whose turn the call is made in, read as 「The turn a request is made in」 says, so a resident
@@ -292,9 +291,8 @@ here.
   say session:<id> --words …`.
 - **Its answer** is the run's answer text and the paths of the files the run created or changed in the
   folder, read from the run's recorded edit diffs. The run is logged like any other, so the console shows it.
-- **It refuses only what cannot be asked at all:** a folder on no machine the worker role can run on and a
-  checkout named outside the owner's turn. A task worth keeping and reviewing is a
-  queue item, filed with `file_item`, not asked this way.
+- **It refuses only what cannot be asked at all,** as a folder on no machine the worker role can run on. A task
+  worth keeping and reviewing is a queue item, filed with `file_item`, not asked this way.
 
 ## The app put
 

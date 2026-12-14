@@ -1,7 +1,7 @@
 //! The worker ask: a slot of the worker role asked under the source `ask` and waited for however long the line
 //! takes, one run of the role at the task's folder on the road the slot carries, its words and the files it
-//! changed answered and the slot finished; a repository's checkout outside the owner's turn and a checkout on
-//! a node are refused (docs/tools.md, 「The worker ask」).
+//! changed answered and the slot finished; a repository's checkout of this machine is worked in and one on a
+//! node is refused (docs/tools.md, 「The worker ask」).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -46,10 +46,10 @@ fn slot(state: &str) -> Value {
   json!({ "token": "t1", "state": state, "role": "worker", "provider": "deepseek", "model": "deepseek-flash" })
 }
 
-async fn repositories() -> Json<Value> {
+async fn repositories(State(stub): State<Stub>) -> Json<Value> {
   Json(json!({ "items": [
     { "name": "bmo", "path": "/work/bmo", "nodeName": null,
-      "checkouts": [{ "name": "bmo-w1", "path": "/work/bmo-w1", "nodeName": null },
+      "checkouts": [{ "name": "bmo-w1", "path": stub.folder, "nodeName": null },
                     { "name": "bmo@n3", "path": "/work/bmo-n3", "nodeName": "n3" }] },
   ], "more": false }))
 }
@@ -206,22 +206,24 @@ async fn a_slot_waits_in_line_and_the_worker_run_answers_with_its_words_and_the_
 }
 
 #[tokio::test]
-async fn a_repository_checkout_outside_the_owners_turn_and_one_on_a_node_are_refused() {
+async fn a_repository_checkout_of_this_machine_is_worked_in_and_one_on_a_node_is_refused() {
   let home = tempfile::tempdir().unwrap();
   let stub = stub(home.path(), 0);
   let held = stub.asked.clone();
   let api = server(stub).await;
 
-  for (folder, said) in [("/work/bmo-w1", "owner's turn"), ("/work/bmo-n3", "on n3")] {
-    let answer = serde_json::to_string(
-      &ask_with(&api, &bare, &session(home.path()), asked("do it", std::path::Path::new(folder))).await,
-    )
-    .unwrap();
+  let node = asked("do it", std::path::Path::new("/work/bmo-n3"));
+  let answer = serde_json::to_string(&ask_with(&api, &bare, &session(home.path()), node).await).unwrap();
 
-    assert!(answer.contains(said), "{folder}: {answer}");
-  }
-
+  assert!(answer.contains("on n3"), "{answer}");
   assert!(held.lock().unwrap().slot.is_none(), "nothing was asked");
+
+  let answer =
+    serde_json::to_string(&ask_with(&api, &bare, &session(home.path()), asked("do it", home.path())).await)
+      .unwrap();
+
+  assert!(answer.contains("Done in"), "{answer}");
+  assert_eq!(held.lock().unwrap().slot.clone().unwrap()["path"], home.path().display().to_string());
 }
 
 // "an app names a personal app of the person the session acts for: the run works in that app's folder of 'my apps'

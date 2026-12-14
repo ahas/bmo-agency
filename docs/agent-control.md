@@ -1012,13 +1012,12 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **The run goes out on the worker role's active provider** (`docs/provider-order.md`, 「Whether a road can answer」), on the session kept for the worker role at that folder on that provider and model where
   one is valid (`docs/sessions.md`, 「A role's session」).
 - **The folder** is the asking supervisor's scratch workspace under the data root where none is named,
-  made on first use. A repository's checkout may be named only in the owner's turn, and the run is then
-  handed that repository's own (`docs/repositories.md`, 「What a run in a repository is handed」).
+  made on first use. A run in a repository's checkout is handed that repository's own
+  (`docs/repositories.md`, 「What a run in a repository is handed」).
 - **A busy role or checkout is waited for.** The ask takes a slot of the worker role, as the source `ask`,
   and a repository's checkout where it names one, and waits for both however long it takes; it is never
   refused for either being taken (`docs/role-slots.md`, 「The line」).
-- **A folder on no machine the worker role can run on** is refused, as is a checkout named outside the
-  owner's turn.
+- **A folder on no machine the worker role can run on** is refused.
 - **The exchange is a run of the worker role,** written to its run log like any other, so the console
   shows it. No item, lease or report is written. A task worth keeping and reviewing is filed as an item.
 

@@ -68,4 +68,4 @@ Be careful not to introduce security vulnerabilities such as command injection, 
 # Where this page and the general habits differ
 
 - Nothing the program keeps as its memory is yours: memory is the brain, and a `CLAUDE.md` is a document of its project, as `# Memory` says.
-- A chat turn commits or pushes only as its role says. A job commits what its own rules say, when they say it.
+- A supervisor commits or pushes as its role says. A job commits what its own rules say, when they say it.

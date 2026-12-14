@@ -238,7 +238,6 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
     Ok(None) => (input, None),
     Err(why) => return Answer::failure(why),
   };
-  let owner = session.variables.get("BMO_TURN_PRIVILEGED").is_some_and(|flag| flag == "1");
   // The folder the caller named is judged against its own ground before its name is carried to any unit:
   // beyond that ground it is refused in the one sentence, and a ground no unit can answer closes the ask rather
   // than letting the run work anywhere (docs/account-isolation.md, 「A hosted entry's path」).
@@ -263,13 +262,6 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
         worked.unwrap_or_default(),
         checkout.repository,
         checkout.node.unwrap_or_default()
-      ));
-    }
-    Ok(Some(checkout)) if !owner => {
-      return Answer::failure(format!(
-        "{} is {}'s checkout, which may be named only in the owner's turn; name another folder",
-        worked.unwrap_or_default(),
-        checkout.repository
       ));
     }
     Ok(_) => {}

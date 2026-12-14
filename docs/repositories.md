@@ -276,8 +276,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 ## The words said to a repository
 
 - **A supervisor's worker ask** runs a `worker` run in the folder it names, the asking supervisor's scratch
-  folder where it names none; a repository's checkout may be named only in the owner's turn, and the run is
-  then handed that repository's own (`docs/tools.md`, 「The worker ask」). It takes a slot of the worker role,
+  folder where it names none; a run in a repository's checkout is handed that repository's own
+  (`docs/tools.md`, 「The worker ask」). It takes a slot of the worker role,
   and a repository's checkout like a job, and waits for both however long it takes.
 - **A person typing into a run's pane** speaks to that run while it stands.
 - **A word said to the worker** goes by the repository, `POST /repositories/{repositoryName}/words`: into the
