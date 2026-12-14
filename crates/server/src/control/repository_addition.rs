@@ -12,9 +12,7 @@ use super::person_ground_routes::account_ground;
 use super::repository_routes::bad;
 use crate::access::Acting;
 use crate::places::Ground;
-use crate::relations::{Kind, Relation};
-use crate::run_acting::{self, Needs};
-use crate::supervisors;
+use crate::run_acting;
 
 /// The fields a run's add may name; every other is set from the console.
 const FIELDS: [&str; 4] = ["name", "path", "label", "umbrella"];
@@ -68,14 +66,7 @@ async fn on_ground(ground: &Ground, account: i64, path: &str) -> Result<Option<S
 
 /// Whom the add of `holder`'s run acts for, its body judged; the body's path is left as the one that was judged.
 pub async fn by_run(ground: &Ground, holder: &str, body: &mut Value) -> Result<Acting, Refused> {
-  let account = supervisors::named(&ground.db, holder)
-    .await?
-    .and_then(|supervisor| supervisor.owner_account)
-    .ok_or_else(withheld)?;
-  let runs = run_acting::open_of_agent(ground, holder).await?;
-
-  run_acting::judge(ground, &runs, &Needs::on(Relation::Editor, &Kind::Supervisor.object(holder))).await?;
-
+  let account = run_acting::supervisor_account(ground, holder).await?.ok_or_else(withheld)?;
   let acting = Acting::Person(account);
 
   // A run's call names no `Owner-Key`, so the managed routes' judgement never asks this for it.

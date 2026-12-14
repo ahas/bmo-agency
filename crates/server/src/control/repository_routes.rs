@@ -266,6 +266,7 @@ pub struct RepositoryList;
 impl Route for RepositoryList {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/repositories";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let chain = crate::organisation::resources::chain(call.ground());
@@ -300,6 +301,7 @@ pub struct RepositoryRead;
 impl Route for RepositoryRead {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/repositories/{repositoryName}";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("repositoryName").unwrap_or_default().to_owned();

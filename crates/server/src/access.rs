@@ -1,15 +1,16 @@
-//! Whose rows a call changes on the agent management routes (docs/api.md, 「Who a caller acts for」). A caller
-//! carrying no `Owner-Key` is a service of the deployment (its key judged by the route's door), and keeps every row. A caller carrying a
-//! key is the person it names, whatever its `Owner-Role`, and what they may change is the account service's
-//! relations' word (`crate::relations`): a row filed under an account they edit where they hold `editor` on it, which
-//! its owner holds; a row no one owns, and the roles, the platform's presets, where they stand `admin` on the
-//! platform; a unit's row where the authority says they head the unit (`crate::organisation::heads`). What they add
+//! Whose rows a call changes on the agent management routes (docs/api.md, 「Who a caller acts for」). A run's
+//! program calling by its session token is the account of the supervisor it belongs to. Any other caller
+//! carrying no `Owner-Key` is a service of the deployment (its key judged by the route's door), and keeps every
+//! row. A caller carrying a key is the person it names, whatever its `Owner-Role`, and what they may change is the
+//! account service's relations' word (`crate::relations`): a row filed under an account they edit where they hold
+//! `editor` on it, which its owner holds; a row no one owns, and the roles, the platform's presets, where they
+//! stand `admin` on the platform; a unit's row where the authority says they head the unit (`crate::organisation::heads`). What they add
 //! is filed under their own account. A holder's work stands only on a repository its account edits
 //! (「works_on」).
 
 use axum::http::{Method, StatusCode};
 
-use crate::control::{Call, Refused};
+use crate::control::{Bearer, Call, Refused};
 use crate::places::Ground;
 use crate::relations::Kind;
 
@@ -121,8 +122,12 @@ pub struct Owning {
 }
 
 /// The ownership a call's change needs judged (docs/api.md, 「Who a caller acts for」), none for a read, a route of
-/// another kind or the platform's own call, which names no key and no role.
+/// another kind, the platform's own call, which names no key and no role, or a run's, whose route judges it.
 pub fn owning(call: &Call, method: &Method, path: &str) -> Option<Owning> {
+  if matches!(call.bearer(), Bearer::Run { .. }) {
+    return None;
+  }
+
   let part = Part::of(path)?;
   let named =
     |header: &str| call.header(header).map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
@@ -228,8 +233,8 @@ pub async fn works_on(ground: &Ground, account: Option<i64>, repository: &str) -
 /// Whom a call acts for (docs/api.md, 「Who a caller acts for」): the calling service, a unit or process of the
 /// deployment that names no person, on the rows its key holds the route's door for; or a person, on what the account
 /// service's relations let them reach. A call is the service's only after the front judged its bearer: the control
-/// token, or a key that holds `editor` or `viewer` on the route's door (`crate::designed`). A person's standing is
-/// never read from `Owner-Role`.
+/// token, or a key that holds `editor` or `viewer` on the route's door (`crate::designed`). A run's session token
+/// is never the service's. A person's standing is never read from `Owner-Role`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Acting {
   Person(i64),
@@ -237,11 +242,31 @@ pub enum Acting {
 }
 
 impl Acting {
-  /// Whom the call acts for, or the refusal of a key that names no user id.
+  /// Whom the call acts for: a run's program, the account of the supervisor it belongs to, whatever headers it
+  /// sends; any other caller as its headers name (「keyed」).
   pub fn of(call: &Call) -> impl Future<Output = Result<Self, Refused>> + Send + 'static {
-    let acting = Self::keyed(call.header("owner-key").as_deref(), call.header("owner-role").as_deref());
+    let keyed = match call.bearer() {
+      Bearer::Run { holder, .. } => Err((holder.clone(), call.shared_ground())),
+      Bearer::Control | Bearer::Caller { .. } => {
+        Ok(Self::keyed(call.header("owner-key").as_deref(), call.header("owner-role").as_deref()))
+      }
+    };
 
-    async move { acting }
+    async move {
+      match keyed {
+        Ok(acting) => acting,
+        Err((holder, ground)) => crate::run_acting::supervisor_account(&ground, &holder)
+          .await?
+          .map(Self::Person)
+          .ok_or_else(|| {
+            Refused::new(
+              StatusCode::FORBIDDEN,
+              "Only a supervisor of an account may do this with a session token",
+            )
+            .with_code("run-withheld")
+          }),
+      }
+    }
   }
 
   /// Whom a call carrying `key` and `role` acts for: the calling service where it carries neither; else the person the

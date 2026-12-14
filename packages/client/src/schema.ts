@@ -2507,7 +2507,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** One agent of a role. */
+        get: operations["getRoleAgent"];
         put?: never;
         post?: never;
         /** Remove an agent that carries no run. */
@@ -16338,6 +16339,30 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["UnknownModel"];
             422: components["responses"]["UnknownProvider"];
+        };
+    };
+    getRoleAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     deleteRoleAgent: {

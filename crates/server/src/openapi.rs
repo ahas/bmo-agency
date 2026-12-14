@@ -3401,6 +3401,17 @@ pub const OPERATIONS: &[Operation] = &[
     codes: &["unprocessable-entity", "unknown-role", "conflict", "label-taken", "unit-holds-no-seat"],
   },
   Operation {
+    method: "GET",
+    path: "/role-agents/{agentName}",
+    id: "getRoleAgent",
+    tag: "roles",
+    summary: "One agent of a role.",
+    params: &[AGENT_NAME_IN_PATH],
+    body: None,
+    answers: &[(200, Some("RoleAgent"), false)],
+    codes: &["not-found"],
+  },
+  Operation {
     method: "PATCH",
     path: "/role-agents/{agentName}",
     id: "changeRoleAgent",

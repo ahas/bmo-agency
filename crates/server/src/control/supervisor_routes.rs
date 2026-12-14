@@ -128,6 +128,7 @@ pub struct SupervisorList;
 impl Route for SupervisorList {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/supervisors";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call).await?;
@@ -163,6 +164,7 @@ pub struct SupervisorRead;
 impl Route for SupervisorRead {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/supervisors/{supervisorName}";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("supervisorName").unwrap_or_default().to_owned();

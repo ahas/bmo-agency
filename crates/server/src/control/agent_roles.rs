@@ -16,11 +16,13 @@ use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 
 use super::{Call, Refused, Route, answer};
+use crate::access::Acting;
 use crate::agent_roles::{self, AgentRole};
 use crate::lines::{Trees, agent_plugin};
 use crate::now_ms;
 use crate::order;
 use crate::order_run::dispatch;
+use crate::organisation::resources::Reach;
 use crate::places::Ground;
 use crate::road::{self, Ask, Row};
 use crate::seeds::released_prompts;
@@ -510,16 +512,23 @@ pub struct RoleList;
 impl Route for RoleList {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/roles";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     // A role's standing is judged for the person the call acts for, whose logins its roads walk.
-    let user =
-      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
+    let acting = Acting::of(&call).await?;
+    let user = crate::control::claude_accounts::Carrying::from(acting.person());
     let mut roles = vec![];
     let released = released_prompts(&Trees::of(call.ground()).code);
 
     for role in agent_roles::every(call.store()).await? {
-      roles.push(view(call.ground(), &role, &released, user).await?);
+      let mut shown = view(call.ground(), &role, &released, user).await?;
+
+      if !call.bearer().is_service() {
+        keep_reached(call.ground(), acting, &role, &mut shown).await?;
+      }
+
+      roles.push(shown);
     }
 
     let bundles: Vec<Value> = ROLES.bundles.iter().map(|bundle| bundle_view(&bundle.name)).collect();
@@ -541,11 +550,12 @@ pub struct RoleRead;
 impl Route for RoleRead {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/roles/{roleName}";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     // A role's standing is judged for the person the call acts for, whose logins its roads walk.
-    let user =
-      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
+    let acting = Acting::of(&call).await?;
+    let user = crate::control::claude_accounts::Carrying::from(acting.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
@@ -554,7 +564,21 @@ impl Route for RoleRead {
     if let Some(asked_by) = call.query("askedBy").filter(|name| !name.trim().is_empty()) {
       let asker = crate::asker::Asker::named(call.store(), asked_by.trim()).await?;
 
+      // A run reads no other account's supervisor's roads.
+      if !call.bearer().is_service() {
+        let account = asker.account.as_deref().and_then(|account| account.parse().ok());
+        let chain = crate::organisation::resources::chain(call.ground());
+
+        if !Reach::new(call.ground(), &chain, acting).reaches_row(account, None).await? {
+          return Err(crate::asker::Asker::unknown(&asker.name));
+        }
+      }
+
       as_asked(&mut shown, &role, &asker);
+    }
+
+    if !call.bearer().is_service() {
+      keep_reached(call.ground(), acting, &role, &mut shown).await?;
     }
 
     Ok(answer(StatusCode::OK, shown))
@@ -562,6 +586,30 @@ impl Route for RoleRead {
 }
 
 crate::moved!(RoleRead);
+
+// A role's seats stand under every account, so a run's read keeps those its account reaches alone.
+async fn keep_reached(
+  ground: &Ground,
+  acting: Acting,
+  role: &AgentRole,
+  shown: &mut Value,
+) -> Result<(), Refused> {
+  let chain = crate::organisation::resources::chain(ground);
+  let mut reach = Reach::new(ground, &chain, acting);
+  let mut reached = vec![];
+
+  for agent in &role.agents {
+    if reach.reaches_row(agent.owner_account, agent.owner_unit).await? {
+      reached.push(agent.name.as_str());
+    }
+  }
+
+  if let Some(agents) = shown["agents"].as_array_mut() {
+    agents.retain(|agent| agent["name"].as_str().is_some_and(|name| reached.contains(&name)));
+  }
+
+  Ok(())
+}
 
 /// A role's answer as a run `asker` asks reads it (docs/api.md, 「roles」): only the seats its account may take,
 /// each with the asker's roads it goes out on before its own.

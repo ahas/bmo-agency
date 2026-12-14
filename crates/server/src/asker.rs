@@ -25,10 +25,7 @@ pub struct Asker {
 impl Asker {
   /// The supervisor `name` names, or the refusal of one the store does not hold.
   pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Asker, Refused> {
-    let supervisor = crate::supervisors::named(db, name).await?.ok_or_else(|| {
-      Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("No supervisor named {name} is held"))
-        .with_code("unknown-supervisor")
-    })?;
+    let supervisor = crate::supervisors::named(db, name).await?.ok_or_else(|| Self::unknown(name))?;
     let account = supervisor.owner_account.map(|account| account.to_string());
 
     Ok(Asker {
@@ -37,6 +34,12 @@ impl Asker {
       roads: supervisor.roads(),
       research_roads: supervisor.research_roads(),
     })
+  }
+
+  /// The refusal of a name no supervisor is held under.
+  pub fn unknown(name: &str) -> Refused {
+    Refused::new(StatusCode::UNPROCESSABLE_ENTITY, format!("No supervisor named {name} is held"))
+      .with_code("unknown-supervisor")
   }
 
   /// Whether a run it asks may take this seat: one its account may take, never a declaration.

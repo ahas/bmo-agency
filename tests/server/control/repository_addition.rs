@@ -159,7 +159,7 @@ async fn a_repository_is_added_through_the_route_and_its_refusals_are_carried_ba
 
 // A tool host on the socket given answering session records to the issuer token alone: a job's, and those of the
 // supervisors of three accounts and of one of no account.
-fn session_host(socket: &Path) {
+pub(super) fn session_host(socket: &Path) {
   let listener = tokio::net::UnixListener::bind(socket).unwrap();
   let app = axum::Router::new().route(
     "/tool-sessions/{token}",
@@ -204,7 +204,7 @@ fn session_host(socket: &Path) {
 }
 
 // The chain answering account 6 that its organisation withholds every setting asked, and saying nothing of others.
-fn chain() -> axum::Router {
+pub(super) fn chain() -> axum::Router {
   axum::Router::new().route(
     "/chain/kinds/{key}/resolve",
     axum::routing::get(

@@ -10474,6 +10474,46 @@
       }
     },
     "/role-agents/{agentName}": {
+      "get": {
+        "operationId": "getRoleAgent",
+        "tags": [
+          "roles"
+        ],
+        "summary": "One agent of a role.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAgent"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "agentName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      },
       "patch": {
         "operationId": "changeRoleAgent",
         "tags": [

@@ -98,6 +98,7 @@ mod control {
   mod resources;
   mod room_session_reads;
   mod run_launch;
+  mod run_reads;
   mod service_keys;
   mod session_ops;
   mod session_reset_clean;

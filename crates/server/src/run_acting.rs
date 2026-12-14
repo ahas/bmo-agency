@@ -13,6 +13,7 @@ use crate::control::Refused;
 use crate::places::Ground;
 use crate::relations::{Kind, Relation, Subject, Tuple};
 use crate::run_ledger;
+use crate::supervisors;
 
 /// What a run's call needs: the relation its owner must hold on `person`'s object, and the object the platform must
 /// own where the run's agent belongs to no account.
@@ -68,6 +69,22 @@ pub async fn of_job(
       .into_iter()
       .collect(),
   )
+}
+
+/// The account a supervisor's run acts for by its session token: none where `holder` is no supervisor of an
+/// account; refused as `judge` refuses where no run of it stands for an owner who edits that supervisor.
+pub async fn supervisor_account(ground: &Ground, holder: &str) -> Result<Option<i64>, Refused> {
+  let Some(account) = supervisors::named(&ground.db, holder)
+    .await?
+    .and_then(|supervisor| supervisor.owner_account)
+  else {
+    return Ok(None);
+  };
+  let runs = open_of_agent(ground, holder).await?;
+
+  judge(ground, &runs, &Needs::on(Relation::Editor, &Kind::Supervisor.object(holder))).await?;
+
+  Ok(Some(account))
 }
 
 /// Judges a call by the run's token: refused 403 where none of `runs` is open and standing for an owner who holds

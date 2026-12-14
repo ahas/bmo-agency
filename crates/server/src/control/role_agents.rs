@@ -569,6 +569,7 @@ pub struct RoleAgentList;
 impl Route for RoleAgentList {
   const METHOD: Method = Method::GET;
   const PATH: &'static str = "/role-agents";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call).await?;
@@ -609,6 +610,41 @@ impl Route for RoleAgentList {
 }
 
 crate::moved!(RoleAgentList);
+
+/// `GET /role-agents/{agentName}`: one agent, as the list answers it.
+pub struct RoleAgentRead;
+
+impl Route for RoleAgentRead {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/role-agents/{agentName}";
+  const TAKES_RUN_TOKEN: bool = true;
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let name = call.param("agentName").unwrap_or_default().to_owned();
+    let agent = role_agents::named(call.store(), &name)
+      .await?
+      .filter(|agent| !agent.declared)
+      .ok_or_else(|| unknown(&name))?;
+
+    let chain = crate::organisation::resources::chain(call.ground());
+    // An agent the reader does not reach is answered as none stood there, as an unseen supervisor is.
+    if !crate::organisation::resources::Reach::new(call.ground(), &chain, Acting::of(&call).await?)
+      .reaches_row(agent.owner_account, agent.owner_unit)
+      .await?
+    {
+      return Err(unknown(&name));
+    }
+
+    let follows = agent_roles::named(call.store(), &agent.role)
+      .await?
+      .is_some_and(|role| role.follows_asker);
+    let standing = Standing::of_role(call.store(), &agent.role).await?;
+
+    Ok(answer(StatusCode::OK, view(&agent, follows, &standing)))
+  }
+}
+
+crate::moved!(RoleAgentRead);
 
 /// `POST /role-agents`: an agent added to a role.
 pub struct RoleAgentCreate;
