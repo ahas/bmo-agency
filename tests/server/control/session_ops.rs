@@ -7,12 +7,15 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use agency_server::apart_sessions::{Answered, SessionKey, keep, kept};
 use agency_server::control::session_ops::{
   WorkAsk, answer_read, carried, context_read, ended_within, interrupted, scope_asked, scope_read,
   scope_value, state_value, work_asked, work_of,
 };
+use agency_server::control::{Front, router};
+use agency_server::places::Places;
 use agent_session::{
   AccountFailure, Answer, Apart, Asks, Context, Conversation, Failure, GateAsk, JobMark, Mapping, Outcome,
   Question, Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SessionId, Span, Spend, State,
@@ -967,6 +970,60 @@ async fn a_roles_session_started_with_no_slot_goes_by_its_roles_name_on_its_seat
     (Some("deepseek"), Some("deepseek-flash")),
     "the run goes out on the seat's road: {started}"
   );
+}
+
+// A composed start stands as its body says, under the agent it names, at its effort and on no seat, and only the
+// control token's holder makes one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holders_alone() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let places =
+    Places::new(crate::support::grounds::seeded(scratch.db(), home.path()).await, Arc::default());
+  let front = Arc::new(
+    Front::new("secret".to_owned(), places.ground.clone())
+      .unwrap()
+      .with_places(places, None),
+  );
+  let body = json!({
+    "scope": "role", "composed": true, "agent": "a-checkout", "role": "worker", "provider": "deepseek",
+    "model": "deepseek-flash", "effort": "high", "cwd": "/checkouts/composed", "fresh": true
+  });
+  let started = front.posted("/sessions", &body).await.unwrap();
+
+  assert_eq!(started["agentName"], json!("a-checkout"), "{started}");
+
+  let id = SessionId(started["id"].as_str().unwrap().to_owned());
+  let (agent, scope) = front.sessions().unwrap().held_scope(&id).await.unwrap();
+  let Scope::Apart(apart) = scope else { panic!("a role's session") };
+
+  assert_eq!(agent, "a-checkout");
+  assert_eq!(
+    (
+      apart.provider.as_str(),
+      apart.model.as_str(),
+      apart.effort.as_deref(),
+      apart.cwd.as_str()
+    ),
+    ("deepseek", "deepseek-flash", Some("high"), "/checkouts/composed")
+  );
+  assert_eq!((apart.seat, apart.role.as_deref(), apart.fresh), (None, Some("worker"), true));
+
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let app = router(front.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await });
+
+  let refused = reqwest::Client::new()
+    .post(format!("{address}/sessions"))
+    .bearer_auth("another")
+    .json(&body)
+    .send()
+    .await
+    .unwrap();
+
+  assert_eq!(refused.status().as_u16(), 401);
 }
 
 // "the interrupt answers stopped only of a turn that ended, and a turn still going as running with its wait"

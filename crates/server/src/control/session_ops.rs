@@ -766,11 +766,24 @@ impl Route for SessionStart {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let mut scope = scope_asked(&body)?;
+    let composed = composed_asked(&body)?;
+
+    // A composed start lays the road, the folder and the agent itself, past what a slot or a seat would give:
+    // only the control token's holder starts one.
+    if composed && !matches!(call.bearer(), super::Bearer::Control) {
+      return Err(Refused::new(
+        StatusCode::FORBIDDEN,
+        "a composed start is made by the control token's holder alone",
+      ));
+    }
 
     if let Scope::Apart(apart) = &mut scope {
       // A role's run goes out on the slot its caller was let in on, or, holding no slot, on the seat and the
-      // road its role's configuration gives it (docs/role-slots.md, 「Who takes a slot」).
-      if slot_named(&body).is_some() {
+      // road its role's configuration gives it (docs/role-slots.md, 「Who takes a slot」). A composed start goes
+      // out as its body says.
+      if composed {
+        apart.effort = effort_asked(&body)?;
+      } else if slot_named(&body).is_some() {
         on_slot(call.store(), &body, apart).await?;
       } else {
         on_seat(call.store(), call.ground(), &body, apart).await?;
@@ -848,6 +861,25 @@ impl Route for SessionStart {
 }
 
 crate::moved!(SessionStart);
+
+// Whether a role's start is composed by its caller: its road, folder and agent are the body's own (docs/api.md,
+// 「sessions」).
+fn composed_asked(body: &Value) -> Result<bool, Refused> {
+  match body.get("composed") {
+    None | Some(Value::Null) => Ok(false),
+    Some(Value::Bool(composed)) => Ok(*composed),
+    Some(_) => Err(bad("composed is true or false")),
+  }
+}
+
+// The effort a composed start names for its turns.
+fn effort_asked(body: &Value) -> Result<Option<String>, Refused> {
+  match body.get("effort") {
+    None | Some(Value::Null) => Ok(None),
+    Some(Value::String(effort)) if !effort.trim().is_empty() => Ok(Some(effort.clone())),
+    Some(_) => Err(bad("effort is a text that is not empty")),
+  }
+}
 
 // The token of the slot a role's start names: at the top of the body, among its options, or in its scope.
 fn slot_named(body: &Value) -> Option<String> {

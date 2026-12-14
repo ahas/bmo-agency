@@ -3629,6 +3629,13 @@ export interface components {
             road?: components["schemas"]["RoadParts"] | null;
             /** @description False where the slot the start names stays unbound, so its lease outlives the session. */
             bindSlot?: boolean | null;
+            /**
+             * @description True where a role's start is its caller's own composition: no slot and no seat is laid on it, the session
+             *     goes by the agent it names and its road is the body's own; the control token's holder's alone.
+             */
+            composed?: boolean | null;
+            /** @description The effort a composed start's turns go out at. */
+            effort?: string | null;
             /** @description What the session's record carries under each key of its labels, for the placed tools that read them. */
             labels?: {
                 [key: string]: unknown;

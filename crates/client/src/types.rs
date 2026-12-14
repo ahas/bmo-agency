@@ -3554,6 +3554,13 @@ pub struct SessionStart {
   /// False where the slot the start names stays unbound, so its lease outlives the session.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub bind_slot: Option<bool>,
+  /// True where a role's start is its caller's own composition: no slot and no seat is laid on it, the session
+  /// goes by the agent it names and its road is the body's own; the control token's holder's alone.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub composed: Option<bool>,
+  /// The effort a composed start's turns go out at.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub effort: Option<String>,
   /// What the session's record carries under each key of its labels, for the placed tools that read them.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub labels: Option<serde_json::Map<String, Value>>,

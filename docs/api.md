@@ -964,6 +964,10 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   place of what the role's order holds for the session's provider and model; refused 400 otherwise.
 - **`bindSlot`:** false where the slot the start names stays unbound, so its lease outlives the session, as a job's
   does across its turns; a start naming none binds it.
+- **`composed`:** true where the caller has composed the start itself, as the job pipeline does: no slot and no
+  seat is laid on it, the session goes by the agent it names, its provider, model, folder and role are the
+  body's own, and `effort`, a text that is not empty, is read with them. Named by the control token's holder
+  alone, refused 403 otherwise; false where it names none, and refused 400 where it is no boolean.
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
