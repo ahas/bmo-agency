@@ -3364,7 +3364,8 @@ service.
   the time the turn asks and lets it in, its `heldFor` is cleared as the turn goes out.
 - **A job says what it waits on, as a kind and its facts.** Beside its `heldFor` sentence, which stays what the
   job's log and its orderer's notice carry and is never something a consumer reads a kind out of, every read of a
-  job — the list, one job, and the `job.changed` event alike — answers `jobWaiting`: `for`, the kind of wait;
+  job — the list, one job, the `POST /jobs` answer, and the `job.created` and `job.changed` events alike —
+  answers `jobWaiting`: `for`, the kind of wait;
   `since`, the epoch milliseconds it began, where this server keeps a moment for that kind; the kind's own value
   under the key that names it; and `waits`, each
   thing it stands on. A hold's kind is written by whoever opens the hold, each naming its own: `seat` (the agent

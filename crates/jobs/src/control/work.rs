@@ -1156,7 +1156,9 @@ impl Route for CreateJob {
       vec![now.into(), assignment_id.into()],
     )
     .await?;
-    let (member, _) = job(db, id).await?;
+    let (mut member, _) = job(db, id).await?;
+
+    carry_waiting(call.ground(), std::slice::from_mut(&mut member)).await;
     publish(call.ground(), "job.created", member.clone());
 
     // What the launch read of the item stands fixed while the job runs (docs/repositories.md, 「An agent an item

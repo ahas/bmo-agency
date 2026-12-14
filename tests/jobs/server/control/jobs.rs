@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use super::assert_answers_the_job_schema;
 use crate::support::grounds::{OrderEntry, set_provider_order, signed_in};
 use axum::http::StatusCode;
 use harness_providers::ARCHIVE_PROVIDERS;
@@ -645,6 +646,7 @@ async fn a_job_carries_its_instruction_whole_into_its_prompt_and_a_step_s_line()
 
   assert_eq!(status, 201, "{created}");
   assert_eq!(created["instruction"], instruction);
+  assert_answers_the_job_schema("run_job", &created);
 
   let id = created["id"].as_i64().unwrap();
   let prompt = get(port, token, &format!("/jobs/{id}/prompt")).await.1["text"]
