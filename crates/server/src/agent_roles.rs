@@ -6,7 +6,7 @@ use sea_orm::{ConnectionTrait, QueryResult};
 use store::{Fault, all, one};
 
 use crate::order::{Entry, Order};
-use crate::role_agents::{self, RoleAgent};
+use crate::role_agents::{self, RoleAgent, Taker};
 
 /// One role as its row holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -167,6 +167,53 @@ impl AgentRole {
   /// The agent of this name among the role's, where it holds one.
   pub fn agent(&self, name: &str) -> Option<&RoleAgent> {
     self.agents.iter().find(|agent| agent.name == name)
+  }
+
+  /// The seats a run for `taker` may be let in on: switched on, of its account, standing on its node and open to its
+  /// place, so no other owner's seat is taken nor its login walked (docs/role-agents.md, 「Which agent a run takes」).
+  pub fn seats_for(&self, taker: &Taker) -> Vec<RoleAgent> {
+    let account = taker.account.as_deref();
+    let serving = role_agents::serving_place(&self.agents, &self.name, account, &taker.place);
+
+    self
+      .agents
+      .iter()
+      .filter(|seat| {
+        seat.enabled
+          && seat.may_take(account)
+          && seat.stands_on(taker.node.as_deref())
+          && seat.open_to_unnamed(serving)
+      })
+      .cloned()
+      .collect()
+  }
+
+  /// The role's roads as a run for `taker` walks them: those of the seats it may be let in on, in the role's order,
+  /// each as the seat it is taken from holds it (docs/role-agents.md, 「An agent's roads」).
+  pub fn order_for(&self, taker: &Taker) -> Order {
+    let seats = self.seats_for(taker);
+    let entries = self
+      .order
+      .entries
+      .iter()
+      .enumerate()
+      .filter_map(|(at, entry)| {
+        let same = |road: &Entry| {
+          (&road.provider, &road.model, &road.account) == (&entry.provider, &entry.model, &entry.account)
+        };
+
+        if self.road_agents.get(at).is_some_and(|name| seats.iter().any(|seat| &seat.name == name)) {
+          return Some(entry.clone());
+        }
+
+        seats.iter().find_map(|seat| seat.roads().into_iter().find(same))
+      })
+      .collect();
+
+    Order {
+      entries,
+      forced: self.order.forced.clone(),
+    }
   }
 }
 

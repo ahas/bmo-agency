@@ -109,7 +109,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   supervisor asks goes out on that supervisor's own provider, model and effort as they stand when it is asked, as
   an agent that names no road does; the agent's own roads follow the asker's, and the run goes out on them where
   no supervisor asked, where the asking supervisor names no road, or where none of that supervisor's roads can
-  answer now. The asker's roads are taken first, and only a run they cannot take goes out on the agent's own. A
+  answer now. The asker's roads are taken first, and only a run they cannot take goes out on the agent's own; an
+  agent's road on another login of the asker's model is a road of its own and stays in the list. A
   run let in on the agent's own roads in place of its asker's is logged once as it is let in, naming the road it
   went out on and the asking supervisor, its roads and the sentences they answered.
 - **The setting is the role's, and each agent's own stands over it.** A role says whether its agents follow
@@ -149,7 +150,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **Where it applies:** every run let in on the agent — a role's run and a job alike. A run of an agent that
   follows its asker asks the asker's roads, then the agent's. A run that names no agent asks every candidate
   agent's first road before any agent's second, and so on down the lists, so a later road is taken only where no
-  agent of the role can take the run on an earlier one. A supervisor holds a list the same way
+  agent of the role can take the run on an earlier one. Its candidates are the seats it may be let in on alone, of
+  its account, its node and its place, so it never walks another owner's seat or login. A supervisor holds a list the same way
   (`docs/supervisors.md`).
 - **A job whose item names a model goes out first on its own agent's road for that model,** its login with it,
   where its agent holds one: the role's road for that model is read off its first agent by name, whose login need

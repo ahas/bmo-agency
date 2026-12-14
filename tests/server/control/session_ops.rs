@@ -722,7 +722,8 @@ async fn a_roles_run_that_names_no_slot_goes_out_on_the_seat_and_road_its_role_g
   crate::support::grounds::deepseek_balance(&ground, 5.0).await;
   // Its first seat stands on a provider the owner has switched off, so the walk moves past that road.
   provider_switch(scratch.db(), "codex", false).await;
-  crate::support::rows::seats(
+  // The platform's own seats, which a run no supervisor asks, of no account, is let in on.
+  crate::support::rows::seats_of_no_owner(
     scratch.db(),
     "worker",
     &[("codex", "gpt-5"), ("deepseek", "deepseek-flash"), ("deepseek", "deepseek-reasoner")],
@@ -1226,4 +1227,111 @@ async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_st
 
   assert_eq!((status, handed["holder"].as_str()), (200, Some("runner")), "{handed}");
   assert!(kept(scratch.db(), "kept-1").await.unwrap().unwrap().dropped);
+}
+
+// A role's run naming no seat that its asker's roads lead walks, after the asker's road, the roads of the seats the
+// asker's account may take: another login of the asker's model among them, never another owner's seat and its open
+// login, so it waits once its own logins are at their weekly limit (docs/role-agents.md, 「An agent that follows its
+// asker」, 「Which agent a run takes」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_run_naming_no_seat_goes_on_to_its_owners_next_login_and_never_to_another_owners() {
+  const OPUS: &str = "claude-opus-5-5";
+  const OWNER: i64 = crate::support::grounds::SEED_OWNER;
+  const OTHER: i64 = OWNER + 1;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  for (place, id, owner) in [(2i64, "second", OWNER), (3, "theirs", OTHER)] {
+    let folder = home.path().join(id);
+
+    crate::support::grounds::signed_in(&folder);
+    scratch
+      .run(
+        r#"INSERT INTO "claude_accounts"
+             ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+           VALUES ($1, $1, $2, 1, 'directory', $3, 0, $4)"#,
+        vec![id.into(), place.into(), folder.to_string_lossy().into_owned().into(), owner.into()],
+      )
+      .await;
+  }
+
+  crate::support::rows::seats(scratch.db(), "worker", &[("claude-code", OPUS), ("claude-code", OPUS)])
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = $1, "account" = 'theirs', "follows_asker" = 1
+         WHERE "name" = 'worker-01'"#,
+      vec![OTHER.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'second', "follows_asker" = 1 WHERE "name" = 'worker-02'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::supervisor(
+    scratch.db(),
+    "a-supervisor",
+    &[
+      ("provider", "claude-code".into()),
+      ("model", OPUS.into()),
+      ("account", "default".into()),
+    ],
+  )
+  .await;
+
+  let weekly_full = |account: &'static str| {
+    let ground = &ground;
+
+    async move {
+      let now = agency_server::now_ms() / 1000;
+
+      ground
+        .windows
+        .replace(
+          cache_siren::Slot {
+            mode: "claude-code",
+            account,
+          },
+          &[cache_siren::Window {
+            name: "seven_day".into(),
+            utilization: 1.0,
+            resets_at: Some(now + 3_600),
+            duration_minutes: Some(10_080),
+            limit_name: None,
+          }],
+          now,
+        )
+        .await
+        .unwrap();
+    }
+  };
+
+  weekly_full("default").await;
+
+  let next = started_without_a_slot(&ground, start(json!({ "askedBy": "a-supervisor" })))
+    .await
+    .unwrap();
+
+  assert_eq!(
+    (next.model.as_str(), next.seat.as_deref()),
+    (OPUS, Some("worker-02")),
+    "the run goes on to its owner's next login, as the seat that holds it"
+  );
+
+  weekly_full("second").await;
+
+  let refused = started_without_a_slot(&ground, start(json!({ "askedBy": "a-supervisor" })))
+    .await
+    .unwrap_err();
+
+  assert_eq!(refused.code.as_deref(), Some("road-closed"), "{}", refused.error);
+  assert!(
+    !refused.error.contains("theirs"),
+    "another owner's login is no road of it: {}",
+    refused.error
+  );
 }

@@ -152,6 +152,23 @@ pub async fn checkout_carrying(ground: &Ground, checkout: &str) -> Carrying {
   }
 }
 
+/// Whom a job of the checkout is taken for: its repository's owner, on the checkout's node.
+async fn checkout_taker(ground: &Ground, checkout: &str) -> crate::role_agents::Taker {
+  let account = match crate::queue::workers::repository_of(&ground.db, checkout).await {
+    Ok(Some(repository)) => repository.owner_account.map(|owner| owner.to_string()),
+    _ => None,
+  };
+  let node = match crate::queue::workers::worker_row(&ground.db, checkout).await {
+    Ok(Some(worker)) => worker.node.filter(|node| !node.trim().is_empty()),
+    _ => None,
+  };
+
+  crate::role_agents::Taker {
+    node,
+    ..crate::role_agents::Taker::of_account(account)
+  }
+}
+
 /// The turn put into the worker's resident program: its line as the program's command with the place's
 /// settings, on the session it continues or a fresh one it opens, and the pane's environment by name.
 pub async fn compose(
@@ -270,7 +287,8 @@ async fn idle_turn_stands(
   }
 
   let user = checkout_carrying(ground, worker).await;
-  let resolution = crate::road::for_job(ground, None, Some(worker), None, &[], None, user)
+  let taker = checkout_taker(ground, worker).await;
+  let resolution = crate::road::for_job(ground, None, Some(worker), None, &[], None, user, &taker)
     .await
     .map_err(fault)?;
 

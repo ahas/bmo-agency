@@ -21,6 +21,16 @@ use crate::support::grounds::{
 use crate::support::scratch::Scratch;
 use agency_server::control::claude_accounts::Carrying;
 
+// Whom a test's job is taken for: the seeded owner, whose seats the tests lay down.
+fn owner() -> agency_server::role_agents::Taker {
+  agency_server::role_agents::Taker::of_account(Some(SEED_OWNER.to_string()))
+}
+
+// A job of the platform's own, of no account, which the seeded seats of no owner take.
+fn platform() -> agency_server::role_agents::Taker {
+  agency_server::role_agents::Taker::of_account(None)
+}
+
 fn entry(provider: &str, model: &str) -> Entry {
   Entry {
     account: None,
@@ -287,6 +297,7 @@ async fn a_claude_login_short_of_full_is_offered_and_a_full_one_is_not() {
         &[],
         None,
         Carrying::Own(SEED_OWNER),
+        &owner(),
       )
       .await
       .unwrap()
@@ -365,7 +376,9 @@ async fn a_role_goes_on_to_its_seats_second_login_while_the_first_is_at_its_week
 
   let role = agency_server::agent_roles::named(scratch.db(), "worker").await.unwrap().unwrap();
   let ask = Ask::of(Row::Role("worker"), &role.line, &role.order).carrying(Carrying::Own(SEED_OWNER));
-  let job = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let job = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
   let own = resolve(&ground, &ask).await.unwrap();
 
   for walked in [job, own] {
@@ -381,6 +394,165 @@ async fn a_role_goes_on_to_its_seats_second_login_while_the_first_is_at_its_week
     agency_server::queue::routes::worker_selections(scratch.db(), None).await.unwrap(),
     [format!("claude-code::{OPUS}")],
     "a model on two logins is one selection"
+  );
+}
+
+// A login's seven-day window read full until an hour from now.
+async fn weekly_full(ground: &Ground, account: &str) {
+  let now = agency_server::now_ms() / 1000;
+
+  ground
+    .windows
+    .replace(
+      Slot {
+        mode: "claude-code",
+        account,
+      },
+      &[Window {
+        name: "seven_day".into(),
+        utilization: 1.0,
+        resets_at: Some(now + 3_600),
+        duration_minutes: Some(10_080),
+        limit_name: None,
+      }],
+      now,
+    )
+    .await
+    .unwrap();
+}
+
+// A signed-in Claude login registered under `owner`.
+async fn login_of(scratch: &Scratch, home: &std::path::Path, id: &str, owner: i64) {
+  let folder = home.join(format!("{id}-login"));
+
+  signed_in(&folder);
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ($1, $1, 2, 1, 'directory', $2, 0, $3)"#,
+      vec![id.into(), folder.to_string_lossy().into_owned().into(), owner.into()],
+    )
+    .await;
+}
+
+// A role whose runs follow their asker keeps a seat's road on another login of the asker's model after the asker's
+// road: only the asker's very road, its login with it, is passed over, so a job goes on to that login while the
+// asker's is at its weekly limit (docs/role-agents.md, 「An agent that follows its asker」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_that_follows_its_asker_keeps_another_login_of_the_askers_model() {
+  const OPUS: &str = "claude-opus-5-5";
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  login_of(&scratch, home.path(), "second", SEED_OWNER).await;
+  crate::support::rows::seats(scratch.db(), "worker", &[("claude-code", OPUS)]).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'second', "follows_asker" = 1 WHERE "role" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::supervisor(
+    scratch.db(),
+    "asking",
+    &[
+      ("provider", "claude-code".into()),
+      ("model", OPUS.into()),
+      ("account", "default".into()),
+    ],
+  )
+  .await;
+  weekly_full(&ground, "default").await;
+
+  let job = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
+
+  assert_eq!(job.road().and_then(|road| road.account.as_deref()), Some("second"), "{job:?}");
+  assert_eq!(
+    job.closed().iter().map(|closed| closed.account.as_deref()).collect::<Vec<_>>(),
+    [Some("default")],
+    "{job:?}"
+  );
+}
+
+// Another owner's seat, and its open login, is no road of a job: a job naming no model, and one whose item names the
+// model, walk the roads of the seats its account may take alone and wait while those are at their limit; a walk of
+// the role's whole list finds that login closed to the run, as its start would refuse it (docs/role-agents.md,
+// 「Which agent a run takes」; docs/supply.md, 「Who owns a login」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_walks_no_other_owners_open_login() {
+  const OPUS: &str = "claude-opus-5-5";
+  const OTHER: i64 = SEED_OWNER + 1;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  login_of(&scratch, home.path(), "theirs", OTHER).await;
+  crate::support::rows::seats(scratch.db(), "worker", &[("claude-code", OPUS), ("claude-code", OPUS)])
+    .await;
+  // The other owner's seat stands first in the role's list.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "owner_account" = $1, "account" = 'theirs' WHERE "name" = 'worker-01'"#,
+      vec![OTHER.into()],
+    )
+    .await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "account" = 'default' WHERE "name" = 'worker-02'"#, vec![])
+    .await;
+  weekly_full(&ground, "default").await;
+
+  let role = agency_server::agent_roles::named(scratch.db(), "worker").await.unwrap().unwrap();
+
+  assert_eq!(
+    role.order.entries.iter().map(|entry| entry.account.as_deref()).collect::<Vec<_>>(),
+    [Some("theirs"), Some("default")],
+    "the role's list holds both owners' roads"
+  );
+  assert_eq!(
+    role
+      .order_for(&owner())
+      .entries
+      .iter()
+      .map(|entry| entry.account.as_deref())
+      .collect::<Vec<_>>(),
+    [Some("default")]
+  );
+
+  let unnamed = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
+  let item = pin("claude-code", OPUS);
+  let named = for_job(&ground, None, None, Some(&item), &[], None, Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
+
+  for job in [&unnamed, &named] {
+    assert!(job.road().is_none(), "the job waits for its own login: {job:?}");
+    assert_eq!(
+      job.steps.iter().map(|step| step.entry.account.as_deref()).collect::<Vec<_>>(),
+      [Some("default")],
+      "{job:?}"
+    );
+  }
+
+  let whole = resolve(
+    &ground,
+    &Ask::of(Row::Role("worker"), &role.line, &role.order).carrying(Carrying::Own(SEED_OWNER)),
+  )
+  .await
+  .unwrap();
+
+  assert!(whole.road().is_none(), "{whole:?}");
+  assert!(
+    whole.closed().iter().any(|closed| closed.account.as_deref() == Some("theirs")
+      && closed.reason.contains("belongs to neither whom the run is for")),
+    "{whole:?}"
   );
 }
 
@@ -473,7 +645,9 @@ async fn the_seeded_worker_role_goes_out_on_deepseeks_flash_model_first() {
 
   deepseek_balance(&ground, 5.0).await;
 
-  let resolution = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let resolution = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &platform())
+    .await
+    .unwrap();
 
   assert_eq!(resolution.row, "worker");
   assert_eq!(
@@ -511,7 +685,7 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   )
   .await;
 
-  let asked = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER))
+  let asked = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER), &owner())
     .await
     .unwrap();
 
@@ -523,9 +697,10 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   // start refuses it for nothing, the sentence kept for what it describes.
   deepseek_balance(&ground, 0.0).await;
 
-  let waiting = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER))
-    .await
-    .unwrap();
+  let waiting =
+    for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER), &owner())
+      .await
+      .unwrap();
 
   assert!(waiting.road().is_none(), "{waiting:?}");
   assert_eq!(waiting.no_road, None, "a provider that cannot answer now is waited for, not refused");
@@ -540,7 +715,9 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
 
   deepseek_balance(&ground, 5.0).await;
 
-  let unasked = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let unasked = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
 
   assert!(unasked.road().is_none(), "{unasked:?}");
 
@@ -550,9 +727,10 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   assert!(why.contains("no supervisor asked this job"), "{why}");
 
   // A supervisor the store does not hold asked it: it has no road to follow either.
-  let stranger = for_job(&ground, None, None, None, &[], Some("nobody"), Carrying::Own(SEED_OWNER))
-    .await
-    .unwrap();
+  let stranger =
+    for_job(&ground, None, None, None, &[], Some("nobody"), Carrying::Own(SEED_OWNER), &owner())
+      .await
+      .unwrap();
 
   assert!(stranger.road().is_none(), "{stranger:?}");
   assert!(stranger.no_road.is_some());
@@ -560,7 +738,7 @@ async fn a_job_of_a_role_whose_agents_name_no_road_follows_the_supervisor_that_a
   // A role with no agent switched on is closed: it waits for one, and its start refuses it for nothing.
   crate::support::rows::seats(scratch.db(), "worker", &[]).await;
 
-  let closed = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER))
+  let closed = for_job(&ground, None, None, None, &[], Some("asking"), Carrying::Own(SEED_OWNER), &owner())
     .await
     .unwrap();
 
@@ -583,9 +761,10 @@ async fn a_repositorys_pinned_model_is_walked_alone_and_its_work_waits_rather_th
     )
     .await;
 
-  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER))
-    .await
-    .unwrap();
+  let pinned =
+    for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER), &platform())
+      .await
+      .unwrap();
 
   assert!(pinned.fixed);
   assert_eq!(pinned.steps.len(), 1, "the pin alone is walked: {pinned:?}");
@@ -594,7 +773,9 @@ async fn a_repositorys_pinned_model_is_walked_alone_and_its_work_waits_rather_th
     "the role's order could answer, and the pin's work waits all the same"
   );
 
-  let unpinned = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let unpinned = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &platform())
+    .await
+    .unwrap();
 
   assert_eq!(unpinned.road().map(|road| road.provider.as_str()), Some("deepseek"));
 }
@@ -632,13 +813,16 @@ async fn a_job_goes_out_on_its_item_s_model_then_the_pin_then_its_role_s_agents_
     )
     .await;
 
-  let order = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let order = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &platform())
+    .await
+    .unwrap();
 
   assert_eq!((taken(&order), order.chosen_by), (deepseek("deepseek-flash"), Some(ChosenBy::Order)));
 
-  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER))
-    .await
-    .unwrap();
+  let pinned =
+    for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER), &platform())
+      .await
+      .unwrap();
 
   assert_eq!((taken(&pinned), pinned.chosen_by), (deepseek("pinned-model"), Some(ChosenBy::Pin)));
 
@@ -646,12 +830,14 @@ async fn a_job_goes_out_on_its_item_s_model_then_the_pin_then_its_role_s_agents_
   // stands over it.
   seat_worker(&scratch, ("deepseek", "seated-model")).await;
 
-  let seated = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let seated = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
 
   assert_eq!((taken(&seated), seated.chosen_by), (deepseek("seated-model"), Some(ChosenBy::Order)));
   assert_eq!(seated.steps.len(), 1, "the agents' one road alone is walked: {seated:?}");
 
-  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER))
+  let pinned = for_job(&ground, None, Some("pinned"), None, &[], None, Carrying::Own(SEED_OWNER), &owner())
     .await
     .unwrap();
 
@@ -659,9 +845,18 @@ async fn a_job_goes_out_on_its_item_s_model_then_the_pin_then_its_role_s_agents_
 
   // The item's model stands over the pin.
   let item = pin("deepseek", "item-model");
-  let named = for_job(&ground, None, Some("pinned"), Some(&item), &[], None, Carrying::Own(SEED_OWNER))
-    .await
-    .unwrap();
+  let named = for_job(
+    &ground,
+    None,
+    Some("pinned"),
+    Some(&item),
+    &[],
+    None,
+    Carrying::Own(SEED_OWNER),
+    &owner(),
+  )
+  .await
+  .unwrap();
 
   assert_eq!((taken(&named), named.chosen_by), (deepseek("item-model"), Some(ChosenBy::Item)));
 }
@@ -676,7 +871,7 @@ async fn an_agents_road_or_an_item_s_model_that_cannot_answer_waits_and_never_fa
 
   // The item names a registration whose engine is not there: the order could answer, and the job waits.
   let item = pin("registered", "no-such-registration");
-  let named = for_job(&ground, None, None, Some(&item), &[], None, Carrying::Own(SEED_OWNER))
+  let named = for_job(&ground, None, None, Some(&item), &[], None, Carrying::Own(SEED_OWNER), &owner())
     .await
     .unwrap();
 
@@ -689,7 +884,9 @@ async fn an_agents_road_or_an_item_s_model_that_cannot_answer_waits_and_never_fa
   seat_worker(&scratch, ("deepseek", "seated-model")).await;
   deepseek_balance(&ground, 0.0).await;
 
-  let spent = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER)).await.unwrap();
+  let spent = for_job(&ground, None, None, None, &[], None, Carrying::Own(SEED_OWNER), &owner())
+    .await
+    .unwrap();
 
   assert!(spent.road().is_none(), "{spent:?}");
   assert_eq!(spent.steps.len(), 1, "the agents' one road alone is walked: {spent:?}");
@@ -1119,6 +1316,7 @@ async fn one_model_s_limit_leaves_the_login_s_other_models_running() {
     &[],
     None,
     Carrying::Own(SEED_OWNER),
+    &owner(),
   )
   .await
   .unwrap();
@@ -1141,6 +1339,7 @@ async fn one_model_s_limit_leaves_the_login_s_other_models_running() {
     &[],
     None,
     Carrying::Own(SEED_OWNER),
+    &owner(),
   )
   .await
   .unwrap();

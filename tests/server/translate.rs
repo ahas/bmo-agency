@@ -699,3 +699,83 @@ async fn a_shared_items_review_goes_out_as_the_makers_own_supervisor() {
 
   assert!(none.is_err() || none.as_deref() != Ok("amy-own"), "{none:?}");
 }
+
+// A translation whose seat's first road cannot answer goes out on that seat's fallback road, as that road holds it:
+// its provider's way, asked under its own model, and answered as that road's (docs/role-agents.md, 「An agent's
+// fallback roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_translation_goes_out_on_its_seats_fallback_road_as_that_road_holds_it() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let models: Models = Arc::default();
+  let app = axum::Router::new()
+    .route("/v1/chat/completions", post(named_model))
+    .with_state(models.clone());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  crate::support::grounds::deepseek_road(home.path());
+
+  let service = Service::new(db.clone(), Config::read(|_| None).unwrap());
+  let at = |path: &std::path::Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/nowhere".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+      ("BMO_LLM_GATEWAY_URL".to_owned(), base),
+    ],
+    data.clone(),
+  );
+  let ground = Ground::new(&service, &machine, None);
+
+  store::seed::settle(db, &deployment(&machine)).await.unwrap();
+  // The translator's seat stands on Claude Code, which this machine does not hold, and falls back on DeepSeek's
+  // member.
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"claude-code","model":"claude-opus-5-5"}]'
+         WHERE "name" = 'translator'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents"
+         SET "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash","effort":"low"}]'
+         WHERE "role" = 'translator'"#,
+      vec![],
+    )
+    .await;
+
+  let translator = agency_server::agent_roles::named(db, "translator").await.unwrap().unwrap();
+  let user = agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER);
+  let walked = road::resolve(
+    &ground,
+    &Ask::of(road::Row::Role("translator"), &translator.line, &translator.order).carrying(user),
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(
+    walked.taken().map(|step| (step.entry.model.as_str(), step.entry.effort.as_deref())),
+    Some(("deepseek-flash", Some("low"))),
+    "the walk takes the fallback road with its own settings: {walked:?}"
+  );
+
+  let translated = translate(&ground, user, "document", "English", (None, &[]), "the text").await.unwrap();
+
+  assert_eq!(
+    (translated.provider.as_str(), translated.model.as_str(), translated.text.as_str()),
+    ("deepseek", "deepseek-flash", "the text, rendered")
+  );
+  assert_eq!(
+    *models.lock().unwrap(),
+    ["deepseek-flash"],
+    "asked of the gateway under the fallback's model"
+  );
+}

@@ -31,7 +31,7 @@ use agency_server::queue::routes::JOB_WORK_KEY;
 use agency_server::repositories::{AGENT_LABEL, MODEL_LABEL, Pin, ROLE_LABEL, StageSeat};
 use agency_server::road;
 use agency_server::road::{Closed, Road, continued};
-use agency_server::role_agents::ItemSeats;
+use agency_server::role_agents::{ItemSeats, Taker};
 use agency_server::run_ledger;
 use agency_server::run_ledger::{Closing, NotClosed, Opening, Spent};
 use agency_server::run_log::lines::Line;
@@ -1054,6 +1054,13 @@ impl Route for CreateJob {
     // A job is never refused for quota (docs/api.md, 「assignments and jobs」): where nothing in its walk can
     // answer now, it is taken and waits `starting`, held with the reason, until a road can. The walk read
     // here only says which chose the job's road: its agent's road is always one to follow.
+    let taker = Taker {
+      account: account.map(|owner| owner.to_string()),
+      node: worker_node(call.ground(), &worker_name)
+        .await
+        .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why))?,
+      place: stage_seats.place.clone(),
+    };
     let resolution = road::for_job(
       call.ground(),
       Some(&role),
@@ -1062,6 +1069,7 @@ impl Route for CreateJob {
       &[],
       orderer.as_deref().filter(|name| !name.is_empty()).or(Some(holder.as_str())),
       carrying_or_holder(call.ground(), item_agent.carrying(), &holder).await,
+      &taker,
     )
     .await
     .map_err(|why| Refused::new(StatusCode::SERVICE_UNAVAILABLE, why))?;
@@ -2538,7 +2546,10 @@ async fn wait_for_road(
     let now = match standing {
       Some(standing) => road::for_job_on(ground, Some(&role), standing, &[], user).await?,
       None => {
-        road::for_job(ground, Some(&role), Some(job.worker), item.as_ref(), &[], asked_by, user).await?
+        let taker = job_taker(ground, job).await?;
+
+        road::for_job(ground, Some(&role), Some(job.worker), item.as_ref(), &[], asked_by, user, &taker)
+          .await?
       }
     };
 
@@ -2609,8 +2620,10 @@ pub async fn carry_job<C: Carrier>(
   // The job's own road for its item's model, the road it goes out on first; a road it stands on that is not this
   // one is a fallback it moved onto.
   let own_road = own_road_on(ground, job, role, item).await?;
-  // Whom the job's runs are for: its seat's owner, else its holder's, whose logins alone its roads walk.
+  // Whom the job's runs are for: its seat's owner, else its holder's, whose logins alone its roads walk, on the
+  // roads of the seats it may be let in on alone.
   let user = job_carrying(ground, job.id, job.holder).await;
+  let taker = job_taker(ground, job).await?;
   let mut on_fallback: Option<agency_server::order::Entry> = standing.or_else(|| own_road.clone());
   // Why the job moved onto its fallback, kept for the road the next turn goes out on.
   let mut fell_back_why: Option<String> = None;
@@ -2640,7 +2653,7 @@ pub async fn carry_job<C: Carrier>(
 
     let resolution = match &on_fallback {
       Some(fallback) => road::for_job_on(ground, role, fallback, &left, user).await?,
-      None => road::for_job(ground, role, Some(job.worker), item, &left, asked_by, user).await?,
+      None => road::for_job(ground, role, Some(job.worker), item, &left, asked_by, user, &taker).await?,
     };
     let Some((taken, entry)) = resolution.going().map(|(road, entry)| (road.clone(), entry.clone())) else {
       // A provider that answered it cannot serve now — a 5xx, a refused connection — is waited for rather
@@ -2701,7 +2714,7 @@ pub async fn carry_job<C: Carrier>(
       if !answered_it_cannot_serve
         && let Some((state, outcome, report, _)) = last.take()
         && (refused_everywhere
-          || road::for_job(ground, role, Some(job.worker), item, &[], asked_by, user)
+          || road::for_job(ground, role, Some(job.worker), item, &[], asked_by, user, &taker)
             .await?
             .road()
             .is_some())
@@ -3204,30 +3217,32 @@ async fn unnamed_roads(
   else {
     return Ok(vec![]);
   };
-  let account = item_account(ground, job.id, job.holder).await?;
-  let account = account.as_deref();
-  let node = agency_server::queue::workers::worker_row(&ground.db, job.worker)
-    .await
-    .map_err(|why| why.detail)?
-    .and_then(|worker| worker.node)
-    .filter(|node| !node.trim().is_empty());
-  let place = stage_seats_of(ground, job.id).await?.map(|config| config.place);
-  let serving = agency_server::role_agents::serving_place(
-    &held.agents,
-    &held.name,
-    account,
-    place.as_deref().unwrap_or(agency_server::queue::GLOBAL_PLACE),
-  );
-  let seats = held
-    .agents
-    .iter()
-    .filter(|seat| {
-      seat.may_take(account) && seat.stands_on(node.as_deref()) && seat.open_to_unnamed(serving)
-    })
-    .cloned()
-    .collect();
+  let seats = held.seats_for(&job_taker(ground, job).await?);
 
   Ok(held.seated(seats, &[]).order.entries)
+}
+
+/// Whom a job is taken for, which says the seats of its role it may be let in on: its launch's account, the node its
+/// checkout stands on and the place its stages serve (docs/role-agents.md, 「Which agent a run takes」).
+async fn job_taker(ground: &Ground, job: &Carried<'_>) -> Result<Taker, String> {
+  let place = stage_seats_of(ground, job.id).await?.map(|config| config.place);
+
+  Ok(Taker {
+    account: item_account(ground, job.id, job.holder).await?,
+    node: worker_node(ground, job.worker).await?,
+    place: place.unwrap_or_else(|| agency_server::queue::GLOBAL_PLACE.to_owned()),
+  })
+}
+
+/// The node a checkout stands on, none where it stands on this machine.
+async fn worker_node(ground: &Ground, worker: &str) -> Result<Option<String>, String> {
+  Ok(
+    agency_server::queue::workers::worker_row(&ground.db, worker)
+      .await
+      .map_err(|why| why.detail)?
+      .and_then(|worker| worker.node)
+      .filter(|node| !node.trim().is_empty()),
+  )
 }
 
 /// The job's row moved onto a fallback road of its agent, so a screen and a relaunch read the road it stands on.
