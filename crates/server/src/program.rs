@@ -205,9 +205,20 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     eprintln!("agency: the executions: {}", why.detail);
   }
 
+  // Bound before anything is taken up, so what stands above knows the address the routes will answer on; a
+  // connection made meanwhile waits until they are served.
+  let listener = control::bind(args.control_port)
+    .await
+    .map_err(|why| format!("the control port: {why}"))?;
+  let address = listener.local_addr().map_err(|why| why.to_string())?;
+
   // The session contract over the places stands before any job is launched again, its sessions numbered past
   // every number a process before this one gave (docs/sessions.md, 「A restart hands the session over」).
-  let front = Arc::new(control::Front::new(token, ground.clone())?.with_places(places, watch.clone()));
+  let front = Arc::new(
+    control::Front::new(token, ground.clone())?
+      .with_address(address)
+      .with_places(places, watch.clone()),
+  );
 
   if let Some(sessions) = front.sessions() {
     sessions.number_past_kept().await;
@@ -341,14 +352,7 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     });
   }
 
-  let listener = control::bind(args.control_port)
-    .await
-    .map_err(|why| format!("the control port: {why}"))?;
-
-  println!(
-    "agency: control routes on http://{}",
-    listener.local_addr().map_err(|why| why.to_string())?
-  );
+  println!("agency: control routes on http://{address}");
   control::serve(listener, front).await.map_err(|why| format!("the control port: {why}"))
 }
 

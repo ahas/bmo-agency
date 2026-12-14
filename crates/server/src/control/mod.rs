@@ -598,6 +598,8 @@ pub fn answer(status: StatusCode, body: Value) -> Response {
 /// stands, the picture of herdr it keeps, the supervisors' runs going, and the routes linked in.
 pub struct Front {
   token: String,
+  // The address the control port is bound on, where the server bound one.
+  address: Option<SocketAddr>,
   ground: Arc<Ground>,
   machine: Arc<Machine>,
   // The routes by method, each matched by its path; a path's static segment stands before a `{name}`.
@@ -636,6 +638,7 @@ impl Front {
 
     Ok(Self {
       token,
+      address: None,
       ground,
       machine,
       routes,
@@ -728,6 +731,22 @@ impl Front {
     self.places = Some(places);
     self.herdr = herdr;
     self
+  }
+
+  /// The front knowing the address its control port is bound on.
+  pub fn with_address(mut self, address: SocketAddr) -> Self {
+    self.address = Some(address);
+    self
+  }
+
+  /// The address the control port is bound on, where the server bound one.
+  pub fn address(&self) -> Option<SocketAddr> {
+    self.address
+  }
+
+  /// The control token the front lets its callers in by.
+  pub fn token(&self) -> &str {
+    &self.token
   }
 
   /// Whom a request comes from: the control token's holder; on a route that takes a run's session token, the holder of
