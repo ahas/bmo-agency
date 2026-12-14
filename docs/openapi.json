@@ -20069,7 +20069,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The job this one took up again from the stage it had stopped at, on the owner's word; none for a job launched\nfrom its first stage."
+            "description": "The job this one took up again from the stage it had stopped at; none for a job launched from its\nfirst stage."
           },
           "chosenBy": {
             "anyOf": [
@@ -20402,7 +20402,7 @@
           "agentName",
           "reason"
         ],
-        "description": "JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the\none its harness plugin was started for, and whether the owner asked for the stop is agency's to read."
+        "description": "JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the\none its harness plugin was started for, and whether that turn may stop it is agency's to read."
       },
       "JobMoved": {
         "type": "object",
@@ -20528,7 +20528,7 @@
         "required": [
           "agentName"
         ],
-        "description": "JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named\nby its id or by its item; the agent is the one its harness plugin was started for, and whether the owner asked\nfor the move is agency's to read."
+        "description": "JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named\nby its id or by its item; the agent is the one its harness plugin was started for, and whether that turn\nmay move it is agency's to read."
       },
       "JobReviewed": {
         "type": "object",
@@ -23050,7 +23050,7 @@
               "boolean",
               "null"
             ],
-            "description": "True to take the item's job that stopped past its first stage up again from the stage it stopped at, on the\nowner's word alone: agency reads the turn the call came from and refuses one that is not the owner's."
+            "description": "True to take the item's job that stopped past its first stage up again from the stage it stopped at:\nagency reads the turn the call came from and refuses one holding another person's message."
           },
           "place": {
             "type": [
@@ -31872,7 +31872,7 @@
     },
     {
       "name": "move_job",
-      "description": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.",
+      "description": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.",
       "input": {
         "$ref": "#/components/schemas/MoveJob"
       },
@@ -32004,7 +32004,7 @@
     },
     {
       "name": "run_job",
-      "description": "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, only on the owner's word. The agency calls nothing of the job service.",
+      "description": "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, on a turn holding no other person's message. The agency calls nothing of the job service.",
       "input": {
         "$ref": "#/components/schemas/RunJob"
       },

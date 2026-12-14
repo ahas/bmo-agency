@@ -1,5 +1,5 @@
 //! A job a supervisor stops (docs/api.md, 「assignments and jobs」): by its id or by its item, only for a turn
-//! the receiver marked privileged, so whether the owner asked for the stop is agency's reading of the turn and
+//! the receiver marked privileged, so whether the turn may stop it is agency's reading of the turn and
 //! never the model's word.
 
 use axum::http::{Method, StatusCode};
@@ -40,9 +40,9 @@ impl Route for StopJob {
   }
 }
 
-/// Whether the turn the named agent carries now is the owner's alone: refused 409 `no-turn` for an agent carrying
-/// none and 409 `not-owner` for one whose turn holds a message of anyone else's. `verb` is what the call does to
-/// a job, in the sentences of those refusals.
+/// Whether the turn the named agent carries now is privileged: refused 409 `no-turn` for an agent carrying
+/// none and 409 `not-owner` for one whose turn holds a message of anyone but the owner. `verb` is what the
+/// call does to a job, in the sentences of those refusals.
 pub(super) fn owner_turn(agent: &str, place: Option<&str>, verb: &str) -> Result<(), Refused> {
   let Some(mark) = turn_marks::of_caller(agent, place) else {
     return Err(
@@ -55,7 +55,7 @@ pub(super) fn owner_turn(agent: &str, place: Option<&str>, verb: &str) -> Result
     return Err(
       Refused::new(
         StatusCode::CONFLICT,
-        format!("{agent}'s turn is not the owner's alone, and only the owner may {verb} a job"),
+        format!("{agent}'s turn holds another person's message, and such a turn may not {verb} a job"),
       )
       .with_code("not-owner"),
     );

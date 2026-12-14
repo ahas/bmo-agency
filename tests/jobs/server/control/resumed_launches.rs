@@ -1,6 +1,6 @@
 //! A stopped job resumed (docs/api.md, 「assignments and jobs」; docs/job-review.md, 「A stopped job resumed」): a
-//! launch with `resume` is the owner's word alone, read from the turn the call came from before anything is
-//! written, takes up the item's job that stopped past its first stage, and runs on the seat the item's labels name
+//! launch with `resume` is refused on a turn holding another person's message, read from the turn the call
+//! came from before anything is written, takes up the item's job that stopped past its first stage, and runs on the seat the item's labels name
 //! for that stage, the job naming the one it resumed.
 
 use std::sync::Arc;

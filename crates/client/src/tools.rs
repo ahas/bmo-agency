@@ -24,7 +24,7 @@ pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed alrea
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
 
 /// What `move_job` does, as its server and the document both say it.
-pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role, only on the owner's word; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.";
+pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.";
 
 /// What `review_job` does, as its server and the document both say it.
 pub const REVIEW_JOB: &str = "Answer the check due on a job\'s report under review: ask the worker, send the work back, pass it, or put it to the owner.";
@@ -163,7 +163,7 @@ pub const TOOLS: [Tool; 16] = [
   },
   Tool {
     name: "run_job",
-    description: "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, only on the owner's word. The agency calls nothing of the job service.",
+    description: "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, on a turn holding no other person's message. The agency calls nothing of the job service.",
     input: "RunJob",
     output: "Job",
     route: "POST /jobs",

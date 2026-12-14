@@ -28,7 +28,7 @@ use serde_json::{Map, Value, json};
 
 /// What the server tells a harness of itself when it starts.
 const INSTRUCTIONS: &str = "Files items and runs them on the agency's workers. An item is filed with file_item, \
-  which files it for the turn being carried now, and a running job is stopped on the owner's word with stop_job. \
+  which files it for the turn being carried now, and a running job is stopped with stop_job. \
   A harness holding an item asks for a worker \
   with assign_worker, hands the item and its lease over with run_job, and reads the job's progress, questions \
   and outcome from the job's events and fields; the harness renews its lease and reports and closes the item \
@@ -374,7 +374,7 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   ));
   tools.push(tool::<RunJob, Job, _, _>(
     "run_job",
-    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at, only on the owner's word: the agency refuses it on a turn that is not the owner's.",
+    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes the item's job that stopped past its first stage up again from the stage it stopped at: the agency refuses it on a turn holding another person's message.",
     "POST /jobs",
     move |client, mut body: RunJob| {
       if let Some(agent) = &launcher {

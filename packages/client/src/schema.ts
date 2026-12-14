@@ -5634,8 +5634,8 @@ export interface components {
             endCause: string | null;
             /**
              * Format: int64
-             * @description The job this one took up again from the stage it had stopped at, on the owner's word; none for a job launched
-             *     from its first stage.
+             * @description The job this one took up again from the stage it had stopped at; none for a job launched from its
+             *     first stage.
              */
             resumedFrom?: number | null;
             /**
@@ -5753,7 +5753,7 @@ export interface components {
         };
         /**
          * @description JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
-         *     one its harness plugin was started for, and whether the owner asked for the stop is agency's to read.
+         *     one its harness plugin was started for, and whether that turn may stop it is agency's to read.
          */
         JobStopAsk: {
             agentName: string;
@@ -5799,8 +5799,8 @@ export interface components {
         };
         /**
          * @description JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named
-         *     by its id or by its item; the agent is the one its harness plugin was started for, and whether the owner asked
-         *     for the move is agency's to read.
+         *     by its id or by its item; the agent is the one its harness plugin was started for, and whether that turn
+         *     may move it is agency's to read.
          */
         JobMoveAsk: {
             agentName: string;
@@ -6843,8 +6843,8 @@ export interface components {
             /** @description The job's small-model instruction, over any its item carries. */
             instruction?: components["schemas"]["JobInstruction"] | null;
             /**
-             * @description True to take the item's job that stopped past its first stage up again from the stage it stopped at, on the
-             *     owner's word alone: agency reads the turn the call came from and refuses one that is not the owner's.
+             * @description True to take the item's job that stopped past its first stage up again from the stage it stopped at:
+             *     agency reads the turn the call came from and refuses one holding another person's message.
              */
             resume?: boolean | null;
             /**

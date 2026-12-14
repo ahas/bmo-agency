@@ -1,5 +1,5 @@
 //! A running job's stage moved to another seat (docs/api.md, 「assignments and jobs」): by the job's id or by its
-//! item, only for a turn the receiver marked privileged, so whether the owner asked for the move is agency's
+//! item, only for a turn the receiver marked privileged, so whether the turn may move it is agency's
 //! reading of the turn and never the model's word. The seat is judged as a launch judges one, and what the job
 //! kept of its launch is rewritten with the item's labels that name it, so the stage's next turn goes out on it.
 

@@ -2034,8 +2034,8 @@ pub struct ReviewJob {
 }
 
 /// JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named
-/// by its id or by its item; the agent is the one its harness plugin was started for, and whether the owner asked
-/// for the move is agency's to read.
+/// by its id or by its item; the agent is the one its harness plugin was started for, and whether that turn
+/// may move it is agency's to read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobMoveAsk {
@@ -2109,7 +2109,7 @@ pub struct JobMoved {
 }
 
 /// JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
-/// one its harness plugin was started for, and whether the owner asked for the stop is agency's to read.
+/// one its harness plugin was started for, and whether that turn may stop it is agency's to read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobStopAsk {
@@ -3110,8 +3110,8 @@ pub struct Job {
   /// `loop` for a job stopped for its loop; none where its turns ended as they should.
   #[serde(default)]
   pub end_cause: Option<String>,
-  /// The job this one took up again from the stage it had stopped at, on the owner's word; none for a job launched
-  /// from its first stage.
+  /// The job this one took up again from the stage it had stopped at; none for a job launched from its
+  /// first stage.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub resumed_from: Option<i64>,
   /// What chose its provider and model; none for a job launched before it was kept.
@@ -3344,8 +3344,8 @@ pub struct RunJob {
   /// The job's small-model instruction, over any its item carries.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub instruction: Option<JobInstruction>,
-  /// True to take the item's job that stopped past its first stage up again from the stage it stopped at, on the
-  /// owner's word alone: agency reads the turn the call came from and refuses one that is not the owner's.
+  /// True to take the item's job that stopped past its first stage up again from the stage it stopped at:
+  /// agency reads the turn the call came from and refuses one holding another person's message.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub resume: Option<bool>,
   /// The place of the program whose turn this is; the agency's server for an agent fills it in, whatever a call

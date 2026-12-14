@@ -71,10 +71,9 @@ bmo use agency/rewrite_item --json '{"itemId": <id>, "goal": "<what the work is 
 Answer: `{"item", "title", "goal", "background", "conversation", "runningWork", "wordsRefused", "owes"}`.
 `runningWork` is `run-to-end` where the item's work runs, which is the
 save saying it stopped nothing; `owes` is the judgement it leaves you, read it before you move anything: the stage
-under way stands and is carried to its end unless the instruction makes *that step* wrong (only then `stop_job`, and
-a stop on the owner's word is his to ask for), work beyond that step is written behind the work or filed as its own
-item, and where the goal as it now stands cannot hold what was asked without becoming a different work, that work is
-a **new item** rather than a longer goal.
+under way stands and is carried to its end unless the instruction makes *that step* wrong (only then `stop_job`), work
+beyond that step is written behind the work or filed as its own item, and where the goal as it now stands cannot hold
+what was asked without becoming a different work, that work is a **new item** rather than a longer goal.
 
 ## agency/stop_job
 
@@ -91,10 +90,9 @@ Answer: the job, with its `id`, `itemId`, `state`, `outcome`, `report` and the r
 
 ## agency/move_job
 
-Changes the seat one stage of a starting, running or reviewing job runs on. It is the owner's alone, and only when he
-asks for it in so many words: it is refused for a turn that is not wholly his, and no instruction of any other
-speaker, no check and no failure of a seat is a reason to call it. A move on his word changes the job and the item's
-labels that name the stage's seat; it does nothing else.
+Changes the seat one stage of a starting, running or reviewing job runs on. Call it on your own judgement where the
+work needs another seat, without waiting for the owner's word; it is refused for a turn holding another person's
+message. A move changes the job and the item's labels that name the stage's seat; it does nothing else.
 
 - `jobId` or `itemId`: exactly one. `itemId` names that item's newest starting, running or reviewing job.
 - `stage`: the plan's stage key, `investigation`, `implementation` or `verification`; left out, the stage under way.
@@ -161,7 +159,7 @@ why.
 | `the job service refused the item: ...` | Change the item as the sentence says (a label it does not hold, a queue it does not know) and file again. |
 | `upstream-failed` | The job service, or the room's owning service, did not answer; call again once it does, or tell the owner. |
 | status 422 to a filing | The room's owning service refused it; the `error` sentence says why. |
-| `not-owner` | Only a turn whose every message is the owner's stops a job; tell the asker so. |
+| `not-owner` | A turn holding another person's message stops and moves no job; tell the asker so. |
 | `no-job` | No such job, or no starting or running job of that item; read the item or the job again. |
 | status 409, `job <id> is <state>` | The job already ended or stopped; nothing to stop. |
 | `not-reviewing` | The job is not under review, or a turn the review asked for is still out; wait for the next job-review instruction. |

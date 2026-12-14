@@ -2724,7 +2724,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   and again is told in the turn」); none where its turns ended as they should. The job's end tells it to the
   orderer in a line of its own.
 - **A job names the job it took up again** as `resumedFrom`, the id of the stopped job a launch with `resume` went on
-  from (「A supervisor resumes a stopped job on the owner's word」 below); none for a job launched from its first
+  from (「A supervisor resumes a stopped job」 below); none for a job launched from its first
   stage.
 - **A job's `state` is one of five,** and every route that answers a job — the list, one job, a launch, a
   change, a stop and a review — answers whichever it stands in: `starting`, launched and its turn not yet
@@ -2996,7 +2996,7 @@ service.
     supervise it, 409 `conflict` for an item that has ended or a step the work reached, and any other failure 502
     `upstream-failed`.
 
-- **A supervisor stops a job on the owner's word,** `POST /job-stops`. It takes the `agentName` its harness
+- **A supervisor stops a job,** `POST /job-stops`. It takes the `agentName` its harness
   plugin was started for, never one the model names; exactly one of `jobId`, the job, and `itemId`, the item
   whose `starting` or `running` job it stops; and `reason`, a short line that becomes the job's report. The
   turn's privilege decides, as it does for a filing, so no one else in a room stops a job through the chat
@@ -3006,13 +3006,14 @@ service.
   - an item with no job `starting` or `running` is 404 `no-job`, and a job already ended or stopped 409.
   The stop is the one below, and its answer is that stop's.
 
-- **A supervisor moves a job's stage to another seat on the owner's word,** `POST /job-moves`. It takes the
+- **A supervisor moves a job's stage to another seat,** `POST /job-moves`. It takes the
   `agentName` its harness plugin was started for; exactly one of `jobId` and `itemId`, the item whose `starting`,
   `running` or `reviewing` job it moves; `stage`, a key of the job's plan (`investigation`, `implementation` or
   `verification`), the stage under way where left out; and exactly one of `agent`, a key or label of an agent, and
   `model`. The turn's privilege decides as for a stop, and nothing happens by itself: no failure of a seat, wait
   or road moves a stage.
-  - an agent carrying no turn now moves nothing: 409 `no-turn`; a turn not wholly the owner's: 409 `not-owner`;
+  - an agent carrying no turn now moves nothing: 409 `no-turn`; a turn holding another person's message:
+    409 `not-owner`;
   - an item with no live job is 404 `no-job`, a job already ended 409, and a job that kept no stage seats from its
     launch, or whose kept seats cannot be read, 409 `no-seats`;
   - a stage the job has passed, or any stage once it stands at its final report, is 409 `stage-passed`; the
@@ -3035,11 +3036,12 @@ service.
     the new seat (`docs/job-review.md`, 「A stage moved to another seat」, `docs/change-branches.md`). A stage not
     yet under way is asked on the new seat when it comes.
 
-- **A supervisor resumes a stopped job on the owner's word,** `POST /jobs` with `resume` true, after the lease and
+- **A supervisor resumes a stopped job,** `POST /jobs` with `resume` true, after the lease and
   `assign_worker` as any launch, so nothing resumes by itself: the queue's own take sends no `resume`. The call takes
   the `holderName` its harness plugin was started for, and a `place` its plugin fills in as for a stop. The turn's
   privilege decides, and is read before anything is written:
-  - an agent carrying no turn now resumes nothing: 409 `no-turn`; a turn not wholly the owner's: 409 `not-owner`;
+  - an agent carrying no turn now resumes nothing: 409 `no-turn`; a turn holding another person's message:
+    409 `not-owner`;
   - the job taken up is the item's newest job that stopped, or ended without an answer, past its first stage, with
     no job that ended with an answer after it; a job that stopped in the first stage is none, since launching from
     the first stage is no resume. An item with none is 409 `nothing-to-resume`, and nothing is written: the

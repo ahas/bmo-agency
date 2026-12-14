@@ -509,7 +509,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## A stage moved to another seat
 
-- **Only the owner's word moves a stage, and nothing moves one by itself.** `POST /job-moves`
+- **A supervisor moves a stage on its own judgement, and agency moves none by itself.** `POST /job-moves`
   (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it; no failure of a
   seat, wait or road does.
 - **A stage under way goes on at once, from its handoff.** The job is marked moved, and the turn at work is asked to
@@ -529,9 +529,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## A stopped job resumed
 
-- **Only the owner's word resumes a job, and nothing resumes one by itself.** `POST /jobs` with `resume`
-  (`docs/api.md`, 「assignments and jobs」) launches the item's job that stopped past its first stage again; the
-  queue's own take never sends it.
+- **A supervisor resumes a job on its own judgement, and agency resumes none by itself.** `POST /jobs` with
+  `resume` (`docs/api.md`, 「assignments and jobs」) launches the item's job that stopped past its first stage
+  again; the queue's own take never sends it.
 - **The new job opens on the stage the stopped one stood at.** Its row takes the stopped job's plan, stage, parts
   and finding, with the round at 1, and its `resumedFrom` names that job. It runs in the item's checkouts on the same
   job branch, so what was committed is there, and the stopped job's handoff stands ahead of its prompt.

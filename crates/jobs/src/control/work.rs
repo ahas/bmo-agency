@@ -969,8 +969,8 @@ impl Route for CreateJob {
     let db = &call.ground().db;
     let now = now_ms();
 
-    // A resume is the owner's word alone, read from the turn the call came from before anything is written
-    // (docs/job-review.md, 「A stopped job resumed」).
+    // A resume is refused on a turn holding another person's message, read from the turn the call came from
+    // before anything is written (docs/job-review.md, 「A stopped job resumed」).
     if resume {
       crate::control::job_stops::owner_turn(&holder, asked.get("place").and_then(Value::as_str), "resume")?;
     }

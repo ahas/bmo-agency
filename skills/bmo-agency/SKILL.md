@@ -298,7 +298,7 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
 | `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back and launch the item when one frees. |
 | `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back and launch the item once the agent is told idle again. |
-| `not-owner` | Only the owner stops a job; tell the asker so. |
+| `not-owner` | A turn holding another person's message stops, moves and resumes no job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |
