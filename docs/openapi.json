@@ -31949,7 +31949,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The agency's token, from the caller's own configuration; on a route a run calls for itself, the session token the tool host issued the run's program."
+        "description": "The agency's token, from the caller's own configuration, or a unit's own key on a route the account service's relations give that unit; on a route a run calls for itself, the session token the tool host issued the run's program."
       }
     }
   },
