@@ -70,7 +70,7 @@ impl Route for Borrow {
       std::time::Duration::from_millis,
     );
     let until = std::time::Instant::now() + bound;
-    let mut moved = loan_watch(ground);
+    let mut moved = loan_watch(ground).await;
 
     loop {
       release_ended(&ground.db).await?;

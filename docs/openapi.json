@@ -119,6 +119,9 @@
       "name": "turn-marks"
     },
     {
+      "name": "job-hooks"
+    },
+    {
       "name": "turn-waits"
     },
     {
@@ -2490,6 +2493,97 @@
             }
           }
         ]
+      }
+    },
+    "/jobs/{jobId}/carried": {
+      "get": {
+        "operationId": "getJobCarried",
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Whether the job pipeline carries a turn of the job now.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCarried"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/job-hooks": {
+      "post": {
+        "operationId": "createJobHooks",
+        "tags": [
+          "job-hooks"
+        ],
+        "summary": "Ask the job pipeline at one of its hook points.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobHookAnswered"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "service-unavailable"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobHookAsk"
+              }
+            }
+          }
+        }
       }
     },
     "/turn-waits": {
@@ -16856,6 +16950,42 @@
           "answers"
         ],
         "description": "The room turn an agent's program carries now."
+      },
+      "JobCarried": {
+        "type": "object",
+        "properties": {
+          "carried": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "carried"
+        ],
+        "description": "Whether the job pipeline carries a turn of a job now."
+      },
+      "JobHookAnswered": {
+        "type": "object",
+        "properties": {
+          "answer": true
+        },
+        "required": [
+          "answer"
+        ],
+        "description": "What the pipeline answers an ask of its hook point."
+      },
+      "JobHookAsk": {
+        "type": "object",
+        "properties": {
+          "point": {
+            "type": "string"
+          },
+          "ask": true
+        },
+        "required": [
+          "point",
+          "ask"
+        ],
+        "description": "One ask of a job pipeline's hook point, as agency posts it to the address registered there."
       },
       "TurnWaitList": {
         "type": "object",

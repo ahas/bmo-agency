@@ -459,6 +459,18 @@ impl AgencyClient {
       .await
   }
 
+  /// `GET /events` as the stream itself, its answer's body carrying the server-sent events as they are published.
+  pub async fn open_events(&self, query: &StreamEventsQuery) -> Answer<reqwest::Response> {
+    self
+      .sent(
+        self
+          .request(Method::GET, &["events"])
+          .query(query)
+          .header(reqwest::header::ACCEPT, "text/event-stream"),
+      )
+      .await
+  }
+
   /// `POST /events`: A process of the agency's own publishes an event.
   pub async fn create_events(&self, body: &PublishedEvent) -> Answer<PublishedEvent> {
     self.answered(self.request(Method::POST, &["events"]).json(body)).await
@@ -678,6 +690,11 @@ impl AgencyClient {
     self
       .answered(self.request(Method::GET, &["jobs", &job_id.to_string(), "carried"]))
       .await
+  }
+
+  /// `POST /job-hooks`: Ask the job pipeline at one of its hook points.
+  pub async fn create_job_hooks(&self, body: &JobHookAsk) -> Answer<JobHookAnswered> {
+    self.answered(self.request(Method::POST, &["job-hooks"]).json(body)).await
   }
 
   /// `GET /turn-waits`: What each run's turn waits on.

@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use agency_jobs::control::work::reap_stale;
+use agency_jobs::sessions::JobSessions;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::herdr_backend::TurnEnded;
@@ -1866,9 +1867,14 @@ async fn a_job_s_turn_in_a_pane_of_its_own_stays_kept_through_every_pass_and_is_
 
   let word = "check the other branch too";
   let ask = agency_jobs::words::asked(json!({ "words": word })).unwrap();
-  let said = agency_jobs::words::to_session(ground.clone(), Arc::new(restarted), &started.id.0, ask)
-    .await
-    .expect("words to a running job's session are taken");
+  let said = agency_jobs::words::to_session(
+    ground.clone(),
+    Arc::new(JobSessions::Here(Arc::new(restarted))),
+    &started.id.0,
+    ask,
+  )
+  .await
+  .expect("words to a running job's session are taken");
 
   assert_eq!(said.job_id, Some(80));
   assert!(

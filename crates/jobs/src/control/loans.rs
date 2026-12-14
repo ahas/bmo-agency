@@ -10,6 +10,7 @@ use policy::workers::WORKERS;
 use store::{all, one, run};
 
 use crate::control::work::{called_off, hold, hold_job, noted_line};
+use crate::events::Watch;
 use agency_server::control::Refused;
 use agency_server::job_hold::Hold;
 use agency_server::places::Ground;
@@ -376,19 +377,17 @@ async fn made(ground: &Ground, checkout: &Worker, assignment_id: i64) -> Result<
 }
 
 /// Waits for a job or an assignment to change, or for the policy's look to come round, whichever is first.
-pub async fn next_look(moved: &mut agency_server::events::WireSubscription) {
+pub async fn next_look(moved: &mut Watch) {
   let look = std::time::Duration::from_secs(WORKERS.loan_look_seconds);
 
-  if let Ok(None) = tokio::time::timeout(look, moved.next()).await {
+  if let Ok(false) = tokio::time::timeout(look, moved.changed()).await {
     tokio::time::sleep(look).await;
   }
 }
 
 /// A watch on the changes a wait for a checkout looks again on.
-pub fn loan_watch(ground: &Ground) -> agency_server::events::WireSubscription {
-  ground
-    .events
-    .subscribe_wire(Some(LOAN_MOVES.iter().map(|kind| (*kind).to_owned()).collect()))
+pub async fn loan_watch(ground: &Ground) -> Watch {
+  Watch::of(ground, &LOAN_MOVES).await
 }
 
 /// The repositories a job is to be lent: those its item named at its launch, then every other whose loan it kept,
@@ -450,7 +449,7 @@ pub async fn lend_job(ground: &Ground, id: i64) -> Result<Option<Vec<Lent>>, Str
     .await
     .map_err(|why| why.error)?
     .ok_or_else(|| format!("job {id} is gone"))?;
-  let mut moved = loan_watch(ground);
+  let mut moved = loan_watch(ground).await;
   let mut told = false;
   let mut wanted = wanted;
   let taken = loop {

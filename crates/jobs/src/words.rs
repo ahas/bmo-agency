@@ -22,10 +22,10 @@ use policy::worker_words::WORKER_WORDS;
 use store::{all, one};
 
 use crate::job_words;
+use crate::sessions::JobSessions;
 use agency_server::control::{Refused, bad};
 use agency_server::door::aside;
 use agency_server::door::turn::{AsideOutcome, Overrun, Overtime, Watch};
-use agency_server::herdr_backend::Shared;
 use agency_server::places::{AgentRow, Ground, checkout_key};
 use agency_server::run_log::RunLog;
 use agency_server::run_log::lines::Line;
@@ -111,7 +111,7 @@ pub fn sender(ask: &WordsAsk) -> String {
 /// next turn its caller's.
 pub async fn to_session(
   ground: Arc<Ground>,
-  sessions: Shared,
+  sessions: Arc<JobSessions>,
   id: &str,
   ask: WordsAsk,
 ) -> Result<WordsSent, Refused> {
@@ -173,7 +173,7 @@ pub async fn to_session(
   }
 
   let job = job_of_session(&ground, id).await?;
-  let Some((turn, run)) = sessions.turn_going(&session) else {
+  let Some((turn, run)) = sessions.turn_going(&session).await.map_err(faulted)? else {
     return Err(
       Refused::new(
         StatusCode::CONFLICT,

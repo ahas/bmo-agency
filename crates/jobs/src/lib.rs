@@ -30,6 +30,7 @@ pub mod control {
   pub mod item_filings;
   pub mod item_rewrites;
   pub mod item_states;
+  pub mod job_hooks;
   pub mod job_moves;
   pub mod job_stops;
   pub mod loans;

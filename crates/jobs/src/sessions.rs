@@ -71,6 +71,28 @@ fn standing(here: impl FnOnce() -> Option<Shared>) -> Option<Arc<JobSessions>> {
 }
 
 impl JobSessions {
+  /// The agent and scope the sessions hold one under.
+  pub async fn held_scope(&self, session: &SessionId) -> Result<(String, Scope), Fault> {
+    match self {
+      Self::Here(here) => here.held_scope(session).await,
+      Self::Over(over) => {
+        let held = member_session(over.member(session).await?);
+
+        Ok((held.agent, held.scope))
+      }
+    }
+  }
+
+  /// The turn a session carries now: its id and the run it goes out as, none while it carries no turn.
+  pub async fn turn_going(&self, session: &SessionId) -> Result<Option<(i64, String)>, Fault> {
+    match self {
+      Self::Here(here) => Ok(here.turn_going(session)),
+      Self::Over(over) => {
+        Ok(over.member(session).await?.turn_going.map(|going| (going.turn_id, going.run)))
+      }
+    }
+  }
+
   /// The ground the sessions' places or callers stand on.
   pub fn ground(&self) -> Arc<Ground> {
     match self {
@@ -166,6 +188,10 @@ impl AgencySessions {
     Asking: Future<Output = Answered<T>>,
   {
     asked("session", call).await.map_err(faulted)
+  }
+
+  async fn member(&self, session: &SessionId) -> Result<bmo_agency_client::Session, Fault> {
+    self.asked(|| self.client.get_session(&session.0)).await
   }
 }
 
@@ -421,7 +447,7 @@ impl Sessions for AgencySessions {
 
   // The member carries no run, line, question or continued session, so those read as none.
   async fn read_state(&self, session: &SessionId, _model: Option<&str>) -> Result<State, Fault> {
-    let member = self.asked(|| self.client.get_session(&session.0)).await?;
+    let member = self.member(session).await?;
     let context = member.context.and_then(|context| {
       Some(Context {
         carried: context["carried"].as_u64()?,

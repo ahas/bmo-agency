@@ -2524,7 +2524,7 @@ async fn wait_for_road(
 ) -> Result<bool, String> {
   // Asked again as each usage reading, account change, rest or road fact comes in, and on the policy's clock
   // where none does.
-  let mut moved = agency_server::order::quota_watch(ground);
+  let mut moved = crate::events::Watch::of(ground, &agency_server::order::QUOTA_MOVES).await;
   let sentence = resolution.no_road.clone().unwrap_or_else(|| resolution.sentence());
 
   hold_job(
@@ -2550,7 +2550,7 @@ async fn wait_for_road(
   };
 
   loop {
-    if let Ok(None) = tokio::time::timeout(every, moved.next()).await {
+    if let Ok(false) = tokio::time::timeout(every, moved.changed()).await {
       tokio::time::sleep(every).await;
     }
 
@@ -5481,6 +5481,29 @@ impl Route for ReadJob {
 }
 
 agency_server::moved!(ReadJob);
+
+/// Whether this process carries a turn of the job now: what a server standing apart from the pipeline asks before
+/// it closes an ended job's open run as cut.
+pub struct ReadJobCarried;
+
+impl Route for ReadJobCarried {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/jobs/{jobId}/carried";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let id: i64 = call
+      .param("jobId")
+      .and_then(|id| id.parse().ok())
+      .ok_or_else(|| bad("jobId is a number"))?;
+    let carried = bmo_agency_client::JobCarried {
+      carried: is_carrying(id),
+    };
+
+    Ok(answer(StatusCode::OK, serde_json::json!(carried)))
+  }
+}
+
+agency_server::moved!(ReadJobCarried);
 
 /// What each job of `members` waits on, filled in as `jobWaiting` (docs/api.md, 「assignments and jobs」). The
 /// rows are read in one query and every agent's background record once, so a page of the list costs one read of

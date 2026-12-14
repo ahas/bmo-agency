@@ -304,8 +304,9 @@ The job pipeline answers four more (`agency_server::job_listener`): `job-moment`
 with the mark of a check going round in a loop or null; `job-road-left`, the prompt a job's turn goes out with on the
 next login of its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told
 as an agent or a role changes. In the server's own process the pipeline registers them as it stands; a pipeline in a
-process of its own registers them by address, and each outlives a restart. To such a pipeline a moment that changes
-a job's state is not posted but published as `job.moment` (「Hook points」).
+process of its own registers them by address, where each is asked at its `POST /job-hooks`, and each outlives a
+restart. To such a pipeline a moment that changes a job's state is not posted but published as `job.moment`
+(「Hook points」).
 A point nobody registers answers its default, which composes or claims nothing. A registration takes `url` and,
 where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line`, `supply`,
 `room-queue` and the job pipeline's four — keeps its address in the store's settings and its token in a file under
@@ -1015,7 +1016,10 @@ control port. Either way the callers call the control port as before: agency sen
 its own routes to the pipeline as it came, before judging its bearer, and hands back the answer as it comes. The
 pipeline judges the caller as the control port does, and one that does not answer is refused 503
 `job-pipeline-unanswered`. A pipeline serving its routes apart publishes its events through agency's `POST /events`,
-one at a time in the order they happened, a post a draining agency refuses or nothing answers asked again. The
+one at a time in the order they happened, a post a draining agency refuses or nothing answers asked again. A
+pipeline standing apart reads off `GET /events` the changes a wait for a checkout or for a road looks again on,
+resuming after a cut from the last number it read, and off `GET /sessions/{sessionId}` whose a run's session is
+and the turn it carries. The
 pipeline's tests that start the server take `http` where their environment names it, as
 `bmo-testbed cargo test --config 'env.AGENCY_JOB_ROUTES="http"' -p agency-job-checks --test jobs` does.
 
@@ -2795,6 +2799,8 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/jobs/{jobId}` | One job and what its turn spent, `usage`. |
 | PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
+| GET | `/jobs/{jobId}/carried` | `carried`, whether the job pipeline carries a turn of the job now. |
+| POST | `/job-hooks` | Ask the job pipeline at one of its hook points, `point` with its `ask`; answered `answer`. Refused `not-found` for a point the pipeline does not answer and `service-unavailable` where the process holds no pipeline. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
 | POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and, where every message of that turn is that person's, raised as that person's own word. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |

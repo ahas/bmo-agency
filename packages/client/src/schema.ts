@@ -560,6 +560,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{jobId}/carried": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the job pipeline carries a turn of the job now. */
+        get: operations["getJobCarried"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-hooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the job pipeline at one of its hook points. */
+        post: operations["createJobHooks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/turn-waits": {
         parameters: {
             query?: never;
@@ -4342,6 +4376,19 @@ export interface components {
             privileged: boolean;
             /** @description The messages the turn answers, in the order the receiver numbered them. */
             answers: number[];
+        };
+        /** @description Whether the job pipeline carries a turn of a job now. */
+        JobCarried: {
+            carried: boolean;
+        };
+        /** @description What the pipeline answers an ask of its hook point. */
+        JobHookAnswered: {
+            answer: unknown;
+        };
+        /** @description One ask of a job pipeline's hook point, as agency posts it to the address registered there. */
+        JobHookAsk: {
+            point: string;
+            ask: unknown;
         };
         /** @description The runs something waits for, as agency's process reads them now. */
         TurnWaitList: {
@@ -12224,6 +12271,58 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["NoTurn"];
+        };
+    };
+    getJobCarried: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobCarried"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createJobHooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobHookAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobHookAnswered"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ServiceUnavailable"];
         };
     };
     listTurnWaits: {

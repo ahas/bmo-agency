@@ -4031,6 +4031,21 @@ pub struct JobCarried {
   pub carried: bool,
 }
 
+/// One ask of a job pipeline's hook point, as agency posts it to the address registered there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobHookAsk {
+  pub point: String,
+  pub ask: Value,
+}
+
+/// What the pipeline answers an ask of its hook point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobHookAnswered {
+  pub answer: Value,
+}
+
 /// The body that offers words to a run's working turn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
