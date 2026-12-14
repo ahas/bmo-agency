@@ -24,6 +24,7 @@ use agent_session::{
 use axum::Json;
 use serde_json::{Value, json};
 
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -1009,6 +1010,10 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
   );
   assert_eq!((apart.seat, apart.role.as_deref(), apart.fresh), (None, Some("worker"), true));
 
+  let stub = Stub::on(scratch.db(), &home.path().join("data")).await;
+
+  stub.key("key-a", "agent-a").allow("agent-a", "editor", "agency/route:sessions");
+
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}", listener.local_addr().unwrap());
   let app = router(front.clone());
@@ -1017,13 +1022,18 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
 
   let refused = reqwest::Client::new()
     .post(format!("{address}/sessions"))
-    .bearer_auth("another")
+    .bearer_auth("key-a")
     .json(&body)
     .send()
     .await
     .unwrap();
+  let status = refused.status().as_u16();
+  let answer: Value = refused.json().await.unwrap();
 
-  assert_eq!(refused.status().as_u16(), 401);
+  assert_eq!(
+    (status, &answer["error"]),
+    (403, &json!("a composed start is made by the control token's holder alone"))
+  );
 }
 
 // "the interrupt answers stopped only of a turn that ended, and a turn still going as running with its wait"
