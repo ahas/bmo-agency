@@ -78,6 +78,10 @@ fn limit(call: &Call) -> usize {
 
 /// Told to the streams: one event of the agency's own, its body the member as its route answers it.
 pub fn publish(ground: &Ground, kind: &str, member: Value) {
+  if let Some(over) = crate::events::over() {
+    return over.publish(kind, member);
+  }
+
   ground.events.publish_named(Named {
     id: 0,
     at: 0,

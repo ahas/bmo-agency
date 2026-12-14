@@ -103,9 +103,10 @@ pub fn stand_server_with(
     .env("AGENCY_CONTROL_PORT", "0")
     .env("AGENCY_QUOTA_PORT", "0")
     .env("AGENCY_CONTROL_TOKEN", token)
-    // The roads the run of the suite asks the jobs' sessions and seats to take (docs/api.md, 「Sessions」).
+    // The roads the run of the suite asks the jobs' sessions, seats and routes to take (docs/api.md, 「Sessions」
+    // and 「The control port」).
     .envs(
-      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS"]
+      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS", "AGENCY_JOB_ROUTES"]
         .into_iter()
         .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
     )

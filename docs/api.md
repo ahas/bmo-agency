@@ -102,6 +102,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   bytes that are not UTF-8, is answered 400 `bad-path-escape`.
 - No path carries a version. A gateway mounts the service under `/api/agency/` and passes the path on
   unchanged.
+- Where the job pipeline's routes are served apart, a request on a path and method agency does not answer goes
+  to the pipeline, which judges it (「Sessions」).
 
 ### Who a caller acts for
 
@@ -997,6 +999,18 @@ once: what an end's release left held, the take-up of jobs left running gives ba
 with, and the release that take-up makes is not waited on, since the routes are served after it. The pipeline's
 tests take this road where their environment names it, as
 `bmo-testbed cargo test --config 'env.AGENCY_JOB_SLOTS="http"' -p agency-job-checks --test jobs` does.
+
+**The job pipeline's own routes** stand on agency's control port, or, as `AGENCY_JOB_ROUTES` in the server's
+environment says, on a port of the pipeline's: `http`, the pipeline stands in agency's process and serves them on a
+loopback port of its own; an `http://host:port` address, it stands in the process there, and agency starts neither
+its take-up nor its clocks. Unset or empty, or any other value, which the server's log names, they stand on the
+control port. Either way the callers call the control port as before: agency sends a request that matches none of
+its own routes to the pipeline as it came, before judging its bearer, and hands back the answer as it comes. The
+pipeline judges the caller as the control port does, and one that does not answer is refused 503
+`job-pipeline-unanswered`. A pipeline serving its routes apart publishes its events through agency's `POST /events`,
+one at a time in the order they happened, a post a draining agency refuses or nothing answers asked again. The
+pipeline's tests that start the server take `http` where their environment names it, as
+`bmo-testbed cargo test --config 'env.AGENCY_JOB_ROUTES="http"' -p agency-job-checks --test jobs` does.
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is

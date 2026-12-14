@@ -3,6 +3,7 @@
 //! tells it their moments at hook points (`job_turn`); agency names nothing here.
 
 pub mod clocks;
+pub mod events;
 pub mod item_states;
 pub mod job_checks;
 pub mod job_end;
@@ -62,6 +63,7 @@ use std::sync::Arc;
 use agency_server::control::Front;
 use agency_server::places::Ground;
 use agency_server::program::{Above, Asked};
+use tokio::net::TcpListener;
 
 /// The pipeline as the server program stands it above the service.
 pub struct Pipeline;
@@ -91,5 +93,26 @@ impl Above for Pipeline {
 
   fn carries(&self, job: i64) -> bool {
     control::work::is_carrying(job)
+  }
+
+  fn routes_of(&self) -> Option<&'static str> {
+    Some(module_path!())
+  }
+
+  fn serve_routes(&self, front: &Arc<Front>, listener: TcpListener) {
+    let address = listener.local_addr().expect("a bound listener has an address");
+    let own = front
+      .narrowed(module_path!())
+      .expect("the linked routes already stood in agency's front")
+      .with_address(address);
+    let agency = front.address().expect("the control port is bound before the routes are served");
+
+    events::stand(&format!("http://{agency}"), front.token());
+    println!("agency: the jobs' routes are served on http://{address}");
+    tokio::spawn(async move {
+      if let Err(why) = agency_server::control::serve(listener, Arc::new(own)).await {
+        eprintln!("agency: the jobs' routes are no longer served: {why}");
+      }
+    });
   }
 }

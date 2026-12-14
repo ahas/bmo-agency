@@ -175,6 +175,18 @@ pub(crate) async fn asked<T, Asking>(what: &str, call: impl Fn() -> Asking) -> A
 where
   Asking: Future<Output = Answered<T>>,
 {
+  asked_after(what, Duration::from_secs(agency_server::drain::retry_after()), call).await
+}
+
+// `asked`, waiting `again` between one ask and the next.
+pub(crate) async fn asked_after<T, Asking>(
+  what: &str,
+  again: Duration,
+  call: impl Fn() -> Asking,
+) -> Answered<T>
+where
+  Asking: Future<Output = Answered<T>>,
+{
   let mut said = false;
 
   loop {
@@ -185,7 +197,7 @@ where
           said = true;
         }
 
-        tokio::time::sleep(Duration::from_secs(agency_server::drain::retry_after())).await;
+        tokio::time::sleep(again).await;
       }
       answered => return answered,
     }
