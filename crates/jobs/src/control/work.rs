@@ -3942,7 +3942,7 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     }
     Ok(ItemSeats::Model { model, .. }) => {
       let agents = agency_server::role_agents::listing(&ground.db, role).await.map_err(|why| why.detail)?;
-      let called = format!("Item #{id}");
+      let called = format!("Job#{id}");
 
       return Err(policy::fill_marks(
         &JOB_REVIEW.no_candidate,
@@ -3961,7 +3961,7 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     }
     Ok(ItemSeats::Role { .. }) => {
       let agents = agency_server::role_agents::listing(&ground.db, role).await.map_err(|why| why.detail)?;
-      let called = format!("Item #{id}");
+      let called = format!("Job#{id}");
 
       return Err(policy::fill_marks(
         &JOB_REVIEW.agent_unnamed,
@@ -3969,7 +3969,7 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
       ));
     }
     Err(unseated) => {
-      let called = format!("Item #{id}");
+      let called = format!("Job#{id}");
 
       return Err(unseated.refusal(&called).map(|(_, sentence)| sentence).unwrap_or_else(|| {
         format!("the stage {stage} ({key}) names no agent and no model, so the job cannot go on")
@@ -4219,11 +4219,11 @@ impl Seat {
     let rule = agency_server::agent_capacity::rule();
     let sentence = match asked {
       None => format!(
-        "Item #{item_id} names the agent {}, and {rule}; launch it once the agent is free",
+        "Job#{item_id} names the agent {}, and {rule}; launch it once the agent is free",
         busy.join("; ")
       ),
       Some((role, model)) => format!(
-        "Item #{item_id} names {MODEL_LABEL}={model} for the {role} role, and every agent of that role on it is \
+        "Job#{item_id} names {MODEL_LABEL}={model} for the {role} role, and every agent of that role on it is \
          busy: {}, and {rule}; launch it once one of them is free",
         busy.join("; ")
       ),
@@ -4252,7 +4252,7 @@ async fn item_seat(
   let db = &ground.db;
   let label = seat.agent.as_deref();
   let role = seat.role.as_deref().unwrap_or(role);
-  let called = format!("Item #{item_id}");
+  let called = format!("Job#{item_id}");
   // The place the item stands in, whose seats a candidate taken for its model alone belongs to
   // (docs/role-agents.md, 「The place a seat belongs to」).
   let place = item["queueName"]
@@ -4420,7 +4420,7 @@ async fn item_role(ground: &Arc<Ground>, item_id: i64, item: &Value) -> Result<O
       Err(
         Refused::new(
           StatusCode::UNPROCESSABLE_ENTITY,
-          format!("Item #{item_id} names {ROLE_LABEL}={label}, which is no role the store holds"),
+          format!("Job#{item_id} names {ROLE_LABEL}={label}, which is no role the store holds"),
         )
         .with_code("unknown-role"),
       )

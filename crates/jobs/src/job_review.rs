@@ -2226,7 +2226,7 @@ async fn tell_check(
     "job-review",
     standing.item,
     &orderer,
-    format!("The job of item #{} awaits its review's check {check}", standing.item),
+    format!("The job of Job#{} awaits its review's check {check}", standing.item),
     order,
   );
 
@@ -3809,7 +3809,7 @@ pub async fn question_due(
     "job-review-parked",
     standing.item,
     &orderer,
-    format!("The job of item #{} gave its checkout up", standing.item),
+    format!("The job of Job#{} gave its checkout up", standing.item),
     order,
   );
 

@@ -206,8 +206,8 @@ impl Wait {
   /// What is said of it.
   pub fn said(&self) -> String {
     match self {
-      Wait::ItemEnd(id) => format!("item #{id} to end"),
-      Wait::ItemDeploy(id) => format!("item #{id} to go live"),
+      Wait::ItemEnd(id) => format!("Job#{id} to end"),
+      Wait::ItemDeploy(id) => format!("Job#{id} to go live"),
       Wait::Seat(seat) => format!("the seat @{seat} to free"),
       Wait::At(at) => format!("the moment {}", clock(*at)),
     }
@@ -1058,7 +1058,7 @@ async fn tell(
       "agentName": orderer.ordered_by,
       "sort": "job",
       "kind": ask.notice_kind(orderer.room),
-      "summary": format!("The seat {} asks for item #{}", agent.name, item.id),
+      "summary": format!("The seat {} asks for Job#{}", agent.name, item.id),
       "run": Value::Null,
     })),
     Keep::Kept,
@@ -1406,7 +1406,7 @@ async fn waited(
     if let Wait::ItemEnd(id) | Wait::ItemDeploy(id) = part
       && service.item(*id).await?.is_none()
     {
-      let said = format!("the answer named item #{id}, which the job service does not hold");
+      let said = format!("the answer named Job#{id}, which the job service does not hold");
 
       return refused(db, vars, service, ask, &said, now).await;
     }
@@ -1479,7 +1479,7 @@ async fn refused(
         "agentName": orderer.ordered_by,
         "sort": "job",
         "kind": format!("{ASK_REFUSED_OWED}{}@{}", ask.item, ask.agent),
-        "summary": format!("The answer for item #{} could not be taken", ask.item),
+        "summary": format!("The answer for Job#{} could not be taken", ask.item),
         "run": Value::Null,
       })),
       Keep::Once,
@@ -1902,10 +1902,10 @@ async fn launched(
   }
 
   let lease = service
-    .lease(&asked, &format!("item #{id}"))
+    .lease(&asked, &format!("Job#{id}"))
     .await
     .map_err(Stop::from)?
-    .ok_or_else(|| Stop::from(format!("item #{id} was taken by another hand first")))?;
+    .ok_or_else(|| Stop::from(format!("Job#{id} was taken by another hand first")))?;
   let lease_id = lease["id"]
     .as_i64()
     .ok_or_else(|| Stop::from("the lease came back with no number".to_owned()))?;
@@ -1936,8 +1936,8 @@ impl Stop {
 
     Self {
       said: match code.as_deref() {
-        Some(code) => format!("item #{item} was not launched on {}: {code}: {}", seat.name, why.error),
-        None => format!("item #{item} was not launched on {}: {}", seat.name, why.error),
+        Some(code) => format!("Job#{item} was not launched on {}: {code}: {}", seat.name, why.error),
+        None => format!("Job#{item} was not launched on {}: {}", seat.name, why.error),
       },
       code,
     }

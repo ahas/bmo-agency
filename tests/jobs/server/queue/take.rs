@@ -168,7 +168,7 @@ fn a_free_seat_asks_for_the_top_item_of_its_place_in_the_queue_s_order() {
   let (code, said) = take::held_by(&waited, &waiting, None).expect("the wait holds it");
   assert_eq!(code, take::CODE_WAIT);
   assert!(
-    said.contains("its repository is mid-release") && said.contains("item #9 to end"),
+    said.contains("its repository is mid-release") && said.contains("Job#9 to end"),
     "{said}"
   );
 }
@@ -293,8 +293,8 @@ fn a_wait_keeps_every_thing_it_names_and_reads_it_back() {
   assert_eq!(take::waits_of("a reason written by hand, naming nothing"), Vec::new());
   assert_eq!(take::kept(&[]), None, "a wait naming nothing is kept as no label at all");
   assert!(
-    take::waits_said(&named[..2]).contains("item #9 to end")
-      && take::waits_said(&named[..2]).contains("#10 to go live"),
+    take::waits_said(&named[..2]).contains("Job#9 to end")
+      && take::waits_said(&named[..2]).contains("Job#10 to go live"),
     "{}",
     take::waits_said(&named[..2])
   );

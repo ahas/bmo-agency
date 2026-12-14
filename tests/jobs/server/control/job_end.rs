@@ -46,15 +46,15 @@ fn member(report: Option<&str>, outcome: Option<&str>) -> Value {
 fn an_ended_job_s_order_is_one_line_naming_the_item_and_how_it_ended() {
   let said = order(&member(Some("The change landed in commit abc123.\n\nWhat is left: a deploy."), None));
 
-  assert_eq!(said, "#2224 done");
+  assert_eq!(said, "Job#2224 done");
 
   let mut stopped = member(Some("Stopped on the owner's word."), Some("stopped"));
 
   stopped["state"] = json!("stopped");
 
-  assert_eq!(order(&stopped), "#2224 stopped");
-  assert_eq!(order(&member(None, Some("failed"))), "#2224 failed");
-  assert_eq!(order(&member(None, Some("blocked"))), "#2224 blocked");
+  assert_eq!(order(&stopped), "Job#2224 stopped");
+  assert_eq!(order(&member(None, Some("failed"))), "Job#2224 failed");
+  assert_eq!(order(&member(None, Some("blocked"))), "Job#2224 blocked");
 }
 
 #[test]
@@ -77,8 +77,8 @@ fn the_instruction_names_the_item_as_queue_news_and_the_room_the_job_answers() {
   assert_eq!(body["kind"], "job-ended:2224");
   assert_eq!(body["events"], json!(["job-ended:#2224"]));
   assert_eq!(body["run"], 5938);
-  assert_eq!(body["summary"], "The job of item #2224 ended");
-  assert_eq!(body["said"]["order"], "#2224 done");
+  assert_eq!(body["summary"], "The job of Job#2224 ended");
+  assert_eq!(body["said"]["order"], "Job#2224 done");
   assert_eq!(body.get("whisper"), None, "a job's end is told in the room");
 }
 
@@ -249,7 +249,7 @@ async fn an_ended_job_keeps_its_lease_through_the_close_and_its_item_never_passe
 
     let order = told.body["said"]["order"].as_str().unwrap();
 
-    assert_eq!(order, "#2224 done");
+    assert_eq!(order, "Job#2224 done");
   }
 
   // The lease pass keeps renewing it while the requester has not closed the item.
@@ -394,7 +394,7 @@ async fn a_stopped_job_gives_its_lease_back_so_its_item_is_open_for_a_rerun() {
     .unwrap()
     .to_owned();
 
-  assert_eq!(order, "#2224 stopped");
+  assert_eq!(order, "Job#2224 stopped");
 }
 
 // A job's end keeps its item a waiting reason at this moment, on either road the end takes (docs/api.md,
@@ -532,6 +532,6 @@ fn a_job_that_ended_short_says_why() {
   looped["state"] = json!("stopped");
   looped["endCause"] = json!("loop");
 
-  assert_eq!(order(&looped), "#2224 stopped: ended short, loop");
-  assert_eq!(order(&member(Some("Done."), None)), "#2224 done");
+  assert_eq!(order(&looped), "Job#2224 stopped: ended short, loop");
+  assert_eq!(order(&member(Some("Done."), None)), "Job#2224 done");
 }

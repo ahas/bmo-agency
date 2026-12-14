@@ -508,7 +508,7 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
       &format!("workspace-overlap-{item}"),
       other,
       &orderer,
-      format!("Items #{item} and #{other} change the same files"),
+      format!("Job#{item} and Job#{other} change the same files"),
       order,
     );
 

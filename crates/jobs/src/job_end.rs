@@ -305,8 +305,8 @@ pub fn order(member: &Value) -> String {
 
   // Why its turn ended short, as a code, where one was kept (docs/api.md, 「assignments and jobs」).
   match member["endCause"].as_str().filter(|cause| !cause.is_empty()) {
-    Some(cause) => format!("#{item} {ended}: ended short, {cause}"),
-    None => format!("#{item} {ended}"),
+    Some(cause) => format!("Job#{item} {ended}: ended short, {cause}"),
+    None => format!("Job#{item} {ended}"),
   }
 }
 
@@ -322,7 +322,7 @@ pub fn instruction_body(member: &Value, orderer: &agency_server::queue::orderer:
     "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": format!("job-ended:{item}"),
-    "summary": format!("The job of item #{item} ended"),
+    "summary": format!("The job of Job#{item} ended"),
     "events": [format!("job-ended:#{item}")],
     "run": run,
   }))

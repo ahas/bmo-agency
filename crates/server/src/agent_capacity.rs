@@ -64,7 +64,7 @@ pub async fn carried<C: ConnectionTrait>(db: &C, agent: Option<&str>) -> Result<
     let agent: String = job.try_get("", "item_agent")?;
 
     owners.insert(format!("{JOB_OWNER}{id}"));
-    carried.entry(agent).or_default().push(format!("job {id} of item #{item}"));
+    carried.entry(agent).or_default().push(format!("job {id} of Job#{item}"));
   }
 
   let runs = all(

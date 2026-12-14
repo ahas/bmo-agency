@@ -49,11 +49,11 @@ pub fn told(member: &Value, stood: &RoundStanding, kind: Telling, orderer: &Orde
   let (order, summary) = match kind {
     Telling::Woken => (
       fill_marks(&JOB_NOTICES.woken_order, &marks),
-      format!("Job {job} of item #{item} was woken to take up the notice of its background work"),
+      format!("Job {job} of Job#{item} was woken to take up the notice of its background work"),
     ),
     Telling::Killed => (
       fill_marks(&JOB_NOTICES.wake_unanswered_order, &marks),
-      format!("Job {job} of item #{item} answered nothing to its wake, so its session was ended"),
+      format!("Job {job} of Job#{item} answered nothing to its wake, so its session was ended"),
     ),
   };
 

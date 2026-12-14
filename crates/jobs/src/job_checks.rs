@@ -366,7 +366,7 @@ pub async fn tell(
     "agentName": orderer.ordered_by,
     "sort": "job",
     "kind": key_of(item),
-    "summary": format!("The job of item #{item} ran the same failing check {} times over unchanged checkouts", looping.runs),
+    "summary": format!("The job of Job#{item} ran the same failing check {} times over unchanged checkouts", looping.runs),
     "events": [format!("{LOOPING_EVENT}:#{item}")],
     "run": Value::Null,
   }));

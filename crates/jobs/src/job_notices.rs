@@ -34,7 +34,7 @@ pub fn paused(item: i64, queue: &str, orderer: &Orderer) -> Value {
     "item-queue-paused",
     item,
     orderer,
-    format!("Item #{item} waits on its paused queue"),
+    format!("Job#{item} waits on its paused queue"),
     order,
   )
 }
@@ -44,7 +44,7 @@ pub fn unlaunchable(item: i64, assignee: &str, orderer: &Orderer) -> Value {
   let number = item.to_string();
   let order = fill_marks(&JOB_NOTICES.unlaunchable_order, &[("item", &number), ("assignee", assignee)]);
 
-  instruction("item-unlaunchable", item, orderer, format!("Item #{item} names no repository"), order)
+  instruction("item-unlaunchable", item, orderer, format!("Job#{item} names no repository"), order)
 }
 
 /// An item whose `agent` label no launch takes: none named, one the agency does not register, one switched off,
@@ -57,7 +57,7 @@ pub fn agent_refused(item: i64, label: &str, why: &str, orderer: &Orderer) -> Va
     "item-agent-refused",
     item,
     orderer,
-    format!("Item #{item} names no agent a job can run on"),
+    format!("Job#{item} names no agent a job can run on"),
     order,
   )
 }
@@ -73,7 +73,7 @@ pub fn role_unknown(item: i64, label: &str, roles: &[String], orderer: &Orderer)
     "item-role-unknown",
     item,
     orderer,
-    format!("Item #{item} names no role agency holds"),
+    format!("Job#{item} names no role agency holds"),
     order,
   )
 }
@@ -93,12 +93,12 @@ pub fn no_candidate(
   let (wording, heading) = if untaken.is_empty() {
     (
       &JOB_NOTICES.no_candidate_order,
-      format!("Item #{item} names a model no {role} agent runs"),
+      format!("Job#{item} names a model no {role} agent runs"),
     )
   } else {
     (
       &JOB_NOTICES.no_candidate_untaken_order,
-      format!("Item #{item} names a model whose {role} agents its launch may not take"),
+      format!("Job#{item} names a model whose {role} agents its launch may not take"),
     )
   };
   let order = fill_marks(
@@ -121,10 +121,7 @@ pub fn moved(item: &Value, job: i64, worker: &str, orderer: &Orderer) -> Value {
   let number = id.to_string();
   let job = job.to_string();
   let state = moved_state(item);
-  let merged = item["mergedInto"]
-    .as_i64()
-    .map(|into| format!(" into item #{into}"))
-    .unwrap_or_default();
+  let merged = item["mergedInto"].as_i64().map(|into| format!(" into Job#{into}")).unwrap_or_default();
   let order = fill_marks(
     &JOB_NOTICES.moved_order,
     &[
@@ -140,7 +137,7 @@ pub fn moved(item: &Value, job: i64, worker: &str, orderer: &Orderer) -> Value {
     "item-moved-under-job",
     id,
     orderer,
-    format!("Item #{id} moved under its running job"),
+    format!("Job#{id} moved under its running job"),
     order,
   )
 }
@@ -159,7 +156,7 @@ pub fn closed(item: &Value, by: &str, orderer: &Orderer) -> Value {
   let number = id.to_string();
   let order = fill_marks(&JOB_NOTICES.closed_order, &[("item", &number)]);
 
-  instruction("item-closed", id, orderer, format!("Item #{id} was closed by {by}"), order)
+  instruction("item-closed", id, orderer, format!("Job#{id} was closed by {by}"), order)
 }
 
 /// An item opened, or its lease moved, by somebody other than its orderer (docs/agent-control.md, 「An item opened,
@@ -179,7 +176,7 @@ pub fn item_moved(item: &Value, event: &str, was: &str, by: &str, orderer: &Orde
   };
   let order = fill_marks(words, &[("item", &id.to_string()), ("by", by), ("verb", verb)]);
 
-  instruction(event, id, orderer, format!("Item #{id} moved from {was}"), order)
+  instruction(event, id, orderer, format!("Job#{id} moved from {was}"), order)
 }
 
 /// The moments a held item's hold waits for, each as `waited_moment` gives it, joined by a semicolon; empty where
@@ -219,7 +216,7 @@ pub fn wait_ended(item: &Value, orderer: &Orderer) -> Value {
     ],
   );
 
-  instruction("item-wait-ended", id, orderer, format!("Item #{id} waits on nothing more"), order)
+  instruction("item-wait-ended", id, orderer, format!("Job#{id} waits on nothing more"), order)
 }
 
 /// The commits an item's closes merged, each waiting for its repository's batch deployment, `waiting` the closes
@@ -251,7 +248,7 @@ pub fn awaits_deploy(item: &Value, waiting: &[Close], orderer: &Orderer) -> Valu
     "item-awaits-deploy",
     id,
     orderer,
-    format!("Item #{id} waits to go live: {}", commits.join(", ")),
+    format!("Job#{id} waits to go live: {}", commits.join(", ")),
     order,
   )
 }
@@ -415,7 +412,7 @@ pub fn waiting(item: i64, why: &str, orderer: &Orderer) -> Value {
   let number = item.to_string();
   let order = fill_marks(&JOB_NOTICES.waiting_order, &[("item", &number), ("why", why)]);
 
-  instruction("job-waiting", item, orderer, format!("The job of item #{item} waits"), order)
+  instruction("job-waiting", item, orderer, format!("The job of Job#{item} waits"), order)
 }
 
 /// An ended job's item still leased, not closed.
@@ -424,7 +421,7 @@ pub fn awaits_close(item: i64, lease: i64, orderer: &Orderer) -> Value {
   let lease = lease.to_string();
   let order = fill_marks(&JOB_NOTICES.close_order, &[("item", &number), ("lease", &lease)]);
 
-  instruction("job-awaits-close", item, orderer, format!("Item #{item} awaits its close"), order)
+  instruction("job-awaits-close", item, orderer, format!("Job#{item} awaits its close"), order)
 }
 
 /// A person's question still open past its due time, told to the orderer of the item it was asked on.
@@ -490,7 +487,7 @@ pub fn failed(member: &Value, owner_room: Option<i64>) -> Value {
       room: owner_room,
       ..Orderer::default()
     },
-    format!("The job of item #{item} failed"),
+    format!("The job of Job#{item} failed"),
     order,
   )
 }
@@ -545,7 +542,7 @@ pub fn starting_long(item: i64, minutes: i64, why: &str, orderer: &Orderer) -> V
     "job-starting-long",
     item,
     orderer,
-    format!("The job of item #{item} stays starting"),
+    format!("The job of Job#{item} stays starting"),
     order,
   )
 }
@@ -715,7 +712,7 @@ pub async fn long_waits(
       let orderer = agency_server::queue::orderer::orderer_of_job(vars, &member).await;
       let order = fill_marks(&JOB_NOTICES.waiting_again_order, &marks);
       let notice =
-        instruction("job-waiting", item, &orderer, format!("The job of item #{item} still waits"), order);
+        instruction("job-waiting", item, &orderer, format!("The job of Job#{item} still waits"), order);
 
       outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
       stamped(db, "wait_told_at", now, id).await?;
@@ -729,7 +726,7 @@ pub async fn long_waits(
         "job-waiting-long",
         item,
         &Orderer::default(),
-        format!("The job of item #{item} has waited long"),
+        format!("The job of Job#{item} has waited long"),
         order,
       );
 
@@ -878,7 +875,7 @@ pub async fn long_reviews(
           "job-review-held",
           item,
           &orderer,
-          format!("The job of item #{item} gave its checkout up"),
+          format!("The job of Job#{item} gave its checkout up"),
           order,
         );
 
@@ -904,7 +901,7 @@ pub async fn long_reviews(
         "job-review-waiting",
         item,
         &orderer,
-        format!("The job of item #{item} stands under review with no turn running"),
+        format!("The job of Job#{item} stands under review with no turn running"),
         order,
       );
 
@@ -926,7 +923,7 @@ pub async fn long_reviews(
         "job-review-waiting-long",
         item,
         &Orderer::default(),
-        format!("The job of item #{item} has stood under review long"),
+        format!("The job of Job#{item} has stood under review long"),
         order,
       );
 
@@ -973,8 +970,7 @@ pub async fn tell_started(
     ],
   );
   let orderer = agency_server::queue::orderer::orderer_of_job(vars, member).await;
-  let notice =
-    instruction("job-started", item, &orderer, format!("The job of item #{item} started"), order);
+  let notice = instruction("job-started", item, &orderer, format!("The job of Job#{item} started"), order);
 
   match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
     Ok(()) => println!("job of item #{item}: its start owed to its orderer"),

@@ -59,7 +59,7 @@ pub fn told_of(member: &Value, one: &FailingCommand, orderer: &Orderer) -> Value
   let marks: Vec<(&str, &str)> = marks.iter().map(|(key, value)| (*key, value.as_str())).collect();
   let order = fill_marks(&JOB_NOTICES.failing_order, &marks);
   let summary = format!(
-    "The background run of job {job} of item #{item} counts {} failed and {} passed after {} minutes",
+    "The background run of job {job} of Job#{item} counts {} failed and {} passed after {} minutes",
     counts.failed,
     counts.passed,
     one.minutes.max(1)

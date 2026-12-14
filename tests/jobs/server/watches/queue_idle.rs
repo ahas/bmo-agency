@@ -607,7 +607,7 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
       derived.repository.as_deref(),
       derived.ordered_by.as_deref()
     ),
-    (Some(2432), Some("item #2432"), None, Some("w1"), Some("supervisor-a"))
+    (Some(2432), Some("Job#2432"), None, Some("w1"), Some("supervisor-a"))
   );
 
   let asked =
@@ -630,7 +630,7 @@ fn a_draft_names_who_raised_it_its_parent_and_its_own_room() {
 fn a_draft_is_told_as_one_line_with_its_kind_event_who_raised_it_and_where() {
   let draft = Draft {
     id: 2434,
-    raised_by: Some("item #2432".to_owned()),
+    raised_by: Some("Job#2432".to_owned()),
     parent: Some(2432),
     repository: Some("w1".to_owned()),
     room: None,
@@ -642,7 +642,7 @@ fn a_draft_is_told_as_one_line_with_its_kind_event_who_raised_it_and_where() {
   assert_eq!(told["kind"], "item-awaits-approval:2434");
   assert_eq!(told["events"], json!(["item-awaits-approval:#2434"]));
   assert_eq!(told["room"], json!(-9_000_000_000_003_i64));
-  assert_eq!(told["said"]["order"], "Job#2434 draft awaits approval: raised by item #2432, w1");
+  assert_eq!(told["said"]["order"], "Job#2434 draft awaits approval: raised by Job#2432, w1");
   assert_eq!(told.get("whisper"), None, "a draft awaiting approval is told in the room");
   assert_eq!(
     approval_instruction(&draft, &room(None))["room"],
@@ -882,7 +882,7 @@ async fn an_item_whose_agent_label_was_refused_is_told_once_for_that_label() {
   let db = scratch.db();
   let (peers, vars) = stand().await;
   let item = json!({ "title": "on a named agent", "scope": "-9500", "labels": { "agent": "nobody-07" } });
-  let why = "Item #95 names agent=nobody-07, which is no agent the agency registers";
+  let why = "Job#95 names agent=nobody-07, which is no agent the agency registers";
 
   assert!(tell_agent_refused(db, &vars, 95, &item, "nobody-07", why).await.unwrap());
   assert!(!tell_agent_refused(db, &vars, 95, &item, "nobody-07", why).await.unwrap(), "told once");

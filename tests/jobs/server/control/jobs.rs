@@ -1174,7 +1174,7 @@ async fn a_launch_onto_an_agent_that_carries_a_run_is_refused_and_nothing_waits_
   let (status, refused) = launch().await;
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("agent-busy")), "{refused}");
-  assert!(refused["error"].as_str().unwrap().contains("job 900 of item #80"), "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("job 900 of Job#80"), "{refused}");
 
   let nothing_started = async || {
     assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "jobs" WHERE "item_id" = 81"#, vec![]).await, 0);
@@ -1629,7 +1629,7 @@ async fn the_standing_the_idle_notice_and_the_launch_judge_an_agent_s_room_alike
 
   let sentence = refused["error"].as_str().unwrap();
 
-  assert!(sentence.contains("which carries job 900 of item #80"), "{sentence}");
+  assert!(sentence.contains("which carries job 900 of Job#80"), "{sentence}");
   assert!(sentence.contains("an agent carries at most 1 run at work at a time"), "{sentence}");
 }
 

@@ -438,7 +438,7 @@ pub fn draft_of(item: &Value) -> Option<Draft> {
 
   Some(Draft {
     id: item["id"].as_i64()?,
-    raised_by: parent.map(|parent| format!("item #{parent}")).or(requester.map(str::to_owned)),
+    raised_by: parent.map(|parent| format!("Job#{parent}")).or(requester.map(str::to_owned)),
     parent,
     repository: item["assigneeName"].as_str().map(str::to_owned),
     room: room_of(item),
@@ -467,7 +467,7 @@ pub fn approval_instruction(draft: &Draft, orderer: &Orderer) -> Value {
     "item-awaits-approval",
     draft.id,
     orderer,
-    format!("Item #{} awaits approval", draft.id),
+    format!("Job#{} awaits approval", draft.id),
     order,
   )
 }
@@ -792,7 +792,7 @@ pub async fn tell_room_waits(
       "item-waits-for-room",
       item.id,
       &orderer,
-      format!("Item #{} cannot be taken", item.id),
+      format!("Job#{} cannot be taken", item.id),
       order,
     );
 
@@ -831,7 +831,7 @@ pub async fn tell_stuck(
       "item-queue-resumed",
       item.id,
       &orderer,
-      format!("Item #{}'s queue gives leases again", item.id),
+      format!("Job#{}'s queue gives leases again", item.id),
       order,
     );
 
@@ -1600,7 +1600,7 @@ pub fn reasons(standing: &Standing) -> Vec<agency_server::queue::reasons::Reason
         ),
       )
     } else if let Some(one) = idle_now.iter().find(|one| one.agent.name == agent.name) {
-      let lines: Vec<String> = one.items.iter().map(|item| format!("#{}", item.id)).collect();
+      let lines: Vec<String> = one.items.iter().map(|item| format!("Job#{}", item.id)).collect();
 
       (
         "idle",

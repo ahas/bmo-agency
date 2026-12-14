@@ -45,7 +45,7 @@ pub fn stalled(member: &Value, stall: &Stalled, orderer: &Orderer) -> Value {
     STALLED_EVENT,
     item,
     orderer,
-    format!("The job of item #{item} has made no progress for {minutes} minutes"),
+    format!("The job of Job#{item} has made no progress for {minutes} minutes"),
     order,
   )
 }
