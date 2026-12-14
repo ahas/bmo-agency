@@ -897,6 +897,9 @@ pub struct Model {
   /// registration.
   #[serde(default)]
   pub most_runs: Option<i64>,
+  /// Whether it is a reranker, which the model gateway serves on its rerank route.
+  #[serde(default)]
+  pub reranker: bool,
   /// The user id the registration belongs to; null for the deployment's own.
   #[serde(default)]
   pub account: Option<i64>,
@@ -4358,6 +4361,10 @@ pub struct ModelChange {
   /// stands where none is named.
   #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
   pub most_runs: Option<Option<i64>>,
+  /// Whether the registration is a reranker, which the model gateway serves on its rerank route. Left as it
+  /// stands where none is named.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub reranker: Option<bool>,
   /// The user id the registration belongs to, or null to give it back to the platform; the owner's alone to
   /// set. Left as it stands where none is named.
   #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]

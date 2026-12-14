@@ -1276,6 +1276,81 @@ async fn through_litellm_a_runs_thinking_budget_reaches_the_backend() {
   assert!(seen[1].get("reasoning_budget_tokens").is_none(), "{}", seen[1]);
 }
 
+// A reranker of the test's own, as vLLM serves one: it keeps every request on its rerank route and answers the
+// second document above the first.
+async fn rerank_backend() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<Value>>>) {
+  let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+  let kept = seen.clone();
+  let app = axum::Router::new().route(
+    "/v1/rerank",
+    axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+      let kept = kept.clone();
+      async move {
+        kept.lock().unwrap().push(body);
+        axum::Json(json!({
+          "id": "rerank-echo",
+          "model": "rerank-model",
+          "usage": { "total_tokens": 12 },
+          "results": [
+            { "index": 1, "document": { "text": "the second" }, "relevance_score": 0.92 },
+            { "index": 0, "document": { "text": "the first" }, "relevance_score": 0.08 },
+          ],
+        }))
+      }
+    }),
+  );
+  let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  (port, seen)
+}
+
+// A registration marked as a reranker answers the rerank route with its engine's ranking (docs/own-llm.md, 「A
+// reranker」).
+#[tokio::test(flavor = "multi_thread")]
+async fn through_litellm_a_registration_marked_as_a_reranker_answers_the_rerank_route_with_ranked_results()
+{
+  let (port, seen) = rerank_backend().await;
+  let reranker = format!(
+    "INSERT INTO registered_models VALUES ('reranker', 'Reranker', 'rerank-model', 32768, 4096, 0, 0, 3, 0);
+     UPDATE registered_models SET reranker = 1 WHERE name = 'reranker';
+     INSERT INTO registered_model_addresses VALUES ('reranker', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);"
+  );
+  let world = World::new(&reranker).await.on_litellm().start().await;
+  world.serving_within(None, wait_bound()).await;
+
+  let asked = json!({
+    "model": "reranker",
+    "query": "which one",
+    "documents": ["the first", "the second"],
+  })
+  .to_string();
+  let key = format!("Bearer {GATEWAY_KEY}");
+  let headers = [("authorization", key.as_str()), ("content-type", "application/json")];
+
+  for path in ["/v1/rerank", "/rerank"] {
+    let (status, _, body) = world.ask("POST", path, &headers, &asked).await;
+    assert_eq!(status, 200, "{path}: {body}\n{}", world.said());
+    let answered: Value = serde_json::from_str(&body).unwrap();
+    let ranked: Vec<(i64, f64)> = answered["results"]
+      .as_array()
+      .unwrap_or_else(|| panic!("{body}"))
+      .iter()
+      .map(|result| (result["index"].as_i64().unwrap(), result["relevance_score"].as_f64().unwrap()))
+      .collect();
+    assert_eq!(ranked, [(1, 0.92), (0, 0.08)], "{path}: {body}");
+  }
+
+  let seen = seen.lock().unwrap().clone();
+  assert_eq!(seen.len(), 2, "{seen:?}");
+  assert_eq!(
+    (&seen[0]["model"], &seen[0]["query"], &seen[0]["documents"]),
+    (&json!("rerank-model"), &json!("which one"), &json!(["the first", "the second"])),
+    "{}",
+    seen[0]
+  );
+}
+
 // A registration naming a card service, whose engine the master stands, beside the pair.
 const CARDED: &str = "
   INSERT INTO registered_models (name, label, model, context_tokens, answer_tokens, thinking, walked, added_at, card_service)

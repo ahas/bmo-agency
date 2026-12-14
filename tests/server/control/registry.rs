@@ -135,6 +135,63 @@ async fn role_files_of(db: &sea_orm::DatabaseConnection) -> bool {
     .role_files
 }
 
+// A registration is a reranker as its change names it, off where a new one names none and as it stands where a
+// change names none (docs/own-llm.md, 「A reranker」).
+#[tokio::test]
+async fn a_registration_is_marked_as_a_reranker_as_its_change_names_and_as_it_stands_where_one_names_none()
+{
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let db = scratch.db();
+  let data = tempfile::tempdir().unwrap();
+  let save = |body: serde_json::Value| {
+    let mut asked = serde_json::json!({
+      "action": "save", "name": "ranker", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+    });
+
+    asked.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+    asked
+  };
+  let marked = || async {
+    registrations(db)
+      .await
+      .unwrap()
+      .into_iter()
+      .find(|one| one.name == "ranker")
+      .unwrap()
+      .reranker
+  };
+
+  change(db, data.path(), &save(serde_json::json!({}))).await.unwrap().unwrap();
+  assert!(!marked().await, "a new registration is no reranker unless it is named one");
+
+  change(db, data.path(), &save(serde_json::json!({ "reranker": true })))
+    .await
+    .unwrap()
+    .unwrap();
+  assert!(marked().await);
+
+  change(db, data.path(), &save(serde_json::json!({ "label": "Ranker" })))
+    .await
+    .unwrap()
+    .unwrap();
+  assert!(marked().await, "a change naming none leaves it as it stands");
+
+  let refused = change(db, data.path(), &save(serde_json::json!({ "reranker": "yes" }))).await.unwrap();
+
+  assert!(refused.as_ref().is_err_and(|sentence| sentence.contains("reranker")), "{refused:?}");
+  assert!(marked().await, "a refused change leaves it as it stands");
+
+  let shown = view(db, data.path()).await.unwrap();
+
+  assert!(shown.to_string().contains("\"reranker\":true"), "{shown}");
+
+  change(db, data.path(), &save(serde_json::json!({ "reranker": false })))
+    .await
+    .unwrap()
+    .unwrap();
+  assert!(!marked().await);
+}
+
 // A role names a registration where any agent of it stands on it (docs/own-llm.md, 「Where it is set」): two
 // agents of one role on two registrations name both, and an agent switched off names its own still.
 #[tokio::test]

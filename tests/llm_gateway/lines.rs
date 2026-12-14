@@ -248,6 +248,7 @@ fn registration(name: &str, addresses: Vec<RegisteredAddress>) -> Registration {
     owner_account: None,
     owner_unit: None,
     most_runs: None,
+    reranker: false,
     addresses,
   }
 }

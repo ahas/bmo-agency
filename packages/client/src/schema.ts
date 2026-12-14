@@ -5044,6 +5044,11 @@ export interface components {
              */
             mostRuns: number | null;
             /**
+             * @description Whether it is a reranker, which the model gateway serves on its rerank route.
+             * @default false
+             */
+            reranker: boolean;
+            /**
              * Format: int64
              * @description The user id the registration belongs to; null for the deployment's own.
              * @default null
@@ -5122,6 +5127,11 @@ export interface components {
              *     stands where none is named.
              */
             mostRuns?: number | null;
+            /**
+             * @description Whether the registration is a reranker, which the model gateway serves on its rerank route. Left as it
+             *     stands where none is named.
+             */
+            reranker?: boolean | null;
             /**
              * Format: int64
              * @description The user id the registration belongs to, or null to give it back to the platform; the owner's alone to

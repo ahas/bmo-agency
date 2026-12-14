@@ -18776,6 +18776,11 @@
             "description": "How many jobs its engine serves at once; null for no number of its own, or a model that is no\nregistration.",
             "default": null
           },
+          "reranker": {
+            "type": "boolean",
+            "description": "Whether it is a reranker, which the model gateway serves on its rerank route.",
+            "default": false
+          },
           "account": {
             "type": [
               "integer",
@@ -18826,6 +18831,7 @@
           "thinking",
           "languages",
           "mostRuns",
+          "reranker",
           "account",
           "unit",
           "addresses"
@@ -18977,6 +18983,13 @@
             ],
             "format": "int64",
             "description": "How many jobs its engine serves at once, a whole number from 1, or null for no number of its own. Left as it\nstands where none is named."
+          },
+          "reranker": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the registration is a reranker, which the model gateway serves on its rerank route. Left as it\nstands where none is named."
           },
           "account": {
             "type": [

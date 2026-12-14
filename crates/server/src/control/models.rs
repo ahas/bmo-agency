@@ -962,7 +962,7 @@ impl Route for CreateModel {
       "answerTokens": REGISTRY.answer_tokens.min,
     });
 
-    for field in ["cardService", "roleFiles", "languages", "mostRuns", "unit"] {
+    for field in ["cardService", "roleFiles", "languages", "mostRuns", "reranker", "unit"] {
       if let Some(value) = body.get(field) {
         change[field] = value.clone();
       }
@@ -1015,16 +1015,24 @@ async fn held_registration(
 
 /// A model's registration changed: the model name it is registered under, the label it is shown by, the card
 /// service its engine is,
-/// whether that service's instances keep role files, the languages it writes results in, the account it
-/// belongs to and the unit it stands under, each where the body names it. The account a registration belongs
-/// to is the owner's to set: a member's call naming it is refused (docs/supply.md, 「Owned supply」). A unit
-/// it stands under is the platform's or a head of that unit's to set, and a registration a unit owns is that
-/// unit's heads' to change (docs/api.md, 「Who a caller acts for」).
+/// whether that service's instances keep role files, the languages it writes results in, whether it is a
+/// reranker, the account it belongs to and the unit it stands under, each where the body names it. The account a
+/// registration belongs to is the owner's to set: a member's call naming it is refused (docs/supply.md, 「Owned
+/// supply」). A unit it stands under is the platform's or a head of that unit's to set, and a registration a
+/// unit owns is that unit's heads' to change (docs/api.md, 「Who a caller acts for」).
 pub struct ChangeModel;
 
 // The fields of a registration a change hands to the registry beside its model name.
-const CHANGED_FIELDS: [&str; 7] =
-  ["label", "cardService", "roleFiles", "languages", "mostRuns", "account", "unit"];
+const CHANGED_FIELDS: [&str; 8] = [
+  "label",
+  "cardService",
+  "roleFiles",
+  "languages",
+  "mostRuns",
+  "reranker",
+  "account",
+  "unit",
+];
 
 impl Route for ChangeModel {
   const METHOD: Method = Method::PATCH;
@@ -1058,7 +1066,7 @@ impl Route for ChangeModel {
     if model.is_none() && !fields {
       return Err(Refused::new(
         StatusCode::BAD_REQUEST,
-        "model, label, cardService, roleFiles, languages, mostRuns, account or unit is required; `bmo agency agent \
+        "model, label, cardService, roleFiles, languages, mostRuns, reranker, account or unit is required; `bmo agency agent \
          --registered` shows each registration's fields as they stand",
       ));
     }

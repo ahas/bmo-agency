@@ -90,6 +90,8 @@ pub struct Registration {
   /// How many jobs its engine serves at once, none for no number of its own (docs/own-llm.md, 「What a
   /// registration holds」).
   pub most_runs: Option<i64>,
+  /// Whether it is a reranker, served on the gateway's rerank route (docs/own-llm.md, 「A reranker」).
+  pub reranker: bool,
   pub addresses: Vec<Address>,
 }
 
@@ -190,6 +192,7 @@ pub async fn registrations<C: ConnectionTrait>(db: &C) -> Result<Vec<Registratio
       owner_unit: row.try_get("", "owner_unit")?,
       enabled: flag(&row, "enabled")?,
       most_runs: row.try_get("", "most_runs")?,
+      reranker: flag(&row, "reranker")?,
       addresses: held,
       name,
     });
@@ -322,7 +325,8 @@ pub async fn registered_model<C: ConnectionTrait>(
   let Some(row) = one(
     db,
     r#"SELECT "label", "model", "card_service", "role_files", "context_tokens", "answer_tokens", "thinking",
-         "languages", "most_runs", "owner_account", "owner_unit" FROM "registered_models" WHERE "name" = $1"#,
+         "languages", "most_runs", "owner_account", "owner_unit", "reranker" FROM "registered_models"
+       WHERE "name" = $1"#,
     vec![name.into()],
   )
   .await?
@@ -361,6 +365,7 @@ pub async fn registered_model<C: ConnectionTrait>(
     "thinking": flag(&row, "thinking")?,
     "languages": languages(&row)?,
     "mostRuns": row.try_get::<Option<i64>>("", "most_runs")?,
+    "reranker": flag(&row, "reranker")?,
     "account": row.try_get::<Option<i64>>("", "owner_account")?,
     "unit": row.try_get::<Option<i64>>("", "owner_unit")?,
     "addresses": addresses,
@@ -764,6 +769,7 @@ pub async fn view<C: ConnectionTrait>(db: &C, data_root: &Path) -> Result<Value,
       "roleFiles": one.role_files,
       "languages": one.languages,
       "mostRuns": one.most_runs,
+      "reranker": one.reranker,
       "account": one.owner_account,
       "addresses": addresses,
       "referrers": referrers(db, &one.name).await?,
@@ -1067,6 +1073,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
     self.card_service(body, name, service, held.as_ref()).await?;
     self.languages(body, name).await?;
     self.most_runs(body, name).await?;
+    self.reranker(body, name).await?;
     self.account(body, name, held.as_ref()).await?;
     registered_once(self.db, name, None, held.as_ref()).await
   }
@@ -1118,6 +1125,25 @@ impl<C: ConnectionTrait> Change<'_, C> {
       self.db,
       "UPDATE registered_models SET most_runs = $1 WHERE name = $2",
       vec![most.into(), name.into()],
+    )
+    .await?;
+
+    Ok(())
+  }
+
+  // Whether it is a reranker, where the change names it: on or off. A change that names none leaves it as it
+  // stands, off on a new registration.
+  async fn reranker(&self, body: &Value, name: &str) -> Result<(), Fault> {
+    let on = match body.get("reranker") {
+      None => return Ok(()),
+      Some(Value::Bool(on)) => *on,
+      Some(_) => return refused("reranker", CONTROL_WORDS.registry.reranker.as_str()),
+    };
+
+    run(
+      self.db,
+      "UPDATE registered_models SET reranker = $1 WHERE name = $2",
+      vec![i64::from(on).into(), name.into()],
     )
     .await?;
 

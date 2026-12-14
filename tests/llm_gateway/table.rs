@@ -26,6 +26,7 @@ fn registration(name: &str, addresses: Vec<RegisteredAddress>) -> Registration {
     owner_account: None,
     owner_unit: None,
     most_runs: None,
+    reranker: false,
     addresses,
   }
 }
@@ -682,4 +683,33 @@ fn a_custom_provider_s_headers_ride_with_every_request_to_the_addresses_it_laid(
   assert_eq!(headers("lab-gpu"), Some(json!({ "x-engine-mode": "steady" })));
   assert_eq!(entries[0]["litellm_params"]["extra_headers"], json!({ "x-engine-mode": "steady" }));
   assert_eq!(headers("own"), None);
+}
+
+#[test]
+fn a_registration_marked_as_a_reranker_is_served_as_hosted_vllm_at_its_base_with_no_chat_template() {
+  let reranker = Registration {
+    reranker: true,
+    ..registration(
+      "reranker",
+      vec![address("alpha", "http://127.0.0.1:18021/v1/chat/completions", Some("alpha-llm.token"))],
+    )
+  };
+  let table = gateway_table(&[reranker, single()]);
+  let read: Value = serde_json::from_str(&table.text).unwrap();
+  let entries = read["model_list"].as_array().unwrap();
+  let entry = |name: &str| entries.iter().find(|entry| entry["model_name"] == name).unwrap().clone();
+
+  assert_eq!(
+    entry("reranker")["litellm_params"],
+    json!({
+      "model": "hosted_vllm/served-model",
+      "api_base": "http://127.0.0.1:18021/v1",
+      "api_key": "os.environ/BMO_KEY_ALPHA_LLM_TOKEN",
+    })
+  );
+  assert_eq!(entry("single")["litellm_params"]["model"], "openai/served-model");
+  assert_eq!(
+    entry("single")["litellm_params"]["chat_template_kwargs"],
+    json!({ "enable_thinking": false })
+  );
 }

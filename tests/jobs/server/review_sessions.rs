@@ -617,6 +617,7 @@ fn registration() -> Registration {
     owner_unit: None,
     enabled: true,
     most_runs: None,
+    reranker: false,
     addresses: vec![],
   }
 }

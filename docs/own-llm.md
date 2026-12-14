@@ -158,6 +158,8 @@ never the model's name.
   one.
 - **Whether it keeps its research:** on or off, kept for the caller that sends a search or a browse out and
   reads it; agency acts on neither.
+- **Whether it is a reranker:** `reranker`, on or off, off unless named. A registration marked as one is served
+  on the gateway's rerank route (「A reranker」 below).
 - **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
   how many turns its engine serves at once, and it holds work back in three places, none of which ends a run.
   Each counts turns going out on the model, never jobs that merely stand: a job under review, resting on its
@@ -463,6 +465,24 @@ never the model's name.
   demand, or the engine failing the request — and then as a registered model that does not answer (「When a
   registered model does not answer」 below), never because nothing stood when it asked.
 
+### A reranker
+
+A reranker is an engine that scores documents against a query, such as a cross-encoder vLLM serves on its
+`/v1/rerank` route. It is registered as any other model, and marked:
+
+- **Registered:** `POST /models` with `"reranker": true`, or a change with `"reranker": true` on an existing
+  registration (`PATCH /models/{modelKey}`, or the registry's `save`). Its address is the engine's
+  OpenAI-compatible base with `/chat/completions` after it, as every address is held to, such as
+  `http://<host>:<port>/v1/chat/completions`; its model is the name the engine serves the reranker under.
+- **Served:** the gateway's table puts it up as `hosted_vllm/<model>` at the address without its
+  `/chat/completions`, with no chat template settings, since LiteLLM serves no rerank on an `openai/` entry.
+  LiteLLM asks a `hosted_vllm/` entry at `<base>/rerank`, so the engine is asked at `<host>:<port>/v1/rerank`.
+- **Asked:** `POST /v1/rerank` or `/rerank` on the gateway, naming the registration as its model with a
+  `query` and its `documents`; the answer is the engine's results, each document's `index` and
+  `relevance_score`, best first.
+- **Read before the mark is migrated:** a store not yet holding the mark reads every registration as no
+  reranker, so the gateway keeps serving the registry while a deployment migrates.
+
 ## What leaves the machine
 
 - **A registration sends its runs to its addresses,** wherever the owner points them: an address off
@@ -679,7 +699,8 @@ never the model's name.
   - A request for vectors, on the embeddings route: a caller that searches by meaning embeds its texts on a
     registration whose engine is an embedding model.
   - A request to rerank, on the rerank route, `/v1/rerank` or `/rerank`: the front takes it as it takes one for
-    vectors. LiteLLM serves no rerank on an `openai/` entry, so no OpenAI-compatible registration answers one.
+    vectors, and a registration marked as a reranker answers it (「A reranker」 above). LiteLLM serves no rerank
+    on an `openai/` entry, so no registration left unmarked answers one.
   - A caller off the machine, through a public door: a reverse proxy may stand in front of the gateway's
     loopback port — the deployment's nginx serves it under `/llm/` — and hands every request through as
     it stands. The proxy checks nothing; the gateway's own key, checked at the front, is the only door.

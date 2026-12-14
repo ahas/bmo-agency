@@ -22,6 +22,7 @@ fn registration(card_service: Option<&str>, most_runs: Option<i64>) -> Registrat
     owner_unit: None,
     enabled: true,
     most_runs,
+    reranker: false,
     addresses: vec![],
   }
 }

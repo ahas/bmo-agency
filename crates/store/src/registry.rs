@@ -2,7 +2,7 @@
 //! its addresses, in the order the registry lists them: registrations by when they were added, then by
 //! name; a registration's addresses by their place in it, then by node.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::any::AnyRow;
 use sqlx::{AnyConnection, Row};
@@ -34,6 +34,8 @@ pub struct Registration {
   /// How many requests its engine is sent at once, none for no number of its own (docs/own-llm.md, 「What a
   /// registration holds」).
   pub most_runs: Option<i64>,
+  /// Whether it is a reranker, served on the gateway's rerank route (docs/own-llm.md, 「A reranker」).
+  pub reranker: bool,
   /// Its own addresses; a registration naming a card service holds none, and its reader lays the
   /// instances the master reports standing here in their place.
   pub addresses: Vec<RegisteredAddress>,
@@ -101,6 +103,11 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
     eprintln!("store: the custom providers' headers could not be read, so none are carried: {why}");
     BTreeMap::new()
   });
+  // Likewise a store not yet migrated to the reranker mark reads as holding no reranker.
+  let rerankers = rerankers(store).await.unwrap_or_else(|why| {
+    eprintln!("store: the reranker marks could not be read, so none is served as one: {why}");
+    BTreeSet::new()
+  });
 
   let mut read = Vec::with_capacity(models.len());
   for row in &models {
@@ -148,11 +155,21 @@ pub async fn registrations(store: &mut AnyConnection) -> Result<Vec<Registration
       owner_account: whole(row, "owner_account")?,
       owner_unit: whole(row, "owner_unit")?,
       most_runs: whole(row, "most_runs")?,
+      reranker: rerankers.contains(&name),
       addresses: served,
       name,
     });
   }
   Ok(read)
+}
+
+/// The names of the registrations marked as rerankers.
+async fn rerankers(store: &mut AnyConnection) -> Result<BTreeSet<String>, sqlx::Error> {
+  let rows = sqlx::query("SELECT name FROM registered_models WHERE reranker = 1")
+    .fetch_all(&mut *store)
+    .await?;
+
+  rows.iter().map(|row| row.try_get("name")).collect()
 }
 
 /// Each custom provider's headers, by its name: the JSON object its row keeps, each name with a text value; an

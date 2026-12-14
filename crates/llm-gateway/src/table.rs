@@ -5,9 +5,10 @@
 //! the same way over the instances the arbiter's master reports standing, each under `<name>@<node>` even
 //! where one stands alone, since a run names the entry of the card its demand was granted. Each address is asked
 //! in its protocol's shape, an OpenAI-compatible one as `openai/<model>` and an Anthropic-compatible one as
-//! `anthropic/<model>` (docs/providers.md, 「The form」). The table names
-//! each key by a variable and never a key; the launcher sets the variables from the key files in its
-//! child's environment. A person's own key for a road is laid as a personal member beside each member of
+//! `anthropic/<model>` (docs/providers.md, 「The form」); a registration marked as a reranker is served as
+//! `hosted_vllm/<model>`, which LiteLLM serves on its rerank route (docs/own-llm.md, 「A reranker」). The
+//! table names each key by a variable and never a key; the launcher sets the variables from the key files
+//! in its child's environment. A person's own key for a road is laid as a personal member beside each member of
 //! that road (docs/own-llm.md, 「Personal members」), and every name a person's member or registration is
 //! served under is known with its owner, whom alone it answers beside the gateway's own key (「The gateway's
 //! members」).
@@ -196,6 +197,10 @@ pub fn key_variable(key_file: &str) -> String {
     .collect();
   format!("BMO_KEY_{named}")
 }
+
+// The LiteLLM provider a reranker's entry names: LiteLLM serves no rerank on an `openai/` entry, and asks a
+// `hosted_vllm/` one at `<api_base>/rerank`, the route vLLM and the engines like it serve.
+const RERANKER_PROVIDER: &str = "hosted_vllm";
 
 // The shape an address is asked in (docs/providers.md, 「The form」): an OpenAI-compatible one, or an
 // Anthropic-compatible one, which LiteLLM asks at its Messages API as it stands.
@@ -386,14 +391,17 @@ pub fn gateway_table_with_personal(
         key_files.insert(variable.clone(), key_file.clone());
       }
       let protocol = Protocol::of(address);
+      let provider = if registration.reranker { RERANKER_PROVIDER } else { protocol.provider() };
       let params = Params {
-        model: format!("{}/{}", protocol.provider(), registration.model),
+        model: format!("{provider}/{}", registration.model),
         api_base: Some(api_base(&address.url, protocol, address.reach_port)),
         api_key: variable.map_or_else(|| "no-key".to_owned(), |variable| format!("os.environ/{variable}")),
         extra_headers: address.headers.clone(),
-        chat_template_kwargs: (protocol == Protocol::OpenAi).then_some(TemplateSettings {
-          enable_thinking: false,
-        }),
+        chat_template_kwargs: (protocol == Protocol::OpenAi && !registration.reranker).then_some(
+          TemplateSettings {
+            enable_thinking: false,
+          },
+        ),
       };
       let info = address.role_files.then_some(Info { role_files: true });
       if registration.addresses.len() > 1 || registration.card_service.is_some() {
