@@ -724,8 +724,6 @@ async fn seats_on(
   // A request that names an agent is let in on that agent alone (docs/role-agents.md, 「Which agent a run
   // takes」).
   // A request is let in only on the agents its account may take: its own (docs/role-slots.md, 「Accounts」).
-  let place =
-    crate::role_agents::serving_place(&role.agents, &role.name, held.account.as_deref(), held.run_place());
   let on = role.agents.iter().filter(|agent| {
     agent.enabled
       && agent.may_take(held.account.as_deref())
@@ -733,7 +731,7 @@ async fn seats_on(
       && held
         .agent_wanted
         .as_deref()
-        .map_or_else(|| agent.open_to_unnamed(place), |wanted| wanted == agent.name)
+        .map_or_else(|| agent.open_to_unnamed(held.run_place()), |wanted| wanted == agent.name)
   });
   let mut seats: Vec<Seat> = vec![];
 

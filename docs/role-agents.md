@@ -234,10 +234,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **One seat, one place.** A seat belongs to exactly one queue: the global one the supervisor's own chat works
   out of, `todo`, or one project's, `project-<number>` (`docs/agent-control.md`, 「A free seat asks for the top item
   of its place」). A seat of a project's queue takes no run of any other.
-- **The global seats serve a project that holds no seat of its own, role by role.** Where a project's queue holds
-  no seat of a role that a run's account may take, that run of the role takes the account's global seats; where it
-  holds one, switched on or not, the run takes the project's seats alone. So a project needs no seat of its own,
-  and one that seats a role of its own has that role on its own seats from then on.
+- **A queue is served by its own seats alone.** A run of a project's queue that names no agent takes that
+  project's seats; where the queue holds none of its role that the run's account may take, the run waits for one
+  and never takes a global seat.
 - **A seat of no place takes only the runs that name it.** It asks for nothing and is no launch's candidate; a
   start, a job or a turn naming it by its key is let in on it. That is what a personal seat, a supervisor's own
   coder, and every seat somebody keeps back are.
@@ -293,7 +292,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   names, so a supervisor never launches as another and never on another's seats (`docs/api.md`, 「The harness
   plugin」).
 - **A job whose item names a model takes a free agent of its role on that model.** Its candidates are the
-  agents of the place that serves the item's (「The place a seat belongs to」), of its role, that are switched on,
+  agents of the item's place (「The place a seat belongs to」), of its role, that are switched on,
   on seats the launch may take (above), and whose road runs that model. At the launch the agency takes the first candidate by name that is free (「When an agent is
   busy」), in the same step as it writes the job: every candidate's row is held while they are read and the job
   written, so two launches at once never take one agent. Where every candidate is busy the launch is refused,
@@ -334,7 +333,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   the agent, or one of the candidates, comes free its supervisor is told, and the supervisor launches
   (`docs/agent-control.md`, 「An item's change is told to its orderer」).
 - **A run that names no agent is let in on a free seat of its role that is switched on, that its account may
-  take, that stands in the place that serves the run, and whose road can answer now,** taken by name where several
+  take, that stands in the run's place, and whose road can answer now,** taken by name where several
   are free; the agents hold no
   order of priority. A run a
   supervisor asks may take an agent that names no road, or one that follows its asker, on that supervisor's
@@ -344,10 +343,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **One rule says which seats take a run that names no agent.** Every run is for one place: an item's launch,
   its review and each of its turns are for the place the item stands in, and every other run — a session
   started with no slot, a run that carries no item, a translation — is for the global place. A seat takes such
-  a run only where it belongs to the place that serves it: the run's own place where that holds a seat of the
-  role the run's account may take, else the global one. So a project's seat never answers a run of another queue,
-  a global seat answers a project's only where the project holds none of the role, and a seat of no place answers
-  none (「The place a seat belongs to」). The line's ask, a start naming no seat and the candidates an item's
+  a run only where it belongs to the run's own place. So a seat never answers a run of another queue, and a seat
+  of no place answers none (「The place a seat belongs to」). The line's ask, a start naming no seat and the candidates an item's
   `model` label is read from all judge it in that one rule.
 - **A run that names a road takes an agent of that road alone.** An ask naming a provider and a model, or a
   model alone, is let in only on an agent whose road is that one, and waits for such an agent however long

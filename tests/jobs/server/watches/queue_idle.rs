@@ -982,35 +982,43 @@ fn an_item_naming_a_model_no_agent_of_its_role_runs_has_no_candidate() {
   assert!(roads.contains("- coder-c: claude-code/local, switched off"), "{roads}");
 }
 
-// A project's queue with no seat of the role is served by the global seats: its item is theirs to take, and its
-// candidates are read among them; a seat of its own takes the role over.
+// A project's queue is served by its own seats alone: with none of the role, its item has no candidate among the
+// global seats, none of them could take it, and it says its queue holds no seat.
 #[test]
-fn a_project_s_item_is_the_global_seats_until_the_project_seats_its_own() {
-  use agency_jobs::watches::queue_idle::without_candidate;
+fn a_project_s_item_is_never_the_global_seats() {
+  use agency_jobs::queue::take;
+  use agency_jobs::watches::queue_idle::{why_waiting, without_candidate};
 
   let in_project = |id, model: &str| Open {
     queue: "project-3".to_owned(),
     ..on_model(id, model)
   };
   let mut held = coders(vec![in_project(1, "opus")], &[]);
-
-  assert!(without_candidate(&held).is_empty(), "the global coders run it");
-  assert_eq!(
-    idle(&held),
-    [("coder-a".to_owned(), vec![1]), ("coder-b".to_owned(), vec![1])],
-    "and could take it"
-  );
-
-  let mut own = coder("coder-p", "local");
-  own.place = Some("project-3".to_owned());
-  held.agents.push(own);
+  held.roles = vec!["coder".to_owned()];
 
   assert_eq!(
     without_candidate(&held),
     vec![&in_project(1, "opus")],
-    "the project's own coder is the only candidate now, and runs another model"
+    "no global coder is its candidate"
   );
-  assert!(idle(&held).is_empty(), "no global coder could take it");
+  assert!(idle(&held).is_empty(), "nor could take it");
+
+  let of_its_role = Open {
+    model: None,
+    ..in_project(2, "opus")
+  };
+  let why = why_waiting(&held, &of_its_role, &[]);
+  assert_eq!(
+    (why.kind, why.text.as_str()),
+    (take::CODE_NO_SEAT, "the queue project-3 holds no coder seat that could take it")
+  );
+
+  let mut own = coder("coder-p", "opus");
+  own.place = Some("project-3".to_owned());
+  held.agents.push(own);
+
+  assert!(without_candidate(&held).is_empty(), "the project's own coder runs it");
+  assert_eq!(idle(&held), [("coder-p".to_owned(), vec![1])], "and could take it");
 }
 
 #[tokio::test]
@@ -1058,7 +1066,7 @@ async fn an_item_whose_model_no_agent_runs_is_told_once_and_let_go_once_an_agent
 
   assert_eq!(
     order,
-    "#96 model=rare-model for scout: no agent switched on runs it; agents: - scout-01: deepseek/deepseek-flash",
+    "#96 model=rare-model for scout: no agent of its queue switched on runs it; agents: - scout-01: deepseek/deepseek-flash",
     "one line"
   );
   assert_no_instruction(&order);
@@ -1286,7 +1294,7 @@ fn each_waiting_item_keeps_its_reason_and_the_agents_line_shares_one_that_all_st
 
   assert!(why("item:1").ends_with("it can start now on coder-free"), "{}", why("item:1"));
   assert_eq!(why("item:2"), "every agent that could take it is busy: coder-busy");
-  assert_eq!(why("item:3"), "no coder agent switched on runs model-none");
+  assert_eq!(why("item:3"), "no coder agent of its queue switched on runs model-none");
   assert_eq!(
     why("item:4"),
     "every checkout w2 names is at work, and none is made for it on this machine"

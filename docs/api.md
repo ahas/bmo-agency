@@ -1458,8 +1458,8 @@ the roads the role's agents hold where none does (`docs/role-agents.md`, 「Whic
 `model` alone, whose
 provider is that of the role's first agent naming that model; a `provider` named alone is refused 400. It
 may name `placeKey`, the key only one active request holds at once, and `seatPlace`, the queue the run is for,
-whose seats an ask naming no agent may be let in on, the global ones standing in for a queue that holds no seat
-of the role: an ask naming none is for the global place, and a run of a project's queue names that project
+whose seats alone an ask naming no agent may be let in on: an ask naming none is for the global place, and a run
+of a project's queue names that project
 (`docs/role-agents.md`, 「The place a seat belongs to」). A slot let in on an agent that names no
 road goes out on the road of the supervisor its `askedBy` names; asked under no supervisor the store holds,
 it is refused 422
@@ -3510,8 +3510,8 @@ seat held from asking, or an item whose kept answer waits, while the machine has
 with its figure; `checkout-held`, an item whose kept answer waits for a checkout of its repository to free;
 `start-kept`, an item whose kept answer is being carried out on this very look; `seat-wait`, an item whose `wait`
 answer has not come; `server-concurrency`, a seat or a job held because its engine serves all of its runs at once;
-`no-seat-of-place`, an item whose place holds no seat of its
-role and model; `agents_resting`, an item whose every seat that could take it is at rest, which is the owner's
+`no-seat-of-place`, an item whose place holds no seat that could
+take it, by its role or model; `agents_resting`, an item whose every seat that could take it is at rest, which is the owner's
 switch and no lack of room; `take-failed`, an item the ordered take could not work, whose `reason` is what the
 service said of it and which stands before every other reason of that item's own
 (`docs/agent-control.md`, 「A take that cannot work an item says so」); and, beside these, `paused`,

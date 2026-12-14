@@ -224,9 +224,10 @@ pub async fn no_candidate(
   role: &str,
   model: &str,
   account: Option<i64>,
+  place: &str,
 ) -> Result<(String, String), Refused> {
   let agents = agency_server::role_agents::listing(&ground.db, role).await?;
-  let untaken = agency_server::role_agents::untaken(ground, role, model, account).await?;
+  let untaken = agency_server::role_agents::untaken(ground, role, model, account, place).await?;
   let wording = if untaken.is_empty() {
     &JOB_REVIEW.no_candidate
   } else {

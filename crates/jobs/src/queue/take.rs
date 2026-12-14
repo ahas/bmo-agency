@@ -70,8 +70,8 @@ pub const CODE_WAIT: &str = "seat-wait";
 /// The seat's engine serves all of its runs at once already (docs/agent-control.md, 「A seat whose engine is full
 /// asks for nothing」).
 pub const CODE_LIMIT: &str = "server-concurrency";
-/// The place that serves the item holds no seat of its role and model (docs/repositories.md, 「An agent an item
-/// names」).
+/// The item's queue holds no seat that could take it, by its role or by the model it names (docs/repositories.md,
+/// 「An agent an item names」).
 pub const CODE_NO_SEAT: &str = "no-seat-of-place";
 /// An answer `start` could not be carried out, so the launch never started; the item keeps its place in the order.
 pub const CODE_LAUNCH: &str = "launch-refused";
@@ -722,7 +722,7 @@ pub fn top_item<'a>(
 ) -> Option<&'a Open> {
   let mut askable: Vec<&Open> = items
     .iter()
-    .filter(|item| serves(&standing.agents, agent, item) && standing.could_take(agent, item))
+    .filter(|item| serves(agent, item) && standing.could_take(agent, item))
     .collect();
 
   askable.sort_by_key(|item| item.ordered());
@@ -763,7 +763,7 @@ pub async fn pass(
     let item = items.get(&ask.item).copied();
     let seat = seats.get(ask.agent.as_str()).copied();
     let moved = item.is_none_or(|item| item.queue != ask.place);
-    let gone = seat.is_none_or(|seat| item.is_some_and(|item| !serves(&standing.agents, seat, item)));
+    let gone = seat.is_none_or(|seat| item.is_some_and(|item| !serves(seat, item)));
     // A kept answer holds only while the item stands as it did when the answer was given and the seat still
     // waits to carry it: an item changed or put on hold, or a seat resting or switched off, is asked about again.
     let lapsed = ask.state == PENDING
@@ -1366,13 +1366,12 @@ async fn started(
 }
 
 /// Whether `seat` still stands where the queue offers it `item`, both read as they are now: what an answer `start`
-/// is carried out on, since the seat or the item may have moved, or the item's queue taken a seat of its own.
+/// is carried out on, since the seat or the item may have moved.
 async fn still_serves(db: &DatabaseConnection, seat: &RoleAgent, item: &Value) -> Result<bool, String> {
   let read: Vec<Open> = open_of(item, false).into_iter().collect();
   let read = for_accounts(db, read).await.map_err(|why| why.detail)?;
-  let agents = agency_server::role_agents::every(db).await.map_err(|why| why.detail)?;
 
-  Ok(read.iter().any(|item| serves(&agents, seat, item)))
+  Ok(read.iter().any(|item| serves(seat, item)))
 }
 
 /// The `wait` answer taken: its reason and what it names go on the item, and no seat asks about it until that has

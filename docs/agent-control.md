@@ -3980,12 +3980,11 @@ them run a browser, and whose a place is.
   `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an item names」). What a
   job of agency's is at work on, what its close merged and only waits to go live, and what has its notices
   switched off are no items to ask for.
-- **A seat's place serves its own items, and a global seat those of a queue with no seat of the role.** An item
-  is served by its queue's seats where that queue holds a seat of the item's role that the item's account may
-  take, and by the global seats where it holds none (`docs/role-agents.md`, 「The place a seat belongs to」). So a
-  global seat asks over its own items and a project's in one order, and the queue's standing, its reasons and the
-  items no agent runs are read by the same rule. An ask is taken back, and a `start` answer not carried out, where
-  the seat serves the item no longer, as once the project has taken a seat of the role.
+- **A seat's place serves its own items alone.** An item is served by its queue's seats
+  (`docs/role-agents.md`, 「The place a seat belongs to」), so a global seat never asks over a project's item, and
+  the queue's standing, its reasons and the items no agent runs are read by the same rule. An ask is taken back,
+  and a `start` answer not carried out, where the seat serves the item no longer, as once the item has moved to
+  another queue.
 - **The ask is a question of the job service, put in the seat's name.** `askerName` is the seat, `itemId` the
   item, `addressee` the supervisor and `supervisorOnly` true, so it never stands before a person; it carries
   the two choices `start` and `wait`, and no recommendation, because whether the work may start is the
@@ -4492,7 +4491,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 |---|---|---|---|
 | An open item a free seat of its place asks its supervisor to launch (「A free seat asks for the top item of its place」) | the orderer | instruction, kept while the ask stands open, owed again once `ask_again_seconds` passes with no answer, withdrawn once the ask is answered, lapses or the item leaves the open state | `queue-ask:<item>@<seat>` |
 | An answer to such an ask that could not be carried out, for a reason that neither the machine's room nor a checkout freeing will pass by itself (「A kept answer is carried out when the block has passed」) | the orderer | instruction, told once for each answer that fails, replacing any copy of the same ask still pending | `queue-ask:<item>@<seat>` |
-| An open item whose `model` label names a model no agent of its role in the place that serves it, switched on, runs, or, as its launch is refused, none its launch may take, each such agent named with why | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once until the item gains a candidate or names another role or model | `item-no-candidate:<item>`, `item-no-candidate:#<item>` |
+| An open item whose `model` label names a model no agent of its role in its queue, switched on, runs, or, as its launch is refused, none its launch may take, each such agent named with why | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once until the item gains a candidate or names another role or model | `item-no-candidate:<item>`, `item-no-candidate:#<item>` |
 | An open item in a queue paused or under a hold | the orderer | instruction | `item-queue-paused:<item>`, `item-queue-paused:#<item>` |
 | An open item whose assignee is no checkout and no repository agency holds, so no launch ever takes it | the orderer | instruction | `item-unlaunchable:<item>`, `item-unlaunchable:#<item>` |
 | An open item whose `agent` label names no agent agency registers, one switched off, or one that names no road | the orderer | instruction, from the minute pass, at once as the owner changes an agent, and as a launch is refused; once for each label | `item-agent-refused:<item>`, `item-agent-refused:#<item>` |

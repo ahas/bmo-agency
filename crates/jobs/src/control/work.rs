@@ -4014,7 +4014,7 @@ async fn item_seat(
     }
     Ok(ItemSeats::Model { model, .. }) => {
       let (sentence, untaken) =
-        crate::control::item_filings::no_candidate(ground, &called, role, &model, account).await?;
+        crate::control::item_filings::no_candidate(ground, &called, role, &model, account, place).await?;
 
       if !ground.testing() {
         let ground = ground.clone();
@@ -4269,6 +4269,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       Some(agent) => named_agent_account(&self.ground.db, agent).await?,
       None => item_account(self.ground, id, self.member["holderName"].as_str().unwrap_or_default()).await?,
     };
+    let seat_place = stage_seats_of(self.ground, id).await?.map(|config| config.place);
     let asked = dispatch::Asked {
       request_key: format!("job-{id}-{}-{}", self.began, self.roads),
       owner: format!("{}{id}", dispatch::JOB_OWNER),
@@ -4281,7 +4282,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
       place_key: Some(self.worker),
       // The place the item stands in, whose seats take a stage naming no agent: a named agent takes the request
       // wherever it stands (docs/role-agents.md, 「The place a seat belongs to」).
-      seat_place: self.member["review"]["stageSeats"]["place"].as_str().filter(|place| !place.is_empty()),
+      seat_place: seat_place.as_deref(),
       title: Some(self.title),
       account: agent_account.as_deref(),
       ..dispatch::Asked::default()

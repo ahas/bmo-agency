@@ -1475,7 +1475,7 @@ async fn unnamed_on_two_logins(scratch: &Scratch, home: &Path) -> Arc<Ground> {
       vec![],
     )
     .await;
-  let seats = json!({ "place": "global", "account": crate::support::grounds::SEED_OWNER, "stages": {} });
+  let seats = json!({ "place": "todo", "account": crate::support::grounds::SEED_OWNER, "stages": {} });
 
   scratch
     .run(

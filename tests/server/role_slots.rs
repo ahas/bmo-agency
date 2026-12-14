@@ -6,7 +6,7 @@
 use agency_server::order_run::dispatch;
 use agency_server::order_run::dispatch::{Asked, Wanted, acquire, enqueue, finish, used};
 use agency_server::places::Ground;
-use agency_server::role_agents::{ItemSeats, item_seats};
+use agency_server::role_agents::{ItemSeats, Taker, item_seats};
 
 use crate::support::grounds::{deepseek_balance, openrouter_road, provider_balance, seeded};
 use crate::support::scratch::Scratch;
@@ -1638,8 +1638,10 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
     "on that project's seat alone"
   );
 
-  // A job's launch reads the same rule: its own seats where a project holds the role, else the global ones.
-  for (place, seat) in [("project-7", "worker-p7"), ("project-9", "worker-01"), ("todo", "worker-01")] {
+  // A job's launch reads the same rule: the seats of its own place alone.
+  for (place, seats_there) in
+    [("project-7", vec!["worker-p7"]), ("project-9", vec![]), ("todo", vec!["worker-01"])]
+  {
     for model in [None, Some("deepseek-flash")] {
       let seats = item_seats(&ground, None, model, "worker", None, place, false).await.unwrap();
       let candidates = match seats {
@@ -1649,7 +1651,7 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
 
       assert_eq!(
         candidates.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(),
-        [seat],
+        seats_there,
         "{place} {model:?}"
       );
     }
@@ -1684,10 +1686,16 @@ async fn a_run_naming_no_agent_takes_only_the_seat_of_the_place_it_is_for() {
   .unwrap();
 
   assert!(
-    admitted(&ground, &unseated).await,
-    "a project holding no seat of the role takes the global one"
+    !admitted(&ground, &unseated).await,
+    "a project holding no seat of the role waits while the global one stands free"
   );
-  assert_eq!(the_seat(&ground, &unseated).await.as_deref(), Some("worker-01"));
+  let role = agency_server::agent_roles::named(&ground.db, "worker").await.unwrap().unwrap();
+  let taker = Taker {
+    place: "project-9".to_owned(),
+    ..Taker::of_account(None)
+  };
+
+  assert!(role.seats_for(&taker).is_empty(), "nor are a global seat's roads walked for it");
 }
 
 // The seat one request was let in on, as the line now keeps it.

@@ -222,15 +222,13 @@ impl Standing {
     held(assignee) || agency_server::repositories::now_named(assignee).is_some_and(|now| held(&now))
   }
 
-  /// The agents switched on, of the item's role, whose road runs `model`, in the place that serves the item: the
+  /// The agents switched on, of the item's role, whose road runs `model`, in the item's queue: the
   /// candidates of an item naming that model (docs/role-agents.md, 「The place a seat belongs to」 and 「Which agent
   /// a run takes」).
   pub fn candidates<'a>(&'a self, item: &'a Open, model: &'a str) -> impl Iterator<Item = &'a RoleAgent> {
-    let place = serving(&self.agents, item);
-
     self.agents.iter().filter(move |agent| {
       agent.enabled
-        && agent.place.as_deref() == Some(place)
+        && agent.place.as_deref() == Some(item.queue.as_str())
         && agent.role == item.role()
         && agent.runs(model)
     })
@@ -244,7 +242,7 @@ impl Standing {
     let named = match &item.agent {
       Some(name) => name == &agent.name,
       None => {
-        serves(&self.agents, agent, item)
+        serves(agent, item)
           && item.role() == agent.role
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }
@@ -294,21 +292,10 @@ impl Standing {
   }
 }
 
-/// The place whose seats take `item` where it names no agent, `agents` being every agent the store holds
-/// (`role_agents::serving_place`).
-pub fn serving<'a>(agents: &[RoleAgent], item: &'a Open) -> &'a str {
-  let account = item.account.map(|owner| owner.to_string());
-
-  agency_server::role_agents::serving_place(agents, item.role(), account.as_deref(), &item.queue)
-}
-
-/// Whether `agent` stands where the queue offers it `item`: in the item's own queue, or in the place that serves it
-/// (docs/agent-control.md, 「A free seat asks for the top item of its place」).
-pub fn serves(agents: &[RoleAgent], agent: &RoleAgent, item: &Open) -> bool {
-  agent
-    .place
-    .as_deref()
-    .is_some_and(|place| place == item.queue || place == serving(agents, item))
+/// Whether `agent` stands where the queue offers it `item`: in the item's own queue (docs/agent-control.md, 「A
+/// free seat asks for the top item of its place」).
+pub fn serves(agent: &RoleAgent, item: &Open) -> bool {
+  agent.place.as_deref() == Some(item.queue.as_str())
 }
 
 /// A job a free agent holds that stands in the machine's turn: its number, the item it works, and which part of
@@ -1494,13 +1481,20 @@ pub fn why_waiting(standing: &Standing, item: &Open, idle: &[&RoleAgent]) -> Why
     .filter(|agent| match &item.agent {
       Some(name) => &agent.name == name,
       None => {
-        serves(&standing.agents, agent, item)
+        serves(agent, item)
           && Standing::launches(item, agent)
           && agent.role == item.role()
           && item.model.as_deref().is_none_or(|model| agent.runs(model))
       }
     })
     .collect();
+  if item.agent.is_none() && able.is_empty() {
+    return Why::system(
+      crate::queue::take::CODE_NO_SEAT,
+      fill_marks(&why.no_seat, &[("queue", &item.queue), ("role", item.role())]),
+    );
+  }
+
   // A seat at rest asks for nothing of its own, so it is none of the seats this item waits on for a run to end or a
   // road to open: those reasons name only the seats that could still ask. An engine serving all of its runs at once
   // is read over every seat that could take it, resting or not, since it is the shared cause a screen has fixed

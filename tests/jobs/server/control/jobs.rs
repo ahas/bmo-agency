@@ -1331,6 +1331,22 @@ async fn a_launch_naming_a_model_takes_a_free_agent_of_its_role_on_that_model() 
   assert_eq!(jobs_of(70).await, 0);
   assert_eq!(get(port, token, &format!("/assignments/{lacking}")).await.1["state"], "held");
 
+  // A project's item on a model only global seats run is refused naming them as another place's, never as a
+  // model no agent runs.
+  let mut elsewhere = on_model("claude-opus-5");
+  elsewhere["queueName"] = json!("project-3");
+  let (status, refused) = run_job(port, token, lacking, 70, elsewhere).await;
+  let why = refused["error"].as_str().unwrap_or_default();
+
+  assert_eq!((status, refused["code"].as_str()), (422, Some("no-candidate")), "{refused}");
+  assert!(
+    why.contains(
+      "- scout-01: claude-code/claude-opus-5, of the place todo, which takes no run of project-3"
+    ),
+    "{why}"
+  );
+  assert_eq!(jobs_of(70).await, 0);
+
   // Two launches at once on a model two agents run, no Claude login open so each job waits on its agent: each
   // takes one.
   let (first, second) = (

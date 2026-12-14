@@ -173,8 +173,6 @@ impl AgentRole {
   /// place, so no other owner's seat is taken nor its login walked (docs/role-agents.md, 「Which agent a run takes」).
   pub fn seats_for(&self, taker: &Taker) -> Vec<RoleAgent> {
     let account = taker.account.as_deref();
-    let serving = role_agents::serving_place(&self.agents, &self.name, account, &taker.place);
-
     self
       .agents
       .iter()
@@ -182,7 +180,7 @@ impl AgentRole {
         seat.enabled
           && seat.may_take(account)
           && seat.stands_on(taker.node.as_deref())
-          && seat.open_to_unnamed(serving)
+          && seat.open_to_unnamed(&taker.place)
       })
       .cloned()
       .collect()

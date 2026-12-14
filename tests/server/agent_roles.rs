@@ -340,40 +340,7 @@ fn no_launch_takes_a_declaration() {
   }
 }
 
-// A project that holds no seat of a role the launch may take is served by the global seats, and one that holds
-// one, switched on or not, by its own alone (docs/role-agents.md, 「The place a seat belongs to」).
-#[test]
-fn a_project_holding_no_seat_of_a_role_is_served_by_the_global_ones() {
-  use agency_server::role_agents::serving_place;
-
-  let seat = |role: &str, account: i64, place: &str| agency_server::role_agents::RoleAgent {
-    role: role.to_owned(),
-    owner_account: Some(account),
-    place: Some(place.to_owned()),
-    ..advised("seat", "example-q38fn", "none")
-  };
-  let own = agency_server::role_agents::RoleAgent {
-    enabled: false,
-    ..seat("coder", 60, "project-7")
-  };
-  let agents = [
-    seat("coder", 60, "todo"),
-    own,
-    seat("verifier", 60, "project-8"),
-    seat("coder", 61, "project-8"),
-  ];
-
-  assert_eq!(serving_place(&agents, "coder", Some("60"), "project-7"), "project-7");
-  assert_eq!(
-    serving_place(&agents, "coder", Some("60"), "project-8"),
-    "todo",
-    "another role's seat and another account's are none of the run's"
-  );
-  assert_eq!(serving_place(&agents, "coder", Some("60"), "project-9"), "todo");
-  assert_eq!(serving_place(&agents, "coder", Some("60"), "todo"), "todo");
-}
-
-// A seat takes a run that names no agent only from the place that serves it, and a seat of no place takes no
+// A seat takes a run that names no agent only from its own place, and a seat of no place takes no
 // unnamed run at all; naming the seat is what lets a run take it whatever place it stands in, and resting stops
 // a seat asking and nothing else (docs/role-agents.md, 「The place a seat belongs to」, 「A seat at rest」,
 // 「Which agent a run takes」).

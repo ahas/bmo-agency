@@ -1995,6 +1995,76 @@ async fn a_stage_naming_no_agent_takes_the_first_free_seat_of_its_role() {
   );
 }
 
+// A stage of a project queue's job that names no agent asks for a seat of its project's place and is let in on
+// that project's seat, though a global seat of its role stands free (docs/role-agents.md, 「The place a seat
+// belongs to」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_job_s_stage_naming_no_agent_takes_its_project_s_seat() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+
+  deepseek_balance(&ground, 5.0).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "place")
+         VALUES ('worker-p3', 'worker', 'deepseek', 'deepseek-flash', 'project-3')"#,
+      vec![],
+    )
+    .await;
+  running(&scratch, "worker-a", 57, 117, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "project-3",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": null, "model": null, "role": "worker" },
+      "implementation": { "agent": null, "model": null, "role": "worker" },
+      "verification": { "agent": null, "model": null, "role": "worker" }
+    }
+  });
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = NULL, "role" = 'worker', "item_provider" = 'deepseek',
+           "item_model" = 'deepseek-flash' WHERE "id" = 57"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+
+  work::carry_review_turn(
+    ground,
+    Some(sessions),
+    57,
+    agency_jobs::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+      fresh: false,
+    },
+  )
+  .await;
+
+  let asked = store::one(
+    scratch.db(),
+    r#"SELECT "seat_place", "seat" FROM "role_slot_requests" WHERE "owner" = $1"#,
+    vec![format!("{}57", dispatch::JOB_OWNER).into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(
+    (
+      asked.try_get::<Option<String>>("", "seat_place").unwrap().as_deref(),
+      asked.try_get::<Option<String>>("", "seat").unwrap().as_deref(),
+    ),
+    (Some("project-3"), Some("worker-p3"))
+  );
+}
+
 // A stage that names no agent waits while every seat of its role is busy, and is let in on the first seat to
 // free: no seat of its role is pinned while another stands empty (docs/role-slots.md, 「The line」).
 #[tokio::test(flavor = "multi_thread")]

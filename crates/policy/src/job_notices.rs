@@ -290,6 +290,8 @@ pub struct WaitingWhy {
   pub agent_refused: String,
   /// No agent of its role switched on runs its model: `{role}` and `{model}`.
   pub no_candidate: String,
+  /// No seat of its queue could take it: `{queue}` and `{role}`.
+  pub no_seat: String,
   /// No checkout it may go to is free: `{assignee}`.
   pub no_checkout: String,
   /// Every agent that could take it is busy: `{agents}`.
