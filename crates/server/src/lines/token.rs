@@ -20,6 +20,7 @@ use tool_call::secret_space;
 
 use super::fault;
 use crate::Refusal;
+use crate::control::supervisor_settings::Settings;
 use crate::person_nodes::{Caller, acting_for};
 use crate::places::Ground;
 
@@ -385,6 +386,31 @@ async fn base_off(ground: &Ground, person: Option<&str>, variables: &mut BTreeMa
   }
 }
 
+/// The variable a record turns the step recall off by for its brain tools (docs/supervisors.md, 「Its settings」).
+pub const BRAIN_LOOP_RECALL: &str = "BMO_BRAIN_LOOP_RECALL";
+
+// The record's variables told to turn the step recall off where the supervisor whose brain its tools read, the
+// one `BRAIN_AGENT` names or else the turn's agent, has the switch off.
+async fn loop_recall_off(
+  ground: &Ground,
+  agent: &str,
+  variables: &mut BTreeMap<String, String>,
+) -> Result<(), Refusal> {
+  let supervisor = variables
+    .get(BRAIN_AGENT)
+    .or_else(|| variables.get("BMO_TURN_AGENT"))
+    .map_or(agent, String::as_str);
+  let settings = Settings::of(&ground.db, supervisor).await.map_err(|refused| {
+    Refusal::failed(format!("{supervisor}'s settings could not be read: {}", refused.error))
+  })?;
+
+  if !settings.loop_recall_on {
+    variables.insert(BRAIN_LOOP_RECALL.to_owned(), "off".to_owned());
+  }
+
+  Ok(())
+}
+
 // The record named the file its withheld apps stand in, written first, where it acts for an account: a person's
 // by the chain, and a supervisor's serving the platform with the MCP servers its holder is not attached to alone
 // (docs/tools.md, 「The apps a person reaches」).
@@ -650,6 +676,7 @@ pub async fn issue(
 
   reads_label(ground, road, standing, &mut labels).await;
   base_off(ground, apps.as_ref().and_then(crate::apps::AppsOf::person), &mut variables).await;
+  loop_recall_off(ground, agent, &mut variables).await?;
 
   let mut request = record(agent, reach, grants, variables, labels, None);
   let issued = issued_for(ground, line, agent, role.as_deref(), &folder).await;
@@ -837,6 +864,7 @@ pub async fn issue_for_run(
 
   reads_label(ground, road, standing, &mut labels).await;
   base_off(ground, apps.as_ref().and_then(crate::apps::AppsOf::person), &mut variables).await;
+  loop_recall_off(ground, &agent, &mut variables).await?;
 
   let now = u64::try_from(crate::now_ms()).unwrap_or_default();
   let place = given("BMO_AGENT_PLACE");

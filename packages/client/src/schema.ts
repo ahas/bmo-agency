@@ -7656,7 +7656,10 @@ export interface components {
             entries: unknown[];
             serving: string | null;
             modelUse: unknown;
-            /** @description `referenceOn`, `brainOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and `updatedBy`. */
+            /**
+             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and
+             *     `updatedBy`.
+             */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
             generationSettings: unknown[];
@@ -7675,6 +7678,8 @@ export interface components {
             referenceOn?: boolean | null;
             /** @description Whether the supervisor's brain reaches its turns. */
             brainOn?: boolean | null;
+            /** @description Whether the supervisor's brain is asked again after each step of its turns. */
+            loopRecallOn?: boolean | null;
             /** @description The capabilities its sessions keep, a list, or null for everything they are given. */
             toolsAllowed?: unknown;
             persona?: string | null;

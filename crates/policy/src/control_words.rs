@@ -246,6 +246,7 @@ pub struct SupervisorsWords {
   pub not_generation: String,
   pub reference: String,
   pub brain: String,
+  pub loop_recall: String,
   pub tools: String,
   pub own_pairs: String,
   pub own_name: String,

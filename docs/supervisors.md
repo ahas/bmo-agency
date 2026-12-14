@@ -111,10 +111,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 ## Its settings
 
 - **Every supervisor holds settings beside its row,** a row of the `supervisor_settings` table keyed by its
-  name, every default standing where it holds none: its reference switch, its brain switch, its tool limit,
-  its persona and its generation settings, with who saved them last and when. Its thinking and the registration it runs on at the
-  registry's provider are its road's (「What a supervisor row holds」 above), and a save of the settings
-  changes them on the road.
+  name, every default standing where it holds none: its reference switch, its brain switch, its step recall
+  switch, its tool limit, its persona and its generation settings, with who saved them last and when. Its
+  thinking and the registration it runs on at the registry's provider are its road's (「What a supervisor row
+  holds」 above), and a save of the settings changes them on the road.
 - **What a turn reads of them is its turn shape's.** A turn of the `pieces` shape is composed with the
   persona its settings hold (「What a turn is given」 below) and asked with its generation settings; a turn of
   the `window` shape is composed from the chat documents and its brain's persona (`docs/agent-documents.md`,
@@ -154,6 +154,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   these rows with everything else the brain reaches, and a supervisor holding no brain is handed none. A job
   launched for that supervisor is handed these rows by that same gate reading, in its first prompt, and the
   two switches above close them for the run as they close them for the supervisor's own turns.
+- **The step recall switch** (`loopRecallOn`) says whether the supervisor's brain is asked again after each step
+  of its turns, on where its settings never held it. Off, a record issued for a run that works for that brain, the
+  one `BMO_BRAIN_AGENT` names or else the turn's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
+  tool answers a step recall empty.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own turns, and it
@@ -172,8 +176,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   none.
 - **A save is checked whole before anything is written** and overwrites what it changes, marking the
   settings it changed as saved. A field no save names is refused, as is a value outside its setting's bounds.
-  A save that changes the reference switch, the brain switch or the tool limit starts every room afresh, as one
-  changing the generation settings does, since each changes what a session is handed at its start.
+  A save that changes the reference switch, the brain switch, the step recall switch or the tool limit starts
+  every room afresh, as one changing the generation settings does, since each changes what a session is handed
+  at its start.
 
 ### What each capability stands for
 

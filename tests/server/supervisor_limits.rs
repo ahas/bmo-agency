@@ -123,10 +123,16 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
 
   assert!(held.brain_on, "a supervisor whose settings never held the switch has its brain on");
   assert_eq!(held.tools_allowed, None, "and holds every tool");
+  assert!(held.loop_recall_on, "and its step recall on");
 
   saved(
     scratch.db(),
-    &json!({ "agent": "supervisor-a", "brainOn": false, "toolsAllowed": ["room.chat", "gate.reference"] }),
+    &json!({
+      "agent": "supervisor-a",
+      "brainOn": false,
+      "loopRecallOn": false,
+      "toolsAllowed": ["room.chat", "gate.reference"],
+    }),
     "tester",
   )
   .await
@@ -136,6 +142,7 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
   let limits = Limits::of(scratch.db(), "supervisor-a").await.unwrap();
 
   assert!(!held.brain_on);
+  assert!(!held.loop_recall_on);
   assert_eq!(held.tools_allowed, Some(vec!["room.chat".to_owned(), "gate.reference".to_owned()]));
   assert!(!limits.brain_on());
   assert!(
@@ -151,6 +158,11 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
   .await;
 
   assert!(refused.unwrap_err().starts_with("A tool limit is null or a list of capabilities among"));
+
+  let refused =
+    saved(scratch.db(), &json!({ "agent": "supervisor-a", "loopRecallOn": "off" }), "tester").await;
+
+  assert_eq!(refused.unwrap_err(), "The step recall switch is on or off.");
 
   saved(
     scratch.db(),
@@ -172,6 +184,11 @@ async fn a_save_keeps_the_switches_and_the_tool_limit_and_refuses_a_capability_n
   saved(scratch.db(), &json!({ "agent": "supervisor-a", "referenceOn": true }), "tester")
     .await
     .unwrap();
+
+  assert!(
+    !Settings::of(scratch.db(), "supervisor-a").await.unwrap().loop_recall_on,
+    "a save naming other switches leaves this one"
+  );
 
   assert_eq!(
     Limits::of(scratch.db(), "supervisor-a").await.unwrap(),

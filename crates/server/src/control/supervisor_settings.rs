@@ -31,18 +31,19 @@ use crate::text::{grouped, length};
 use store::{all, one, run};
 
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 4] = ["referenceOn", "brainOn", "toolsAllowed", "persona"];
+const FIELDS: [&str; 5] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed", "persona"];
 
 /// The settings fields whose change alters what a session is handed at its start, so a save that changes one
 /// starts every room afresh.
-const STARTING_FIELDS: [&str; 3] = ["referenceOn", "brainOn", "toolsAllowed"];
+const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 9] = [
+const BODY_FIELDS: [&str; 10] = [
   "agent",
   "by",
   "referenceOn",
   "brainOn",
+  "loopRecallOn",
   "toolsAllowed",
   "persona",
   "registration",
@@ -59,6 +60,9 @@ pub struct Settings {
   pub reference_on: bool,
   /// Whether the supervisor's brain reaches its turns (docs/supervisors.md, 「Its settings」).
   pub brain_on: bool,
+  /// Whether the supervisor's brain is asked again after each step of its turns (docs/supervisors.md, 「Its
+  /// settings」).
+  pub loop_recall_on: bool,
   /// The capabilities its sessions keep, or none for everything they are given.
   pub tools_allowed: Option<Vec<String>>,
   persona: Option<String>,
@@ -83,6 +87,7 @@ impl Settings {
         agent: agent.to_owned(),
         reference_on: SUPERVISORS.reference_on,
         brain_on: true,
+        loop_recall_on: true,
         tools_allowed: None,
         persona: None,
         generation: Map::new(),
@@ -105,6 +110,7 @@ impl Settings {
         .try_get::<Option<i64>>("", "reference_on")?
         .map_or(SUPERVISORS.reference_on, |on| on != 0),
       brain_on: row.try_get::<Option<i64>>("", "brain_on")?.is_none_or(|on| on != 0),
+      loop_recall_on: row.try_get::<Option<i64>>("", "loop_recall_on")?.is_none_or(|on| on != 0),
       tools_allowed: parsed(text("tools_allowed")?).and_then(|read| serde_json::from_value(read).ok()),
       persona: text("persona")?,
       generation: object(parsed(text("generation")?), |value| value.is_number() || value.is_boolean()),
@@ -121,6 +127,7 @@ impl Settings {
       "agent": self.agent,
       "referenceOn": self.reference_on,
       "brainOn": self.brain_on,
+      "loopRecallOn": self.loop_recall_on,
       "toolsAllowed": self.tools_allowed,
       "persona": self.persona,
       "generation": self.generation,
@@ -575,6 +582,14 @@ async fn checked<C: ConnectionTrait>(
     change.set("brainOn", brain.clone());
   }
 
+  if let Some(recall) = body.get("loopRecallOn") {
+    if !recall.is_boolean() {
+      return refused("loopRecallOn", CONTROL_WORDS.supervisors.loop_recall.as_str());
+    }
+
+    change.set("loopRecallOn", recall.clone());
+  }
+
   if let Some(tools) = body.get("toolsAllowed") {
     let offered = crate::supervisor_limits::offered();
     let named = |tools: &Vec<Value>| {
@@ -756,8 +771,10 @@ async fn write(
     run(
       db,
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
-       generation, saved_settings, updated_at, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       generation, saved_settings, updated_at, updated_by, loop_recall_on)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
+       loop_recall_on = excluded.loop_recall_on,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -777,6 +794,7 @@ async fn write(
         json!(marked).to_string().into(),
         at.into(),
         by.into(),
+        i64::from(next("loopRecallOn") != Value::Bool(false)).into(),
       ],
     )
     .await?;

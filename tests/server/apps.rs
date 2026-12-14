@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 
 use agency_server::apps;
 use agency_server::apps::{AppsOf, Changed, Personal, Withheld};
+use agency_server::control::supervisor_settings::saved;
+use agency_server::lines::token;
 use agency_server::person_nodes::Caller;
 use axum::extract::{Path, Query, State};
 use serde_json::{Value, json};
@@ -618,4 +620,53 @@ async fn a_person_whose_chain_turns_the_base_off_has_their_record_say_so() {
 
     assert_eq!(record["variables"]["BMO_BRAIN_BASE"].as_str(), said, "{agent}: {record}");
   }
+}
+
+// A record names `BMO_BRAIN_LOOP_RECALL` `off` where the supervisor whose brain its tools read has the step recall
+// switch off, whether that is the turn's agent or the one `BMO_BRAIN_AGENT` names, and names none otherwise
+// (docs/supervisors.md, 「Its settings」).
+#[tokio::test]
+async fn a_supervisor_with_step_recall_off_has_the_records_working_for_its_brain_say_so() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let home = tempfile::tempdir().unwrap();
+  let socket = home.path().join("mcp-host.sock");
+  let issued = issuing_host(&socket);
+  let more = BTreeMap::from([
+    ("BMO_MCP_HOST_SOCKET".to_owned(), socket.to_string_lossy().into_owned()),
+    ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
+  ]);
+  let ground = seeded_with(db, home.path(), &more).await;
+  let said = || {
+    let record = issued.lock().unwrap().pop().expect("a record was issued");
+
+    record["variables"]["BMO_BRAIN_LOOP_RECALL"].as_str().map(str::to_owned)
+  };
+
+  rows::supervisor(db, "quiet", &[]).await;
+  rows::supervisor(db, "loud", &[]).await;
+  saved(db, &json!({ "agent": "quiet", "loopRecallOn": false }), "tester").await.unwrap();
+
+  for (agent, expected) in [("quiet", Some("off")), ("loud", None)] {
+    let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+
+    token::issue_for_run(&ground, "chat", agent, "/tmp", &env, None, u64::MAX)
+      .await
+      .unwrap();
+    assert_eq!(said().as_deref(), expected, "{agent}'s turn");
+
+    token::issue(&ground, "chat", agent, home.path(), home.path(), None).await.unwrap();
+    assert_eq!(said().as_deref(), expected, "{agent}'s resident program");
+  }
+
+  agency_server::queue::settings::set(db, token::RESEARCH_SUPERVISOR, "quiet")
+    .await
+    .unwrap();
+
+  let env = BTreeMap::from([("BMO_TURN_ROLE".to_owned(), "coder".to_owned())]);
+
+  token::issue_for_run(&ground, "worker", "some-checkout", "/tmp", &env, None, u64::MAX)
+    .await
+    .unwrap();
+  assert_eq!(said().as_deref(), Some("off"), "a run working for that brain");
 }

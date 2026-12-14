@@ -66,6 +66,7 @@ mod m20271226_000001_job_review_live_checks;
 mod m20271227_000001_supervisor_road_in_use;
 mod m20271228_000001_job_line_stage;
 mod m20271229_000001_agent_copied_from;
+mod m20271230_000001_supervisor_loop_recall;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -229,6 +230,8 @@ pub const SUPERVISOR_ROAD_IN_USE: &str = m20271227_000001_supervisor_road_in_use
 pub const JOB_LINE_STAGE: &str = m20271228_000001_job_line_stage::NAME;
 /// The migration that keeps, on an agent, the seat it was copied of.
 pub const AGENT_COPIED_FROM: &str = m20271229_000001_agent_copied_from::NAME;
+/// The migration that keeps a supervisor's step recall switch.
+pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 
 /// The migration that marks a room's session whose program is the room's own, and keeps the session a supervisor
 /// of the agent scope holds in such a room.
@@ -501,6 +504,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271227_000001_supervisor_road_in_use::Migration),
       Box::new(m20271228_000001_job_line_stage::Migration),
       Box::new(m20271229_000001_agent_copied_from::Migration),
+      Box::new(m20271230_000001_supervisor_loop_recall::Migration),
     ]
   }
 

@@ -25305,7 +25305,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and\n`updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -25385,6 +25385,13 @@
               "null"
             ],
             "description": "Whether the supervisor's brain reaches its turns."
+          },
+          "loopRecallOn": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the supervisor's brain is asked again after each step of its turns."
           },
           "toolsAllowed": {
             "description": "The capabilities its sessions keep, a list, or null for everything they are given."
