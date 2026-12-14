@@ -3,10 +3,18 @@
 //! default; a point that outlives a restart keeps its address in the store and its token in a file, and
 //! stands again as the next server starts.
 
+use std::sync::{Arc, Mutex};
+
+use agency_server::events::Bus;
 use agency_server::hooks::{HookPoint, Hooks, Remote, kept_token_path, register_remote, wired};
+use agency_server::job_listener::{JobMoment, Moment, SessionHandedOver, tell};
+use agency_server::places::Ground;
 use axum::Json;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+
+use crate::support::grounds::ground_on;
+use crate::support::scratch::Scratch;
 
 struct Pick;
 
@@ -60,7 +68,10 @@ async fn a_registered_answer_is_asked_until_it_is_let_go() {
 }
 
 // A consumer standing on the loopback, answering each ask with what `answer` makes of it.
-async fn consumer(answer: fn(Value) -> (StatusCode, Value)) -> String {
+async fn consumer<F>(answer: F) -> String
+where
+  F: Fn(Value) -> (StatusCode, Value) + Clone + Send + Sync + 'static,
+{
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let address = format!("http://{}/hook", listener.local_addr().unwrap());
   let app = axum::Router::new().fallback(move |Json(body): Json<Value>| async move {
@@ -138,14 +149,14 @@ fn the_job_points_are_registered_by_address_and_outlive_a_restart() {
   }
 }
 
-#[test]
-fn every_job_moment_reads_back_as_it_was_written() {
+// One moment of every kind, each with every part it can carry.
+fn every_moment() -> Vec<Moment> {
   use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
   use agency_server::door::tool_clock::runlog::{Counts, LogRead};
   use agency_server::door::tool_clock::{FailingCommand, FinishedRun};
   use agency_server::door::turn::RoundStanding;
   use agency_server::job_hold::{Hold, SEAT};
-  use agency_server::job_listener::{Moment, Resumed};
+  use agency_server::job_listener::Resumed;
   use agent_session::{
     AccountFailure, EngineError, Failure, LiveTask, Opened, Reply, RequestUsage, Spend, TurnAnswer,
     TurnEnd, WentOut, Workflow,
@@ -238,7 +249,7 @@ fn every_job_moment_reads_back_as_it_was_written() {
       }],
     )
   };
-  let moments = [
+  vec![
     Moment::Stall(StallChange::Stalled(Stalled {
       since: 1,
       at: 2,
@@ -291,9 +302,20 @@ fn every_job_moment_reads_back_as_it_was_written() {
       }),
       prefix: Some("key".into()),
     },
-  ];
+  ]
+}
 
-  for moment in moments {
+#[test]
+fn every_job_moment_reads_back_as_it_was_written() {
+  use agency_server::door::turn::RoundStanding;
+
+  let stood = RoundStanding {
+    waited: 90,
+    turns_owed: 1,
+    queued: 2,
+  };
+
+  for moment in every_moment() {
     let written = serde_json::to_value((7_i64, &moment)).expect("a moment is written");
     let read: (i64, Moment) = serde_json::from_value(written.clone()).expect("a moment reads back");
 
@@ -318,8 +340,6 @@ fn every_job_moment_reads_back_as_it_was_written() {
 
 #[tokio::test]
 async fn a_typed_line_registration_keeps_its_address_and_stands_again_as_the_server_starts() {
-  use crate::support::scratch::Scratch;
-
   use agency_server::control::typed_line::{Typed, TypedLine};
   use agency_server::hooks::{keep, restore};
 
@@ -365,4 +385,112 @@ async fn a_typed_line_registration_keeps_its_address_and_stands_again_as_the_ser
       .await,
     Some("<round of the owner's chat>".to_owned()),
   );
+}
+
+// A ground on a scratch store whose events are kept there, as the server keeps them.
+async fn kept_ground(scratch: &Scratch, home: &std::path::Path) -> Ground {
+  let ground = ground_on(scratch.db().clone(), home);
+
+  ground.events.durable(scratch.db(), 100).await.unwrap();
+
+  ground
+}
+
+#[tokio::test]
+async fn a_job_s_state_moments_wait_on_the_stream_for_a_keeper_that_does_not_answer() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = kept_ground(&scratch, home.path()).await;
+  let posted = Arc::new(Mutex::new(Vec::<Value>::new()));
+  let asked = posted.clone();
+  let url = consumer(move |body| {
+    asked.lock().unwrap().push(body);
+
+    (StatusCode::INTERNAL_SERVER_ERROR, json!({}))
+  })
+  .await;
+
+  register_remote::<JobMoment>(&ground.hooks, Remote { url, token: None })
+    .expect("nothing here answers job-moment");
+
+  let pick = |wanted: fn(&Moment) -> bool| every_moment().into_iter().find(wanted).unwrap();
+  let waits = pick(|moment| matches!(moment, Moment::Waits { .. }));
+  let ended = pick(|moment| matches!(moment, Moment::Ended));
+  let picked = pick(|moment| matches!(moment, Moment::PickedUpEnded { .. }));
+  let finished = pick(|moment| matches!(moment, Moment::RunFinished(_)));
+  let before = ground.events.newest();
+
+  for moment in [&waits, &ended, &picked, &finished] {
+    assert_eq!(tell(&ground, Some(7), moment.clone()).await, None);
+  }
+
+  assert_eq!(
+    *posted.lock().unwrap(),
+    [json!({ "point": "job-moment", "ask": [7, finished] })],
+    "a finished command alone is asked at the address"
+  );
+
+  // The server started again: what it answers is the store's.
+  let after = Bus::default();
+
+  after.durable(scratch.db(), 100).await.unwrap();
+
+  let missed = after.replay(Some(before), Some(&["job.moment".to_owned()]), 10).await;
+  let read: Vec<Moment> = missed
+    .events
+    .iter()
+    .map(|event| {
+      assert_eq!(event.body["job"], 7);
+
+      serde_json::from_value(event.body["moment"].clone()).expect("a moment reads back")
+    })
+    .collect();
+
+  assert_eq!(read, [waits, ended, picked]);
+  assert_eq!((missed.more, missed.missed), (false, None));
+}
+
+#[tokio::test]
+async fn a_keeper_in_this_process_is_asked_every_moment_and_none_is_published() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = kept_ground(&scratch, home.path()).await;
+  let asked = Arc::new(Mutex::new(Vec::<(i64, Moment)>::new()));
+  let taken = asked.clone();
+
+  ground.hooks.register::<JobMoment, _, _>(move |ask| {
+    taken.lock().unwrap().push(ask);
+
+    async { None }
+  });
+
+  let before = ground.events.newest();
+
+  for moment in every_moment() {
+    tell(&ground, Some(7), moment).await;
+  }
+
+  let all: Vec<(i64, Moment)> = every_moment().into_iter().map(|moment| (7, moment)).collect();
+
+  assert_eq!(*asked.lock().unwrap(), all);
+
+  ground.events.flushed().await;
+
+  let published = ground.events.replay(Some(before), Some(&["job.moment".to_owned()]), 10).await;
+
+  assert!(published.events.is_empty(), "{:?}", published.events);
+}
+
+#[tokio::test]
+async fn a_hand_over_is_taken_where_nobody_follows_it_and_not_where_its_keeper_does_not_answer() {
+  let hooks = Hooks::default();
+
+  assert!(hooks.ask::<SessionHandedOver>("a-session".to_owned()).await);
+
+  let url = consumer(|_| (StatusCode::INTERNAL_SERVER_ERROR, json!({}))).await;
+
+  register_remote::<SessionHandedOver>(&hooks, Remote { url, token: None })
+    .expect("nothing here answers job-session-handed-over");
+
+  assert!(!hooks.ask::<SessionHandedOver>("a-session".to_owned()).await);
 }

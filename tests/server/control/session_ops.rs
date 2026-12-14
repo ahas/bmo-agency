@@ -2,11 +2,13 @@
 //! the road and the persona trimmed and none where blank, a work turn's parts whole by the names a job's
 //! runner sends, and a body that does not read refused. A start's scope, its seat and its slot, a question's
 //! answer, a session's state and a turn's end as the routes read and write them. A turn's work carried to
-//! its end though its caller lets go. The interrupt's answer says stopped only of a turn that ended.
+//! its end though its caller lets go. The interrupt's answer says stopped only of a turn that ended. A
+//! hand-over the job pipeline did not take is refused and leaves the role's session kept.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use agency_server::apart_sessions::{Answered, SessionKey, keep, kept};
 use agency_server::control::session_ops::{
   WorkAsk, answer_read, carried, context_read, ended_within, interrupted, scope_asked, scope_read,
   scope_value, state_value, work_asked, work_of,
@@ -16,9 +18,11 @@ use agent_session::{
   Question, Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SessionId, Span, Spend, State,
   TurnContext, TurnEnd, WentOut, WorkParts,
 };
-use serde_json::json;
+use axum::Json;
+use serde_json::{Value, json};
 
 use crate::support::scratch::Scratch;
+use crate::support::standing;
 
 #[test]
 fn a_gates_one_turn_reads_its_system_prompt_thinking_and_mapping() {
@@ -1118,4 +1122,108 @@ async fn a_roles_run_a_supervisor_asks_with_no_slot_goes_out_on_that_supervisors
     "{}",
     unknown.error
   );
+}
+
+async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
+  let mut asked = reqwest::Client::new()
+    .request(method, format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth("secret");
+
+  if let Some(body) = body {
+    asked = asked.json(&body);
+  }
+
+  let answered = asked.send().await.unwrap();
+
+  (answered.status().as_u16(), answered.json().await.unwrap_or(Value::Null))
+}
+
+// The job pipeline standing in a process of its own: it fails each ask until `answers` is set, then takes it.
+async fn pipeline(answers: std::sync::Arc<std::sync::atomic::AtomicBool>) -> String {
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}/hook", listener.local_addr().unwrap());
+  let app = axum::Router::new().fallback(move || async move {
+    let status = if answers.load(std::sync::atomic::Ordering::SeqCst) {
+      axum::http::StatusCode::OK
+    } else {
+      axum::http::StatusCode::INTERNAL_SERVER_ERROR
+    };
+
+    (status, Json(json!({ "answer": true })))
+  });
+
+  tokio::spawn(async move { axum::serve(listener, app).await });
+
+  address
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_stays_kept() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::grounds::deepseek_road(home.path());
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
+  let port = server.port;
+  let (status, started) = call(
+    port,
+    reqwest::Method::POST,
+    "/sessions",
+    Some(json!({ "scope": "apart", "role": "worker", "agentName": "worker-01", "cwd": "/tmp/run-a" })),
+  )
+  .await;
+
+  assert_eq!(status, 201, "{started}");
+
+  let path = format!("/sessions/{}", started["id"].as_str().unwrap());
+  let key = SessionKey {
+    agent: None,
+    role: "worker".into(),
+    path: "/tmp/run-a".into(),
+    provider: started["provider"].as_str().unwrap().into(),
+    model: started["model"].as_str().unwrap().into(),
+    effort: "high".into(),
+    account: None,
+    command: "the command".into(),
+  };
+  let answered = Answered {
+    at: agency_server::now_ms(),
+    opened_at: agency_server::now_ms(),
+    ..Answered::default()
+  };
+
+  keep(scratch.db(), &key, "kept-1", answered).await.unwrap();
+
+  let answers = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+  let url = pipeline(answers.clone()).await;
+  let (status, registered) = call(
+    port,
+    reqwest::Method::PUT,
+    "/hooks/job-session-handed-over",
+    Some(json!({ "url": url })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{registered}");
+
+  let hand_over = json!({ "holder": "runner" });
+  let (status, refused) = call(port, reqwest::Method::PATCH, &path, Some(hand_over.clone())).await;
+
+  assert_eq!((status, refused["code"].as_str()), (503, Some("job-pipeline-unanswered")), "{refused}");
+  assert!(!kept(scratch.db(), "kept-1").await.unwrap().unwrap().dropped);
+
+  let (status, standing) = call(port, reqwest::Method::GET, &path, None).await;
+
+  assert_eq!((status, standing["holder"].as_str()), (200, None), "{standing}");
+
+  // Asked again once the pipeline answers, the session is handed over.
+  answers.store(true, std::sync::atomic::Ordering::SeqCst);
+
+  let (status, handed) = call(port, reqwest::Method::PATCH, &path, Some(hand_over)).await;
+
+  assert_eq!((status, handed["holder"].as_str()), (200, Some("runner")), "{handed}");
+  assert!(kept(scratch.db(), "kept-1").await.unwrap().unwrap().dropped);
 }

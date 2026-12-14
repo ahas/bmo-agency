@@ -280,7 +280,8 @@ The job pipeline answers four more (`agency_server::job_listener`): `job-moment`
 with the mark of a check going round in a loop or null; `job-road-left`, the prompt a job's turn goes out with on the
 next login of its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told
 as an agent or a role changes. In the server's own process the pipeline registers them as it stands; a pipeline in a
-process of its own registers them by address, and each outlives a restart.
+process of its own registers them by address, and each outlives a restart. To such a pipeline a moment that changes
+a job's state is not posted but published as `job.moment` (「Hook points」).
 A point nobody registers answers its default, which composes or claims nothing. A registration takes `url` and,
 where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line`, `supply`
 and the job pipeline's four — keeps its address in the store's settings and its token in a file under the data
@@ -1009,10 +1010,11 @@ room's is: its supervisor's road, its resident's context and its `foldRatio`.
 A conversation moves its provider and model on the change route, each left as it stands where the body
 names only the other, and starts its next turn on a fresh session where the road keeps one. A hand-over is a
 role's kept session's: where a job's turn last answered on the session, the session is asked for its handoff
-first, noted on the job's item (「assignments and jobs」); it then closes the session kept for the role at that
-path on that provider and model and drops its record, and the holder the body names is kept for the session's
-state. A supervisor's and a room's session go out on the supervisor's one road, and its row is where that
-road is changed. `holder` and `prefixChangeReason` are read back on the session wherever
+first, noted on the job's item (「assignments and jobs」), and where the job pipeline registered by address does not
+answer that ask, the hand-over is refused 503 `job-pipeline-unanswered` with the session kept; it then closes the
+session kept for the role at that path on that provider and model and drops its record, and the holder the body
+names is kept for the session's state. A supervisor's and a room's session go out on the supervisor's one road,
+and its row is where that road is changed. `holder` and `prefixChangeReason` are read back on the session wherever
 it is listed or read.
 
 A supervisor's and a room's session carry `handoffLost`, true from the moment agency opened the session or its
@@ -3592,8 +3594,8 @@ Agency publishes one stream, `GET /events`. The kinds are:
 `prompt-document.changed`, `document-move.created`, `overtime-request.created`,
 `overtime-request.changed`, `rest.changed`, `account.changed`, `usage.changed`,
 `road.changed`, `launch-room.changed`, `supervisor-reset.created`, `place.changed`, `assignment.created`,
-`assignment.changed`, `job.created`, `job.changed`, `job.ended`, `worker.changed`, `road-walked`, `supply.changed`,
-`background-work.created`, `background-work.ended`.
+`assignment.changed`, `job.created`, `job.changed`, `job.ended`, `job.moment`, `worker.changed`, `road-walked`,
+`supply.changed`, `background-work.created`, `background-work.ended`.
 
 A kind agency keeps to its own processes does not cross the stream. `events.missed` is the stream's own
 notice to a reader resuming too late (「events」 above), never published as an event and never kept.
@@ -3651,6 +3653,11 @@ notice to a reader resuming too late (「events」 above), never published as an
   `answered` or `error`, `ms`, `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`, each
   null where the road reported none, and `contextRatio`, or null. The unit that keeps the road records writes
   each one with its event number, reading on from the last number it wrote.
+- **`job.moment`** carries one moment of a job's turn that changes the job's state, `{ job, moment }`, published
+  where the job pipeline does not stand in agency's own process (「Hook points」): `moment` is one of `stall`
+  (`{ "stalled": { since, at, waits } }` or `"resumed"`), `runFailing`, `woken`, `killed`, `looped`, `waits`
+  (`hold`, `begins`), `waitsNoMore`, `ended`, `resumes` (`worked`, `words`) and `pickedUpEnded` (`worked`, `end`,
+  the turn's end as `turn.ended` carries it, and `prefix`, the key of the command it went out under).
 - **`worker.changed`** carries a job's run that answered on a lesser model than it went out on
   (`docs/cache-fallback.md`, 「Healing differs for a job」): `worker`, the checkout it ran in; `repository`, the
   repository that checkout is of, or null; `role`, the
@@ -3687,17 +3694,19 @@ notice to a reader resuming too late (「events」 above), never published as an
 - **The job pipeline's points** (`agency_server::job_listener`) are answered in agency's own process while the pipeline
   stands there: an address registered at one of them, or a call to take it away, is refused `409` then, and a kept
   address is not registered again as the server starts. Each ask is `{ "point", "ask" }` in the boundary's camelCase,
-  the answer read from `answer`.
+  the answer read from `answer`. With the pipeline in a process of its own, a moment that changes a job's state is
+  published as `job.moment` (「Events」), stored before the turn goes on, and only `runFinished` is posted.
 
   | Point | Ask | Answer | Unanswered |
   |---|---|---|---|
-  | `job-moment` | `[job, moment]`: one of `stall` (`{ "stalled": { since, at, waits } }` or `"resumed"`), `runFailing`, `runFinished`, `woken`, `killed`, `looped`, `waits` (`hold`, `begins`), `waitsNoMore`, `ended`, `resumes` (`worked`, `words`) and `pickedUpEnded` (`worked`, `end`, the turn's end as `turn.ended` carries it, and `prefix`, the key of the command it went out under) | for `runFinished`, the mark of a check going round in a loop, `{ words, note }`, or null; null for every other moment | null: the turn goes on as one whose moments nobody follows |
+  | `job-moment` | `[job, { "runFinished": { command, startedAt, at, rested, errored, counts } }]`, the one moment posted | the mark of a check going round in a loop, `{ words, note }`, or null | null: the turn goes on as one whose moments nobody follows |
   | `job-road-left` | `{ job, from, to, why, prompt }` | the prompt the turn goes out with on `to` | the carried prompt opened with the line saying it continues the work |
-  | `job-session-handed-over` | the session's id | nothing | nothing |
+  | `job-session-handed-over` | the session's id | `true` | the hand-over is refused 503 `job-pipeline-unanswered` |
   | `agents-changed` | nothing | nothing | nothing |
 
-  A moment no address took is not asked again, so a consumer in a process of its own reads a job's state back
-  from its turn's end, which a repeat of its keyed send answers.
+  A consumer in a process of its own reads `GET /events?kinds=job.moment` and resumes with `Last-Event-ID`, so
+  it takes in order what was published while it was away. Past the newest 50,000 events kept it is told
+  `events.missed` and reads the job's state afresh, getting the turn's end by repeating its keyed send.
 
 ## Tables a consumer shares
 
