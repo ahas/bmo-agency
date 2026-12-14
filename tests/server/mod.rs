@@ -97,6 +97,7 @@ mod control {
   mod repository_removal;
   mod resources;
   mod room_session_reads;
+  mod route_away;
   mod run_launch;
   mod run_reads;
   mod service_keys;

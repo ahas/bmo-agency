@@ -6,6 +6,7 @@ mod account_routes;
 mod agent_roles;
 mod agent_sampling;
 mod attachment_routes;
+mod away;
 mod background_work;
 mod base_prompts;
 mod catalogue_routes;
@@ -96,6 +97,7 @@ use policy::control_words::CONTROL_WORDS;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use url::Url;
 
 use crate::events::Bus;
 use crate::places::{Ground, Places};
@@ -142,8 +144,8 @@ impl<R: Route> Answers for R {
   }
 }
 
-/// One registered route.
-pub struct Moved(pub &'static dyn Answers);
+/// One registered route, and the module it is written in.
+pub struct Moved(pub &'static dyn Answers, pub &'static str);
 
 inventory::collect!(Moved);
 
@@ -151,7 +153,7 @@ inventory::collect!(Moved);
 #[macro_export]
 macro_rules! moved {
   ($route:expr) => {
-    $crate::control::inventory::submit! { $crate::control::Moved(&$route) }
+    $crate::control::inventory::submit! { $crate::control::Moved(&$route, module_path!()) }
   };
 }
 
@@ -595,6 +597,28 @@ pub fn answer(status: StatusCode, body: Value) -> Response {
   (status, Json(body)).into_response()
 }
 
+type Routes = HashMap<Method, matchit::Router<&'static dyn Answers>>;
+
+// The linked routes whose module `keep` takes, by method and path.
+fn routed(keep: impl Fn(&str) -> bool) -> Result<Routes, String> {
+  let mut routes = Routes::new();
+
+  for Moved(route, _) in inventory::iter::<Moved>.into_iter().filter(|moved| keep(moved.1)) {
+    routes
+      .entry(route.method())
+      .or_default()
+      .insert(route.path(), *route)
+      .map_err(|error| format!("{}: {error}", route_name(&route.method(), route.path())))?;
+  }
+
+  Ok(routes)
+}
+
+// Whether a module is `root` or stands in it.
+fn under(module: &str, root: &str) -> bool {
+  module.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+}
+
 /// What the front stands on: the token a caller is let in by, agency's ground, the places the server
 /// stands, the picture of herdr it keeps, the supervisors' runs going, and the routes linked in.
 pub struct Front {
@@ -604,7 +628,9 @@ pub struct Front {
   ground: Arc<Ground>,
   machine: Arc<Machine>,
   // The routes by method, each matched by its path; a path's static segment stands before a `{name}`.
-  routes: HashMap<Method, matchit::Router<&'static dyn Answers>>,
+  routes: Routes,
+  // Where a request none of the routes matches is sent, where some are answered by another front.
+  away: Option<away::Away>,
   places: Option<Places>,
   herdr: Option<herdr::picture::Watch>,
   going: Arc<GoingRuns>,
@@ -624,16 +650,7 @@ impl Front {
       return Err(faults.join("; "));
     }
 
-    let mut routes: HashMap<Method, matchit::Router<&'static dyn Answers>> = HashMap::new();
-
-    for route in moved_routes() {
-      routes
-        .entry(route.method())
-        .or_default()
-        .insert(route.path(), route)
-        .map_err(|error| format!("{}: {error}", route_name(&route.method(), route.path())))?;
-    }
-
+    let routes = routed(|_| true)?;
     let machine = Arc::new(ground.machine());
     let going = Arc::new(GoingRuns::on(&ground.events));
 
@@ -643,10 +660,38 @@ impl Front {
       ground,
       machine,
       routes,
+      away: None,
       places: None,
       herdr: None,
       going,
       sessions: None,
+      take_stall: crate::queue::stalls::Stalls::default(),
+    })
+  }
+
+  /// The front without the routes written under `routes_of`, sending every request none of its routes matches to
+  /// `to` as it came, for the front there to judge and answer.
+  pub fn sending_away(mut self, routes_of: Option<&str>, to: Url) -> Result<Self, String> {
+    self.routes = routed(|module| !routes_of.is_some_and(|root| under(module, root)))?;
+    self.away = Some(away::Away::to(to));
+
+    Ok(self)
+  }
+
+  /// A front on the same token, ground, places and sessions that answers the routes written under `routes_of` and
+  /// no other.
+  pub fn narrowed(&self, routes_of: &str) -> Result<Front, String> {
+    Ok(Front {
+      token: self.token.clone(),
+      address: None,
+      ground: self.ground.clone(),
+      machine: self.machine.clone(),
+      routes: routed(|module| under(module, routes_of))?,
+      away: None,
+      places: self.places.clone(),
+      herdr: self.herdr.clone(),
+      going: self.going.clone(),
+      sessions: self.sessions.clone(),
       take_stall: crate::queue::stalls::Stalls::default(),
     })
   }
@@ -809,6 +854,18 @@ async fn dispatch(State(front): State<Arc<Front>>, request: Request) -> Response
 
       (*found.value, params)
     });
+
+  // Judged by the front it is sent to, which holds the route's door.
+  if found.is_none()
+    && let Some(away) = &front.away
+  {
+    if front.ground.drain.draining() {
+      return draining();
+    }
+
+    return away.forward(request).await;
+  }
+
   let authorization = request
     .headers()
     .get(header::AUTHORIZATION)

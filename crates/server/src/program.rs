@@ -23,10 +23,15 @@ use harness_providers::Machine;
 use policy::keepalive::KEEPALIVE;
 use policy::machine_room::MACHINE_ROOM;
 use policy::sleep::SLEEP;
+use tokio::net::TcpListener;
+use url::Url;
 
 /// The variable naming the quota source's loopback port, and the port it takes where none is named.
 const QUOTA_PORT: &str = "AGENCY_QUOTA_PORT";
 const DEFAULT_QUOTA_PORT: u16 = 9200;
+
+/// The variable saying where the routes of what stands above are answered (docs/api.md, 「The control port」).
+const JOB_ROUTES: &str = "AGENCY_JOB_ROUTES";
 
 // How often the queue's executions are reconciled with what the machine runs.
 const RECONCILE_PASS: Duration = Duration::from_secs(60);
@@ -80,6 +85,14 @@ pub trait Above: Send + Sync {
   fn carries(&self, _job: i64) -> bool {
     false
   }
+
+  /// The module its own routes are written in, where it has any.
+  fn routes_of(&self) -> Option<&'static str> {
+    None
+  }
+
+  /// Answers its own routes on a listener of its own, agency sending their calls there.
+  fn serve_routes(&self, _front: &Arc<control::Front>, _listener: TcpListener) {}
 }
 
 /// An ask of what stands above, answered.
@@ -164,6 +177,21 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
   let places = Places::new(Ground::new(&service, &machine, herdr), Arc::default());
   let ground = places.ground.clone();
 
+  // Where the routes of what stands above are answered. Where it stands in a process of its own, nothing of it
+  // stands here.
+  let routes_of = above.routes_of();
+  let (above, own_routes, away) = match job_routes(ground.vars().get(JOB_ROUTES).map(String::as_str)) {
+    JobRoutes::Here => (above, None, None),
+    JobRoutes::Over => {
+      let listener = control::bind(0).await.map_err(|why| format!("the jobs' routes' port: {why}"))?;
+      let address = listener.local_addr().map_err(|why| why.to_string())?;
+      let to = Url::parse(&format!("http://{address}")).map_err(|why| why.to_string())?;
+
+      (above, Some(listener), Some(to))
+    }
+    JobRoutes::Apart(to) => (Arc::new(Alone) as Arc<dyn Above>, None, Some(to)),
+  };
+
   // What stands above answers its points before any turn is taken up, so no moment of one goes unheard.
   above.stand(&ground);
 
@@ -214,14 +242,24 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 
   // The session contract over the places stands before any job is launched again, its sessions numbered past
   // every number a process before this one gave (docs/sessions.md, 「A restart hands the session over」).
-  let front = Arc::new(
-    control::Front::new(token, ground.clone())?
-      .with_address(address)
-      .with_places(places, watch.clone()),
-  );
+  let mut front = control::Front::new(token, ground.clone())?
+    .with_address(address)
+    .with_places(places, watch.clone());
+
+  if let Some(to) = away {
+    println!("agency: the jobs' routes are forwarded to {}", to.origin().ascii_serialization());
+    front = front.sending_away(routes_of, to)?;
+  }
+
+  let front = Arc::new(front);
 
   if let Some(sessions) = front.sessions() {
     sessions.number_past_kept().await;
+  }
+
+  // Its routes stand before it takes anything up, so what that publishes already goes over.
+  if let Some(listener) = own_routes {
+    above.serve_routes(&front, listener);
   }
 
   // What stands above takes up what the last process left of its own before the routes stand.
@@ -354,6 +392,42 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 
   println!("agency: control routes on http://{address}");
   control::serve(listener, front).await.map_err(|why| format!("the control port: {why}"))
+}
+
+// Where the routes of what stands above are answered.
+enum JobRoutes {
+  // By agency's own front.
+  Here,
+  // In this process, on a port of their own.
+  Over,
+  // By the process at this address.
+  Apart(Url),
+}
+
+fn job_routes(said: Option<&str>) -> JobRoutes {
+  let apart = |said: &str| {
+    Url::parse(said).ok().filter(|url| {
+      url.scheme() == "http"
+        && url.has_host()
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+    })
+  };
+
+  match said {
+    None | Some("") => JobRoutes::Here,
+    Some("http") => JobRoutes::Over,
+    Some(other) => apart(other).map(JobRoutes::Apart).unwrap_or_else(|| {
+      eprintln!(
+        "agency: {JOB_ROUTES} reads http, an http://host:port address or nothing: the jobs' routes stay in \
+         process"
+      );
+      JobRoutes::Here
+    }),
+  }
 }
 
 // The service's own clocks: the run log pruned, the pool's admissions and leftovers, the demands of ended leases
