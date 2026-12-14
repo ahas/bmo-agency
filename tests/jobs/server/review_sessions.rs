@@ -37,7 +37,7 @@ use crate::support::rows::repository;
 use crate::support::scratch::Scratch;
 use crate::support::stand_in::StandIn;
 
-const TAKEN: &str = "flash-next";
+pub(super) const TAKEN: &str = "flash-next";
 
 // The road of the deployment's own model every turn of these tests goes out on.
 fn taken() -> Road {
@@ -494,7 +494,7 @@ async fn a_moved_stage_opens_its_new_session_on_the_handoff_ahead_of_its_words_o
 
 // The registration the tests' jobs run on, offered at one node, the worker role's order put on it at the
 // effort its turns are composed at, and the job of the item pinned to it, under review.
-async fn standing_on_registered(scratch: &Scratch, home: &std::path::Path, id: i64, item: i64) {
+pub(super) async fn standing_on_registered(scratch: &Scratch, home: &std::path::Path, id: i64, item: i64) {
   let now = now_ms();
 
   repository(scratch.db(), "helper", &home.join("helper").to_string_lossy(), &[]).await;

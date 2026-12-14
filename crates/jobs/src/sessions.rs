@@ -33,13 +33,13 @@ pub enum JobSessions {
 pub fn stand(ground: &Arc<Ground>, front: &Front) {
   match ground.vars().get(VARIABLE).map(String::as_str) {
     Some("http") => {}
+    Some("") | None => return,
     Some(other) => {
       eprintln!(
         "agency: {VARIABLE} reads http or nothing, not {other}: the jobs' sessions stay in process"
       );
       return;
     }
-    None => return,
   }
 
   let address = front.address().expect("the control port is bound before anything is taken up");

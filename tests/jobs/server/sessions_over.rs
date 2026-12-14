@@ -1,0 +1,314 @@
+//! The pipeline's sessions reached over agency's routes (docs/api.md, 「Sessions」): what the pipeline asks of its
+//! backend reads on the routes as the same start and the same turn, and a job run over them ends as one run in
+//! process.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use agency_jobs::control::work::launched;
+use agency_jobs::job_review::Turn as ReviewTurn;
+use agency_jobs::sessions::AgencySessions;
+use agency_server::control::session_ops::{scope_asked, work_asked, work_of};
+use agency_server::job_listener::Resumed;
+use agency_server::places::Ground;
+use agency_server::turn_keys::{KeptEnd, PREFIX};
+use agent_session::{Scope, Sessions, Start, Turn, TurnEnd};
+use axum::extract::Path;
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use harness_providers::ARCHIVE_PROVIDERS;
+use serde_json::{Value, json};
+
+use super::review_sessions::{TAKEN, standing_on_registered};
+use crate::support::grounds::{OrderEntry, seeded_with, set_provider_order, signed_in};
+use crate::support::rows::repository;
+use crate::support::scratch::Scratch;
+use crate::support::stand_in::StandIn;
+use crate::support::standing;
+
+const TOKEN: &str = "secret";
+
+/// The bodies a stand-in agency was sent, each route's in order.
+#[derive(Default)]
+struct Sent {
+  starts: Mutex<Vec<Value>>,
+  turns: Mutex<Vec<Value>>,
+}
+
+// An agency that keeps what the adapter sends it and answers a start and a turn as its routes do.
+async fn routes(sent: Arc<Sent>) -> String {
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+  let turns = sent.clone();
+  let router = Router::new()
+    .route(
+      "/sessions",
+      post(move |Json(body): Json<Value>| async move {
+        let member = json!({
+          "id": "a-session", "agentName": body["agentName"], "scope": "role", "roomId": null,
+          "provider": body["provider"], "model": body["model"], "place": body["cwd"], "generation": 1,
+          "holder": null, "prefixChangeReason": null, "options": {},
+        });
+
+        sent.starts.lock().unwrap().push(body);
+        (StatusCode::CREATED, Json(member))
+      }),
+    )
+    .route(
+      "/sessions/{session}/turns",
+      post(move |Path(session): Path<String>, Json(body): Json<Value>| async move {
+        let end = TurnEnd::answered("job-41", "Done.");
+        let answered = KeptEnd::of(&session, "", &end).answer("the prompt", json!({}));
+
+        turns.turns.lock().unwrap().push(body);
+        (StatusCode::CREATED, Json(answered))
+      }),
+    );
+
+  tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+  base
+}
+
+// Each start and turn the pipeline handed its backend, handed to the adapter instead and read as the routes read
+// them: the same session and the same parts.
+async fn read_on_the_routes(ground: &Arc<Ground>, handed: &[(Start, Turn)]) {
+  let sent = Arc::new(Sent::default());
+  let adapter = AgencySessions::new(&routes(sent.clone()).await, TOKEN, ground.clone()).unwrap();
+
+  for (number, (start, turn)) in handed.iter().enumerate() {
+    let session = adapter.start(start.clone()).await.unwrap();
+    let carried = Turn {
+      session: session.id,
+      ..turn.clone()
+    };
+    let end = adapter.send_turn(carried).await.unwrap();
+
+    assert_eq!(end.answer.as_deref(), Some("Done."));
+
+    let started = sent.starts.lock().unwrap()[number].clone();
+    let body = sent.turns.lock().unwrap()[number].clone();
+    let Ok(Scope::Apart(mut apart)) = scope_asked(&started) else {
+      panic!("the start reads as a role's: {started}")
+    };
+
+    apart.effort = started["effort"].as_str().map(str::to_owned);
+    assert_eq!(started["composed"], true);
+    assert_eq!(started["agentName"], start.agent.as_str());
+    assert_eq!(Scope::Apart(apart.clone()), start.scope);
+
+    let Ok(asked) = work_asked(&body) else { panic!("the turn's parts read: {body}") };
+    let work = work_of(&ground.db, &ground.roots.data, &start.agent, &apart, asked).await.unwrap();
+
+    assert_eq!(Some(work), turn.context.work);
+    assert_eq!(body["prompt"], turn.prompt.as_str());
+    assert_eq!(body["job"], 41);
+    assert_eq!(body["key"], "job-41-a-session");
+    assert_eq!(body.get("variables"), None, "no variable of the orderer's crosses");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_starts_and_turns_of_a_job_read_on_agencys_routes_as_the_ones_its_backend_was_handed() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = seeded_with(scratch.db(), home.path(), &vars).await;
+
+  crate::support::rows::harness(scratch.db()).await;
+  standing_on_registered(&scratch, home.path(), 41, 410).await;
+
+  // A turn of the review on the session the job left, and one asked at another effort, which asks that session for
+  // its handoff and opens a new one.
+  let sessions = StandIn::answering(&[
+    ("Stage two is done.", "s-1"),
+    ("The handoff.", "s-1"),
+    ("Stage three is done.", "s-2"),
+  ]);
+
+  for effort in ["high", "low"] {
+    let left = Resumed {
+      provider: "registered".into(),
+      account: None,
+      model: TAKEN.into(),
+      session: "s-1".into(),
+      effort: Some(effort.into()),
+      prefix: Some("key-1".into()),
+    };
+    let turn = ReviewTurn {
+      words: "Go on.".into(),
+      resume: Some(left),
+      fresh: false,
+    };
+
+    launched(&ground, Some(sessions.clone()), 41, Some(turn))
+      .await
+      .unwrap()
+      .expect("the turn went out");
+  }
+
+  let handed: Vec<(Start, Turn)> = sessions
+    .started
+    .lock()
+    .unwrap()
+    .iter()
+    .cloned()
+    .zip(sessions.sent.lock().unwrap().iter().cloned())
+    .collect();
+
+  let efforts: Vec<Option<&str>> = handed
+    .iter()
+    .map(|(_, turn)| turn.context.work.as_ref().and_then(|work| work.mapping.effort.as_deref()))
+    .collect();
+
+  assert_eq!(
+    efforts,
+    [Some("high"), Some("low"), Some("high")],
+    "the handoff is asked at the effort the session it leaves answered on"
+  );
+  read_on_the_routes(&ground, &handed).await;
+}
+
+async fn get(port: u16, path: &str) -> Value {
+  reqwest::Client::new()
+    .get(format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth(TOKEN)
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap()
+}
+
+async fn post_to(port: u16, path: &str, body: Value) -> Value {
+  let answer = reqwest::Client::new()
+    .post(format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth(TOKEN)
+    .json(&body)
+    .send()
+    .await
+    .unwrap();
+  let status = answer.status();
+  let said: Value = answer.json().await.unwrap_or(Value::Null);
+
+  assert_eq!(status.as_u16(), 201, "{said}");
+  said
+}
+
+/// How a job ended, and how many of its turns agency kept under a key: a turn sent over the routes alone has one.
+struct Ran {
+  end: (Value, Value, String),
+  keyed: i64,
+}
+
+// One job run to its end on a server of its own whose jobs' sessions take `road`. With no herdr to stand its turn
+// in, the turn fails and the job ends saying why.
+async fn run_to_its_end(road: &str) -> Ran {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let login = home.path().join("login-a");
+
+  std::fs::create_dir_all(&data).unwrap();
+  signed_in(&login);
+  std::fs::create_dir_all(home.path().join("helper")).unwrap();
+  repository(
+    scratch.db(),
+    "helper",
+    &home.path().join("helper").to_string_lossy(),
+    &[("owner_account", crate::support::rows::OWNER.into())],
+  )
+  .await;
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ('login-a', 'login-a', 1, 1, 'directory', $1, 0, $2)"#,
+      vec![login.to_string_lossy().into_owned().into(), crate::support::rows::OWNER.into()],
+    )
+    .await;
+
+  let order: Vec<OrderEntry> = ARCHIVE_PROVIDERS
+    .iter()
+    .map(|name| OrderEntry {
+      name: (*name).to_owned(),
+      enabled: *name == "claude-code",
+    })
+    .collect();
+
+  set_provider_order(scratch.db(), &order).await.unwrap();
+
+  let _relations = crate::support::relations::Stub::on(scratch.db(), &data).await;
+  let server = standing::stand_server_with(
+    home.path(),
+    &data,
+    &scratch.address(),
+    TOKEN,
+    &[("AGENCY_JOB_SESSIONS", road)],
+  );
+
+  crate::support::rows::seated_on_order(scratch.db(), "worker").await;
+  crate::support::grounds::own_seeded(scratch.db()).await;
+  crate::support::rows::supervisor(scratch.db(), "harness", &[]).await;
+
+  let item = json!({ "title": "A harmless item", "goal": "Answer that nothing is to be done." });
+  let assignment = post_to(
+    server.port,
+    "/assignments",
+    json!({ "itemId": 41, "holderName": "harness", "assigneeName": "helper", "item": item }),
+  )
+  .await;
+  let job = post_to(
+    server.port,
+    "/jobs",
+    json!({
+      "assignmentId": assignment["id"],
+      "itemId": 41,
+      "leaseId": 1,
+      "holderName": "harness",
+      "item": item,
+    }),
+  )
+  .await;
+  let id = job["id"].as_i64().unwrap();
+  let mut ended = job;
+
+  for _ in 0..600 {
+    ended = get(server.port, &format!("/jobs/{id}")).await;
+
+    if !matches!(ended["state"].as_str(), Some("starting" | "running")) {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
+
+  let keyed = scratch
+    .count(
+      r#"SELECT COUNT(*) FROM "settings" WHERE "key" LIKE $1"#,
+      vec![format!("{PREFIX}%:job-{id}-%").into()],
+    )
+    .await;
+  let report = ended["report"].as_str().unwrap_or_default();
+
+  Ran {
+    end: (
+      ended["state"].clone(),
+      ended["outcome"].clone(),
+      report.replace(&*home.path().to_string_lossy(), "<home>"),
+    ),
+    keyed,
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_run_over_the_routes_ends_as_one_run_in_process() {
+  let here = run_to_its_end("").await;
+  let over = run_to_its_end("http").await;
+
+  assert_eq!(here.end.0, "ended", "{}", here.end.2);
+  assert_eq!(over.end, here.end);
+  assert_eq!((here.keyed, over.keyed), (0, 1), "the second job's turn went over the routes");
+}

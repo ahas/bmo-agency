@@ -83,7 +83,9 @@ pub fn stand_server_with(
   }
 
   let seat = Seat::take();
-  let mut child = Command::new(program)
+  let mut command = Command::new(program);
+
+  command
     .env_clear()
     .env("PATH", path)
     .arg("--data-root")
@@ -97,13 +99,15 @@ pub fn stand_server_with(
     .env("AGENCY_CONTROL_PORT", "0")
     .env("AGENCY_QUOTA_PORT", "0")
     .env("AGENCY_CONTROL_TOKEN", token)
+    // The road the run of the suite asks the jobs' sessions to take (docs/api.md, 「Sessions」).
+    .envs(std::env::var("AGENCY_JOB_SESSIONS").map(|road| ("AGENCY_JOB_SESSIONS", road)))
     .envs(variables.iter().copied())
     .env("BMO_TEST_GROUND", "1")
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
-    .stderr(Stdio::null())
-    .spawn()
-    .unwrap();
+    .stderr(Stdio::null());
+
+  let mut child = command.spawn().unwrap();
   let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
   let port = loop {
     let line = lines.next().expect("the server said where its control routes are").unwrap();
