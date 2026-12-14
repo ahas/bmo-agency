@@ -4036,6 +4036,139 @@ async fn agency_s_own_review_hands_the_final_report_the_work_named_checks_for_to
   );
 }
 
+// The job's checkout stands busy under another assignment, so a turn its review hands over never goes out to fail
+// on a ground with no places: it stands as handed, with the permission it was handed under.
+async fn turns_held(scratch: &Scratch, job: i64, worker: &str) {
+  scratch
+    .run(r#"UPDATE "jobs" SET "review_parked" = true WHERE "id" = $1"#, vec![job.into()])
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "assignments" ("id", "item_id", "holder_name", "worker_name", "state", "created_at",
+           "changed_at")
+         VALUES ($1, 0, 'harness', $2, 'held', 0, 0)"#,
+      vec![(job + 1000).into(), worker.into()],
+    )
+    .await;
+}
+
+// A close the merge refused leaves its turn's word unsaid and the work goes back. The rework's pass comes after the
+// verifier's, when no stage is kept, and hands the close again over the new commit rather than ending the job
+// (docs/job-review.md, 「The close's turn」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rework_that_passes_after_a_refused_close_is_handed_the_close_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+  let agent = "refused-close-chat-agent";
+
+  carrying(agent, "run-refused");
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(126, item(126, "leased", json!({ "roomId": -5, "closeRecord": [] })));
+  running_at(&scratch, "worker-rc", 86, 126, &fixed_plan(), 3).await;
+  seated(&scratch, 86).await;
+
+  let base = checkout_of(&scratch, home.path(), "worker-rc", false, false).await;
+  let at = crate::support::git::at(std::path::Path::new(&base));
+
+  commit_ahead(&base, home.path(), "worker-rc", "work/126");
+  turns_held(&scratch, 86, "worker-rc").await;
+  said_done(&ground, 86, &[]).await;
+  agency_jobs::job_review::reported(&ground, 86, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::owed_turns(ground.clone(), None).await;
+  assert_eq!(owed_turn(&scratch, 86).await[0], json!("close"));
+
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 86"#, vec![]).await;
+  agency_jobs::job_review::reported(&ground, 86, "The close was refused.", None, true).await;
+
+  let (status, member) = review(port, agent, 86, "reject", Some("Rebase on main and commit again.")).await;
+
+  assert_eq!(status, 200, "{member}");
+
+  crate::support::git::git(&["-C", &at, "commit", "-q", "--allow-empty", "-m", "rebased"]);
+
+  let head = crate::support::git::git(&["-C", &at, "rev-parse", "HEAD"]);
+
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 86"#, vec![]).await;
+  said_done(&ground, 86, &[]).await;
+  agency_jobs::job_review::reported(&ground, 86, "The commit stands on main again.", None, true).await;
+
+  let (status, member) = call(port, reqwest::Method::POST, "/jobs/86/owner-pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(owed_turn(&scratch, 86).await[0], json!("close"), "the close is handed again");
+  assert_ne!(read(port, 86).await["state"], "ended");
+
+  let held = peers.lock().unwrap();
+  let record = &held.items[&126]["closeRecord"];
+
+  assert_eq!((&record[0]["phase"], &record[0]["commit"]), (&json!("open"), &json!(head)), "{record}");
+  assert!(
+    held.reviews[&126].iter().all(|one| one["kind"] != "accepted"),
+    "{:?}",
+    held.reviews[&126]
+  );
+
+  turn_marks::ended(agent, "run-refused");
+}
+
+// Another merge may move main past a close before its report is examined: the checkout does not hold that main, so
+// it is fetched before anything counts as unmerged, and the close that merged is not handed again
+// (docs/job-review.md, 「The close's turn」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_passed_close_report_ends_the_job_even_where_main_moved_on() {
+  use crate::support::git::{at, git};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, peers, _vars) = ground_on_peers(&scratch, home.path()).await;
+  let port = front(ground.clone()).await;
+
+  peers
+    .lock()
+    .unwrap()
+    .items
+    .insert(127, item(127, "leased", json!({ "roomId": -5, "closeRecord": [] })));
+  running_at(&scratch, "worker-mm", 87, 127, &fixed_plan(), 3).await;
+  seated(&scratch, 87).await;
+
+  let base = checkout_of(&scratch, home.path(), "worker-mm", false, false).await;
+
+  commit_ahead(&base, home.path(), "worker-mm", "work/127");
+  turns_held(&scratch, 87, "worker-mm").await;
+  said_done(&ground, 87, &[]).await;
+  agency_jobs::job_review::reported(&ground, 87, "The change passes every check.", None, true).await;
+  agency_jobs::job_review::owed_turns(ground.clone(), None).await;
+
+  // The close merges, and another merge lands on main from elsewhere.
+  git(&["-C", &at(std::path::Path::new(&base)), "push", "-q", "origin", "HEAD:main"]);
+
+  let other = at(&home.path().join("other"));
+
+  git(&["clone", "-q", &at(&home.path().join("worker-mm.git")), &other]);
+  git(&["-C", &other, "commit", "-q", "--allow-empty", "-m", "another merge"]);
+  git(&["-C", &other, "push", "-q", "origin", "HEAD:main"]);
+
+  scratch.run(r#"UPDATE "jobs" SET "state" = 'running' WHERE "id" = 87"#, vec![]).await;
+  said_done(&ground, 87, &[]).await;
+  agency_jobs::job_review::reported(&ground, 87, "The close merged its commit.", None, true).await;
+
+  let (status, member) = call(port, reqwest::Method::POST, "/jobs/87/owner-pass", None).await;
+
+  assert_eq!(status, 200, "{member}");
+  assert_eq!(read(port, 87).await["state"], "ended");
+  assert_eq!(owed_turn(&scratch, 87).await[0], Value::Null, "no close turn is owed");
+
+  let held = peers.lock().unwrap();
+  let accepted = held.reviews[&127].iter().filter(|one| one["kind"] == "accepted").count();
+
+  assert_eq!(accepted, 1, "{:?}", held.reviews[&127]);
+}
+
 // A stop that lands while the review writes the permission of its close ends the job and reads the item's record
 // before the entry stands, so the review takes the entry back once it finds the job no longer under review
 // (docs/job-review.md, 「The close's turn」).

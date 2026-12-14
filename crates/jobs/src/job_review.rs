@@ -2880,15 +2880,15 @@ async fn passed(
       Ok(standing)
     }
     // The work passed: the close is handed over where the change still waits on it, and the job ends once that
-    // close's report passed (docs/job-review.md, 「The close's turn」).
-    Some(_) => {
+    // close's report passed. No stage is kept after the verifier's pass, so a rework of a refused close passes
+    // here too (docs/job-review.md, 「The close's turn」).
+    _ => {
       if close_turned(ground.clone(), sessions.clone(), id, &mut standing).await? {
         return Ok(standing);
       }
 
       ending(ground, id, &mut standing, agent).await.map(|()| standing)
     }
-    None => ending(ground, id, &mut standing, agent).await.map(|()| standing),
   }
 }
 
@@ -3268,7 +3268,15 @@ async fn unmerged(db: &DatabaseConnection, job: i64, assignment: i64) -> Vec<clo
     let Ok(head) = read_head(&checkout).await else { continue };
     let Ok(main) = deploy_flush::Testbed.main_commit(&checkout).await else { continue };
 
-    if agency_server::deployed::held_by(&checkout, &head, &main).await == Some(true) {
+    let mut held = agency_server::deployed::held_by(&checkout, &head, &main).await;
+
+    // A main another merge moved on may not stand in the checkout yet, so it is fetched before the head is owed.
+    if held.is_none() {
+      deploy_flush::fetch_main(&checkout).await;
+      held = agency_server::deployed::held_by(&checkout, &head, &main).await;
+    }
+
+    if held == Some(true) {
       continue;
     }
 

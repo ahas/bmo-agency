@@ -44,6 +44,16 @@ pub trait Deployments: Sync {
   ) -> impl Future<Output = Result<String, String>> + Send;
 }
 
+/// The remote's main branch fetched into `checkout`; a fetch that fails leaves the checkout as it stood.
+pub(crate) async fn fetch_main(checkout: &Path) {
+  let _ = tokio::process::Command::new("git")
+    .args(["fetch", "--quiet", "origin", MAIN])
+    .current_dir(checkout)
+    .stdin(std::process::Stdio::null())
+    .output()
+    .await;
+}
+
 /// The deployments as git and the testbed's `deploy` verb answer them on this machine.
 pub struct Testbed;
 
