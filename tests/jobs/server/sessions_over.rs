@@ -289,6 +289,24 @@ pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
     ],
   );
 
+  let (id, end) = ended_on(server.port, &scratch, home.path(), named).await;
+
+  Ran {
+    end,
+    id,
+    said: server.said.clone(),
+    scratch,
+  }
+}
+
+/// One job of repository `helper` launched over the routes on `port` and waited on until it no longer runs: its id,
+/// and its state, outcome and report.
+pub(super) async fn ended_on(
+  port: u16,
+  scratch: &Scratch,
+  home: &std::path::Path,
+  named: bool,
+) -> (i64, (Value, Value, String)) {
   crate::support::rows::seated_on_order(scratch.db(), "worker").await;
   crate::support::grounds::own_seeded(scratch.db()).await;
   crate::support::rows::supervisor(scratch.db(), "harness", &[]).await;
@@ -310,13 +328,13 @@ pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
   }
 
   let assignment = post_to(
-    server.port,
+    port,
     "/assignments",
     json!({ "itemId": 41, "holderName": "harness", "assigneeName": "helper", "item": item }),
   )
   .await;
   let job = post_to(
-    server.port,
+    port,
     "/jobs",
     json!({
       "assignmentId": assignment["id"],
@@ -331,7 +349,7 @@ pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
   let mut ended = job;
 
   for _ in 0..600 {
-    ended = get(server.port, &format!("/jobs/{id}")).await;
+    ended = get(port, &format!("/jobs/{id}")).await;
 
     if !matches!(ended["state"].as_str(), Some("starting" | "running")) {
       break;
@@ -342,19 +360,17 @@ pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
 
   let report = ended["report"].as_str().unwrap_or_default();
 
-  Ran {
-    end: (
+  (
+    id,
+    (
       ended["state"].clone(),
       ended["outcome"].clone(),
-      report.replace(&*home.path().to_string_lossy(), "<home>"),
+      report.replace(&*home.to_string_lossy(), "<home>"),
     ),
-    id,
-    said: server.said.clone(),
-    scratch,
-  }
+  )
 }
 
-async fn keyed(ran: &Ran) -> i64 {
+pub(super) async fn keyed(ran: &Ran) -> i64 {
   ran
     .scratch
     .count(

@@ -22,13 +22,13 @@ use super::sessions_over::{Prepared, prepared};
 use crate::support::connections::Seat;
 use crate::support::standing::{self, Standing};
 
-const TOKEN: &str = "secret";
+pub(super) const TOKEN: &str = "secret";
 const BOUND: Duration = Duration::from_secs(120);
 
 // One send of a turn, held until the test answers it.
-struct Sent {
+pub(super) struct Sent {
   session: String,
-  body: Value,
+  pub(super) body: Value,
   answer: oneshot::Sender<(StatusCode, Value)>,
 }
 
@@ -37,14 +37,14 @@ impl Sent {
     self.body["prompt"].as_str().unwrap()
   }
 
-  fn answered(self, end: TurnEnd) {
+  pub(super) fn answered(self, end: TurnEnd) {
     let answer = KeptEnd::of(&self.session, "", &end).answer(self.prompt(), json!({}));
 
     let _ = self.answer.send((StatusCode::CREATED, answer));
   }
 }
 
-fn done() -> TurnEnd {
+pub(super) fn done() -> TurnEnd {
   TurnEnd::answered("run", "All done.")
 }
 
@@ -57,8 +57,10 @@ fn let_go(continues: Option<&str>) -> TurnEnd {
   }
 }
 
-struct Script {
+pub(super) struct Script {
   agency: String,
+  // The mark every turn-mark read is answered with, in place of agency's own.
+  pub(super) mark: Mutex<Option<Value>>,
   starts: Mutex<Vec<Value>>,
   going: Mutex<Option<(String, String)>>,
   // Session starts wait on it, so a test writes what the first turn finds before that turn goes out.
@@ -89,6 +91,11 @@ async fn through(State(script): State<Arc<Script>>, request: Request) -> Respons
       };
 
       return (status, axum::Json(said)).into_response();
+    }
+    ("GET", ["turn-marks"]) => {
+      if let Some(mark) = script.mark.lock().unwrap().clone() {
+        return axum::Json(mark).into_response();
+      }
     }
     ("GET", ["sessions", session]) => {
       let going = script.going.lock().unwrap().clone();
@@ -129,19 +136,20 @@ async fn through(State(script): State<Arc<Script>>, request: Request) -> Respons
 }
 
 // A job launched by a pipeline apart, held before its first turn goes out.
-struct Scene {
+pub(super) struct Scene {
   pipeline: Option<Standing>,
-  agency: Standing,
-  ports: (u16, u16),
-  script: Arc<Script>,
+  pub(super) agency: Standing,
+  // The pipeline's own, and the front's before agency.
+  pub(super) ports: (u16, u16),
+  pub(super) script: Arc<Script>,
   sends: mpsc::UnboundedReceiver<Sent>,
-  job: i64,
+  pub(super) job: i64,
   _relations: crate::support::relations::Stub,
-  prepared: Prepared,
+  pub(super) prepared: Prepared,
 }
 
 impl Scene {
-  async fn new() -> Self {
+  pub(super) async fn new() -> Self {
     let prepared = prepared().await;
     let relations = crate::support::relations::Stub::on(prepared.scratch.db(), &prepared.data).await;
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -167,6 +175,7 @@ impl Scene {
     let (sends, sent) = mpsc::unbounded_channel();
     let script = Arc::new(Script {
       agency: format!("http://127.0.0.1:{}", agency.port),
+      mark: Mutex::default(),
       starts: Mutex::default(),
       going: Mutex::default(),
       open: watch::Sender::new(false),
@@ -210,7 +219,7 @@ impl Scene {
     self.pipeline = Some(pipeline.await.unwrap());
   }
 
-  async fn call(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Value {
+  pub(super) async fn call(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Value {
     let mut request = reqwest::Client::new()
       .request(method, format!("http://127.0.0.1:{}{path}", self.agency.port))
       .bearer_auth(TOKEN);
@@ -257,11 +266,11 @@ impl Scene {
     self.open();
   }
 
-  fn open(&self) {
+  pub(super) fn open(&self) {
     self.script.open.send_replace(true);
   }
 
-  async fn sent(&mut self) -> Sent {
+  pub(super) async fn sent(&mut self) -> Sent {
     tokio::time::timeout(BOUND, self.sends.recv()).await.expect("a turn was sent").unwrap()
   }
 
