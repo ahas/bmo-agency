@@ -187,6 +187,8 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
     ("BMO_DATA_DIR".to_owned(), "/data".to_owned()),
     ("BMO_DEPLOY_DIR".to_owned(), "/srv/deploy-releases/0123456789ab".to_owned()),
     ("BMO_TASK_LOCKED".to_owned(), String::new()),
+    ("XDG_RUNTIME_DIR".to_owned(), "/run/user/1000".to_owned()),
+    ("DBUS_SESSION_BUS_ADDRESS".to_owned(), "unix:path=/run/user/1000/bus".to_owned()),
     ("CLAUDECODE".to_owned(), "1".to_owned()),
     ("HOME".to_owned(), "/fixture/home".to_owned()),
   ]);
@@ -201,6 +203,8 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
   assert_eq!(env["BMO_DATA_DIR"], "/data");
   // The job's release reaches the pane, so its hooks and the scripts it calls read the same tree.
   assert_eq!(env["BMO_DEPLOY_DIR"], "/srv/deploy-releases/0123456789ab");
+  assert_eq!(env["XDG_RUNTIME_DIR"], "/run/user/1000");
+  assert_eq!(env["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/run/user/1000/bus");
   assert_eq!(env["BMO_RUN_NAME"], "bmo-job-41");
   assert_eq!(env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"], "1");
   assert_eq!(env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1", "the CLI's memory reaches no run");
@@ -226,6 +230,29 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
   };
 
   assert!(!line_environment(&thinking, "bmo-job-41", None).contains_key("MAX_THINKING_TOKENS"));
+
+  // A disabled bus and an empty runtime directory reach no pane.
+  let mut unbussed = process.clone();
+  unbussed.insert("XDG_RUNTIME_DIR".to_owned(), String::new());
+  unbussed.insert("DBUS_SESSION_BUS_ADDRESS".to_owned(), "disabled:".to_owned());
+  let without_bus = Command {
+    args: vec![],
+    cwd: "/w".into(),
+    env: command_env(&unbussed, None, &Runs::OwnLogin, true, None).unwrap(),
+  };
+  let env = line_environment(&without_bus, "bmo-job-41", None);
+
+  assert!(!env.contains_key("XDG_RUNTIME_DIR"));
+  assert!(!env.contains_key("DBUS_SESSION_BUS_ADDRESS"));
+
+  unbussed.insert("DBUS_SESSION_BUS_ADDRESS".to_owned(), String::new());
+  let empty_bus = Command {
+    args: vec![],
+    cwd: "/w".into(),
+    env: command_env(&unbussed, None, &Runs::OwnLogin, true, None).unwrap(),
+  };
+
+  assert!(!line_environment(&empty_bus, "bmo-job-41", None).contains_key("DBUS_SESSION_BUS_ADDRESS"));
 
   // A road that names a budget caps the run's thinking there, over the process's own value.
   let mut carrying = process.clone();

@@ -3732,7 +3732,8 @@ enters the prefix.
   takes one (`docs/api.md`, 「The control port」). A resident program is not handed it:
   herdr lays its own on, and the program's identity stays the same whichever side composed it.
 - **The environment passed to the resident program is only what is given by name** — `PATH`, `BMO_*` but
-  the store's address (`docs/store.md`, 「Connecting」), the agent's name, and the variables the line sets
+  the store's address (`docs/store.md`, 「Connecting」), the agent's name, the runtime directory and the
+  session bus of the user's service manager (a `disabled:` bus left out), and the variables the line sets
   for its part (the variable removing git status from the prompt is one), with the agent's place named
   beside them. A program's environment is fixed when it starts, so what belongs to one run is not in it — the run's name, the job runner's marker, whether
   the run is a middle step of a work order, and every variable under the turn prefix `BMO_TURN_`, where

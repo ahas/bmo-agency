@@ -18,6 +18,10 @@ use crate::watches::links::place_node;
 // The variable a run is told its own name in, and the job runner's marker.
 const RUN_NAME: &str = "BMO_RUN_NAME";
 const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
+// Where the user's own service manager is reached, and the bus address that names none.
+const RUNTIME_DIR: &str = "XDG_RUNTIME_DIR";
+const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
+const NO_BUS: &str = "disabled:";
 
 /// Which session a program opens or continues.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -462,10 +466,10 @@ pub fn command_env(
 pub const COMPACT_SHARE: &str = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
 
 /// What a pane running the line's own command is handed, by name: the search path, every `BMO_`
-/// variable but the job runner's marker, the marker where the launcher holds it, the line's own
-/// variables and the login's, the thinking switch where the run turns thinking off, and the run's name
-/// last. The login is the account's own where the run stands on one, and the machine's where it stands on
-/// none.
+/// variable but the job runner's marker, the marker where the launcher holds it, the runtime directory and the
+/// session bus of the user's service manager unless that bus is disabled, the line's own variables and the
+/// login's, the thinking switch where the run turns thinking off, and the run's name last. The login is the
+/// account's own where the run stands on one, and the machine's where it stands on none.
 pub fn line_environment(
   command: &Command,
   name: &str,
@@ -486,6 +490,12 @@ pub fn line_environment(
 
   if let Some(marker) = set(JOB_RUNNER_MARKER) {
     env.insert(JOB_RUNNER_MARKER.to_owned(), marker);
+  }
+
+  for variable in [RUNTIME_DIR, SESSION_BUS] {
+    if let Some(value) = set(variable).filter(|value| value != NO_BUS) {
+      env.insert(variable.to_owned(), value);
+    }
   }
 
   env.extend(CLAUDE_CODE.launch.variables.clone());
