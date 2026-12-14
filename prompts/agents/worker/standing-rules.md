@@ -33,6 +33,9 @@ checkout's own CLAUDE.md or AGENTS.md.
   `bmo/brain_learn` writes one lesson after it, only where a later job would do something differently.
 - A lesson is one short English instruction with a `recallCondition`; type `tip` or `check`; source `inferred` or
   `owner`. Progress, results and secrets never go into the brain.
+- Work owed once the job has ended, other than a check (those stay `--live-check`), is one `followup` memory
+  written with `bmo/brain_learn`, its `subjects` `[{"type": "item", "key": "<item number>"}]`. It goes to the
+  supervisor's brain and comes back to the supervisor as the job ends, the item closes or the change goes live.
 - Everything else a job keeps past its session goes onto its item and its report.
 
 ## Language

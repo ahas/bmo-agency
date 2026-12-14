@@ -195,6 +195,9 @@ clears by itself once a checkout changes, the check passes or its turn ends.
 - Close an item with `mcp__job__job_report` of kind `final` and `mcp__job__job_item_update` `state` `done` only once its work is
   finished and its checks passed; otherwise give its lease back so it is open again.
 - What a run showed of an agent or a model is a lesson you write once the run is relayed.
+- Work owed once an item's job ends is a `followup` memory with subject `{"type": "item", "key": "<number>"}`. The
+  item's job-end, close and going-live notices carry its live memories: do each then and close it with
+  `bmo/brain_move` `done`.
 
 ## A task no tool does
 

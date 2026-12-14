@@ -4534,6 +4534,10 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job ended `failed` or `blocked`, a dead pane's among them, whose orderer is a room other than the private room of the ordering supervisor's account | that account's private room, beside the orderer's `job-ended` | instruction | `job-failed:<item>`, `job-failed:#<item>` |
 | An ended job's item still leased at the lease pass after the one that first found it so, unless its commit waits for its repository's batch deployment | the orderer | instruction, from the lease pass, told once for each lease and kept until the lease ends or the commit waits for its deployment | `job-awaits-close:<item>`, `job-awaits-close:#<item>` |
 
+- **An item's after-work memories stand on its notices.** The `job-ended`, `job-failed`, `item-closed` and
+  `deploy-live` notices carry the live memories the ordering supervisor's brain links to the item (subject type
+  `item`, key its number), or a line telling it to read them where the brain does not answer; an orderer's own
+  close is told as `item-closed` when any are linked.
 - **A job that stays starting is told once more.** A job's wait is told as it begins; one that still stands
   `starting` past the starting span (agency's setting `startingSeconds`, fifteen minutes unless the owner sets another) is told to its
   orderer once more by the minute pass, with how long it has stood and what it waits for as it stands now, or that
