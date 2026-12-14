@@ -94,12 +94,12 @@ voice and never addressed to the owner. It opens on the summary with nothing bef
 separated by blank lines:
 
 1. The summary: two or three sentences on what the job did, the result first in the asker's words, the item
-   named by number and title; a document filed in the 아카이브 comes first as its link.
+   named as `Job#N` with its title; a document filed in the 아카이브 comes first as its link.
 2. The detail: paragraphs headed Fixed, Checked, Left, Blocked, each listing in numbered lines. Checked holds
    values and outcomes; Left holds only facts the next reader needs and what no job can reach now.
 3. The conclusion: one line of counts joined with · dots, under 200 characters.
 
-    Item #59 Job report shape fixed: the worker's instructions now set the three paragraphs.
+    Job#59 Job report shape fixed: the worker's instructions now set the three paragraphs.
 
     Fixed
     1. Added the three-paragraph shape and an example to the worker's instructions.

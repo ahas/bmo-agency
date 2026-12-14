@@ -32,7 +32,7 @@ reads the Korean, so it follows the plain-writing rulebook above.
 - No English word is left in a Korean sentence unless it is code, a name, or has no Hangul spelling
   in common use: test, commit, branch, deploy, suite, build and pre-build all have common Hangul
   spellings and are written in them. Words in parentheses are
-  translated like the rest, and so is an item's title quoted after its number, as in "#1278 (job queue
+  translated like the rest, and so is an item's title quoted after its number, as in "Job#1278 (job queue
   to bmo-server)".
 - The labels a report's parts open with are written 고친 것 (Fixed), 확인한 것 (Checked), 남은 것
   (Left) and 막힌 것 (Blocked). An item is 항목, words added to it are 덧붙인 말, the close is 마감, a

@@ -47,6 +47,7 @@ checkout's own CLAUDE.md or AGENTS.md.
   repository's documents and logs. You reason in English.
 - **What goes into git is English only,** with no `Co-Authored-By:` and no `Generated with` line; the close refuses
   either, and Hangul in a commit message.
+- **An item is named `Job#<number>`** in every report, note and message; a bare `#<number>` links nothing.
 
 ## Nodes, secrets and asking
 
