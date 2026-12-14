@@ -748,6 +748,10 @@ fn standing_in(lines: &[Value]) -> Standing {
 
 // Why a turn no record names ended.
 const LOST: &str = "agency restarted while the turn went, and no record its program keeps names it";
+/// The ending of a job's turn let go at the server's start for its job to be launched again: the end its repeated
+/// send is answered with is no end of the job's, and `continues` names the session its program worked in.
+pub const LET_GO: &str = "let-go";
+
 // Why a turn whose program went away while it was attached to ended.
 const GONE: &str = "the pane program went away while the turn was picked up after agency restarted";
 
@@ -1103,7 +1107,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
       // No program took a job's turn, so the job is launched again from the words it keeps; the pane of its
       // own that stands on nothing is closed with its rows.
       Standing::Lost if turn.job.is_some() => {
-        let_go(ground, &turn, own.as_ref(), "no program took it; its job is launched again").await
+        let_go(ground, &turn, own.as_ref(), None, "no program took it; its job is launched again").await
       }
       // A job's turn whose program did not outlive the restart goes out again in a new program on the session
       // that program was working in, its job launched again after the pickup.
@@ -1126,6 +1130,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
           ground,
           &turn,
           own.as_ref(),
+          worked.map(|worked| worked.session),
           "its program did not outlive the restart; its job is resumed",
         )
         .await
@@ -1165,12 +1170,19 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
 }
 
 // A job's kept turn let go for its job to be launched again after the pickup: its progress read ended, a send
-// repeated under its key answered failed as the turn's end, its rows and its pane of its own closed, and the turn
-// no longer kept, so the launches that follow the pickup take its job up.
-async fn let_go(ground: &Ground, turn: &InFlight, own: Option<&OwnPane>, why: &str) {
+// repeated under its key answered failed as the turn's end, marked as let go, its rows and its pane of its own
+// closed, and the turn no longer kept, so the launches that follow the pickup take its job up.
+async fn let_go(
+  ground: &Ground,
+  turn: &InFlight,
+  own: Option<&OwnPane>,
+  continues: Option<String>,
+  why: &str,
+) {
   ground.outputs.ended(&SessionId(turn.session.clone()), turn.turn);
 
-  // A job's caller is the job itself, launched again from the words it keeps.
+  // A job's caller is the job itself, launched again from the words it keeps: here after this pickup, or by a
+  // pipeline apart that reads this end.
   if let Some(key) = &turn.key {
     let end = TurnEnd::failed(&turn.run, LOST.to_owned(), None);
 
@@ -1182,6 +1194,8 @@ async fn let_go(ground: &Ground, turn: &InFlight, own: Option<&OwnPane>, why: &s
         key,
         &TurnEnd {
           turn: turn.turn,
+          ending: Some(LET_GO.to_owned()),
+          continues,
           ..end
         },
       )

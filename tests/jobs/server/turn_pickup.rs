@@ -2466,8 +2466,25 @@ async fn a_job_s_turn_whose_program_did_not_outlive_the_restart_goes_out_again_o
   program.kill().unwrap();
   program.wait().unwrap();
 
+  let mut turn = in_flight_turns(&scratch).await.pop().unwrap();
+
+  turn.key = Some("job-92-worker-a@run:92".into());
+  keep(scratch.db(), &turn).await;
+
   assert!(!program_stands(&place, own_pane(scratch.db(), "job-92").await.unwrap().as_ref()));
   assert_eq!(at_start(&ground).await.unwrap(), 1);
+
+  // A send repeated under the turn's key, as a pipeline apart makes it, reads the end as let go, naming the
+  // session the job goes on in.
+  let end = agency_server::turn_keys::kept(scratch.db(), "worker-a@run:92", "job-92-worker-a@run:92")
+    .await
+    .unwrap()
+    .end;
+
+  assert_eq!(
+    (end["ending"].as_str(), end["continues"].as_str()),
+    (Some(agency_server::turn_pickup::LET_GO), Some("session-s"))
+  );
 
   // The turn is no longer kept, and the job, still running, keeps the session its program worked in and the
   // resume words ahead of its turn's, for the launches after the pickup to carry it on.

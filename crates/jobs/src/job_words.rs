@@ -20,6 +20,7 @@ use agency_server::door::turn::AsideOutcome;
 use agency_server::job_facts::RUNNING;
 use agency_server::now_ms;
 use agency_server::peers::gate::Gate;
+use agency_server::queue::settings;
 use agency_server::run_log::lines::Line;
 use agency_server::run_log::{AgentKind, RunLog, Target};
 use agency_server::turn_pickup;
@@ -410,9 +411,34 @@ async fn offer(
 /// The words kept for the job that a turn of it now carries, taken until the turn says whether it went out.
 #[derive(Debug, Default)]
 pub struct Carried {
+  job: i64,
   words: Vec<i64>,
   /// The paragraph the turn carries behind its own prompt, none where nothing was kept.
   pub text: Option<String>,
+}
+
+// The setting that keeps which words went out with the job's turn where the pipeline stands apart, since it may be
+// started again under that turn.
+fn carried_key(job: i64) -> String {
+  format!("job-words-carried:{job}")
+}
+
+// The words that went out with the job's turn kept beside it, or nothing where none did.
+async fn keep_carried(db: &impl ConnectionTrait, job: i64, words: &[i64]) {
+  if agency::apart().is_none() {
+    return;
+  }
+
+  let key = carried_key(job);
+  let kept = if words.is_empty() {
+    settings::forget(db, &key).await
+  } else {
+    settings::set(db, &key, &serde_json::json!(words).to_string()).await
+  };
+
+  if let Err(why) = kept {
+    eprintln!("job {job}: which words went out with its turn was not kept: {}", why.detail);
+  }
 }
 
 /// Every word still kept for the job, taken for the turn about to go out and put into the worker's language.
@@ -427,6 +453,8 @@ pub async fn carried(db: &impl ConnectionTrait, gate: &dyn Gate, job: i64) -> Ca
     }
   }
 
+  keep_carried(db, job, &words).await;
+
   if words.is_empty() {
     return Carried::default();
   }
@@ -437,8 +465,26 @@ pub async fn carried(db: &impl ConnectionTrait, gate: &dyn Gate, job: i64) -> Ca
     .join("\n\n");
 
   Carried {
+    job,
     words,
     text: Some(text),
+  }
+}
+
+/// The words that went out with the job's turn before this pipeline was started again, so that turn's end settles
+/// them as a send's does.
+pub async fn carried_before(db: &impl ConnectionTrait, job: i64) -> Carried {
+  let words = settings::get(db, &carried_key(job))
+    .await
+    .ok()
+    .flatten()
+    .and_then(|words| serde_json::from_str(&words).ok())
+    .unwrap_or_default();
+
+  Carried {
+    job,
+    words,
+    text: None,
   }
 }
 
@@ -454,6 +500,10 @@ impl Carried {
   /// The turn did not carry them to the end, so they wait for the job's next turn.
   pub async fn left(self, db: &impl ConnectionTrait) {
     release(db, &self.words).await;
+
+    if !self.words.is_empty() {
+      keep_carried(db, self.job, &[]).await;
+    }
   }
 
   /// The turn carried them, said in the job's log under its run.
@@ -461,6 +511,8 @@ impl Carried {
     if self.words.is_empty() {
       return;
     }
+
+    keep_carried(db, self.job, &[]).await;
 
     if let Ok(Some(job)) = named(db, job).await {
       let said = fill_marks(&WORKER_WORDS.job.carried, &[("count", &self.words.len().to_string())]);

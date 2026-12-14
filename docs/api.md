@@ -1029,7 +1029,10 @@ pipeline's tests that start the server take `http` where their environment names
 and the turn waits over the server's routes, registers its four points at `POST /job-hooks` (「Hooks」), follows
 the store's kept registrations each minute, reads `job.moment` on from the number kept in the setting
 `job-moments-read`, and runs its take-up and clocks. Started again under a job's turn, it sends that turn's key
-again and writes the end the send answers, the turn going in the job's session or its end kept.
+again and writes the end the send answers, the turn going in the job's session or its end kept; the words that
+went out with the turn, kept by their ids in the setting `job-words-carried:<job>`, are settled by that end. A
+send answered `let-go`, agency having restarted under the turn, ends no job: the pipeline launches it again as
+agency's own process does after its pickup.
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
@@ -1240,7 +1243,9 @@ program can be named for the turn, the pane shows none, and nothing the program 
 looks), `blocked`, `untrusted`, `unsubmitted`, `overran` or `stopped`
 (`docs/agent-control.md`, 「Telling that a turn's program is gone」); a turn that went out on a road with no
 such pane ends `answered`, `blocked`, `stopped` or `failed`, and a worker's turn put back before anything
-went in `reprepared`. No turn whose program cannot answer is left waiting: each of these is an observed
+went in `reprepared`. A job's turn that agency's restart let go for the job to be launched again ends `let-go`
+for a send repeated under its key, its `continues` the session its program worked in, or null where no
+program took it. No turn whose program cannot answer is left waiting: each of these is an observed
 event, and none is a clock's. A role's session's turn cut because the slot its session is bound to was given
 back — by its holder's finish or its owner's release (「slots, reservations and places」) — ends `stopped`
 with the reason `released`.

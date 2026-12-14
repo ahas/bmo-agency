@@ -60,26 +60,33 @@ fn seats() -> u32 {
   (ordinary_connections() / 2 / (agency_server::STORE_CONNECTIONS + SLACK)).max(1)
 }
 
-/// A seat held for one agency server, given back when it goes.
-pub struct Seat(());
+/// The seats held for one agency server, or for a server and a process beside it, given back when they go.
+pub struct Seat(u32);
 
 impl Seat {
   /// A seat taken, waiting for one to be given back where none is free.
   pub fn take() -> Seat {
+    Seat::take_of(1)
+  }
+
+  /// `count` seats taken at once, or every seat there is where there are fewer, so a test standing two processes
+  /// holds none while it waits for the other's.
+  pub fn take_of(count: u32) -> Seat {
+    let count = count.min(seats());
     let mut free = SEATS.free.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
-    while *free == 0 {
+    while *free < count {
       free = SEATS.given_back.wait(free).unwrap_or_else(|poisoned| poisoned.into_inner());
     }
 
-    *free -= 1;
-    Seat(())
+    *free -= count;
+    Seat(count)
   }
 }
 
 impl Drop for Seat {
   fn drop(&mut self) {
-    *SEATS.free.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) += 1;
-    SEATS.given_back.notify_one();
+    *SEATS.free.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) += self.0;
+    SEATS.given_back.notify_all();
   }
 }

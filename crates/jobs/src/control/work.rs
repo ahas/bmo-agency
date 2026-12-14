@@ -14,6 +14,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use policy::job_handoff::JOB_HANDOFF;
 use policy::job_review::JOB_REVIEW;
+use policy::resident_turn::RESIDENT_TURN;
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait, Value as DbValue};
 use serde_json::{Value, json};
 
@@ -30,6 +31,7 @@ use agency_server::order::Entry;
 use agency_server::order_run::dispatch;
 use agency_server::order_run::dispatch::Request;
 use agency_server::places::{AgentRow, Ground};
+use agency_server::program::Asked;
 use agency_server::queue::holds::{is_free, release_ended};
 use agency_server::queue::routes::JOB_WORK_KEY;
 use agency_server::repositories::{AGENT_LABEL, MODEL_LABEL, Pin, ROLE_LABEL, StageSeat};
@@ -1468,6 +1470,11 @@ async fn carry<S: Sessions + 'static>(
 ) {
   let _carried = Carrying::of(id);
   let ended = launched(&ground, sessions.clone(), id, turn).await;
+
+  if was_let_go(&ended) {
+    return launched_again(ground, sessions, id, Carrying::of(id)).await;
+  }
+
   let handed = finish(&ground, sessions.clone(), id, ended).await;
 
   agency_server::places::base_mains::after_turn(&ground);
@@ -1658,15 +1665,44 @@ async fn reattached(ground: &Ground, id: i64) -> bool {
   println!("job {id}: its turn in {} is waited on again", session.0);
 
   tokio::spawn(async move {
-    let _carried = carried;
     let Some(over) = sessions.over() else { return };
-    let end = match over.attach(&session, mark, words).await {
-      Ok(end) => end,
-      Err(fault) => TurnEnd::failed(run_name, fault.message, None),
-    };
+    let attached = over.attach(&session, mark, words).await;
+    let kept = crate::job_words::carried_before(&ground.db, id).await;
+    let taken = roads_kept(&ground, id)
+      .await
+      .and_then(|(roads, _)| roads.last().map(|road| road.0.clone()));
+    let end = match attached {
+      Ok(end) if let_go(&end) => {
+        if let Some(taken) = &taken {
+          settle_let_go(&ground, id, taken, None, &end, kept, &run_name).await;
+        } else {
+          kept.left(&ground.db).await;
+        }
 
-    if let Some(road) = roads_kept(&ground, id).await.and_then(|(roads, _)| roads.last().cloned()) {
-      crate::job_review::session_left(&ground.db, id, &road.0, &end).await;
+        let ledger = member["runId"].as_i64().unwrap_or_default();
+
+        closed(&ground, ledger, agency_server::run_sweep::CUT, None, None).await;
+        launched_again(sessions.ground(), Some(sessions.clone()), id, carried).await;
+        return;
+      }
+      Ok(end) => {
+        if road::stopped_answering(&end, JOB_WORK_KEY).is_some() {
+          kept.left(&ground.db).await;
+        } else {
+          kept.taken(&ground.db, id, &run_name).await;
+        }
+
+        end
+      }
+      Err(fault) => {
+        kept.left(&ground.db).await;
+        TurnEnd::failed(run_name, fault.message, None)
+      }
+    };
+    let _carried = carried;
+
+    if let Some(taken) = &taken {
+      crate::job_review::session_left(&ground.db, id, taken, &end).await;
     }
 
     job_turn_ended(&ground, id, end).await;
@@ -1678,20 +1714,92 @@ async fn reattached(ground: &Ground, id: i64) -> bool {
 // A job's turn carried again from the words its row keeps, the job marked carried meanwhile: a job that never
 // reported carries its first turn; one that did, or that keeps a session to continue as a job whose program did
 // not outlive the restart does, carries its turn as one its review asks for, on the session it keeps.
-async fn go_again<S: Sessions + 'static>(
+// Boxed, since the launch it makes comes back here where agency lets its turn go.
+fn go_again<S: Sessions + 'static>(
   ground: Arc<Ground>,
   sessions: Option<Arc<S>>,
   id: i64,
   continues: bool,
   carried: Carrying,
-) {
-  let _carried = carried;
+) -> Asked<'static> {
+  Box::pin(async move {
+    let _carried = carried;
 
-  if continues {
-    crate::job_review::resumed_turn(ground, sessions, id).await;
-  } else {
-    launch(ground, sessions, id).await;
-  }
+    if continues {
+      crate::job_review::resumed_turn(ground, sessions, id).await;
+    } else {
+      launch(ground, sessions, id).await;
+    }
+  })
+}
+
+// What a turn comes to where agency let it go at its restart and the pipeline, standing apart, lived on: no end of
+// the job, which goes out again.
+const LET_GO: &str = "agency let the job's turn go at its restart";
+
+// Whether a send's end is agency's word that it let the turn go. In agency's own process no send lives to hear it.
+fn let_go(end: &TurnEnd) -> bool {
+  crate::agency::apart().is_some() && end.ending.as_deref() == Some(agency_server::turn_pickup::LET_GO)
+}
+
+fn was_let_go(ended: &Result<Option<Ended>, String>) -> bool {
+  matches!(ended, Err(why) if why == LET_GO)
+}
+
+// What agency's own process keeps of a turn it let go, kept here: the session its program worked in for the job's
+// next turn, with the words that open it, and the job's kept words left for that turn where no program took them.
+async fn settle_let_go(
+  ground: &Ground,
+  id: i64,
+  taken: &Road,
+  effort: Option<String>,
+  end: &TurnEnd,
+  kept: crate::job_words::Carried,
+  run_name: &str,
+) {
+  let Some(session) = end.continues.clone() else {
+    kept.left(&ground.db).await;
+    return;
+  };
+  let worked = agency_server::job_listener::Resumed {
+    provider: taken.provider.clone(),
+    account: taken.account.clone(),
+    model: taken.model.clone(),
+    session,
+    effort,
+    prefix: None,
+  };
+
+  crate::job_review::keep_resumption(&ground.db, id, &worked, &RESIDENT_TURN.resumed_words).await;
+  kept.taken(&ground.db, id, run_name).await;
+}
+
+// The job launched again from what its row keeps, as a server that starts launches it.
+async fn launched_again<S: Sessions + 'static>(
+  ground: Arc<Ground>,
+  sessions: Option<Arc<S>>,
+  id: i64,
+  carried: Carrying,
+) {
+  let continues = keeps_a_session(&ground.db, id).await;
+
+  noted_line(&ground, id, RESUMED).await;
+  println!("job {id}: launched again after agency restarted");
+  tokio::spawn(go_again(ground, sessions, id, continues, carried));
+}
+
+// Whether a job that goes out again goes on as a turn its review asks for: it has reported, or keeps a session to
+// continue.
+async fn keeps_a_session(db: &sea_orm::DatabaseConnection, id: i64) -> bool {
+  one(db, r#"SELECT "report", "review_session" FROM "jobs" WHERE "id" = $1"#, vec![id.into()])
+    .await
+    .ok()
+    .flatten()
+    .is_some_and(|row| {
+      ["report", "review_session"]
+        .iter()
+        .any(|column| row.try_get::<Option<String>>("", column).ok().flatten().is_some())
+    })
 }
 
 /// What a job launched again after agency's restart says in its log.
@@ -1803,19 +1911,7 @@ async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_sessi
   keep_turn_words(&ground.db, id, Some(&continued(&taken, &stopped, &carried))).await;
 
   if let Some(sessions) = sessions::of_ground(ground) {
-    let continues = one(
-      &ground.db,
-      r#"SELECT "report", "review_session" FROM "jobs" WHERE "id" = $1"#,
-      vec![id.into()],
-    )
-    .await
-    .ok()
-    .flatten()
-    .is_some_and(|row| {
-      ["report", "review_session"]
-        .iter()
-        .any(|column| row.try_get::<Option<String>>("", column).ok().flatten().is_some())
-    });
+    let continues = keeps_a_session(&ground.db, id).await;
 
     tokio::spawn(go_again(sessions.ground(), Some(sessions), id, continues, Carrying::of(id)));
   }
@@ -5031,6 +5127,14 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
         },
       })
       .await;
+
+    if let Ok(end) = &sent
+      && let_go(end)
+    {
+      settle_let_go(ground, id, taken, parts.mapping.effort.clone(), end, kept, &parts.name).await;
+      closed(ground, ledger, agency_server::run_sweep::CUT, None, None).await;
+      return Err(LET_GO.to_owned());
+    }
 
     // The turn came back from its session, answered or not: its words are no longer the job's to go out with,
     // unless its stage was asked to move: the stage's new seat opens its session on them.

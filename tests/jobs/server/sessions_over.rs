@@ -212,9 +212,16 @@ pub(super) struct Ran {
   pub(super) scratch: Scratch,
 }
 
-// One job run to its end on a server of its own that takes `road`, its item naming the first agent on Claude Code
-// where `named`. With no herdr to stand its turn in, the turn fails and the job ends saying why.
-pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
+/// A store, a home and a data root a server may run a job of repository `helper` on, with a Claude login and the
+/// socket its tool host answers on.
+pub(super) struct Prepared {
+  pub(super) scratch: Scratch,
+  pub(super) home: tempfile::TempDir,
+  pub(super) data: std::path::PathBuf,
+  pub(super) host: std::path::PathBuf,
+}
+
+pub(super) async fn prepared() -> Prepared {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -252,6 +259,23 @@ pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
 
   set_provider_order(scratch.db(), &order).await.unwrap();
 
+  Prepared {
+    scratch,
+    home,
+    data,
+    host,
+  }
+}
+
+// One job run to its end on a server of its own that takes `road`, its item naming the first agent on Claude Code
+// where `named`. With no herdr to stand its turn in, the turn fails and the job ends saying why.
+pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
+  let Prepared {
+    scratch,
+    home,
+    data,
+    host,
+  } = prepared().await;
   let _relations = crate::support::relations::Stub::on(scratch.db(), &data).await;
   let server = standing::stand_server_with(
     home.path(),

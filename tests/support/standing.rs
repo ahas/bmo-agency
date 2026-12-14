@@ -21,13 +21,31 @@ use crate::support::grounds::signed_in;
 pub struct Standing {
   child: Child,
   pub port: u16,
-  /// What it said on its output before it said where its control routes are.
+  /// What it said on its output before the line its start was waited to.
   pub said: Vec<String>,
+  lines: mpsc::Receiver<std::io::Result<String>>,
   // Given back after the drop has ended the child, and its connections with it.
   _seat: Seat,
 }
 
 impl Standing {
+  // The first line said from here on that opens so, what was said before it kept.
+  fn said_line(&mut self, opening: &str) -> String {
+    loop {
+      let line = self
+        .lines
+        .recv_timeout(Duration::from_secs(120))
+        .unwrap_or_else(|_| panic!("it said {opening:?}, after {:?}", self.said))
+        .unwrap();
+
+      if line.starts_with(opening) {
+        return line;
+      }
+
+      self.said.push(line);
+    }
+  }
+
   /// The process the server runs as, for a test that reads what its environment came to.
   pub fn pid(&self) -> u32 {
     self.child.id()
@@ -76,18 +94,73 @@ pub fn stand_server_with(
   token: &str,
   variables: &[(&str, &str)],
 ) -> Standing {
-  // The test server's environment is built here, not inherited: the worker runs the suite with the
-  // deployment's own peer addresses and tokens in its environment, and a test must reach none of them. A
-  // test that needs a stand-in names it in `variables`; the marker keeps even that from being called.
-  let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned());
-  let program = binary::path("agency-server");
+  stand_server_seated(Seat::take(), home, data, store, token, variables)
+}
 
+/// The server started as `stand_server_with` starts it, on seats the test took.
+pub fn stand_server_seated(
+  seat: Seat,
+  home: &Path,
+  data: &Path,
+  store: &str,
+  token: &str,
+  variables: &[(&str, &str)],
+) -> Standing {
   if !variables.iter().any(|(name, _)| *name == "CLAUDE_CONFIG_DIR") {
     signed_in(&home.join(".claude"));
   }
 
-  let seat = Seat::take();
-  let mut command = Command::new(program);
+  let mut command = program("agency-server", home, data, store, token);
+
+  command
+    .env("AGENCY_CONTROL_PORT", "0")
+    .env("AGENCY_QUOTA_PORT", "0")
+    // The roads the run of the suite asks the jobs' sessions, seats and routes to take (docs/api.md, 「Sessions」
+    // and 「The control port」).
+    .envs(
+      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS", "AGENCY_JOB_ROUTES"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
+    )
+    .envs(variables.iter().copied());
+
+  let mut standing = started(command, seat);
+
+  standing.port = address_said(&mut standing, "agency: control routes on http://");
+  standing
+}
+
+/// The job pipeline started apart from the agency on `agency_port`, on its data root and store, answering its
+/// routes on `port`, standing once it has taken the jobs up. It stands on the seats its agency's test took.
+pub fn stand_pipeline(
+  home: &Path,
+  data: &Path,
+  store: &str,
+  token: &str,
+  (port, agency_port): (u16, u16),
+  variables: &[(&str, &str)],
+) -> Standing {
+  let mut command = program("agency-pipeline", home, data, store, token);
+
+  command
+    .env("AGENCY_PIPELINE_PORT", port.to_string())
+    .env("AGENCY_CONTROL_PORT", agency_port.to_string())
+    .envs(variables.iter().copied());
+
+  let mut standing = started(command, Seat::take_of(0));
+
+  standing.said_line("agency-pipeline: the jobs are taken up");
+  standing.port = port;
+  standing
+}
+
+// One of agency's programs on the test's own data root and store.
+fn program(name: &str, home: &Path, data: &Path, store: &str, token: &str) -> Command {
+  // The test server's environment is built here, not inherited: the worker runs the suite with the
+  // deployment's own peer addresses and tokens in its environment, and a test must reach none of them. A
+  // test that needs a stand-in names it in `variables`; the marker keeps even that from being called.
+  let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned());
+  let mut command = Command::new(binary::path(name));
 
   command
     .env_clear()
@@ -100,53 +173,42 @@ pub fn stand_server_with(
     .env("LANG", "C.UTF-8")
     .env("BMO_DEPLOY_DIR", crate::ROOT)
     .env("BMO_ARCHIVE_URL", store)
-    .env("AGENCY_CONTROL_PORT", "0")
-    .env("AGENCY_QUOTA_PORT", "0")
     .env("AGENCY_CONTROL_TOKEN", token)
-    // The roads the run of the suite asks the jobs' sessions, seats and routes to take (docs/api.md, 「Sessions」
-    // and 「The control port」).
-    .envs(
-      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS", "AGENCY_JOB_ROUTES"]
-        .into_iter()
-        .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
-    )
-    .envs(variables.iter().copied())
     .env("BMO_TEST_GROUND", "1")
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());
 
+  command
+}
+
+// The program started, what it says on its output read on from here.
+fn started(mut command: Command, seat: Seat) -> Standing {
   let mut child = command.spawn().unwrap();
   let output = BufReader::new(child.stdout.take().unwrap());
   let (sender, lines) = mpsc::channel();
 
-  // Read to its end, so the server never writes into a closed pipe.
+  // Read to its end, so the program never writes into a closed pipe.
   std::thread::spawn(move || {
     for line in output.lines() {
       let _ = sender.send(line);
     }
   });
 
-  // Standing before its port is known, so a server that never says it is ended with the test's failure.
-  let mut standing = Standing {
+  // Standing before anything of it is waited for, so a program that never says it is ended with the test's
+  // failure.
+  Standing {
     child,
     port: 0,
     said: Vec::new(),
+    lines,
     _seat: seat,
-  };
-
-  loop {
-    let line = lines
-      .recv_timeout(Duration::from_secs(120))
-      .expect("the server said where its control routes are")
-      .unwrap();
-
-    if let Some(address) = line.strip_prefix("agency: control routes on http://") {
-      standing.port = address.rsplit(':').next().unwrap().trim().parse().unwrap();
-
-      return standing;
-    }
-
-    standing.said.push(line);
   }
+}
+
+// The port the server says its routes are on.
+fn address_said(standing: &mut Standing, opening: &str) -> u16 {
+  let line = standing.said_line(opening);
+
+  line.rsplit(':').next().unwrap().trim().parse().unwrap()
 }

@@ -54,6 +54,13 @@ test = false
 doc = false
 
 [[bin]]
+name = "test-jobs-agency-pipeline"
+path = "../../crates/programs/src/agency-pipeline.rs"
+required-features = ["test-binaries"]
+test = false
+doc = false
+
+[[bin]]
 name = "test-jobs-bmo-agency"
 path = "../../crates/server/src/bin/bmo-agency.rs"
 required-features = ["test-binaries"]

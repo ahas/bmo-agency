@@ -20,6 +20,7 @@ mod old_tokens;
 mod outbox;
 mod peers;
 mod pipeline_answers;
+mod pipeline_restarts;
 mod places;
 mod queue;
 mod review_sessions;
