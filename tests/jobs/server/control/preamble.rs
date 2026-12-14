@@ -456,7 +456,7 @@ async fn a_review_turn_carried_into_a_fresh_session_opens_it_on_the_bundle_while
     &[],
     Some("harness"),
     agency_server::control::claude_accounts::Carrying::Own(crate::support::grounds::SEED_OWNER),
-    &agency_server::role_agents::Taker::of_account(Some(crate::support::grounds::SEED_OWNER.to_string())),
+    &agency_server::role_agents::Taker::of_account(None),
   )
   .await
   .unwrap();

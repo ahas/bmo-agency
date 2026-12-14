@@ -1175,6 +1175,10 @@ async fn support_standing(scratch: &Scratch, home: &Path) -> (Ground, PathBuf, P
   store::seed::settle(scratch.db(), &deployment(&ground.machine())).await.unwrap();
   signed_in(&machine_config_dir(&ground.machine()));
   crate::support::rows::seated_on_order(scratch.db(), "worker").await;
+  // The job names no account, so it walks the platform's seats alone.
+  scratch
+    .run(r#"UPDATE "role_agents" SET "owner_account" = NULL WHERE "role" = 'worker'"#, vec![])
+    .await;
   set_provider_order(scratch.db(), &order).await.unwrap();
 
   let base = home.join("web");

@@ -3226,13 +3226,22 @@ async fn unnamed_roads(
   Ok(held.seated(seats, &[]).order.entries)
 }
 
-/// Whom a job is taken for, which says the seats of its role it may be let in on: its launch's account, the node its
-/// checkout stands on and the place its stages serve (docs/role-agents.md, 「Which agent a run takes」).
+/// Whom a job is taken for, which says the seats of its role it may be let in on: the owner of the seat it runs on,
+/// else its launch's account or its holder's, the node its checkout stands on and the place its stages serve
+/// (docs/role-agents.md, 「Which agent a run takes」).
 async fn job_taker(ground: &Ground, job: &Carried<'_>) -> Result<Taker, String> {
   let place = stage_seats_of(ground, job.id).await?.map(|config| config.place);
+  let account = match item_agent_of_job(ground, job.id).await {
+    Some(name) => named_agent_account(&ground.db, &name).await?,
+    None => None,
+  };
+  let account = match account {
+    Some(account) => Some(account),
+    None => item_account(ground, job.id, job.holder).await?,
+  };
 
   Ok(Taker {
-    account: item_account(ground, job.id, job.holder).await?,
+    account,
     node: worker_node(ground, job.worker).await?,
     place: place.unwrap_or_else(|| agency_server::queue::GLOBAL_PLACE.to_owned()),
   })
@@ -3266,8 +3275,8 @@ async fn fallback_written(ground: &Ground, job: i64, fallback: &agency_server::o
 
 /// The logins a job's runs walk: its seat's owner's, none where its seat is gone or names no owner.
 /// Whom a job's runs are for, whose logins alone its roads walk (docs/supply.md, 「Who owns a login」): the owner of the
-/// seat it runs on, else the account or the unit its holder, the supervisor or the seat that holds it, acts for;
-/// nobody's where neither names an owner. A person's job walks the logins their supply reaches as the run's own start
+/// seat it runs on, else the account its launch was for, else the account or the unit its holder, the supervisor or
+/// the seat that holds it, acts for; nobody's where none names an owner. A person's job walks the logins their supply reaches as the run's own start
 /// walks them: their own, or their organisation's where their own carry none and their order takes the organisation's
 /// (docs/supply.md, 「Organisation supply」).
 async fn job_carrying(
@@ -3280,6 +3289,10 @@ async fn job_carrying(
   let seat = match item_agent_of_job(ground, job).await {
     Some(name) => agency_server::role_agents::carrying_of(&ground.db, &name).await,
     None => Carrying::Nobody,
+  };
+  let seat = match seat {
+    Carrying::Nobody => Carrying::from(launch_account(ground, job).await.ok().flatten()),
+    owned => owned,
   };
 
   match carrying_or_holder(ground, seat, holder).await {
