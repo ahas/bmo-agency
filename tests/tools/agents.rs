@@ -52,6 +52,7 @@ async fn agency(asked: Asked) -> Control {
 
         match (method.as_str(), uri.path()) {
           ("GET", "/role-agents") => (StatusCode::OK, Json(json!({ "items": [agent("coder-01")] }))),
+          ("GET", "/role-agents/coder-01") => (StatusCode::OK, Json(agent("coder-01"))),
           ("POST", "/role-agents") if body["label"] == "taken" => (
             StatusCode::CONFLICT,
             Json(json!({ "code": "label-taken", "error": "coder-01 is shown by that label" })),
@@ -218,8 +219,8 @@ async fn each_entry_asks_its_route_and_a_refusal_names_the_step_past_it() {
     routes,
     [
       ("GET".to_owned(), "/role-agents"),
-      ("GET".to_owned(), "/role-agents"),
-      ("GET".to_owned(), "/role-agents"),
+      ("GET".to_owned(), "/role-agents/coder-01"),
+      ("GET".to_owned(), "/role-agents/nobody"),
       ("POST".to_owned(), "/role-agents"),
       ("POST".to_owned(), "/role-agents"),
       ("PATCH".to_owned(), "/role-agents/coder-01"),

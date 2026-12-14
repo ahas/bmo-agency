@@ -52,8 +52,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   owner's alone and takes two calls (「Removing a repository」). From a shell, `bmo repository add <name> --path
   <base checkout>` adds one — `--label` names what the console and the agent list show it by, and `--umbrella`
   marks it an umbrella — and `bmo repository remove <name>` takes one away; each asks the same route and prints
-  what it wrote or the route's refusal, and the checkout and the deploy tree on disk stand as they were. A
-  supervisor's session runs both with its session token, holding no control token.
+  what it wrote or the route's refusal, and the checkout and the deploy tree on disk stand as they were.
+  `bmo repository list`, `show <name>` and `set <name> --set field=value` read and change them. A supervisor's
+  session runs these with its session token, holding no control token.
 - **A repository keeps no log of its own.** It is a place, so what ran in it is its jobs' runs, each with its
   own log; its jobs are listed by repository, newest first, and a screen shows the log of its job going, else
   of its latest.
@@ -71,9 +72,13 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   the token of a supervisor of an account; any other, a job's or a seat's among them, is refused 403
   `addition-withheld`. The add acts for that account, needs `repositories.manage` as its own add does, and files
   the row under it, so work is filed on the repository at once. It names the repository's name, path, label and
-  umbrella alone, every other field being set from the console. Its path, links followed, stands on the account's
-  own ground (`docs/account-isolation.md`, 「Every other account reaches its own ground」), else 403
-  `path-outside-ground`; a platform administrator's account names any path.
+  umbrella alone. Its path, links followed, stands on the account's own ground (`docs/account-isolation.md`,
+  「Every other account reaches its own ground」), else 403 `path-outside-ground`; a platform administrator's
+  account names any path.
+- **A supervisor's session changes its account's repositories.** The same token changes one as that account's
+  change in the console is judged, naming `path`, `label`, `umbrella`, `preamble` and `rules` alone, a path
+  judged as the add's. Every other field is the console's, `devCommand` and `prefixDocuments` among them, since
+  agency runs the one and reads the other as its own user, outside the account's isolation.
 
 ## Removing a repository
 

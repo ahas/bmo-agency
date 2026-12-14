@@ -8,7 +8,8 @@
 use reqwest::Method;
 use serde_json::{Map, Value};
 
-use super::{Answer, CONTROL_TOKEN, VerbError, control_call, control_token};
+use super::{Answer, CONTROL_TOKEN, VerbError, control_call, control_or_run_token, control_token};
+use crate::lines::token::TOKEN_VARIABLE;
 
 /// One collection the grammar works: the word it is called by, the server's path for it, and the field a new row
 /// is named by in the add's body.
@@ -17,6 +18,10 @@ pub struct Collection {
   pub noun: &'static str,
   pub path: &'static str,
   pub name_field: &'static str,
+  /// The field of the list route's answer the rows stand under.
+  pub rows: &'static str,
+  /// The steps whose routes take a run's session token beside the control token.
+  pub run_steps: &'static [&'static str],
 }
 
 /// The role agents, the seats a role's work runs on.
@@ -24,6 +29,8 @@ pub const ROLE_AGENTS: Collection = Collection {
   noun: "role-agent",
   path: "/role-agents",
   name_field: "name",
+  rows: "items",
+  run_steps: &["list", "show"],
 };
 
 /// The roles, in the order they are listed in.
@@ -31,6 +38,8 @@ pub const ROLES: Collection = Collection {
   noun: "role",
   path: "/roles",
   name_field: "name",
+  rows: "roles",
+  run_steps: &["list", "show"],
 };
 
 /// The repositories' registrations.
@@ -38,6 +47,8 @@ pub const REPOSITORIES: Collection = Collection {
   noun: "repository",
   path: "/repositories",
   name_field: "name",
+  rows: "items",
+  run_steps: &["list", "show", "set"],
 };
 
 /// The supervisors' agency halves: read and changed here; one is added and removed through the receiver, which
@@ -46,6 +57,8 @@ pub const SUPERVISORS: Collection = Collection {
   noun: "supervisor",
   path: "/supervisors",
   name_field: "name",
+  rows: "items",
+  run_steps: &["list", "show"],
 };
 
 /// One step of the grammar.
@@ -81,12 +94,34 @@ pub fn fields(pairs: &[String]) -> Result<Map<String, Value>, String> {
   Ok(fields)
 }
 
+// The token the step `verb` is asked with; a step whose route takes no run's session token is refused to a
+// process holding no control token.
+fn token_for(collection: Collection, verb: &str) -> Result<String, VerbError> {
+  let noun = collection.noun;
+  let runs = collection.run_steps.contains(&verb);
+  let token = if runs { control_or_run_token() } else { control_token() };
+
+  token.ok_or_else(|| {
+    VerbError::Refused(if runs {
+      format!("{noun} {verb}: neither {CONTROL_TOKEN} nor {TOKEN_VARIABLE} is set in this process.")
+    } else {
+      format!(
+        "{noun} {verb}: a session token does not take this step; it is the console's or the platform operator's."
+      )
+    })
+  })
+}
+
 /// One step on a collection, answered as the lines the shell prints, or the route's refusal with the step that
 /// gets past it where the route names one.
 pub async fn run(collection: Collection, step: Step) -> Result<Answer, VerbError> {
   let noun = collection.noun;
-  let Some(token) = control_token() else {
-    return Err(VerbError::Refused(format!("{noun}: {CONTROL_TOKEN} is not set in this process.")));
+  let token = match &step {
+    Step::List => token_for(collection, "list")?,
+    Step::Show(_) => token_for(collection, "show")?,
+    Step::Add(..) => token_for(collection, "add")?,
+    Step::Set(..) => token_for(collection, "set")?,
+    Step::Remove(_) => token_for(collection, "remove")?,
   };
   let named = match &step {
     Step::List => None,
@@ -169,7 +204,7 @@ pub fn answered(
   }
 
   let lines = match step {
-    Step::List => listed(answer.as_ref()),
+    Step::List => listed(collection, answer.as_ref()),
     Step::Show(_) | Step::Add(..) | Step::Set(..) => {
       vec![serde_json::to_string_pretty(&answer.unwrap_or(Value::Null)).unwrap_or_default()]
     }
@@ -180,11 +215,11 @@ pub fn answered(
 }
 
 // A list's rows, one line each: the row's name, and beside it what tells one row from another at a glance.
-fn listed(answer: Option<&Value>) -> Vec<String> {
+fn listed(collection: Collection, answer: Option<&Value>) -> Vec<String> {
   let rows: Vec<&Value> = match answer {
     Some(Value::Array(rows)) => rows.iter().collect(),
     Some(Value::Object(page)) => page
-      .get("items")
+      .get(collection.rows)
       .and_then(Value::as_array)
       .map(|rows| rows.iter().collect())
       .unwrap_or_default(),
@@ -247,9 +282,7 @@ pub enum Road {
 /// step past it.
 pub async fn road(collection: Collection, change: Road) -> Result<Answer, VerbError> {
   let noun = format!("{} road", collection.noun);
-  let Some(token) = control_token() else {
-    return Err(VerbError::Refused(format!("{noun}: {CONTROL_TOKEN} is not set in this process.")));
-  };
+  let token = token_for(collection, "road")?;
   let row = match &change {
     Road::Add { row, .. } | Road::Set { row, .. } | Road::Remove { row, .. } | Road::Move { row, .. } => {
       row.trim()
@@ -321,9 +354,7 @@ pub async fn road(collection: Collection, change: Road) -> Result<Answer, VerbEr
 /// row is answered as it then stands.
 pub async fn moved(collection: Collection, name: &str, to: usize) -> Result<Answer, VerbError> {
   let noun = format!("{} move", collection.noun);
-  let Some(token) = control_token() else {
-    return Err(VerbError::Refused(format!("{noun}: {CONTROL_TOKEN} is not set in this process.")));
-  };
+  let token = token_for(collection, "move")?;
   let name = name.trim();
 
   if name.is_empty()

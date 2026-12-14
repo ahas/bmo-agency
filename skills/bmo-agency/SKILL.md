@@ -19,6 +19,23 @@ Agency supplies, delivers and controls agents. Its tools reach you two ways:
 
 Never reach agency's routes by hand: every step here is one of these tools or a `bmo` command.
 
+Your shell holds your session token and no control token. These commands work with it, each reaching what your
+account reaches:
+
+| Command | Does |
+|---|---|
+| `bmo repository list`, `bmo repository show <name>` | reads your account's repositories |
+| `bmo repository add <name> --path <base checkout>` (`--label <label>`, `--umbrella`) | registers one under your account |
+| `bmo repository set <name> --set field=value` | changes its `path`, `label`, `umbrella`, `preamble` or `rules`; every other field is the console's |
+| `bmo role list`, `bmo role show <name>` | reads the roles, each with your account's agents |
+| `bmo role-agent list`, `bmo role-agent show <name>` | reads your account's agents |
+| `bmo supervisor list`, `bmo supervisor show <name>` | reads your account's supervisors |
+
+Every other step of `bmo role`, `bmo role-agent` and `bmo supervisor` is the console's or the platform
+operator's; an agent's roads and a supervisor's chat-service accounts change with the tools below. Removing a
+repository (`bmo repository remove`) and deploying are open only to a session that holds their capability, else
+they are the operator's.
+
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
 | `agency/file_item` | Files an item in the job service, with the turn's own words as its conversation. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels` |
@@ -298,8 +315,12 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | Refusal | What to do |
 |---|---|
 | `unknown-repository` | Run `bmo repository list` and name the repository exactly as printed; register one it does not print with `bmo repository add`. |
-| `addition-withheld` (`bmo repository add`: "A session token adds a repository only …") | Only a supervisor of an account registers one: ask such a supervisor, or have it added from the console's repository tab. |
-| `path-outside-ground` (`bmo repository add`: "The path is not on your account's own ground …") | Name a directory under your account's isolation home or an agent's work folder by its absolute path; clone a checkout standing elsewhere there first. |
+| `addition-withheld` (`bmo repository add` or `set`: "A session token adds or changes a repository only …") | Only a supervisor of an account does: ask such a supervisor, or have it done on the console's repository tab. |
+| `run-withheld` (a `list` or `show`: "Only a supervisor of an account may do this with a session token") | Ask a supervisor of an account, or have it read in the console. |
+| "a session token does not take this step" | The step is the console's or the platform operator's; tell the asker so. |
+| "A run … alone: set <field> from the console." (`bmo repository add` or `set`) | Leave that field out; where it must change, it is changed in the console. |
+| `forbidden` (`bmo repository set`) | The repository is not one your account changes, or your account may change none; tell the asker so. |
+| `path-outside-ground` (`bmo repository add` or `set`: "The path is not on your account's own ground …") | Name a directory under your account's isolation home or an agent's work folder by its absolute path; clone a checkout standing elsewhere there first. |
 | `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>`, or a stage's `agent-<stage>`/`model-<stage>`, from the agents the sentence lists. |
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
 | `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |

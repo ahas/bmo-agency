@@ -45,14 +45,24 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   any of them, is answered 401, as is any such bearer on a path no route answers.
 - **A client reads the port from the data root's `env/agency.env`** where its own environment names none.
 - **A route a run calls for itself also takes the run's session token,** the `BMO_MCP_TOKEN` the tool host
-  issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
+  issued the run's program (`docs/tools.md`, 「The session record」), since a run's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer
   token, and the route answers for the record's holder alone, by its name and the capabilities the record
-  holds. `POST /borrowings`, `POST /work-done`, `POST /repositories` and `DELETE /repositories/{repositoryName}`
-  are the four such routes. A session token on any other route, one the host does not know, or one the host
-  cannot be asked about is answered 401. On these four the run's own tuple judges the call as well
-  (`docs/account-isolation.md`, 「Relations」): the run must be open and act for an owner who holds what the
-  route needs, else 403 `run-ended` or `run-not-acting`.
+  holds. These routes take it:
+  - `POST /borrowings` and `POST /work-done`, a job's own calls;
+  - `GET` and `POST /repositories`, and `GET`, `PATCH` and `DELETE /repositories/{repositoryName}`;
+  - `GET /roles`, `GET /roles/{roleName}`, `GET /role-agents`, `GET /role-agents/{agentName}`,
+    `GET /supervisors` and `GET /supervisors/{supervisorName}`.
+
+  A session token on any other route is judged as a unit's key, which it is none of, and refused 401 or 403, as
+  is one the host does not know or cannot be asked about. On each of these routes the run's own tuple judges the
+  call as well (`docs/account-isolation.md`, 「Relations」): the run must be open and act for an owner who holds
+  what the route needs, else 403 `run-ended` or `run-not-acting`.
+- **On the repository, role, role agent and supervisor routes, a removal aside, a session token acts as its
+  supervisor's account,** whatever `Owner-Key` or `Owner-Role` it carries, and reaches what that account reaches
+  (「Who a caller acts for」). A holder that is no supervisor of an account, a job's or a seat's token among them,
+  is refused 403 `run-withheld` on a read and `addition-withheld` on a repository's add or change. A read of a
+  role keeps the agents that account reaches alone.
 - **A unit also calls under its key,** `Authorization: Bearer <key>`: the account service answers which unit the key
   belongs to and whether it holds `viewer` (a GET) or `editor` (any other method) on `agency/route:<first path
   segment>`, and, where the call names a person with `Owner-Key`, `act_for` on that person's `agency/user:<id>`.
@@ -99,7 +109,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   `Owner-Role`, `administrator` or `member`, the same headers it sets on every call it relays.
 - **A caller carrying neither header is a service of the deployment** — a unit under its key, a tool, a job, the shell —
   and keeps every route's present behaviour on the routes its key holds the door of (`docs/account-isolation.md`,
-  「A unit's key」). It reaches every row of such a route; no call is the platform's by naming no one.
+  「A unit's key」). It reaches every row of such a route; no call is the platform's by naming no one. A run's
+  session token is never the service's (「The control port」).
 - **A call the server makes on its own boundary is the service's call,** made on the control token it answers its
   callers with and judged as any outside caller's would be. Its refusal comes back with the machine-read code the
   route answered by, beside its sentence, so the calling module can act on which rule stopped it — the ordered take
@@ -534,6 +545,7 @@ performs.
 | GET | `/roles/{roleName}/sessions` | The sessions the role's runs opened, newest first. |
 | GET | `/role-agents` | Every agent of every role the caller reaches, by role and name, or one role's. |
 | POST | `/role-agents` | Add an agent to a role. |
+| GET | `/role-agents/{agentName}` | One agent, as the list answers it; 404 for one the caller does not reach. |
 | PATCH | `/role-agents/{agentName}` | Change any field of an agent. |
 | DELETE | `/role-agents/{agentName}` | Remove an agent that carries no run. |
 | POST | `/role-agents/{agentName}/roads` | Add one road to an agent's list, at a position. |
@@ -2275,6 +2287,10 @@ new login the same way where it names neither, a name another account here holds
   by `repositories.manage`. Its body names `name`, `path`, `label` and `umbrella` alone, any other field refused
   400 with that field's name. Its path is stored with links followed and must stand in one of the account's
   ground folders, else 403 `path-outside-ground`, unless the account is a platform administrator's.
+- **A run's session token changes a repository** as its supervisor's account does in the console, so another
+  account's row is refused 403 `forbidden`. Its body names `path`, `label`, `umbrella`, `preamble` and `rules`
+  alone, any other field refused 400 with that field's name, and a path it names is judged and stored as the
+  add's.
 - **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's or a
   unit key's call carrying no `Owner-Key` or one whose `Owner-Key` names a person the relations answer `admin` on the
   platform (「Who a caller acts for」), whatever its `Owner-Role`, or a run's session token whose holder holds the capability
@@ -3800,7 +3816,7 @@ input, so `bmo` finds it from any directory.
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
 | `job done` | `[--live-check <what>]…`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
-| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN`; it is refused where it holds neither | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
+| `repository` | `list`, `show <name>`, `set <name> --set field=value …`, `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN`; it is refused where it holds neither | the service's `/repositories` and `/repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
 | `run list` | `--json`, or `--full` for every row whole | the store, herdr, and the machine's proc files |
 | `run say` | `<kind>:<id>` — `session:`, `job:`, `repository:` or `worker:` — `--words <text>`, `--file <path>` repeated, `--by <name>` | the server's words routes |
 | `run stop` | `<kind>:<id>` — `unit:`, `execution:` or `item:` — `--why <reason>` for an item, `--all`, or no target to list what is running | the store, herdr and systemd |

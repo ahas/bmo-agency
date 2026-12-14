@@ -266,6 +266,11 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   (bmo-web's `docs/verbs.md`), and `repositories.remove`, which a repository is removed under
   (`docs/repositories.md`, 「Removing a repository」), stand in the record of a supervisor of an account the relations answer
   `admin` on the platform (`docs/account-isolation.md`, 「Relations」), and in no other person's supervisor's (`docs/person-nodes.md`, 「Who reaches a node」).
+- **Some shell verbs stay closed to a supervisor's session,** which holds no control token. `bmo run say` speaks
+  into any run with no rule per target; a supervisor reaches its jobs through `agency/rewrite_item`,
+  `agency/review_job` and `agency/stop_job`, and a room through `bmo/say`. `bmo supervisor reset` is the owner's
+  and the console's, and would end the very session that asks. A verb's event relays publish as the deployment,
+  and the server catches up on its next pass.
 - **Every supervisor's program is handed the same servers,** whatever its scope and shape: the tool host's
   namespaces, the job service's plugin and agency's own, so every supervisor reads the queue, files items,
   assigns a worker and launches an item's job (`docs/launch-lines.md`, 「What a line's program is allowed,

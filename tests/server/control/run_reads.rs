@@ -2,13 +2,15 @@
 //! its supervisor's account alone, whatever headers it sends, changes that account's repositories in the fields a
 //! run may set, and changes nothing of the roles, agents and supervisors.
 
+use std::process::{Command, Stdio};
+
 use reqwest::Method;
 use serde_json::{Value, json};
 
 use super::repository_addition::{chain, session_host};
 use super::repository_removal::open_runs;
 use crate::support::scratch::Scratch;
-use crate::support::standing;
+use crate::support::{binary, standing};
 
 const TOKEN: &str = "secret";
 
@@ -102,6 +104,25 @@ impl Stood {
     let status = answer.status().as_u16();
 
     (status, answer.json().await.unwrap_or(Value::Null))
+  }
+
+  /// The shell verb run with the session token `person-token` and no control token: whether it succeeded, what it
+  /// printed and what it refused with.
+  fn verb(&self, words: &[&str]) -> (bool, String, String) {
+    let output = Command::new(binary::path("bmo-agency"))
+      .args(words)
+      .env_clear()
+      .env("HOME", self.home.path())
+      .env("PATH", std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned()))
+      .env("BMO_DATA_DIR", self.home.path().join("data"))
+      .env("AGENCY_CONTROL_PORT", self.server.port.to_string())
+      .env("BMO_MCP_TOKEN", "person-token")
+      .stdin(Stdio::null())
+      .output()
+      .unwrap();
+    let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+
+    (output.status.success(), said(&output.stdout), said(&output.stderr))
   }
 
   async fn read(&self, path: &str, keyed: Option<i64>) -> (u16, Value) {
@@ -305,4 +326,49 @@ async fn a_supervisors_run_changes_its_own_accounts_repository_in_the_fields_a_r
   }
 
   assert_eq!(stood.row("mine").await, kept, "a refused change writes nothing");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_shell_verbs_of_a_supervisors_run_take_the_steps_its_session_token_takes() {
+  let stood = Stood::new().await;
+
+  for (words, printed) in [
+    (&["repository", "list"][..], "mine"),
+    (&["repository", "show", "mine"], r#""name": "mine""#),
+    (&["repository", "set", "mine", "--set", "label=Shell"], r#""label": "Shell""#),
+    (&["role", "list"], "worker"),
+    (&["role", "show", "worker"], r#""name": "worker-mine""#),
+    (&["role-agent", "list"], "worker-mine"),
+    (&["role-agent", "show", "worker-mine"], r#""name": "worker-mine""#),
+    (&["supervisor", "list"], "person-bmo"),
+    (&["supervisor", "show", "person-bmo"], r#""name": "person-bmo""#),
+  ] {
+    let (ran, out, refused) = stood.verb(words);
+
+    assert!(ran, "{words:?}: {refused}");
+    assert!(out.contains(printed), "{words:?}: {out}");
+    assert!(!out.contains("theirs") && !out.contains("other-bmo"), "{words:?}: {out}");
+  }
+
+  assert_eq!(stood.row("mine").await["label"], "Shell");
+
+  for words in [
+    &["role", "set", "worker", "--set", "label=Refused"][..],
+    &["role", "add", "extra"],
+    &["role", "remove", "worker"],
+    &["role", "move", "worker", "0"],
+    &["role-agent", "set", "worker-mine", "--set", "label=Refused"],
+    &["role-agent", "road", "remove", "worker-mine", "0"],
+    &["supervisor", "set", "person-bmo", "--set", "label=Refused"],
+  ] {
+    let (ran, out, refused) = stood.verb(words);
+
+    assert!(!ran, "{words:?}: {out}");
+    assert!(
+      refused.contains(
+        "a session token does not take this step; it is the console's or the platform operator's."
+      ),
+      "{words:?}: {refused}"
+    );
+  }
 }

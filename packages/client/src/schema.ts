@@ -1928,7 +1928,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every supervisor the caller reaches, each with the account that owns it. */
+        /** Every supervisor the caller reaches, each with the account that owns it. A run's session token takes it. */
         get: operations["listSupervisors"];
         put?: never;
         /** Register a supervisor; it is given its brain. */
@@ -1946,7 +1946,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One supervisor: its road, warming, threshold, gates, voice. */
+        /** One supervisor: its road, warming, threshold, gates, voice. A run's session token takes it. */
         get: operations["getSupervisor"];
         put?: never;
         post?: never;
@@ -2226,7 +2226,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every role, every bundle a role may give and every line a role may name. */
+        /** Every role, every bundle a role may give and every line a role may name. A run's session token takes it. */
         get: operations["listRoles"];
         put?: never;
         /** Add a role. */
@@ -2245,7 +2245,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One role, with how many of its runs go and wait. */
+        /** One role, with how many of its runs go and wait. A run's session token takes it. */
         get: operations["getRole"];
         put?: never;
         post?: never;
@@ -2298,7 +2298,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every agent of every role the caller reaches, by role and name, or one role's. */
+        /** Every agent of every role the caller reaches, by role and name, or one role's. A run's session token takes it. */
         get: operations["listRoleAgents"];
         put?: never;
         /** Add an agent to a role. */
@@ -2507,7 +2507,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One agent of a role. */
+        /** One agent of a role. A run's session token takes it. */
         get: operations["getRoleAgent"];
         put?: never;
         post?: never;
@@ -2578,7 +2578,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every repository the caller reaches. */
+        /** Every repository the caller reaches. A run's session token takes it. */
         get: operations["listRepositories"];
         put?: never;
         /** Add a repository. */
@@ -2596,7 +2596,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One repository: checkouts, node, prefix documents, preamble, rules, pin. */
+        /** One repository: checkouts, node, prefix documents, preamble, rules, pin. A run's session token takes it. */
         get: operations["getRepository"];
         put?: never;
         post?: never;
@@ -2604,7 +2604,7 @@ export interface paths {
         delete: operations["deleteRepository"];
         options?: never;
         head?: never;
-        /** Change a repository: fields, checkouts, node placement, pin, sampling. */
+        /** Change a repository: fields, checkouts, node placement, pin, sampling. A run's session token takes it. */
         patch: operations["changeRepository"];
         trace?: never;
     };

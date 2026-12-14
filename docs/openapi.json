@@ -7845,7 +7845,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "Every supervisor the caller reaches, each with the account that owns it.",
+        "summary": "Every supervisor the caller reaches, each with the account that owns it. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -7930,7 +7930,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "One supervisor: its road, warming, threshold, gates, voice.",
+        "summary": "One supervisor: its road, warming, threshold, gates, voice. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9167,7 +9167,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "Every role, every bundle a role may give and every line a role may name.",
+        "summary": "Every role, every bundle a role may give and every line a role may name. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9277,7 +9277,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "One role, with how many of its runs go and wait.",
+        "summary": "One role, with how many of its runs go and wait. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9539,7 +9539,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "Every agent of every role the caller reaches, by role and name, or one role's.",
+        "summary": "Every agent of every role the caller reaches, by role and name, or one role's. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -10479,7 +10479,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "One agent of a role.",
+        "summary": "One agent of a role. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -10880,7 +10880,7 @@
         "tags": [
           "repositories"
         ],
-        "summary": "Every repository the caller reaches.",
+        "summary": "Every repository the caller reaches. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -10979,7 +10979,7 @@
         "tags": [
           "repositories"
         ],
-        "summary": "One repository: checkouts, node, prefix documents, preamble, rules, pin.",
+        "summary": "One repository: checkouts, node, prefix documents, preamble, rules, pin. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -11019,7 +11019,7 @@
         "tags": [
           "repositories"
         ],
-        "summary": "Change a repository: fields, checkouts, node placement, pin, sampling.",
+        "summary": "Change a repository: fields, checkouts, node placement, pin, sampling. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",

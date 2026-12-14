@@ -400,17 +400,8 @@ impl Agency {
     self.answered(request).await
   }
 
-  // `GET /role-agents` holds every agent, and no route answers one alone, so the one named is picked from it.
   async fn show(&self, name: &str) -> Result<Value, Refusal> {
-    let listed = self.list(None).await?;
-    let found = listed["items"].as_array().into_iter().flatten().find(|agent| agent["name"] == name);
-
-    found.cloned().ok_or_else(|| Refusal::Answered {
-      status: 404,
-      code: Some("not-found".to_owned()),
-      field: None,
-      error: format!("No agent is named {name}."),
-    })
+    self.answered(self.request(Method::GET, &["role-agents", name])).await
   }
 
   // The route's answer, its JSON, or `null` where it answered no body; a refusal with agency's status, code and
