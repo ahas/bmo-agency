@@ -1502,6 +1502,7 @@ async fn rests(scratch: &Scratch, login: &str) {
 async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_role_s_seats() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = unnamed_on_two_logins(&scratch, home.path()).await;
 
   rests(&scratch, "default").await;
@@ -1536,6 +1537,7 @@ async fn a_job_whose_stage_names_no_agent_falls_back_to_the_next_login_of_its_ro
 async fn a_job_waiting_on_every_login_goes_out_as_a_later_one_reopens() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
   let ground = unnamed_on_two_logins(&scratch, home.path()).await;
 
   rests(&scratch, "default").await;
