@@ -945,14 +945,6 @@ fn road_position(call: &Call, name: &str, length: usize) -> Result<usize, Refuse
     .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("{name} holds no road at that position.")))
 }
 
-// Whether a list holds this road already: the same provider, account and model.
-fn holds_road(roads: &[Entry], road: &Entry, besides: Option<usize>) -> bool {
-  roads.iter().enumerate().any(|(at, held)| {
-    Some(at) != besides
-      && (&held.provider, &held.account, &held.model) == (&road.provider, &road.account, &road.model)
-  })
-}
-
 /// `POST /supervisors/{supervisorName}/roads`: one road added to a supervisor's list at a position, last where none
 /// is named (docs/supervisors.md, 「What a supervisor row holds」).
 pub struct SupervisorRoadAdd;
@@ -968,7 +960,7 @@ impl Route for SupervisorRoadAdd {
     let road = supervisor_road(call.ground(), &held, &body).await?;
     let mut roads = held.ranked();
 
-    if holds_road(&roads, &road, None) {
+    if order::held_twice(&roads, &road, None) {
       return Err(bad("provider", format!("{name} already holds that road.")));
     }
 
@@ -1003,17 +995,10 @@ impl Route for SupervisorRoadChange {
     let held = supervisors::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
     let mut roads = held.ranked();
     let at = road_position(&call, &name, roads.len())?;
-    let mut merged = serde_json::to_value(&roads[at]).unwrap_or(Value::Null);
-
-    if let (Some(merged), Some(asked)) = (merged.as_object_mut(), body.as_object()) {
-      for (key, value) in asked {
-        merged.insert(key.clone(), value.clone());
-      }
-    }
-
+    let merged = order::merged_with(&roads[at], &body);
     let road = supervisor_road(call.ground(), &held, &merged).await?;
 
-    if holds_road(&roads, &road, Some(at)) {
+    if order::held_twice(&roads, &road, Some(at)) {
       return Err(bad("provider", format!("{name} already holds that road.")));
     }
 

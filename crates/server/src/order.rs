@@ -16,6 +16,27 @@ use crate::places::Ground;
 use crate::repositories::Pin;
 use cache_siren::{FULL, Slot};
 
+/// Whether a list holds this road already: the same provider, account and model, the one at `besides` aside.
+pub fn held_twice(roads: &[Entry], road: &Entry, besides: Option<usize>) -> bool {
+  roads.iter().enumerate().any(|(at, held)| {
+    Some(at) != besides
+      && (&held.provider, &held.account, &held.model) == (&road.provider, &road.account, &road.model)
+  })
+}
+
+/// A held road as JSON with every field a body names written over it.
+pub fn merged_with(held: &Entry, body: &Value) -> Value {
+  let mut merged = serde_json::to_value(held).unwrap_or(Value::Null);
+
+  if let (Some(merged), Some(asked)) = (merged.as_object_mut(), body.as_object()) {
+    for (key, value) in asked {
+      merged.insert(key.clone(), value.clone());
+    }
+  }
+
+  merged
+}
+
 /// One entry of an order: a provider and what the row runs on there.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

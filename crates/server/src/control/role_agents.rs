@@ -966,6 +966,18 @@ fn position(call: &Call) -> Result<usize, Refused> {
     .ok_or_else(|| unprocessable("position: a whole number counted from 0."))
 }
 
+// Refused where a list of this length holds no road at the position.
+fn road_at(agent: &RoleAgent, at: usize, len: usize) -> Result<(), Refused> {
+  if at >= len {
+    return Err(Refused::new(
+      StatusCode::NOT_FOUND,
+      format!("{} holds no road at position {at}.", agent.name),
+    ));
+  }
+
+  Ok(())
+}
+
 // The agent a road route names and its role, held for its change.
 async fn road_target(
   db: &sea_orm::DatabaseConnection,
@@ -1020,14 +1032,6 @@ pub fn roads_set(agent: &mut RoleAgent, roads: Vec<order::Entry>) {
   agent.fallbacks = roads.collect();
 }
 
-// Whether a list holds this road twice: the same provider, account and model.
-fn held_twice(roads: &[order::Entry], road: &order::Entry, besides: Option<usize>) -> bool {
-  roads.iter().enumerate().any(|(at, held)| {
-    Some(at) != besides
-      && (&held.provider, &held.account, &held.model) == (&road.provider, &road.account, &road.model)
-  })
-}
-
 // The agent written with its roads changed, answered as the routes answer an agent, with the branch its running
 // work takes (docs/change-branches.md).
 async fn roads_written(
@@ -1048,6 +1052,23 @@ async fn roads_written(
   Ok(answer(StatusCode::OK, shown))
 }
 
+// A road route's change kept: the list set on the agent, filed under its caller, written, and the queue told.
+async fn roads_kept(
+  call: Call,
+  acting: Acting,
+  mut agent: RoleAgent,
+  role: &AgentRole,
+  roads: Vec<order::Entry>,
+) -> Result<Response, Refused> {
+  roads_set(&mut agent, roads);
+  filed(call.ground(), acting, &mut agent).await?;
+
+  let written = roads_written(call.store(), call.events(), role, &agent).await;
+
+  queue_told(&call);
+  written
+}
+
 /// `POST /role-agents/{agentName}/roads`: one road added to an agent's list at a position, last where none is
 /// named.
 pub struct RoleAgentRoadAdd;
@@ -1059,12 +1080,12 @@ impl Route for RoleAgentRoadAdd {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let (agent, role) = road_target(call.store(), &name).await?;
     let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let entry = road_judged(call.ground(), &agent, &body).await?;
     let mut roads = agent.roads();
 
-    if held_twice(&roads, &entry, None) {
+    if order::held_twice(&roads, &entry, None) {
       return Err(unprocessable(format!("{} already holds the road {}.", agent.name, road_words(&entry))));
     }
 
@@ -1077,14 +1098,8 @@ impl Route for RoleAgentRoadAdd {
     };
 
     roads.insert(at, entry);
-    roads_set(&mut agent, roads);
     // The same caller who may change the agent changes its roads: its owner's own, or the unit's head.
-    filed(call.ground(), acting, &mut agent).await?;
-
-    let written = roads_written(call.store(), call.events(), &role, &agent).await;
-
-    queue_told(&call);
-    written
+    roads_kept(call, acting, agent, &role, roads).await
   }
 }
 
@@ -1101,38 +1116,21 @@ impl Route for RoleAgentRoadChange {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let (agent, role) = road_target(call.store(), &name).await?;
     let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let at = position(&call)?;
     let mut roads = agent.roads();
-    let Some(held) = roads.get(at).cloned() else {
-      return Err(Refused::new(
-        StatusCode::NOT_FOUND,
-        format!("{} holds no road at position {at}.", agent.name),
-      ));
-    };
-    let mut merged = serde_json::to_value(&held).unwrap_or(Value::Null);
+    road_at(&agent, at, roads.len())?;
 
-    if let (Some(merged), Some(asked)) = (merged.as_object_mut(), body.as_object()) {
-      for (key, value) in asked {
-        merged.insert(key.clone(), value.clone());
-      }
-    }
-
+    let merged = order::merged_with(&roads[at], &body);
     let entry = road_judged(call.ground(), &agent, &merged).await?;
 
-    if held_twice(&roads, &entry, Some(at)) {
+    if order::held_twice(&roads, &entry, Some(at)) {
       return Err(unprocessable(format!("{} already holds the road {}.", agent.name, road_words(&entry))));
     }
 
     roads[at] = entry;
-    roads_set(&mut agent, roads);
-    filed(call.ground(), acting, &mut agent).await?;
-
-    let written = roads_written(call.store(), call.events(), &role, &agent).await;
-
-    queue_told(&call);
-    written
+    roads_kept(call, acting, agent, &role, roads).await
   }
 }
 
@@ -1147,26 +1145,14 @@ impl Route for RoleAgentRoadRemove {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let (agent, role) = road_target(call.store(), &name).await?;
     let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let at = position(&call)?;
     let mut roads = agent.roads();
 
-    if at >= roads.len() {
-      return Err(Refused::new(
-        StatusCode::NOT_FOUND,
-        format!("{} holds no road at position {at}.", agent.name),
-      ));
-    }
-
+    road_at(&agent, at, roads.len())?;
     roads.remove(at);
-    roads_set(&mut agent, roads);
-    filed(call.ground(), acting, &mut agent).await?;
-
-    let written = roads_written(call.store(), call.events(), &role, &agent).await;
-
-    queue_told(&call);
-    written
+    roads_kept(call, acting, agent, &role, roads).await
   }
 }
 
@@ -1182,17 +1168,12 @@ impl Route for RoleAgentRoadMove {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
-    let (mut agent, role) = road_target(call.store(), &name).await?;
+    let (agent, role) = road_target(call.store(), &name).await?;
     let acting = roads_open(call.shared_ground(), Acting::of(&call).await?, &agent).await?;
     let at = position(&call)?;
     let mut roads = agent.roads();
 
-    if at >= roads.len() {
-      return Err(Refused::new(
-        StatusCode::NOT_FOUND,
-        format!("{} holds no road at position {at}.", agent.name),
-      ));
-    }
+    road_at(&agent, at, roads.len())?;
 
     let to = body
       .get("to")
@@ -1205,13 +1186,7 @@ impl Route for RoleAgentRoadMove {
     let moved = roads.remove(at);
 
     roads.insert(to, moved);
-    roads_set(&mut agent, roads);
-    filed(call.ground(), acting, &mut agent).await?;
-
-    let written = roads_written(call.store(), call.events(), &role, &agent).await;
-
-    queue_told(&call);
-    written
+    roads_kept(call, acting, agent, &role, roads).await
   }
 }
 
