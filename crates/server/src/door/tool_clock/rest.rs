@@ -27,8 +27,8 @@ use serde_json::{Value, json};
 use super::super::stall::{StallChange, StallClock};
 use super::{
   Answered, Call, CallVerdict, ClockEvent, ClockNote, FinishedRun, LogRead, Progress, SHELL, SilentCall,
-  ToolClock, ToolUse, awaited_work, holds_listener, idle_percent, made_progress, on_output, read_activity,
-  scan, work_progress,
+  ToolClock, ToolUse, awaited_work, cpu_read, holds_listener, idle_percent, made_progress, on_output,
+  read_activity, scan, work_progress,
 };
 use crate::turn_waits::LogFacts;
 
@@ -177,15 +177,7 @@ impl RestClock {
         continue;
       }
 
-      for proc in &owned {
-        if call.cpu.get(&proc.pid).is_none_or(|cpu| proc.cpu > *cpu) {
-          call.last_progress_at = now;
-        }
-
-        call.cpu.insert(proc.pid, proc.cpu);
-      }
-
-      call.pids = owned.iter().map(|proc| proc.pid).collect();
+      cpu_read(call, &owned, now);
       read_activity(call, &owned, now, self.watch.clock.silent.window_ms);
       made_progress(&mut self.watch.progress, call, now);
 

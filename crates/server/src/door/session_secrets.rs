@@ -16,8 +16,7 @@ use harness_providers::{Machine, SessionRecordForm};
 use policy::record_secrets::RECORD_SECRETS;
 use serde_json::Value;
 
-use crate::door::login_homes::{login_homes, records};
-use crate::door::place_run::rewrite_record;
+use crate::door::login_homes::{lines_changed, login_homes, records, remove_leftovers};
 use crate::door::record_secrets::{Readings, Source, Tally};
 
 /// Which records a reading takes by the moment each was last changed: none changed after `quiet_before`, and,
@@ -110,12 +109,7 @@ pub fn read_sessions(machine: &Machine, readings: &Readings, window: Window, wri
     };
 
     if write {
-      for leftover in leftovers {
-        match std::fs::remove_file(&leftover) {
-          Ok(()) => swept.leftovers += 1,
-          Err(why) => swept.faults.push(format!("{}: {why}", leftover.display())),
-        }
-      }
+      remove_leftovers(leftovers, &mut swept.leftovers, &mut swept.faults);
     }
 
     for path in paths {
@@ -154,22 +148,7 @@ fn read_record(
 ) -> std::io::Result<usize> {
   let mut change = |line: &[u8]| read_line(line, form, readings, &mut swept.runs, &mut swept.left);
 
-  if write {
-    return rewrite_record(path, true, &mut change);
-  }
-
-  use std::io::BufRead as _;
-
-  let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
-  let mut line = Vec::new();
-  let mut lines = 0;
-
-  while reader.read_until(b'\n', &mut line)? > 0 {
-    lines += usize::from(change(&line).is_some());
-    line.clear();
-  }
-
-  Ok(lines)
+  lines_changed(path, write, &mut change)
 }
 
 /// One line of a session record as the session reading leaves it, its line end kept, or none where it stands

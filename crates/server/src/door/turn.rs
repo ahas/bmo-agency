@@ -2277,6 +2277,25 @@ pub fn takes_words_mid_turn(provider: &str) -> bool {
     .is_some_and(|resident| resident.words_mid_turn)
 }
 
+// The turn interrupted for the reason said: overran where the watch gave that reason, else stopped.
+async fn stopped_over<W: Watch>(
+  door: &mut Door<'_, W>,
+  pane: &str,
+  said: &str,
+  overran: bool,
+  ending: &mut End,
+) -> Ending {
+  println!("{said}");
+  door.watch.note(said).await;
+  door.interrupt(pane, &door.turn.interrupt).await;
+  *ending = End::Cancelled;
+
+  let shown = door.screen(pane).await;
+  let screen = door.kept_screen(said, shown).await;
+
+  if overran { Ending::Overran { screen } } else { Ending::Stopped { screen } }
+}
+
 async fn watch_turn<W: Watch>(
   door: &mut Door<'_, W>,
   pane: &str,
@@ -2711,15 +2730,7 @@ async fn watch_turn<W: Watch>(
             }
           };
 
-          println!("{said}");
-          door.watch.note(&said).await;
-          door.interrupt(pane, &turn.interrupt).await;
-          *ending = End::Cancelled;
-
-          let shown = door.screen(pane).await;
-          let screen = door.kept_screen(&said, shown).await;
-
-          return Ok(if why.is_some() { Ending::Overran { screen } } else { Ending::Stopped { screen } });
+          return Ok(stopped_over(door, pane, &said, why.is_some(), ending).await);
         }
 
         if takes_words_mid_turn(&turn.provider) {
@@ -2879,15 +2890,7 @@ async fn watch_turn<W: Watch>(
         ),
       };
 
-      println!("{said}");
-      door.watch.note(&said).await;
-      door.interrupt(pane, &turn.interrupt).await;
-      *ending = End::Cancelled;
-
-      let shown = door.screen(pane).await;
-      let screen = door.kept_screen(&said, shown).await;
-
-      return Ok(if why.is_some() { Ending::Overran { screen } } else { Ending::Stopped { screen } });
+      return Ok(stopped_over(door, pane, &said, why.is_some(), ending).await);
     }
 
     // Past its clock the caller's policy is asked, and only its verdict cuts the turn.

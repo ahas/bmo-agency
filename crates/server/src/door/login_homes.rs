@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use harness_providers::{Machine, SessionRecordForm};
 
+use crate::door::place_run::rewrite_record;
+
 /// A login home and how its provider's program keeps its sessions' records in it.
 pub struct LoginHome {
   pub home: PathBuf,
@@ -86,6 +88,40 @@ pub fn records(LoginHome { home, records }: &LoginHome) -> Result<(Vec<PathBuf>,
     .map_err(|_| format!("{}: the pattern {} does not read", home.display(), records.pattern))?;
 
   Ok(matching(home, records.pattern, &pattern))
+}
+
+/// Each unfinished rewrite removed, counted into `count`; one that will not go is named in `faults`.
+pub fn remove_leftovers(leftovers: Vec<PathBuf>, count: &mut usize, faults: &mut Vec<String>) {
+  for leftover in leftovers {
+    match std::fs::remove_file(&leftover) {
+      Ok(()) => *count += 1,
+      Err(why) => faults.push(format!("{}: {why}", leftover.display())),
+    }
+  }
+}
+
+/// How many of a record's lines `change` changes, the record rewritten with them where `write` is asked.
+pub fn lines_changed(
+  path: &Path,
+  write: bool,
+  change: &mut dyn FnMut(&[u8]) -> Option<String>,
+) -> std::io::Result<usize> {
+  if write {
+    return rewrite_record(path, true, change);
+  }
+
+  use std::io::BufRead as _;
+
+  let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
+  let mut line = Vec::new();
+  let mut lines = 0;
+
+  while reader.read_until(b'\n', &mut line)? > 0 {
+    lines += usize::from(change(&line).is_some());
+    line.clear();
+  }
+
+  Ok(lines)
 }
 
 // Every file under `home` whose path below it the pattern matches, and every unfinished rewrite of one that a

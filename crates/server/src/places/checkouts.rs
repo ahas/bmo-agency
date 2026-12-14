@@ -4,7 +4,7 @@
 //! checkout's lock and puts the move off to the next pass.
 
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 
 use policy::agent_renames::{AGENT_RENAMES, RenamedKind};
 use store::run;
@@ -51,6 +51,25 @@ impl Installers {
   }
 }
 
+// The row of a support checkout on this machine and the name of its base; none for any other.
+async fn support_row(ground: &Ground, worker: &str) -> Result<Option<(AgentRow, String)>, String> {
+  let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
+  else {
+    return Ok(None);
+  };
+  let Some(base) = row.support_of.as_deref().map(str::trim).filter(|base| !base.is_empty()) else {
+    return Ok(None);
+  };
+
+  if row.node.is_some() {
+    return Ok(None);
+  }
+
+  let base = base.to_owned();
+
+  Ok(Some((row, base)))
+}
+
 /// A support checkout made where it is missing, before its program is stood: a worktree detached at its base
 /// checkout's main branch, the submodules first and the repository's own setup after them, or an empty folder
 /// where the base is no git checkout. What an earlier job that has ended left in it is cleared first (「A support
@@ -58,21 +77,10 @@ impl Installers {
 /// no tracked change, and no commit main does not hold — and left as it stands otherwise. A base, an umbrella's
 /// support checkout, which is the umbrella's own folder, and one on a node are left as they are.
 pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<(), String> {
-  let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
-  else {
-    return Ok(());
-  };
-  let Some(base) = row.support_of.as_deref().map(str::trim).filter(|base| !base.is_empty()) else {
-    return Ok(());
-  };
+  let Some((row, base)) = support_row(ground, worker).await? else { return Ok(()) };
   let Some(cwd) = row.cwd.as_deref().filter(|cwd| !cwd.is_empty()) else { return Ok(()) };
-
-  if row.node.is_some() {
-    return Ok(());
-  }
-
   let Some(base_row) =
-    AgentRow::checkout_named(&ground.db, base).await.map_err(|refused| refused.detail)?
+    AgentRow::checkout_named(&ground.db, &base).await.map_err(|refused| refused.detail)?
   else {
     return Ok(());
   };
@@ -141,19 +149,8 @@ pub async fn put_job_on_branch(ground: &Ground, worker: &str, item: i64) -> Resu
     return Ok(());
   }
 
-  let Some(row) = AgentRow::checkout_named(&ground.db, worker).await.map_err(|refused| refused.detail)?
-  else {
-    return Ok(());
-  };
-  let Some(base) = row.support_of.as_deref().map(str::trim).filter(|base| !base.is_empty()) else {
-    return Ok(());
-  };
-
-  if row.node.is_some() {
-    return Ok(());
-  }
-
-  let Some(base_cwd) = AgentRow::checkout_named(&ground.db, base)
+  let Some((_, base)) = support_row(ground, worker).await? else { return Ok(()) };
+  let Some(base_cwd) = AgentRow::checkout_named(&ground.db, &base)
     .await
     .map_err(|refused| refused.detail)?
     .and_then(|base_row| base_row.cwd.filter(|cwd| !cwd.is_empty()))
@@ -276,9 +273,7 @@ pub(super) fn set_up(at: &Path, installers: &Installers, discard: bool) -> Resul
     return Ok(());
   }
 
-  let whole = format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
-  let lines: Vec<&str> = whole.trim().lines().collect();
-  let said = lines[lines.len().saturating_sub(8)..].join("\n");
+  let said = last_said(&done);
 
   Err(format!(
     "{WORKTREE_SETUP_SCRIPT} failed in {} ({}):\n{said}",
@@ -311,9 +306,7 @@ fn declared_setup(at: &Path, installers: &Installers) -> Result<(), String> {
       return Ok(());
     }
   };
-  let whole = format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
-  let lines: Vec<&str> = whole.trim().lines().collect();
-  let said = lines[lines.len().saturating_sub(8)..].join("\n");
+  let said = last_said(&done);
 
   match done.status.code() {
     Some(0) => {
@@ -330,6 +323,14 @@ fn declared_setup(at: &Path, installers: &Installers) -> Result<(), String> {
       Ok(())
     }
   }
+}
+
+// The last lines a setup's run printed, what it wrote to the error stream after the rest.
+fn last_said(done: &Output) -> String {
+  let whole = format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+  let lines: Vec<&str> = whole.trim().lines().collect();
+
+  lines[lines.len().saturating_sub(8)..].join("\n")
 }
 
 // The repository's main branch, which a support worker's worktree is detached at: the branch the base

@@ -13,8 +13,7 @@ use harness_providers::{Machine, RecordDigest, SessionRecordForm};
 use policy::record_digests::RECORD_DIGESTS;
 use serde_json::Value;
 
-use crate::door::login_homes::{login_homes, records};
-use crate::door::place_run::rewrite_record;
+use crate::door::login_homes::{lines_changed, login_homes, records, remove_leftovers};
 use crate::text::REDACTED;
 
 /// What one pass over the sessions' records found and did: the homes and records it read, the records it passed
@@ -89,12 +88,7 @@ pub fn mend_digests(machine: &Machine, quiet_before: SystemTime, write: bool) ->
     };
 
     if write {
-      for leftover in leftovers {
-        match std::fs::remove_file(&leftover) {
-          Ok(()) => mended.leftovers += 1,
-          Err(why) => mended.faults.push(format!("{}: {why}", leftover.display())),
-        }
-      }
+      remove_leftovers(leftovers, &mut mended.leftovers, &mut mended.faults);
     }
 
     for path in paths {
@@ -158,22 +152,7 @@ fn mend_record(
     Some(placed)
   };
 
-  if write {
-    return rewrite_record(path, true, &mut mend);
-  }
-
-  use std::io::BufRead as _;
-
-  let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
-  let mut line = Vec::new();
-  let mut lines = 0;
-
-  while reader.read_until(b'\n', &mut line)? > 0 {
-    lines += usize::from(mend(&line).is_some());
-    line.clear();
-  }
-
-  Ok(lines)
+  lines_changed(path, write, &mut mend)
 }
 
 enum Kind {

@@ -1518,6 +1518,20 @@ pub fn review_input(kind: &str, asks: &Asks, lessons: usize, files: &Value) -> S
   input
 }
 
+// A version's source as the catalogue keeps it, and the files it carries.
+async fn source_files(
+  ground: &Ground,
+  company: &str,
+  app: &str,
+  version: &str,
+) -> Result<(Value, BTreeMap<String, String>), Fault> {
+  let source = kept_json(ground, &["source", "--company", company, app, "--version", version]).await?;
+  let files = serde_json::from_value(source["files"].clone())
+    .map_err(|why| Fault::App(AppFault::Refused(format!("the source does not read: {why}"))))?;
+
+  Ok((source, files))
+}
+
 // The account's copy of the app's version received on their PC, placed, put at home standing for the shared app,
 // pointed at and recorded — a skill's written into their skills at home instead; `how` is `self` or `unit`.
 async fn install_version(
@@ -1546,10 +1560,7 @@ async fn install_version(
   // from the version the catalogue keeps (docs/person-nodes.md, 「Shared apps」).
   if CONTENT.contains(&app.kind.as_str()) {
     if app.kind != MEMORY_PACK {
-      let source =
-        kept_json(ground, &["source", "--company", &company, &app.id, "--version", version]).await?;
-      let files: BTreeMap<String, String> = serde_json::from_value(source["files"].clone())
-        .map_err(|why| Fault::App(AppFault::Refused(format!("the source does not read: {why}"))))?;
+      let (_, files) = source_files(ground, &company, &app.id, version).await?;
       let file = if app.kind == PERSONA { PERSONA_FILE } else { PROMPT_FILE };
       let text = files
         .get(file)
@@ -1564,10 +1575,7 @@ async fn install_version(
   if app.kind == SKILL {
     let held = personal_apps::hold(account, &format!("skill:{}", app.name));
     let _held = held.lock().await;
-    let source =
-      kept_json(ground, &["source", "--company", &company, &app.id, "--version", version]).await?;
-    let files: BTreeMap<String, String> = serde_json::from_value(source["files"].clone())
-      .map_err(|why| Fault::App(AppFault::Refused(format!("the source does not read: {why}"))))?;
+    let (source, files) = source_files(ground, &company, &app.id, version).await?;
 
     crate::skills::receive(
       &ground.roots.data,
@@ -1886,8 +1894,12 @@ pub async fn update(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalo
   entry(ground, reader, id).await
 }
 
-/// The reader's copy dropped, their own link of the app's `on` turned off so a unit's turning on brings it not back.
-pub async fn uninstall(ground: &Ground, reader: &Reader, id: &str) -> Result<CatalogueApp, Fault> {
+// The reader's place, the app and their account, where they are a member holding a copy of it.
+async fn held_copy<'a>(
+  ground: &Ground,
+  reader: &'a Reader,
+  id: &str,
+) -> Result<(&'a Place, Kept, String), Fault> {
   let Some(place) = reader.member() else {
     return Err(Fault::Forbidden(
       "the administrator holds no copy in a company they are no member of".to_owned(),
@@ -1899,6 +1911,13 @@ pub async fn uninstall(ground: &Ground, reader: &Reader, id: &str) -> Result<Cat
   if !app.installs.contains_key(&account) {
     return Err(Fault::NotFound(format!("the person holds no copy of {id}")));
   }
+
+  Ok((place, app, account))
+}
+
+/// The reader's copy dropped, their own link of the app's `on` turned off so a unit's turning on brings it not back.
+pub async fn uninstall(ground: &Ground, reader: &Reader, id: &str) -> Result<CatalogueApp, Fault> {
+  let (place, app, account) = held_copy(ground, reader, id).await?;
 
   own_is_open(ground, &app, place.person).await?;
   write_own(ground, &app, place.person, Value::Bool(false)).await?;
@@ -1909,17 +1928,7 @@ pub async fn uninstall(ground: &Ground, reader: &Reader, id: &str) -> Result<Cat
 
 /// The reader's copy adopted as their own personal app: no update reaches it again.
 pub async fn adopt(ground: &Ground, reader: &Reader, id: &str) -> Result<CatalogueApp, Fault> {
-  let Some(place) = reader.member() else {
-    return Err(Fault::Forbidden(
-      "the administrator holds no copy in a company they are no member of".to_owned(),
-    ));
-  };
-  let (app, _) = seen_app(ground, reader, id).await?;
-  let account = reader.account();
-
-  if !app.installs.contains_key(&account) {
-    return Err(Fault::NotFound(format!("the person holds no copy of {id}")));
-  }
+  let (place, app, account) = held_copy(ground, reader, id).await?;
 
   // Nothing of a content item stands on a PC or as a home skill, so there is no copy to take as one's own.
   if CONTENT.contains(&app.kind.as_str()) {

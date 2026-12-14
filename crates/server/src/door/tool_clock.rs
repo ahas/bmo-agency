@@ -39,7 +39,6 @@
 //! and its end with its duration and outcome. Each is a `ClockNote`, its facts kept beside its sentence.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::io::{Read as _, Seek as _, SeekFrom};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::Duration;
@@ -1065,6 +1064,19 @@ fn scan() -> Vec<Proc> {
     .collect()
 }
 
+// A call stands on the processes it owns now, progress marked where one is new or burned processor time.
+fn cpu_read(call: &mut Call, owned: &[Proc], now: i64) {
+  for proc in owned {
+    if call.cpu.get(&proc.pid).is_none_or(|cpu| proc.cpu > *cpu) {
+      call.last_progress_at = now;
+    }
+
+    call.cpu.insert(proc.pid, proc.cpu);
+  }
+
+  call.pids = owned.iter().map(|proc| proc.pid).collect();
+}
+
 // What a call's processes did since the last read: the processor time they and the children they reaped
 // burned, kept across the silent window, and whether the files they write their output to changed.
 fn read_activity(call: &mut Call, owned: &[Proc], now: i64, window_ms: i64) {
@@ -1273,27 +1285,9 @@ fn last_line(call: &Call, chars: usize) -> Option<String> {
 // The last `count` lines that hold anything at the end of a file, oldest first, each with its control characters
 // taken out and cut at `chars` characters; none where it cannot be read.
 fn tail_lines(path: &Path, count: usize, chars: usize) -> Vec<String> {
-  let Ok(mut file) = std::fs::File::open(path) else { return vec![] };
-  let Ok(meta) = file.metadata() else { return vec![] };
-  let mut tail = vec![];
+  let mut lines = runlog::tail(path, TAIL_BYTES, chars);
 
-  if file.seek(SeekFrom::Start(meta.len().saturating_sub(TAIL_BYTES))).is_err()
-    || file.read_to_end(&mut tail).is_err()
-  {
-    return vec![];
-  }
-
-  let text = String::from_utf8_lossy(&tail);
-  let mut lines: Vec<String> = text
-    .lines()
-    .rev()
-    .map(|line| line.trim().chars().filter(|one| !one.is_control()).take(chars).collect::<String>())
-    .filter(|line| !line.is_empty())
-    .take(count)
-    .collect();
-
-  lines.reverse();
-  lines
+  lines.split_off(lines.len().saturating_sub(count))
 }
 
 // A call's processes stopped: a polite end first, then the kill for what a blocked read will not take.
@@ -1532,15 +1526,7 @@ impl BackgroundClock {
         continue;
       }
 
-      for proc in &owned {
-        if call.cpu.get(&proc.pid).is_none_or(|cpu| proc.cpu > *cpu) {
-          call.last_progress_at = now;
-        }
-
-        call.cpu.insert(proc.pid, proc.cpu);
-      }
-
-      call.pids = owned.iter().map(|proc| proc.pid).collect();
+      cpu_read(call, &owned, now);
       read_activity(call, &owned, now, self.clock.silent.window_ms);
 
       let elapsed = now - call.started_at;

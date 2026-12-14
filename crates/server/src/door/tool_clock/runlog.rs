@@ -20,6 +20,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Seek as _, SeekFrom};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use super::written_files;
@@ -116,7 +117,7 @@ impl LogWatch {
       return None;
     }
 
-    let read = tail(path.as_str(), chars);
+    let read = tail(path.as_str(), TAIL_BYTES, chars);
     let counts = counts_in(&read);
     let keep = read.len().saturating_sub(lines);
 
@@ -141,24 +142,24 @@ impl LogWatch {
       .map(|(path, _)| path.as_str())
       .or(fallback)?;
 
-    counts_in(&tail(path, chars)).filter(|counts| !counts.untouched())
+    counts_in(&tail(path, TAIL_BYTES, chars)).filter(|counts| !counts.untouched())
   }
 }
 
-/// The end of a log as its lines, oldest first: each trimmed, its control characters taken out and cut at `chars`,
-/// empty lines let go; none where the file cannot be read.
-fn tail(path: &str, chars: usize) -> Vec<String> {
+/// The last `bytes` of a log as its lines, oldest first: each trimmed, its control characters taken out and cut at
+/// `chars`, empty lines let go; none where the file cannot be read.
+pub(super) fn tail(path: impl AsRef<Path>, bytes: u64, chars: usize) -> Vec<String> {
   let Ok(mut file) = std::fs::File::open(path) else { return vec![] };
   let Ok(meta) = file.metadata() else { return vec![] };
-  let mut bytes = vec![];
+  let mut read = vec![];
 
-  if file.seek(SeekFrom::Start(meta.len().saturating_sub(TAIL_BYTES))).is_err()
-    || file.read_to_end(&mut bytes).is_err()
+  if file.seek(SeekFrom::Start(meta.len().saturating_sub(bytes))).is_err()
+    || file.read_to_end(&mut read).is_err()
   {
     return vec![];
   }
 
-  let text = String::from_utf8_lossy(&bytes);
+  let text = String::from_utf8_lossy(&read);
 
   text
     .lines()
