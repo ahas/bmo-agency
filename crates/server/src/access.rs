@@ -17,7 +17,7 @@ use crate::relations::Kind;
 /// One part of agent management: a kind of route, and the console section of the tab that holds it (the web's
 /// `docs/accounts.md`, 「Console sections」). A role's agents stand under the roles section with the roles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Part {
+pub(crate) enum Part {
   Supervisors,
   Roles,
   RoleAgents,
@@ -153,31 +153,41 @@ pub fn owning(call: &Call, method: &Method, path: &str) -> Option<Owning> {
 pub async fn judge(owning: Owning) -> Result<(), Refused> {
   let acting = Acting::keyed(owning.key.as_deref(), owning.role.as_deref())?;
 
-  if owning.part == Part::Repositories {
-    crate::organisation::repositories::may_manage(&owning.ground, acting).await?;
+  judge_as(&owning.ground, acting, owning.part, owning.name).await
+}
 
-    if let Some(name) = &owning.name
-      && let Some(held) = crate::repositories::named(&owning.ground.db, name).await?
+/// 「judge」 for a caller already named: whether `acting` may change the row of `part` that `name` names.
+pub(crate) async fn judge_as(
+  ground: &Ground,
+  acting: Acting,
+  part: Part,
+  name: Option<String>,
+) -> Result<(), Refused> {
+  if part == Part::Repositories {
+    crate::organisation::repositories::may_manage(ground, acting).await?;
+
+    if let Some(name) = &name
+      && let Some(held) = crate::repositories::named(&ground.db, name).await?
       && let Some(unit) = held.owner_unit
     {
-      return crate::organisation::repositories::heads(&owning.ground, acting, unit, name).await;
+      return crate::organisation::repositories::heads(ground, acting, unit, name).await;
     }
   }
 
-  match owning.part.row(&owning.ground, owning.name).await? {
+  match part.row(ground, name).await? {
     // A row a unit owns is its heads' alone, the chain's answer of who writes the unit's link; the same rule a
     // unit's repository stands on.
     Row::Owned(kind, _, name, _, Some(unit)) => {
-      if crate::organisation::resources::heads(&owning.ground, acting, unit).await? {
+      if crate::organisation::resources::heads(ground, acting, unit).await? {
         Ok(())
       } else {
         Err(crate::organisation::resources::refused(unit, &format!("the {kind} {name}")))
       }
     }
     Row::Owned(what, kind, name, owner, None) => {
-      acting.may_change(&owning.ground, owner, &kind.object(&name), &format!("the {what} {name}")).await
+      acting.may_change(ground, owner, &kind.object(&name), &format!("the {what} {name}")).await
     }
-    Row::Platform if acting.with_platform(&owning.ground).await? => Ok(()),
+    Row::Platform if acting.with_platform(ground).await? => Ok(()),
     Row::Platform => Err(forbidden(
       "The signed-in person may not change a role: the roles are the platform's presets, changed by a platform \
        administrator"

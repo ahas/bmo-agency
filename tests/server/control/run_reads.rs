@@ -1,6 +1,6 @@
-//! What a run's session token reads (docs/api.md, 「The control port」): a supervisor's run acts for its
-//! supervisor's account alone, whatever headers it sends, and changes nothing of the roles, agents and
-//! supervisors.
+//! What a run's session token reads and changes (docs/api.md, 「The control port」): a supervisor's run acts for
+//! its supervisor's account alone, whatever headers it sends, changes that account's repositories in the fields a
+//! run may set, and changes nothing of the roles, agents and supervisors.
 
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -14,8 +14,8 @@ const TOKEN: &str = "secret";
 
 /// A server over the rows of two accounts: 5, whose supervisor's session token is `person-token`, and 7.
 struct Stood {
-  _scratch: Scratch,
-  _home: tempfile::TempDir,
+  scratch: Scratch,
+  home: tempfile::TempDir,
   server: standing::Standing,
 }
 
@@ -70,18 +70,29 @@ impl Stood {
     open_runs(&scratch, &stub, &["person-bmo"]).await;
 
     Self {
-      _scratch: scratch,
-      _home: home,
+      scratch,
+      home,
       server,
     }
   }
 
   /// The status and body of a call under `session`, naming the account given as its caller's.
   async fn call(&self, session: &str, method: Method, path: &str, keyed: Option<i64>) -> (u16, Value) {
+    self.send(session, method, path, keyed, &json!({})).await
+  }
+
+  async fn send(
+    &self,
+    session: &str,
+    method: Method,
+    path: &str,
+    keyed: Option<i64>,
+    body: &Value,
+  ) -> (u16, Value) {
     let mut request = reqwest::Client::new()
       .request(method, format!("http://127.0.0.1:{}{path}", self.server.port))
       .bearer_auth(session)
-      .json(&json!({}));
+      .json(body);
 
     if let Some(account) = keyed {
       request = request.header("owner-key", account.to_string()).header("owner-role", "administrator");
@@ -95,6 +106,34 @@ impl Stood {
 
   async fn read(&self, path: &str, keyed: Option<i64>) -> (u16, Value) {
     self.call("person-token", Method::GET, path, keyed).await
+  }
+
+  async fn change(&self, session: &str, name: &str, body: Value) -> (u16, Value) {
+    self.send(session, Method::PATCH, &format!("/repositories/{name}"), None, &body).await
+  }
+
+  /// What the row keeps of the fields a change may or may not write.
+  async fn row(&self, name: &str) -> Value {
+    let row = store::one(
+      self.scratch.db(),
+      r#"SELECT "owner_account", "path", "label", "preamble", "dev_command", "prefix_documents", "host"
+         FROM "repositories" WHERE "name" = $1"#,
+      vec![name.into()],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let text = |column: &str| row.try_get::<Option<String>>("", column).unwrap();
+
+    json!({
+      "owner": row.try_get::<Option<i64>>("", "owner_account").unwrap(),
+      "path": text("path"),
+      "label": text("label"),
+      "preamble": text("preamble"),
+      "devCommand": text("dev_command"),
+      "prefixDocuments": text("prefix_documents"),
+      "host": row.try_get::<i64>("", "host").unwrap(),
+    })
   }
 }
 
@@ -191,4 +230,79 @@ async fn a_run_of_no_accounts_supervisor_reads_nothing_and_no_run_changes_roles_
     assert_eq!((status, body["code"].as_str()), (403, Some("forbidden")), "{method} {path}: {body}");
     assert_eq!(body["error"], "The key names no unit the account service knows", "{method} {path}");
   }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_supervisors_run_changes_its_own_accounts_repository_in_the_fields_a_run_may_set() {
+  let stood = Stood::new().await;
+  let data = stood.home.path().join("data");
+  let work = data.join("agent-workspaces/person-bmo/scratch");
+  let outside = stood.home.path().join("outside");
+
+  std::fs::create_dir_all(work.join("checkout")).unwrap();
+  std::fs::create_dir_all(&outside).unwrap();
+  std::os::unix::fs::symlink(&outside, work.join("link")).unwrap();
+
+  let (status, body) = stood
+    .change("person-token", "mine", json!({ "label": "Mine", "preamble": "Read the notes." }))
+    .await;
+
+  assert_eq!(
+    (status, body["label"].as_str(), body["preamble"].as_str()),
+    (200, Some("Mine"), Some("Read the notes.")),
+    "{body}"
+  );
+
+  let (status, body) = stood.change("person-token", "mine", json!({ "path": work.join("checkout") })).await;
+  let real = std::fs::canonicalize(work.join("checkout")).unwrap();
+
+  assert_eq!((status, body["path"].as_str()), (200, real.to_str()), "{body}");
+
+  let kept = stood.row("mine").await;
+
+  for path in [outside.clone(), work.join("link"), work.join("missing")] {
+    let (status, body) = stood.change("person-token", "mine", json!({ "path": path })).await;
+
+    assert_eq!((status, body["code"].as_str()), (403, Some("path-outside-ground")), "{path:?}: {body}");
+  }
+
+  for (field, value) in [
+    ("host", json!(true)),
+    ("ownerAccount", json!(7)),
+    ("ownerUnit", json!(1)),
+    ("nodeName", Value::Null),
+    ("nodeCheckouts", json!([])),
+    ("pin", Value::Null),
+    ("sampling", json!({})),
+    ("downgradeHeal", json!(false)),
+    ("bench", json!(true)),
+    ("devCommand", json!("cat /etc/hostname")),
+    ("prefixDocuments", json!(["/etc/hostname"])),
+  ] {
+    let mut asked = json!({ "label": "Refused" });
+
+    asked[field] = value;
+
+    let (status, body) = stood.change("person-token", "mine", asked).await;
+
+    assert_eq!((status, body["field"].as_str()), (400, Some(field)), "{body}");
+    assert!(
+      body["error"].as_str().unwrap().ends_with(&format!("set {field} from the console.")),
+      "{body}"
+    );
+  }
+
+  for (session, name, code) in [
+    ("person-token", "theirs", "forbidden"),
+    ("job-token", "mine", "addition-withheld"),
+    ("platform-token", "mine", "addition-withheld"),
+  ] {
+    let before = stood.row(name).await;
+    let (status, body) = stood.change(session, name, json!({ "label": "Refused" })).await;
+
+    assert_eq!((status, body["code"].as_str()), (403, Some(code)), "{session} {name}: {body}");
+    assert_eq!(stood.row(name).await, before, "{session} {name}");
+  }
+
+  assert_eq!(stood.row("mine").await, kept, "a refused change writes nothing");
 }

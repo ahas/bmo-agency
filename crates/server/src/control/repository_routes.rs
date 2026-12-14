@@ -1,6 +1,6 @@
 //! The repositories' routes (docs/api.md, 「repositories, prefix-checks and room-holdings」;
 //! docs/repositories.md): every repository read with its checkouts, one added, changed — its fields, its
-//! checkouts, its node, its pin and its sampling — and its bench readied; a run's add is judged by
+//! checkouts, its node, its pin and its sampling — and its bench readied; a run's add and change are judged by
 //! `repository_addition`, and its removal is `repository_removal`'s.
 
 use axum::http::{Method, StatusCode};
@@ -527,10 +527,17 @@ pub struct RepositoryChange;
 impl Route for RepositoryChange {
   const METHOD: Method = Method::PATCH;
   const PATH: &'static str = "/repositories/{repositoryName}";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let name = call.param("repositoryName").unwrap_or_default().to_owned();
-    let body = call.body().await?;
+    let mut body = call.body().await?;
+
+    // A run's change is judged whole before anything is written; the front judges any other caller's.
+    if let Bearer::Run { holder, .. } = call.bearer() {
+      repository_addition::change_by_run(call.ground(), holder, &name, &mut body).await?;
+    }
+
     let held = repositories::named(call.store(), &name).await?.ok_or_else(|| not_found(&name))?;
     // The name the row holds now, where the call named one it stood under before a rename.
     let name = held.name.clone();
