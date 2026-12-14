@@ -117,6 +117,13 @@ pub struct JobNotices {
   pub deploy_unchanged_order: String,
   /// A deployment first seen running: the same marks.
   pub deploy_started_order: String,
+  /// What a notice of an item's job adds where the orderer keeps memories about the item: `{item}` and
+  /// `{memories}`, each as `after_work_memory` gives it.
+  pub after_work_order: String,
+  /// One memory, as `{memories}` lists it: `{id}` and `{text}`.
+  pub after_work_memory: String,
+  /// What a notice adds where the orderer's brain could not be read for the item: `{item}`.
+  pub after_work_unread: String,
   /// Commits waiting for a repository no deployment of this machine puts live: `{repository}`, `{why}` and
   /// `{items}`, each as `deploy_stalled_item` gives it.
   pub deploy_undeployable_order: String,

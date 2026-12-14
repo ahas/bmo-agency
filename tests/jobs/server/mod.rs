@@ -1,3 +1,4 @@
+mod after_work;
 mod cards;
 mod control;
 mod door;

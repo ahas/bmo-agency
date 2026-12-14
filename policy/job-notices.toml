@@ -69,6 +69,12 @@ deploy_flush_item = "#{item}"
 deploy_live_order = "{repository} {commit} live: {items}"
 deploy_unchanged_order = "{repository} {commit} laid nothing down, {live} live already holds it: {items}"
 deploy_started_order = "{repository} {commit} started: {items}"
+# What is owed once an item's job ends, added to the notice of its end, its close and its going live: the active
+# memories the orderer's brain links to the subject of type `item` and the item's number, `{memories}`, each as
+# `after_work_memory` gives it with `{id}` and `{text}`; `after_work_unread` where the brain did not answer.
+after_work_order = "#{item} after-work memories, due now, each closed with bmo/brain_move done once carried out: {memories}"
+after_work_memory = "memory {id}: {text}"
+after_work_unread = "#{item} after-work memories unread, the brain did not answer; bmo/brain_list of subject type item key {item} holds them"
 # Commits waiting for their repositories' batch deployments that are not going live: a repository no deployment of
 # this machine puts live, told at once; and a commit still waiting `deploy_stale_minutes`, the default of agency's
 # setting `deployStaleMinutes`, after the first flush read it waiting, told once. `{repository}`, `{why}`, one of

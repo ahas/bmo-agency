@@ -15,6 +15,9 @@ fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instr
     (&JOB_NOTICES.role_order, &["{item}", "{label}", "{roles}"][..]),
     (&JOB_NOTICES.moved_order, &["{item}", "{state}", "{merged}", "{job}", "{worker}"][..]),
     (&JOB_NOTICES.closed_order, &["{item}"][..]),
+    (&JOB_NOTICES.after_work_order, &["{item}", "{memories}"][..]),
+    (&JOB_NOTICES.after_work_memory, &["{id}", "{text}"][..]),
+    (&JOB_NOTICES.after_work_unread, &["{item}"][..]),
     (&JOB_NOTICES.opened_order, &["{item}", "{verb}"][..]),
     (
       &JOB_NOTICES.overlap_order,

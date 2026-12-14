@@ -1,13 +1,15 @@
 //! The brain (docs/api.md, 「Calls agency makes」) through the client it publishes: the brain an agent is
 //! given as it is registered, and what its reset and removal take of what it remembers. Everything an agent
 //! remembers is its own brain, found by the agent's key, so agency lets that brain go whole; a preview only
-//! finds it. A chat launch reads the persona that brain renders of the layers it names.
+//! finds it. A chat launch reads the persona that brain renders of the layers it names, and a notice of an item's
+//! job reads the memories the brain holds about the item.
 
 use std::sync::Arc;
 
 use bmo_brain_client::{
   Brain as BrainMember, BrainClient, BrainKind, BrainsQuery, ClientFailure, ConsolidationQuery,
   Declaration, DeclaredMemory, HolderReach, MemoriesQuery, NewBrain, NewMemory, PersonaQuery,
+  SubjectsQuery,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -58,6 +60,9 @@ pub enum Rendered {
 /// The label a sleep's summary carries, its value the day the sleep was for (docs/sleep.md, 「The run」).
 pub const SLEEP_LABEL: &str = "sleep";
 
+/// The type of the subject a memory about an item is linked to, its key the item's number.
+pub const ITEM_SUBJECT: &str = "item";
+
 /// The type a sleep's summary is written as.
 pub const SLEEP_TYPE: &str = "reflection";
 
@@ -99,6 +104,11 @@ pub trait Brain: Send + Sync {
   /// A sleep's summary written into the agent's brain: one reflection labelled with the day it slept for.
   fn slept<'a>(&'a self, _agent: &'a str, _date: &'a str, _summary: &'a str) -> Asking<'a, ()> {
     Box::pin(async { Ok(()) })
+  }
+  /// The active memories the agent's brain holds about an item, each by its id and text; none where the agent
+  /// has no brain or the brain knows no such item.
+  fn item_memories<'a>(&'a self, _agent: &'a str, _item: i64) -> Asking<'a, Vec<(i64, String)>> {
+    Box::pin(async { Ok(Vec::new()) })
   }
   /// A holder's lessons stood in the brains of the agents one account owns (the brain's `docs/design.md`,
   /// 「What a holder leaves」); nothing where the account owns no agent's brain yet.
@@ -275,6 +285,36 @@ impl PublishedBrain {
     }))
   }
 
+  /// The active memories linked to the item's subject in the agent's brain, where it has both.
+  async fn memories_of_item(&self, agent: &str, item: i64) -> Result<Vec<(i64, String)>, PeerFault> {
+    let Some(brain) = self.find(agent).await? else {
+      return Ok(Vec::new());
+    };
+    let named = SubjectsQuery {
+      kind: Some(ITEM_SUBJECT.to_owned()),
+      key: Some(item.to_string()),
+      limit: Some(1),
+      ..SubjectsQuery::default()
+    };
+    let subjects = keyed_call!(self.client, client => client.subjects(brain.id, &named))
+      .await
+      .map_err(fault)?;
+    let Some(subject) = subjects.items.first() else {
+      return Ok(Vec::new());
+    };
+    let linked = MemoriesQuery {
+      status: Some("active".to_owned()),
+      subject_id: Some(subject.id),
+      limit: Some(500),
+      ..MemoriesQuery::default()
+    };
+    let page = keyed_call!(self.client, client => client.memories(brain.id, &linked))
+      .await
+      .map_err(fault)?;
+
+    Ok(page.items.into_iter().map(|memory| (memory.id, memory.text)).collect())
+  }
+
   /// The sleep's summary written as a first version, where the agent has a brain.
   async fn summary_in(&self, agent: &str, date: &str, summary: &str) -> Result<(), PeerFault> {
     let Some(brain) = self.find(agent).await? else {
@@ -379,6 +419,10 @@ impl Brain for PublishedBrain {
 
   fn pending<'a>(&'a self, agent: &'a str) -> Asking<'a, Option<Pending>> {
     Box::pin(async move { self.pending_in(agent).await })
+  }
+
+  fn item_memories<'a>(&'a self, agent: &'a str, item: i64) -> Asking<'a, Vec<(i64, String)>> {
+    Box::pin(async move { self.memories_of_item(agent, item).await })
   }
 
   fn slept<'a>(&'a self, agent: &'a str, date: &'a str, summary: &'a str) -> Asking<'a, ()> {
