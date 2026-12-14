@@ -22,6 +22,7 @@ mod review_sessions;
 mod run_stages;
 mod run_sweep;
 mod sessions_over;
+mod slots_over;
 mod supply;
 mod turn_pickup;
 mod turn_pickup_clocks;

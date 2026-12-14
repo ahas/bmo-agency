@@ -187,3 +187,52 @@ async fn a_job_s_slot_request_still_waiting_in_the_line_is_taken_up_again_rather
     "no second request is asked"
   );
 }
+
+#[tokio::test]
+async fn a_request_an_ended_job_still_holds_is_given_back_with_the_reason_its_job_ended_with() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  repository(scratch.db(), "worker", "/checkouts/worker", &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "room_id", "state", "outcome", "started_at", "prompt")
+         VALUES
+           (7201, 1, 0, 'harness', 0, 'bmo-cli', 7, 'ended', 'done', 0, 'one'),
+           (7202, 2, 0, 'harness', 0, 'bmo-cli', 7, 'reviewing', NULL, 0, 'two')"#,
+      vec![],
+    )
+    .await;
+
+  let mut tokens = Vec::new();
+
+  for id in [7201, 7202] {
+    let asked = Asked {
+      request_key: format!("job-{id}-1-0"),
+      owner: format!("{}{id}", dispatch::JOB_OWNER),
+      wanted: Wanted {
+        role: "worker",
+        path: Some("/checkouts/worker"),
+        fixed: None,
+        agent: None,
+      },
+      ..Asked::default()
+    };
+    let held = dispatch::enqueue(&ground, &asked, dispatch::JOB, async |_, _| Ok(())).await.unwrap();
+
+    tokens.push(held.token);
+  }
+
+  reap_stale(&ground).await.unwrap();
+
+  let ended = dispatch::request(&ground.db, &tokens[0]).await.unwrap().unwrap();
+  let open = dispatch::request(&ground.db, &tokens[1]).await.unwrap().unwrap();
+
+  assert_eq!(
+    (ended.state.as_str(), ended.outcome.as_deref()),
+    ("cancelled", Some("its job ended: ended, done"))
+  );
+  assert_eq!(open.state, "waiting", "a job under review keeps its request");
+}

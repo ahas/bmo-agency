@@ -165,7 +165,8 @@ is and which one a run takes is `docs/role-agents.md`.
   (`docs/api.md`, 「assignments and jobs」) or its reap as a job whose process went away. Every write of a
   job's end gives back every request asked under the job's owner, as that owner's release gives it back
   (「An owner's release」), with the reason the end carries, so a job that has ended never keeps a slot of its
-  role.
+  role. A request an ended job still holds, its release not taken, is given back the same way by the pass that
+  reaps jobs whose process went away.
 - **The one pause that gives a job's lease back before its end is its review's,** waiting on the owner past
   its due time (`docs/job-review.md`, 「The owner's word」). Its agent is then free for other work, and before
   its next turn the job asks for a slot again, in the line as any ask stands there.

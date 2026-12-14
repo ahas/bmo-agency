@@ -31,23 +31,27 @@ pub enum JobSessions {
 
 /// Has the pipeline reach its sessions over HTTP, on the front's own control port, where the variable asks.
 pub fn stand(ground: &Arc<Ground>, front: &Front) {
-  match ground.vars().get(VARIABLE).map(String::as_str) {
-    Some("http") => {}
-    Some("") | None => return,
-    Some(other) => {
-      eprintln!(
-        "agency: {VARIABLE} reads http or nothing, not {other}: the jobs' sessions stay in process"
-      );
-      return;
-    }
-  }
-
-  let address = front.address().expect("the control port is bound before anything is taken up");
-  let base = format!("http://{address}");
+  let Some(base) = over_asked(ground, front, VARIABLE, "sessions") else { return };
   let over = AgencySessions::new(&base, front.token(), ground.clone()).expect("a bound address reads");
 
   OVER.get_or_init(|| Arc::new(JobSessions::Over(over)));
   println!("agency: the jobs' sessions are reached over {base}");
+}
+
+/// The base of the front's own control port where `variable` asks the pipeline to reach its `what` over HTTP.
+pub(crate) fn over_asked(ground: &Ground, front: &Front, variable: &str, what: &str) -> Option<String> {
+  match ground.vars().get(variable).map(String::as_str) {
+    Some("http") => {}
+    Some("") | None => return None,
+    Some(other) => {
+      eprintln!("agency: {variable} reads http or nothing, not {other}: the jobs' {what} stay in process");
+      return None;
+    }
+  }
+
+  let address = front.address().expect("the control port is bound before anything is taken up");
+
+  Some(format!("http://{address}"))
 }
 
 pub fn of_call(call: &Call) -> Option<Arc<JobSessions>> {
@@ -157,26 +161,33 @@ impl AgencySessions {
     })
   }
 
-  // A call asked again, for as long as it takes, while agency drains or does not answer: a draining server
-  // refuses a call before anything of it is done, and a turn sent again under its key attaches to it.
   async fn asked<T, Asking>(&self, call: impl Fn() -> Asking) -> Result<T, Fault>
   where
     Asking: Future<Output = Answered<T>>,
   {
-    let mut said = false;
+    asked("session", call).await.map_err(faulted)
+  }
+}
 
-    loop {
-      match call().await {
-        Err(failure) if asked_again(&failure) => {
-          if !said {
-            eprintln!("agency: a job's session call is asked again: {failure}");
-            said = true;
-          }
+// A call asked again, for as long as it takes, while agency drains or does not answer: a draining server
+// refuses a call before anything of it is done, and a call made again under its key is answered as the first.
+pub(crate) async fn asked<T, Asking>(what: &str, call: impl Fn() -> Asking) -> Answered<T>
+where
+  Asking: Future<Output = Answered<T>>,
+{
+  let mut said = false;
 
-          tokio::time::sleep(Duration::from_secs(agency_server::drain::retry_after())).await;
+  loop {
+    match call().await {
+      Err(failure) if asked_again(&failure) => {
+        if !said {
+          eprintln!("agency: a job's {what} call is asked again: {failure}");
+          said = true;
         }
-        answered => return answered.map_err(faulted),
+
+        tokio::time::sleep(Duration::from_secs(agency_server::drain::retry_after())).await;
       }
+      answered => return answered,
     }
   }
 }

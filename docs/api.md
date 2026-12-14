@@ -976,6 +976,16 @@ draining server refuses, or one nothing answers, is asked again after the drain'
 pipeline's tests that start the server take this road where their own environment names it, as
 `bmo-testbed cargo test --config 'env.AGENCY_JOB_SESSIONS="http"' -p agency-job-checks --test jobs` does.
 
+**The job pipeline's own road to its seats** is the line in agency's process, or, with `AGENCY_JOB_SLOTS=http`
+in the server's environment, the slot routes on its control port under its control token (「slots, reservations
+and places」): a judgement of a first ask, an ask, its admission asked again until the line lets it in, a
+request given back by its token, and an owner's release as the job ends, with the same owners, reasons and order
+as in process. A call for a waiting seat is asked again as a session's is. A judgement and a job's end are asked
+once: what an end's release left held, the take-up of jobs left running gives back with the reason the job ended
+with, and the release that take-up makes is not waited on, since the routes are served after it. The pipeline's
+tests take this road where their environment names it, as
+`bmo-testbed cargo test --config 'env.AGENCY_JOB_SLOTS="http"' -p agency-job-checks --test jobs` does.
+
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
 the turn's own, every part optional: `name`, the run's name, one agency gives where none is named; `title`,

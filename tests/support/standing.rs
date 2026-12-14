@@ -10,6 +10,8 @@
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use crate::support::binary;
 use crate::support::connections::Seat;
@@ -19,6 +21,8 @@ use crate::support::grounds::signed_in;
 pub struct Standing {
   child: Child,
   pub port: u16,
+  /// What it said on its output before it said where its control routes are.
+  pub said: Vec<String>,
   // Given back after the drop has ended the child, and its connections with it.
   _seat: Seat,
 }
@@ -99,8 +103,12 @@ pub fn stand_server_with(
     .env("AGENCY_CONTROL_PORT", "0")
     .env("AGENCY_QUOTA_PORT", "0")
     .env("AGENCY_CONTROL_TOKEN", token)
-    // The road the run of the suite asks the jobs' sessions to take (docs/api.md, 「Sessions」).
-    .envs(std::env::var("AGENCY_JOB_SESSIONS").map(|road| ("AGENCY_JOB_SESSIONS", road)))
+    // The roads the run of the suite asks the jobs' sessions and seats to take (docs/api.md, 「Sessions」).
+    .envs(
+      ["AGENCY_JOB_SESSIONS", "AGENCY_JOB_SLOTS"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok().map(|road| (name, road))),
+    )
     .envs(variables.iter().copied())
     .env("BMO_TEST_GROUND", "1")
     .stdin(Stdio::null())
@@ -108,20 +116,36 @@ pub fn stand_server_with(
     .stderr(Stdio::null());
 
   let mut child = command.spawn().unwrap();
-  let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-  let port = loop {
-    let line = lines.next().expect("the server said where its control routes are").unwrap();
+  let output = BufReader::new(child.stdout.take().unwrap());
+  let (sender, lines) = mpsc::channel();
 
-    if let Some(address) = line.strip_prefix("agency: control routes on http://") {
-      break address.rsplit(':').next().unwrap().trim().parse().unwrap();
+  // Read to its end, so the server never writes into a closed pipe.
+  std::thread::spawn(move || {
+    for line in output.lines() {
+      let _ = sender.send(line);
     }
+  });
+
+  // Standing before its port is known, so a server that never says it is ended with the test's failure.
+  let mut standing = Standing {
+    child,
+    port: 0,
+    said: Vec::new(),
+    _seat: seat,
   };
 
-  std::thread::spawn(move || for _ in lines {});
+  loop {
+    let line = lines
+      .recv_timeout(Duration::from_secs(120))
+      .expect("the server said where its control routes are")
+      .unwrap();
 
-  Standing {
-    child,
-    port,
-    _seat: seat,
+    if let Some(address) = line.strip_prefix("agency: control routes on http://") {
+      standing.port = address.rsplit(':').next().unwrap().trim().parse().unwrap();
+
+      return standing;
+    }
+
+    standing.said.push(line);
   }
 }

@@ -17,6 +17,7 @@ use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait, Value as DbValue};
 use serde_json::{Value, json};
 
 use crate::job_waits;
+use crate::seats;
 use crate::sessions::{self, JobSessions};
 use agency_server::control::session_ops::{WorkAsk, work_of};
 use agency_server::control::{Call, Refused, Route, answer};
@@ -1311,7 +1312,7 @@ async fn first_wait(
     ..dispatch::Asked::default()
   };
 
-  match dispatch::first_ask_waits(ground, &asked, dispatch::JOB).await {
+  match seats::of(ground).first_waits(&asked).await {
     Ok(waits) => waits.then(|| {
       agency_server::job_hold::Hold::naming(agency_server::job_hold::SEAT, agent, format!("{role} slot"))
     }),
@@ -1966,13 +1967,7 @@ pub(crate) async fn written_end(
   }
 
   add_job_cost(&ground.db, id, spent, None).await;
-  agency_server::order_run::dispatch::slot_given_back(
-    &ground.db,
-    &ground.events,
-    id,
-    &ending(state, outcome.as_deref()),
-  )
-  .await;
+  seats::of(ground).job_ended(id, &ending(state, outcome.as_deref())).await;
 
   if let Ok((member, _)) = job(&ground.db, id).await {
     let assignment_id = member["assignmentId"].as_i64().unwrap_or_default();
@@ -2075,6 +2070,9 @@ async fn live_execution(
 /// room, exactly as any other end. A job whose worker stands on another machine is left, since its execution
 /// is no record this machine keeps. Answers how many jobs ended.
 pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
+  // Before any job is ended below, whose own release says more than its row does.
+  ended_seats_given_back(ground).await?;
+
   let now = now_ms();
   let rows = all(
     &ground.db,
@@ -2144,13 +2142,9 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
     }
 
     noted(ground, id, "stopped", Some("the agency process that ran it went away (a restart)")).await;
-    agency_server::order_run::dispatch::slot_given_back(
-      &ground.db,
-      &ground.events,
-      id,
-      "stopped: the agency process that ran it went away",
-    )
-    .await;
+    seats::of(ground)
+      .job_ended_aside(id, "stopped: the agency process that ran it went away")
+      .await;
 
     if let Some(assignment) = row.try_get::<Option<i64>>("", "assignment_id").ok().flatten()
       && assignment > 0
@@ -2181,6 +2175,31 @@ pub async fn reap_stale(ground: &Ground) -> Result<usize, Refused> {
   }
 
   Ok(reaped)
+}
+
+// The slot requests ended jobs still hold given back with the reason each ended with: a release its end could not
+// make, as where agency drained under it, is made here.
+async fn ended_seats_given_back(ground: &Ground) -> Result<(), Refused> {
+  let rows = all(
+    &ground.db,
+    r#"SELECT DISTINCT j."id", j."state", j."outcome"
+       FROM "role_slot_requests" r JOIN "jobs" j ON r."owner" = $1 || j."id"
+       WHERE r."state" IN ('waiting', 'reserved', 'active')
+         AND j."state" NOT IN ('starting', 'running', 'reviewing')
+       ORDER BY j."id""#,
+    vec![dispatch::JOB_OWNER.into()],
+  )
+  .await?;
+  let seats = seats::of(ground);
+
+  for row in rows {
+    let state: String = row.try_get("", "state")?;
+    let outcome: Option<String> = row.try_get("", "outcome")?;
+
+    seats.job_ended_aside(row.try_get("", "id")?, &ending(&state, outcome.as_deref())).await;
+  }
+
+  Ok(())
 }
 
 // A job's end that is no answer, written into its log under its run as a note: its outcome and why.
@@ -4284,6 +4303,8 @@ pub async fn job_seat(
   id: i64,
   asked: &dispatch::Asked<'_>,
 ) -> Result<Option<Request>, String> {
+  let seats = seats::of(ground);
+
   if let Some(kept) = kept_seat(ground, id).await? {
     let held = kept.seat.as_deref().or(kept.agent_wanted.as_deref());
 
@@ -4308,19 +4329,14 @@ pub async fn job_seat(
     // The job's next stage runs as another role or agent: the seat of the stage that passed is given back, and
     // the turn asks for the stage's own (docs/repositories.md, 「An agent an item names」).
     println!("job {id}: its seat on {held:?} gives way to the stage's role or agent");
-    dispatch::finish(
-      &ground.db,
-      &ground.events,
-      &kept.token,
-      "released: its next stage runs as another role or agent",
-      true,
-    )
-    .await?;
+    seats
+      .give_back(&kept.token, "released: its next stage runs as another role or agent")
+      .await?;
   }
 
   let mut held = match waiting_seat(ground, id, asked).await? {
     Some(waiting) => waiting,
-    None => dispatch::enqueue(ground, asked, dispatch::JOB, async |_, _| Ok(())).await?,
+    None => seats.ask(asked).await?,
   };
   let mut told = false;
   // A job written waiting for its seat (docs/api.md, 「assignments and jobs」) that the line lets in at its first
@@ -4331,7 +4347,7 @@ pub async fn job_seat(
   loop {
     paused_seats_given_back(ground).await;
 
-    if let Some(let_in) = dispatch::acquire(ground, &held).await? {
+    if let Some(let_in) = seats.admit(&held).await? {
       // A stage naming no agent is let in on a seat the line picks, and the seat it was let in on — with the
       // provider and model it goes out on — is written on the job (docs/role-agents.md, 「Which agent a run
       // takes」).
@@ -4356,7 +4372,7 @@ pub async fn job_seat(
     if let Some(wanted) = held.agent_wanted.as_deref()
       && let Some(why) = never_let_in(ground, &held, wanted).await
     {
-      dispatch::finish(&ground.db, &ground.events, &held.token, &format!("cancelled: {why}"), true).await?;
+      seats.give_back(&held.token, &format!("cancelled: {why}")).await?;
 
       return Err(why);
     }
@@ -4385,16 +4401,13 @@ pub async fn job_seat(
     }
 
     if called_off(ground, id).await {
-      dispatch::finish(&ground.db, &ground.events, &held.token, "cancelled: the job was called off", true)
-        .await?;
+      seats.give_back(&held.token, "cancelled: the job was called off").await?;
 
       return Ok(None);
     }
 
     tokio::time::sleep(SLOT_ASK_EVERY).await;
-    held = dispatch::request(&ground.db, &held.token)
-      .await?
-      .ok_or("The job's slot request is gone")?;
+    held = seats.read(&held.token).await?.ok_or("The job's slot request is gone")?;
   }
 }
 
@@ -4515,15 +4528,7 @@ async fn never_let_in(ground: &Ground, held: &Request, wanted: &str) -> Option<S
 
 /// The seat a job holds now, kept from an earlier turn: its newest slot request still let in.
 async fn kept_seat(ground: &Ground, id: i64) -> Result<Option<Request>, String> {
-  let owner = format!("{}{id}", dispatch::JOB_OWNER);
-  let Some(token) = dispatch::newest_token(&ground.db, &owner, "active")
-    .await
-    .map_err(|why| why.to_string())?
-  else {
-    return Ok(None);
-  };
-
-  dispatch::request(&ground.db, &token).await
+  seats::of(ground).newest(&format!("{}{id}", dispatch::JOB_OWNER), "active").await
 }
 
 // The job's request still waiting in the line, left by a launch of the process before this one (docs/api.md,
@@ -4534,14 +4539,8 @@ async fn waiting_seat(
   id: i64,
   asked: &dispatch::Asked<'_>,
 ) -> Result<Option<Request>, String> {
-  let owner = format!("{}{id}", dispatch::JOB_OWNER);
-  let Some(token) = dispatch::newest_token(&ground.db, &owner, "waiting")
-    .await
-    .map_err(|why| why.to_string())?
-  else {
-    return Ok(None);
-  };
-  let Some(waiting) = dispatch::request(&ground.db, &token).await? else {
+  let seats = seats::of(ground);
+  let Some(waiting) = seats.newest(&format!("{}{id}", dispatch::JOB_OWNER), "waiting").await? else {
     return Ok(None);
   };
   let road = asked.wanted.fixed.as_ref().map(|fixed| (fixed.provider.as_str(), fixed.model.as_str()));
@@ -4556,14 +4555,7 @@ async fn waiting_seat(
     return Ok(Some(waiting));
   }
 
-  dispatch::finish(
-    &ground.db,
-    &ground.events,
-    &waiting.token,
-    "cancelled: the job asks again on another road",
-    true,
-  )
-  .await?;
+  seats.give_back(&waiting.token, "cancelled: the job asks again on another road").await?;
 
   Ok(None)
 }
@@ -4574,22 +4566,17 @@ async fn waiting_seat(
 pub async fn paused_seats_given_back(ground: &Ground) {
   let paused = all(
     &ground.db,
-    r#"SELECT j."id" FROM "jobs" j
-       WHERE j."state" = 'reviewing' AND j."review_parked"
-         AND EXISTS (SELECT 1 FROM "role_slot_requests" r WHERE r."owner" = $1 || j."id" AND r."state" = 'active')"#,
-    vec![dispatch::JOB_OWNER.into()],
+    r#"SELECT "id" FROM "jobs" WHERE "state" = 'reviewing' AND "review_parked""#,
+    vec![],
   )
   .await;
+  let seats = seats::of(ground);
 
   for row in paused.unwrap_or_default() {
-    if let Ok(id) = row.try_get::<i64>("", "id") {
-      agency_server::order_run::dispatch::slot_given_back(
-        &ground.db,
-        &ground.events,
-        id,
-        "paused: its review waits on the owner",
-      )
-      .await;
+    if let Ok(id) = row.try_get::<i64>("", "id")
+      && matches!(seats.newest(&format!("{}{id}", dispatch::JOB_OWNER), "active").await, Ok(Some(_)))
+    {
+      seats.job_ended(id, "paused: its review waits on the owner").await;
     }
   }
 }
@@ -5530,13 +5517,7 @@ pub async fn stop_job(
     vec![reason.into(), now.into(), id.into()],
   )
   .await?;
-  agency_server::order_run::dispatch::slot_given_back(
-    db,
-    &ground.events,
-    id,
-    &format!("stopped: {reason}"),
-  )
-  .await;
+  seats::of(ground).job_ended(id, &format!("stopped: {reason}")).await;
   release(db, member["assignmentId"].as_i64().unwrap_or_default()).await?;
 
   if let Some(name) = &run_name {
@@ -5693,13 +5674,7 @@ impl Route for ChangeJob {
       vec![wanted.into(), outcome.clone().into(), report.into(), now.into(), id.into()],
     )
     .await?;
-    agency_server::order_run::dispatch::slot_given_back(
-      db,
-      call.events(),
-      id,
-      &ending(wanted, outcome.as_deref()),
-    )
-    .await;
+    seats::of(call.ground()).job_ended(id, &ending(wanted, outcome.as_deref())).await;
     let assignment_id = member["assignmentId"].as_i64().unwrap_or_default();
 
     if let Err(why) = release(db, assignment_id).await {

@@ -204,15 +204,17 @@ async fn post_to(port: u16, path: &str, body: Value) -> Value {
   said
 }
 
-/// How a job ended, and how many of its turns agency kept under a key: a turn sent over the routes alone has one.
-struct Ran {
-  end: (Value, Value, String),
-  keyed: i64,
+/// How a job ended, with its store and what its server said as it stood.
+pub(super) struct Ran {
+  pub(super) end: (Value, Value, String),
+  pub(super) id: i64,
+  pub(super) said: Vec<String>,
+  pub(super) scratch: Scratch,
 }
 
-// One job run to its end on a server of its own whose jobs' sessions take `road`. With no herdr to stand its turn
-// in, the turn fails and the job ends saying why.
-async fn run_to_its_end(road: &str) -> Ran {
+// One job run to its end on a server of its own that takes `road`, its item naming the first agent on Claude Code
+// where `named`. With no herdr to stand its turn in, the turn fails and the job ends saying why.
+pub(super) async fn run_to_its_end(road: (&str, &str), named: bool) -> Ran {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -257,7 +259,7 @@ async fn run_to_its_end(road: &str) -> Ran {
     &scratch.address(),
     TOKEN,
     &[
-      ("AGENCY_JOB_SESSIONS", road),
+      road,
       ("BMO_MCP_HOST_SOCKET", &host.to_string_lossy()),
       ("BMO_MCP_HOST_ISSUER_TOKEN", "issuer"),
     ],
@@ -267,7 +269,22 @@ async fn run_to_its_end(road: &str) -> Ran {
   crate::support::grounds::own_seeded(scratch.db()).await;
   crate::support::rows::supervisor(scratch.db(), "harness", &[]).await;
 
-  let item = json!({ "title": "A harmless item", "goal": "Answer that nothing is to be done." });
+  let mut item = json!({ "title": "A harmless item", "goal": "Answer that nothing is to be done." });
+
+  if named {
+    let agent = store::one(
+      scratch.db(),
+      r#"SELECT "name" FROM "role_agents" WHERE "role" = 'worker' AND "provider" = 'claude-code'
+         ORDER BY "name" LIMIT 1"#,
+      vec![],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    item["labels"] = json!({ "agent": agent.try_get::<String>("", "name").unwrap() });
+  }
+
   let assignment = post_to(
     server.port,
     "/assignments",
@@ -299,12 +316,6 @@ async fn run_to_its_end(road: &str) -> Ran {
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
 
-  let keyed = scratch
-    .count(
-      r#"SELECT COUNT(*) FROM "settings" WHERE "key" LIKE $1"#,
-      vec![format!("{PREFIX}%:job-{id}-%").into()],
-    )
-    .await;
   let report = ended["report"].as_str().unwrap_or_default();
 
   Ran {
@@ -313,16 +324,32 @@ async fn run_to_its_end(road: &str) -> Ran {
       ended["outcome"].clone(),
       report.replace(&*home.path().to_string_lossy(), "<home>"),
     ),
-    keyed,
+    id,
+    said: server.said.clone(),
+    scratch,
   }
+}
+
+async fn keyed(ran: &Ran) -> i64 {
+  ran
+    .scratch
+    .count(
+      r#"SELECT COUNT(*) FROM "settings" WHERE "key" LIKE $1"#,
+      vec![format!("{PREFIX}%:job-{}-%", ran.id).into()],
+    )
+    .await
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_job_run_over_the_routes_ends_as_one_run_in_process() {
-  let here = run_to_its_end("").await;
-  let over = run_to_its_end("http").await;
+  let here = run_to_its_end(("AGENCY_JOB_SESSIONS", ""), false).await;
+  let over = run_to_its_end(("AGENCY_JOB_SESSIONS", "http"), false).await;
 
   assert_eq!(here.end.0, "ended", "{}", here.end.2);
   assert_eq!(over.end, here.end);
-  assert_eq!((here.keyed, over.keyed), (0, 1), "the second job's turn went over the routes");
+  assert_eq!(
+    (keyed(&here).await, keyed(&over).await),
+    (0, 1),
+    "the second job's turn went over the routes"
+  );
 }
