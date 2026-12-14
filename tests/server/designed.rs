@@ -193,6 +193,7 @@ async fn the_work_units_keys_pass_the_doors_the_declaration_gives_them_and_no_ot
         (&get, "/roles"),
         (&get, "/models"),
         (&get, "/repositories"),
+        (&get, "/jobs"),
         (&put, "/hooks/{point}"),
       ],
     ),
