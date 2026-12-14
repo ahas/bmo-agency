@@ -990,49 +990,24 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   body's own, and `effort`, a text that is not empty, is read with them. Named by the control token's holder
   alone, refused 403 otherwise; false where it names none, and refused 400 where it is no boolean.
 
-**The job pipeline's own road to its sessions** is the session contract in agency's process, or, with
-`AGENCY_JOB_SESSIONS=http` in the server's environment, these routes on its control port under its control
-token: a composed start, then the turn sent under the key `job-<job>-<session>` with its `orderer`. A call a
-draining server refuses, or one nothing answers, is asked again after the drain's `Retry-After` span. The
-pipeline's tests that start the server take this road where their own environment names it, as
-`bmo-testbed cargo test --config 'env.AGENCY_JOB_SESSIONS="http"' -p agency-job-checks --test jobs` does.
+**The job pipeline's own routes.** The pipeline stands in a process of its own, bmo-pipeline's program, and
+`AGENCY_JOB_ROUTES` in the server's environment, an `http://host:port` address, says where it answers. Agency sends
+a request that matches none of its own routes there as it came, before judging its bearer, and hands back the answer
+as it comes, so the callers call the control port; the pipeline judges the caller as the control port does, and one
+that does not answer is refused 503 `job-pipeline-unanswered`. Agency asks it at `GET /jobs/{jobId}/carried` whether
+it carries a turn of an ended job before closing that job's open run as cut, reading the job as carried where no
+answer comes. With the variable unset or empty, or holding any other value, which the server's log names, no job
+route is answered.
 
-**The job pipeline's own road to its seats** is the line in agency's process, or, with `AGENCY_JOB_SLOTS=http`
-in the server's environment, the slot routes on its control port under its control token (「slots, reservations
-and places」): a judgement of a first ask, an ask, its admission asked again until the line lets it in, a
-request given back by its token, and an owner's release as the job ends, with the same owners, reasons and order
-as in process. A call for a waiting seat is asked again as a session's is. A judgement and a job's end are asked
-once: what an end's release left held, the take-up of jobs left running gives back with the reason the job ended
-with, and the release that take-up makes is not waited on, since the routes are served after it. The pipeline's
-tests take this road where their environment names it, as
-`bmo-testbed cargo test --config 'env.AGENCY_JOB_SLOTS="http"' -p agency-job-checks --test jobs` does.
-
-**The job pipeline's own routes** stand on agency's control port, or, as `AGENCY_JOB_ROUTES` in the server's
-environment says, on a port of the pipeline's: `http`, the pipeline stands in agency's process and serves them on a
-loopback port of its own; an `http://host:port` address, it stands in the process there, and agency starts neither
-its take-up nor its clocks, and asks it at `GET /jobs/{jobId}/carried` whether it carries a turn of an ended job
-before closing that job's open run as cut, reading the job as carried where no answer comes. Unset or empty, or any other value, which the server's log names, they stand on the
-control port. Either way the callers call the control port as before: agency sends a request that matches none of
-its own routes to the pipeline as it came, before judging its bearer, and hands back the answer as it comes. The
-pipeline judges the caller as the control port does, and one that does not answer is refused 503
-`job-pipeline-unanswered`. A pipeline serving its routes apart publishes its events through agency's `POST /events`,
-one at a time in the order they happened, a post a draining agency refuses or nothing answers asked again. A
-pipeline standing apart reads off `GET /events` the changes a wait for a checkout or for a road looks again on,
-resuming after a cut from the last number it read, and off `GET /sessions/{sessionId}` whose a run's session is
-and the turn it carries. The
-pipeline's tests that start the server take `http` where their environment names it, as
-`bmo-testbed cargo test --config 'env.AGENCY_JOB_ROUTES="http"' -p agency-job-checks --test jobs` does.
-
-**The process there is `agency-pipeline`**, on the server's machine and data root: its port is `--port` or
-`AGENCY_PIPELINE_PORT`, the server's control port `AGENCY_CONTROL_PORT` on the loopback, and the token
-`AGENCY_CONTROL_TOKEN`. It reaches sessions, seats, events, a run's cancel, a turn's mark, words for a working turn
-and the turn waits over the server's routes, registers its four points at `POST /job-hooks` (「Hooks」), follows
-the store's kept registrations each minute, reads `job.moment` on from the number kept in the setting
-`job-moments-read`, and runs its take-up and clocks. Started again under a job's turn, it sends that turn's key
-again and writes the end the send answers, the turn going in the job's session or its end kept; the words that
-went out with the turn, kept by their ids in the setting `job-words-carried:<job>`, are settled by that end. A
-send answered `let-go`, agency having restarted under the turn, ends no job: the pipeline launches it again as
-agency's own process does after its pickup.
+**Keeping the pipeline in step.** bmo-pipeline is built from this repository's crates and reads the store they
+migrate. Every migration, the jobs' tables' among them, runs in agency's server as it starts and in no other
+process, so a change of a schema is deployed to agency before the pipeline. The pipeline's testbed declaration names
+agency upstream, which runs its suite only as agency's version major moves (bmo-testbed's `docs/suite.md`, 「The
+dependents of a major change」), and the nightly round runs it once a day. A change of `crates/store`,
+`crates/client`, or the hook points and routes the pipeline reaches (`job_listener`, `job_facts`) therefore borrows
+bmo-pipeline in the same job, whose checkout then builds against the job's agency tree (`docs/worker-slots.md`,
+「The job's checkouts reach one another」), and runs its tests there:
+`bmo-testbed cargo test -p bmo-pipeline --test main`.
 
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is

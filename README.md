@@ -61,8 +61,7 @@ its turns, reads what it says and ends it. herdr is one backend behind the sessi
 | `crates/store` | agency's tables, their migrations and the statements over them |
 | `crates/tool-call` | agency's side of the tool host's call protocol, which its tools share |
 | `crates/server` | the service: sessions, places, lines, the role slots, control routes, verbs; its binary `bmo-agency` |
-| `crates/jobs` | the job pipeline: a job carried through its stages, from the take of its item to its report, above the service |
-| `crates/programs` | the binary `agency-server`: the service with the pipeline over it |
+| `crates/programs` | the binary `agency-server`: the service alone, the job pipeline standing in bmo-pipeline |
 | `tools/` | the tools agency provides to the tool host: the procedures and the rulebook reader |
 | `packages/` | the TypeScript packages, one Bun workspace |
 | `screen-kit/` | what a personal app's screen is built with on a person's PC: bmo-ui's bundle build on the release the console runs |

@@ -150,6 +150,13 @@ file = "env/web-console.env"
 key = "AGENCY_TOKEN"
 value = "{{token.agency.control}}"
 
+# Where the job pipeline, bmo-pipeline's program, answers the jobs' routes. A line of its own, so an install whose
+# settings file stands already takes it too.
+[[line]]
+file = "env/agency.env"
+key = "AGENCY_JOB_ROUTES"
+value = "http://127.0.0.1:{{port.pipeline.routes}}"
+
 # herdr's unit, which no deployment links (deploy/herdr.service): linked from the deploy tree and started once,
 # then the server restarted so it stands its places in it.
 [[after]]
