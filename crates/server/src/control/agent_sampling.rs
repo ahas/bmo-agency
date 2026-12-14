@@ -89,3 +89,19 @@ pub fn changed(asked: &Value, mut held: Map<String, Value>) -> Result<Map<String
 
   Ok(held)
 }
+
+// What a route's save of `name`'s sampling comes to: the key it is kept under and what it then holds.
+pub async fn asked(
+  store: &DatabaseConnection,
+  name: &str,
+  sampling: &Value,
+) -> Result<(String, Map<String, Value>), Refused> {
+  let key = key(name);
+  let kept = held_values(settings::get(store, &key).await?);
+  let next = changed(sampling, kept).map_err(|fault| match fault {
+    Fault::Field(_, error) => Refused::failed(error),
+    Fault::Failed(failed) => failed,
+  })?;
+
+  Ok((key, next))
+}

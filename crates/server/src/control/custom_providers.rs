@@ -715,6 +715,16 @@ pub async fn added(
   Ok(name)
 }
 
+// The custom provider `name` names, refused as unknown where none stands.
+async fn held(written: &sea_orm::DatabaseTransaction, name: &str) -> Result<Custom, Fault> {
+  named(written, name).await?.ok_or_else(|| {
+    Fault::Failed(Refused::new(
+      StatusCode::NOT_FOUND,
+      fill_marks(&CONTROL_WORDS.providers.unknown, &[("name", name)]),
+    ))
+  })
+}
+
 /// `PATCH /providers/{name}` on a custom provider: the fields the change names, every other one as it stands, and
 /// its addresses laid again on every model it lists, all in one transaction.
 pub async fn changed(
@@ -724,12 +734,7 @@ pub async fn changed(
   body: &Value,
 ) -> Result<(), Fault> {
   let written = locked(db).await?;
-  let Some(held) = named(&written, name).await? else {
-    return Err(Fault::Failed(Refused::new(
-      StatusCode::NOT_FOUND,
-      fill_marks(&CONTROL_WORDS.providers.unknown, &[("name", name)]),
-    )));
-  };
+  let held = held(&written, name).await?;
   let Some(asked) = body.as_object() else {
     return refused("body", CONTROL_WORDS.providers.fields.as_str());
   };
@@ -831,12 +836,7 @@ pub async fn changed(
 /// something names would be left with no address.
 pub async fn removed(db: &DatabaseConnection, data_root: &Path, name: &str) -> Result<(), Fault> {
   let written = locked(db).await?;
-  let Some(held) = named(&written, name).await? else {
-    return Err(Fault::Failed(Refused::new(
-      StatusCode::NOT_FOUND,
-      fill_marks(&CONTROL_WORDS.providers.unknown, &[("name", name)]),
-    )));
-  };
+  let held = held(&written, name).await?;
   let change = Change {
     db: &written,
     data_root,

@@ -270,15 +270,8 @@ impl Route for RepositoryList {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let chain = crate::organisation::resources::chain(call.ground());
-    let mut reach = crate::organisation::resources::Reach::listed(
-      call.ground(),
-      &chain,
-      Acting::of(&call).await?,
-      call.query("ownerAccount").as_deref(),
-      call.query("unit").as_deref(),
-      call.query("unitSubtree").as_deref(),
-    )
-    .await?;
+    let mut reach =
+      crate::organisation::resources::Reach::of_call(Acting::of(&call).await?, &call, &chain).await?;
     let mut items = vec![];
 
     for repository in repositories::every(call.store()).await? {
@@ -566,16 +559,7 @@ impl Route for RepositoryChange {
     // The whole change is judged before anything of it is written, so a refusal leaves the repository as it
     // stood (docs/api.md, 「repositories, prefix-checks and room-holdings」).
     let sampling = match body.get("sampling") {
-      Some(sampling) => {
-        let key = agent_sampling::key(&name);
-        let kept = agent_sampling::held_values(settings::get(call.store(), &key).await?);
-        let next = agent_sampling::changed(sampling, kept).map_err(|fault| match fault {
-          super::fault::Fault::Field(_, error) => Refused::failed(error),
-          super::fault::Fault::Failed(failed) => failed,
-        })?;
-
-        Some((key, next))
-      }
+      Some(sampling) => Some(agent_sampling::asked(call.store(), &name, sampling).await?),
       None => None,
     };
     let umbrella = fields.umbrella.unwrap_or(held.umbrella);

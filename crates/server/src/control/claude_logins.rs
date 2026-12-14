@@ -25,7 +25,7 @@ use tokio::sync::Mutex;
 
 use super::claude_account_changes::{self as changes, BasePromptGiven, CredentialGiven, Owning};
 use super::claude_accounts::{CREDENTIAL_FILE, Credential, CredentialKind, Judging, accounts};
-use super::fallback::accounts_answer;
+use super::fallback::{accounts_answer, unknown_account};
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 
@@ -319,12 +319,6 @@ fn text<'a>(body: &'a Value, field: &str) -> Option<&'a str> {
 // The refusal of a start naming both an account there and a new one's name.
 fn which() -> Refused {
   Refused::new(StatusCode::BAD_REQUEST, words().which.clone()).with_code("account-or-name")
-}
-
-// The refusal of a start naming an account the caller has none of.
-fn unknown_account(id: &str) -> Refused {
-  Refused::new(StatusCode::NOT_FOUND, fill_marks(&CONTROL_WORDS.accounts.unknown, &[("id", id)]))
-    .with_code("unknown-account")
 }
 
 // The refusal of a start naming an account that keeps no login of its own.

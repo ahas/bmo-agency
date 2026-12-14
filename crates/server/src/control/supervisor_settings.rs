@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tool_call::account_service::AccountService;
 
-use super::fault::{Fault, refused};
+use super::fault::{Fault, refused, said};
 use super::models::{entries, latest_uses};
 use super::registry::registration_health;
 use super::registry::{PROVIDER, registration, registrations};
@@ -796,14 +796,6 @@ async fn write(
     && ask_agent_resets(db, agent, by, &CONTROL_WORDS.supervisors.reset_reason).await?;
 
   Ok(Saved { resets, road_moved })
-}
-
-// What stops a verb's read or save, as the sentence it prints.
-fn said(fault: Fault) -> String {
-  match fault {
-    Fault::Field(_, error) => error,
-    Fault::Failed(failed) => failed.error,
-  }
 }
 
 /// One supervisor as its screen shows it, read by a verb outside a route; the sentence of what stopped it

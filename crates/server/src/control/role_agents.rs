@@ -76,44 +76,26 @@ pub fn view(agent: &RoleAgent, role_follows: bool, standing: &Standing) -> Value
   shown
 }
 
-// The account a body names for a seat: a whole number, a text of digits, or null for the deployment's own.
+// What refuses the account or the unit a body names for a seat.
 const SEAT_ACCOUNT: &str = "ownerAccount: a login account's id, or null for none.";
-
-fn seat_account(named: &Value) -> Result<Option<i64>, Refused> {
-  let held = match named {
-    Value::Null => return Ok(None),
-    Value::Number(number) => {
-      return number.as_i64().map(Some).ok_or_else(|| unprocessable(SEAT_ACCOUNT));
-    }
-    Value::String(held) => held.trim().to_owned(),
-    _ => return Err(unprocessable(SEAT_ACCOUNT)),
-  };
-
-  if held.is_empty() {
-    return Ok(None);
-  }
-
-  held.parse::<i64>().map(Some).map_err(|_| unprocessable(SEAT_ACCOUNT))
-}
-
-// The unit a body names for a seat: a whole number, a text of digits, or null for no unit's.
 const SEAT_UNIT: &str = "ownerUnit: an organisation unit's id, or null for none.";
 
-fn seat_unit(named: &Value) -> Result<Option<i64>, Refused> {
+// The id a body names for a seat: a whole number, a text of digits, or null for none.
+fn seat_id(named: &Value, refusal: &str) -> Result<Option<i64>, Refused> {
   let held = match named {
     Value::Null => return Ok(None),
     Value::Number(number) => {
-      return number.as_i64().map(Some).ok_or_else(|| unprocessable(SEAT_UNIT));
+      return number.as_i64().map(Some).ok_or_else(|| unprocessable(refusal));
     }
     Value::String(held) => held.trim().to_owned(),
-    _ => return Err(unprocessable(SEAT_UNIT)),
+    _ => return Err(unprocessable(refusal)),
   };
 
   if held.is_empty() {
     return Ok(None);
   }
 
-  held.parse::<i64>().map(Some).map_err(|_| unprocessable(SEAT_UNIT))
+  held.parse::<i64>().map(Some).map_err(|_| unprocessable(refusal))
 }
 
 // A field that is text or null: none where the body clears it or names nothing.
@@ -222,12 +204,12 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
 
   // The account whose seat it is, its login account's id, or none for the deployment's own.
   if let Some(account) = body.get("ownerAccount") {
-    agent.owner_account = seat_account(account)?;
+    agent.owner_account = seat_id(account, SEAT_ACCOUNT)?;
   }
 
   // Or the organisation unit whose seat it is, which stands in place of an account (docs/api.md, 「Who a caller acts for」).
   if let Some(unit) = body.get("ownerUnit") {
-    agent.owner_unit = seat_unit(unit)?;
+    agent.owner_unit = seat_id(unit, SEAT_UNIT)?;
   }
 
   if agent.owner_account.is_some() && agent.owner_unit.is_some() {
@@ -581,15 +563,7 @@ impl Route for RoleAgentList {
       .map(|held| held.name)
       .collect();
     let chain = crate::organisation::resources::chain(call.ground());
-    let mut reach = crate::organisation::resources::Reach::listed(
-      call.ground(),
-      &chain,
-      acting,
-      call.query("ownerAccount").as_deref(),
-      call.query("unit").as_deref(),
-      call.query("unitSubtree").as_deref(),
-    )
-    .await?;
+    let mut reach = crate::organisation::resources::Reach::of_call(acting, &call, &chain).await?;
     let mut items: Vec<Value> = Vec::new();
 
     for agent in role_agents::every(call.store()).await? {

@@ -378,6 +378,22 @@ async fn theirs(
   Ok((agent, role, seat))
 }
 
+// A seat as it now stands written, told and answered.
+async fn seat_answered(
+  call: Call,
+  agent: &RoleAgent,
+  follows: bool,
+  seat: Option<&Supplied>,
+) -> Result<Response, Refused> {
+  role_agents::write(call.store(), agent).await?;
+  seats_changed(call.store(), call.events(), &agent.role).await?;
+  queue_told(&call);
+
+  let standing = super::role_agents::Standing::of_role(call.store(), &agent.role).await?;
+
+  Ok(answer(StatusCode::OK, agent_view(Some(agent), seat, follows, &standing)))
+}
+
 /// `PATCH /own-agents/{ownerAccount}/{agentName}`: an agent of the person's laid on another road, or switched on
 /// or off.
 pub struct OwnAgentChange;
@@ -428,16 +444,7 @@ impl Route for OwnAgentChange {
       agent.withdrawn = false;
     }
 
-    role_agents::write(call.store(), &agent).await?;
-    seats_changed(call.store(), call.events(), &agent.role).await?;
-    queue_told(&call);
-
-    let standing = super::role_agents::Standing::of_role(call.store(), &agent.role).await?;
-
-    Ok(answer(
-      StatusCode::OK,
-      agent_view(Some(&agent), seat.as_ref(), role.role.follows_asker, &standing),
-    ))
+    seat_answered(call, &agent, role.role.follows_asker, seat.as_ref()).await
   }
 }
 
@@ -476,16 +483,7 @@ impl Route for OwnAgentBack {
       None => own_agents::seat_of(ground, &seat, person, seat.road.as_ref()).await?,
     };
 
-    role_agents::write(call.store(), &agent).await?;
-    seats_changed(call.store(), call.events(), &agent.role).await?;
-    queue_told(&call);
-
-    let standing = super::role_agents::Standing::of_role(call.store(), &agent.role).await?;
-
-    Ok(answer(
-      StatusCode::OK,
-      agent_view(Some(&agent), Some(&seat), role.role.follows_asker, &standing),
-    ))
+    seat_answered(call, &agent, role.role.follows_asker, Some(&seat)).await
   }
 }
 

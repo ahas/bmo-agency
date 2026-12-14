@@ -791,12 +791,7 @@ impl Route for SupervisorChange {
     }
 
     if let Some(sampling) = body.get("sampling") {
-      let key = agent_sampling::key(&name);
-      let kept = agent_sampling::held_values(settings::get(call.store(), &key).await?);
-      let next = agent_sampling::changed(sampling, kept).map_err(|fault| match fault {
-        super::fault::Fault::Field(_, error) => Refused::failed(error),
-        super::fault::Fault::Failed(failed) => failed,
-      })?;
+      let (key, next) = agent_sampling::asked(call.store(), &name, sampling).await?;
 
       settings::set(call.store(), &key, &Value::Object(next).to_string()).await?;
     }

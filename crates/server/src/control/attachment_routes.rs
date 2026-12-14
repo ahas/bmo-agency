@@ -7,7 +7,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{AttachmentMay, AttachmentSet};
 
-use super::personal_skill_routes::account_of;
+use super::personal_skill_routes::{OWN_ACCOUNT, account_of, json};
 use super::{Call, Refused, Route, answer};
 use crate::attachments;
 use crate::organisation::own_agents::{self, Permission};
@@ -29,10 +29,6 @@ async fn may(ground: &Ground, account: &str) -> Result<Permission, Refused> {
   }
 }
 
-fn json<T: serde::Serialize>(value: &T) -> serde_json::Value {
-  serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
-}
-
 /// `GET /attachments/{ownerAccount}`: the account's holders and what is attached to each.
 pub struct ListAttachments;
 
@@ -41,7 +37,7 @@ impl Route for ListAttachments {
   const PATH: &'static str = "/attachments/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_ACCOUNT).await?;
     let ground = call.shared_ground();
 
     let mut listing = attachments::listing(&ground, &account).await?;
@@ -65,7 +61,7 @@ impl Route for SetAttachments {
   const PATH: &'static str = "/attachments/{ownerAccount}/{holderKind}/{holder}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_ACCOUNT).await?;
     let kind = call.param("holderKind").unwrap_or_default().trim().to_owned();
     let holder = call.param("holder").unwrap_or_default().trim().to_owned();
     let ground = call.shared_ground();

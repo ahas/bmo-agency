@@ -45,6 +45,14 @@ impl From<harness_machine::Fault> for Fault {
   }
 }
 
+/// The sentence of what stopped it, for a verb outside a route to print.
+pub fn said(fault: Fault) -> String {
+  match fault {
+    Fault::Field(_, error) => error,
+    Fault::Failed(failed) => failed.error,
+  }
+}
+
 pub fn refused<T>(field: &str, error: impl Into<String>) -> Result<T, Fault> {
   Err(Fault::Field(field.to_owned(), error.into()))
 }

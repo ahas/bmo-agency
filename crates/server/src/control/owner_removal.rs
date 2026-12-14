@@ -537,21 +537,7 @@ impl Removal {
     removed.add("repository-checkouts", checkouts);
 
     // Its registrations, each as the registry removes one.
-    for name in names(
-      &db,
-      r#"SELECT "name" FROM "registered_models" WHERE "owner_account" = $1 ORDER BY "name""#,
-      vec![account.into()],
-    )
-    .await?
-    {
-      let removal = json!({ "action": "remove", "name": name });
-
-      if let Err(sentence) = super::registry::change(&db, &ground.roots.data, &removal).await? {
-        return Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("conflict"));
-      }
-
-      removed.add("registered-models", 1);
-    }
+    registrations_gone(&ground, "owner_account", account, &mut removed).await?;
 
     let ids = claude_accounts_of(&db, "owner_account", account).await?;
 
@@ -609,6 +595,32 @@ impl Removal {
 
     Ok(removed)
   }
+}
+
+// An owner's registrations, each removed as the registry removes one and counted.
+async fn registrations_gone(
+  ground: &Ground,
+  column: &str,
+  owner: i64,
+  removed: &mut Tally,
+) -> Result<(), Refused> {
+  for name in names(
+    &ground.db,
+    &format!(r#"SELECT "name" FROM "registered_models" WHERE "{column}" = $1 ORDER BY "name""#),
+    vec![owner.into()],
+  )
+  .await?
+  {
+    let removal = json!({ "action": "remove", "name": name });
+
+    if let Err(sentence) = super::registry::change(&ground.db, &ground.roots.data, &removal).await? {
+      return Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("conflict"));
+    }
+
+    removed.add("registered-models", 1);
+  }
+
+  Ok(())
 }
 
 /// What agency keeps of an organisation unit, counted as its removal would take it now.
@@ -673,21 +685,7 @@ async fn unit_removed(ground: Arc<Ground>, unit: i64) -> Result<Tally, Refused> 
     removed.add("role-agents", 1);
   }
 
-  for name in names(
-    &db,
-    r#"SELECT "name" FROM "registered_models" WHERE "owner_unit" = $1 ORDER BY "name""#,
-    vec![unit.into()],
-  )
-  .await?
-  {
-    let removal = json!({ "action": "remove", "name": name });
-
-    if let Err(sentence) = super::registry::change(&db, &ground.roots.data, &removal).await? {
-      return Err(Refused::new(StatusCode::CONFLICT, sentence).with_code("conflict"));
-    }
-
-    removed.add("registered-models", 1);
-  }
+  registrations_gone(&ground, "owner_unit", unit, &mut removed).await?;
 
   let (repositories, checkouts) = repositories_gone(&ground, "owner_unit", unit).await?;
 

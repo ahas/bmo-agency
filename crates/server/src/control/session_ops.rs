@@ -420,6 +420,15 @@ fn room_id(scope: &Scope) -> Option<i64> {
   }
 }
 
+// A field a scope names in its options or else in its body; an empty one counts as none.
+fn scope_field<'a>(body: &'a Value, options: &'a Value, name: &str) -> Option<&'a str> {
+  options
+    .get(name)
+    .or_else(|| body.get(name))
+    .and_then(Value::as_str)
+    .filter(|value| !value.is_empty())
+}
+
 /// The scope a start's body names: the scope's word and a room's id, or the older object. A thrown-away
 /// session handed a runner line's instructions and naming no folder is left to go out in that line's own.
 pub fn scope_asked(body: &Value) -> Result<Scope, Refused> {
@@ -443,40 +452,28 @@ pub fn scope_asked(body: &Value) -> Result<Scope, Refused> {
       }
       "apart" | "role" => {
         let options = body.get("options").cloned().unwrap_or(Value::Null);
-        let field = |name: &str| {
-          options
-            .get(name)
-            .or_else(|| body.get(name))
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-        };
         let runner = runner_asked(body)?;
 
-        let cwd = field("cwd").unwrap_or_default().to_owned();
+        let cwd = scope_field(body, &options, "cwd").unwrap_or_default().to_owned();
 
         // The road is the slot's, read as the start is answered; a start naming no slot names it whole.
         Ok(Scope::Apart(Apart {
-          provider: field("provider").unwrap_or_default().to_owned(),
-          model: field("model").unwrap_or_default().to_owned(),
+          provider: scope_field(body, &options, "provider").unwrap_or_default().to_owned(),
+          model: scope_field(body, &options, "model").unwrap_or_default().to_owned(),
           cwd,
           todo: number(&options, "todo").or_else(|| number(body, "todo")),
-          role: field("role").map(str::to_owned),
+          role: scope_field(body, &options, "role").map(str::to_owned),
           ..runner
         }))
       }
       "conversation" => {
         let options = body.get("options").cloned().unwrap_or(Value::Null);
-        let field = |name: &str| {
-          options
-            .get(name)
-            .or_else(|| body.get(name))
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-        };
         Ok(Scope::Conversation(Conversation {
-          provider: field("provider").unwrap_or(CONVERSATION_PROVIDER).to_owned(),
-          model: field("model").ok_or_else(|| bad("a conversation's scope names its model"))?.to_owned(),
-          cwd: field("cwd").map(str::to_owned).unwrap_or_default(),
+          provider: scope_field(body, &options, "provider").unwrap_or(CONVERSATION_PROVIDER).to_owned(),
+          model: scope_field(body, &options, "model")
+            .ok_or_else(|| bad("a conversation's scope names its model"))?
+            .to_owned(),
+          cwd: scope_field(body, &options, "cwd").map(str::to_owned).unwrap_or_default(),
         }))
       }
       other => Err(bad(format!("scope is agent, room, own-room, role or conversation, not {other}"))),

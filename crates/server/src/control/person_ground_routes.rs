@@ -8,7 +8,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::PersonGround;
 
-use super::personal_skill_routes::account_of;
+use super::personal_skill_routes::{OWN_ACCOUNT, account_of};
 use super::{Call, Refused, Route, answer};
 use crate::account_isolation::Isolation;
 use crate::places::Ground;
@@ -21,7 +21,7 @@ impl Route for GetPersonGround {
   const PATH: &'static str = "/person-ground/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_ACCOUNT).await?;
     let person = account
       .parse::<i64>()
       .map_err(|_| Refused::new(StatusCode::BAD_REQUEST, "an account is a number"))?;

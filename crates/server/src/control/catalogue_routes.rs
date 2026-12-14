@@ -11,37 +11,13 @@ use bmo_agency_client::{
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use super::personal_skill_routes::{account_of, json};
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::catalogue;
 use crate::catalogue_github;
 
-// The account the path names, refused where a caller naming a person names another.
-fn account_of(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
-  let account = call
-    .param("ownerAccount")
-    .map(str::trim)
-    .filter(|account| !account.is_empty())
-    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))
-    .map(str::to_owned);
-
-  let acting = Acting::of(call);
-
-  async move {
-    let account = account?;
-
-    match acting.await?.person() {
-      Some(person) if person.to_string() != account => Err(
-        Refused::new(
-          StatusCode::FORBIDDEN,
-          "The signed-in person acts on their own account's catalogue alone",
-        )
-        .with_code("forbidden"),
-      ),
-      _ => Ok(account),
-    }
-  }
-}
+const OWN_CATALOGUE: &str = "The signed-in person acts on their own account's catalogue alone";
 
 // What the call names before anything is awaited: the account, the company the administrator asks for, and the
 // ground, so no reference to the call is held across an await.
@@ -51,7 +27,7 @@ fn asked_of(
   Output = Result<(String, Option<i64>, std::sync::Arc<crate::places::Ground>), Refused>,
 > + Send
 + 'static {
-  let account = account_of(call);
+  let account = account_of(call, OWN_CATALOGUE);
   let company = match call.query("company") {
     Some(company) => company
       .trim()
@@ -75,10 +51,6 @@ async fn body_of<T: DeserializeOwned>(call: &mut Call) -> Result<T, Refused> {
 
   serde_json::from_value(body)
     .map_err(|why| Refused::new(StatusCode::BAD_REQUEST, format!("the body does not read: {why}")))
-}
-
-fn json<T: serde::Serialize>(value: &T) -> Value {
-  serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
 /// `GET /catalogue/{ownerAccount}`: the company's catalogue as the account sees it.

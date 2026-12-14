@@ -36,6 +36,7 @@ use super::sessions::asked_by;
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::now_ms;
+use crate::places::Ground;
 use crate::text::length;
 use store::{all, one, run};
 
@@ -685,16 +686,9 @@ pub mod verb {
 
   use policy::control_words::CONTROL_WORDS;
 
-  use super::super::fault::Fault;
+  use super::super::fault::{Fault, said};
   use super::{Machine, WORD, entry, refused, remove, required, run, save, start_use, view};
   use crate::config::SOURCE_DIR;
-
-  fn said(fault: Fault) -> String {
-    match fault {
-      Fault::Field(_, error) => error,
-      Fault::Failed(failed) => failed.error,
-    }
-  }
 
   /// The catalogue as its screen shows it: its entries, each with whether its engine serves it, and the
   /// latest choice for each engine.
@@ -876,15 +870,8 @@ impl Route for ListModels {
     }
 
     let chain = crate::organisation::resources::chain(call.ground());
-    let mut reach = crate::organisation::resources::Reach::listed(
-      call.ground(),
-      &chain,
-      Acting::of(&call).await?,
-      call.query("ownerAccount").as_deref(),
-      call.query("unit").as_deref(),
-      call.query("unitSubtree").as_deref(),
-    )
-    .await?;
+    let mut reach =
+      crate::organisation::resources::Reach::of_call(Acting::of(&call).await?, &call, &chain).await?;
     let mut items = vec![];
 
     for model in super::registry::listed_models(call.store(), &call.data_root()).await? {
@@ -1006,6 +993,26 @@ impl Route for CreateModel {
 
 crate::moved!(CreateModel);
 
+// Refuses a registration `name` none stands as, or one a unit owns where the caller does not head it: heading
+// the unit is the whole of who may change it or take it away (docs/api.md, 「Who a caller acts for」).
+async fn held_registration(
+  ground: &Ground,
+  acting: impl Future<Output = Result<Acting, Refused>>,
+  name: &str,
+) -> Result<(), Refused> {
+  let held = super::registry::registration(&ground.db, name)
+    .await?
+    .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("no model is registered as {name}")))?;
+
+  if let Some(unit) = held.owner_unit
+    && !crate::organisation::resources::heads(ground, acting.await?, unit).await?
+  {
+    return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
+  }
+
+  Ok(())
+}
+
 /// A model's registration changed: the model name it is registered under, the label it is shown by, the card
 /// service its engine is,
 /// whether that service's instances keep role files, the languages it writes results in, the account it
@@ -1071,17 +1078,7 @@ impl Route for ChangeModel {
     let db = call.store();
     let data_root = call.data_root();
 
-    let held = super::registry::registration(db, &name)
-      .await?
-      .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("no model is registered as {name}")))?;
-
-    // A registration a unit owns is its heads' to change, heading the unit being the whole of who may; the
-    // console section asks none of such a call (docs/api.md, 「Who a caller acts for」).
-    if let Some(unit) = held.owner_unit
-      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await?
-    {
-      return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
-    }
+    held_registration(call.ground(), Acting::of(&call), &name).await?;
 
     // Refiling a registration under a unit is the platform's call's or a head of that unit's, and a row
     // carries one owner at most.
@@ -1161,16 +1158,7 @@ impl Route for DeleteModel {
     let db = call.store();
     let data_root = call.data_root();
 
-    let held = super::registry::registration(db, &name)
-      .await?
-      .ok_or_else(|| Refused::new(StatusCode::NOT_FOUND, format!("no model is registered as {name}")))?;
-
-    // A registration a unit owns is its heads' to take away (docs/api.md, 「Who a caller acts for」).
-    if let Some(unit) = held.owner_unit
-      && !crate::organisation::resources::heads(call.ground(), Acting::of(&call).await?, unit).await?
-    {
-      return Err(crate::organisation::resources::refused(unit, &format!("the model {name}")));
-    }
+    held_registration(call.ground(), Acting::of(&call), &name).await?;
 
     match super::registry::change(db, &data_root, &json!({ "action": "remove", "name": name })).await? {
       Ok(()) => {

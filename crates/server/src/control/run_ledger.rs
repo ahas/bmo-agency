@@ -104,13 +104,10 @@ impl Route for SearchRuns {
     }
 
     let chain = crate::organisation::resources::chain(call.ground());
-    let mut reach = crate::organisation::resources::Reach::listed(
-      call.ground(),
-      &chain,
+    let mut reach = crate::organisation::resources::Reach::of_call(
       crate::access::Acting::of(&call).await?,
-      call.query("ownerAccount").as_deref(),
-      call.query("unit").as_deref(),
-      call.query("unitSubtree").as_deref(),
+      &call,
+      &chain,
     )
     .await?;
 

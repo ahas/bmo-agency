@@ -10,7 +10,7 @@ use bmo_app_service::{Chain, Narrowing, Owner};
 use policy::organisation::ORGANISATION;
 
 use crate::access::Acting;
-use crate::control::Refused;
+use crate::control::{Call, Refused};
 use crate::places::Ground;
 
 pub fn key() -> &'static str {
@@ -99,6 +99,23 @@ impl<'a> Reach<'a> {
       narrowed,
       platform_rows: None,
     })
+  }
+
+  /// The reach of a list call, narrowed by the parameters its query names. The query is read before the
+  /// future, which holds no reference to the call across an await.
+  pub(crate) fn of_call(
+    acting: Acting,
+    call: &'a Call,
+    chain: &'a Chain,
+  ) -> impl Future<Output = Result<Self, Refused>> + Send {
+    let ground = call.ground();
+    let account = call.query("ownerAccount");
+    let unit = call.query("unit");
+    let subtree = call.query("unitSubtree");
+
+    async move {
+      Self::listed(ground, chain, acting, account.as_deref(), unit.as_deref(), subtree.as_deref()).await
+    }
   }
 
   /// Whether the caller reaches a row by its two owner columns and, for a narrowed list, its parameters name it.

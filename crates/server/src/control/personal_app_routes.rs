@@ -5,33 +5,11 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use serde_json::Value;
 
+use super::personal_skill_routes::account_of;
 use super::{Call, Refused, Route, answer};
-use crate::access::Acting;
 use crate::personal_apps;
 
-// The account the path names, refused where a caller naming a person names another.
-fn account_of(call: &Call) -> impl std::future::Future<Output = Result<String, Refused>> + Send + 'static {
-  let account = call
-    .param("ownerAccount")
-    .map(str::trim)
-    .filter(|account| !account.is_empty())
-    .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))
-    .map(str::to_owned);
-
-  let acting = Acting::of(call);
-
-  async move {
-    let account = account?;
-
-    match acting.await?.person() {
-      Some(person) if person.to_string() != account => Err(
-        Refused::new(StatusCode::FORBIDDEN, "The signed-in person acts on their own personal apps alone")
-          .with_code("forbidden"),
-      ),
-      _ => Ok(account),
-    }
-  }
-}
+const OWN_APPS: &str = "The signed-in person acts on their own personal apps alone";
 
 fn name_of(call: &Call) -> String {
   call.param("name").unwrap_or_default().trim().to_owned()
@@ -45,7 +23,7 @@ impl Route for ListPersonalApps {
   const PATH: &'static str = "/personal-apps/{ownerAccount}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_APPS).await?;
 
     Ok(answer(StatusCode::OK, personal_apps::list(call.ground(), &account).await?))
   }
@@ -61,7 +39,7 @@ impl Route for PutPersonalApp {
   const PATH: &'static str = "/personal-apps/{ownerAccount}/{name}/put";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_APPS).await?;
     let done = personal_apps::put(call.ground(), &account, &name_of(&call)).await?;
 
     Ok(answer(StatusCode::OK, done.answer()))
@@ -78,7 +56,7 @@ impl Route for BackPersonalApp {
   const PATH: &'static str = "/personal-apps/{ownerAccount}/{name}/back";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_APPS).await?;
     let body = call.body().await.unwrap_or(Value::Null);
     let version = match body.get("version") {
       None | Some(Value::Null) => None,
@@ -106,7 +84,7 @@ impl Route for ScreenSession {
   const PATH: &'static str = "/personal-apps/{ownerAccount}/screen-session";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_APPS).await?;
 
     Ok(answer(
       StatusCode::CREATED,
@@ -125,7 +103,7 @@ impl Route for RemovePersonalApp {
   const PATH: &'static str = "/personal-apps/{ownerAccount}/{name}";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let account = account_of(&call).await?;
+    let account = account_of(&call, OWN_APPS).await?;
     let done = personal_apps::remove(call.ground(), &account, &name_of(&call)).await?;
 
     Ok(answer(StatusCode::OK, done.answer()))
