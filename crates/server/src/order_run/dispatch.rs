@@ -14,7 +14,7 @@ use store::{all, one, run};
 use crate::agent_roles::{self, AgentRole};
 use crate::control::claude_accounts::Carrying;
 use crate::events::{Bus, Event};
-use crate::order::Entry;
+use crate::order::{Entry, Order};
 use crate::places::Ground;
 use crate::road::{self, Ask, Row};
 
@@ -620,20 +620,29 @@ pub async fn judged_road(
     other => other,
   };
 
-  judged_entry(ground, fixed.as_ref(), role, carrying).await
+  // A request naming no road walks the roads of the seats that may take it alone: its account's, of its queue's place,
+  // so no other owner's login is walked (docs/role-agents.md, 「Which agent a run takes」).
+  let taker = crate::role_agents::Taker {
+    place: held.seat_place.clone().unwrap_or_else(|| crate::queue::GLOBAL_PLACE.to_owned()),
+    ..crate::role_agents::Taker::of_account(held.account.clone())
+  };
+
+  judged_entry(ground, fixed.as_ref(), role, &role.order_for(&taker), carrying).await
 }
 
 /// The road judgement of one road as it stands, the login it names with it, so a road is let in on the login its
-/// run goes out on (docs/role-agents.md, 「An agent's roads」); none where the role's order is walked.
+/// run goes out on (docs/role-agents.md, 「An agent's roads」); none where `order`, the role's roads the run may
+/// take, is walked.
 async fn judged_entry(
   ground: &Ground,
   fixed: Option<&Entry>,
   role: &AgentRole,
+  order: &Order,
   user: Carrying,
 ) -> Result<Result<Entry, Refused>, Fault> {
   let ask = Ask {
     fixed,
-    ..Ask::of(Row::Role(&role.name), &role.line, &role.order).carrying(user)
+    ..Ask::of(Row::Role(&role.name), &role.line, order).carrying(user)
   };
   let resolution = road::resolve(ground, &ask).await?;
 
@@ -983,7 +992,7 @@ async fn answers_now(
     return Ok(answers.clone());
   }
 
-  let answers = match judged_entry(ground, Some(road), role, user).await? {
+  let answers = match judged_entry(ground, Some(road), role, &role.order, user).await? {
     Ok(_) => most_runs_met(&ground.db, road)
       .await?
       .map_or(Ok(()), |why| Err(Refused { why, clear: true })),

@@ -402,6 +402,26 @@ impl RoleAgent {
   }
 }
 
+/// Whom a run of a role is for, which says the seats it may be let in on: the account it is for, the node it runs on
+/// where it stands on one, and the place it serves (docs/role-agents.md, 「Which agent a run takes」).
+#[derive(Clone, Debug)]
+pub struct Taker {
+  pub account: Option<String>,
+  pub node: Option<String>,
+  pub place: String,
+}
+
+impl Taker {
+  /// A run of this account, the deployment's own where none, on no node of its own, for the global place.
+  pub fn of_account(account: Option<String>) -> Self {
+    Self {
+      account,
+      node: None,
+      place: crate::queue::GLOBAL_PLACE.to_owned(),
+    }
+  }
+}
+
 /// The place whose seats take a run of `for_place` in `role` that names no agent, `account` as `may_take` reads
 /// it: that place where the role holds a seat of it the account may take, switched on or not, else the global one
 /// (docs/role-agents.md, 「The place a seat belongs to」).
