@@ -134,7 +134,7 @@
     },
     {
       "recallCondition": "adopting something new, or changing a model or a deployment",
-      "text": "Research something new before adopting it and base the choice on that research; a change of model or deployment waits on the owner's word."
+      "text": "Research something new before adopting it and base the choice on that research; only a change of model or of how something is deployed waits on the owner's word, while putting merged work live does not."
     },
     {
       "recallCondition": "working a numbered stage of a plan",

@@ -51,3 +51,16 @@ fn the_held_line_sends_its_reader_to_the_background_run_s_own_log() {
     assert!(text.contains(said), "{said} in {text}");
   }
 }
+
+#[test]
+fn the_held_line_on_jobs_waits_on_the_owner_only_for_what_he_stopped_or_held() {
+  let held = memories();
+  let one = held.iter().find(|one| one["key"].as_str() == Some("agency.when")).unwrap();
+  let text = one["text"].as_str().unwrap_or_default();
+
+  assert!(
+    text.contains("Only what the owner himself stopped or held waits for his word"),
+    "{text}"
+  );
+  assert!(text.contains("waitsFor") && !text.contains("only on the owner's word"), "{text}");
+}

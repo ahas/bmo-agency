@@ -78,7 +78,7 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    one save it adds the words the instruction was said in and rewrites the goal so it reads as though it had always
    said this. Read the `owes` it answers with before you move anything: the
    stage under way stands and is carried to its end unless the instruction makes *that stage's own step* wrong
-   (only then a stop, and a stop on the owner's word is `agency/stop_job`); work it asks beyond that step is
+   (only then a stop, and the stop is `agency/stop_job`); work it asks beyond that step is
    written behind the work or filed as its own item; and a goal that cannot hold what was asked without becoming a
    different work means a new item, not a longer goal. A note is what you write onto an item for its own record —
    a fact, a hold's reason, a failed deployment's commit — and it widens no step of the plan a job runs in.

@@ -1690,9 +1690,20 @@ fn the_page_says_what_each_line_of_the_queue_and_the_review_calls_for() {
     "situation note, room",
     "`<task-notification>`",
     "wait a minute, and one more",
+    "Needed work waits for no leave",
+    "resume (`run_job`'s resume) or rerun at once",
+    "Only what the owner himself stopped or held waits for him",
+    "Resume a `stopped` job he did not stop",
+    "rerun it yourself",
+    "hold it with `waitsFor`",
+    "sets `waitsFor`: a reason wakes nothing",
+    "stop it yourself if unneeded",
+    "put each repository live at once",
   ] {
     assert!(page.contains(said), "{said}: {page}");
   }
+
+  assert!(!page.contains("only on the owner's word"), "{page}");
 
   assert!(!page.contains("call kept") && !page.contains("kept:"), "{page}");
 }

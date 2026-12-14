@@ -2985,7 +2985,7 @@ service.
     and `runningWork` is `run-to-end` where the item stood leased before the save, which is the save saying it
     stopped nothing. `owes` is the rule read before anything else is moved: the stage under way stands and is
     carried to its end unless the instruction makes that stage's own step wrong, and only then is the job stopped
-    (`agency/stop_job`, on the owner's word where stopping is his); work the instruction adds beyond the step under
+    (`agency/stop_job`); work the instruction adds beyond the step under
     way is written behind the work as steps, or is its own item; and where the goal as it now stands cannot hold
     what was asked without turning it into a different work, that work is filed as a new item rather than folded
     into a longer goal;
