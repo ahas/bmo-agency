@@ -107,9 +107,6 @@
       "name": "turn-contexts"
     },
     {
-      "name": "turn-marks"
-    },
-    {
       "name": "runs"
     },
     {
@@ -1759,52 +1756,6 @@
             }
           }
         }
-      }
-    },
-    "/turn-marks/{place}": {
-      "get": {
-        "operationId": "getTurnMark",
-        "tags": [
-          "turn-marks"
-        ],
-        "summary": "The room turn the program standing in a place is carrying now.",
-        "responses": {
-          "200": {
-            "description": "Answered.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TurnMark"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/NoTurn"
-          }
-        },
-        "x-codes": [
-          "unauthorized",
-          "forbidden",
-          "no-turn"
-        ],
-        "parameters": [
-          {
-            "name": "place",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": "the key of the place a program stands in, the last folder of its path"
-            }
-          }
-        ]
       }
     },
     "/runs": {
@@ -15797,33 +15748,6 @@
           "text"
         ],
         "description": "TurnContextAsk:"
-      },
-      "TurnMark": {
-        "type": "object",
-        "properties": {
-          "chatId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "privileged": {
-            "type": "boolean",
-            "description": "Whether every new message in the turn is the owner's, or no person's message opened it."
-          },
-          "answers": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "description": "The numbers of the messages the turn answers."
-          }
-        },
-        "required": [
-          "chatId",
-          "privileged",
-          "answers"
-        ],
-        "description": "TurnMark: the room turn a program is carrying now."
       },
       "RunPage": {
         "type": "object",

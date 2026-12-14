@@ -436,23 +436,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/turn-marks/{place}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The room turn the program standing in a place is carrying now. */
-        get: operations["getTurnMark"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/runs": {
         parameters: {
             query?: never;
@@ -3967,15 +3950,6 @@ export interface components {
         TurnContextAsk: {
             sessionId: string;
             text: string;
-        };
-        /** @description TurnMark: the room turn a program is carrying now. */
-        TurnMark: {
-            /** Format: int64 */
-            chatId: number;
-            /** @description Whether every new message in the turn is the owner's, or no person's message opened it. */
-            privileged: boolean;
-            /** @description The numbers of the messages the turn answers. */
-            answers: number[];
         };
         /** @description RunPage: */
         RunPage: {
@@ -11661,31 +11635,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-        };
-    };
-    getTurnMark: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                place: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TurnMark"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["NoTurn"];
         };
     };
     listRuns: {
