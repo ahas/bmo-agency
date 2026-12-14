@@ -247,6 +247,17 @@ async fn carried_by_room(
   rooms
 }
 
+/// `notice` keyed by its room as well where `several` rooms are told.
+pub(crate) fn keyed_by_room(notice: Notice, several: bool, room: Option<i64>) -> Notice {
+  if !several {
+    return notice;
+  }
+
+  let key = format!("{}@{}", notice.key, room.map_or_else(|| "owner".to_owned(), |room| room.to_string()));
+
+  notice.keyed(key)
+}
+
 /// One instruction a room owed, each built by `body` for its room's items, keyed by its room where there are
 /// several.
 async fn owe_by_room(
@@ -264,16 +275,7 @@ async fn owe_by_room(
       requester: None,
       ordered_by: None,
     };
-    let notice = Notice::instruction(body(&items, &orderer), Keep::Once);
-    let notice = match several {
-      true => {
-        let key =
-          format!("{}@{}", notice.key, room.map_or_else(|| "owner".to_owned(), |room| room.to_string()));
-
-        notice.keyed(key)
-      }
-      false => notice,
-    };
+    let notice = keyed_by_room(Notice::instruction(body(&items, &orderer), Keep::Once), several, room);
 
     outbox::owe(db, vars, notice).await?;
   }

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::job_notices;
+use crate::watches::deploy_failures::keyed_by_room;
 use agency_server::outbox;
 use agency_server::outbox::{Keep, Notice};
 use agency_server::queue::orderer::JobService;
@@ -133,16 +134,7 @@ async fn owe(
       &ids,
       room,
     );
-    let notice = Notice::instruction(body, Keep::Once);
-    let notice = match several {
-      true => {
-        let key =
-          format!("{}@{}", notice.key, room.map_or_else(|| "owner".to_owned(), |room| room.to_string()));
-
-        notice.keyed(key)
-      }
-      false => notice,
-    };
+    let notice = keyed_by_room(Notice::instruction(body, Keep::Once), several, room);
 
     outbox::owe(db, vars, notice).await?;
   }

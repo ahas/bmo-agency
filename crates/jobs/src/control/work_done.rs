@@ -63,6 +63,36 @@ pub async fn running_job(ground: &Ground, bearer: &Bearer, run_name: &str) -> Re
   Ok(running)
 }
 
+fn bad(why: String) -> Refused {
+  refused(StatusCode::BAD_REQUEST, "bad-request", why)
+}
+
+/// Each entry trimmed; refused where one is empty, there are more than `most`, or one holds more than `chars`.
+fn trimmed_list(
+  list: &[String],
+  most: usize,
+  chars: usize,
+  empty: &str,
+  too_many: String,
+  too_long: String,
+) -> Result<Vec<String>, Refused> {
+  let list: Vec<String> = list.iter().map(|entry| entry.trim().to_owned()).collect();
+
+  if list.iter().any(String::is_empty) {
+    return Err(bad(empty.to_owned()));
+  }
+
+  if list.len() > most {
+    return Err(bad(too_many));
+  }
+
+  if list.iter().any(|entry| entry.chars().count() > chars) {
+    return Err(bad(too_long));
+  }
+
+  Ok(list)
+}
+
 /// The word that the step the job working in the run the ask names is done.
 pub struct SayDone;
 
@@ -72,7 +102,6 @@ impl Route for SayDone {
   const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let bad = |why: String| refused(StatusCode::BAD_REQUEST, "bad-request", why);
     let ask: WorkDoneAsk = serde_json::from_value(call.body().await?)
       .map_err(|why| bad(format!("a word that work is done: {why}")))?;
     let run_name = ask.run_name.trim();
@@ -81,42 +110,28 @@ impl Route for SayDone {
       return Err(bad("a word that work is done names its runName".to_owned()));
     }
 
-    let live_checks: Vec<String> = ask.live_checks.iter().map(|check| check.trim().to_owned()).collect();
-
-    if live_checks.iter().any(String::is_empty) {
-      return Err(bad("a check owed once the change is live says what is to be checked".to_owned()));
-    }
-
-    if live_checks.len() > JOB_REVIEW.live_checks_most {
-      return Err(bad(format!(
+    let live_checks = trimmed_list(
+      &ask.live_checks,
+      JOB_REVIEW.live_checks_most,
+      JOB_REVIEW.live_check_chars,
+      "a check owed once the change is live says what is to be checked",
+      format!(
         "a word that work is done names at most {} checks owed once the change is live",
         JOB_REVIEW.live_checks_most
-      )));
-    }
-
-    if live_checks.iter().any(|check| check.chars().count() > JOB_REVIEW.live_check_chars) {
-      return Err(bad(format!(
+      ),
+      format!(
         "a check owed once the change is live holds at most {} characters",
         JOB_REVIEW.live_check_chars
-      )));
-    }
-
-    let parts: Vec<String> = ask.parts.iter().map(|part| part.trim().to_owned()).collect();
-
-    if parts.iter().any(String::is_empty) {
-      return Err(bad("a part of the work says what it covers".to_owned()));
-    }
-
-    if parts.len() > JOB_REVIEW.parts_most {
-      return Err(bad(format!(
-        "an investigation names at most {} parts of the work",
-        JOB_REVIEW.parts_most
-      )));
-    }
-
-    if parts.iter().any(|part| part.chars().count() > JOB_REVIEW.part_chars) {
-      return Err(bad(format!("a part of the work holds at most {} characters", JOB_REVIEW.part_chars)));
-    }
+      ),
+    )?;
+    let parts = trimmed_list(
+      &ask.parts,
+      JOB_REVIEW.parts_most,
+      JOB_REVIEW.part_chars,
+      "a part of the work says what it covers",
+      format!("an investigation names at most {} parts of the work", JOB_REVIEW.parts_most),
+      format!("a part of the work holds at most {} characters", JOB_REVIEW.part_chars),
+    )?;
 
     for (at, part) in parts.iter().enumerate() {
       if parts[..at].contains(part) {

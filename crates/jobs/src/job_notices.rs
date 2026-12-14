@@ -637,6 +637,20 @@ pub async fn unowed_waits(
   Ok(owed)
 }
 
+/// The job `id` stamped `now` under `column`.
+async fn stamped(
+  db: &sea_orm::DatabaseConnection,
+  column: &'static str,
+  now: i64,
+  id: i64,
+) -> Result<(), String> {
+  let sql = format!(r#"UPDATE "jobs" SET "{column}" = $1 WHERE "id" = $2"#);
+
+  store::run(db, &sql, vec![now.into(), id.into()]).await.map_err(|why| why.detail)?;
+
+  Ok(())
+}
+
 /// Every job's long wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): the
 /// moment each present wait began marked as its `heldFor` is first seen and cleared once it is cleared; each job
 /// still waiting `wait_retell_seconds` after its wait was last told told to its orderer again, and each that has
@@ -704,13 +718,7 @@ pub async fn long_waits(
         instruction("job-waiting", item, &orderer, format!("The job of item #{item} still waits"), order);
 
       outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
-      store::run(
-        db,
-        r#"UPDATE "jobs" SET "wait_told_at" = $1 WHERE "id" = $2"#,
-        vec![now.into(), id.into()],
-      )
-      .await
-      .map_err(fault)?;
+      stamped(db, "wait_told_at", now, id).await?;
       println!("job of item #{item}: its long wait owed to its orderer again");
       told += 1;
     }
@@ -726,13 +734,7 @@ pub async fn long_waits(
       );
 
       outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
-      store::run(
-        db,
-        r#"UPDATE "jobs" SET "wait_raised_at" = $1 WHERE "id" = $2"#,
-        vec![now.into(), id.into()],
-      )
-      .await
-      .map_err(fault)?;
+      stamped(db, "wait_raised_at", now, id).await?;
       println!("job of item #{item}: its long wait raised to the owner");
       told += 1;
     }
@@ -908,13 +910,7 @@ pub async fn long_reviews(
 
       match outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await {
         Ok(()) => {
-          store::run(
-            db,
-            r#"UPDATE "jobs" SET "review_told_at" = $1 WHERE "id" = $2"#,
-            vec![now.into(), id.into()],
-          )
-          .await
-          .map_err(fault)?;
+          stamped(db, "review_told_at", now, id).await?;
           crate::job_review_moves::moved(db, id, crate::job_review_moves::RETOLD, "agency", stage, round)
             .await;
           println!("job of item #{item}: its long review owed to its orderer again");
@@ -935,13 +931,7 @@ pub async fn long_reviews(
       );
 
       outbox::owe(db, vars, Notice::instruction(notice, Keep::Once)).await?;
-      store::run(
-        db,
-        r#"UPDATE "jobs" SET "review_wait_raised_at" = $1 WHERE "id" = $2"#,
-        vec![now.into(), id.into()],
-      )
-      .await
-      .map_err(fault)?;
+      stamped(db, "review_wait_raised_at", now, id).await?;
       crate::job_review_moves::moved(db, id, crate::job_review_moves::RAISED, "agency", stage, round).await;
       println!("job of item #{item}: its long review raised to the owner");
       told += 1;
