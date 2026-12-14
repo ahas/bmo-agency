@@ -111,6 +111,7 @@ mod control {
   mod supervisor_road;
   mod supervisor_settings;
   mod supervisor_typed_turn;
+  mod supply_choices;
   mod supply_test;
   mod turn_marks;
   mod turn_restart;

@@ -4073,6 +4073,36 @@ pub struct AsideTaken {
   pub said: AsideSaid,
 }
 
+/// Where a run's supply comes from (docs/supply.md, 「The sources」).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SupplySource {
+  Deployment,
+  Personal,
+  Owned,
+  Organisation { unit: i64, reservation: i64 },
+}
+
+/// The supply a run was chosen as it started, which its launch goes out on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SupplyChoice {
+  /// The key the run's asks of its supply are made under.
+  pub run: String,
+  pub account: Option<i64>,
+  pub provider: String,
+  pub model: String,
+  pub source: SupplySource,
+  /// The sources of the person's order, which a source that runs out hands on along.
+  pub order: Vec<String>,
+  /// The units whose own supply the run may take, the nearest first.
+  pub units: Vec<i64>,
+  /// The next step a money ask of the run takes.
+  pub step: i64,
+  /// The key row the run's road names, where it names one.
+  pub key: Option<i64>,
+}
+
 /// The body that answers an overtime request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

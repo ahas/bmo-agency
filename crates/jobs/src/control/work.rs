@@ -3206,7 +3206,10 @@ async fn supply_of_turn(
     };
 
     agency_server::supply::settle_choice(ground, job.worker, chosen, Some(job.id), &told).await;
-    agency_server::supply::remember(&ground.roots.data, &agency_server::supply::job_key(job.id), chosen);
+    let key = agency_server::supply::job_key(job.id);
+
+    agency_server::supply::remember(&ground.roots.data, &key, chosen);
+    crate::agency::tell_supply(&[job.worker, &key], chosen).await?;
     add_job_cost(&ground.db, job.id, None, Some(chosen.source.word())).await;
   }
 

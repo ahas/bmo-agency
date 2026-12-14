@@ -628,6 +628,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supply-choices/{agentName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Keep the supply a run was chosen. */
+        put: operations["putSupplyChoice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/background-work": {
         parameters: {
             query?: never;
@@ -4471,6 +4488,48 @@ export interface components {
         AsideAsk: {
             run: string;
             words: string;
+        };
+        /** @description The supply a run was chosen as it started, which its launch goes out on. */
+        SupplyChoice: {
+            /** @description The key the run's asks of its supply are made under. */
+            run: string;
+            /** Format: int64 */
+            account: number | null;
+            provider: string;
+            model: string;
+            source: components["schemas"]["SupplySource"];
+            /** @description The sources of the person's order, which a source that runs out hands on along. */
+            order: string[];
+            /** @description The units whose own supply the run may take, the nearest first. */
+            units: number[];
+            /**
+             * Format: int64
+             * @description The next step a money ask of the run takes.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description The key row the run's road names, where it names one.
+             */
+            key: number | null;
+        };
+        /** @description Where a run's supply comes from (docs/supply.md, 「The sources」). */
+        SupplySource: {
+            /** @constant */
+            kind: "deployment";
+        } | {
+            /** @constant */
+            kind: "personal";
+        } | {
+            /** @constant */
+            kind: "owned";
+        } | {
+            /** @constant */
+            kind: "organisation";
+            /** Format: int64 */
+            unit: number;
+            /** Format: int64 */
+            reservation: number;
         };
         /** @description BackgroundWorkPage: */
         BackgroundWorkPage: {
@@ -12371,6 +12430,32 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["NotListening"];
+        };
+    };
+    putSupplyChoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplyChoice"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     listBackgroundWork: {

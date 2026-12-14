@@ -707,6 +707,13 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["asides"]).json(body)).await
   }
 
+  /// `PUT /supply-choices/{agentName}`: Keep the supply a run was chosen.
+  pub async fn put_supply_choice(&self, agent_name: &str, body: &SupplyChoice) -> Answer<()> {
+    self
+      .nothing(self.request(Method::PUT, &["supply-choices", agent_name]).json(body))
+      .await
+  }
+
   /// `GET /background-work`: The background work supervisors' programs still run.
   pub async fn list_background_work(&self, query: &ListBackgroundWorkQuery) -> Answer<BackgroundWorkPage> {
     self.answered(self.request(Method::GET, &["background-work"]).query(query)).await

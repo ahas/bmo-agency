@@ -1,7 +1,7 @@
 //! What the pipeline reads or asks of agency's process: the cancel of a run, a turn's mark, words offered to a
-//! working turn and what each run's turn waits on. In agency's own process each is read there; a pipeline
-//! standing apart reaches the agency it stands beside over its routes (docs/api.md, 「executions」, 「turn marks
-//! and asides」 and 「turn waits」).
+//! working turn, the supply a job's turn was chosen and what each run's turn waits on. In agency's own process
+//! each is read there; a pipeline standing apart reaches the agency it stands beside over its routes
+//! (docs/api.md, 「executions」, 「turn marks and asides」, 「supply choices」 and 「turn waits」).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -11,10 +11,13 @@ use agency_server::door::aside;
 use agency_server::door::turn::AsideOutcome;
 use agency_server::places::Ground;
 use agency_server::queue::stops::Stops;
+use agency_server::supply::Chosen;
 use agency_server::turn_marks::{self, Mark};
 use agency_server::turn_waits::{HOLDING_COMMAND, HOLDING_WORK};
 use axum::http::StatusCode;
-use bmo_agency_client::{AgencyClient, AsideAsk, AsideSaid, ClientFailure, ExecutionChange, TurnWait};
+use bmo_agency_client::{
+  AgencyClient, AsideAsk, AsideSaid, ClientFailure, ExecutionChange, SupplyChoice, TurnWait,
+};
 
 // Filled by the pipeline's own program alone.
 static APART: OnceLock<AgencyClient> = OnceLock::new();
@@ -137,6 +140,28 @@ pub async fn offer_over(agency: &AgencyClient, run: &str, words: &str) -> Option
       None
     }
   }
+}
+
+/// The supply a job's turn was chosen, told under each name its launch reads it by to the agency this process
+/// stands apart from; in agency's own process the launch reads what the choice kept there.
+pub async fn tell_supply(names: &[&str], chosen: &Chosen) -> Result<(), String> {
+  match apart() {
+    Some(agency) => supply_over(agency, names, chosen).await,
+    None => Ok(()),
+  }
+}
+
+/// `tell_supply` to the agency given.
+pub async fn supply_over(agency: &AgencyClient, names: &[&str], chosen: &Chosen) -> Result<(), String> {
+  let choice = SupplyChoice::from(chosen);
+
+  for name in names {
+    crate::sessions::asked("supply choice", || agency.put_supply_choice(name, &choice))
+      .await
+      .map_err(|why| format!("the job's supply was not told to agency: {why}"))?;
+  }
+
+  Ok(())
 }
 
 /// What each run's turn waited on at one reading.

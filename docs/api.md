@@ -1463,6 +1463,17 @@ Both read what only agency's server process holds, for a caller outside it.
   answers once a look of that turn says what became of them: `said` is `delivered`, `waiting` where the turn
   stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
 
+### supply choices
+
+| Method | Path | Does |
+|---|---|---|
+| PUT | `/supply-choices/{agentName}` | Keep the supply a run was chosen. |
+
+A run's launch reads the source its turn was chosen from this server's memory. A job pipeline in a process of its
+own tells each choice here before the turn goes out, under the job's checkout and under `job:<id>`: the body is
+the choice whole, `source.kind` being `deployment`, `personal`, `owned` or `organisation` with its `unit` and
+`reservation`. It is answered 204.
+
 ### turn waits
 
 | Method | Path | Does |

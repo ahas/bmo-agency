@@ -70,6 +70,7 @@ mod supervisor_routes;
 pub mod supervisor_settings;
 pub mod supervisor_sleep;
 pub mod supervisor_typed_turn;
+mod supply_choices;
 pub mod supply_test;
 pub mod translation_runs;
 mod turn_marks;

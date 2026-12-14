@@ -128,6 +128,9 @@
       "name": "asides"
     },
     {
+      "name": "supply-choices"
+    },
+    {
       "name": "background-work"
     },
     {
@@ -2652,6 +2655,51 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AsideAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/supply-choices/{agentName}": {
+      "put": {
+        "operationId": "putSupplyChoice",
+        "tags": [
+          "supply-choices"
+        ],
+        "summary": "Keep the supply a run was chosen.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request"
+        ],
+        "parameters": [
+          {
+            "name": "agentName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyChoice"
               }
             }
           }
@@ -17234,6 +17282,134 @@
           "words"
         ],
         "description": "The body that offers words to a run's working turn."
+      },
+      "SupplyChoice": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "The key the run's asks of its supply are made under."
+          },
+          "account": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SupplySource"
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sources of the person's order, which a source that runs out hands on along."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The units whose own supply the run may take, the nearest first."
+          },
+          "step": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The next step a money ask of the run takes."
+          },
+          "key": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The key row the run's road names, where it names one."
+          }
+        },
+        "required": [
+          "run",
+          "account",
+          "provider",
+          "model",
+          "source",
+          "order",
+          "units",
+          "step",
+          "key"
+        ],
+        "description": "The supply a run was chosen as it started, which its launch goes out on."
+      },
+      "SupplySource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "deployment"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "personal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "owned"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "organisation"
+              },
+              "unit": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "reservation": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "kind",
+              "unit",
+              "reservation"
+            ]
+          }
+        ],
+        "description": "Where a run's supply comes from (docs/supply.md, 「The sources」)."
       },
       "BackgroundWorkPage": {
         "type": "object",
