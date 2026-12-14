@@ -121,13 +121,15 @@ pub struct Front {
   on_status: Box<dyn Fn(&Status) + Send + Sync>,
 }
 
-// The paths a model request comes on, whose body names its model: chat completions, the embeddings route and
-// the Messages route.
-const MODEL_PATHS: [&str; 5] = [
+// The paths a model request comes on, whose body names its model: chat completions, the embeddings route, the
+// rerank route and the Messages route.
+const MODEL_PATHS: [&str; 7] = [
   "/v1/chat/completions",
   "/chat/completions",
   "/v1/embeddings",
   "/embeddings",
+  "/v1/rerank",
+  "/rerank",
   "/v1/messages",
 ];
 

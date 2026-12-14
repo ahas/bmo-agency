@@ -1867,6 +1867,27 @@ async fn a_call_key_reaches_the_child_under_the_gateways_key_and_the_front_names
 }
 
 #[tokio::test]
+async fn a_call_key_may_post_to_the_rerank_routes() {
+  let world = World::new(&format!(
+    "{PAIR}{}{}",
+    call_key(7, "call-key-seven", false),
+    "UPDATE registered_models SET owner_account = 7 WHERE name = 'pair-0-1';"
+  ))
+  .await
+  .start()
+  .await;
+  world.serving(None).await;
+
+  let seven = bearer("call-key-seven");
+
+  for path in ["/v1/rerank", "/rerank"] {
+    let (status, _, body) =
+      world.ask("POST", path, &[("authorization", &seven)], r#"{"model":"pair-0-1"}"#).await;
+    assert_eq!(status, 200, "{path}: {body}");
+  }
+}
+
+#[tokio::test]
 async fn a_revoked_or_unknown_call_key_is_refused_401() {
   let world = World::new(&format!("{PAIR}{}", call_key(7, "call-key-revoked", true)))
     .await

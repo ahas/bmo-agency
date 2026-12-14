@@ -678,6 +678,8 @@ never the model's name.
   - A request with no tools, on the chat completions path and the model list.
   - A request for vectors, on the embeddings route: a caller that searches by meaning embeds its texts on a
     registration whose engine is an embedding model.
+  - A request to rerank, on the rerank route, `/v1/rerank` or `/rerank`: the front takes it as it takes one for
+    vectors. LiteLLM serves no rerank on an `openai/` entry, so no OpenAI-compatible registration answers one.
   - A caller off the machine, through a public door: a reverse proxy may stand in front of the gateway's
     loopback port — the deployment's nginx serves it under `/llm/` — and hands every request through as
     it stands. The proxy checks nothing; the gateway's own key, checked at the front, is the only door.
@@ -711,9 +713,9 @@ never the model's name.
 - **The launcher is the front:** it listens on the gateway's loopback port itself and streams every
   request through to the child it serves from, and every answer back, as they stand, but for the model a
   request naming a registration alone is sent under, `<name>@<node>` of the address the front chose for it.
-  Of a request on the chat completions path, the embeddings route or the Messages route it reads the model the
-  body names, and nothing else; of an answer it reads only whether it is streamed, by its content type
-  `text/event-stream`. It counts the requests in hand through each child.
+  Of a request on the chat completions path, the embeddings route, the rerank route or the Messages route it
+  reads the model the body names, and nothing else; of an answer it reads only whether it is streamed, by its
+  content type `text/event-stream`. It counts the requests in hand through each child.
   - The hop-by-hop headers are not handed on either way, a request asks for its answer unencoded, and an
     answer's content-encoding is not handed back.
   - A request that comes before any table stands — a gateway just started, whose first child is still
@@ -725,9 +727,9 @@ never the model's name.
   - A caller that leaves closes the front's connection to the child and its place among the requests in
     hand; LiteLLM still holds the node until the node has answered.
 - **A request on an engine standing nowhere asks for its card,** as a translation's request does (「An
-  engine the arbiter stands」 above). A request on the chat completions path, the embeddings route or the
-  Messages route that names a registration naming a card service, or `<name>@<node>` of one, under a name
-  the table it would be served from holds no entry for, is not handed to LiteLLM, which would answer it
+  engine the arbiter stands」 above). A request on the chat completions path, the embeddings route, the rerank
+  route or the Messages route that names a registration naming a card service, or `<name>@<node>` of one, under
+  a name the table it would be served from holds no entry for, is not handed to LiteLLM, which would answer it
   with an unknown model:
   - The front asks the master for one card of the registration's card service, with the gateway's door as
     the demand's shown reference and nothing more; for a pinned `<name>@<node>` the master still chooses
