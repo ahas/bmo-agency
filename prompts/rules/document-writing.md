@@ -3,10 +3,10 @@
 Every agent that writes or edits a stored document follows this rulebook: the repository's
 documents, the knowledge library, person books and lore. An answer to a person (a chat
 reply, a report, a summary returned to the caller) is not a stored document; its own instructions
-set its language. A document of the archive (what the search runner writes about one search, or
-what the supervisor writes there when asked to record something) is outside the language rule and stays in
-the language of the person it was written for, never translated; the diagram rule under Shape and
-`plain-writing.md` still hold for it.
+set its language. A document of the archive (a search run's write-up, or what the supervisor records there
+when asked) and a project's description and context are outside the language rule: each stays in the
+language of the people it is written for, never translated; the diagram rule under Shape and
+`plain-writing.md` still hold.
 
 ## Language
 

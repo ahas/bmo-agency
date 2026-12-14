@@ -209,9 +209,10 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   agent writes it: a job's report and the account it closes its item with, a document it files for the
   archive, a measurement report, a research write-up. The person who asked is the item's requester, else
   its room; the item's goal names that language, and a search's result is in the language its question
-  is asked in. Numbers, tables, code, commands, paths, identifiers, sources and
-  quoted words stand as they are, and a repository's own documents, its commits and everything pushed
-  with them stay English. A run of the worker line on a registration that names the languages it writes
+  is asked in. A project's description and context are written in the language the project's people use
+  (bmo-project's `docs/design.md`, 「The context」). Numbers, tables, code, commands, paths, identifiers,
+  sources and quoted words stand as they are, and a repository's own documents, its commits and everything
+  pushed with them stay English. A run of the worker line on a registration that names the languages it writes
   is the exception: where its goal names a language outside them, it writes its results in English, and
   the person reads them through a translation (`docs/worker-language.md`, 「A model that writes only some
   languages」).

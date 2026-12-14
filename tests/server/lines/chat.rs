@@ -289,6 +289,7 @@ fn the_chat_role_carries_the_stored_document_rulebook_with_its_diagrams_standing
   let rulebook = system[at + head.len()..words].split_whitespace().collect::<Vec<_>>().join(" ");
 
   for rule in [
+    "a project's description and context are outside the language rule",
     "top to bottom (`flowchart TD`), never left to right (`flowchart LR`)",
     "What a box has to explain stands in the line beside the diagram, never inside the box",
     "Split a chain of more than about five boxes into two diagrams",
