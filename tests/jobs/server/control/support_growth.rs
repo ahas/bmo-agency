@@ -6,7 +6,9 @@
 
 use agency_jobs::control::preamble::Bench;
 use agency_server::places::checkouts::{clear_after_job, ensure_support_checkout};
+use agency_server::places::job_trees::take_away;
 use agency_server::places::loan_branch::{clear, standing_branch};
+use agency_server::queue::workers::worker_row;
 use policy::fill_marks;
 use policy::job_prompt::JOB_PROMPT;
 use serde_json::{Value, json};
@@ -236,6 +238,137 @@ async fn an_ended_job_s_copy_is_parked_and_taken_away() {
     git(&["-C", &at(&slot), "rev-parse", "HEAD"]),
     git(&["-C", &at(&base), "rev-parse", "main"])
   );
+}
+
+// A repository `helper` whose first support checkout is held by item 85 and made: the folders, the ground, the
+// checkout's name, its job tree and its worktree, and the assignment that holds it.
+struct Made {
+  home: tempfile::TempDir,
+  ground: agency_server::places::Ground,
+  name: String,
+  base: std::path::PathBuf,
+  tree: std::path::PathBuf,
+  slot: std::path::PathBuf,
+  assignment: i64,
+  _server: standing::Standing,
+}
+
+async fn made(scratch: &Scratch) -> Made {
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let base = home.path().join("helper");
+
+  std::fs::create_dir_all(&data).unwrap();
+  git(&["init", "-q", "-b", "main", &at(&base)]);
+  git(&["-C", &at(&base), "commit", "-q", "--allow-empty", "-m", "start"]);
+  helper(scratch, home.path()).await;
+
+  crate::support::grounds::standalone(&data);
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let (status, held) = assign(server.port, 85).await;
+
+  assert_eq!(status, 201, "{held}");
+
+  let name = held["workerName"].as_str().unwrap_or_default().to_owned();
+  let ground = ground_on(scratch.db().clone(), home.path());
+
+  ensure_support_checkout(&ground, &name).await.unwrap();
+
+  let tree = data.join("workbench").join(&name).join("tree");
+  let slot = tree.join("helper");
+  let assignment = held["id"].as_i64().unwrap();
+
+  Made {
+    home,
+    ground,
+    name,
+    base,
+    tree,
+    slot,
+    assignment,
+    _server: server,
+  }
+}
+
+// The job of the made checkout's item ended and its hold let go.
+async fn end_job(scratch: &Scratch, made: &Made) {
+  scratch
+    .run(
+      r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
+           "run_id", "run_name", "room_id", "state", "started_at", "prompt")
+         VALUES (901, 85, 9, 'harness', 10, $1, 100, 'job-901', 5, 'done', 0, 'work')"#,
+      vec![made.name.clone().into()],
+    )
+    .await;
+  release(made._server.port, made.assignment).await;
+}
+
+// A removal cut off partway: the worktree's `.git` gone, the rest of its folder left behind.
+fn cut_off(slot: &std::path::Path) {
+  std::fs::remove_file(slot.join(".git")).unwrap();
+  std::fs::write(slot.join("leftover.txt"), "left behind\n").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_half_removed_copy_is_taken_away_when_its_job_ends() {
+  let scratch = Scratch::new().await;
+  let made = made(&scratch).await;
+
+  cut_off(&made.slot);
+  end_job(&scratch, &made).await;
+  clear_after_job(&made.ground, &made.name).await.unwrap();
+
+  assert!(!made.tree.exists(), "the job tree is gone");
+  assert!(
+    !git(&["-C", &at(&made.base), "worktree", "list"]).contains(&at(&made.slot)),
+    "and unregistered"
+  );
+}
+
+// The base still registers the worktree the folder was, as it does right after the cut.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_makes_a_half_removed_copy_anew() {
+  let scratch = Scratch::new().await;
+  let made = made(&scratch).await;
+
+  cut_off(&made.slot);
+  ensure_support_checkout(&made.ground, &made.name).await.unwrap();
+
+  assert!(!made.slot.join("leftover.txt").exists(), "what was left is gone");
+  assert_eq!(
+    git(&["-C", &at(&made.slot), "rev-parse", "HEAD"]),
+    git(&["-C", &at(&made.base), "rev-parse", "main"])
+  );
+}
+
+// A worktree whose registration is gone while its `.git` file stands, which git refuses to remove.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_git_cannot_remove_is_taken_away_as_a_folder() {
+  let scratch = Scratch::new().await;
+  let made = made(&scratch).await;
+  let checkout = worker_row(&made.ground.db, &made.name).await.unwrap().unwrap();
+
+  std::fs::write(made.slot.join(".git"), format!("gitdir: {}\n", at(&made.home.path().join("gone"))))
+    .unwrap();
+
+  assert_eq!(take_away(&checkout, &at(&made.base)), Ok(true));
+  assert!(!made.tree.exists(), "the job tree is gone");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clone_at_a_slot_s_path_is_left_as_it_stands() {
+  let scratch = Scratch::new().await;
+  let made = made(&scratch).await;
+
+  git(&["-C", &at(&made.base), "worktree", "remove", "--force", &at(&made.slot)]);
+  git(&["init", "-q", &at(&made.slot)]);
+  std::fs::write(made.slot.join("own.txt"), "somebody's\n").unwrap();
+  end_job(&scratch, &made).await;
+  clear_after_job(&made.ground, &made.name).await.unwrap();
+  ensure_support_checkout(&made.ground, &made.name).await.unwrap();
+
+  assert!(made.slot.join(".git").is_dir(), "the clone stands");
+  assert!(made.slot.join("own.txt").exists(), "with what is in it");
 }
 
 // An item naming no repository goes to the repository marked for host work, one added with no git directory: each

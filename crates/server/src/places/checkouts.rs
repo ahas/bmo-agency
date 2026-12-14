@@ -218,11 +218,16 @@ pub fn bring_up(base: &str, cwd: &str, installers: &Installers) -> Result<(), St
   set_up(Path::new(cwd), installers, false)
 }
 
-// The worktree made and set up, or why it could not be: a directory holding anything that is not a
-// checkout is somebody's, and a worktree whose setup failed is taken away so the next launch makes it
-// afresh rather than working in a half-installed one.
+// The worktree made and set up, or why it could not be: what a cut off removal left is deleted first, any other
+// directory holding anything that is not a checkout is somebody's, and a worktree whose setup failed is taken
+// away so the next launch makes it afresh rather than working in a half-installed one.
 fn make_worktree(base: &str, cwd: &str, installers: &Installers) -> Result<(), String> {
   let at = Path::new(cwd);
+
+  if super::job_trees::half_removed(cwd, base) {
+    std::fs::remove_dir_all(at).map_err(|why| format!("{cwd}: {why}"))?;
+    println!("{cwd}: what a cut off removal left was deleted");
+  }
 
   if at.exists()
     && (!at.is_dir() || std::fs::read_dir(at).map_or(true, |mut entries| entries.next().is_some()))
@@ -764,7 +769,14 @@ async fn cleared(
   )
   .await
   .map_err(|why| why.to_string())?;
-  println!("{worker}: what job {job} left was parked and its folder taken away");
+  if gone {
+    println!("{worker}: what job {job} left was parked and its folder taken away");
+  } else {
+    println!(
+      "{worker}: after job {job}, {} is no worktree of the base and was left as it stands",
+      checkout.cwd
+    );
+  }
 
   Ok(())
 }

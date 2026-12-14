@@ -271,11 +271,39 @@ fn only_links(folder: &Path) -> bool {
   any
 }
 
+/// Whether the folder at a support checkout's path is what a removal cut off partway left: inside the slot's own
+/// job tree, of a base that is a git checkout, and holding no `.git` of any kind. Read off the files alone, since
+/// git run there answers for whatever repository stands above.
+pub fn half_removed(cwd: &str, base_cwd: &str) -> bool {
+  let at = Path::new(cwd);
+
+  at.is_dir()
+    && Path::new(base_cwd).join(".git").exists()
+    && at
+      .join(".git")
+      .symlink_metadata()
+      .is_err_and(|why| why.kind() == std::io::ErrorKind::NotFound)
+    && job_tree_of(cwd, base_cwd).is_some()
+}
+
+// A worktree git cannot remove taken away as a folder, and the registration it leaves in the base pruned.
+fn discard(cwd: &str, base_cwd: &str) -> Result<(), String> {
+  if Path::new(cwd).exists() {
+    std::fs::remove_dir_all(cwd).map_err(|why| format!("{cwd}: {why}"))?;
+  }
+
+  if let Err(why) = super::checkouts::git_at(base_cwd, &["worktree", "prune"]) {
+    eprintln!("{base_cwd}: its worktrees are not pruned: {why}");
+  }
+
+  Ok(())
+}
+
 /// A support checkout's folder taken away once what its job left is parked (「A support checkout after its job」): a
 /// worktree removed from its base's repository, then its whole job tree with the links beside it, which name the
 /// base checkouts and are removed as links; an empty folder removed. A folder standing elsewhere than a job tree,
-/// one made beside its base before the folders moved, goes the same way where it is a worktree of the base.
-/// Whether it went.
+/// one made beside its base before the folders moved, goes the same way where it is a worktree of the base. A
+/// worktree git cannot remove, and what a cut off removal left, go as folders. Whether it went.
 pub fn take_away(checkout: &Worker, base_cwd: &str) -> Result<bool, String> {
   let cwd = Path::new(&checkout.cwd);
 
@@ -284,11 +312,18 @@ pub fn take_away(checkout: &Worker, base_cwd: &str) -> Result<bool, String> {
   }
 
   if Path::new(base_cwd).join(".git").exists() {
-    if !cwd.join(".git").is_file() {
+    if cwd.join(".git").is_file() {
+      let removed = super::checkouts::git_at(base_cwd, &["worktree", "remove", "--force", &checkout.cwd]);
+
+      if let Err(why) = removed {
+        eprintln!("{}: git did not remove it, so its folder is deleted: {why}", checkout.cwd);
+        discard(&checkout.cwd, base_cwd)?;
+      }
+    } else if half_removed(&checkout.cwd, base_cwd) {
+      discard(&checkout.cwd, base_cwd)?;
+    } else {
       return Ok(false);
     }
-
-    super::checkouts::git_at(base_cwd, &["worktree", "remove", "--force", &checkout.cwd])?;
   } else {
     std::fs::remove_dir_all(cwd).map_err(|why| format!("{}: {why}", checkout.cwd))?;
   }

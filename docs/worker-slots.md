@@ -65,6 +65,10 @@
      sibling repositories removed as links;
   3. an empty-folder support checkout is removed.
 
+  A folder in the slot's own job tree holding no `.git` at all is what a removal cut off partway left: it is
+  deleted, here and at the slot's next launch, which makes the worktree anew. So is a worktree git fails to
+  remove.
+
   The slot's record stays, so the next job's launch of it makes the folder again from main at the same path
   (「Names and places」), and a job is always handed a copy fresh from main. The Cargo build output stands
   outside the checkout under the testbed's target root, keyed by the path, and Bun's installs hard-link out of
@@ -88,7 +92,9 @@
   leaves once idle like any other.
 - **Each checkout is settled apart,** so one that cannot be taken away holds back no other of its repository.
 - **A folder at a slot's path that is no worktree of the base,** such as a repository cloned there on its own,
-  is never removed: `git worktree remove` cannot take it, and its branches may be nowhere else.
+  is never removed: `git worktree remove` cannot take it, and its branches may be nowhere else. A folder in
+  the slot's own job tree with no `.git` at all holds no branch and is not one of these (「A support checkout
+  after its job」).
 - **A checkout that cannot be taken away is told once.** The first pass that fails on it says why on the error
   stream and owes the owner's private room one notice naming the checkout, its path, what failed and how it is
   fixed; for a folder that is no worktree of the base the fix is to keep its local branches in the base
