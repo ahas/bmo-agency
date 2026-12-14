@@ -56,6 +56,7 @@ mod control {
   mod access;
   mod account_routes;
   mod agent_roles;
+  mod asides;
   mod base_prompts;
   mod brain_reads;
   mod chat_documents;
@@ -110,6 +111,7 @@ mod control {
   mod supervisor_settings;
   mod supervisor_typed_turn;
   mod supply_test;
+  mod turn_marks;
   mod turn_restart;
   mod unit_ground_routes;
   mod unit_resources;

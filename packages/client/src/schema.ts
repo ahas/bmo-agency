@@ -543,6 +543,40 @@ export interface paths {
         patch: operations["changeExecution"];
         trace?: never;
     };
+    "/turn-marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The room turn an agent's program carries now. */
+        get: operations["getTurnMark"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Offer words to a run's working turn. */
+        post: operations["createAsides"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/background-work": {
         parameters: {
             query?: never;
@@ -4258,8 +4292,44 @@ export interface components {
                 [key: string]: string;
             };
         };
-        /** @description The body that cancels an execution or takes the cancel back, which reads nothing. */
-        ExecutionChange: Record<string, never>;
+        /**
+         * @description What a change of an execution came to: whether it was cancelled, or else the names whose cancellations
+         *     were taken back.
+         */
+        ExecutionChanged: {
+            id: string;
+            state: string;
+            cancelled: boolean;
+            dropped: string[];
+        };
+        /** @description The body that cancels an execution where `cancelled` is true, and takes the cancel back where it is not. */
+        ExecutionChange: {
+            cancelled?: boolean | null;
+        };
+        /** @description The room turn an agent's program carries now. */
+        TurnMark: {
+            /** Format: int64 */
+            chatId: number;
+            /** @description Whether every new message in the turn is the owner's. */
+            privileged: boolean;
+            /** @description The messages the turn answers, in the order the receiver numbered them. */
+            answers: number[];
+        };
+        /** @description The answer of words offered to a working turn. */
+        AsideTaken: {
+            said: components["schemas"]["AsideSaid"];
+        };
+        /**
+         * @description What became of words offered to a working turn: it has them, it stands on a person's answer, or they did
+         *     not go in.
+         * @enum {string}
+         */
+        AsideSaid: "delivered" | "waiting" | "refused";
+        /** @description The body that offers words to a run's working turn. */
+        AsideAsk: {
+            run: string;
+            words: string;
+        };
         /** @description BackgroundWorkPage: */
         BackgroundWorkPage: {
             items: components["schemas"]["BackgroundWork"][];
@@ -10372,6 +10442,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description not-listening */
+        NotListening: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description not-offered */
         NotOffered: {
             headers: {
@@ -11978,7 +12057,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                executionId: number;
+                executionId: string;
             };
             cookie?: never;
         };
@@ -12002,7 +12081,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                executionId: number;
+                executionId: string;
             };
             cookie?: never;
         };
@@ -12018,11 +12097,65 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Execution"];
+                    "application/json": components["schemas"]["ExecutionChanged"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getTurnMark: {
+        parameters: {
+            query: {
+                agentName: string;
+                place?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnMark"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["NoTurn"];
+        };
+    };
+    createAsides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsideAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AsideTaken"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["NotListening"];
         };
     };
     listBackgroundWork: {

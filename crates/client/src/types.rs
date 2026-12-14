@@ -3910,10 +3910,62 @@ pub struct ExecutionLaunch {
   pub command: ProgramAsk,
 }
 
-/// The body that cancels an execution or takes the cancel back, which reads nothing.
+/// The body that cancels an execution where `cancelled` is true, and takes the cancel back where it is not.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub cancelled: Option<bool>,
+}
+
+/// What a change of an execution came to: whether it was cancelled, or else the names whose cancellations
+/// were taken back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct ExecutionChange {}
+pub struct ExecutionChanged {
+  pub id: String,
+  pub state: String,
+  pub cancelled: bool,
+  pub dropped: Vec<String>,
+}
+
+/// The room turn an agent's program carries now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnMark {
+  pub chat_id: i64,
+  /// Whether every new message in the turn is the owner's.
+  pub privileged: bool,
+  /// The messages the turn answers, in the order the receiver numbered them.
+  pub answers: Vec<i64>,
+}
+
+/// The body that offers words to a run's working turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AsideAsk {
+  pub run: String,
+  pub words: String,
+}
+
+/// What became of words offered to a working turn: it has them, it stands on a person's answer, or they did
+/// not go in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum AsideSaid {
+  #[serde(rename = "delivered")]
+  Delivered,
+  #[serde(rename = "waiting")]
+  Waiting,
+  #[serde(rename = "refused")]
+  Refused,
+}
+
+/// The answer of words offered to a working turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AsideTaken {
+  pub said: AsideSaid,
+}
 
 /// The body that answers an overtime request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

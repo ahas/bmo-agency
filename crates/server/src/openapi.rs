@@ -54,6 +54,14 @@ const AGENT_NAME_IN_QUERY: Param = Param {
   description: "",
 };
 
+const REQUIRED_AGENT_NAME_IN_QUERY: Param = Param {
+  name: "agentName",
+  place: "query",
+  required: true,
+  kind: "string",
+  description: "",
+};
+
 const APP_ID_IN_PATH: Param = Param {
   name: "appId",
   place: "path",
@@ -114,7 +122,7 @@ const EXECUTION_ID_IN_PATH: Param = Param {
   name: "executionId",
   place: "path",
   required: true,
-  kind: "integer",
+  kind: "string",
   description: "",
 };
 
@@ -260,6 +268,14 @@ const PLACE_ID_IN_PATH: Param = Param {
   required: true,
   kind: "string",
   description: "",
+};
+
+const PLACE_IN_QUERY: Param = Param {
+  name: "place",
+  place: "query",
+  required: false,
+  kind: "string",
+  description: "the place the calling program stands in; left out, the agent's main program",
 };
 
 const POINT_IN_PATH: Param = Param {
@@ -1098,8 +1114,30 @@ pub const OPERATIONS: &[Operation] = &[
     summary: "Cancel an execution or take the cancel back.",
     params: &[EXECUTION_ID_IN_PATH],
     body: Some("ExecutionChange"),
-    answers: &[(200, Some("Execution"), false)],
-    codes: &["not-found"],
+    answers: &[(200, Some("ExecutionChanged"), false)],
+    codes: &["bad-request", "not-found"],
+  },
+  Operation {
+    method: "GET",
+    path: "/turn-marks",
+    id: "getTurnMark",
+    tag: "turn-marks",
+    summary: "The room turn an agent's program carries now.",
+    params: &[REQUIRED_AGENT_NAME_IN_QUERY, PLACE_IN_QUERY],
+    body: None,
+    answers: &[(200, Some("TurnMark"), false)],
+    codes: &["bad-request", "no-turn"],
+  },
+  Operation {
+    method: "POST",
+    path: "/asides",
+    id: "createAsides",
+    tag: "asides",
+    summary: "Offer words to a run's working turn.",
+    params: &[],
+    body: Some("AsideAsk"),
+    answers: &[(200, Some("AsideTaken"), false)],
+    codes: &["bad-request", "not-listening"],
   },
   Operation {
     method: "GET",
@@ -4656,6 +4694,10 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ProgramAsk" => g.subschema_for::<ProgramAsk>(),
     "ExecutionLaunch" => g.subschema_for::<ExecutionLaunch>(),
     "ExecutionChange" => g.subschema_for::<ExecutionChange>(),
+    "ExecutionChanged" => g.subschema_for::<ExecutionChanged>(),
+    "TurnMark" => g.subschema_for::<TurnMark>(),
+    "AsideAsk" => g.subschema_for::<AsideAsk>(),
+    "AsideTaken" => g.subschema_for::<AsideTaken>(),
     "OvertimeAnswer" => g.subschema_for::<OvertimeAnswer>(),
     "StopMarkAsk" => g.subschema_for::<StopMarkAsk>(),
     "PoolWanted" => g.subschema_for::<PoolWanted>(),
@@ -4811,6 +4853,7 @@ fn status_of(code: &str) -> u16 {
     | "seeded"
     | "running"
     | "no-turn"
+    | "not-listening"
     | "stage-passed"
     | "no-seats"
     | "turn-working"

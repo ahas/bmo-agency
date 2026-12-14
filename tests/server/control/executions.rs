@@ -1,7 +1,8 @@
 //! The executions asked of a running server in the shapes the job unit reads them: a run tree listed whole
-//! and open only, one read by its id, each covered by the cancellation standing over the tree's top, and that
-//! cancellation taken back on its own.
+//! and open only, one read by its id, each covered by the cancellation standing over the tree's top, that
+//! cancellation taken back on its own and raised again by a cancel.
 
+use bmo_agency_client::{AgencyClient, ExecutionChange};
 use reqwest::Method;
 use serde_json::{Value, json};
 
@@ -121,4 +122,27 @@ async fn a_running_server_lists_reads_and_takes_back_the_cancels_of_a_run_tree()
   );
   let (status, taken) = ask(port, token, Method::PATCH, "/executions/exec-top").await;
   assert_eq!((status, &taken["dropped"]), (200, &json!([])));
+
+  // A cancel stands over the name and everything it owns; a body that asks for none takes it back.
+  let client = AgencyClient::new(&format!("http://127.0.0.1:{port}"), token).unwrap();
+  let cancel = ExecutionChange {
+    cancelled: Some(true),
+  };
+  let changed = client.change_execution("exec-top", &cancel).await.unwrap();
+
+  assert_eq!((changed.id.as_str(), changed.cancelled, changed.dropped), ("exec-top", true, vec![]));
+  assert_eq!(
+    scratch
+      .count(r#"SELECT COUNT(*) FROM "settings" WHERE "key" LIKE 'execution_cancel:%'"#, vec![])
+      .await,
+    3
+  );
+  assert_eq!(
+    ask(port, token, Method::GET, "/executions/exec-child").await.1["cancelled"],
+    json!(true)
+  );
+
+  let changed = client.change_execution("exec-top", &ExecutionChange::default()).await.unwrap();
+
+  assert_eq!((changed.cancelled, changed.dropped.len()), (false, 3));
 }

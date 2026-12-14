@@ -1422,6 +1422,26 @@ a clock note filed before its fields were kept is answered with them read back o
 | GET | `/executions/{executionId}` | One execution. |
 | PATCH | `/executions/{executionId}` | Cancel an execution or take the cancel back. |
 
+`PATCH` with `cancelled` true cancels the execution's name and every execution it owns and ends each one still
+going (`docs/agent-control.md`, 「Stopping」). With `cancelled` false or left out, a call with no body included,
+it takes back the cancellations standing over them, naming them in `dropped`.
+
+### turn marks and asides
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/turn-marks` | The room turn an agent's program carries now. |
+| POST | `/asides` | Offer words to a run's working turn. |
+
+Both read what only agency's server process holds, for a caller outside it.
+
+- **`GET /turn-marks`** takes `agentName`, and `place`, the place the calling program stands in. It answers the
+  `chatId` of the room turn that program carries, `privileged`, whether every new message in it is the owner's,
+  and `answers`, the numbers of the messages it answers. A program carrying no turn is answered 409 `no-turn`.
+- **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working turn and
+  answers once a look of that turn says what became of them: `said` is `delivered`, `waiting` where the turn
+  stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
+
 ### overtime-requests
 
 | Method | Path | Does |

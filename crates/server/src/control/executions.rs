@@ -1,11 +1,12 @@
 //! The executions across the boundary (docs/api.md, 「Workers」): every run of an agent's process agency
-//! recorded, listed or read by its id, each with whether a standing cancellation covers it, and the
-//! cancellations a stop of a name stood taken back on their own.
+//! recorded, listed or read by its id, each with whether a standing cancellation covers it, a name cancelled
+//! with everything it owns, and the cancellations a stop of a name stood taken back on their own.
 
 use std::collections::BTreeSet;
 
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use bmo_agency_client::ExecutionChange;
 use bmo_chat::{ErrorCode, WireError};
 use serde_json::{Map, Value, json};
 
@@ -101,22 +102,41 @@ impl Route for ReadExecution {
 
 crate::moved!(ReadExecution);
 
-/// The cancellations a stop of a name stood over it and the executions it owns, taken back.
-pub struct DropCancels;
+/// With `cancelled` true, the name and every execution it owns cancelled and each one still going ended by what
+/// can reach it; otherwise, a call with no body included, the cancellations a stop stood over them taken back.
+pub struct ChangeExecution;
 
-impl Route for DropCancels {
+impl Route for ChangeExecution {
   const METHOD: Method = Method::PATCH;
   const PATH: &'static str = "/executions/{executionId}";
 
-  async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    let id = id_of(&call)?;
-    let dropped = cancels::take_back(call.store(), id).await?;
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let id = id_of(&call)?.to_owned();
+    let body = call.raw_body().await?;
+    let asked: ExecutionChange = if body.is_empty() {
+      ExecutionChange::default()
+    } else {
+      serde_json::from_slice(&body).map_err(|why| {
+        Refused::new(StatusCode::BAD_REQUEST, format!("the body changes no execution: {why}"))
+      })?
+    };
+    let cancelled = asked.cancelled == Some(true);
+    let dropped = if cancelled {
+      call.stops().cancel(&id).await?;
+
+      vec![]
+    } else {
+      cancels::take_back(call.store(), &id).await?
+    };
 
     Ok(answer(
       StatusCode::OK,
-      json!({ "id": id, "runId": Value::Null, "command": "", "state": "cancelled", "cancelled": false, "dropped": dropped }),
+      json!({
+        "id": id, "runId": Value::Null, "command": "", "state": "cancelled", "cancelled": cancelled,
+        "dropped": dropped,
+      }),
     ))
   }
 }
 
-crate::moved!(DropCancels);
+crate::moved!(ChangeExecution);

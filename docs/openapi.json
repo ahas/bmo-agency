@@ -116,6 +116,12 @@
       "name": "executions"
     },
     {
+      "name": "turn-marks"
+    },
+    {
+      "name": "asides"
+    },
+    {
       "name": "background-work"
     },
     {
@@ -2367,7 +2373,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer",
+              "type": "string",
               "description": ""
             }
           }
@@ -2385,7 +2391,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Execution"
+                  "$ref": "#/components/schemas/ExecutionChanged"
                 }
               }
             }
@@ -2393,12 +2399,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           }
         },
         "x-codes": [
           "unauthorized",
+          "bad-request",
           "not-found"
         ],
         "parameters": [
@@ -2407,7 +2417,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer",
+              "type": "string",
               "description": ""
             }
           }
@@ -2418,6 +2428,106 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ExecutionChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/turn-marks": {
+      "get": {
+        "operationId": "getTurnMark",
+        "tags": [
+          "turn-marks"
+        ],
+        "summary": "The room turn an agent's program carries now.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnMark"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoTurn"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-turn"
+        ],
+        "parameters": [
+          {
+            "name": "agentName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the place the calling program stands in; left out, the agent's main program"
+            }
+          }
+        ]
+      }
+    },
+    "/asides": {
+      "post": {
+        "operationId": "createAsides",
+        "tags": [
+          "asides"
+        ],
+        "summary": "Offer words to a run's working turn.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsideTaken"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotListening"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-listening"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsideAsk"
               }
             }
           }
@@ -16621,9 +16731,108 @@
         ],
         "description": "A run's runner as a launch names it."
       },
+      "ExecutionChanged": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "cancelled",
+          "dropped"
+        ],
+        "description": "What a change of an execution came to: whether it was cancelled, or else the names whose cancellations\nwere taken back."
+      },
       "ExecutionChange": {
         "type": "object",
-        "description": "The body that cancels an execution or takes the cancel back, which reads nothing."
+        "properties": {
+          "cancelled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "description": "The body that cancels an execution where `cancelled` is true, and takes the cancel back where it is not."
+      },
+      "TurnMark": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "privileged": {
+            "type": "boolean",
+            "description": "Whether every new message in the turn is the owner's."
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The messages the turn answers, in the order the receiver numbered them."
+          }
+        },
+        "required": [
+          "chatId",
+          "privileged",
+          "answers"
+        ],
+        "description": "The room turn an agent's program carries now."
+      },
+      "AsideTaken": {
+        "type": "object",
+        "properties": {
+          "said": {
+            "$ref": "#/components/schemas/AsideSaid"
+          }
+        },
+        "required": [
+          "said"
+        ],
+        "description": "The answer of words offered to a working turn."
+      },
+      "AsideSaid": {
+        "type": "string",
+        "enum": [
+          "delivered",
+          "waiting",
+          "refused"
+        ],
+        "description": "What became of words offered to a working turn: it has them, it stands on a person's answer, or they did\nnot go in."
+      },
+      "AsideAsk": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "words"
+        ],
+        "description": "The body that offers words to a run's working turn."
       },
       "BackgroundWorkPage": {
         "type": "object",
@@ -31499,6 +31708,16 @@
       },
       "NotInUnit": {
         "description": "not-in-unit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotListening": {
+        "description": "not-listening",
         "content": {
           "application/json": {
             "schema": {
