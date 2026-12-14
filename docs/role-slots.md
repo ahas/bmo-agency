@@ -48,6 +48,14 @@ is and which one a run takes is `docs/role-agents.md`.
   is let in on any free agent, on that agent's own road or, for an agent that names none,
   on its asking supervisor's (`docs/role-agents.md`, 「Which agent a run takes」).
 
+## A stage with no seat
+
+A running job's stage that names no agent and runs as another role than the stage before waits while its item's
+queue holds no seat of that role the job's launch may take, as the queue's own item waits: the job gives back the
+seat of the stage before, holds as a `seat` wait whose `jobWaiting` names the role under `seat` and the queue
+under `place`, and goes on once such a seat stands. A supervisor's direct launch does not wait: where no seat of
+the first stage's role stands it is refused 422 `agent-unnamed`.
+
 ## Accounts
 
 - **A slot belongs to an account:** the account of the supervisor its ask names as `askedBy`, as that supervisor's

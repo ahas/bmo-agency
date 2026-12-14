@@ -305,6 +305,22 @@ fn each_hold_names_its_own_wait_and_the_one_thing_it_names() {
     );
     assert!(waiting.waits.is_empty(), "a hold names no task of its own: {waiting:?}");
   }
+
+  // A seat wait naming a role says the queue it waits in; one naming the job's own agent says none.
+  for (named, place) in [("worker", Some("project-3")), ("worker-01", None)] {
+    let held = Held {
+      kind: agency_server::job_hold::SEAT.to_owned(),
+      of: Some(named.to_owned()),
+      since: Some(since),
+    };
+    let waiting = job_waits::read(&Job {
+      place: Some("project-3".to_owned()),
+      ..job("running", "job-waits-held", Some(held))
+    })
+    .expect("a hold is a wait");
+
+    assert_eq!(waiting.place.as_deref(), place, "{named}");
+  }
 }
 
 #[test]

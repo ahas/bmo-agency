@@ -3422,7 +3422,8 @@ service.
   `since`, the epoch milliseconds it began, where this server keeps a moment for that kind; the kind's own value
   under the key that names it; and `waits`, each
   thing it stands on. A hold's kind is written by whoever opens the hold, each naming its own: `seat` (the agent
-  its item named, else its role, under `seat`), `road`, `card` (the card service under `service`), `supply`
+  its item named, else its role, under `seat`, a role's beside `place`, the queue whose seat of it is waited for),
+  `road`, `card` (the card service under `service`), `supply`
   and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
   where no wait stood. A review that gave its checkout up waits under a `checkout` hold too while its next turn
   takes the checkout again, so a rejected job never reads as a review while it waits for a place. Two more kinds are

@@ -2065,6 +2065,119 @@ async fn a_project_job_s_stage_naming_no_agent_takes_its_project_s_seat() {
   );
 }
 
+// A running job whose next stage runs as a role its project's queue holds no seat of waits there, as the queue's
+// item does: it gives back the seat of the stage before, names the role and the queue as its wait though a global
+// seat of the role stands free, and goes on once the project seats one (docs/role-slots.md, 「A stage with no
+// seat」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_whose_role_has_no_seat_in_its_project_waits_until_one_stands() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
+  let (_peers, vars) = crate::support::peers::stand().await;
+  let ground = std::sync::Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+
+  deepseek_balance(&ground, 5.0).await;
+  running(&scratch, "worker-a", 59, 119, &["one", "two", "three"]).await;
+  let seats = json!({
+    "place": "project-3",
+    "account": null,
+    "stages": {
+      "investigation": { "agent": null, "model": null, "role": "scout" },
+      "implementation": { "agent": null, "model": null, "role": "worker" },
+      "verification": { "agent": null, "model": null, "role": "worker" }
+    }
+  });
+  scratch
+    .run(
+      r#"UPDATE "jobs" SET "review_stage" = 2, "review_turn" = 'work', "review_stages" = $1,
+           "stage_seats" = $2, "item_agent" = NULL, "role" = 'scout' WHERE "id" = 59"#,
+      vec![json!(fixed_plan()).to_string().into(), seats.to_string().into()],
+    )
+    .await;
+  // The seat the stage before held.
+  scratch
+    .run(
+      r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",
+           "model", "effort", "capacity", "state", "enqueued_at", "class", "seat")
+         VALUES ('before', 'before', $1, 'job', 'scout', '/checkouts/worker-a', 'deepseek', 'deepseek-flash', '', 1,
+           'active', 0, 'foreground', 'scout-p3')"#,
+      vec![format!("{}59", dispatch::JOB_OWNER).into()],
+    )
+    .await;
+
+  let sessions = StandIn::answering(&[("The stage is done.", "s-1")]);
+  let carried = tokio::spawn(work::carry_review_turn(
+    ground.clone(),
+    Some(sessions),
+    59,
+    agency_jobs::job_review::Turn {
+      words: "Do this stage now.".into(),
+      resume: None,
+      fresh: false,
+    },
+  ));
+  let port = front(ground.clone()).await;
+  let waiting = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    loop {
+      let member = read(port, 59).await;
+
+      // The two stand on one row and are read one after the other, so both are waited for.
+      if member["jobWaiting"]["for"] == "seat" && member["heldFor"].is_string() {
+        return member;
+      }
+
+      tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+  })
+  .await
+  .expect("the job holds at its stage");
+
+  assert_eq!(
+    (&waiting["jobWaiting"]["seat"], &waiting["jobWaiting"]["place"], &waiting["heldFor"]),
+    (
+      &json!("worker"),
+      &json!("project-3"),
+      &json!("the queue project-3 holds no worker seat that could take it")
+    ),
+    "{waiting}"
+  );
+  assert_eq!(
+    scratch
+      .count(
+        r#"SELECT COUNT(*) FROM "role_slot_requests" WHERE "owner" = 'job-59' AND "state" IN ('waiting', 'active')"#,
+        vec![],
+      )
+      .await,
+    0,
+    "the seat of the stage before is given back, and no global seat is asked"
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "place")
+         VALUES ('worker-p3', 'worker', 'deepseek', 'deepseek-flash', 'project-3')"#,
+      vec![],
+    )
+    .await;
+  tokio::time::timeout(std::time::Duration::from_secs(30), carried)
+    .await
+    .expect("the job goes on once a seat stands")
+    .unwrap();
+
+  let let_in = store::one(
+    scratch.db(),
+    r#"SELECT "seat" FROM "role_slot_requests" WHERE "owner" = 'job-59' AND "token" <> 'before'"#,
+    vec![],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(let_in.try_get::<Option<String>>("", "seat").unwrap().as_deref(), Some("worker-p3"));
+  assert_eq!(read(port, 59).await["heldFor"], Value::Null);
+}
+
 // A stage that names no agent waits while every seat of its role is busy, and is let in on the first seat to
 // free: no seat of its role is pinned while another stands empty (docs/role-slots.md, 「The line」).
 #[tokio::test(flavor = "multi_thread")]

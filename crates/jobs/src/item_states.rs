@@ -115,6 +115,8 @@ pub struct Job {
   /// The run its turn goes out under, and the agent whose place runs its background work.
   pub run: Option<String>,
   pub agent: Option<String>,
+  /// The queue whose seats the job's stages take.
+  pub place: Option<String>,
   /// Whether the job gave its checkout up while the owner's question waits, and that question.
   pub parked: bool,
   pub question: Option<i64>,
@@ -133,6 +135,7 @@ impl Job {
       state: self.state.clone(),
       run: self.run.clone(),
       agent: self.agent.clone(),
+      place: self.place.clone(),
       held: self.kind.clone(),
       parked: self.parked,
       question: self.question,
@@ -768,6 +771,7 @@ async fn under_ways(db: &DatabaseConnection, items: &[i64]) -> Option<BTreeMap<i
               }),
               run: row.try_get("", "run_name").ok().flatten(),
               agent: row.try_get("", "item_agent").ok().flatten(),
+              place: row.try_get("", "place").ok().flatten(),
               parked: row.try_get("", "review_parked").ok().unwrap_or(false),
               question: row.try_get("", "review_question").ok().flatten(),
               check: row.try_get("", "review_check").ok().flatten(),

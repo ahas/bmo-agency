@@ -3717,6 +3717,14 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
     .filter(|node| !node.trim().is_empty());
   let orderer = orderer_of_job(ground, id).await?;
   let follow = orderer_has_road(ground, Some(orderer.as_str())).await.map_err(|why| why.detail)?;
+
+  if seat.agent.is_none()
+    && role != current_role
+    && !role_seat_stood(ground, id, role, &config, follow).await?
+  {
+    return Ok(false);
+  }
+
   let seats = agency_server::role_agents::item_seats(
     ground,
     seat.agent.as_deref(),
@@ -3821,6 +3829,74 @@ async fn stage_seat(ground: &Ground, id: i64) -> Result<bool, String> {
   match item_agent {
     Some(agent) => println!("job {id}: stage {stage} ({key}) runs on the agent {agent}"),
     None => println!("job {id}: stage {stage} ({key}) asks for a free agent of the {chosen_role} role"),
+  }
+
+  Ok(true)
+}
+
+// The wait of a stage that names no agent and runs as another role while the job's place holds no seat of that
+// role its launch may take (docs/role-slots.md, 「A stage with no seat」): the job gives back the seat of the stage
+// before, holds as a seat wait naming the role, and looks again until such a seat stands. False where the job was
+// called off while it waited.
+async fn role_seat_stood(
+  ground: &Ground,
+  id: i64,
+  role: &str,
+  config: &StageSeats,
+  follow: bool,
+) -> Result<bool, String> {
+  let mut waits = false;
+
+  loop {
+    let seats = agency_server::role_agents::item_seats(
+      ground,
+      None,
+      None,
+      role,
+      config.account,
+      &config.place,
+      follow,
+    )
+    .await
+    .map_err(|why| why.detail)?;
+
+    if matches!(seats, Ok(ItemSeats::Role { candidates }) if !candidates.is_empty()) {
+      break;
+    }
+
+    if !waits {
+      waits = true;
+
+      if let Some(kept) = kept_seat(ground, id).await? {
+        seats::of(ground)
+          .give_back(&kept.token, "released: its next stage runs as another role or agent")
+          .await?;
+      }
+
+      run(&ground.db, r#"UPDATE "jobs" SET "item_agent" = NULL WHERE "id" = $1"#, vec![id.into()])
+        .await
+        .map_err(|why| why.to_string())?;
+
+      let why = policy::fill_marks(
+        &policy::job_notices::JOB_NOTICES.reasons.why.no_seat,
+        &[("queue", &config.place), ("role", role)],
+      );
+      let hold = agency_server::job_hold::Hold::naming(agency_server::job_hold::SEAT, role, why.clone());
+
+      hold_job(ground, id, Some(hold), true).await;
+      noted_line(ground, id, &format!("Waiting: {why}")).await;
+    }
+
+    if called_off(ground, id).await {
+      return Ok(false);
+    }
+
+    tokio::time::sleep(SLOT_ASK_EVERY).await;
+  }
+
+  // A wait written before agency restarted ends here too.
+  if job_held(ground, id).await {
+    hold_job(ground, id, None, false).await;
   }
 
   Ok(true)

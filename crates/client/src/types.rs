@@ -1895,7 +1895,7 @@ pub struct WaitPart {
 /// 「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,
 /// `road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job
 /// that is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no
-/// other: `seat` for the agent or role behind a seat, `checkout` for the repository, `service` for the card
+/// other: `seat` for the agent or role behind a seat, beside `place`, the queue whose seat of a role is waited for, `checkout` for the repository, `service` for the card
 /// service, `check` and `orderer` for a report before its orderer and `owes` for the turn a review owes of its
 /// own (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
 /// open (`false`), and `waits` names each thing it stands on.
@@ -1908,6 +1908,8 @@ pub struct JobWaiting {
   pub since: Option<i64>,
   pub resting: Option<bool>,
   pub seat: Option<String>,
+  #[serde(default)]
+  pub place: Option<String>,
   pub checkout: Option<String>,
   pub service: Option<String>,
   pub question: Option<i64>,

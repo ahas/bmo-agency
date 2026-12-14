@@ -77,6 +77,8 @@ pub struct Waiting {
   pub resting: Option<bool>,
   /// The agent, or the role where none was named, whose seat holds a `seat` wait.
   pub seat: Option<String>,
+  /// The queue whose seat of that role a `seat` wait waits for; null where it waits for a named agent.
+  pub place: Option<String>,
   /// The repository whose checkout holds a `checkout` wait.
   pub checkout: Option<String>,
   /// The card service a `card` wait waits on.
@@ -105,6 +107,7 @@ impl Waiting {
       "since": self.since,
       "resting": self.resting,
       "seat": self.seat,
+      "place": self.place,
       "checkout": self.checkout,
       "service": self.service,
       "question": self.question,
@@ -124,6 +127,8 @@ pub struct Job {
   pub state: String,
   pub run: Option<String>,
   pub agent: Option<String>,
+  /// The queue whose seats the job's stages take, as its stage seats keep it.
+  pub place: Option<String>,
   pub held: Option<Held>,
   /// Whether the job gave its checkout up while the owner's question waits, and that question.
   pub parked: bool,
@@ -145,7 +150,7 @@ pub struct Job {
 /// owes, then a review's own wait, then the machine's turn.
 pub fn read(job: &Job) -> Option<Waiting> {
   if let Some(held) = &job.held {
-    return held_wait(held);
+    return held_wait(job, held);
   }
 
   if let Some(answer) = answer_wait(job) {
@@ -184,7 +189,7 @@ pub fn read(job: &Job) -> Option<Waiting> {
 
 /// A hold's wait: its kind, from when it began, and the one thing it names under the key of its kind. A hold whose
 /// kind the answer has no code for answers no wait, as an unknown place code says no state.
-fn held_wait(held: &Held) -> Option<Waiting> {
+fn held_wait(job: &Job, held: &Held) -> Option<Waiting> {
   let kind = KINDS.into_iter().find(|kind| *kind == held.kind)?;
   let named = held.of.clone();
   let mut waiting = Waiting {
@@ -194,7 +199,11 @@ fn held_wait(held: &Held) -> Option<Waiting> {
   };
 
   match kind {
-    SEAT => waiting.seat = named,
+    // A hold naming anything but the job's own agent names the role a seat of its queue is waited for.
+    SEAT => {
+      waiting.place = job.place.clone().filter(|_| named != job.agent);
+      waiting.seat = named;
+    }
     CHECKOUT => waiting.checkout = named,
     CARD => waiting.service = named,
     _ => {}
@@ -326,7 +335,7 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
 
   let rows = match all(
     db,
-    r#"SELECT "id", "state", "run_name", "item_agent", "held_kind", "held_of", "wait_since",
+    r#"SELECT "id", "state", "run_name", "item_agent", "stage_seats"::jsonb ->> 'place' AS "place", "held_kind", "held_of", "wait_since",
               "review_parked", "review_question", "review_check", "review_waits", "review_turn", "review_since",
               COALESCE(NULLIF("ordered_by", ''), "holder_name") AS "orderer"
        FROM "jobs" WHERE "id" IN (SELECT jsonb_array_elements($1::jsonb)::bigint)"#,
@@ -358,6 +367,7 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
             state: row.try_get("", "state").ok()?,
             run: row.try_get("", "run_name").ok().flatten(),
             agent: row.try_get("", "item_agent").ok().flatten(),
+            place: row.try_get("", "place").ok().flatten(),
             held,
             parked: row.try_get("", "review_parked").ok().unwrap_or(false),
             question: row.try_get("", "review_question").ok().flatten(),
