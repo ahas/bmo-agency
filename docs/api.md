@@ -46,9 +46,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer
   token, and the route answers for the record's holder alone, by its name and the capabilities the record
-  holds. `POST /borrowings`, `POST /work-done` and `DELETE /repositories/{repositoryName}` are the three such routes. A
-  session token on any other route, one the host does not know, or one the host cannot be asked about is
-  answered 401.
+  holds. `POST /borrowings`, `POST /work-done`, `DELETE /repositories/{repositoryName}` and
+  `GET /turn-marks/{place}` are the four such routes. A session token on any other route, one the host does not
+  know, or one the host cannot be asked about is answered 401.
 - Both variables stand in the data root's `env/agency.env`. A verb whose environment names no port reads the
   port there, under the data root `BMO_DATA_DIR` names: a job's own program is handed neither variable
   (`docs/agent-control.md`, 「A run apart is handed the launcher's `HOME` by name」), and a verb it runs reaches
@@ -1194,7 +1194,9 @@ Every route that takes a body names the request type it reads, holding only the 
 `{place}` is the key of the place the program stands in. The answer holds `chatId`, the room the turn answers;
 `privileged`, whether every new message in it is the owner's or no person's message opened it; and `answers`,
 the numbers of the messages it answers. A place carrying no room turn answers 409 `no-turn`. The marks stand in the
-server's memory, so a turn carried over a restart has none.
+server's memory, so a turn carried over a restart has none. The route takes a run's session token too (「The control
+port」), which reads the places of its holder alone, the supervisor's main place and its rooms' own; any other place
+answers 403 `forbidden`.
 
 ### runs
 

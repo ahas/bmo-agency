@@ -1782,12 +1782,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
             "$ref": "#/components/responses/NoTurn"
           }
         },
         "x-codes": [
           "unauthorized",
+          "forbidden",
           "no-turn"
         ],
         "parameters": [

@@ -890,7 +890,7 @@ pub const OPERATIONS: &[Operation] = &[
     params: &[PLACE_IN_PATH],
     body: None,
     answers: &[(200, Some("TurnMark"), false)],
-    codes: &["no-turn"],
+    codes: &["forbidden", "no-turn"],
   },
   Operation {
     method: "GET",

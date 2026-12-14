@@ -3,7 +3,8 @@
 //! live-Claude opening, its own checkout and the ones it borrowed, the machine's own configuration directory,
 //! and the job service for the job's item. The store is opened once, and only where a reading needs it; one
 //! that cannot be reached answers that nothing is known. Whose turn the program carries is the server's own to
-//! say, asked at its control port; a server that does not answer leaves it nobody's.
+//! say, asked at its control port with the control token, else the program's own session token; a server that
+//! does not answer leaves it nobody's.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -14,7 +15,7 @@ use harness_providers::Machine;
 use sea_orm::DatabaseConnection;
 use tokio::sync::OnceCell;
 
-use super::{control_port_in, control_token, live_claude};
+use super::{control_or_run_token, control_port_in, live_claude};
 use crate::command_reading::job_guard::JobGround;
 use crate::command_reading::testbed::Classified;
 use crate::command_reading::writes::{
@@ -165,7 +166,7 @@ impl JobGround for StoreGround {
 
   async fn owner_turn(&self) -> bool {
     let (Some(place), Ok(port), Some(token)) =
-      (self.place.as_deref(), control_port_in(&self.data_root), control_token())
+      (self.place.as_deref(), control_port_in(&self.data_root), control_or_run_token())
     else {
       return false;
     };

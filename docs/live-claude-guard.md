@@ -344,8 +344,9 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **The owner's own turn** is a room turn agency marked privileged that answers at least one message. The mark
   alone is not enough: a turn no person's message opened is privileged too, and a system line opens nothing.
 - **How the hook reads it:** its process holds none of the server's marks, so it asks `GET /turn-marks/{place}`
-  (`docs/api.md`, 「turn-marks」) at the control port, with the control token, for the place its `--place` names.
-  It asks only once one of the three has decided to refuse a call, so no other call pays for it.
+  (`docs/api.md`, 「turn-marks」) at the control port, with the program's own session token `BMO_MCP_TOKEN` (or the
+  control token where it holds one), for the place its `--place` names. It asks only once one of the three has
+  decided to refuse a call, so no other call pays for it.
 - **Closed where it cannot read:** a place carrying no room turn (a line typed into the pane, a turn carried over
   a restart), no port or token, or a server that does not answer within five seconds leaves the refusal standing.
 - **What the hook does not judge:** the turn opens all three at once. Whether the owner's message asked for that
