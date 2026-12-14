@@ -636,6 +636,7 @@ async fn the_model_resource_is_one_record() {
       "thinking": false,
       "languages": [],
       "mostRuns": Value::Null,
+      "reranker": false,
       "account": Value::Null,
       "unit": Value::Null,
       "addresses": [],
