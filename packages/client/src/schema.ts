@@ -3277,6 +3277,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/slot-judgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether a slot asked so would wait at its first ask; nothing is written. */
+        post: operations["judgeSlotRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/slot-requests/{token}": {
         parameters: {
             query?: never;
@@ -9244,7 +9261,27 @@ export interface components {
             session: string | null;
             title: string | null;
             askedBy: string | null;
+            /**
+             * @description the account it belongs to, or null for the deployment's own
+             * @default null
+             */
+            account: string | null;
             agentName: string | null;
+            /**
+             * @description the one agent of its role it asks to be let in on, or null
+             * @default null
+             */
+            agentWanted: string | null;
+            /**
+             * @description the queue whose run it is, or null for the global place
+             * @default null
+             */
+            seatPlace: string | null;
+            /**
+             * @description the agent of its role it was let in on; null until it is
+             * @default null
+             */
+            seat: string | null;
             /** @description why it waits where its provider has no quota, or null */
             heldFor: string | null;
             /**
@@ -9263,12 +9300,24 @@ export interface components {
             path?: string | null;
             provider?: string | null;
             model?: string | null;
+            /** @description the effort of the named road in place of the role order's, an empty text for none */
+            effort?: string | null;
+            /** @description the one agent of the role it is to be let in on */
+            agent?: string | null;
+            /** @description the account it belongs to in place of its supervisor's, the control token's holder alone */
+            account?: string | null;
             placeKey?: string | null;
+            /** @description the queue whose seats take an ask naming no agent */
+            seatPlace?: string | null;
             yielding?: boolean | null;
             token?: string | null;
             session?: string | null;
             title?: string | null;
             askedBy?: string | null;
+        };
+        /** @description SlotJudgement: whether a slot asked so would wait at its first ask. */
+        SlotJudgement: {
+            waits: boolean;
         };
         /** @description OwnerRelease: what an owner's release gave back. */
         OwnerRelease: {
@@ -17882,6 +17931,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnknownRole"];
         };
     };
@@ -17889,6 +17939,7 @@ export interface operations {
         parameters: {
             query: {
                 owner: string;
+                outcome?: string;
             };
             header?: never;
             path?: never;
@@ -17908,6 +17959,34 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    judgeSlotRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotRequestAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotJudgement"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnknownRole"];
         };
     };
     getSlotRequest: {

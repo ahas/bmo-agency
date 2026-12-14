@@ -21,7 +21,7 @@ use agency_server::cards::{
 };
 use agency_server::control::registry::{change, registration, view};
 use agency_server::herdr_backend::TurnChanged;
-use agency_server::order_run::dispatch::Request;
+use agency_server::order_run::dispatch::{JOB, Request};
 use agency_server::session_output::{OutputWatch, Outputs};
 use agent_session::{SessionId, WaitKind};
 use axum::Json;
@@ -804,6 +804,35 @@ async fn a_seat_s_admission_reads_its_demand_as_it_stands_and_answers_at_once() 
     vec![0, 0],
     "an admission reads the demand as it stands, holding nothing open at the master"
   );
+}
+
+#[tokio::test]
+async fn a_job_s_seat_asks_no_demand_since_each_of_its_turns_holds_its_own() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let (master, shared) = stand_in(1, true, &key_file(&data)).await;
+
+  change(
+    scratch.db(),
+    data.path(),
+    &json!({
+      "action": "save", "name": "flash", "model": "m", "answerTokens": 4_096,
+      "cardService": "arena", "roleFiles": true,
+    }),
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  let seat = Request {
+    source: JOB.into(),
+    ..seat("seat-of-a-job")
+  };
+  let card = seat_card_on(scratch.db(), Some(&master), &seat, Ask::default()).await.unwrap();
+
+  assert!(card.is_none(), "{card:?}");
+  assert!(shared.lock().unwrap().asked.is_empty());
+  assert_eq!(ledger(scratch.db()).await, Vec::<i64>::new());
 }
 
 #[tokio::test]

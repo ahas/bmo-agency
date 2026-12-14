@@ -6366,7 +6366,19 @@ pub struct SlotRequest {
   pub session: Option<String>,
   pub title: Option<String>,
   pub asked_by: Option<String>,
+  /// the account it belongs to, or null for the deployment's own
+  #[serde(default)]
+  pub account: Option<String>,
   pub agent_name: Option<String>,
+  /// the one agent of its role it asks to be let in on, or null
+  #[serde(default)]
+  pub agent_wanted: Option<String>,
+  /// the queue whose run it is, or null for the global place
+  #[serde(default)]
+  pub seat_place: Option<String>,
+  /// the agent of its role it was let in on; null until it is
+  #[serde(default)]
+  pub seat: Option<String>,
   /// why it waits where its provider has no quota, or null
   pub held_for: Option<String>,
   /// who gave it back — `holder`, `owner` or `run-ended` — or null while it stands
@@ -6430,6 +6442,9 @@ pub struct OwnerRelease {
 #[serde(rename_all = "camelCase")]
 pub struct OwnerReleaseQuery {
   pub owner: String,
+  /// the words each request and reservation given back is kept with
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub outcome: Option<String>,
 }
 
 /// SlotRequestAsk: the body that asks a slot of a role.
@@ -6449,8 +6464,20 @@ pub struct SlotRequestAsk {
   pub provider: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub model: Option<String>,
+  /// the effort of the named road in place of the role order's, an empty text for none
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub effort: Option<String>,
+  /// the one agent of the role it is to be let in on
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agent: Option<String>,
+  /// the account it belongs to in place of its supervisor's, the control token's holder alone
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub place_key: Option<String>,
+  /// the queue whose seats take an ask naming no agent
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub seat_place: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub yielding: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6461,6 +6488,13 @@ pub struct SlotRequestAsk {
   pub title: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub asked_by: Option<String>,
+}
+
+/// SlotJudgement: whether a slot asked so would wait at its first ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotJudgement {
+  pub waits: bool,
 }
 
 /// SlotRequestMove: a slot request asked for its admission, bound to its run, or given back.

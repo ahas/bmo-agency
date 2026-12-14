@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, TransactionTrait};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use store::{all, one, run};
 
 use crate::agent_roles::{self, AgentRole};
@@ -51,7 +51,7 @@ pub fn text(value: &str, what: &str, most: usize) -> Result<String, Fault> {
 }
 
 /// One slot request with its lease (docs/api.md, 「slots, reservations and places」).
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
   pub sequence: i64,
@@ -2563,6 +2563,11 @@ pub async fn newest_token(
 // The most characters of an end's reason a given-back request keeps, within what the line keeps of one.
 const REASON_CHARS: usize = 400;
 
+/// The words a job's slot is given back with as the job ends with `why`, within what the line keeps.
+pub fn job_end_reason(why: &str) -> String {
+  format!("its job ended: {}", why.trim()).chars().take(REASON_CHARS).collect()
+}
+
 /// The slot a job's run holds given back as the job's end is written (docs/role-slots.md, 「The line」): every
 /// request asked under the job's owner given back as that owner's release gives it back, kept with the reason
 /// the end carries, whatever its lease is bound to. Every write of a job's end calls it, so no ended job keeps
@@ -2571,7 +2576,7 @@ const REASON_CHARS: usize = 400;
 /// it, so no role session is left for this release to end.
 pub async fn slot_given_back(db: &DatabaseConnection, events: &Bus, id: i64, why: &str) {
   let owner = format!("{}{id}", JOB_OWNER);
-  let why: String = format!("its job ended: {}", why.trim()).chars().take(REASON_CHARS).collect();
+  let why = job_end_reason(why);
 
   match release_owner_for(db, events, &owner, &why).await {
     Ok(done) if done.released + done.cancelled + done.reservations > 0 => {

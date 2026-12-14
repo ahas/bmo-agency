@@ -11,14 +11,14 @@ use axum::response::{IntoResponse, Response};
 use bmo_chat::{ErrorCode, WireError};
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer, whole};
+use super::{Bearer, Call, Refused, Route, answer, whole};
 use crate::agent_roles;
 use crate::now_ms;
 use crate::order_run::dispatch::{
   self, Asked, COWORK, Seats, Wanted, acquire, bind, finish, held_reservations, release_reservation,
 };
 use crate::order_run::places::{self, Held};
-use crate::places::dev;
+use crate::places::{Ground, dev};
 use crate::watches::links::checkout_shadow;
 
 fn bad(error: impl Into<String>) -> Refused {
@@ -95,6 +95,79 @@ fn end_bound(
   ending
 }
 
+// The slot a body asks and the source it is asked under. An account is named by the control token's holder
+// alone, so no other caller stands in another account's line.
+async fn asked_in<'a>(
+  ground: &Ground,
+  control: bool,
+  body: &'a Value,
+) -> Result<(Asked<'a>, &'a str), Refused> {
+  let source = optional(body, "source").unwrap_or(COWORK);
+  let asked_by = optional(body, "askedBy");
+  let account = optional(body, "account");
+
+  if account.is_some() && !control {
+    return Err(Refused::new(
+      StatusCode::FORBIDDEN,
+      "a slot's account is named by the control token's holder alone",
+    ));
+  }
+
+  let role = match optional(body, "role") {
+    Some(role) => role,
+    None => return Err(bad("role (string) is required")),
+  };
+
+  if !agent_roles::holds(&ground.db, role).await? {
+    return Err(
+      Refused::new(StatusCode::UNPROCESSABLE_ENTITY, agent_roles::unknown(role)).with_code("unknown-role"),
+    );
+  }
+
+  let mut fixed = match (optional(body, "provider"), optional(body, "model")) {
+    (Some(provider), Some(model)) => {
+      Some(dispatch::named_road(&ground.db, role, provider, model).await.map_err(refused)?)
+    }
+    (None, Some(model)) => {
+      let provider = dispatch::provider_for_model(ground, role, model).await.map_err(refused)?;
+
+      Some(dispatch::named_road(&ground.db, role, &provider, model).await.map_err(refused)?)
+    }
+    (None, None) => dispatch::fixed_road(&ground.db, role, asked_by).await.map_err(refused)?,
+    (Some(_), None) => return Err(bad("A slot's road names its provider together with its model")),
+  };
+
+  // An effort stands in place of the fixed road's own; an empty one leaves that road naming none.
+  if let Some(effort) = body.get("effort").and_then(Value::as_str) {
+    let Some(road) = &mut fixed else {
+      return Err(bad("A slot's effort is named together with the road it goes out on"));
+    };
+
+    road.effort = (!effort.is_empty()).then(|| effort.to_owned());
+  }
+
+  let asked = Asked {
+    request_key: text(body, "requestKey")?.to_owned(),
+    owner: text(body, "owner")?.to_owned(),
+    wanted: Wanted {
+      role,
+      path: optional(body, "path"),
+      fixed,
+      agent: optional(body, "agent"),
+    },
+    yielding: body.get("yielding").and_then(Value::as_bool).unwrap_or(false),
+    token: optional(body, "token"),
+    place_key: optional(body, "placeKey"),
+    seat_place: optional(body, "seatPlace"),
+    session: optional(body, "session"),
+    title: optional(body, "title"),
+    asked_by,
+    account,
+  };
+
+  Ok((asked, source))
+}
+
 /// `POST /slot-requests`: a slot of a role asked under the source, owner and request key its caller names, at
 /// the path its run will work at; its provider and model are the role's order's unless the caller fixes them.
 pub struct SlotAsk;
@@ -105,50 +178,8 @@ impl Route for SlotAsk {
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
-    let source = optional(&body, "source").unwrap_or(COWORK);
-    let asked_by = optional(&body, "askedBy");
-    let role = match optional(&body, "role") {
-      Some(role) => role,
-      None => return Err(bad("role (string) is required")),
-    };
-
-    if !agent_roles::holds(call.store(), role).await? {
-      return Err(
-        Refused::new(StatusCode::UNPROCESSABLE_ENTITY, agent_roles::unknown(role))
-          .with_code("unknown-role"),
-      );
-    }
-
-    let fixed = match (optional(&body, "provider"), optional(&body, "model")) {
-      (Some(provider), Some(model)) => {
-        Some(dispatch::named_road(call.store(), role, provider, model).await.map_err(refused)?)
-      }
-      (None, Some(model)) => {
-        let provider = dispatch::provider_for_model(call.ground(), role, model).await.map_err(refused)?;
-
-        Some(dispatch::named_road(call.store(), role, &provider, model).await.map_err(refused)?)
-      }
-      (None, None) => dispatch::fixed_road(call.store(), role, asked_by).await.map_err(refused)?,
-      (Some(_), None) => return Err(bad("A slot's road names its provider together with its model")),
-    };
-    let asked = Asked {
-      request_key: text(&body, "requestKey")?.to_owned(),
-      owner: text(&body, "owner")?.to_owned(),
-      wanted: Wanted {
-        role,
-        path: optional(&body, "path"),
-        fixed,
-        agent: None,
-      },
-      yielding: body.get("yielding").and_then(Value::as_bool).unwrap_or(false),
-      token: optional(&body, "token"),
-      place_key: optional(&body, "placeKey"),
-      seat_place: optional(&body, "seatPlace"),
-      session: optional(&body, "session"),
-      title: optional(&body, "title"),
-      asked_by,
-      account: None,
-    };
+    let control = matches!(call.bearer(), Bearer::Control);
+    let (asked, source) = asked_in(call.ground(), control, &body).await?;
     let request = dispatch::enqueue(call.ground(), &asked, source, async |_, _| Ok(()))
       .await
       .map_err(refused)?;
@@ -158,6 +189,26 @@ impl Route for SlotAsk {
 }
 
 crate::moved!(SlotAsk);
+
+/// `POST /slot-judgements`: whether a slot asked as this body states it would wait at its first ask, with
+/// nothing written.
+pub struct SlotJudge;
+
+impl Route for SlotJudge {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/slot-judgements";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let body = call.body().await?;
+    let control = matches!(call.bearer(), Bearer::Control);
+    let (asked, source) = asked_in(call.ground(), control, &body).await?;
+    let waits = dispatch::first_ask_waits(call.ground(), &asked, source).await.map_err(refused)?;
+
+    Ok(answer(StatusCode::OK, json!({ "waits": waits })))
+  }
+}
+
+crate::moved!(SlotJudge);
 
 /// `PATCH /slot-requests/{token}`: a slot request asked for its admission, bound to the run it launched, or
 /// given back.
@@ -359,7 +410,7 @@ impl Route for SlotRequestRead {
 crate::moved!(SlotRequestRead);
 
 /// `DELETE /slot-requests`: an owner's release — every request, reservation and bound role session the owner
-/// holds given back as its owner's (docs/role-slots.md, 「An owner's release」).
+/// holds given back as its owner's, kept with the `outcome` the owner gives where it gives one (docs/role-slots.md, 「An owner's release」).
 pub struct SlotOwnerRelease;
 
 impl Route for SlotOwnerRelease {
@@ -372,7 +423,11 @@ impl Route for SlotOwnerRelease {
       .map(|owner| owner.trim().to_owned())
       .filter(|owner| !owner.is_empty())
       .ok_or_else(|| bad("owner is required"))?;
-    let done = dispatch::release_owner(call.store(), call.events(), &owner).await.map_err(refused)?;
+    let done = match call.query("outcome") {
+      Some(outcome) => dispatch::release_owner_for(call.store(), call.events(), &owner, &outcome).await,
+      None => dispatch::release_owner(call.store(), call.events(), &owner).await,
+    }
+    .map_err(refused)?;
     let ending = end_bound(call.sessions(), done.sessions.clone(), &owner);
 
     Ok(answer(

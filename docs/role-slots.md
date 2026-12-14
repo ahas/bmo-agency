@@ -54,7 +54,8 @@ is and which one a run takes is `docs/role-agents.md`.
 - **A slot belongs to an account:** the account of the supervisor its ask names as `askedBy`, as that supervisor's
   row names its owner account; none where no supervisor asked or the one that did belongs to none, and a slot of
   no account takes the platform's seats of no account (`docs/role-agents.md`, 「What an agent is」). A job's ask belongs instead to the account of the agent
-  its item named: the job runs on that agent's seat. It is kept on the request as `account`.
+  its item named: the job runs on that agent's seat. It is kept on the request as `account`. Over the routes an
+  ask names an account directly only under the control token (`docs/api.md`, 「slots, reservations and places」).
 - **A slot is let in only on the agents its account may take,** counted against its account's cap — the number of
   its role's agents that are switched on and stand under that account, every seat being one person's
   (`docs/role-agents.md`, 「What an agent is」) — and against its account's slots of the role that are let in or

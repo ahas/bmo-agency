@@ -1402,6 +1402,7 @@ a clock note filed before its fields were kept is answered with them read back o
 | GET | `/slots` | Every role's slots: the runs let in, reserved and waiting. |
 | GET | `/slot-requests` | Open slot requests, by role, by owner or waiting. |
 | POST | `/slot-requests` | Ask for a slot of a role; its provider and model are those of the agent it is let in on. |
+| POST | `/slot-judgements` | Whether a slot asked so would wait at its first ask. |
 | DELETE | `/slot-requests` | An owner's release: every request, reservation and bound role session the owner holds given back. |
 | GET | `/slot-requests/{token}` | One slot request. |
 | PATCH | `/slot-requests/{token}` | Move a slot request: admitted, bound to its launched run, finished. |
@@ -1428,6 +1429,14 @@ road goes out on the road of the supervisor its `askedBy` names; asked under no 
 it is refused 422
 `unprocessable-entity` saying the role follows the supervisor that asks it. A request answers `seat`, the
 agent it is let in on, null until it is.
+
+An ask may name `agent`, the one agent of the role it is to be let in on, refused 422 where the role holds no
+such agent switched on; `account`, the account it belongs to in place of its supervisor's, named by the control
+token's holder alone and refused 403 otherwise; and `effort`, the effort of the road it fixes in place of the
+role order's, an empty text for none, refused 400 where the ask fixes no road.
+
+`POST /slot-judgements` takes the body of an ask and answers `{ "waits": <bool> }`, whether a request asked so
+would wait at its first ask, behind every request in the line, as the line judges it now. It writes nothing.
 
 A request key names one request for good (`docs/role-slots.md`, 「Request keys」). Asked again with the same key
 while that request stands — `waiting`, `reserved` or `active` — the ask answers 201 with that request and
@@ -1464,7 +1473,7 @@ null until the card is granted, the caller asking again, with no clock of agency
 `cardRank` and `cardPool`, as a session's start names them, the demand a slot asks of its own; `demandId`, a granted demand of the caller's own the slot stands on, refused 400 `demand-gone` where the
 master no longer holds it; or `within`, the asking run's granted demand the slot's own is asked within. A
 demand the slot asked is given back as the slot is finished, or on the line's next minute whatever ended its
-lease.
+lease. A job's slot, of source `job`, asks none: each of the job's turns holds its own.
 
 A slot request may carry `title`, one line naming the work it is asked for, and `askedBy`, the supervisor
 that asked for it, each kept as given; a `PATCH` binding it may name the run its child is. Each is null where
@@ -1480,10 +1489,10 @@ running turn, null while no turn runs, and for any other slot the child it is bo
 `jobId`, the job whose run it is where its source is `job`, else null; and `title`. A screen opens a tile's
 log by its job's where `jobId` is named, else by its `runName` where it stands, else by its `session`.
 
-`DELETE /slot-requests` takes `owner` in its query and gives back everything that owner holds
-(`docs/role-slots.md`, 「An owner's release」): each of its requests that waits or stands reserved, cancelled; each
-that is let in, released; each reservation it holds, released; and each role session one of its leases is bound
-to, ended: a turn running in such a session is cut first, ending `stopped` with the reason `released`, and the
+`DELETE /slot-requests` takes `owner` in its query and gives back everything that owner holds, each request
+and reservation kept with `outcome` where the query names one (`docs/role-slots.md`, 「An owner's release」):
+each of its requests that waits or stands reserved, cancelled; each that is let in, released; each reservation
+it holds, released; and each role session one of its leases is bound to, ended: a turn running in such a session is cut first, ending `stopped` with the reason `released`, and the
 session is ended once that turn has ended. Every one is given back as `owner`. It answers as soon as the
 requests and reservations are given back, 200 with `cancelled`, `released` and `reservations`, the counts given
 back, and `sessionsEnded`, the ids of the bound sessions it ends; their ending is carried on by agency after

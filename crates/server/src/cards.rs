@@ -1206,7 +1206,8 @@ pub async fn seat_card_on(
   seat: &crate::order_run::dispatch::Request,
   ask: Ask,
 ) -> Result<Option<SeatCard>, Refusal> {
-  if seat.provider != registry::PROVIDER {
+  // A job's turns each hold their own card, so its seat asks none.
+  if seat.provider != registry::PROVIDER || seat.source == crate::order_run::dispatch::JOB {
     return Ok(None);
   }
 

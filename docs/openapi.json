@@ -13838,6 +13838,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "422": {
             "$ref": "#/components/responses/UnknownRole"
           }
@@ -13845,6 +13848,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "forbidden",
           "unknown-role",
           "unprocessable-entity"
         ],
@@ -13900,8 +13904,67 @@
               "type": "string",
               "description": "the owner whose holds are given back"
             }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the words each request and reservation given back is kept with"
+            }
           }
         ]
+      }
+    },
+    "/slot-judgements": {
+      "post": {
+        "operationId": "judgeSlotRequest",
+        "tags": [
+          "slots"
+        ],
+        "summary": "Whether a slot asked so would wait at its first ask; nothing is written.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotJudgement"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnknownRole"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "unknown-role",
+          "unprocessable-entity"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlotRequestAsk"
+              }
+            }
+          }
+        }
       }
     },
     "/slot-requests/{token}": {
@@ -29531,11 +29594,43 @@
               "null"
             ]
           },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the account it belongs to, or null for the deployment's own",
+            "default": null
+          },
           "agentName": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "agentWanted": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the one agent of its role it asks to be let in on, or null",
+            "default": null
+          },
+          "seatPlace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the queue whose run it is, or null for the global place",
+            "default": null
+          },
+          "seat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the agent of its role it was let in on; null until it is",
+            "default": null
           },
           "heldFor": {
             "type": [
@@ -29577,7 +29672,11 @@
           "session",
           "title",
           "askedBy",
+          "account",
           "agentName",
+          "agentWanted",
+          "seatPlace",
+          "seat",
           "heldFor",
           "endedBy"
         ],
@@ -29623,11 +29722,39 @@
               "null"
             ]
           },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the effort of the named road in place of the role order's, an empty text for none"
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the one agent of the role it is to be let in on"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the account it belongs to in place of its supervisor's, the control token's holder alone"
+          },
           "placeKey": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "seatPlace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the queue whose seats take an ask naming no agent"
           },
           "yielding": {
             "type": [
@@ -29665,6 +29792,18 @@
           "owner"
         ],
         "description": "SlotRequestAsk: the body that asks a slot of a role."
+      },
+      "SlotJudgement": {
+        "type": "object",
+        "properties": {
+          "waits": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "waits"
+        ],
+        "description": "SlotJudgement: whether a slot asked so would wait at its first ask."
       },
       "OwnerRelease": {
         "type": "object",

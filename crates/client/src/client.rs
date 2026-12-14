@@ -1427,6 +1427,11 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["slot-requests"]).json(body)).await
   }
 
+  /// `POST /slot-judgements`: Whether a slot asked so would wait at its first ask; nothing is written.
+  pub async fn judge_slot_request(&self, body: &SlotRequestAsk) -> Answer<SlotJudgement> {
+    self.answered(self.request(Method::POST, &["slot-judgements"]).json(body)).await
+  }
+
   /// `GET /slot-requests/{token}`: One slot request.
   pub async fn get_slot_request(&self, token: &str) -> Answer<SlotRequest> {
     self.answered(self.request(Method::GET, &["slot-requests", token])).await
