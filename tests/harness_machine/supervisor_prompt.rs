@@ -299,7 +299,8 @@ fn the_person_s_instructions_stand_after_the_role_and_before_the_persona() {
   );
 }
 
-// The pieces shape takes the chat's page, and tells the owner's user number after it where its caller reads one.
+// The pieces shape takes the chat's page, and tells the owner's user numbers after it where its caller
+// reads them.
 #[test]
 fn the_page_piece_is_the_chat_page_with_the_owner_after_it_where_one_is_read() {
   let dir = tempfile::tempdir().unwrap();
@@ -307,13 +308,13 @@ fn the_page_piece_is_the_chat_page_with_the_owner_after_it_where_one_is_read() {
   let layers = Layers::default();
   let without = piece(&roots, PAL, "page", (&Composition::default(), &layers)).unwrap();
   let owned = Composition {
-    owner: Some(4242),
+    owner: Some(vec![4242, 5252]),
     ..Composition::default()
   };
   let with = piece(&roots, PAL, "page", (&owned, &layers)).unwrap();
 
   assert_eq!(without, "the page");
   assert!(with.starts_with("the page\n\n"), "{with}");
-  assert!(with.contains("4242"), "{with}");
+  assert!(with.contains("4242, 5252"), "{with}");
   assert!(!with.contains("{owner}"), "{with}");
 }

@@ -1586,7 +1586,7 @@ fn the_owner_follows_the_page_and_the_reference_stands_last() {
   let program = [CHAT_LINE.tools.listed.as_str()];
   let bare = SystemParts::default().compose(&trees, &program).unwrap();
   let told = SystemParts {
-    owner: Some(4242),
+    owner: Some(vec![4242, 5252]),
     reference: vec![bmo_gate_client::Entry {
       path: "memory/one".into(),
       text: "what the brain keeps".into(),
@@ -1598,13 +1598,13 @@ fn the_owner_follows_the_page_and_the_reference_stands_last() {
   .compose(&trees, &program)
   .unwrap();
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
-  let owner = CHAT_LINE.system.owner_paragraph(4242);
+  let owner = CHAT_LINE.system.owner_paragraph(&[4242, 5252]);
 
   assert!(
     !bare.contains("OWNER:") && !bare.contains("## Reference"),
     "composed without both where neither is read"
   );
-  assert!(owner.contains("4242") && !owner.contains("{owner}"), "{owner}");
+  assert!(owner.contains("4242, 5252") && !owner.contains("{owner}"), "{owner}");
   assert!(
     told.contains(&format!("{}\n\n{owner}\n\n", page.trim())),
     "the owner stands right after the page"

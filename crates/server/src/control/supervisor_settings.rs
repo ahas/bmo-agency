@@ -139,8 +139,9 @@ impl Settings {
     &self.generation
   }
 
-  /// What composing the prompt reads of the settings, with the owner's user number as the caller read it.
-  pub fn composition(&self, owner: Option<i64>) -> Composition {
+  /// What composing the prompt reads of the settings, with the owner's user numbers as the caller read
+  /// them.
+  pub fn composition(&self, owner: Option<Vec<i64>>) -> Composition {
     Composition {
       persona: self.persona.clone(),
       owner,
@@ -285,7 +286,7 @@ async fn system<C: ConnectionTrait>(
   (supervisor, owner, serves_platform): (Supervisor<'_>, Option<i64>, bool),
   settings: &Settings,
   (provider, model): (&str, &str),
-  deployment_owner: Option<i64>,
+  deployment_owner: Option<Vec<i64>>,
 ) -> Result<String, Refused> {
   let chosen = one(
     db,
@@ -331,7 +332,7 @@ async fn view(
   hooks: &Hooks,
   (roots, service): (&Roots, &AccountService),
   agent: &str,
-  deployment_owner: Option<i64>,
+  deployment_owner: Option<Vec<i64>>,
 ) -> Result<Value, Fault> {
   let row = supervisor_row(db, agent).await?;
   let prompts = prompt_folder(db, agent).await?;
@@ -812,7 +813,7 @@ pub async fn shown(
   hooks: &Hooks,
   roots: &Roots,
   agent: &str,
-  deployment_owner: Option<i64>,
+  deployment_owner: Option<Vec<i64>>,
 ) -> Result<Value, String> {
   let mode = tool_call::account_service::Mode::read(&roots.data);
   let service = AccountService::read(&roots.data, mode, |name| std::env::var(name).ok());

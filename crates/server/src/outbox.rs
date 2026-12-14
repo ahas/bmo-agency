@@ -12,6 +12,7 @@ use credential::Credential;
 use policy::job_notices::JOB_NOTICES;
 use reqwest::StatusCode;
 use sea_orm::{DatabaseConnection, QueryResult};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use store::{Fault, all, one, run};
 
@@ -80,9 +81,10 @@ impl Receiver {
     }
   }
 
-  /// The deployment's owner as the receiver names him on `GET /owner`: the user number his messages carry. Why the
-  /// receiver could not be asked, or answered something else, is the error.
-  pub async fn owner(&self) -> Result<i64, String> {
+  /// The deployment's owner as the receiver names him on `GET /owner`: every user number his messages
+  /// carry, one per messenger account of his. Why the receiver could not be asked, or answered something
+  /// else, is the error.
+  pub async fn owner(&self) -> Result<Vec<i64>, String> {
     let route = "GET /owner";
     let client = bmo_app_transport::apply(
       reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
@@ -102,13 +104,16 @@ impl Receiver {
       return Err(format!("the receiver answered {} to {route}: {said}", status.as_u16()));
     }
 
-    said["sender"].as_i64().ok_or_else(|| format!("the receiver's {route} names no sender"))
+    Vec::<i64>::deserialize(&said["senders"])
+      .ok()
+      .filter(|senders| !senders.is_empty())
+      .ok_or_else(|| format!("the receiver's {route} names no sender"))
   }
 
-  /// The owner's user number for a prompt that tells it: none where the deployment names no receiver or it could
-  /// not be asked, said, so the prompt is composed without the paragraph (docs/agent-documents.md, 「The chat's
-  /// page」).
-  pub async fn owner_for_prompt(vars: &BTreeMap<String, String>) -> Option<i64> {
+  /// The owner's user numbers for a prompt that tells them: none where the deployment names no receiver or
+  /// it could not be asked, said, so the prompt is composed without the paragraph (docs/agent-documents.md,
+  /// 「The chat's page」).
+  pub async fn owner_for_prompt(vars: &BTreeMap<String, String>) -> Option<Vec<i64>> {
     let receiver = Self::of(vars)?;
 
     match receiver.owner().await {

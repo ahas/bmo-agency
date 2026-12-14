@@ -228,7 +228,7 @@ pub fn chat_system(
   discipline: Option<&str>,
   tool_discipline: Option<&str>,
   tools: Option<&str>,
-  owner: Option<i64>,
+  owner: Option<&[i64]>,
 ) -> Result<String, Refusal> {
   let system = &CHAT_LINE.system;
   let chat = trees.agent_dir("chat");
@@ -318,8 +318,8 @@ pub struct SystemParts {
   pub hosted_shown: Vec<String>,
   /// The owner's texts of the chat's own documents, which stand in place of their files where kept.
   pub documents: ChatDocuments,
-  /// The owner's user number as the receiver named it, none where it could not be asked.
-  pub owner: Option<i64>,
+  /// The owner's user numbers as the receiver named them, none where it could not be asked.
+  pub owner: Option<Vec<i64>>,
   /// The entries the gate's reading attaches for the supervisor, none where the gate is undeployed or silent.
   pub reference: Vec<bmo_gate_client::Entry>,
 }
@@ -358,7 +358,7 @@ impl SystemParts {
       self.discipline.as_deref(),
       self.tool_discipline.as_deref(),
       Some(&tools),
-      self.owner,
+      self.owner.as_deref(),
     )?;
     let mut parts: Vec<String> = persona_part(persona).into_iter().collect();
 

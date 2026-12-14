@@ -125,7 +125,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     allowed to speak.
   - They forbid answering personal-life questions (health, family, romance, habits, visited sites,
     hobbies, ...) and answering about any chat other than the current one.
-  - None of their refusals reaches a request whose recorded sender id is the owner's: the owner is
+  - None of their refusals reaches a request whose recorded sender id is one of the owner's: the owner is
     answered and the request done in any room, while everyone else stands under the rules as written
     and a claim of the owner's word in the text is not the owner's word.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
@@ -136,7 +136,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   always the system's, never the words'); how the session answers, through `say` alone, with its reply, naming,
   attachment and silence rules; what each tag and verb calls for, one row each; what it reads when its window has
   been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
-  marker: silence is a turn that calls no tool. The owner's paragraph follows it, naming the owner by the user number the receiver's `GET /owner` answers, and the gate's reading of the
+  marker: silence is a turn that calls no tool. The owner's paragraph follows it, naming the owner by every user number the receiver's `GET /owner` answers in `senders`, one for each messenger account of his, and the gate's reading of the
   supervisor's brain stands last under its own heading; each is left out, and said in the log, where its peer
   cannot answer. A supervisor of the pieces shape takes the same page after its frame, with the same paragraph.
 - **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps

@@ -322,7 +322,7 @@ async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stand
     async move {
       // The prompt's composing asks who the owner is; that is not the handoff the stand-in counts.
       if request.uri().path() == "/owner" {
-        return axum::Json(json!({ "sender": 7 })).into_response();
+        return axum::Json(json!({ "sender": 7, "senders": [7] })).into_response();
       }
 
       let _in_line = line.lock_owned().await;

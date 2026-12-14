@@ -245,7 +245,7 @@ async fn bodies() -> (Arc<Mutex<Vec<Value>>>, u16) {
 
       // Composing a prompt asks who the owner is; that is no handoff the stand-in records.
       if path == "/owner" {
-        return axum::Json(json!({ "sender": 7 })).into_response();
+        return axum::Json(json!({ "sender": 7, "senders": [7] })).into_response();
       }
 
       let bytes = axum::body::to_bytes(request.into_body(), 1 << 20).await.unwrap();
@@ -328,7 +328,7 @@ async fn receiver() -> (Asked, u16) {
 
     async move {
       if request.uri().path() == "/owner" {
-        return axum::Json(json!({ "sender": 7 })).into_response();
+        return axum::Json(json!({ "sender": 7, "senders": [7] })).into_response();
       }
 
       let agent = request.uri().path().rsplit('/').next().unwrap_or_default().to_owned();

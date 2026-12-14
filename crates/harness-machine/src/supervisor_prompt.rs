@@ -38,10 +38,10 @@ pub fn render(template: &str, values: &BTreeMap<&str, String>) -> String {
 pub struct Composition {
   /// The persona its settings hold, or none for its own file.
   pub persona: Option<String>,
-  /// The owner's user number as the receiver names it, which the caller reads and hands; none composes the page
-  /// without the paragraph that tells it.
+  /// The owner's user numbers as the receiver names them, which the caller reads and hands; none composes
+  /// the page without the paragraph that tells them.
   #[serde(default)]
-  pub owner: Option<i64>,
+  pub owner: Option<Vec<i64>>,
 }
 
 /// What stands between a supervisor's harness and its role, and whether its persona closes the prompt
@@ -338,7 +338,7 @@ pub fn piece(
     "page" => {
       let page = roots.agent_file("chat", &policy::chat_line::CHAT_LINE.system.page)?;
 
-      Ok(match settings.owner {
+      Ok(match &settings.owner {
         Some(owner) => format!("{page}\n\n{}", policy::chat_line::CHAT_LINE.system.owner_paragraph(owner)),
         None => page,
       })
