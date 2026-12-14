@@ -52,7 +52,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   owner's alone and takes two calls (「Removing a repository」). From a shell, `bmo repository add <name> --path
   <base checkout>` adds one — `--label` names what the console and the agent list show it by, and `--umbrella`
   marks it an umbrella — and `bmo repository remove <name>` takes one away; each asks the same route and prints
-  what it wrote or the route's refusal, and the checkout and the deploy tree on disk stand as they were.
+  what it wrote or the route's refusal, and the checkout and the deploy tree on disk stand as they were. A
+  supervisor's session runs both with its session token, holding no control token.
 - **A repository keeps no log of its own.** It is a place, so what ran in it is its jobs' runs, each with its
   own log; its jobs are listed by repository, newest first, and a screen shows the log of its job going, else
   of its latest.
@@ -66,6 +67,13 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   they ask is refused 403 `repositories-withheld`, whatever their console section grants. Where the account
   service does not answer, the change is refused 503 `access-unchecked`. The owner's and the deployment's own
   calls are bound by none of it. A removal is no member's, whatever the chain says (「Removing a repository」).
+- **A supervisor's session adds a repository for its account.** A run's session token adds one only where it is
+  the token of a supervisor of an account; any other, a job's or a seat's among them, is refused 403
+  `addition-withheld`. The add acts for that account, needs `repositories.manage` as its own add does, and files
+  the row under it, so work is filed on the repository at once. It names the repository's name, path, label and
+  umbrella alone, every other field being set from the console. Its path, links followed, stands on the account's
+  own ground (`docs/account-isolation.md`, 「Every other account reaches its own ground」), else 403
+  `path-outside-ground`; a platform administrator's account names any path.
 
 ## Removing a repository
 

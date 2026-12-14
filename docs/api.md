@@ -48,9 +48,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   issued the run's program (`docs/tools.md`, 「The session record」), since a job's program is handed no
   control token. The server asks the tool host for the record the token stands for, with the host's issuer
   token, and the route answers for the record's holder alone, by its name and the capabilities the record
-  holds. `POST /borrowings`, `POST /work-done` and `DELETE /repositories/{repositoryName}`
-  are the three such routes. A session token on any other route, one the host does not know, or one the host
-  cannot be asked about is answered 401. On these three the run's own tuple judges the call as well
+  holds. `POST /borrowings`, `POST /work-done`, `POST /repositories` and `DELETE /repositories/{repositoryName}`
+  are the four such routes. A session token on any other route, one the host does not know, or one the host
+  cannot be asked about is answered 401. On these four the run's own tuple judges the call as well
   (`docs/account-isolation.md`, 「Relations」): the run must be open and act for an owner who holds what the
   route needs, else 403 `run-ended` or `run-not-acting`.
 - **A unit also calls under its key,** `Authorization: Bearer <key>`: the account service answers which unit the key
@@ -2250,6 +2250,12 @@ new login the same way where it names neither, a name another account here holds
   one; a body naming none leaves them as they stand.
 - **A change is judged whole before anything is written:** its fields, its placement, its node checkouts and its
   sampling each judged first, and a refusal of any of them leaves the repository as it stood.
+- **A run's session token adds a repository** only where its holder is a supervisor of an account, else 403
+  `addition-withheld` (`docs/repositories.md`, 「Who may add and change a repository」). The call acts for that
+  account, the run judged as `editor` of its supervisor (403 `run-ended` or `run-not-acting`) and the account
+  by `repositories.manage`. Its body names `name`, `path`, `label` and `umbrella` alone, any other field refused
+  400 with that field's name. Its path is stored with links followed and must stand in one of the account's
+  ground folders, else 403 `path-outside-ground`, unless the account is a platform administrator's.
 - **A removal is the owner's alone** (`docs/repositories.md`, 「Removing a repository」): the control token's or a
   unit key's call carrying no `Owner-Key` or one whose `Owner-Key` names a person the relations answer `admin` on the
   platform (「Who a caller acts for」), whatever its `Owner-Role`, or a run's session token whose holder holds the capability
@@ -3775,7 +3781,7 @@ input, so `bmo` finds it from any directory.
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
 | `job done` | `[--live-check <what>]…`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
-| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN` | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
+| `repository` | `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN`; it is refused where it holds neither | the service's `POST /repositories` and `DELETE /repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
 | `run list` | `--json`, or `--full` for every row whole | the store, herdr, and the machine's proc files |
 | `run say` | `<kind>:<id>` — `session:`, `job:`, `repository:` or `worker:` — `--words <text>`, `--file <path>` repeated, `--by <name>` | the server's words routes |
 | `run stop` | `<kind>:<id>` — `unit:`, `execution:` or `item:` — `--why <reason>` for an item, `--all`, or no target to list what is running | the store, herdr and systemd |

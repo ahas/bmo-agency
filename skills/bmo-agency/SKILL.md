@@ -37,6 +37,9 @@ Never reach agency's routes by hand: every step here is one of these tools or a 
    with your own hands, never filed. Work that needs both is split.
 2. Call `agency/file_item` with `queueName`, `title` and `goal`. Name `repository` exactly as `bmo repository
    list` prints it, so only its worker takes it; a name agency does not hold is refused `unknown-repository`.
+   A repository the list does not print is registered first, from your own shell: `bmo repository add <name>
+   --path <base checkout>`. It is filed under your account and its path stands on your account's ground; never
+   ask the owner to run it.
    Host work names none. One change across two or more
    repositories is one item: its repository the one it runs in (the umbrella repository where it has no home of
    its own), its label `repositories` naming every one, comma-separated. Work that is not one change stays one
@@ -294,7 +297,9 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 
 | Refusal | What to do |
 |---|---|
-| `unknown-repository` | Run `bmo repository list` and name the repository exactly as printed. |
+| `unknown-repository` | Run `bmo repository list` and name the repository exactly as printed; register one it does not print with `bmo repository add`. |
+| `addition-withheld` (`bmo repository add`: "A session token adds a repository only …") | Only a supervisor of an account registers one: ask such a supervisor, or have it added from the console's repository tab. |
+| `path-outside-ground` (`bmo repository add`: "The path is not on your account's own ground …") | Name a directory under your account's isolation home or an agent's work folder by its absolute path; clone a checkout standing elsewhere there first. |
 | `agent-unnamed` | Add the label `agent=<name>`, or `model=<model>`, or a stage's `agent-<stage>`/`model-<stage>`, from the agents the sentence lists. |
 | `no-candidate` | Name another model, or an agent by name, from the agents the sentence lists. |
 | `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
