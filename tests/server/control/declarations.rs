@@ -104,6 +104,7 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
     owner_account: Some(7),
     declared: false,
     declared_from: Some("making-p".to_owned()),
+    copied_from: None,
     prompt: Some("Declared words.".to_owned()),
     ..role_agents::named(scratch.db(), "making-p").await.unwrap().unwrap()
   };
@@ -232,6 +233,7 @@ async fn a_declaration_holds_fixed_the_groups_it_names_and_its_lock_refuses_the_
     owner_account: Some(7),
     declared: false,
     declared_from: Some("making-p".to_owned()),
+    copied_from: None,
     fixed: Vec::new(),
     locked: false,
     editable: true,

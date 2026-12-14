@@ -4,6 +4,7 @@
 //! standing checkouts a branch's place is taken, laid, recorded and taken down in. The labels and keys
 //! of a consumer's work arrive with each request, and agency reads none of its orders.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use axum::http::{Method, StatusCode};
@@ -482,6 +483,11 @@ impl Route for Slots {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let open = dispatch::requests(call.store(), &OPEN).await.map_err(refused)?;
     let backend = call.sessions();
+    let seat_places: HashMap<String, Option<String>> = crate::role_agents::every(call.store())
+      .await?
+      .into_iter()
+      .map(|agent| (agent.name, agent.place))
+      .collect();
     let mut items = vec![];
 
     for role in agent_roles::every(call.store()).await? {
@@ -509,6 +515,7 @@ impl Route for Slots {
             "source": request.source,
             "since": request.leased_at,
             "agent": request.seat,
+            "place": request.seat.as_ref().and_then(|seat| seat_places.get(seat)),
             "runName": request.agent_name.clone().or(going),
             "session": session,
             "jobId": dispatch::job_of(request),

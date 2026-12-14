@@ -18,7 +18,7 @@ fn isolation_home(account: &str) -> String {
 }
 
 /// Stands a server over a data root of its own, with two agents on account 7, one on account 8, and a
-/// role's seat given to account 7.
+/// role's seat given to account 7 and placed in a project's queue.
 async fn standing_over(account: i64) -> (Scratch, tempfile::TempDir, standing::Standing) {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -31,7 +31,7 @@ async fn standing_over(account: i64) -> (Scratch, tempfile::TempDir, standing::S
   seats(scratch.db(), "worker", &[("claude-code", "claude-opus-5")]).await;
   scratch
     .run(
-      r#"UPDATE "role_agents" SET "owner_account" = $1 WHERE "name" = 'worker-01'"#,
+      r#"UPDATE "role_agents" SET "owner_account" = $1, "place" = 'project-3' WHERE "name" = 'worker-01'"#,
       vec![account.into()],
     )
     .await;

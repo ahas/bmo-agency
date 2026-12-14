@@ -154,22 +154,25 @@ async fn written_alone(ground: &Ground, agent: &RoleAgent, fresh: bool) -> Resul
   match role_agents::write_alone(&ground.db, agent, fresh).await? {
     Ok(()) => Ok(()),
     Err(role_agents::Clash::Named) => Err(name_taken(&agent.name)),
-    Err(role_agents::Clash::Shown(twin)) => Err(
-      Refused::new(
-        StatusCode::CONFLICT,
-        format!(
-          "The agent {twin}, shown as {other}, reads alike with {name}, shown as {shown}, and no two agents of one \
-           owner are shown alike. Choose another label with `bmo role-agent set {name} --set label=<name>`, or \
-           change {twin}'s first.",
-          twin = twin.name,
-          other = twin.shown(),
-          shown = agent.shown(),
-          name = agent.name,
-        ),
-      )
-      .with_code("label-taken"),
-    ),
+    Err(role_agents::Clash::Shown(twin)) => Err(label_taken(agent, &twin)),
   }
+}
+
+// A write refused for reading alike with another agent of its owner and place.
+fn label_taken(agent: &RoleAgent, twin: &RoleAgent) -> Refused {
+  Refused::new(
+    StatusCode::CONFLICT,
+    format!(
+      "The agent {twin}, shown as {other}, reads alike with {name}, shown as {shown}, and no two agents of one \
+       owner in one place are shown alike. Choose another label with `bmo role-agent set {name} --set \
+       label=<name>`, or change {twin}'s first.",
+      twin = twin.name,
+      other = twin.shown(),
+      shown = agent.shown(),
+      name = agent.name,
+    ),
+  )
+  .with_code("label-taken")
 }
 
 // The agent as its row now stands, the label its write gave it among it; the one handed where the read finds none.
@@ -699,6 +702,7 @@ impl Route for RoleAgentCreate {
       withdrawn: false,
       mcp_off: Vec::new(),
       declared_from: None,
+      copied_from: None,
       sessions: policy::roles::Sessions::default(),
       fold_ratio: None,
       prompt: None,
@@ -745,6 +749,52 @@ impl Route for RoleAgentCreate {
 }
 
 crate::moved!(RoleAgentCreate);
+
+/// `POST /role-agents/{agentName}/copies`: the seat copied into a place under its own owner, the copy already there
+/// answered where one stands (docs/role-agents.md, 「A seat copied into a place」). Whether the caller may change
+/// the seat is judged before the route answers, as every change of it is.
+pub struct RoleAgentCopy;
+
+impl Route for RoleAgentCopy {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/role-agents/{agentName}/copies";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let body = call.body().await?;
+    let name = call.param("agentName").unwrap_or_default().to_owned();
+    let db = call.store();
+    let held = role_agents::named(db, &name).await?.ok_or_else(|| unknown(&name))?;
+    let role = agent_roles::named(db, &held.role)
+      .await?
+      .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
+
+    if held.declared {
+      return Err(unprocessable(format!(
+        "{name} is a declaration, which takes no run and is never copied."
+      )));
+    }
+
+    let Some(place) = text(body.get("place").unwrap_or(&Value::Null), "place")? else {
+      return Err(unprocessable("place: the queue the copy takes work of its own from."));
+    };
+    let (copy, made) = match role_agents::copy_alone(db, &held, &place).await? {
+      Ok(copied) => copied,
+      Err(twin) => return Err(label_taken(&held, &twin)),
+    };
+
+    if made {
+      seats_changed(db, call.events(), &copy.role).await?;
+      queue_told(&call);
+    }
+
+    let status = if made { StatusCode::CREATED } else { StatusCode::OK };
+    let standing = Standing::of_role(db, &copy.role).await?;
+
+    Ok(answer(status, view(&copy, role.follows_asker, &standing)))
+  }
+}
+
+crate::moved!(RoleAgentCopy);
 
 /// `PATCH /role-agents/{agentName}`: any field of an agent changed.
 pub struct RoleAgentChange;

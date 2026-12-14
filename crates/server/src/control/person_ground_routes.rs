@@ -11,7 +11,6 @@ use bmo_agency_client::PersonGround;
 use super::personal_skill_routes::account_of;
 use super::{Call, Refused, Route, answer};
 use crate::account_isolation::Isolation;
-use crate::organisation::own_agents;
 use crate::places::Ground;
 
 /// The account's own ground as agency keeps it: its isolation home, and each of its agents' work folder.
@@ -58,10 +57,12 @@ pub async fn account_ground(ground: &Ground, person: i64) -> Result<Vec<String>,
     .map(|supervisor| workspace(data_root, &supervisor.name))
     .collect();
 
+  // Every seat of theirs, a project's copy among them, each with a work folder of its own.
   workspaces.extend(
-    own_agents::held(ground, person)
+    crate::role_agents::every(&ground.db)
       .await?
       .into_iter()
+      .filter(|agent| agent.owner_account == Some(person))
       .map(|agent| workspace(data_root, &agent.name)),
   );
 

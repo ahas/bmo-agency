@@ -85,6 +85,7 @@ fn template() -> RoleAgent {
     locked: false,
     withdrawn: false,
     declared_from: None,
+    copied_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: None,
@@ -151,6 +152,44 @@ async fn an_agent_added_under_a_name_is_shown_by_it_and_a_taken_or_bad_name_is_r
 
   assert_eq!(status, 201, "{unnamed}");
   assert_eq!(unnamed["agent"]["label"], Value::Null, "an add naming none is shown by its role");
+
+  serving.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_s_seats_are_not_counted_among_the_person_s_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = chain_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio")
+         VALUES ('making', 'Making', '[]', 1, 0, 1, 1, 'worker', '[]', 0.5)"#,
+      vec![],
+    )
+    .await;
+
+  for number in 0..policy::organisation::ORGANISATION.own_agents.most_agents {
+    let copy = RoleAgent {
+      name: format!("making-copy-{number}"),
+      declared: false,
+      owner_account: Some(7),
+      place: Some("project-3".to_owned()),
+      ..template()
+    };
+
+    role_agents::write(scratch.db(), &copy).await.unwrap();
+  }
+
+  let port = front(ground).await;
+  let (status, added) = add(port, json!({ "role": "making" })).await;
+
+  assert_eq!(status, 201, "{added}");
 
   serving.abort();
 }

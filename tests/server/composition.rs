@@ -142,6 +142,7 @@ fn template(role: &str) -> RoleAgent {
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    copied_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: Some(format!("The {role} template's own words.")),
@@ -330,6 +331,7 @@ async fn a_declaration_reaches_every_person_at_once_and_a_seat_it_no_longer_give
     declared: false,
     owner_account: Some(PERSON),
     declared_from: None,
+    copied_from: None,
     ..template("checking")
   };
 
@@ -408,5 +410,33 @@ async fn a_declaration_reaches_every_person_at_once_and_a_seat_it_no_longer_give
     agent("checking-u7").await.enabled,
     "a seat of a removed declaration no other gives is never switched off"
   );
+  serving.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_s_seat_stands_for_none_of_the_person_s_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = account_service(json!(["platform", "person:7"])).await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+  let copy = RoleAgent {
+    name: "making-u7-9".to_owned(),
+    declared: false,
+    owner_account: Some(PERSON),
+    place: Some("project-3".to_owned()),
+    ..template("making")
+  };
+
+  roles(&scratch).await;
+
+  for row in [locked("making-p", "making", None, 1), copy] {
+    role_agents::write(scratch.db(), &row).await.unwrap();
+  }
+
+  let made = compose(&ground, PERSON).await.unwrap();
+
+  assert_eq!(made.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["making-u7"]);
   serving.abort();
 }

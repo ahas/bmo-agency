@@ -1130,6 +1130,17 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["assignments"]).json(body)).await
   }
 
+  /// `POST /role-agents/{agentName}/copies`: Copy a seat into a place under its owner, answering the copy already there where one stands.
+  pub async fn create_role_agent_copies(
+    &self,
+    agent_name: &str,
+    body: &RoleAgentCopyAsk,
+  ) -> Answer<RoleAgent> {
+    self
+      .answered(self.request(Method::POST, &["role-agents", agent_name, "copies"]).json(body))
+      .await
+  }
+
   /// `POST /role-agents/{agentName}/roads`: Add one road to an agent's list, at a position.
   pub async fn create_role_agent_roads(&self, agent_name: &str, body: &RoadAdd) -> Answer<RoleAgent> {
     self

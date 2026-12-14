@@ -2519,6 +2519,23 @@ export interface paths {
         patch: operations["changeRoleAgent"];
         trace?: never;
     };
+    "/role-agents/{agentName}/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy a seat into a place under its owner, answering the copy already there where one stands. */
+        post: operations["copyRoleAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/role-agents/{agentName}/roads": {
         parameters: {
             query?: never;
@@ -7721,6 +7738,11 @@ export interface components {
             locked: boolean;
             /** @description the declaration an agent was given of, null for one given of none */
             declaredFrom?: string | null;
+            /**
+             * @description the seat it was copied of into its place, or null where it is no copy
+             * @default null
+             */
+            copiedFrom: string | null;
             /** @description whether its runs keep their sessions */
             sessions: components["schemas"]["RoleSessions"];
             /**
@@ -8220,6 +8242,11 @@ export interface components {
              *     now; null gives its role's setting back
              */
             followsAsker?: boolean | null;
+        };
+        /** @description RoleAgentCopyAsk: the body that copies a seat into a place. */
+        RoleAgentCopyAsk: {
+            /** @description the queue the copy takes work of its own from */
+            place: string;
         };
         /** @description RepositoryList: every repository. */
         RepositoryList: {
@@ -9207,6 +9234,11 @@ export interface components {
              * @default null
              */
             agent: string | null;
+            /**
+             * @description the place of the agent it was let in on, or null where it names none or a seat of no place
+             * @default null
+             */
+            place: string | null;
             /**
              * @description the run a binding named since the slot's last start; else, for a slot bound to a role session, the run
              *     name of that session's running turn, null while none runs; else the child it is bound to, null until bound
@@ -16416,6 +16448,46 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["DeclaredFixed"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["LabelTaken"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    copyRoleAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAgentCopyAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["LabelTaken"];
             422: components["responses"]["UnprocessableEntity"];

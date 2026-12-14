@@ -155,13 +155,15 @@ pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Ref
   Ok(out)
 }
 
-/// The person's own agents, every role agent filed under their account.
+/// The person's own agents, every role agent filed under their account in the global place or in none: a project's
+/// seat is that project's.
 pub async fn held(ground: &Ground, person: i64) -> Result<Vec<RoleAgent>, Refused> {
   Ok(
     role_agents::every(&ground.db)
       .await?
       .into_iter()
       .filter(|agent| agent.owner_account == Some(person))
+      .filter(|agent| agent.counted_place() == crate::queue::GLOBAL_PLACE)
       .collect(),
   )
 }

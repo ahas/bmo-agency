@@ -71,6 +71,7 @@ fn template(role: &str) -> RoleAgent {
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    copied_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: Some(format!("The {role} template's own words.")),

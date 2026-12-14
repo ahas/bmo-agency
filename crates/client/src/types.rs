@@ -5106,6 +5106,9 @@ pub struct RoleAgent {
   /// the declaration an agent was given of, null for one given of none
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared_from: Option<String>,
+  /// the seat it was copied of into its place, or null where it is no copy
+  #[serde(default)]
+  pub copied_from: Option<String>,
   /// whether its runs keep their sessions
   pub sessions: RoleSessions,
   /// its compaction threshold, or null where the ratio its provider declares stands
@@ -5161,6 +5164,14 @@ pub struct RoleAgentAsk {
   pub name: Option<String>,
   #[serde(flatten)]
   pub fields: RoleAgentChange,
+}
+
+/// RoleAgentCopyAsk: the body that copies a seat into a place.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleAgentCopyAsk {
+  /// the queue the copy takes work of its own from
+  pub place: String,
 }
 
 /// AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」).
@@ -6561,6 +6572,9 @@ pub struct SlotRun {
   /// the agent of the role it was let in on, or null where none is named
   #[serde(default)]
   pub agent: Option<String>,
+  /// the place of the agent it was let in on, or null where it names none or a seat of no place
+  #[serde(default)]
+  pub place: Option<String>,
   /// the run a binding named since the slot's last start; else, for a slot bound to a role session, the run
   /// name of that session's running turn, null while none runs; else the child it is bound to, null until bound
   pub run_name: Option<String>,

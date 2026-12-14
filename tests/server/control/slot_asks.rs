@@ -164,6 +164,46 @@ async fn a_key_names_no_account_and_an_effort_is_named_with_its_road_alone() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_slots_read_names_the_place_of_the_seat_each_run_was_let_in_on() {
+  let line = line().await;
+
+  line
+    ._scratch
+    .run(
+      r#"UPDATE "role_agents" SET "place" = 'project-3' WHERE "name" = $1"#,
+      vec![line.agent.clone().into()],
+    )
+    .await;
+
+  let mut body = ask("job-7-1-0");
+
+  body["seatPlace"] = json!("project-3");
+
+  let (status, asked) = call(line.port, TOKEN, Method::POST, "/slot-requests", Some(body)).await;
+
+  assert_eq!(status, 201, "{asked}");
+
+  let path = format!("/slot-requests/{}", asked["token"].as_str().unwrap());
+  let (status, admission) = call(line.port, TOKEN, Method::PATCH, &path, Some(json!({}))).await;
+
+  assert_eq!(status, 200, "{admission}");
+
+  let (status, slots) = call(line.port, TOKEN, Method::GET, "/slots", None).await;
+
+  assert_eq!(status, 200, "{slots}");
+
+  let runs: Vec<(&Value, &Value)> = slots["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .flat_map(|role| role["runs"].as_array().unwrap())
+    .map(|run| (&run["agent"], &run["place"]))
+    .collect();
+
+  assert_eq!(runs, [(&json!(line.agent), &json!("project-3"))]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_judgement_says_whether_a_first_ask_would_wait_and_writes_nothing() {
   let line = line().await;
   let judge = || call(line.port, TOKEN, Method::POST, "/slot-judgements", Some(ask("job-7-first")));

@@ -550,6 +550,7 @@ performs.
 | GET | `/role-agents/{agentName}` | One agent, as the list answers it; 404 for one the caller does not reach. |
 | PATCH | `/role-agents/{agentName}` | Change any field of an agent. |
 | DELETE | `/role-agents/{agentName}` | Remove an agent that carries no run. |
+| POST | `/role-agents/{agentName}/copies` | Copy a seat into a place, answering the copy already there where one stands. |
 | POST | `/role-agents/{agentName}/roads` | Add one road to an agent's list, at a position. |
 | PATCH | `/role-agents/{agentName}/roads/{position}` | Change one road of an agent's list. |
 | DELETE | `/role-agents/{agentName}/roads/{position}` | Remove one road of an agent's list. |
@@ -654,7 +655,7 @@ performs.
   `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
-  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
+  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a
@@ -679,6 +680,11 @@ performs.
   being declarations (「declarations」). A member's change of an agent given of a fixed declaration is refused 403
   `declared-fixed`; a change of a declaration the platform makes here is laid on every agent given of it where it
   is fixed.
+- **`POST /role-agents/{agentName}/copies`** takes `place`, the queue the copy takes work of its own from, and
+  answers 201 with the copy made, or 200 with the copy of that agent already standing there (`docs/role-agents.md`,
+  「A seat copied into a place」). It refuses 404 an agent the store does not hold, 422 a declaration or a body
+  naming no place, 403 a caller who may not change the agent, and 409 `label-taken` where the copy would read alike
+  with another agent of its owner and place under its source's label and its role's.
 - **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
   by `PATCH /role-agents/{agentName}`, which refuses `roads` 422. `POST /role-agents/{agentName}/roads` takes a
   road — `provider`, `account` where the provider holds logins and `model`, and `effort`, `thinking`,
@@ -1519,7 +1525,7 @@ or null for the deployment's own (`docs/role-slots.md`, 「Accounts」).
 `GET /slots` answers `items`, for every role its `role`, `maxConcurrent`, `active`, `reserved` and `waiting`, and
 `runs`, each active run: its `token`, `role`, `path`, `provider`, `model`, `source` and `since` in epoch
 milliseconds; `agent`, the agent of the role it was let in on (`docs/role-agents.md`), or null where none is
-named; `session`, the role session it is bound to, or null; `runName`, the run a binding named where one
+named; `place`, the place of that agent, or null where none is named or it is of no place; `session`, the role session it is bound to, or null; `runName`, the run a binding named where one
 did since the slot's last start, else for a slot bound to a role session the run name of that session's
 running turn, null while no turn runs, and for any other slot the child it is bound to, null until bound;
 `jobId`, the job whose run it is where its source is `job`, else null; and `title`. A screen opens a tile's

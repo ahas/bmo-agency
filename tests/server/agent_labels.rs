@@ -2,9 +2,12 @@
 //! an agent row holds」): no two agents of one owner are shown alike, case aside, while another owner's agent
 //! may be shown by the same name.
 
-use agency_server::role_agents;
-use agency_server::role_agents::RoleAgent;
+use std::collections::BTreeMap;
 
+use agency_server::role_agents;
+use agency_server::role_agents::{ItemSeats, RoleAgent};
+
+use crate::support::grounds::ground_with;
 use crate::support::scratch::Scratch;
 
 fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAgent {
@@ -34,6 +37,7 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    copied_from: None,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,
@@ -140,4 +144,75 @@ async fn adds_arriving_at_once_are_judged_one_after_another() {
 
   assert_eq!(held.iter().filter(|agent| agent.label.as_deref() == Some("Twin")).count(), 1);
   assert_eq!(held.iter().filter(|agent| agent.name == "coder-20").count(), 1);
+}
+
+#[tokio::test]
+async fn a_project_s_copy_keeps_its_source_s_label_and_each_place_reads_its_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+  let ground = ground_with(db.clone(), home.path(), &BTreeMap::new());
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio")
+         VALUES ('coder', 'Coder', '[]', 1, 0, 1, 1, 'worker', '[]', 0.5)"#,
+      vec![],
+    )
+    .await;
+
+  let source = agent("coder-01", Some("Builder"), Some(7));
+
+  role_agents::write(db, &source).await.unwrap();
+
+  let copied = |place: &'static str| {
+    let source = source.clone();
+
+    async move { role_agents::copy_alone(db, &source, place).await.unwrap().unwrap() }
+  };
+  let (copy, made) = copied("project-3").await;
+
+  assert!(made);
+  assert_eq!(copy.label.as_deref(), Some("Builder"));
+  assert_eq!(copy.name, "coder-u7-9", "a copy takes no name of the person's own set");
+
+  let mut unplaced = agent("coder-02", Some("Builder"), Some(7));
+
+  unplaced.place = None;
+  assert_eq!(
+    role_agents::shown_twin(db, &unplaced).await.unwrap().map(|twin| twin.name).as_deref(),
+    Some("coder-01"),
+    "a seat of no place is told apart with the global ones"
+  );
+
+  let named = |place: &'static str| {
+    let ground = &ground;
+
+    async move {
+      match role_agents::item_seats(ground, Some("builder"), None, "coder", Some(7), place, false)
+        .await
+        .unwrap()
+      {
+        Ok(ItemSeats::Named(seated)) => seated.name.clone(),
+        _ => panic!("the label names one agent of {place}"),
+      }
+    }
+  };
+
+  assert_eq!(named("todo").await, "coder-01");
+  assert_eq!(named("project-3").await, copy.name);
+
+  let mut declared = agent("coder-03", Some("Builder"), Some(7));
+
+  declared.place = Some("project-4".to_owned());
+  role_agents::write(db, &declared).await.unwrap();
+
+  let (beside, _) = copied("project-4").await;
+
+  assert_eq!(
+    beside.label.as_deref(),
+    Some("Coder"),
+    "a label its place already reads gives way to the role's"
+  );
 }

@@ -108,6 +108,7 @@ fn agent(name: &str, role: &str, model: &str) -> RoleAgent {
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    copied_from: None,
     sessions: Default::default(),
     fold_ratio: None,
     prompt: None,

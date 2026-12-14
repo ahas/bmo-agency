@@ -46,6 +46,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    copied_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,
     prompt: None,
@@ -83,9 +84,11 @@ pub async fn compose(ground: &Ground, user: i64) -> Result<Vec<RoleAgent>, Refus
 
   for role in &supply {
     if role.off
-      || held
-        .iter()
-        .any(|agent| agent.role == role.role.name && agent.owner_account == Some(user))
+      || held.iter().any(|agent| {
+        agent.role == role.role.name
+          && agent.owner_account == Some(user)
+          && agent.counted_place() == crate::queue::GLOBAL_PLACE
+      })
     {
       continue;
     }

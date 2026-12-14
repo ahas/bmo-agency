@@ -60,6 +60,8 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     declares it as `ownerUnit`, and never both;
   - **whether it is a declaration,** `declared`, and for a declaration whether the people given an agent of it may
     change that agent, `editable`, on by default; an agent given of a declaration names it as `declaredFrom`;
+  - **the seat it was copied of,** `copiedFrom`, none for an agent that is no copy (「A seat copied into a
+    place」 below);
   - **its name,** its key, kebab-case and fixed once the agent is added, which every reference names it by: an
     item's `agent=` label, a run's record, a session, a log; an agent added with no name is named after its role
     and a number, `coder-01`;
@@ -67,12 +69,13 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     characters a person reads, a slash among them, up to 64, and is changed like any other field
     (`role-agent set <key> --set label=…`), so renaming an agent breaks no reference. An agent written with no
     label — added with none, or set to null — is given its role's label, numbered from 2 where another agent of
-    the same owner already reads so (`Coder`, `Coder 2`), so every agent stands by a name a person gave or its
-    role gave, never by its key alone. No two agents of one owner are shown alike: a label another agent of the
-    same owner is shown by, or that is another's key, and a key another agent is shown by, is refused, case
+    the same owner and place already reads so (`Coder`, `Coder 2`), so every agent stands by a name a person gave or its
+    role gave, never by its key alone. No two agents of one owner in one place are shown alike, a
+    seat of no place counted with the global place: a label another such agent is shown by, or that is another's key, and a key another agent is shown by, is refused, case
     aside, naming that agent and the step past it. A run names an agent by its key or by its label: an item's
-    `agent=` label naming no key is read as a label among the agents whose seats its launch may take, case aside
-    (「Which agent a run takes」); a label two of them read alike names neither and is refused;
+    `agent=` label naming no key is read as a label among the agents whose seats its launch may take, case aside,
+    those of the launch's own place before any other (「Which agent a run takes」); a label two of them read alike
+    names neither and is refused;
   - **its role,** one the store holds;
   - **its roads,** `roads`, an ordered list, each a road: `provider`, `account` where the provider holds logins,
     `model`, `effort`, `thinking` (`on`, `off` or the provider's own), `thinkingBudget` (the most tokens its
@@ -246,6 +249,20 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   by a null `place`: a declaration is seeded that way, and so is a seat somebody keeps back for the runs that name
   it. The place is a queue's name as the job service holds queues; agency keeps no queue of its own and asks nothing
   whether one stands.
+
+## A seat copied into a place
+
+- **A project works on copies of its members' global seats,** so its queue is served by seats of its own and
+  takes none of the global ones. `POST /role-agents/{agentName}/copies` copies a seat into a `place`: its whole
+  row and every road, under the same owner, with a name free for that owner and outside the numbers that owner's
+  own set is named by, and `copiedFrom` naming the seat.
+- **A copy is made once:** where a copy of that seat already stands in that place, the call answers it.
+- **A copy is a snapshot.** It follows no later change of its source, names no declaration, so no declaration
+  reaches it, and is changed like any other seat. It keeps its source's label, or takes its role's where an
+  agent of that place already reads so.
+- **A declaration is never copied,** and the caller may copy only a seat it may change.
+- **A seat of a project's place is none of a person's global set:** it is not listed among their own agents, not
+  counted against the most a role holds, and stands for no seat a declaration supplies.
 
 ## A seat at rest
 
@@ -448,7 +465,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   judges it; a field set to null is cleared, which for an override gives the role's own back. Renaming an
   agent is changing its `label`. A label taken is refused 409 `label-taken` on the add and the change alike.
 - **Every write of an agent row is checked and written as one step:** the check that its key is free on an
-  add, the check that no other agent of its owner reads alike with it, and the write itself run in one
+  add, the check that no other agent of its owner and place reads alike with it, and the write itself run in one
   transaction holding the store's lock on agent rows, so two adds or changes arriving at once never leave two
   agents under one key or shown alike; the second is refused 409 as it would be had it come after the first.
   An agent a person adds of their own, named by the agency, is refused 409 `agent-added-meanwhile` where

@@ -10615,6 +10615,80 @@
         ]
       }
     },
+    "/role-agents/{agentName}/copies": {
+      "post": {
+        "operationId": "copyRoleAgent",
+        "tags": [
+          "roles"
+        ],
+        "summary": "Copy a seat into a place under its owner, answering the copy already there where one stands.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAgent"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAgent"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelTaken"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "unprocessable-entity",
+          "forbidden",
+          "label-taken"
+        ],
+        "parameters": [
+          {
+            "name": "agentName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAgentCopyAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/role-agents/{agentName}/roads": {
       "post": {
         "operationId": "addRoleAgentRoad",
@@ -25305,6 +25379,14 @@
             ],
             "description": "the declaration an agent was given of, null for one given of none"
           },
+          "copiedFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the seat it was copied of into its place, or null where it is no copy",
+            "default": null
+          },
           "sessions": {
             "$ref": "#/components/schemas/RoleSessions",
             "description": "whether its runs keep their sessions"
@@ -25420,6 +25502,7 @@
           "editable",
           "fixed",
           "locked",
+          "copiedFrom",
           "sessions",
           "foldRatio",
           "prompt",
@@ -26850,6 +26933,19 @@
           "role"
         ],
         "description": "RoleAgentAsk: the body that adds an agent to a role; every field but the role is optional."
+      },
+      "RoleAgentCopyAsk": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "type": "string",
+            "description": "the queue the copy takes work of its own from"
+          }
+        },
+        "required": [
+          "place"
+        ],
+        "description": "RoleAgentCopyAsk: the body that copies a seat into a place."
       },
       "RepositoryList": {
         "type": "object",
@@ -29464,6 +29560,14 @@
             "description": "the agent of the role it was let in on, or null where none is named",
             "default": null
           },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the place of the agent it was let in on, or null where it names none or a seat of no place",
+            "default": null
+          },
           "runName": {
             "type": [
               "string",
@@ -29502,6 +29606,7 @@
           "source",
           "since",
           "agent",
+          "place",
           "runName",
           "session",
           "jobId",
