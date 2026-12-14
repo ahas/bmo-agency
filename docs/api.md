@@ -274,8 +274,9 @@ reader narrows with `kinds`.
 | GET | `/road-verbs` | The verbs a room's road performs, as the consumer answers them. |
 
 The hook points are `typed-line`, `room-title` and `road-verbs`, registered by the receiver, `pane-claims`,
-registered by the consumer that owns which panes it keeps standing, and `supply`, registered by the consumer
-that answers who pays for a person's run (「Hook points」).
+registered by the consumer that owns which panes it keeps standing, `supply`, registered by the consumer
+that answers who pays for a person's run, and `room-queue`, registered by the consumer that files a room's work in a
+queue of its own (「Hook points」).
 The job pipeline answers four more (`agency_server::job_listener`): `job-moment`, each moment of a job's turn, answered
 with the mark of a check going round in a loop or null; `job-road-left`, the prompt a job's turn goes out with on the
 next login of its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told
@@ -283,8 +284,8 @@ as an agent or a role changes. In the server's own process the pipeline register
 process of its own registers them by address, and each outlives a restart. To such a pipeline a moment that changes
 a job's state is not posted but published as `job.moment` (「Hook points」).
 A point nobody registers answers its default, which composes or claims nothing. A registration takes `url` and,
-where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line`, `supply`
-and the job pipeline's four — keeps its address in the store's settings and its token in a file under the data
+where the consumer checks a bearer, `token`. A point that declares it outlives a restart — `typed-line`, `supply`,
+`room-queue` and the job pipeline's four — keeps its address in the store's settings and its token in a file under the data
 root's `env/`, `agency-hooks/<point>.token`, and is registered again from them as the server starts; taking it away
 removes both. `road-verbs` is what agency asks a room's road, for a caller that holds its words to the verbs that road performs.
 
@@ -2682,7 +2683,7 @@ where the shell stands in an agent's program, else the owner.
 | PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
-| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope`, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and, where every message of that turn is that person's, raised as that person's own word. |
+| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and, where every message of that turn is that person's, raised as that person's own word. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
 | POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
@@ -2902,7 +2903,9 @@ service.
     says why (`wordsRefused`) and shows the one piece the item was raised from — the filing itself, under the
     filing supervisor's name at the moment of the filing (`raisedFrom`) — so what stands behind the empty list is
     seen; none of that piece is written into the item. `conversation` answers the pieces as the item now holds them;
-  - its `scope` is the room of the turn that agent is carrying now;
+  - its `scope` is the room of the turn that agent is carrying now, unless the room's owner answers a queue and
+    scope of its own (「Hook points」, `room-queue`), which then stand in place of the call's `queueName` and the
+    room;
   - `repository` names the repository the work is in, one the store holds (`GET /repositories`), and is
     written as the item's `assigneeName`, the one field a launch reads for where an item goes
     (`POST /assignments`), so the item is taken only in that repository's checkout; a repository the store
@@ -3693,6 +3696,14 @@ notice to a reader resuming too late (「events」 above), never published as an
   answers personal supply alone, `reserve` and `extend` are refused, and `capture` and `release` stay owed in
   the supply outbox until they are taken. A capture may exceed its reservation, and one whose reservation the
   consumer let go at its expiry is taken as a charge of that amount.
+- **`room-queue`**: asked as an item is filed (「assignments and jobs」), after agency's own checks and before the
+  item is raised. Each ask is `{ "point": "room-queue", "ask": { "room", "account", "repository",
+  "repositories" } }`: `room` the chat id of the turn's room, `account` the account the filing supervisor is filed
+  under or null, `repository` the one the item goes to or null, `repositories` those its label `repositories`
+  names. The answer, read from `answer`, is `{ "queueName", "scope" }` where the room has a queue of its owner's,
+  `{ "code", "error", "next" }` where the owner refuses the filing, answered to the filer 422 under that `code`
+  and `next`, or null where the room is nobody's. Nobody registered: null. Registered and not answering, or
+  answering what does not read: the filing is refused 502 `upstream-failed` and nothing is raised.
 - **The job pipeline's points** (`agency_server::job_listener`) are answered in agency's own process while the pipeline
   stands there: an address registered at one of them, or a call to take it away, is refused `409` then, and a kept
   address is not registered again as the server starts. Each ask is `{ "point", "ask" }` in the boundary's camelCase,

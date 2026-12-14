@@ -4,14 +4,19 @@
 //! agent carrying no turn.
 
 use agency_jobs::control::item_filings::{item_of, refuse_brief, turn_words};
+use agency_server::hooks::{Remote, register_remote};
 use agency_server::mcp::tools;
 use agency_server::openapi::openapi;
+use agency_server::queue::room_queue::{Declined, RoomPlace, RoomQueue, RoomQueueAnswer, RoomQueueAsk};
 use agency_server::turn_marks;
 use agency_server::turn_marks::Mark;
 use bmo_agency_client::{ConversationPiece, ItemFilingAsk};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+use crate::support::access::{front, rows, send};
+use crate::support::grounds::seeded_with;
+use crate::support::relations::Stub;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -44,6 +49,7 @@ fn the_room_is_the_turn_s_and_the_labels_agency_s() {
       answers: Vec::new(),
     },
     &[],
+    None,
   )
   .unwrap();
 
@@ -61,6 +67,7 @@ fn the_room_is_the_turn_s_and_the_labels_agency_s() {
       answers: Vec::new(),
     },
     &[],
+    None,
   )
   .unwrap();
 
@@ -82,7 +89,7 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
     labels: [("series".to_owned(), "rustsec-2026-0101".to_owned())].into(),
     ..ask(&[])
   };
-  let item = item_of(&in_repository, TURN, &[]).unwrap();
+  let item = item_of(&in_repository, TURN, &[], None).unwrap();
 
   assert_eq!(item["assigneeName"], "web", "{item}");
   assert_eq!(item["labels"], json!({ "series": "rustsec-2026-0101", "ordered-by": "chat-agent" }));
@@ -94,14 +101,14 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
     ..in_repository.clone()
   };
 
-  assert_eq!(item_of(&same, TURN, &[]).unwrap()["assigneeName"], "web");
+  assert_eq!(item_of(&same, TURN, &[], None).unwrap()["assigneeName"], "web");
 
   // Host work names no repository, and its item no assignee.
   let host = ItemFilingAsk {
     assignee_name: None,
     ..ask(&[])
   };
-  let item = item_of(&host, TURN, &[]).unwrap();
+  let item = item_of(&host, TURN, &[], None).unwrap();
 
   assert!(item.get("assigneeName").is_none(), "{item}");
 
@@ -110,7 +117,7 @@ fn an_item_naming_a_repository_goes_where_a_launch_reads_it_and_host_work_names_
     assignee_name: Some("helper".to_owned()),
     ..in_repository
   };
-  let refused = item_of(&apart, TURN, &[]).unwrap_err();
+  let refused = item_of(&apart, TURN, &[], None).unwrap_err();
 
   assert!(refused.contains("helper") && refused.contains("web"), "{refused}");
 }
@@ -252,7 +259,7 @@ async fn an_agent_carrying_no_turn_files_no_item() {
 fn a_filed_item_carries_its_supervisor_s_account_where_it_has_one() {
   use agency_jobs::control::item_filings::with_account;
 
-  let item = item_of(&ask(&[("lane", "repair")]), TURN, &[]).unwrap();
+  let item = item_of(&ask(&[("lane", "repair")]), TURN, &[], None).unwrap();
   let owned = with_account(item.clone(), Some(65));
 
   assert_eq!(owned["account"], 65);
@@ -367,7 +374,7 @@ fn an_item_is_raised_with_the_words_it_named_and_no_brief() {
     background: Some("  The guard stands before every launch.  ".to_owned()),
     ..ask(&[])
   };
-  let said = item_of(&with_words, TURN, &[piece(21, "tester", "mend the guard")]).unwrap();
+  let said = item_of(&with_words, TURN, &[piece(21, "tester", "mend the guard")], None).unwrap();
 
   assert_eq!(said["goal"], "The guard refuses a good command again, once.");
   assert_eq!(said["background"], "The guard stands before every launch.", "trimmed as written");
@@ -376,7 +383,7 @@ fn an_item_is_raised_with_the_words_it_named_and_no_brief() {
   assert_eq!(said["conversation"][0]["at"], 1_700_000_000_021_i64);
   assert!(said.get("brief").is_none(), "nothing writes an item's one older text: {said}");
 
-  let bare = item_of(&ask(&[]), TURN, &[]).unwrap();
+  let bare = item_of(&ask(&[]), TURN, &[], None).unwrap();
 
   assert!(bare.get("background").is_none() && bare.get("conversation").is_none(), "{bare}");
 }
@@ -464,4 +471,168 @@ async fn words_that_cannot_be_read_are_said_and_the_filing_goes_on() {
 
   assert!(pieces.is_empty(), "{pieces:?}");
   assert_eq!(refused, None, "a message the room does not hold is no reading that failed");
+}
+
+// ── the queue a room's owner answers (docs/api.md, 「Hook points」, `room-queue`) ────────────────────────────
+
+/// The job service, answering each item raised with what it was sent; the items are kept.
+async fn job_service() -> (String, Arc<Mutex<Vec<Value>>>) {
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let raised: Arc<Mutex<Vec<Value>>> = Arc::default();
+  let heard = raised.clone();
+  let app = Router::new().route(
+    "/items",
+    axum::routing::post(move |axum::Json(item): axum::Json<Value>| {
+      let heard = heard.clone();
+
+      async move {
+        heard.lock().unwrap().push(item.clone());
+
+        (
+          StatusCode::CREATED,
+          axum::Json(json!({ "id": 9, "state": "draft", "scope": item["scope"] })),
+        )
+      }
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  (address, raised)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_goes_where_the_room_s_owner_answers_and_nowhere_it_did_not() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (jobs, raised) = job_service().await;
+  let vars = BTreeMap::from([
+    ("BMO_JOB_URL".to_owned(), jobs),
+    ("BMO_JOB_CHAT_TOKEN".to_owned(), "chat-token".to_owned()),
+  ]);
+  let ground = Arc::new(seeded_with(scratch.db(), home.path(), &vars).await);
+  let _relations = Stub::on(scratch.db(), &home.path().join("data")).await;
+
+  rows(&scratch, home.path()).await;
+
+  let port = front(ground.clone()).await;
+  let file = || {
+    send(
+      port,
+      reqwest::Method::POST,
+      "/item-filings",
+      None,
+      None,
+      json!({ "agentName": "sup-seven", "title": "t", "goal": "g", "queueName": "todo",
+              "repository": "repo-seven", "labels": { "repositories": "repo-seven" } }),
+    )
+  };
+
+  turn_marks::carrying("sup-seven", "run-room-queue", marked(&[]));
+
+  // Nobody registered: the queue the call names, under the turn's room.
+  let (status, answer) = file().await;
+
+  assert_eq!(status, 201, "{answer}");
+
+  // The owner answers a place: its queue and scope.
+  let asked: Arc<Mutex<Vec<RoomQueueAsk>>> = Arc::default();
+  let heard = asked.clone();
+
+  ground.hooks.register::<RoomQueue, _, _>(move |ask| {
+    heard.lock().unwrap().push(ask);
+
+    async {
+      RoomQueueAnswer::Place(RoomPlace {
+        queue_name: "project-3".to_owned(),
+        scope: "project:3".to_owned(),
+      })
+    }
+  });
+
+  let (status, answer) = file().await;
+
+  assert_eq!((status, &answer["scope"]), (201, &json!("project:3")), "{answer}");
+  assert_eq!(
+    *asked.lock().unwrap(),
+    [RoomQueueAsk {
+      room: -7,
+      account: Some(7),
+      repository: Some("repo-seven".to_owned()),
+      repositories: vec!["repo-seven".to_owned()],
+    }]
+  );
+
+  // The owner refuses: its own code and next step, and nothing is raised.
+  ground.hooks.register::<RoomQueue, _, _>(|_| async {
+    RoomQueueAnswer::Declined(Declined {
+      code: "not-in-project".to_owned(),
+      error: "repo-seven is not one of the project's".to_owned(),
+      next: Some("Include it in the project first.".to_owned()),
+    })
+  });
+
+  let (status, answer) = file().await;
+
+  assert_eq!((status, &answer["code"]), (422, &json!("not-in-project")), "{answer}");
+  assert_eq!(answer["next"], "Include it in the project first.", "{answer}");
+
+  // Registered and silent: refused, never the call's own queue.
+  ground.hooks.unregister::<RoomQueue>();
+
+  let silent = Remote {
+    url: "http://127.0.0.1:9/hooks/room-queue".to_owned(),
+    token: None,
+  };
+
+  register_remote::<RoomQueue>(&ground.hooks, silent).unwrap();
+
+  let (status, answer) = file().await;
+
+  assert_eq!((status, &answer["code"]), (502, &json!("upstream-failed")), "{answer}");
+
+  let places: Vec<(Value, Value)> = raised
+    .lock()
+    .unwrap()
+    .iter()
+    .map(|item| (item["queueName"].clone(), item["scope"].clone()))
+    .collect();
+
+  assert_eq!(places, [(json!("todo"), json!("-7")), (json!("project-3"), json!("project:3"))]);
+
+  turn_marks::ended("sup-seven", "run-room-queue");
+}
+
+#[test]
+fn a_room_s_owner_is_asked_and_answers_in_the_contract_s_words() {
+  let ask = RoomQueueAsk {
+    room: -7,
+    account: None,
+    repository: None,
+    repositories: vec![],
+  };
+  let read = |answer: Value| serde_json::from_value::<RoomQueueAnswer>(answer).ok();
+
+  assert_eq!(
+    serde_json::to_value(ask).unwrap(),
+    json!({ "room": -7, "account": null, "repository": null, "repositories": [] })
+  );
+  assert_eq!(
+    read(json!({ "queueName": "project-3", "scope": "project:3" })),
+    Some(RoomQueueAnswer::Place(RoomPlace {
+      queue_name: "project-3".to_owned(),
+      scope: "project:3".to_owned(),
+    }))
+  );
+  assert_eq!(
+    read(json!({ "code": "not-in-project", "error": "no", "next": null })),
+    Some(RoomQueueAnswer::Declined(Declined {
+      code: "not-in-project".to_owned(),
+      error: "no".to_owned(),
+      next: None,
+    }))
+  );
+  assert_eq!(read(Value::Null), Some(RoomQueueAnswer::Nowhere));
+  assert_eq!(read(json!({ "queueName": "project-3" })), None);
 }

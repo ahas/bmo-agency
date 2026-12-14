@@ -12,6 +12,7 @@ pub mod paths;
 pub mod pins;
 pub mod reasons;
 pub mod reconcile;
+pub mod room_queue;
 pub mod routes;
 pub mod running;
 pub mod settings;
