@@ -2650,7 +2650,7 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
     opens says it is one, and names the program's record and the process the program was, which
     is what its collector and the reconciliation both close it on.
   - **A job stopped through agency's routes** — `PATCH /jobs/{jobId}`, and the supervisor's `stop_job`
-    on the owner's word (`docs/api.md`, 「assignments and jobs」) — is the same cancellation of the job's
+    as its own call (`docs/api.md`, 「assignments and jobs」) — is the same cancellation of the job's
     run, read by the door carrying its turn or by the pass that picked the turn up across a restart, each
     of which puts the stop words in and waits for the turn to end on them, a blocked call cut and the
     turn ended by the interrupt at the stop's bound. A job whose program has come to rest while its round
