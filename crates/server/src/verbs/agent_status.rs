@@ -23,7 +23,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{CONTROL_PORT, CONTROL_TOKEN, control_port, control_token};
+use super::{CONTROL_PORT, CONTROL_TOKEN, control_port};
 use crate::command_reading::alongside;
 use crate::command_reading::job_guard::{
   FILE_WRITERS, JobGround, edit_refusal, file_refusal, job_refusal, supervisor_refusal,
@@ -220,12 +220,14 @@ fn missing(text: &str, why: &str) -> String {
 /// What the submit hook prints for a typed line: the composition the service answers with, as the program's
 /// added context; or, where the service cannot be asked, refuses the connection or answers an error, a
 /// line saying the composition is missing and why. Either way the line goes on. The service's answer is
-/// waited for however long the composing takes.
+/// waited for however long the composing takes. `run` is the session token of the run the program works in,
+/// where its environment names one (「server_credential」).
 pub async fn typed_hook_output(
   text: &str,
   session: &str,
   port: u16,
   token: Option<&str>,
+  run: Option<&str>,
   data_root: &Path,
 ) -> String {
   let context = match token {
@@ -234,7 +236,7 @@ pub async fn typed_hook_output(
       let request = reqwest::Client::new()
         .post(format!("http://127.0.0.1:{port}/turn-contexts"))
         .json(&json!({ "text": text, "sessionId": session }));
-      let asked = super::server_credential(token, data_root).send(request).await;
+      let asked = super::server_credential_beside(token, run, data_root).send(request).await;
 
       match asked {
         Err(why) => missing(text, &why.to_string()),
@@ -505,11 +507,12 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     let token = crate::places::token_or_file(
       ground.env.get(CONTROL_TOKEN).cloned(),
       ground.env.get(&crate::places::file_variable(CONTROL_TOKEN)).cloned(),
-    )
-    .or_else(control_token);
+    );
+    let run = ground.env.get(crate::lines::token::TOKEN_VARIABLE).map(String::as_str);
+    let root = super::data_root_in(|name| ground.env.get(name).map(std::ffi::OsString::from));
 
-    printed.push(match port.and_then(|port| Ok((port, super::data_root()?))) {
-      Ok((port, root)) => typed_hook_output(&text, &session, port, token.as_deref(), &root).await,
+    printed.push(match port.and_then(|port| Ok((port, root?))) {
+      Ok((port, root)) => typed_hook_output(&text, &session, port, token.as_deref(), run, &root).await,
       Err(why) => missing(&text, &why),
     });
   }

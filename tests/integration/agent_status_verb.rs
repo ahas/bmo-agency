@@ -31,16 +31,20 @@ const SESSION: &str = "7b357775-bf0e-4e3a-8b77-823abe359a4d";
 // The wording document of the code tree a hook reads, holding one banned term a line can carry alone.
 const GLOSSARY: &str = "# Wording\n\n## Banned terms\n\n- en · utilise → use\n";
 
+// The hook's whole environment is `env`: its data root is one of its own, holding no key until a test writes
+// one, so nothing of the environment the test runs in, a real key or a session token, reaches what it sends.
 struct Hook {
   place: tempfile::TempDir,
   config: tempfile::TempDir,
   tree: tempfile::TempDir,
+  data: tempfile::TempDir,
   env: BTreeMap<String, String>,
 }
 
 impl Hook {
   fn new() -> Self {
     let tree = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
 
     std::fs::write(tree.path().join(WORDING_DOCUMENT), GLOSSARY).unwrap();
 
@@ -48,12 +52,21 @@ impl Hook {
       place: tempfile::tempdir().unwrap(),
       config: tempfile::tempdir().unwrap(),
       tree,
-      env: BTreeMap::new(),
+      env: BTreeMap::from([("BMO_DATA_DIR".to_owned(), data.path().to_string_lossy().into_owned())]),
+      data,
     }
   }
 
   fn path(&self) -> &Path {
     self.place.path()
+  }
+
+  // Agency's key written into the hook's data root (docs/account-isolation.md, 「A unit's key」).
+  fn hold_key(&self, key: &str) {
+    let identity = self.data.path().join("env/identity");
+
+    std::fs::create_dir_all(&identity).unwrap();
+    std::fs::write(identity.join("agency.token"), key).unwrap();
   }
 
   // One call of the hook with its flags, handed `payload`, at the moment named.
@@ -384,6 +397,13 @@ async fn a_failed_requests_end_is_a_turns_end_counted_and_never_held() {
 
 // A service answering `/turn-contexts` with a composition, writing down what it was asked and with what token.
 async fn composing() -> (u16, Arc<Mutex<Vec<(Option<String>, Value)>>>) {
+  composing_refusing(None).await
+}
+
+// The same service refusing 401 the one bearer named, as a server that does not take agency's key yet.
+async fn composing_refusing(
+  refused: Option<&'static str>,
+) -> (u16, Arc<Mutex<Vec<(Option<String>, Value)>>>) {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
   let asked = Arc::new(Mutex::new(vec![]));
@@ -398,9 +418,15 @@ async fn composing() -> (u16, Arc<Mutex<Vec<(Option<String>, Value)>>>) {
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
       let body = request.into_body().collect().await.unwrap().to_bytes();
+      let refuses = refused.is_some_and(|refused| token.as_deref() == Some(&format!("Bearer {refused}")));
 
       heard.lock().unwrap().push((token, serde_json::from_slice(&body).unwrap()));
-      axum::Json(json!({ "context": "<round of the owner's chat>" }))
+
+      if refuses {
+        (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": "unauthorized" })))
+      } else {
+        (StatusCode::OK, axum::Json(json!({ "context": "<round of the owner's chat>" })))
+      }
     }
   });
 
@@ -499,14 +525,79 @@ async fn a_persons_typed_line_is_handed_the_services_composition_and_nothing_els
     serde_json::from_str::<Value>(&said[0]).unwrap(),
     json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": "<round of the owner's chat>" } })
   );
+  assert_eq!(bearers(&asked.lock().unwrap()), ["the control token"]);
   assert_eq!(
-    *asked.lock().unwrap(),
-    [(
-      Some("Bearer typed-token".to_owned()),
-      json!({ "text": "sort out today's plan", "sessionId": SESSION })
-    )]
+    bodies(&asked.lock().unwrap()),
+    [json!({ "text": "sort out today's plan", "sessionId": SESSION })]
   );
   assert!(read_run(hook.path()).unwrap().person);
+}
+
+/// a typed line is asked under agency's key with the control token behind it, and under the control token alone
+/// where the key is its run's session token (docs/account-isolation.md, 「A unit's key」)
+#[tokio::test]
+async fn a_typed_line_is_asked_under_agencys_key_and_again_under_the_control_token_where_it_is_refused() {
+  async fn typed(hook: Hook) -> Vec<String> {
+    let line = json!({ "prompt": "sort out today's plan", "session_id": SESSION });
+
+    begin_run(hook.path(), "chat:9", "chat", now() - 1_000, BTreeMap::new()).unwrap();
+    assert!(hook.call("submit", &["--compose-typed"], &line).await.is_empty());
+    end_run(hook.path(), now()).unwrap();
+
+    hook.call("submit", &["--compose-typed"], &line).await
+  }
+  let keyed = |port: u16, run: Option<&str>| {
+    let mut hook = Hook::new();
+
+    hook.hold_key("agency-key");
+    hook.env.insert("AGENCY_CONTROL_PORT".into(), port.to_string());
+    hook.env.insert("AGENCY_CONTROL_TOKEN".into(), "typed-token".into());
+    if let Some(run) = run {
+      hook.env.insert("BMO_MCP_TOKEN".into(), run.to_owned());
+    }
+    hook
+  };
+
+  let (port, asked) = composing().await;
+  let said = typed(keyed(port, Some("a-run's-token"))).await;
+
+  assert_eq!(
+    serde_json::from_str::<Value>(&said[0]).unwrap()["hookSpecificOutput"]["additionalContext"],
+    json!("<round of the owner's chat>")
+  );
+  assert_eq!(bearers(&asked.lock().unwrap()), ["agency's key"]);
+
+  let (port, asked) = composing_refusing(Some("agency-key")).await;
+  let said = typed(keyed(port, None)).await;
+
+  assert_eq!(
+    serde_json::from_str::<Value>(&said[0]).unwrap()["hookSpecificOutput"]["additionalContext"],
+    json!("<round of the owner's chat>")
+  );
+  assert_eq!(bearers(&asked.lock().unwrap()), ["agency's key", "the control token"]);
+
+  let (port, asked) = composing().await;
+
+  typed(keyed(port, Some("typed-token"))).await;
+  assert_eq!(bearers(&asked.lock().unwrap()), ["the control token"]);
+}
+
+// The bearers a service heard, each named by the test's own credential it is; any other is named only as such,
+// so a real key that reached the service is never printed by a failing test.
+fn bearers(asked: &[(Option<String>, Value)]) -> Vec<&'static str> {
+  asked
+    .iter()
+    .map(|(bearer, _)| match bearer.as_deref() {
+      Some("Bearer typed-token") => "the control token",
+      Some("Bearer agency-key") => "agency's key",
+      Some(_) => "another bearer",
+      None => "no bearer",
+    })
+    .collect()
+}
+
+fn bodies(asked: &[(Option<String>, Value)]) -> Vec<Value> {
+  asked.iter().map(|(_, body)| body.clone()).collect()
 }
 
 /// a word the service pushed that lands after the turn's end is the round's, not a typed line
@@ -766,13 +857,16 @@ async fn a_typed_line_goes_on_with_a_line_saying_why_where_the_service_cannot_co
   let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
 
   assert!(
-    context(typed_hook_output("plan", SESSION, gone, None, data.path()).await).starts_with("[typed][time:")
+    context(typed_hook_output("plan", SESSION, gone, None, None, data.path()).await)
+      .starts_with("[typed][time:")
   );
   assert!(
-    context(typed_hook_output("plan", SESSION, refused, Some("t"), data.path()).await).ends_with("]: plan")
+    context(typed_hook_output("plan", SESSION, refused, Some("t"), None, data.path()).await)
+      .ends_with("]: plan")
   );
   assert!(
-    context(typed_hook_output("plan", SESSION, gone, Some("t"), data.path()).await).ends_with("]: plan")
+    context(typed_hook_output("plan", SESSION, gone, Some("t"), None, data.path()).await)
+      .ends_with("]: plan")
   );
 }
 

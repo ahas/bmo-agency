@@ -168,11 +168,17 @@ pub const DATA_ROOT: &str = "BMO_DATA_DIR";
 /// The data root a verb stands on: the one `BMO_DATA_DIR` names, else the installation's default under the home
 /// (`INSTALL.md`, `--data-root`); the sentence naming both variables where neither is set.
 pub fn data_root() -> Result<PathBuf, String> {
-  match std::env::var_os(DATA_ROOT) {
+  data_root_in(|name| std::env::var_os(name))
+}
+
+/// 「data_root」 as the environment `var` reads names it.
+pub fn data_root_in(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Result<PathBuf, String> {
+  match var(DATA_ROOT) {
     Some(named) if !named.is_empty() => Ok(PathBuf::from(named)),
-    _ => named_home()
-      .map(|home| home.join(".local/share/bmo/data"))
-      .map_err(|_| format!("no data root: neither {DATA_ROOT} nor {} is set", harness_providers::HOME)),
+    _ => var(harness_providers::HOME)
+      .filter(|home| !home.is_empty())
+      .map(|home| PathBuf::from(home).join(".local/share/bmo/data"))
+      .ok_or_else(|| format!("no data root: neither {DATA_ROOT} nor {} is set", harness_providers::HOME)),
   }
 }
 
@@ -422,9 +428,18 @@ impl fmt::Display for ControlFault {
 /// the server refuses the key 401 or 403. A run's session token names its run and is sent as it is, as is a token
 /// where the data root holds no key.
 pub fn server_credential(token: &str, data_root: &Path) -> Credential {
+  server_credential_beside(
+    token,
+    std::env::var(crate::lines::token::TOKEN_VARIABLE).ok().as_deref(),
+    data_root,
+  )
+}
+
+/// 「server_credential」 for a process whose run's session token is `run`, where it names one.
+pub fn server_credential_beside(token: &str, run: Option<&str>, data_root: &Path) -> Credential {
   const SERVER: &str = "agency server";
 
-  let of_a_run = std::env::var(crate::lines::token::TOKEN_VARIABLE).is_ok_and(|run| run.trim() == token);
+  let of_a_run = run.is_some_and(|run| run.trim() == token);
 
   match tool_call::account_service::identity_key(data_root) {
     Some(key) if !of_a_run => Credential::new(SERVER, key).or_old(Some(token.to_owned())),
