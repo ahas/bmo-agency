@@ -26,6 +26,7 @@ use store::{all, one};
 
 use crate::Refusal;
 use crate::control::claude_accounts::accounts;
+use crate::deployed::read_json;
 use crate::peers::node::{HubReach, NodeService};
 
 /// The place files that go to the node: what the launcher writes and the program on the node reads.
@@ -299,6 +300,28 @@ impl Systemd<'_> {
       self.0.data.join("env").join(SERVER_ENV_FILE).display()
     )
   }
+
+  // A transient unit running one work-node verb of this build, left alone where it runs already.
+  async fn verb_unit(&self, unit: String, verb: &[&str]) -> bool {
+    if self.running(&unit).await {
+      return true;
+    }
+
+    let mut args = vec![
+      "--user".into(),
+      "--quiet".into(),
+      "--collect".into(),
+      format!("--unit={unit}"),
+      self.env_file(),
+      format!("--setenv=PATH={}", self.0.path),
+      format!("--working-directory={}", self.0.deploy.display()),
+      self.0.deploy.join("bin").join(VERBS_BINARY).display().to_string(),
+      "work-node".into(),
+    ];
+
+    args.extend(verb.iter().map(|&word| word.to_owned()));
+    systemd("systemd-run", &args).await
+  }
 }
 
 async fn systemd(program: &str, args: &[String]) -> bool {
@@ -355,76 +378,15 @@ impl LinkUnits for Systemd<'_> {
   }
 
   async fn sync(&self, node: &str) -> bool {
-    if self.running(&sync_unit(node)).await {
-      return true;
-    }
-
-    systemd(
-      "systemd-run",
-      &[
-        "--user".into(),
-        "--quiet".into(),
-        "--collect".into(),
-        format!("--unit={}", sync_unit(node)),
-        self.env_file(),
-        format!("--setenv=PATH={}", self.0.path),
-        format!("--working-directory={}", self.0.deploy.display()),
-        self.0.deploy.join("bin").join(VERBS_BINARY).display().to_string(),
-        "work-node".into(),
-        "sync".into(),
-        node.into(),
-      ],
-    )
-    .await
+    self.verb_unit(sync_unit(node), &["sync", node]).await
   }
 
   async fn set_up(&self, node: &str) -> bool {
-    if self.running(&setup_unit(node)).await {
-      return true;
-    }
-
-    systemd(
-      "systemd-run",
-      &[
-        "--user".into(),
-        "--quiet".into(),
-        "--collect".into(),
-        format!("--unit={}", setup_unit(node)),
-        self.env_file(),
-        format!("--setenv=PATH={}", self.0.path),
-        format!("--working-directory={}", self.0.deploy.display()),
-        self.0.deploy.join("bin").join(VERBS_BINARY).display().to_string(),
-        "work-node".into(),
-        "setup".into(),
-        node.into(),
-        "--install".into(),
-      ],
-    )
-    .await
+    self.verb_unit(setup_unit(node), &["setup", node, "--install"]).await
   }
 
   async fn check(&self, node: &str) -> bool {
-    if self.running(&check_unit(node)).await {
-      return true;
-    }
-
-    systemd(
-      "systemd-run",
-      &[
-        "--user".into(),
-        "--quiet".into(),
-        "--collect".into(),
-        format!("--unit={}", check_unit(node)),
-        self.env_file(),
-        format!("--setenv=PATH={}", self.0.path),
-        format!("--working-directory={}", self.0.deploy.display()),
-        self.0.deploy.join("bin").join(VERBS_BINARY).display().to_string(),
-        "work-node".into(),
-        "check".into(),
-        node.into(),
-      ],
-    )
-    .await
+    self.verb_unit(check_unit(node), &["check", node]).await
   }
 }
 
@@ -606,10 +568,6 @@ pub fn program_records(place: &Path) -> Option<String> {
     .get("CLAUDE_CONFIG_DIR")?
     .as_str()
     .map(str::to_owned)
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-  serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
 fn text_of(value: &Value, key: &str) -> Option<String> {

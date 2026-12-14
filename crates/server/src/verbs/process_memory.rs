@@ -22,7 +22,7 @@ use procfs::process::all_processes_with_root;
 use serde::Serialize;
 use serde::ser::SerializeMap;
 
-use super::Answer;
+use super::{Answer, mb};
 
 /// What `bmo-agency machine memory` is asked.
 #[derive(Parser, Debug, Default)]
@@ -409,12 +409,6 @@ pub fn memory_answer(root: &Path, asked: &MemoryArgs, at: String) -> MemoryAnswe
       )
     }),
   }
-}
-
-// Kilobytes in megabytes to one decimal, a tie rounded up; a figure the machine did not give as a dash.
-fn mb(kilobytes: Option<i64>) -> String {
-  kilobytes
-    .map_or_else(|| "-".to_owned(), |kb| format!("{:.1}", (kb as f64 * 10.0 / 1024.0).round() / 10.0))
 }
 
 fn table(groups: &[MemoryGroup]) -> Vec<String> {

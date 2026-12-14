@@ -43,6 +43,26 @@ impl Receiver {
     Some(Self { url, credential })
   }
 
+  // The client the receiver is reached with, one try bounded by the policy's answer time.
+  fn client(&self) -> Result<reqwest::Client, reqwest::Error> {
+    bmo_app_transport::apply(
+      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
+      &self.url,
+    )
+    .build()
+  }
+
+  // A read of one of the receiver's routes, with its credential.
+  async fn get(&self, path: &str) -> Result<reqwest::Response, String> {
+    let client = self.client().map_err(|why| why.to_string())?;
+
+    self
+      .credential
+      .send(client.get(format!("{}{path}", self.url)))
+      .await
+      .map_err(|why| why.to_string())
+  }
+
   /// The private room of the account a notice is about, where the receiver names one: none for a notice about no
   /// account, and none where the account keeps none or the receiver could not be asked, which the receiver then
   /// places itself.
@@ -61,12 +81,7 @@ impl Receiver {
   /// A line the receiver keeps in the agent's owner's private room, in its record alone (the receiver's
   /// `docs/api.md`, 「Kept lines」): one try, and why it was not kept where it was not.
   pub async fn keep_line(&self, agent: &str, line: &Value) -> Result<(), String> {
-    let client = bmo_app_transport::apply(
-      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
-      &self.url,
-    )
-    .build()
-    .map_err(|why| why.to_string())?;
+    let client = self.client().map_err(|why| why.to_string())?;
     let answer = self
       .credential
       .send(client.post(format!("{}/lines/{agent}", self.url)).json(&json!({ "line": line })))
@@ -86,17 +101,7 @@ impl Receiver {
   /// else, is the error.
   pub async fn owner(&self) -> Result<Vec<i64>, String> {
     let route = "GET /owner";
-    let client = bmo_app_transport::apply(
-      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
-      &self.url,
-    )
-    .build()
-    .map_err(|why| why.to_string())?;
-    let answer = self
-      .credential
-      .send(client.get(format!("{}/owner", self.url)))
-      .await
-      .map_err(|why| why.to_string())?;
+    let answer = self.get("/owner").await?;
     let status = answer.status();
     let said: Value = answer.json().await.unwrap_or(Value::Null);
 
@@ -132,17 +137,7 @@ impl Receiver {
   /// something else, is the error.
   pub async fn private_room(&self, account: i64) -> Result<Option<i64>, String> {
     let route = "GET /accounts/{account}/private-room";
-    let client = bmo_app_transport::apply(
-      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
-      &self.url,
-    )
-    .build()
-    .map_err(|why| why.to_string())?;
-    let answer = self
-      .credential
-      .send(client.get(format!("{}/accounts/{account}/private-room", self.url)))
-      .await
-      .map_err(|why| why.to_string())?;
+    let answer = self.get(&format!("/accounts/{account}/private-room")).await?;
     let status = answer.status();
     let said: Value = answer.json().await.unwrap_or(Value::Null);
 
@@ -163,17 +158,7 @@ impl Receiver {
   /// One message of a room, as the receiver keeps it (`GET /rooms/{roomId}/messages/{messageId}`): none where it
   /// answers that the room holds no such message. Why the receiver could not be asked is the caller's to say.
   pub async fn message(&self, room: i64, id: i64) -> Result<Option<Value>, String> {
-    let client = bmo_app_transport::apply(
-      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
-      &self.url,
-    )
-    .build()
-    .map_err(|why| why.to_string())?;
-    let answer = self
-      .credential
-      .send(client.get(format!("{}/rooms/{room}/messages/{id}", self.url)))
-      .await
-      .map_err(|why| why.to_string())?;
+    let answer = self.get(&format!("/rooms/{room}/messages/{id}")).await?;
     let status = answer.status();
 
     if status == StatusCode::NOT_FOUND {
@@ -190,17 +175,7 @@ impl Receiver {
   // Where the receiver's instruction of `id` stands: `pending`, `handed` or `delivered`, none where it let the
   // instruction go, and why where the receiver could not be asked.
   async fn instruction_state(&self, id: i64) -> Result<Option<String>, String> {
-    let client = bmo_app_transport::apply(
-      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
-      &self.url,
-    )
-    .build()
-    .map_err(|why| why.to_string())?;
-    let answer = self
-      .credential
-      .send(client.get(format!("{}/instructions/{id}", self.url)))
-      .await
-      .map_err(|why| why.to_string())?;
+    let answer = self.get(&format!("/instructions/{id}")).await?;
     let status = answer.status();
 
     if status == StatusCode::NOT_FOUND {
@@ -218,12 +193,7 @@ impl Receiver {
 
   // One try at handing the receiver a notice by its route.
   async fn hand(&self, route: Route, body: &Value) -> Answer {
-    let client = match bmo_app_transport::apply(
-      reqwest::Client::builder().timeout(Duration::from_secs(JOB_NOTICES.answer_seconds)),
-      &self.url,
-    )
-    .build()
-    {
+    let client = match self.client() {
       Ok(client) => client,
       Err(why) => return Answer::Failed(why.to_string()),
     };

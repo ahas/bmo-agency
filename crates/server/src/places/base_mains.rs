@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use super::checkouts::{Installers, git_at, main_branch, set_up};
 use super::loan_branch::{has_open, is_job_branch, standing_branch};
+use super::workspace::same_place;
 use super::{Ground, locks};
 use crate::queue::holds::is_free;
 use crate::repositories::{self, Repository};
@@ -330,12 +331,4 @@ fn return_to_main(base: &str, installers: &Installers) -> Result<bool, String> {
   }
 
   Ok(true)
-}
-
-// Whether two paths name one directory, however each is spelled.
-fn same_place(one: &str, other: &str) -> bool {
-  match (std::fs::canonicalize(one), std::fs::canonicalize(other)) {
-    (Ok(one), Ok(other)) => one == other,
-    _ => one == other,
-  }
 }

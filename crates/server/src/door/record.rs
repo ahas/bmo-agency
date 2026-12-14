@@ -365,7 +365,8 @@ fn kind(record: &Value) -> Option<&str> {
   text_of(record, "type")
 }
 
-fn blocks_of(record: &Value) -> &[Value] {
+// The content blocks of a record's message.
+pub(super) fn blocks_of(record: &Value) -> &[Value] {
   record.pointer("/message/content").and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 

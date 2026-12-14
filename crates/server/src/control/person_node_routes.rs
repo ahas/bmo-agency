@@ -7,9 +7,8 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use super::{Call, Refused, Route, answer, forbidden, query_text};
+use super::{Call, Refused, Route, answer, forbidden, query_text, unanswered};
 use crate::access::Acting;
-use crate::peers::PeerFault;
 use crate::person_nodes::{self, Marks, PersonNode, Setter};
 use crate::places::Ground;
 use crate::watches::links::link_heard;
@@ -21,10 +20,6 @@ fn account_of(call: &Call) -> Result<String, Refused> {
     .filter(|account| !account.is_empty())
     .map(str::to_owned)
     .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "an account is required"))
-}
-
-fn unanswered(fault: PeerFault) -> Refused {
-  Refused::new(StatusCode::BAD_GATEWAY, fault.to_string()).with_code("upstream-failed")
 }
 
 /// A record as the boundary reads it: with whether its node's link is up now, as a run of the account judges it.

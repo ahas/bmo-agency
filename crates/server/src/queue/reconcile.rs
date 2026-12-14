@@ -16,6 +16,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Map, Value, json};
 use store::all;
 
+use crate::deployed::read_json;
 use crate::door::execution::{ENVELOPE, Row};
 use crate::door::place_run::{HookRecord, read_hooks};
 use crate::{Refusal, now_ms};
@@ -37,10 +38,6 @@ impl Ending {
       evidence,
     }
   }
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-  serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
 /// Whether a process of this machine is still running; another user's process answers that it may not be

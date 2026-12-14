@@ -15,14 +15,8 @@ use axum::response::{IntoResponse, Response};
 use bmo_chat::{ErrorCode, WireError};
 use serde_json::json;
 
-use super::{Call, Refused, Route, answer};
-use crate::peers::PeerFault;
+use super::{Call, Refused, Route, answer, unanswered};
 use crate::watches::links::checkout_shadow;
-
-// A node service that could not answer, refused with its words.
-fn unanswered(fault: PeerFault) -> Refused {
-  Refused::new(StatusCode::BAD_GATEWAY, fault.to_string()).with_code("upstream-failed")
-}
 
 fn name_of(call: &Call) -> Result<String, Refused> {
   call

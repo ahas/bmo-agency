@@ -101,6 +101,7 @@ use tokio::net::TcpListener;
 use url::Url;
 
 use crate::events::Bus;
+use crate::peers::PeerFault;
 use crate::places::{Ground, Places};
 use crate::queue::settings;
 use crate::supervisor_turn::going::GoingRuns;
@@ -606,6 +607,11 @@ pub fn unprocessable(error: impl Into<String>) -> Refused {
 /// A 403 refusal under the code `forbidden`.
 pub fn forbidden(error: impl Into<String>) -> Refused {
   Refused::new(StatusCode::FORBIDDEN, error).with_code("forbidden")
+}
+
+// A node service that could not answer, refused with its words.
+fn unanswered(fault: PeerFault) -> Refused {
+  Refused::new(StatusCode::BAD_GATEWAY, fault.to_string()).with_code("upstream-failed")
 }
 
 // The text a body must carry under `field`.

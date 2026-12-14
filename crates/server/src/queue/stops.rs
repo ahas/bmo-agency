@@ -23,6 +23,7 @@ use store::one;
 
 use super::running::{EXECUTION_CANCEL_PREFIX, Running};
 use super::{cancels, settings};
+use crate::deployed::read_json;
 use crate::places::Ground;
 use crate::{Refusal, now_ms};
 
@@ -200,10 +201,6 @@ fn gone(identity: &Value) -> bool {
   let Ok(pid) = i32::try_from(pid) else { return false };
 
   pid > 1 && agent_host::identity::process_birth(pid).as_deref() != Some(birth)
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-  serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
 impl Stops {

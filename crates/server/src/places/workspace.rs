@@ -280,7 +280,7 @@ pub fn listening(group: i32) -> Vec<String> {
 }
 
 // Whether two paths name one directory, however each is spelled.
-fn same_place(one: &str, other: &str) -> bool {
+pub(crate) fn same_place(one: &str, other: &str) -> bool {
   match (std::fs::canonicalize(one), std::fs::canonicalize(other)) {
     (Ok(one), Ok(other)) => one == other,
     _ => one == other,

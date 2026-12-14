@@ -62,6 +62,12 @@ impl From<Vec<String>> for Answer {
   }
 }
 
+// Kilobytes in megabytes to one decimal, a tie rounded up; a figure the machine did not give as a dash.
+fn mb(kilobytes: Option<i64>) -> String {
+  kilobytes
+    .map_or_else(|| "-".to_owned(), |kb| format!("{:.1}", (kb as f64 * 10.0 / 1024.0).round() / 10.0))
+}
+
 /// Why a verb did not do what it was asked, in the line it prints before it ends with a failure.
 #[derive(Debug)]
 pub enum VerbError {

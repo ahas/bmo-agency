@@ -5,6 +5,7 @@
 //! answers what the caller reaches: every member to the administrator and the deployment's own, a member their
 //! own members and those of the units they head. The change is the administrator's and the deployment's own.
 
+use std::fs::Permissions;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -135,19 +136,24 @@ fn rewritten(path: &Path, name: &str, owned: Owned) -> Result<bool, Refused> {
     }
   };
 
-  let written = serde_json::to_string_pretty(&held).expect("a file read is written") + "\n";
+  written_whole(path, &held, mode)?;
+
+  Ok(true)
+}
+
+// The members written back whole: staged beside the file at its mode, then renamed over it.
+fn written_whole(path: &Path, held: &Value, mode: Permissions) -> Result<(), Refused> {
+  let text = serde_json::to_string_pretty(held).expect("a file read is written") + "\n";
   let mut staged = path.as_os_str().to_owned();
 
   staged.push(format!(".{}.new", agent_host::disk::staged_suffix()));
 
   let staged = Path::new(&staged);
 
-  std::fs::write(staged, written)
+  std::fs::write(staged, text)
     .and_then(|()| std::fs::set_permissions(staged, mode))
     .and_then(|()| std::fs::rename(staged, path))
-    .map_err(|why| unwritten(path, why))?;
-
-  Ok(true)
+    .map_err(|why| unwritten(path, why))
 }
 
 /// Every member of a road given a header naming `value`, or that header taken away where `value` is none, the file
@@ -190,17 +196,7 @@ pub fn road_header_written(
     written += 1;
   }
 
-  let text = serde_json::to_string_pretty(&held).expect("a file read is written") + "\n";
-  let mut staged = path.as_os_str().to_owned();
-
-  staged.push(format!(".{}.new", agent_host::disk::staged_suffix()));
-
-  let staged = Path::new(&staged);
-
-  std::fs::write(staged, text)
-    .and_then(|()| std::fs::set_permissions(staged, mode))
-    .and_then(|()| std::fs::rename(staged, path))
-    .map_err(|why| unwritten(path, why))?;
+  written_whole(path, &held, mode)?;
 
   Ok(written)
 }

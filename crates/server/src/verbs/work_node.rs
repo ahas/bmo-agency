@@ -27,6 +27,7 @@ use super::work_node_setup::{
 };
 use super::{Answer, VerbError, deploy_link, home, service};
 use crate::control::claude_accounts::{Account, accounts};
+use crate::deployed::read_json;
 use crate::peers::node::{NodeKind, NodeService};
 use crate::watches::links::{
   Roots, SETUP_CLAUDE, deployed_commit, link_heard, link_refused, link_unit, node_path,
@@ -177,10 +178,6 @@ fn node_dir(data_root: &Path, node: &str) -> PathBuf {
 // the machine id its Linux shell reads.
 fn setup_record(data_root: &Path, node: &str) -> PathBuf {
   node_dir(data_root, node).join("setup.json")
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-  serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 // How long ago a moment was, in whole minutes.

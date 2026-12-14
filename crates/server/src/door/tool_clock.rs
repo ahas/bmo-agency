@@ -52,6 +52,7 @@ pub mod notes;
 pub mod rest;
 pub mod runlog;
 
+use super::record::blocks_of;
 use super::stall::{Progress, StallChange, StallClock, Waits};
 
 pub use notes::{ClockEvent, ClockNote, Cut, Outcome};
@@ -1345,7 +1346,7 @@ fn uses_in(records: &[Value], from: usize, side_chain: bool) -> Vec<ToolUse> {
       .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
       .map(|stamp| stamp.timestamp_millis());
 
-    for block in blocks(record) {
+    for block in blocks_of(record) {
       if block.get("type").and_then(Value::as_str) != Some("tool_use") {
         continue;
       }
@@ -1372,7 +1373,7 @@ fn tool_results(records: &[Value], from: usize) -> HashMap<String, bool> {
   let mut results = HashMap::new();
 
   for record in records.get(from..).unwrap_or_default() {
-    for block in blocks(record) {
+    for block in blocks_of(record) {
       if block.get("type").and_then(Value::as_str) != Some("tool_result") {
         continue;
       }
@@ -1401,7 +1402,7 @@ fn shell_outputs(records: &[Value], from: usize) -> HashMap<String, ShellOutput>
   let chars = policy::job_checks::JOB_CHECKS.line_chars;
 
   for record in records.get(from..).unwrap_or_default() {
-    for block in blocks(record) {
+    for block in blocks_of(record) {
       if block.get("type").and_then(Value::as_str) != Some("tool_result") {
         continue;
       }
@@ -1434,10 +1435,6 @@ fn shell_outputs(records: &[Value], from: usize) -> HashMap<String, ShellOutput>
   }
 
   outputs
-}
-
-fn blocks(record: &Value) -> &[Value] {
-  record.pointer("/message/content").and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
 /// How a call of a program's background work is found in the program's process tree.
