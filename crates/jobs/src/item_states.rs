@@ -17,6 +17,7 @@ use futures_util::future::join_all;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
+use crate::agency::{self, TurnWaits};
 use crate::job_end;
 use crate::job_waits;
 use crate::queue::take;
@@ -130,8 +131,9 @@ pub struct Job {
 
 impl Job {
   /// The same job as the reading of what a job waits on wants it.
-  fn waiting(&self) -> job_waits::Job {
+  fn waiting(&self, turn_waits: &TurnWaits) -> job_waits::Job {
     job_waits::Job {
+      turn_wait: self.run.as_deref().and_then(|run| turn_waits.run(run)).cloned(),
       state: self.state.clone(),
       run: self.run.clone(),
       agent: self.agent.clone(),
@@ -171,6 +173,7 @@ struct Page<'a> {
   marks: &'a crate::job_checks::Marks,
   checkouts: &'a BTreeMap<String, PathBuf>,
   named: Named<'a>,
+  turn_waits: &'a TurnWaits,
   at: i64,
 }
 
@@ -546,10 +549,12 @@ pub async fn read(ground: &Ground, items: &[i64]) -> Value {
   let jobs = under_way.unwrap_or_default();
   let named = named_items(service.as_ref(), &held).await;
   let marks = crate::job_checks::Marks::read(&ground.db).await;
+  let turn_waits = agency::waits_told().await;
   let page = Page {
     marks: &marks,
     checkouts: &checkouts,
     named: Named::Gathered(named.as_ref()),
+    turn_waits: &turn_waits,
     at: read_at,
   };
 
@@ -648,7 +653,7 @@ async fn standing(
     .filter(|said| !said.is_empty())
     .map(str::to_owned)
     .or_else(|| ended.and_then(|ends| ends.get(&item)).map(|state| job_end::reason_of(state).to_owned()));
-  let waiting = job.and_then(|job| job_waits::read(&job.waiting()));
+  let waiting = job.and_then(|job| job_waits::read(&job.waiting(page.turn_waits)));
   let stalled = job.and_then(|_| page.marks.stalled.get(&item).copied());
   let looping = job.and_then(|_| page.marks.looping.get(&item).cloned());
 

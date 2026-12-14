@@ -17,6 +17,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::all;
 
+use crate::agency;
 use crate::job_notices;
 use agency_server::Refusal;
 use agency_server::outbox;
@@ -1166,8 +1167,9 @@ pub async fn held(
   // The seats holding a job of their own that stands in the machine's turn. Such a seat is free for one more
   // job — it asks, and an item may start on it — and it is no idle agent: what its own job waits on is told
   // with it instead (docs/agent-control.md, 「When an agent is idle with a job of its own resting」). Which part
-  // of the machine's turn holds it is read off this server's own watches, as the mark on its row was written
-  // by them; a mark no watch of this process names stands as the machine's turn simply.
+  // of the machine's turn holds it is read off agency's watches, as the mark on its row was written by them; a
+  // mark no watch of agency's names stands as the machine's turn simply.
+  let turn_waits = agency::waits_told().await;
   let resting: BTreeMap<String, Resting> = crate::job_rows::resting_in_machine_turn(db)
     .await?
     .iter()
@@ -1182,7 +1184,7 @@ pub async fn held(
             .ok()
             .flatten()
             .as_deref()
-            .and_then(agency_server::turn_waits::holding)
+            .and_then(|run| turn_waits.holding(run))
             .unwrap_or(agency_server::turn_waits::HOLDING_MARKED),
         },
       ))

@@ -11,10 +11,10 @@ use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
+use crate::agency;
 use crate::control::item_filings::turn_words;
 use agency_server::control::{Call, Refused, Route, answer};
 use agency_server::queue::orderer::JobService;
-use agency_server::turn_marks;
 
 /// Why a rewrite naming none of an item's own words is refused: it would save the item exactly as it stands.
 pub fn unsaid(item: i64) -> Refused {
@@ -95,7 +95,7 @@ impl Route for RewriteItem {
       Refused::new(StatusCode::BAD_REQUEST, format!("an item's further instruction: {why}"))
         .with_code("bad-request")
     })?;
-    let Some(mark) = turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()) else {
+    let Some(mark) = agency::mark_of_caller(&ask.agent_name, ask.place.as_deref()).await? else {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,

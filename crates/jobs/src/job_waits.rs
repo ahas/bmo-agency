@@ -8,16 +8,18 @@
 //! orderer's notice carry, and the kind and the facts are written beside it by the reader that opened the hold,
 //! each naming its own wait. Each kind's value stands under the key that names the thing it names, as an item's
 //! wait parts do, and nothing beside it: a seat names the agent or the role behind it, a checkout names the
-//! repository, a card names its service. The machine's turn is read of this server's own watches, so a wait held
-//! of a place standing on a node, or of a mark no watch of this server names, is told as holding no facts rather
-//! than as holding no wait.
+//! repository, a card names its service. The machine's turn is read of agency's watches, so a wait held of a place
+//! standing on a node, or of a mark no watch of agency's names, is told as holding no facts rather than as holding
+//! no wait.
 
 use std::collections::BTreeMap;
 
+use bmo_agency_client::TurnWait;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use store::all;
 
+use crate::agency;
 use agency_server::job_hold::ANSWER;
 use agency_server::job_hold::BACKGROUND_WORK;
 use agency_server::job_hold::CARD;
@@ -141,6 +143,8 @@ pub struct Job {
   pub turn: Option<String>,
   pub orderer: Option<String>,
   pub review_since: Option<i64>,
+  /// What agency's watches read its run's turn waiting on; none where they read nothing of it.
+  pub turn_wait: Option<TurnWait>,
 }
 
 /// Where the job `job` stands waiting, and on what; none where nothing holds it back. A job whose turn goes out on
@@ -161,30 +165,24 @@ pub fn read(job: &Job) -> Option<Waiting> {
     return Some(review);
   }
 
-  let run = job.run.as_deref().unwrap_or_default();
+  let turn = job.turn_wait.as_ref()?;
 
-  match agency_server::turn_waits::holding(run) {
-    Some(agency_server::turn_waits::HOLDING_WORK) => {
-      let waits = rests(run);
-      // A round whose record names no command it rests on (a subagent, a workflow) still began resting at a
-      // moment, the one this server first read it resting.
-      let since = waits
-        .iter()
-        .map(|wait| wait.since)
-        .min()
-        .or_else(|| agency_server::turn_waits::resting_since(run));
+  if turn.parked {
+    let waits = rests(turn);
+    // A round whose record names no command it rests on (a subagent, a workflow) still began resting at a
+    // moment, the one agency first read it resting.
+    let since = waits.iter().map(|wait| wait.since).min().or(turn.resting_since);
 
-      Some(Waiting {
-        kind: BACKGROUND_WORK,
-        since,
-        resting: Some(true),
-        waits,
-        ..Waiting::default()
-      })
-    }
-    Some(agency_server::turn_waits::HOLDING_COMMAND) => command_wait(run),
-    _ => None,
+    return Some(Waiting {
+      kind: BACKGROUND_WORK,
+      since,
+      resting: Some(true),
+      waits,
+      ..Waiting::default()
+    });
   }
+
+  if turn.in_command { command_wait(turn) } else { None }
 }
 
 /// A hold's wait: its kind, from when it began, and the one thing it names under the key of its kind. A hold whose
@@ -215,7 +213,7 @@ fn held_wait(job: &Job, held: &Held) -> Option<Waiting> {
 /// A wait on an answer: the question the owner's word is owed to, read off the row where a job stands under
 /// review with one out, whether or not it gave its checkout up for it, and off the call clock where a turn's own
 /// command is seen standing there. The clock reads its questions of the job service, so a question the clock never
-/// reached is no answer this tells; the moment it tells is where this server first read the call waiting there.
+/// reached is no answer this tells; the moment it tells is where agency first read the call waiting there.
 fn answer_wait(job: &Job) -> Option<Waiting> {
   if let Some(question) = job.question.filter(|_| job.state == "reviewing") {
     return Some(Waiting {
@@ -231,7 +229,7 @@ fn answer_wait(job: &Job) -> Option<Waiting> {
     return None;
   }
 
-  let answer = agency_server::turn_waits::answer(job.run.as_deref().unwrap_or_default())?;
+  let answer = job.turn_wait.as_ref()?.answer?;
 
   Some(Waiting {
     kind: ANSWER,
@@ -267,16 +265,15 @@ fn review_wait(job: &Job) -> Option<Waiting> {
   })
 }
 
-/// What the run `run` rests on, out of the shell commands the rest's own watch read off its record: each one by the
-/// task its program named it, beside what that watch last read of its log. A command whose log the watch has not
-/// read yet stands here with its own words and no counts.
-fn rests(run: &str) -> Vec<Wait> {
-  let facts = agency_server::turn_waits::logs(run);
-
-  agency_server::turn_waits::rests(run)
-    .into_iter()
+/// What a resting turn rests on, out of the shell commands the rest's own watch read off its record: each one by
+/// the task its program named it, beside what that watch last read of its log. A command whose log the watch has
+/// not read yet stands here with its own words and no counts.
+fn rests(turn: &TurnWait) -> Vec<Wait> {
+  turn
+    .rests
+    .iter()
     .map(|task| {
-      let read = facts.get(&task.task);
+      let read = turn.logs.get(&task.task);
 
       Wait {
         id: Some(task.task.clone()),
@@ -294,9 +291,9 @@ fn rests(run: &str) -> Vec<Wait> {
 
 /// A turn standing in shell commands: the oldest of them is where the wait began, and one younger than the span
 /// a command must stand for before it is called a wait is a step of the work going on and is told as no wait at
-/// all. A mark this server cannot name the commands of answers no wait either, since its span cannot be counted.
-fn command_wait(run: &str) -> Option<Waiting> {
-  let turn = agency_server::turn_waits::command_turn(run)?;
+/// all. A mark whose commands agency cannot name answers no wait either, since its span cannot be counted.
+fn command_wait(turn: &TurnWait) -> Option<Waiting> {
+  let turn = turn.command_turn.as_ref()?;
   let span = policy::machine_turn::MACHINE_TURN.command_wait_seconds as i64 * 1000;
 
   if agency_server::now_ms() - turn.since < span {
@@ -350,6 +347,8 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
     }
   };
 
+  let turn_waits = agency::waits_told().await;
+
   Some(
     rows
       .iter()
@@ -361,11 +360,14 @@ pub async fn marks(db: &DatabaseConnection, ids: &[i64]) -> Option<BTreeMap<i64,
           since: row.try_get("", "wait_since").ok().flatten(),
         });
 
+        let run: Option<String> = row.try_get("", "run_name").ok().flatten();
+
         Some((
           row.try_get::<i64>("", "id").ok()?,
           Job {
             state: row.try_get("", "state").ok()?,
-            run: row.try_get("", "run_name").ok().flatten(),
+            turn_wait: run.as_deref().and_then(|run| turn_waits.run(run)).cloned(),
+            run,
             agent: row.try_get("", "item_agent").ok().flatten(),
             place: row.try_get("", "place").ok().flatten(),
             held,

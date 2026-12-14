@@ -3,6 +3,7 @@
 //! tells it their moments at hook points (`job_turn`); agency names nothing here.
 
 pub mod after_work;
+pub mod agency;
 pub mod clocks;
 pub mod events;
 pub mod item_states;

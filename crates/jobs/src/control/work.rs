@@ -16,6 +16,7 @@ use policy::job_review::JOB_REVIEW;
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait, Value as DbValue};
 use serde_json::{Value, json};
 
+use crate::agency::RunStops;
 use crate::job_waits;
 use crate::seats;
 use crate::sessions::{self, JobSessions};
@@ -976,7 +977,8 @@ impl Route for CreateJob {
     // A resume is refused on a turn holding another person's message, read from the turn the call came from
     // before anything is written (docs/job-review.md, 「A stopped job resumed」).
     if resume {
-      crate::control::job_stops::owner_turn(&holder, asked.get("place").and_then(Value::as_str), "resume")?;
+      crate::control::job_stops::owner_turn(&holder, asked.get("place").and_then(Value::as_str), "resume")
+        .await?;
     }
     release_ended(db).await?;
     let held = assignment(db, assignment_id).await?;
@@ -1152,7 +1154,7 @@ impl Route for CreateJob {
         &[("item", &item_id.to_string())],
       );
 
-      if let Err(refused) = stop_job(call.ground(), &call.stops(), old, &why).await {
+      if let Err(refused) = stop_job(call.ground(), &RunStops::of_call(&call), old, &why).await {
         eprintln!(
           "job of item #{item_id}: the job {old} it launched over was not stopped: {}",
           refused.error
@@ -3134,7 +3136,7 @@ where
       if let Ok((member, _)) = crate::control::work::job(&ground.db, job.id).await
         && let Some(name) = member["runName"].as_str().filter(|name| !name.is_empty())
       {
-        let _ = agency_server::queue::stops::Stops::of(ground, None).cancel(name).await;
+        let _ = RunStops::of_ground(ground).cancel(name).await;
       }
 
       (carry.await, closed)
@@ -5513,12 +5515,7 @@ const STOP_LOOK: std::time::Duration = std::time::Duration::from_millis(250);
 /// A job stopped by asking its turn to end (docs/api.md, 「assignments and jobs」): the reason kept as its stop
 /// mark and its run cancelled, then waited on, however long the turn's own ending takes, until the turn's
 /// end has written the job stopped with that reason. A job no turn carries is written stopped at once.
-pub async fn stop_job(
-  ground: &Ground,
-  stops: &agency_server::queue::stops::Stops,
-  id: i64,
-  reason: &str,
-) -> Result<Value, Refused> {
+pub async fn stop_job(ground: &Ground, stops: &RunStops, id: i64, reason: &str) -> Result<Value, Refused> {
   let db = &ground.db;
   let (member, _) = job(db, id).await?;
   let state = member["state"].as_str().unwrap_or_default();
@@ -5605,12 +5602,7 @@ pub async fn stop_job(
 /// sentence kept as the job's move mark and its run cancelled, with no wait on the turn's own ending, which hands
 /// the same stage back on the new seat (docs/job-review.md, 「A stage moved to another seat」). Answers whether a
 /// turn was asked; false where nothing carries the job, whose next turn then goes out on the new seat as it is.
-pub async fn move_turn(
-  ground: &Ground,
-  stops: &agency_server::queue::stops::Stops,
-  id: i64,
-  why: &str,
-) -> Result<bool, Refused> {
+pub async fn move_turn(ground: &Ground, stops: &RunStops, id: i64, why: &str) -> Result<bool, Refused> {
   let db = &ground.db;
   let (member, _) = job(db, id).await?;
   let run_name = member["runName"].as_str().filter(|name| !name.is_empty()).map(str::to_owned);
@@ -5729,7 +5721,9 @@ impl Route for ChangeJob {
     if wanted == "stopped" {
       let reason = report.unwrap_or_else(|| STOPPED.to_owned());
 
-      return Ok(answer(StatusCode::OK, stop_job(call.ground(), &call.stops(), id, &reason).await?));
+      let stops = RunStops::of_call(&call);
+
+      return Ok(answer(StatusCode::OK, stop_job(call.ground(), &stops, id, &reason).await?));
     }
 
     run(

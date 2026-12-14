@@ -13,6 +13,7 @@ use sea_orm::DatabaseConnection;
 use serde_json::Value;
 use store::{Fault, all};
 
+use crate::agency;
 use crate::job_waits;
 use crate::watches::closes;
 use crate::watches::closes::Close;
@@ -20,8 +21,6 @@ use agency_server::places::Ground;
 use agency_server::queue::orderer::JobService;
 use agency_server::turn_waits::HOLDING_COMMAND;
 use agency_server::turn_waits::HOLDING_WORK;
-use agency_server::turn_waits::in_command;
-use agency_server::turn_waits::parked;
 
 /// One reading of the machine's turn. A reading that failed leaves its part empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -121,7 +120,7 @@ async fn closing(service: &JobService) -> Result<BTreeMap<i64, Vec<Close>>, Stri
 /// One pass: the machine's turn and the merged closes read, and each standing job marked by them. Each turn of a
 /// mark is published as that job's own change, so a read of where its item stands, and every screen that follows
 /// that event, turn with the mark rather than waiting on a reload. A test's ground reads nothing; a reading of the
-/// closes that fails marks no job merged.
+/// closes that fails marks no job merged, and one of the turn waits that fails leaves every mark as it stands.
 pub async fn pass(ground: &Ground) {
   if agency_server::peers::named::test_ground(ground.vars()) {
     return;
@@ -135,9 +134,13 @@ pub async fn pass(ground: &Ground) {
     }),
     None => BTreeMap::new(),
   };
+  let turn_waits = match agency::turn_waits().await {
+    Ok(turn_waits) => turn_waits,
+    Err(why) => return eprintln!("machine turn: {why}"),
+  };
   let reading = Reading {
-    parked: parked(),
-    in_command: in_command(),
+    parked: turn_waits.parked(),
+    in_command: turn_waits.in_command(),
     merged: Reading::merged_of(&closes),
   };
 

@@ -40,6 +40,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
 use serde_json::{Value, json};
 use store::{all, one, run};
 
+use crate::agency;
 use crate::watches::queue_idle::{Open, Standing, WAITING_WHY_LABEL, for_accounts, open_of, serves};
 use agency_server::control::Front;
 use agency_server::outbox;
@@ -1208,6 +1209,7 @@ fn waiting_said(item: &Open) -> String {
 async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> Result<String, String> {
   let rows = crate::job_rows::live_beside(db, item).await.map_err(|why| why.detail)?;
   let of = checkout_repositories(db).await?;
+  let turn_waits = agency::waits_told().await;
   let lines: Vec<String> = rows
     .iter()
     .filter_map(|row| {
@@ -1226,7 +1228,7 @@ async fn running_jobs(db: &DatabaseConnection, repository: &str, item: i64) -> R
           .ok()
           .flatten()
           .as_deref()
-          .and_then(agency_server::turn_waits::holding)
+          .and_then(|run| turn_waits.holding(run))
           .unwrap_or(agency_server::turn_waits::HOLDING_MARKED)
       });
       let mut marks: Vec<(&str, String)> = vec![

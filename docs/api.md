@@ -3688,8 +3688,8 @@ The facts beside the code:
   `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a turn goes out; and `review`,
   a report before its orderer or a turn the review owes (`check`, `orderer` and `owes` stand beside the key
   of the other kinds). A job that stands under review with no turn going out never answers null. The
-  facts of a run standing in the machine's turn are read of this server's own watches, so a wait held of a place on
-  a node, or of a mark no watch of this server names, is answered with its kind alone and no items;
+  facts of a run standing in the machine's turn are read of agency's watches, so a wait held of a place on a node,
+  or of a mark no watch of agency's names, is answered with its kind alone and no items;
 - `jobStalled` and `jobLooping`, the two marks of the job of it under way that makes no progress, the same objects
   `GET /jobs` answers under the same keys (「assignments and jobs」 above) and null where none stands;
 - `heldBy`, the caller who holds it, named by the job service;

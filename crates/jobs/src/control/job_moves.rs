@@ -9,6 +9,7 @@ use bmo_agency_client::{JobMoveAsk, JobMoved};
 use policy::job_review::JOB_REVIEW;
 use store::{one, run};
 
+use crate::agency::RunStops;
 use crate::control::job_stops;
 use crate::control::work::{StageSeats, orderer_has_road, orderer_of_job, standing};
 use agency_server::control::{Call, Refused, Route, answer};
@@ -28,14 +29,14 @@ impl Route for MoveJob {
       serde_json::from_value(call.body().await?).map_err(|why| bad(format!("a job's move: {why}")))?;
     let seat = Wanted::of(&ask)?;
 
-    job_stops::owner_turn(&ask.agent_name, ask.place.as_deref(), "move a stage of")?;
+    job_stops::owner_turn(&ask.agent_name, ask.place.as_deref(), "move a stage of").await?;
 
     let id = match (ask.job_id, ask.item_id) {
       (Some(job), None) => job,
       (None, Some(item)) => job_stops::running_job_of(call.store(), item).await?,
       _ => return Err(bad("a job's move names exactly one of jobId and itemId".to_owned())),
     };
-    let moved = moved(call.ground(), &call.stops(), id, ask.stage.as_deref(), &seat).await?;
+    let moved = moved(call.ground(), &RunStops::of_call(&call), id, ask.stage.as_deref(), &seat).await?;
 
     Ok(answer(StatusCode::OK, serde_json::to_value(moved).unwrap_or_default()))
   }
@@ -80,7 +81,7 @@ fn numbers_of(key: &str, stages: i64) -> impl Iterator<Item = i64> + '_ {
 
 async fn moved(
   ground: &Ground,
-  stops: &agency_server::queue::stops::Stops,
+  stops: &RunStops,
   id: i64,
   stage: Option<&str>,
   wanted: &Wanted,

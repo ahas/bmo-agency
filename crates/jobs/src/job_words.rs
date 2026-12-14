@@ -15,7 +15,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult};
 use serde_json::Value;
 use store::{Fault, all, one, run};
 
-use agency_server::door::aside;
+use crate::agency;
 use agency_server::door::turn::AsideOutcome;
 use agency_server::job_facts::RUNNING;
 use agency_server::now_ms;
@@ -390,10 +390,7 @@ async fn offer(
     }
 
     let text = agency_server::worker_english::english_one(gate, &text).await;
-    let outcome = match aside::offer(&turn.run, &text) {
-      Some(mut offer) => Some((&mut offer.answer).await.unwrap_or(AsideOutcome::Refused)),
-      None => None,
-    };
+    let outcome = agency::offer_aside(&turn.run, &text).await;
     let taken = outcome == Some(AsideOutcome::Delivered) && claim(db, word).await;
 
     offering().remove(&(job.id, word));

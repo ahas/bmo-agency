@@ -16,6 +16,7 @@ use policy::fill_marks;
 use policy::job_review::JOB_REVIEW;
 use serde_json::{Value, json};
 
+use crate::agency;
 use agency_server::control::{Call, Refused, Route, answer};
 use agency_server::peers::named::address;
 use agency_server::peers::named::service_credential;
@@ -258,7 +259,7 @@ impl Route for FileItem {
     let ask: ItemFilingAsk = serde_json::from_value(call.body().await?).map_err(|why| {
       Refused::new(StatusCode::BAD_REQUEST, format!("an item's filing: {why}")).with_code("bad-request")
     })?;
-    let Some(mark) = turn_marks::of_caller(&ask.agent_name, ask.place.as_deref()) else {
+    let Some(mark) = agency::mark_of_caller(&ask.agent_name, ask.place.as_deref()).await? else {
       return Err(
         Refused::new(
           StatusCode::CONFLICT,

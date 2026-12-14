@@ -3952,7 +3952,7 @@ pub struct TurnMark {
 }
 
 /// What one run's turn waits on, as agency's watches read it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnWait {
   pub run: String,

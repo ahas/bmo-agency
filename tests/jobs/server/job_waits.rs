@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use agency_jobs::agency::TurnWaits;
 use agency_jobs::control::work::hold_job;
 use agency_jobs::job_waits;
 use agency_jobs::job_waits::{Held, Job};
@@ -53,6 +54,7 @@ fn job(state: &str, run: &str, held: Option<Held>) -> Job {
     run: Some(run.to_owned()),
     agent: Some("worker-01".to_owned()),
     held,
+    turn_wait: TurnWaits::here().run(run).cloned(),
     ..Job::default()
   }
 }
