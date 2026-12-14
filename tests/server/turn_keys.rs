@@ -307,6 +307,16 @@ async fn a_keyed_send_and_its_repeat_answer_the_whole_end_with_the_prefix_the_ev
   assert_eq!(old.answer("the prompt", json!({}))["end"], json!(null));
 }
 
+#[test]
+fn a_keyed_end_of_a_refused_turn_names_the_fault_beside_the_end_that_still_reads() {
+  let end = TurnEnd::failed("run-1", "its node does not read", None);
+  let kept = KeptEnd::of("chat-agent@-5", "round-1", &end).refused(FaultKind::Refused);
+  let answered = kept.answer("the prompt", json!({}))["end"].clone();
+
+  assert_eq!(answered["refused"], json!("backend-refused"));
+  assert_eq!(serde_json::from_value::<TurnEnd>(answered).unwrap(), end);
+}
+
 #[tokio::test]
 async fn a_keyed_turn_picked_up_at_start_answers_under_its_id_and_hands_its_end_to_its_key() {
   let scratch = Scratch::new().await;

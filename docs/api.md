@@ -969,6 +969,11 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   body's own, and `effort`, a text that is not empty, is read with them. Named by the control token's holder
   alone, refused 403 otherwise; false where it names none, and refused 400 where it is no boolean.
 
+**The job pipeline's own road to its sessions** is the session contract in agency's process, or, with
+`AGENCY_JOB_SESSIONS=http` in the server's environment, these routes on its control port under its control
+token: a composed start, then the turn sent under the key `job-<job>-<session>` with its `orderer`. A call a
+draining server refuses, or one nothing answers, is asked again after the drain's `Retry-After` span.
+
 **A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
 its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
 the turn's own, every part optional: `name`, the run's name, one agency gives where none is named; `title`,
@@ -1084,7 +1089,8 @@ A turn is named from its start: `turn.created` carries its `turnId`, and the sen
 id once the turn ends. The send's answer carries `harnessSession` beside it: the program's own session the turn
 answered on, where its road reads one, and null otherwise; a repeat of a keyed send answers it as kept. It also
 carries the whole end as `end`, in the shape `turn.ended` carries it with the command's `prefix` added, which
-the event never carries; a repeat of a keyed send answers that as kept too. The progress read answers the turn named, on every scope that carries turns, with
+the event never carries; a repeat of a keyed send answers that as kept too. A keyed turn refused after it began
+is answered with its failed end, and `end` names the fault's code as `refused`. The progress read answers the turn named, on every scope that carries turns, with
 its `id`, `sessionId`, `prompt`, `context`, `state` (`running` or `ended`), `delivery`, `outcome`,
 `answer`, `text`, the last holding every text block the turn has written so far, and `waiting`. The
 progress read answers the turn named while it runs, and the session's last turn once it has ended; the

@@ -42,7 +42,7 @@ pub fn wire(ground: &Arc<Ground>) {
 
     async move {
       if let Some(ground) = kept.upgrade()
-        && let Some(sessions) = ground.sessions.shared()
+        && let Some(sessions) = crate::sessions::of_ground(&ground)
       {
         crate::control::work::handed_over(&ground, sessions.as_ref(), &session).await;
       }

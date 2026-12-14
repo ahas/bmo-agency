@@ -14,13 +14,13 @@ use policy::queue_idle::QUEUE_IDLE;
 use crate::control::work;
 use crate::places::item_sweep::{StoreCluster, Sweep};
 use crate::watches::{deploy_failures, deploy_flush, machine_turn, queue_idle};
-use crate::{job_leases, job_review, queue};
+use crate::{job_leases, job_review, queue, sessions};
 
 /// The jobs the process before left taken up as this one starts, before the routes stand.
 pub async fn take_up(ground: &Arc<Ground>, front: &Front) {
   // A job whose turn had not gone out when the last process went away is launched again from what its row
   // keeps, before the pass that ends a job left running reads it (docs/api.md, 「assignments and jobs」).
-  let resumed = work::resume_launches(ground, front.sessions()).await;
+  let resumed = work::resume_launches(ground, sessions::of_front(front)).await;
 
   if resumed > 0 {
     println!("agency: {resumed} jobs whose turn had not gone out launched again");
@@ -70,7 +70,7 @@ pub fn keep(ground: &Arc<Ground>, front: &Arc<Front>) {
 
   // A review waiting on its close turn, or on a stage that works on the live system, is read again at the machine
   // turn's pace and handed over by itself (docs/job-review.md, 「The close's turn」).
-  let sessions = front.sessions();
+  let sessions = sessions::of_front(front);
 
   on!("machine's turn", at_once, beat(MACHINE_TURN.read_seconds), [ground, sessions], {
     machine_turn::pass(&ground).await;

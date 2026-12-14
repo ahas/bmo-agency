@@ -17,6 +17,7 @@ use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait, Value as DbValue};
 use serde_json::{Value, json};
 
 use crate::job_waits;
+use crate::sessions::{self, JobSessions};
 use agency_server::control::session_ops::{WorkAsk, work_of};
 use agency_server::control::{Call, Refused, Route, answer};
 use agency_server::events::Named;
@@ -1178,7 +1179,7 @@ impl Route for CreateJob {
     );
 
     let ground = call.shared_ground();
-    let sessions = call.sessions();
+    let sessions = sessions::of_call(&call);
     tokio::spawn(async move { launch(ground, sessions, id).await });
 
     Ok(answer(StatusCode::CREATED, member))
@@ -1334,7 +1335,7 @@ fn seat_words(role: &str, agent: Option<&str>) -> String {
 /// that ordered its item, whose own variables the run holds, so it acts as that supervisor's account
 /// (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn role_work_parts(
+pub async fn role_work_parts(
   ground: &Ground,
   role: &str,
   worker_name: &str,
@@ -1370,6 +1371,16 @@ pub(crate) async fn role_work_parts(
   work_of(&ground.db, &ground.roots.data, worker_name, &apart, asked)
     .await
     .map_err(|why| why.detail)
+}
+
+// The road of a turn's parts, carried on its session's start so a route lays the same parts on the turn.
+fn parts_road(parts: &WorkParts) -> RoadParts {
+  RoadParts {
+    answer_tokens: parts.mapping.answer_tokens,
+    thinking: parts.mapping.thinking,
+    thinking_budget: parts.mapping.thinking_budget,
+    accounts: parts.accounts.clone(),
+  }
 }
 
 /// The parts of a road entry a role's session goes out on: its answer ceiling, whether it thinks, its thinking's
@@ -1621,16 +1632,15 @@ pub async fn job_turn_ended(ground: &Ground, id: i64, end: agent_session::TurnEn
 
   let ended = ended_of(ground, ledger, end).await;
   let carried = Carrying::of(id);
-  let handed =
-    finish(ground, Option::<agency_server::herdr_backend::Shared>::None, id, Ok(Some(ended))).await;
+  let handed = finish(ground, None::<Arc<JobSessions>>, id, Ok(Some(ended))).await;
 
   // A stage moved to another seat while its turn was picked up goes on at the new seat, as a turn the process
   // that launched it carried would have.
-  if let (Some(handed), Some(sessions)) = (handed, ground.sessions.shared()) {
+  if let (Some(handed), Some(sessions)) = (handed, sessions::of_ground(ground)) {
     tokio::spawn(async move {
       let _carried = carried;
 
-      crate::job_review::carried_on(sessions.shared_ground(), sessions, id, handed).await;
+      crate::job_review::carried_on(sessions.ground(), sessions, id, handed).await;
     });
   }
 }
@@ -1697,7 +1707,7 @@ async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_sessi
   closed(ground, ledger, "failed", None, turn_spent(end)).await;
   keep_turn_words(&ground.db, id, Some(&continued(&taken, &stopped, &carried))).await;
 
-  if let Some(sessions) = ground.sessions.shared() {
+  if let Some(sessions) = sessions::of_ground(ground) {
     let continues = one(
       &ground.db,
       r#"SELECT "report", "review_session" FROM "jobs" WHERE "id" = $1"#,
@@ -1712,7 +1722,7 @@ async fn waits_for_road(ground: &Ground, id: i64, ledger: i64, end: &agent_sessi
         .any(|column| row.try_get::<Option<String>>("", column).ok().flatten().is_some())
     });
 
-    tokio::spawn(go_again(sessions.shared_ground(), Some(sessions), id, continues, Carrying::of(id)));
+    tokio::spawn(go_again(sessions.ground(), Some(sessions), id, continues, Carrying::of(id)));
   }
 
   true
@@ -4770,6 +4780,7 @@ impl<S: Sessions + Send + Sync> OnSession<'_, S> {
           resume: continued.session,
           resume_else: continued.instead,
           resume_prefix: continued.prefix,
+          road: Some(parts_road(parts)),
           ..Apart::default()
         }),
       })
@@ -4933,7 +4944,8 @@ pub(crate) async fn asked_handoff<S: Sessions>(
     provider: left.provider.clone(),
     account: left.account.clone(),
     model: left.model.clone(),
-    effort: None,
+    // The session is asked at the effort it answered on, where its last turn named one.
+    effort: left.effort.clone(),
     thinking: None,
     thinking_budget: None,
     answer_tokens: None,
@@ -4956,11 +4968,11 @@ pub(crate) async fn asked_handoff<S: Sessions>(
       scope: Scope::Apart(Apart {
         provider: left.provider.clone(),
         model: left.model.clone(),
-        // The session is asked at the effort it answered on, where its last turn named one.
-        effort: left.effort.clone().or(parts.mapping.effort.clone()),
+        effort: parts.mapping.effort.clone(),
         cwd: parts.cwd.clone(),
         role: Some(role.to_owned()),
         resume: Some(left.session.clone()),
+        road: Some(parts_road(&parts)),
         ..Apart::default()
       }),
     })

@@ -102,7 +102,8 @@ impl AgencyClient {
     let status = answer.status();
     let bytes = answer.bytes().await.map_err(|why| ClientFailure::Unreadable(why.to_string()))?;
     match status.as_u16() {
-      200 | 201 => serde_json::from_slice(&bytes).map_err(|why| ClientFailure::Unreadable(why.to_string())),
+      // A route whose work goes on answers the member 202.
+      200..=202 => serde_json::from_slice(&bytes).map_err(|why| ClientFailure::Unreadable(why.to_string())),
       other => Err(ClientFailure::Unreadable(format!("{other} where the member was due"))),
     }
   }

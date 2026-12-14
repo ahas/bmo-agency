@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use agent_session::{Delivery, Fault, Outcome, TurnAnswer, TurnEnd};
+use agent_session::{Delivery, Fault, FaultKind, Outcome, TurnAnswer, TurnEnd};
 use policy::turn_keys::TURN_KEYS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -70,6 +70,13 @@ impl KeptEnd {
       end: whole,
       at: now_ms(),
     }
+  }
+
+  /// The end of a turn the backend refused once it had begun, its `end` naming the fault's code under `refused`,
+  /// so a caller of the send tells the refusal from a turn that ran and failed.
+  pub fn refused(mut self, kind: FaultKind) -> Self {
+    self.end["refused"] = json!(kind.code());
+    self
   }
 
   /// The send's answer for this end, echoing the prompt and the context of the send it answers.
@@ -191,17 +198,22 @@ impl TurnKeys {
     }
   }
 
+  /// A keyed turn's end kept and handed on under its session and key.
+  pub async fn ended(&self, db: &sea_orm::DatabaseConnection, session: &str, key: &str, end: &TurnEnd) {
+    self.keep(db, KeptEnd::of(session, key, end)).await;
+  }
+
   /// A keyed turn's end kept in the store and handed to every caller waiting on its key. A store that would
   /// not take it is said and never fails the turn: the callers waiting now are answered all the same.
-  pub async fn ended(&self, db: &sea_orm::DatabaseConnection, session: &str, key: &str, end: &TurnEnd) {
-    let kept = KeptEnd::of(session, key, end);
+  pub async fn keep(&self, db: &sea_orm::DatabaseConnection, kept: KeptEnd) {
+    let (session, key) = (kept.session.clone(), kept.key.clone());
     let text = serde_json::to_string(&kept).unwrap_or_default();
 
-    if let Err(why) = settings::set(db, &setting(session, key), &text).await {
+    if let Err(why) = settings::set(db, &setting(&session, &key), &text).await {
       eprintln!("{session}: the end of the turn under key {key} was not kept: {}", why.detail);
     }
 
-    self.settle(session, key, Settled::Ended(Box::new(kept)));
+    self.settle(&session, &key, Settled::Ended(Box::new(kept)));
   }
 }
 

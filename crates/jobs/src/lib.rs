@@ -18,6 +18,7 @@ pub mod job_turn;
 pub mod job_waits;
 pub mod job_wake;
 pub mod job_words;
+pub mod sessions;
 pub mod words;
 
 pub mod control {
@@ -70,6 +71,7 @@ impl Above for Pipeline {
   }
 
   fn take_up<'a>(&'a self, ground: &'a Arc<Ground>, front: &'a Arc<Front>) -> Asked<'a> {
+    sessions::stand(ground, front);
     Box::pin(clocks::take_up(ground, front))
   }
 

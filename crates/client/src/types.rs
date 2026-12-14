@@ -3507,7 +3507,7 @@ pub struct SessionOptions {
 
 /// The body that starts a session: the agent, the scope, the room and the options, with the older
 /// top-level names read where the options name none.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionStart {
   /// The token of the slot request a role's run was let in on: the run takes its role, provider, model, effort
@@ -3648,7 +3648,7 @@ pub struct WorkPartsAsk {
 
 /// The body that sends a turn: its prompt, the context around it, and what a role's session's turn names of its
 /// own.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnSend {
   pub prompt: String,

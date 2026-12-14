@@ -23,6 +23,7 @@ use agency_server::notice_settings::orderer_examines;
 
 use crate::control::work::{SPENT_ADDED, carry_review_turn, job, publish, written_end};
 use crate::job_review_moves as moves;
+use crate::sessions::{self, JobSessions};
 use agency_server::control::{Call, Refused, Route, answer};
 use agency_server::outbox;
 use agency_server::outbox::instruction;
@@ -711,7 +712,7 @@ async fn uncommitted(held: &[(String, std::path::PathBuf)]) -> Vec<String> {
 // work back; a pass that hands the next stage over is let go as it is.
 async fn sent_back_open(
   ground: &Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   id: i64,
   standing: &mut Standing,
   plan: &Plan,
@@ -2599,7 +2600,7 @@ impl Route for ReviewJob {
     }
 
     let ground = call.shared_ground();
-    let sessions = call.sessions();
+    let sessions = sessions::of_call(&call);
     let id = ask.job_id;
     let standing = acted(
       ground,
@@ -2633,7 +2634,7 @@ impl Route for OwnerPass {
     };
     let standing = acted(
       call.shared_ground(),
-      call.sessions(),
+      sessions::of_call(&call),
       &JOB_REVIEW.owner_name,
       id,
       Action::Pass,
@@ -2686,7 +2687,7 @@ struct Handed<'a> {
 // from the answer.
 async fn acted(
   ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   agent: &str,
   id: i64,
   action: Action,
@@ -2851,7 +2852,7 @@ async fn acted(
 // for the live system, the final report or the job's end following.
 async fn passed(
   ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   agent: &str,
   id: i64,
   mut standing: Standing,
@@ -2963,7 +2964,7 @@ async fn ending(ground: Arc<Ground>, id: i64, standing: &mut Standing, agent: &s
 /// written has it taken back, and nothing is owed.
 async fn close_turned(
   ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   id: i64,
   standing: &mut Standing,
 ) -> Result<bool, Refused> {
@@ -3049,7 +3050,7 @@ async fn stands_waiting(db: &DatabaseConnection, id: i64, waits: &str) -> Result
 /// written, or the stage that works on the live system whose item is now deployed. Read every few seconds beside
 /// the machine's turn, so nothing is sent back by a supervisor's hand
 /// (docs/job-review.md, 「The close's turn」 and 「A stage that works on the live system」).
-pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<agency_server::herdr_backend::Shared>) {
+pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<Arc<JobSessions>>) {
   let rows = match all(
     &ground.db,
     r#"SELECT "id" FROM "jobs" WHERE "state" = 'reviewing' AND "review_waits" IN ('close', 'live')"#,
@@ -3093,7 +3094,7 @@ pub async fn owed_turns(ground: Arc<Ground>, sessions: Option<agency_server::her
 /// named checks owed once the change is live, the orderer takes the words instead, to file them. A report whose turn
 /// did not say it is answered with the policy's question, and an answer whose turn did not say it goes to the
 /// orderer, told why above it. Nothing is read off the words themselves.
-pub async fn self_review(ground: Arc<Ground>, sessions: Option<agency_server::herdr_backend::Shared>) {
+pub async fn self_review(ground: Arc<Ground>, sessions: Option<Arc<JobSessions>>) {
   let db = &ground.db;
 
   if orderer_examines(db).await {
@@ -3168,10 +3169,7 @@ pub async fn self_review(ground: Arc<Ground>, sessions: Option<agency_server::he
 /// 「The checks」): a job under review outlives the policy its check was read from, and no orderer is told of a
 /// check that does not stand. Read at the pace the reviews that wait are read, so a replacement of agency takes
 /// them on.
-pub async fn pass_unheld_checks(
-  ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
-) {
+pub async fn pass_unheld_checks(ground: Arc<Ground>, sessions: Option<Arc<JobSessions>>) {
   let db = &ground.db;
   let rows = match all(
     db,
@@ -3391,7 +3389,7 @@ async fn read_head(checkout: &std::path::Path) -> Result<String, String> {
 /// turn brings comes with a check of its own.
 async fn carried_out(
   ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   id: i64,
   standing: &Standing,
   kind: &str,
@@ -3433,7 +3431,7 @@ async fn carried_out(
 // the review goes with it (docs/job-review.md, 「The turns the review asks for」).
 async fn carried_on_new(
   ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   id: i64,
   standing: &Standing,
   words: String,
@@ -3471,7 +3469,7 @@ async fn carried_on_new(
 // The turn the review asked for, carried apart from the answer.
 async fn carry(
   ground: Arc<Ground>,
-  sessions: Option<agency_server::herdr_backend::Shared>,
+  sessions: Option<Arc<JobSessions>>,
   id: i64,
   standing: &Standing,
   words: String,

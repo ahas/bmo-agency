@@ -66,6 +66,7 @@ use crate::supervisor_turn::overtaken;
 use crate::supervisor_turn::own_rooms::Lane;
 use crate::supervisor_turn::run::{NoAnswer, Reply, Tally, let_go, run_turn};
 use crate::supervisor_turn::sessions::{self, Harness, Kept, RoomSession, harness_road};
+use crate::turn_keys::KeptEnd;
 use crate::watches::machine::keep_worker_job;
 use crate::worker_session;
 use crate::worker_session::fold::{Folded, fold};
@@ -4024,7 +4025,7 @@ impl HerdrSessions {
 
         let end = self.published(&turn.session, turn.context.key.as_deref(), end);
 
-        self.handed_back(&turn, &run, &end).await;
+        self.handed_back(&turn, &run, &end, None).await;
         Ok(end)
       }
       Err(refused) => {
@@ -4035,7 +4036,7 @@ impl HerdrSessions {
 
         let end = self.published(&turn.session, turn.context.key.as_deref(), end);
 
-        self.handed_back(&turn, &run, &end).await;
+        self.handed_back(&turn, &run, &end, Some(refused.kind)).await;
         Err(refused)
       }
     }
@@ -4044,11 +4045,17 @@ impl HerdrSessions {
   // A turn's end handed back: kept under its caller's key, where it named one, for a repeat of its send, and
   // only then no longer kept in flight, so a process that ends between the two leaves the turn for the next
   // one's pickup rather than losing its end (docs/sessions.md, 「A restart hands the session over」).
-  async fn handed_back(&self, turn: &Turn, run: &str, end: &TurnEnd) {
+  async fn handed_back(&self, turn: &Turn, run: &str, end: &TurnEnd, refused: Option<FaultKind>) {
     let ground = self.ground();
 
     if let Some(key) = &turn.context.key {
-      ground.turn_keys.ended(&ground.db, &turn.session.0, key, end).await;
+      let mut kept = KeptEnd::of(&turn.session.0, key, end);
+
+      if let Some(kind) = refused {
+        kept = kept.refused(kind);
+      }
+
+      ground.turn_keys.keep(&ground.db, kept).await;
     }
 
     crate::turn_pickup::forget(&ground.db, run, "its end reached its caller").await;
