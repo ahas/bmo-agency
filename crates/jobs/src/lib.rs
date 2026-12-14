@@ -92,8 +92,8 @@ impl Above for Pipeline {
     Box::pin(async { control::work::reap_stale(ground).await.map(drop).map_err(|refusal| refusal.error) })
   }
 
-  fn carries(&self, job: i64) -> bool {
-    control::work::is_carrying(job)
+  fn carries<'a>(&'a self, job: i64) -> Asked<'a, bool> {
+    Box::pin(async move { control::work::is_carrying(job) })
   }
 
   fn routes_of(&self) -> Option<&'static str> {

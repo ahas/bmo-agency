@@ -185,6 +185,14 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
   assert_eq!(listed["roomId"], -5);
   assert_eq!(listed["state"], "open");
 
+  // The session says the turn it carries, by the id words are pushed into and the run it goes out as.
+  let held_path = format!("/sessions/{}", session.0);
+  let (status, held) = call(port, reqwest::Method::GET, &held_path, None).await;
+
+  assert_eq!(status, 200, "{held}");
+  assert_eq!(held["turnGoing"]["run"], run, "{held}");
+  assert!(held["turnGoing"]["turnId"].is_i64(), "{held}");
+
   // A line of its transcript, written under its run as the runner writes it, is read by the run's id.
   let id = listed["id"].as_i64().unwrap();
 
@@ -221,6 +229,10 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
 
   assert_eq!(closed["state"], "closed", "{closed}");
   assert!(closed["outcome"].is_string(), "{closed}");
+
+  let (_, ended) = call(port, reqwest::Method::GET, &held_path, None).await;
+
+  assert_eq!(ended.get("turnGoing"), Some(&Value::Null), "{ended}");
 }
 
 // A role run seated on an agent of a unit that nothing places on a node of its own is refused before it starts,

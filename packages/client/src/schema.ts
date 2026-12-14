@@ -253,7 +253,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier. A room's answers from its start, before its first turn, at generation 0. */
+        /** A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the turn it carries now. A room's answers from its start, before its first turn, at generation 0. */
         get: operations["getSession"];
         put?: never;
         post?: never;
@@ -552,6 +552,23 @@ export interface paths {
         };
         /** The room turn an agent's program carries now. */
         get: operations["getTurnMark"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/turn-waits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What each run's turn waits on. */
+        get: operations["listTurnWaits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3647,12 +3664,23 @@ export interface components {
              * @default false
              */
             handoffLost: boolean;
+            /**
+             * @description The turn the session carries as this member is read, none while it carries none. A listing does not say it.
+             * @default null
+             */
+            turnGoing: components["schemas"]["TurnGoing"] | null;
         };
         /**
          * @description One of the values the API accepts.
          * @enum {string}
          */
         SessionScope: "room" | "agent" | "role" | "conversation";
+        /** @description The turn a session carries now: its id and the run it goes out as. */
+        TurnGoing: {
+            /** Format: int64 */
+            turnId: number;
+            run: string;
+        };
         /**
          * @description The body that starts a session: the agent, the scope, the room and the options, with the older
          *     top-level names read where the options name none.
@@ -4314,6 +4342,73 @@ export interface components {
             privileged: boolean;
             /** @description The messages the turn answers, in the order the receiver numbered them. */
             answers: number[];
+        };
+        /** @description The runs something waits for, as agency's process reads them now. */
+        TurnWaitList: {
+            items: components["schemas"]["TurnWait"][];
+        };
+        /** @description What one run's turn waits on, as agency's watches read it. */
+        TurnWait: {
+            run: string;
+            /**
+             * @description Which part holds the run: `work` where its program rests on its own background work, `command` where its
+             *     turn waits on shell commands alone, none where neither does.
+             */
+            holding: string | null;
+            parked: boolean;
+            inCommand: boolean;
+            /**
+             * Format: int64
+             * @description When the present rest began.
+             */
+            restingSince: number | null;
+            /** @description The question of its own the turn was last seen waiting on. */
+            answer: components["schemas"]["TurnWaitAnswer"] | null;
+            /** @description What the rest's watch last read of each background command's log, by the command's task. */
+            logs: {
+                [key: string]: components["schemas"]["TurnWaitLog"];
+            };
+            /** @description The shell commands the run rests on, oldest first. */
+            rests: components["schemas"]["TurnWaitRest"][];
+            /** @description The shell commands the run's turn stands in. */
+            commandTurn: components["schemas"]["TurnWaitCommands"] | null;
+        };
+        /** @description The question a turn waits on, and when its call was first seen waiting. */
+        TurnWaitAnswer: {
+            /** Format: int64 */
+            question: number;
+            /** Format: int64 */
+            since: number;
+        };
+        /** @description What a background command's log said: when it last grew, and what its runner counted where it prints counts. */
+        TurnWaitLog: {
+            /** Format: int64 */
+            wroteAt: number;
+            /** Format: int64 */
+            passed: number | null;
+            /** Format: int64 */
+            failed: number | null;
+        };
+        /** @description One shell command a resting round waits on, moved into the background at `at`. */
+        TurnWaitRest: {
+            task: string;
+            command: string;
+            description: string | null;
+            /** Format: int64 */
+            at: number;
+        };
+        /** @description The shell commands a turn holds open, and when the oldest of them was made. */
+        TurnWaitCommands: {
+            /** Format: int64 */
+            since: number;
+            commands: components["schemas"]["TurnWaitCommand"][];
+        };
+        /** @description One shell command a turn holds open. */
+        TurnWaitCommand: {
+            command: string;
+            description: string | null;
+            /** Format: int64 */
+            at: number;
         };
         /** @description The answer of words offered to a working turn. */
         AsideTaken: {
@@ -12129,6 +12224,27 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["NoTurn"];
+        };
+    };
+    listTurnWaits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnWaitList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     createAsides: {

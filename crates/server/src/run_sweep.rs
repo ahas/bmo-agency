@@ -114,5 +114,5 @@ async fn job_left(ground: &Ground, above: &dyn Above, job: i64, unit: &str) -> R
     .await?
     .is_some_and(|state| !matches!(state.as_str(), "starting" | "running" | "reviewing"));
 
-  Ok(ended && !above.carries(job) && !crate::turn_pickup::kept(&ground.db, unit).await)
+  Ok(ended && !above.carries(job).await && !crate::turn_pickup::kept(&ground.db, unit).await)
 }

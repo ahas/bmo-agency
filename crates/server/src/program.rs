@@ -1,10 +1,11 @@
 //! Agency's server as a program: the store settled with the deployment's seeds and the ground stood on it, the places
 //! stood in this machine's herdr, the clocks started, the cache siren's quota source on its loopback port, and the
 //! control routes on the control port under the server's token, for as long as the process runs (docs/api.md). What
-//! stands above the service in the same process, the job pipeline, is handed in (`Above`).
+//! stands above the service in the same process, the job pipeline, is handed in (`Above`); run in a process of its
+//! own, it is asked over its routes, and stands on a ground of its own (`apart_ground`).
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -18,11 +19,13 @@ use crate::verbs::reload::{Redeploy, TreeRedeploy};
 use crate::verbs::{CONTROL_PORT, CONTROL_TOKEN, DEFAULT_CONTROL_PORT};
 use crate::watches::machine;
 use crate::{Service, archive_place, control, now_ms};
+use bmo_agency_client::AgencyClient;
 use clap::Parser;
 use harness_providers::Machine;
 use policy::keepalive::KEEPALIVE;
 use policy::machine_room::MACHINE_ROOM;
 use policy::sleep::SLEEP;
+use sea_orm::DatabaseConnection;
 use tokio::net::TcpListener;
 use url::Url;
 
@@ -35,6 +38,9 @@ const JOB_ROUTES: &str = "AGENCY_JOB_ROUTES";
 
 // How often the queue's executions are reconciled with what the machine runs.
 const RECONCILE_PASS: Duration = Duration::from_secs(60);
+
+// How long the pipeline run apart is waited on for one answer.
+const APART_WAIT: Duration = Duration::from_secs(10);
 
 /// Where the server stands.
 #[derive(Parser)]
@@ -82,8 +88,8 @@ pub trait Above: Send + Sync {
   }
 
   /// Whether it carries a turn of this job now.
-  fn carries(&self, _job: i64) -> bool {
-    false
+  fn carries<'a>(&'a self, _job: i64) -> Asked<'a, bool> {
+    Box::pin(async { false })
   }
 
   /// The module its own routes are written in, where it has any.
@@ -102,6 +108,72 @@ pub type Asked<'a, T = ()> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub struct Alone;
 
 impl Above for Alone {}
+
+// The pipeline run in a process of its own: asked only what that process alone knows, its clocks being its own.
+struct PipelineApart {
+  pipeline: AgencyClient,
+}
+
+impl Above for PipelineApart {
+  fn carries<'a>(&'a self, job: i64) -> Asked<'a, bool> {
+    Box::pin(async move {
+      let why = match tokio::time::timeout(APART_WAIT, self.pipeline.get_job_carried(job)).await {
+        Ok(Ok(told)) => return told.carried,
+        Ok(Err(why)) => why.to_string(),
+        Err(late) => late.to_string(),
+      };
+
+      // A run cut under a turn that still goes is not taken back, while the next pass asks again.
+      eprintln!("agency: job {job} is read as carried, the job pipeline not saying: {why}");
+      true
+    })
+  }
+}
+
+// The store a data root names, and the machine this process reads under it.
+async fn stored(data_root: &Path) -> Result<(DatabaseConnection, Machine), String> {
+  let place = archive_place(data_root).ok_or_else(|| {
+    format!(
+      "no store is named for {}: set BMO_ARCHIVE_URL, or name it in env/agency.env or env/archive-url",
+      data_root.display()
+    )
+  })?;
+  let db = store::connect(&place, store::pool(crate::STORE_CONNECTIONS))
+    .await
+    .map_err(|why| format!("the store: {why}"))?;
+
+  let machine = Machine::of_process(data_root);
+
+  // The server's places, its programs' homes and its providers' files stand under the home, so a server whose
+  // environment names none stops here.
+  machine.named_home()?;
+
+  crate::door::record_secrets::install(data_root);
+
+  Ok((db, machine))
+}
+
+// The service over that store, as the environment and the data root configure it.
+fn service_over(db: DatabaseConnection, data_root: &Path) -> Result<Service, String> {
+  let config = Config::read(|name| std::env::var(name).ok())?
+    .under_key(tool_call::account_service::identity_key(data_root).as_deref());
+  let service = Service::new(db, config);
+
+  // A hook's consumer on this machine is asked under agency's key, its registered token behind it.
+  service.hooks.under_key(data_root);
+
+  Ok(service)
+}
+
+/// The ground of a process beside the server on its machine and data root, such as the job pipeline run apart: the
+/// store, the machine and the service's configuration, with no places of its own and nothing of the server's
+/// settled or taken up.
+pub async fn apart_ground(data_root: &Path) -> Result<Arc<Ground>, String> {
+  let (db, machine) = stored(data_root).await?;
+  let service = service_over(db, data_root)?;
+
+  Ok(Arc::new(Ground::new(&service, &machine, None)))
+}
 
 /// The program itself, with what stands above the service in it.
 pub async fn run(above: Arc<dyn Above>) -> ExitCode {
@@ -128,23 +200,8 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     Some(data_root) => data_root,
     None => crate::verbs::data_root()?,
   };
-  let place = archive_place(&data_root).ok_or_else(|| {
-    format!(
-      "no store is named for {}: set BMO_ARCHIVE_URL, or name it in env/agency.env or env/archive-url",
-      data_root.display()
-    )
-  })?;
-  let db = store::connect(&place, store::pool(crate::STORE_CONNECTIONS))
-    .await
-    .map_err(|why| format!("the store: {why}"))?;
+  let (db, machine) = stored(&data_root).await?;
 
-  let machine = Machine::of_process(&data_root);
-
-  // The server's places, its programs' homes and its providers' files stand under the home, so a server whose
-  // environment names none stops here.
-  machine.named_home()?;
-
-  crate::door::record_secrets::install(&data_root);
   store::seed::settle(&db, &crate::seeds::deployment(&machine))
     .await
     .map_err(|fault| format!("the store: {fault}"))?;
@@ -156,12 +213,7 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     println!("agency: the supervisors' homes: {line}");
   }
 
-  let config = Config::read(|name| std::env::var(name).ok())?
-    .under_key(tool_call::account_service::identity_key(&data_root).as_deref());
-  let service = Service::new(db.clone(), config);
-
-  // A hook's consumer on this machine is asked under agency's key, its registered token behind it.
-  service.hooks.under_key(&data_root);
+  let service = service_over(db.clone(), &data_root)?;
 
   // The stream's events are kept in the store and numbered above every number a process before this one
   // gave, before anything publishes one (docs/api.md, 「events」).
@@ -189,7 +241,11 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
 
       (above, Some(listener), Some(to))
     }
-    JobRoutes::Apart(to) => (Arc::new(Alone) as Arc<dyn Above>, None, Some(to)),
+    JobRoutes::Apart(to) => {
+      let pipeline = AgencyClient::new(to.as_str(), token.clone())?;
+
+      (Arc::new(PipelineApart { pipeline }) as Arc<dyn Above>, None, Some(to))
+    }
   };
 
   // What stands above answers its points before any turn is taken up, so no moment of one goes unheard.

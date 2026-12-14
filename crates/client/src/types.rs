@@ -331,6 +331,17 @@ pub struct Session {
   /// after that has answered on it.
   #[serde(default)]
   pub handoff_lost: bool,
+  /// The turn the session carries as this member is read, none while it carries none. A listing does not say it.
+  #[serde(default)]
+  pub turn_going: Option<TurnGoing>,
+}
+
+/// The turn a session carries now: its id and the run it goes out as.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnGoing {
+  pub turn_id: i64,
+  pub run: String,
 }
 
 /// Turn:
@@ -3938,6 +3949,86 @@ pub struct TurnMark {
   pub privileged: bool,
   /// The messages the turn answers, in the order the receiver numbered them.
   pub answers: Vec<i64>,
+}
+
+/// What one run's turn waits on, as agency's watches read it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWait {
+  pub run: String,
+  /// Which part holds the run: `work` where its program rests on its own background work, `command` where its
+  /// turn waits on shell commands alone, none where neither does.
+  pub holding: Option<String>,
+  pub parked: bool,
+  pub in_command: bool,
+  /// When the present rest began.
+  pub resting_since: Option<i64>,
+  /// The question of its own the turn was last seen waiting on.
+  pub answer: Option<TurnWaitAnswer>,
+  /// What the rest's watch last read of each background command's log, by the command's task.
+  pub logs: BTreeMap<String, TurnWaitLog>,
+  /// The shell commands the run rests on, oldest first.
+  pub rests: Vec<TurnWaitRest>,
+  /// The shell commands the run's turn stands in.
+  pub command_turn: Option<TurnWaitCommands>,
+}
+
+/// The question a turn waits on, and when its call was first seen waiting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWaitAnswer {
+  pub question: i64,
+  pub since: i64,
+}
+
+/// What a background command's log said: when it last grew, and what its runner counted where it prints counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWaitLog {
+  pub wrote_at: i64,
+  pub passed: Option<i64>,
+  pub failed: Option<i64>,
+}
+
+/// One shell command a resting round waits on, moved into the background at `at`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWaitRest {
+  pub task: String,
+  pub command: String,
+  pub description: Option<String>,
+  pub at: i64,
+}
+
+/// The shell commands a turn holds open, and when the oldest of them was made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWaitCommands {
+  pub since: i64,
+  pub commands: Vec<TurnWaitCommand>,
+}
+
+/// One shell command a turn holds open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWaitCommand {
+  pub command: String,
+  pub description: Option<String>,
+  pub at: i64,
+}
+
+/// The runs something waits for, as agency's process reads them now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnWaitList {
+  pub items: Vec<TurnWait>,
+}
+
+/// Whether the job pipeline carries a turn of a job now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobCarried {
+  pub carried: bool,
 }
 
 /// The body that offers words to a run's working turn.

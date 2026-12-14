@@ -1009,7 +1009,8 @@ tests take this road where their environment names it, as
 **The job pipeline's own routes** stand on agency's control port, or, as `AGENCY_JOB_ROUTES` in the server's
 environment says, on a port of the pipeline's: `http`, the pipeline stands in agency's process and serves them on a
 loopback port of its own; an `http://host:port` address, it stands in the process there, and agency starts neither
-its take-up nor its clocks. Unset or empty, or any other value, which the server's log names, they stand on the
+its take-up nor its clocks, and asks it at `GET /jobs/{jobId}/carried` whether it carries a turn of an ended job
+before closing that job's open run as cut, reading the job as carried where no answer comes. Unset or empty, or any other value, which the server's log names, they stand on the
 control port. Either way the callers call the control port as before: agency sends a request that matches none of
 its own routes to the pipeline as it came, before judging its bearer, and hands back the answer as it comes. The
 pipeline judges the caller as the control port does, and one that does not answer is refused 503
@@ -1099,7 +1100,10 @@ started or since it last folded or ended; on a resident program that carries its
 program's record (`docs/sessions.md`, 「Session compaction」). Beside it stands `foldsItself`: true for a
 room's or a supervisor's session on such a program, which compacts itself at the session's `foldRatio` and
 takes no fold call, and false for every other session. It carries `supervisor` or `role` beside them, the row
-the session runs for, so a consumer whose settings are kept per supervisor matches the session by it.
+the session runs for, so a consumer whose settings are kept per supervisor matches the session by it. It carries
+`turnGoing`, the `turnId` of the turn the session carries now and the `run` it goes out as, or null while it
+carries none; a caller outside agency's process reads there what words may be pushed into. A listing does not
+say it.
 
 A turn sent is carried to its end whether or not its sender still waits on the send: a sender that lets
 go of the request, or goes down while the turn works, leaves the turn running, and the turn ends as it
@@ -1441,6 +1445,20 @@ Both read what only agency's server process holds, for a caller outside it.
 - **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working turn and
   answers once a look of that turn says what became of them: `said` is `delivered`, `waiting` where the turn
   stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
+
+### turn waits
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/turn-waits` | What each run's turn waits on. |
+
+The watches that read a turn keep what it waits on in agency's server process, and a caller outside it reads it
+here, every run something waits for in one answer. An item of `items` names its `run`; `holding`, `work` where
+its program rests on its own background work, `command` where its turn waits on shell commands alone, else null,
+beside `parked` and `inCommand` for each of the two; `restingSince`, when the present rest began; `answer`, the
+question of its own the turn was last seen waiting on and from when; `rests`, the shell commands it rests on;
+`logs`, what was last read of each of those commands' logs, by task; and `commandTurn`, the commands its turn
+stands in and when the oldest was made.
 
 ### overtime-requests
 

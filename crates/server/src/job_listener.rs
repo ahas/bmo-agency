@@ -50,7 +50,7 @@ pub enum Moment {
 }
 
 /// A moment that changes a job's state, published for a keeper outside agency's own process.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobMomentTold {
   pub job: i64,

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use agency_server::events::Bus;
 use agency_server::hooks::{HookPoint, Hooks, Remote, kept_token_path, register_remote, wired};
-use agency_server::job_listener::{JobMoment, Moment, SessionHandedOver, tell};
+use agency_server::job_listener::{JobMoment, JobMomentTold, Moment, SessionHandedOver, tell};
 use agency_server::places::Ground;
 use axum::Json;
 use axum::http::StatusCode;
@@ -441,9 +441,11 @@ async fn a_job_s_state_moments_wait_on_the_stream_for_a_keeper_that_does_not_ans
     .events
     .iter()
     .map(|event| {
-      assert_eq!(event.body["job"], 7);
+      let told: JobMomentTold =
+        serde_json::from_value(event.body.clone()).expect("a published moment reads back");
 
-      serde_json::from_value(event.body["moment"].clone()).expect("a moment reads back")
+      assert_eq!(told.job, 7);
+      told.moment
     })
     .collect();
 

@@ -119,6 +119,9 @@
       "name": "turn-marks"
     },
     {
+      "name": "turn-waits"
+    },
+    {
       "name": "asides"
     },
     {
@@ -1002,7 +1005,7 @@
         "tags": [
           "sessions"
         ],
-        "summary": "A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier. A room's answers from its start, before its first turn, at generation 0.",
+        "summary": "A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the turn it carries now. A room's answers from its start, before its first turn, at generation 0.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -2486,6 +2489,33 @@
               "description": "the place the calling program stands in; left out, the agent's main program"
             }
           }
+        ]
+      }
+    },
+    "/turn-waits": {
+      "get": {
+        "operationId": "listTurnWaits",
+        "tags": [
+          "turn-waits"
+        ],
+        "summary": "What each run's turn waits on.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnWaitList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-codes": [
+          "unauthorized"
         ]
       }
     },
@@ -14993,6 +15023,18 @@
             "type": "boolean",
             "description": "Whether a supervisor's or a room's session was opened without the handoff it was owed, until a turn begun\nafter that has answered on it.",
             "default": false
+          },
+          "turnGoing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnGoing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The turn the session carries as this member is read, none while it carries none. A listing does not say it.",
+            "default": null
           }
         },
         "required": [
@@ -15011,7 +15053,8 @@
           "foldsItself",
           "supervisor",
           "role",
-          "handoffLost"
+          "handoffLost",
+          "turnGoing"
         ],
         "description": "Session:"
       },
@@ -15024,6 +15067,23 @@
           "conversation"
         ],
         "description": "One of the values the API accepts."
+      },
+      "TurnGoing": {
+        "type": "object",
+        "properties": {
+          "turnId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "turnId",
+          "run"
+        ],
+        "description": "The turn a session carries now: its id and the run it goes out as."
       },
       "SessionStart": {
         "type": "object",
@@ -16796,6 +16856,217 @@
           "answers"
         ],
         "description": "The room turn an agent's program carries now."
+      },
+      "TurnWaitList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TurnWait"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The runs something waits for, as agency's process reads them now."
+      },
+      "TurnWait": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "holding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which part holds the run: `work` where its program rests on its own background work, `command` where its\nturn waits on shell commands alone, none where neither does."
+          },
+          "parked": {
+            "type": "boolean"
+          },
+          "inCommand": {
+            "type": "boolean"
+          },
+          "restingSince": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the present rest began."
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnWaitAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The question of its own the turn was last seen waiting on."
+          },
+          "logs": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TurnWaitLog"
+            },
+            "description": "What the rest's watch last read of each background command's log, by the command's task."
+          },
+          "rests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TurnWaitRest"
+            },
+            "description": "The shell commands the run rests on, oldest first."
+          },
+          "commandTurn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnWaitCommands"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shell commands the run's turn stands in."
+          }
+        },
+        "required": [
+          "run",
+          "holding",
+          "parked",
+          "inCommand",
+          "restingSince",
+          "answer",
+          "logs",
+          "rests",
+          "commandTurn"
+        ],
+        "description": "What one run's turn waits on, as agency's watches read it."
+      },
+      "TurnWaitAnswer": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "question",
+          "since"
+        ],
+        "description": "The question a turn waits on, and when its call was first seen waiting."
+      },
+      "TurnWaitLog": {
+        "type": "object",
+        "properties": {
+          "wroteAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "wroteAt",
+          "passed",
+          "failed"
+        ],
+        "description": "What a background command's log said: when it last grew, and what its runner counted where it prints counts."
+      },
+      "TurnWaitRest": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "task",
+          "command",
+          "description",
+          "at"
+        ],
+        "description": "One shell command a resting round waits on, moved into the background at `at`."
+      },
+      "TurnWaitCommands": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TurnWaitCommand"
+            }
+          }
+        },
+        "required": [
+          "since",
+          "commands"
+        ],
+        "description": "The shell commands a turn holds open, and when the oldest of them was made."
+      },
+      "TurnWaitCommand": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "command",
+          "description",
+          "at"
+        ],
+        "description": "One shell command a turn holds open."
       },
       "AsideTaken": {
         "type": "object",

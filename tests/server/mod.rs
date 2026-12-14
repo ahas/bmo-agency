@@ -10,6 +10,7 @@ mod transport_road;
 
 mod agent_fold;
 mod agent_roles;
+mod apart_pipeline;
 mod apart_places;
 mod apart_session;
 mod apps;
@@ -113,6 +114,7 @@ mod control {
   mod supply_test;
   mod turn_marks;
   mod turn_restart;
+  mod turn_waits;
   mod unit_ground_routes;
   mod unit_resources;
   mod usage_sources;

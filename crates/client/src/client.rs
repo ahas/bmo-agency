@@ -673,6 +673,18 @@ impl AgencyClient {
     self.answered(self.request(Method::GET, &["turn-marks"]).query(&query)).await
   }
 
+  /// `GET /jobs/{jobId}/carried`: Whether the job pipeline carries a turn of the job now.
+  pub async fn get_job_carried(&self, job_id: i64) -> Answer<JobCarried> {
+    self
+      .answered(self.request(Method::GET, &["jobs", &job_id.to_string(), "carried"]))
+      .await
+  }
+
+  /// `GET /turn-waits`: What each run's turn waits on.
+  pub async fn list_turn_waits(&self) -> Answer<TurnWaitList> {
+    self.answered(self.request(Method::GET, &["turn-waits"])).await
+  }
+
   /// `POST /asides`: Offer words to a run's working turn.
   pub async fn create_asides(&self, body: &AsideAsk) -> Answer<AsideTaken> {
     self.answered(self.request(Method::POST, &["asides"]).json(body)).await

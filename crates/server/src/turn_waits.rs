@@ -4,6 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use bmo_agency_client::{
+  TurnWait, TurnWaitAnswer, TurnWaitCommand, TurnWaitCommands, TurnWaitLog, TurnWaitRest,
+};
 use serde_json::Value;
 
 use crate::door::tool_clock::tool_uses;
@@ -279,4 +282,69 @@ pub fn holding(run: &str) -> Option<&'static str> {
   } else {
     None
   }
+}
+
+/// Every run something here waits for, as its readers above ask it, told whole in one reading for a reader outside
+/// the process.
+pub fn snapshot() -> Vec<TurnWait> {
+  fn keys<V>(held: &Mutex<BTreeMap<String, V>>, into: &mut BTreeSet<String>) {
+    into.extend(held.lock().unwrap_or_else(PoisonError::into_inner).keys().cloned());
+  }
+
+  let (parked, in_command) = (parked(), in_command());
+  let mut runs: BTreeSet<String> = parked.union(&in_command).cloned().collect();
+
+  keys(&COMMANDS, &mut runs);
+  keys(&LOGS, &mut runs);
+  keys(&ANSWERS, &mut runs);
+  keys(&RESTS, &mut runs);
+  keys(&RESTING_SINCE, &mut runs);
+
+  runs
+    .into_iter()
+    .map(|run| TurnWait {
+      holding: holding(&run).map(str::to_owned),
+      parked: parked.contains(&run),
+      in_command: in_command.contains(&run),
+      resting_since: resting_since(&run),
+      answer: answer(&run).map(|held| TurnWaitAnswer {
+        question: held.question,
+        since: held.since,
+      }),
+      logs: logs(&run)
+        .into_iter()
+        .map(|(task, log)| {
+          let log = TurnWaitLog {
+            wrote_at: log.wrote_at,
+            passed: log.passed,
+            failed: log.failed,
+          };
+
+          (task, log)
+        })
+        .collect(),
+      rests: rests(&run)
+        .into_iter()
+        .map(|rest| TurnWaitRest {
+          task: rest.task,
+          command: rest.command,
+          description: rest.description,
+          at: rest.at,
+        })
+        .collect(),
+      command_turn: command_turn(&run).map(|turn| TurnWaitCommands {
+        since: turn.since,
+        commands: turn
+          .commands
+          .into_iter()
+          .map(|command| TurnWaitCommand {
+            command: command.command,
+            description: command.description,
+            at: command.at,
+          })
+          .collect(),
+      }),
+      run,
+    })
+    .collect()
 }

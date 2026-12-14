@@ -20,6 +20,7 @@ use agent_session::{
 };
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use bmo_agency_client::TurnGoing;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -674,9 +675,10 @@ fn agent_named<'a>(body: &'a Value) -> Result<&'a str, Refused> {
     .ok_or_else(|| bad("agentName (a string) is required"))
 }
 
-/// A session as the boundary answers it: the state its backend holds and what its start named.
-fn member(session: &Session, state: Option<&State>, body: &Value) -> Value {
+/// A session as the boundary answers it: the state its backend holds, the turn it carries and what its start named.
+fn member(backend: &Shared, session: &Session, state: Option<&State>, body: &Value) -> Value {
   let scope = &session.scope;
+  let going = backend.turn_going(&session.id).map(|(turn_id, run)| TurnGoing { turn_id, run });
   json!({
     "id": session.id.0,
     "agentName": session.agent,
@@ -692,6 +694,7 @@ fn member(session: &Session, state: Option<&State>, body: &Value) -> Value {
     "context": state
       .and_then(|state| state.context)
       .map(|context| json!({ "carried": context.carried, "window": context.window })),
+    "turnGoing": going,
   })
 }
 
@@ -823,7 +826,7 @@ impl Route for SessionStart {
         }
 
         let state = backend.read_state(&session.id, None).await.ok();
-        let answered = folded(call.store(), member(&session, state.as_ref(), &body)).await?;
+        let answered = folded(call.store(), member(&backend, &session, state.as_ref(), &body)).await?;
 
         Ok(answer(StatusCode::CREATED, answered))
       }
@@ -1453,7 +1456,7 @@ impl Route for SessionState {
         };
         let (holder, reason) = holder_of(call.store(), &id).await?;
 
-        let read = folded(call.store(), member(&started, Some(&state), &json!({}))).await?;
+        let read = folded(call.store(), member(&backend, &started, Some(&state), &json!({}))).await?;
 
         answer(StatusCode::OK, with_holder(read, holder, reason))
       }
@@ -1616,7 +1619,7 @@ impl Route for SessionHandover {
         agent,
         scope: scope.clone(),
       };
-      let read = folded(call.store(), member(&started, state.as_ref(), &body)).await?;
+      let read = folded(call.store(), member(&backend, &started, state.as_ref(), &body)).await?;
 
       return Ok(answer(StatusCode::OK, with_holder(read, holder, reason)));
     }
@@ -1632,7 +1635,10 @@ impl Route for SessionHandover {
       Ok(moved) => {
         let state = backend.read_state(&moved.id, None).await.ok();
 
-        answer(StatusCode::OK, folded(call.store(), member(&moved, state.as_ref(), &body)).await?)
+        answer(
+          StatusCode::OK,
+          folded(call.store(), member(&backend, &moved, state.as_ref(), &body)).await?,
+        )
       }
       Err(fault) => faulted(fault),
     })
