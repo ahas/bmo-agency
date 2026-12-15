@@ -27,7 +27,13 @@ fn a_node_names_no_agent_of_its_own_unless_it_says_so() {
   let node = &held.node[0];
 
   assert!(node.seat.is_none() && node.declare.is_none());
-  assert!(JOB_REVIEW.pipeline.node.iter().all(|node| node.seat.is_none() && node.declare.is_none()));
+  assert!(
+    JOB_REVIEW
+      .pipeline
+      .node
+      .iter()
+      .all(|node| node.seat.is_none() && node.declare.is_none())
+  );
 }
 
 #[test]
@@ -64,5 +70,7 @@ effort = "high"
 #[test]
 fn a_declaration_without_its_road_or_with_an_unknown_field_is_refused() {
   assert!(pipeline("[node.declare]\nprompt = \"p\"\nprovider = \"x\"\n").is_err());
-  assert!(pipeline("[node.declare]\nprompt = \"p\"\nprovider = \"x\"\nmodel = \"m\"\nplace = \"q\"\n").is_err());
+  assert!(
+    pipeline("[node.declare]\nprompt = \"p\"\nprovider = \"x\"\nmodel = \"m\"\nplace = \"q\"\n").is_err()
+  );
 }
