@@ -1,6 +1,6 @@
 //! How a job's reports are examined by its orderer before the job goes on or ends (docs/job-review.md).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Who rules on a node's report as its turn ends (docs/job-review.md, 「Stages」): nobody, the job running on on
 /// its word that it is done; the verifier, whose own verdict is the ruling; or the orderer, whose review of the
@@ -13,7 +13,7 @@ pub enum Examiner {
 }
 
 /// One pipeline: a named and versioned graph of nodes and the edges a job goes along between them.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pipeline {
   pub name: String,
@@ -31,7 +31,7 @@ impl Pipeline {
 
 /// One node: the key its labels name it by, the name it is shown by, what it does, the role its run holds, and
 /// the words its turn works by.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Node {
   pub key: String,
@@ -66,7 +66,7 @@ pub struct Node {
 }
 
 /// An agent declared inside a node: the instructions it takes beside its role's, and the road it runs on.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NodeAgent {
   pub prompt: String,
@@ -78,7 +78,7 @@ pub struct NodeAgent {
 
 /// The tool a `tool` node calls and the arguments it calls it with: the tool's namespace and name as `bmo use`
 /// names them, and its input as a table.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NodeTool {
   pub namespace: String,
@@ -109,7 +109,7 @@ impl Node {
 
 /// What a node does: works, carries out an instruction on the report before it, calls a tool, has the report before
 /// it reviewed by the orderer, rules on the work before it, or waits for every branch that leads into it.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum NodeKind {
   Work,
@@ -120,7 +120,7 @@ pub enum NodeKind {
   Join,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Repeat {
   /// Once for each part the investigation divided the work into.
@@ -128,7 +128,7 @@ pub enum Repeat {
 }
 
 /// A way from one node to another, gone when the first ends as `when` says.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Edge {
   pub from: String,
@@ -138,7 +138,7 @@ pub struct Edge {
   pub max: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Condition {
   Always,
