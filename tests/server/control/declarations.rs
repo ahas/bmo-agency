@@ -19,9 +19,13 @@ use crate::support::scratch::Scratch;
 const TOKEN: &str = "secret";
 
 async fn front(ground: Ground) -> u16 {
+  front_of(Arc::new(ground)).await
+}
+
+async fn front_of(ground: Arc<Ground>) -> u16 {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = listener.local_addr().unwrap().port();
-  let app = router(Arc::new(Front::new(TOKEN.to_owned(), Arc::new(ground)).unwrap()));
+  let app = router(Arc::new(Front::new(TOKEN.to_owned(), ground).unwrap()));
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
@@ -288,4 +292,294 @@ async fn a_declaration_holds_fixed_the_groups_it_names_and_its_lock_refuses_the_
   .await;
 
   assert_eq!(status, 422, "{wrong}");
+}
+
+const PIPELINE_DECLARATION: &str = "pab12cd3-4ef567";
+
+fn service_declaration() -> Value {
+  json!({
+    "declaredBy": "pipeline",
+    "name": PIPELINE_DECLARATION,
+    "role": "making",
+    "label": "Dev / making",
+    "prompt": "Make it.",
+    "provider": "claude-code",
+    "model": "claude-opus-5",
+    "effort": "high",
+  })
+}
+
+// A declaration a service brings stands apart from every link's: only the platform's own call makes or reads one,
+// the route that lists a link's declarations never shows it, and no person is supplied a seat by it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declaration_a_service_brings_is_no_links_and_supplies_no_seat() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(ground(&scratch, home.path()).await);
+  let port = front_of(ground.clone()).await;
+
+  let (status, made) =
+    call(port, reqwest::Method::POST, "/declarations", Some("7"), Some(service_declaration())).await;
+
+  assert_eq!(status, 403, "a person makes no declaration for a service: {made}");
+
+  let (status, made) =
+    call(port, reqwest::Method::POST, "/declarations", None, Some(service_declaration())).await;
+
+  assert_eq!(status, 201, "{made}");
+  assert_eq!(
+    (
+      &made["name"],
+      &made["declaredBy"],
+      &made["declared"],
+      &made["ownerUnit"],
+      &made["locked"]
+    ),
+    (
+      &json!(PIPELINE_DECLARATION),
+      &json!("pipeline"),
+      &json!(true),
+      &Value::Null,
+      &json!(false)
+    )
+  );
+  assert_eq!(made["fixed"].as_array().map(Vec::len), Some(5), "every group is fixed");
+  assert_eq!((&made["model"], &made["effort"]), (&json!("claude-opus-5"), &json!("high")));
+
+  for (body, field) in [
+    (json!({ "unit": 4 }), "unit"),
+    (json!({ "locked": true }), "locked"),
+    (json!({ "name": "Bad Name" }), "name"),
+  ] {
+    let mut asked = service_declaration();
+
+    asked["name"] = json!("other-one");
+    asked.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+
+    let (status, refused) = call(port, reqwest::Method::POST, "/declarations", None, Some(asked)).await;
+
+    assert_eq!(status, 422, "{field}: {refused}");
+  }
+
+  let (status, taken) =
+    call(port, reqwest::Method::POST, "/declarations", None, Some(service_declaration())).await;
+
+  assert_eq!(status, 409, "{taken}");
+
+  let (status, listed) = call(port, reqwest::Method::GET, "/declarations", None, None).await;
+
+  assert_eq!(status, 200);
+  assert_eq!(
+    listed["items"].as_array().map(Vec::len),
+    Some(0),
+    "the platform's declarations hold none of it"
+  );
+
+  let (status, listed) =
+    call(port, reqwest::Method::GET, "/declarations?declaredBy=pipeline", None, None).await;
+
+  assert_eq!(status, 200, "{listed}");
+  assert_eq!(listed["items"][0]["name"], json!(PIPELINE_DECLARATION));
+
+  let (status, _) =
+    call(port, reqwest::Method::GET, "/declarations?declaredBy=pipeline", Some("7"), None).await;
+
+  assert_eq!(status, 403);
+  assert!(role_agents::declarations(scratch.db()).await.unwrap().is_empty());
+  assert_eq!(role_agents::service_declarations(scratch.db(), "pipeline").await.unwrap().len(), 1);
+  assert_eq!(role_agents::service_declarations(scratch.db(), "other").await.unwrap().len(), 0);
+
+  let supply = agency_server::organisation::own_agents::supply(&ground, 7).await.unwrap();
+
+  assert!(
+    supply.iter().all(|role| role.supplied.is_empty() && role.template.is_none()),
+    "a service's declaration supplies no seat and is no template"
+  );
+  assert!(agency_server::organisation::composition::compose(&ground, 7).await.unwrap().is_empty());
+}
+
+// A seat given of a declaration a service brought is made once for an account, takes no run that does not name it,
+// follows the declaration's change, and goes with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_seat_of_a_service_declaration_is_made_once_follows_it_and_is_removed_with_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = Arc::new(ground(&scratch, home.path()).await);
+  let port = front_of(ground.clone()).await;
+  let seats = format!("/declarations/{PIPELINE_DECLARATION}/seats");
+
+  let (status, made) =
+    call(port, reqwest::Method::POST, "/declarations", None, Some(service_declaration())).await;
+
+  assert_eq!(status, 201, "{made}");
+
+  let (status, refused) =
+    call(port, reqwest::Method::POST, &seats, Some("7"), Some(json!({ "ownerAccount": 7 }))).await;
+
+  assert_eq!(status, 403, "{refused}");
+
+  let (status, seat) =
+    call(port, reqwest::Method::POST, &seats, None, Some(json!({ "ownerAccount": 7 }))).await;
+
+  assert_eq!(status, 201, "{seat}");
+  assert_eq!(seat["name"], json!(format!("{PIPELINE_DECLARATION}-u7")));
+  assert_eq!(
+    (
+      &seat["ownerAccount"],
+      &seat["declaredFrom"],
+      &seat["declared"],
+      &seat["place"],
+      &seat["model"]
+    ),
+    (
+      &json!(7),
+      &json!(PIPELINE_DECLARATION),
+      &json!(false),
+      &Value::Null,
+      &json!("claude-opus-5")
+    )
+  );
+  assert_eq!(seat["label"], json!("Dev / making"));
+
+  let (status, again) =
+    call(port, reqwest::Method::POST, &seats, None, Some(json!({ "ownerAccount": "7" }))).await;
+
+  assert_eq!((status, &again["name"]), (200, &seat["name"]), "{again}");
+
+  let (status, none) = call(port, reqwest::Method::POST, &seats, None, Some(json!({}))).await;
+
+  assert_eq!(status, 201, "{none}");
+  assert_eq!(none["name"], json!(format!("{PIPELINE_DECLARATION}-p")));
+
+  let (status, wrong) = call(
+    port,
+    reqwest::Method::POST,
+    "/declarations/nobody-here/seats",
+    None,
+    Some(json!({ "ownerAccount": 7 })),
+  )
+  .await;
+
+  assert_eq!(status, 404, "{wrong}");
+
+  let (_, own) =
+    call(port, reqwest::Method::POST, "/declarations", None, Some(json!({ "role": "making" }))).await;
+
+  assert_eq!(own["name"], json!("making-p"));
+
+  let (status, wrong) = call(
+    port,
+    reqwest::Method::POST,
+    "/declarations/making-p/seats",
+    None,
+    Some(json!({ "ownerAccount": 7 })),
+  )
+  .await;
+
+  assert_eq!(status, 422, "a link's declaration is given no seat by a service: {wrong}");
+
+  let held = agency_server::organisation::own_agents::held(&ground, 7).await.unwrap();
+
+  assert!(held.is_empty(), "a seat a service brought is no person's own");
+  assert!(agency_server::organisation::composition::compose(&ground, 7).await.unwrap().is_empty());
+
+  let (status, changed) = call(
+    port,
+    reqwest::Method::PATCH,
+    &format!("/declarations/{PIPELINE_DECLARATION}"),
+    None,
+    Some(json!({ "model": "claude-sonnet-5", "prompt": "Make it better.", "label": "Dev / renamed" })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{changed}");
+
+  for name in [format!("{PIPELINE_DECLARATION}-u7"), format!("{PIPELINE_DECLARATION}-p")] {
+    let laid = role_agents::named(scratch.db(), &name).await.unwrap().unwrap();
+
+    assert_eq!(
+      (
+        laid.model.as_deref(),
+        laid.prompt.as_deref(),
+        laid.label.as_deref(),
+        laid.place.as_deref()
+      ),
+      (Some("claude-sonnet-5"), Some("Make it better."), Some("Dev / renamed"), None),
+      "{name}"
+    );
+  }
+
+  let (status, refused) = call(
+    port,
+    reqwest::Method::PATCH,
+    &format!("/declarations/{PIPELINE_DECLARATION}"),
+    None,
+    Some(json!({ "locked": true })),
+  )
+  .await;
+
+  assert_eq!(status, 422, "{refused}");
+
+  let (status, refused) = call(
+    port,
+    reqwest::Method::DELETE,
+    &format!("/declarations/{PIPELINE_DECLARATION}"),
+    Some("7"),
+    None,
+  )
+  .await;
+
+  assert_eq!(status, 403, "{refused}");
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "provider", "model",
+           "effort", "capacity", "state", "enqueued_at", "account", "seat")
+         VALUES ('t1', 'k1', 'job:1', 'job', 'making', 'claude-code', 'claude-sonnet-5', 'high', 1, 'active', 1,
+           '7', $1)"#,
+      vec![format!("{PIPELINE_DECLARATION}-u7").into()],
+    )
+    .await;
+
+  let (status, refused) = call(
+    port,
+    reqwest::Method::DELETE,
+    &format!("/declarations/{PIPELINE_DECLARATION}"),
+    None,
+    None,
+  )
+  .await;
+
+  assert_eq!(status, 409, "a seat that carries a run keeps its declaration: {refused}");
+  assert!(role_agents::named(scratch.db(), PIPELINE_DECLARATION).await.unwrap().is_some());
+
+  scratch.run(r#"DELETE FROM "role_slot_requests""#, vec![]).await;
+
+  let (status, _) = call(
+    port,
+    reqwest::Method::DELETE,
+    &format!("/declarations/{PIPELINE_DECLARATION}"),
+    None,
+    None,
+  )
+  .await;
+
+  assert_eq!(status, 204);
+  assert!(role_agents::named(scratch.db(), PIPELINE_DECLARATION).await.unwrap().is_none());
+  assert!(
+    role_agents::named(scratch.db(), &format!("{PIPELINE_DECLARATION}-u7"))
+      .await
+      .unwrap()
+      .is_none()
+  );
+  assert!(
+    role_agents::named(scratch.db(), &format!("{PIPELINE_DECLARATION}-p"))
+      .await
+      .unwrap()
+      .is_none()
+  );
+  assert!(
+    role_agents::named(scratch.db(), "making-p").await.unwrap().is_some(),
+    "a link's declaration stays"
+  );
 }

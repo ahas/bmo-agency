@@ -38,6 +38,7 @@ fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> R
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    declared_by: None,
     copied_from: None,
     sessions: Default::default(),
     fold_ratio: None,

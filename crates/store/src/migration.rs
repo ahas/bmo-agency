@@ -69,6 +69,7 @@ mod m20271229_000001_agent_copied_from;
 mod m20271230_000001_supervisor_loop_recall;
 mod m20271231_000001_registered_model_reranker;
 mod m20280101_000001_job_review_nodes;
+mod m20280102_000001_declaration_declared_by;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -218,6 +219,8 @@ pub const THINKING_BUDGET: &str = m20271220_000001_thinking_budget::NAME;
 pub const JOB_REVIEW_PARTS: &str = m20271221_000001_job_review_parts::NAME;
 /// The migration that keeps where each node of a job's pipeline stands.
 pub const JOB_REVIEW_NODES: &str = m20280101_000001_job_review_nodes::NAME;
+/// The migration that marks a declaration a service brought with the service's name.
+pub const DECLARATION_DECLARED_BY: &str = m20280102_000001_declaration_declared_by::NAME;
 /// The migration that keeps when a job's review wait began with no turn running, when its orderer was last told
 /// of it, and when it was raised to the owner's room.
 pub const REVIEW_WAIT_CLOCK: &str = m20271222_000001_review_wait_clock::NAME;
@@ -513,6 +516,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271230_000001_supervisor_loop_recall::Migration),
       Box::new(m20271231_000001_registered_model_reranker::Migration),
       Box::new(m20280101_000001_job_review_nodes::Migration),
+      Box::new(m20280102_000001_declaration_declared_by::Migration),
     ]
   }
 

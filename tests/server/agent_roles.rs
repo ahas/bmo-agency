@@ -74,6 +74,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    declared_by: None,
     copied_from: None,
     sessions: Default::default(),
     fold_ratio: None,

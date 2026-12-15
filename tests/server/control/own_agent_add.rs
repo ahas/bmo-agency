@@ -85,6 +85,7 @@ fn template() -> RoleAgent {
     locked: false,
     withdrawn: false,
     declared_from: None,
+    declared_by: None,
     copied_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,

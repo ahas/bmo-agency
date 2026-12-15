@@ -162,7 +162,7 @@ pub async fn held(ground: &Ground, person: i64) -> Result<Vec<RoleAgent>, Refuse
     role_agents::every(&ground.db)
       .await?
       .into_iter()
-      .filter(|agent| agent.owner_account == Some(person))
+      .filter(|agent| agent.owner_account == Some(person) && agent.declared_by.is_none())
       .filter(|agent| agent.counted_place() == crate::queue::GLOBAL_PLACE)
       .collect(),
   )

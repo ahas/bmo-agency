@@ -14,6 +14,6 @@ WHERE a."enabled" = 1
   AND a."declared" = 0
   AND a."owner_unit" IS NULL
   AND a."owner_account" IS NULL
-  AND NOT EXISTS (SELECT 1 FROM "role_agents" d WHERE d."role" = a."role" AND d."declared" = 1)
+  AND NOT EXISTS (SELECT 1 FROM "role_agents" d WHERE d."role" = a."role" AND d."declared" = 1 AND d."declared_by" IS NULL)
 ORDER BY a."role", a."name"
 ON CONFLICT ("name") DO NOTHING

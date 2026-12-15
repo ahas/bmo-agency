@@ -21,7 +21,7 @@ use crate::order_run::dispatch;
 use crate::places::Ground;
 use crate::role_agents::{self, RoleAgent};
 
-static NAME: LazyLock<Regex> =
+pub(super) static NAME: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(&ROLES.name_pattern).expect("the policy's role name pattern reads"));
 
 fn unknown(name: &str) -> Refused {
@@ -138,7 +138,7 @@ const LABEL_MOST: usize = 64;
 // The agent checked and written alone (docs/role-agents.md, 「Every write of an agent row is checked and written
 // as one step」): an add whose key another took meanwhile, and any write shown alike with another agent of its
 // owner, refused 409 naming that agent and the step past it.
-async fn written_alone(ground: &Ground, agent: &RoleAgent, fresh: bool) -> Result<(), Refused> {
+pub(super) async fn written_alone(ground: &Ground, agent: &RoleAgent, fresh: bool) -> Result<(), Refused> {
   match role_agents::write_alone(&ground.db, agent, fresh).await? {
     Ok(()) => Ok(()),
     Err(role_agents::Clash::Named) => Err(name_taken(&agent.name)),
@@ -676,6 +676,7 @@ impl Route for RoleAgentCreate {
       place: Some(crate::queue::GLOBAL_PLACE.to_owned()),
       rest: true,
       declared: false,
+      declared_by: None,
       editable: true,
       fixed: Vec::new(),
       locked: false,

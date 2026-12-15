@@ -142,6 +142,7 @@ fn template(role: &str) -> RoleAgent {
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    declared_by: None,
     copied_from: None,
     sessions: policy::roles::Sessions::default(),
     fold_ratio: None,

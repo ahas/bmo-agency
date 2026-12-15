@@ -45,6 +45,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     withdrawn: false,
     mcp_off: Vec::new(),
     declared_from: None,
+    declared_by: None,
     copied_from: None,
     sessions: policy::roles::Sessions::Keep,
     fold_ratio: None,

@@ -56,6 +56,10 @@ pub struct RoleAgent {
   /// A declaration the agents people are given are made from, which takes no run and no launch seats
   /// (docs/role-agents.md, 「What an agent is」).
   pub declared: bool,
+  /// For a row a service brought, a declaration or a seat given of one, the service that brought it and removes it:
+  /// such a declaration belongs to no link, supplies no seat to anyone by itself and locks nothing, and such a seat is
+  /// no person's own (docs/role-agents.md, 「What an agent row holds」).
+  pub declared_by: Option<String>,
   /// For a declaration, whether the people given an agent of it may change that agent (docs/role-agents.md, 「The
   /// agents an account is given」).
   pub editable: bool,
@@ -188,6 +192,7 @@ impl RoleAgent {
       place: text("place")?,
       rest: row.try_get::<i64>("", "rest")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
+      declared_by: text("declared_by")?,
       editable: row.try_get::<i64>("", "editable")? != 0,
       fixed: list(row, "fixed")?.unwrap_or_default(),
       locked: row.try_get::<i64>("", "locked")? != 0,
@@ -717,13 +722,43 @@ pub async fn of_role<C: ConnectionTrait>(db: &C, role: &str) -> Result<Vec<RoleA
   .collect()
 }
 
-/// Every declaration the store holds, by role and then by name: the settings and the road the agents people are given
-/// start from (docs/role-agents.md, 「What an agent is」).
+/// Every declaration the store holds that belongs to a link, by role and then by name: the settings and the road the
+/// agents people are given start from (docs/role-agents.md, 「What an agent is」). A declaration a service brought
+/// is no link's and stands in `service_declarations`.
 pub async fn declarations<C: ConnectionTrait>(db: &C) -> Result<Vec<RoleAgent>, Fault> {
   all(
     db,
-    r#"SELECT * FROM "role_agents" WHERE "declared" = 1 ORDER BY "role", "name""#,
+    r#"SELECT * FROM "role_agents" WHERE "declared" = 1 AND "declared_by" IS NULL ORDER BY "role", "name""#,
     vec![],
+  )
+  .await?
+  .iter()
+  .map(RoleAgent::of)
+  .collect()
+}
+
+/// The declarations the service `declared_by` brought, by name.
+pub async fn service_declarations<C: ConnectionTrait>(
+  db: &C,
+  declared_by: &str,
+) -> Result<Vec<RoleAgent>, Fault> {
+  all(
+    db,
+    r#"SELECT * FROM "role_agents" WHERE "declared" = 1 AND "declared_by" = $1 ORDER BY "name""#,
+    vec![declared_by.into()],
+  )
+  .await?
+  .iter()
+  .map(RoleAgent::of)
+  .collect()
+}
+
+/// The seats given of the declaration `declaration`, by name.
+pub async fn given_of<C: ConnectionTrait>(db: &C, declaration: &str) -> Result<Vec<RoleAgent>, Fault> {
+  all(
+    db,
+    r#"SELECT * FROM "role_agents" WHERE "declared_from" = $1 AND "declared" = 0 ORDER BY "name""#,
+    vec![declaration.into()],
   )
   .await?
   .iter()
@@ -779,9 +814,13 @@ pub async fn shown_twin<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result
 /// declaration of the person's own links stands (docs/role-agents.md, 「The agents an account is given」); none where
 /// the platform declares no such agent.
 pub fn declaration_of<'a>(held: &'a [RoleAgent], role: &str) -> Option<&'a RoleAgent> {
-  held
-    .iter()
-    .find(|agent| agent.role == role && agent.declared && agent.enabled && agent.owner_unit.is_none())
+  held.iter().find(|agent| {
+    agent.role == role
+      && agent.declared
+      && agent.declared_by.is_none()
+      && agent.enabled
+      && agent.owner_unit.is_none()
+  })
 }
 
 /// The name an agent added with none is given, numbered among its owner's own agents of the role alone: a person's
@@ -896,6 +935,7 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
     place: Some(place.to_owned()),
     copied_from: Some(source.name.clone()),
     declared_from: None,
+    declared_by: None,
     withdrawn: false,
     added_at: crate::now_ms(),
     ..source.clone()
@@ -963,9 +1003,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "declared", "editable", "declared_from", "fixed", "locked",
-          "withdrawn", "mcp_off", "thinking_budget", "copied_from")
+          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -982,7 +1022,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "declared" = excluded."declared", "editable" = excluded."editable",
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
-         "copied_from" = excluded."copied_from""#,
+         "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -1018,6 +1058,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       (!agent.mcp_off.is_empty()).then(|| serde_json::to_string(&agent.mcp_off).unwrap_or_default()).into(),
       agent.thinking_budget.into(),
       agent.copied_from.clone().into(),
+      agent.declared_by.clone().into(),
     ],
   )
   .await?;

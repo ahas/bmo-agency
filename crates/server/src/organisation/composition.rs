@@ -40,6 +40,7 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     place: None,
     rest: true,
     declared: false,
+    declared_by: None,
     editable: true,
     fixed: Vec::new(),
     locked: false,
@@ -87,6 +88,7 @@ pub async fn compose(ground: &Ground, user: i64) -> Result<Vec<RoleAgent>, Refus
       || held.iter().any(|agent| {
         agent.role == role.role.name
           && agent.owner_account == Some(user)
+          && agent.declared_by.is_none()
           && agent.counted_place() == crate::queue::GLOBAL_PLACE
       })
     {

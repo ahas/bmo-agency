@@ -60,6 +60,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
     declares it as `ownerUnit`, and never both;
   - **whether it is a declaration,** `declared`, and for a declaration whether the people given an agent of it may
     change that agent, `editable`, on by default; an agent given of a declaration names it as `declaredFrom`;
+  - **the service that brought it,** `declaredBy`, none for a row of a person or a link: a declaration a service
+    brings, and the seats given of it, are that service's to make, change and remove (「The agents an account is
+    given」 below);
   - **the seat it was copied of,** `copiedFrom`, none for an agent that is no copy (「A seat copied into a
     place」 below);
   - **its name,** its key, kebab-case and fixed once the agent is added, which every reference names it by: an
@@ -520,6 +523,13 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 rest, so an unnamed run of its role may be let in on it while it asks for no item of its own
 (「The place a seat belongs to」, 「A seat at rest」). A road the role's line refuses is said
   to the log and left out. It answers the agents made; asked again, it makes none twice.
+- **A declaration a service brings stands apart from every link's.** `POST /declarations` with `declaredBy` (the
+  platform's own call alone) makes one under the name the caller gives, every group fixed, no unit's and locking
+  nothing: it is read at `GET /declarations?declaredBy=`, never in a link's list, supplies no seat to anyone and is no
+  template. `POST /declarations/{declarationName}/seats` gives it a seat for an account, or for none, named
+  `<declaration>-u<account>` or `<declaration>-p`: a seat of no place, so it takes only a run that names it by its
+  key, which a change of the declaration reaches and which is no person's own agent (it is not counted among theirs and
+  stops no composition). Removing the declaration removes its seats, refused 409 while one carries a run.
 - **A role off for a person takes no agent of theirs:** a member's `POST /role-agents` for it is refused 403
   `role-off`. Where the account service does not answer, the call is refused 503 `access-unchecked`.
 - **An agent given of a declaration follows it in the groups it holds fixed:** the person's change of a field of a
