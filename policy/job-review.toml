@@ -182,27 +182,55 @@ no_candidate = "{item} names model={model} for the {role} role, and no agent of 
 # `{item}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why it is not taken, and `{agents}`.
 no_candidate_untaken = "{item} names model={model} for the {role} role, and agents of that role run that model, but none of them is one this launch may take, so no launch can take it; it is never launched on another agent in its place. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}\n\nName a model an agent this launch may take runs with model=<model>, or one agent with agent=<name>, and call again; an agent switched off, or filed under an account this launch may not take, is the owner's to switch on or file again."
 
-# The stages every item's job runs in, in order (docs/job-review.md, 「Stages」): the supervisor writes the goal
-# and the background, the scout investigates, the coder works, and the verifier rules on the change. Each stage
-# names its role, the role its run holds where the item names no agent for it, and its examiner: `none` for a
-# stage that runs on, `orderer` for one its supervisor examines, and `verifier` for one whose own verdict is its
-# ruling. Each stage names its agent and model with the labels `agent-<key>` and `model-<key>` beside the item's
-# own `agent` and `model` (docs/repositories.md, 「An agent an item names」).
-[[stage]]
+# The pipeline every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
+# background, the scout investigates, the coder works, and the verifier rules on the change. It is a graph: each
+# node names its kind (`work` runs on once its turn said its step is done, `check` rules on the work by its own
+# verdict, `join` waits for every branch into it), the role its run holds where the item names no agent for it,
+# and the words its turn works by; a node with `repeat = "parts"` runs once for each part the investigation named.
+# Each edge is gone `always`, on `pass` or on `fail`, a `fail` edge with the most sendings back it may be gone on.
+# Each stage names its agent and model with the labels `agent-<key>` and `model-<key>` beside the item's own
+# `agent` and `model` (docs/repositories.md, 「An agent an item names」).
+[pipeline]
+name = "AHAS Dev"
+version = 1
+
+[[pipeline.node]]
 key = "investigation"
-role = "scout"
-examiner = "none"
-plan = "Settle where and how the goal is reached, deciding what shapes the change, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds. Leave to the implementation what it sees for itself as it writes. Write no code. What you hand a subagent you do not search again yourself."
-[[stage]]
+name = "Investigation"
+kind = "work"
+agent = "scout"
+instruction = "Settle where and how the goal is reached, deciding what shapes the change, and report it as the to-do list the implementation carries out: each step, the file or module it changes and, where it can be tested, the test that shows it holds. Leave to the implementation what it sees for itself as it writes. Write no code. What you hand a subagent you do not search again yourself."
+
+[[pipeline.node]]
 key = "implementation"
-role = "coder"
-examiner = "none"
-plan = "Do the work the goal asks, building on the investigation above, until every part of the goal holds. The verification stage checks it. Commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
-[[stage]]
+name = "Implementation"
+kind = "work"
+agent = "coder"
+repeat = "parts"
+instruction = "Do the work the goal asks, building on the investigation above, until every part of the goal holds. The verification stage checks it. Commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
+
+[[pipeline.node]]
 key = "verification"
-role = "verifier"
-examiner = "verifier"
-plan = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
+name = "Verification"
+kind = "check"
+agent = "verifier"
+instruction = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
+
+[[pipeline.edge]]
+from = "investigation"
+to = "implementation"
+when = "always"
+
+[[pipeline.edge]]
+from = "implementation"
+to = "verification"
+when = "always"
+
+[[pipeline.edge]]
+from = "verification"
+to = "implementation"
+when = "fail"
+max = 10
 
 # The check every report is examined by, with what it requires.
 [check]

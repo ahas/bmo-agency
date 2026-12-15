@@ -2,25 +2,87 @@
 
 use serde::Deserialize;
 
-/// Who rules on a stage's report as its turn ends (docs/job-review.md, 「Stages」): nobody, the stage running on
-/// on its word that it is done; the orderer, which examines it; or the verifier, whose own verdict is the ruling.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
+/// Who rules on a node's report as its turn ends (docs/job-review.md, 「Stages」): nobody, the job running on on
+/// its word that it is done; or the verifier, whose own verdict is the ruling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Examiner {
   None,
-  Orderer,
   Verifier,
 }
 
-/// One stage of the plan every job runs in: the key its labels name it by, the role its run holds, who rules on
-/// its report as it ends, and the words its turn works by (docs/job-review.md, 「Stages」).
+/// One pipeline: a named and versioned graph of nodes and the edges a job goes along between them.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Stage {
+pub struct Pipeline {
+  pub name: String,
+  pub version: i64,
+  pub node: Vec<Node>,
+  pub edge: Vec<Edge>,
+}
+
+impl Pipeline {
+  /// The node `key` names.
+  pub fn find(&self, key: &str) -> Option<&Node> {
+    self.node.iter().find(|node| node.key == key)
+  }
+}
+
+/// One node: the key its labels name it by, the name it is shown by, what it does, the role its run holds, and
+/// the words its turn works by.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Node {
   pub key: String,
-  pub role: String,
-  pub examiner: Examiner,
-  pub plan: String,
+  pub name: String,
+  pub kind: NodeKind,
+  pub agent: String,
+  pub instruction: String,
+  /// What the node runs once for each of; none for a node that runs once.
+  pub repeat: Option<Repeat>,
+}
+
+impl Node {
+  pub fn examiner(&self) -> Examiner {
+    match self.kind {
+      NodeKind::Work | NodeKind::Join => Examiner::None,
+      NodeKind::Check => Examiner::Verifier,
+    }
+  }
+}
+
+/// What a node does: works, rules on the work before it, or waits for every branch that leads into it.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum NodeKind {
+  Work,
+  Check,
+  Join,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Repeat {
+  /// Once for each part the investigation divided the work into.
+  Parts,
+}
+
+/// A way from one node to another, gone when the first ends as `when` says.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edge {
+  pub from: String,
+  pub to: String,
+  pub when: Condition,
+  /// How many sendings back the job may have had when a `fail` edge is gone along for the last time.
+  pub max: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Condition {
+  Always,
+  Pass,
+  Fail,
 }
 
 #[derive(Debug, Deserialize)]
@@ -147,9 +209,8 @@ pub struct JobReview {
   pub uncommitted_turn: String,
   /// A turn's prompt where the job's session could not be resumed.
   pub carried: String,
-  /// The stages every job runs in, in order: each its key, the role its run holds, who rules on its report, and
-  /// the words its turn works by (docs/job-review.md, 「Stages」).
-  pub stage: Vec<Stage>,
+  /// The pipeline every job runs in (docs/job-review.md, 「Stages」).
+  pub pipeline: Pipeline,
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
   /// is left and passes the work once the worker says nothing is.
   pub orderer_examines: bool,

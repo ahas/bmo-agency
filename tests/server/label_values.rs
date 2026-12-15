@@ -68,7 +68,7 @@ fn a_label_may_name_every_role_every_agent_on_or_off_every_model_a_road_names_an
     "by name and by provider, a road that names none adding nothing"
   );
   // Every stage names its own agent and model under the label its key names.
-  for stage in &policy::job_review::JOB_REVIEW.stage {
+  for stage in &policy::job_review::JOB_REVIEW.pipeline.node {
     assert_eq!(
       held[&agency_server::repositories::stage_agent_label(&stage.key)],
       held["agent"],
@@ -82,7 +82,7 @@ fn a_label_may_name_every_role_every_agent_on_or_off_every_model_a_road_names_an
       stage.key
     );
   }
-  assert_eq!(held.len(), 3 + 2 * policy::job_review::JOB_REVIEW.stage.len());
+  assert_eq!(held.len(), 3 + 2 * policy::job_review::JOB_REVIEW.pipeline.node.len());
 }
 
 #[tokio::test]
@@ -118,7 +118,7 @@ async fn each_key_is_put_to_the_job_service_once_and_again_only_where_it_changed
 
   assert_eq!(
     added.len(),
-    1 + policy::job_review::JOB_REVIEW.stage.len(),
+    1 + policy::job_review::JOB_REVIEW.pipeline.node.len(),
     "the agent keys alone are put again: {put:?}"
   );
 

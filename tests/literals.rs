@@ -2,7 +2,8 @@
 //! own documents, and no personal literal anywhere. The prompts are where Korean stands for the agents, since it
 //! is what they are told and answer in, and the store's tests keep copies of released prompts that hold it too; the README at the root comes in English, Korean, Japanese and Chinese;
 //! and the console's wording guide and the account service's and console's documents hold the Korean a person
-//! reads on the console. A personal literal is passed where it stands only as a public git dependency's address.
+//! reads on the console. A personal literal is passed where it stands only as a public git dependency's address
+//! or as part of the default pipeline's name.
 //!
 //! A personal literal is read off the machine the test runs on rather than written here, since a list of
 //! them would itself be one: the account's name where its home is a person's, the machine's host name and
@@ -199,6 +200,12 @@ fn holder_line(path: &Path, line: &str) -> bool {
   path == root().join("LICENSE") && line.starts_with("Copyright (c) ")
 }
 
+/// A line without the default pipeline's name: a product name the policy ships, which holds the account name of
+/// the machine of whoever chose it.
+fn without_pipeline_name(line: &str) -> String {
+  line.replace(&policy::job_review::JOB_REVIEW.pipeline.name, "")
+}
+
 #[test]
 fn no_file_holds_a_personal_literal() {
   let literals = personal();
@@ -209,7 +216,7 @@ fn no_file_holds_a_personal_literal() {
   for (path, text) in files(&folders) {
     for (index, line) in text.lines().enumerate().filter(|(_, line)| !holder_line(&path, line)) {
       for literal in &literals {
-        if !dependency_address(line, literal) && holds(line, literal) {
+        if !dependency_address(line, literal) && holds(&without_pipeline_name(line), literal) {
           found.push(format!("{}: {literal}", shown(&path, index + 1)));
         }
       }
