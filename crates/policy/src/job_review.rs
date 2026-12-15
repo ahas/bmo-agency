@@ -39,6 +39,9 @@ pub struct Node {
   pub instruction: String,
   /// What the node runs once for each of; none for a node that runs once.
   pub repeat: Option<Repeat>,
+  /// Whether the node's work ends in commits; such a node runs beside no other.
+  #[serde(default)]
+  pub commits: bool,
 }
 
 impl Node {
@@ -240,6 +243,8 @@ pub struct JobReview {
   pub live_check_chars: usize,
   /// How many parts one investigation may name.
   pub parts_most: usize,
+  /// The most seats one job holds at once for branches that run side by side.
+  pub branch_seats_most: usize,
   /// How many characters one part's words may hold.
   pub part_chars: usize,
   /// What the investigation is told of naming the parts its work divides into: `{parts_most}`.

@@ -169,6 +169,8 @@ live_check_chars = 600
 # How many parts one investigation may name, and how many characters one part's words may hold.
 parts_most = 8
 part_chars = 600
+# The most seats one job holds at once for branches that run side by side; a branch past them waits for one to end.
+branch_seats_most = 3
 # What the orderer is told back after it put a further instruction on an item, with the item's goal as the save
 # left it (`docs/api.md`, 「assignments and jobs」): the three judgements the save cannot make for it.
 rewrite_owes = "The goal as the save left it: {goal}. Three judgements follow, and none of them is the save's to make. The stage under way stands and is carried to its end, unless the instruction makes that stage's own step wrong: only then is the job stopped, and the stop is `agency/stop_job`. Work the instruction asks beyond the step under way is written behind the work as steps, or is filed as its own item. Where the goal above cannot hold what was asked without becoming a different work, that work is a new item and not a longer goal. A note tells a running job nothing of this and widens no step it is working."
@@ -189,6 +191,8 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 # and the words its turn works by; a node with `repeat = "parts"` runs once for each part the investigation named.
 # Each edge is gone `always`, on `pass` or on `fail`. A `fail` edge has `max`, the most times it may be taken: the
 # failed verdict after that goes to the supervisor as a question.
+# Several edges that are not `fail` leaving one node fork the job: the nodes they lead to run at once, each a branch
+# on a seat of its own, and meet at a `join`. A node with `commits = true` leaves commits and runs beside no other.
 # Each stage names its agent and model with the labels `agent-<key>` and `model-<key>` beside the item's own
 # `agent` and `model` (docs/repositories.md, 「An agent an item names」).
 [pipeline]
@@ -208,6 +212,7 @@ name = "Implementation"
 kind = "work"
 agent = "coder"
 repeat = "parts"
+commits = true
 instruction = "Do the work the goal asks, building on the investigation above, until every part of the goal holds. The verification stage checks it. Commit every change in its checkout before this turn ends: the close is handed over only for commits that stand, and work left outside a commit is sent back."
 
 [[pipeline.node]]

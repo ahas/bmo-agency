@@ -99,6 +99,22 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   a node repeated by parts, and, on a check node, how many times its `fail` edge was taken. `review_stage` is the
   running node's place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that
   stage.
+- **Edges that lead on together fork the job.** Where several edges that are not `fail` leave one node, the nodes
+  they lead to run at once, each a branch, and the branches meet at a `join` node. The join waits for every branch
+  and hands the node after it each branch's report under that branch's node name. While branches run, the job
+  stands at the join's stage.
+- **Each branch takes a seat of its own.** One job holds at most the policy's `branch_seats_most` of them at once,
+  and a branch past them waits for one to end. A job whose checkout stands on a linked machine does not fork,
+  and says why.
+- **A branch that fails ends the wait.** A branch fails where its check fails, or where a work node's turn ends
+  without the word that its step is done. The other running branches are stopped and the job goes along the failed
+  node's `fail` edge; where that edge is spent, or the node has none, the job puts a question to the supervisor.
+- **Only nodes that commit nothing run in parallel,** since branches share the job's checkout. A node whose
+  `commits` is set runs beside no other, and a graph that would run it so is refused with that reason, both as it
+  is saved and as it runs. A graph is refused as well where a node that two or more such edges lead into is not a
+  `join`, or a `join` has fewer than two; where branches meet anywhere but at their join; where a node with
+  `repeat` runs beside another; and where a `fail` edge of a node inside a branch leads anywhere but to the node
+  that forked it or one before.
 - **Each stage keeps the seat its own turn ran on:** the agent, the role it ran as and the road its turns went
   out on, written on the job under the stage's number as that stage settles its seat — the launch settles the
   first stage's, and the turn going out settles every one after it. A read of the job answers the plan's stages
