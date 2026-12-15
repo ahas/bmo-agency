@@ -109,6 +109,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **A branch that fails ends the wait.** A branch fails where its check fails, or where a work node's turn ends
   without the word that its step is done. The other running branches are stopped and the job goes along the failed
   node's `fail` edge; where that edge is spent, or the node has none, the job puts a question to the supervisor.
+  It then stands at the failed node, the other running branches waiting: a turn the review asks for works that
+  node, and once it ends the branches that were stopped go out again, or the job passes the join where every
+  branch is done. A stop of the job cancels every branch's run.
 - **Only nodes that commit nothing run in parallel,** since branches share the job's checkout. A node whose
   `commits` is set runs beside no other, and a graph that would run it so is refused with that reason, both as it
   is saved and as it runs. A graph is refused as well where a node that two or more such edges lead into is not a
@@ -562,7 +565,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **A job past its verification without its close goes on from the verification,** whether it ended, stopped or
   failed there. Its checkouts were given back, so nothing says the branch still holds the commit its review
   permitted: the verification is run again, and its pass hands the close over.
-- **The new job opens on the stage the stopped one stood at.** Its row takes the stopped job's plan, stage, parts,
+- **The new job opens on the stage the stopped one stood at,** or, where that stood within a fork, on the node
+  that forked it. Its row takes the stopped job's plan, stage, parts,
   finding, live checks and each node's `loops`, with the round at 1, and its `resumedFrom` names that job. It runs
   in the item's checkouts on the same job branch, so what was committed is there, and the stopped job's handoff
   stands ahead of its prompt.

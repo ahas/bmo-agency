@@ -3124,6 +3124,7 @@ service.
     409 `not-owner`;
   - an item with no live job is 404 `no-job`, a job already ended 409, and a job that kept no stage seats from its
     launch, or whose kept seats cannot be read, 409 `no-seats`;
+  - a job whose branches are running (`docs/job-review.md`, 「Stages」) is 409 `branches-under-way` until they join;
   - a stage the job has passed, or any stage once it stands at its final report, is 409 `stage-passed`; the
     `implementation` key stands for the implementation of every part, so it is taken while any part's is still
     to run;
