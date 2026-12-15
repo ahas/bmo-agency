@@ -610,7 +610,9 @@ performs.
   what stands of it now: `running` and `waiting`, how
   many of its runs go, seated runs among them, and wait, `provider`, the provider its next run goes out on, or null where none of its
   agents' roads can answer now or none names a road, and `waitingFor`, why its runs wait, or null, null too
-  while it follows the supervisor.
+  while it follows the supervisor. Both are judged on the switched-on agents' roads with each agent's owner's
+  logins, whoever reads, an agent's first road before any agent's fallback; `waitingFor` names each agent and why,
+  and a run's read keeps the agents its account reaches alone.
 - **`GET /roles/{roleName}?askedBy=<supervisor>` answers the role as a run that supervisor asks reads it,** for a
   caller that walks the role's seats itself with no slot (「sessions」): `askedBy`, the supervisor; `agents`, only
   the seats that supervisor's account may take, the account its row names, else the platform's seats of no account

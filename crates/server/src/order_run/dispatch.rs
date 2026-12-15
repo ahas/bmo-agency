@@ -790,19 +790,7 @@ async fn seats_on(
             break;
           }
 
-          let answered = match answers_now(ground, role, road, carrying, &mut judged).await? {
-            // An agent's road that answers but stands blocked for a refused access or a limit gives way to its
-            // fallback where it holds one; an outage block gives way to nothing.
-            Ok(()) if !agent.fallbacks.is_empty() && at + 1 < roads.len() => {
-              match clear_block(ground, road).await {
-                Some(why) => Err(Refused { why, clear: true }),
-                None => Ok(()),
-              }
-            }
-            answered => answered,
-          };
-
-          match answered {
+          match answers_in_list(ground, role, &roads, at, carrying, &mut judged).await? {
             Ok(()) => {
               if let (true, Some((road_words, why))) = (fallback, &before) {
                 fell_back = Some(format!(
@@ -946,6 +934,69 @@ async fn seats_on(
   }
 
   Ok(seats)
+}
+
+/// The road a run of the role could go out on now over its switched-on seats, each seat's roads walked with its own
+/// owner's logins and a fallback taken only where no seat's first road answers; else why every seat's roads cannot,
+/// each seat named (docs/api.md, 「roles」).
+pub async fn seat_answers(ground: &Ground, role: &AgentRole) -> Result<Result<Entry, String>, Fault> {
+  let mut judged: Vec<RoadJudged> = vec![];
+  let mut fallback: Option<Entry> = None;
+  let mut refused: Vec<String> = vec![];
+
+  for agent in role.agents.iter().filter(|agent| agent.enabled) {
+    let roads = agent.roads();
+
+    if roads.is_empty() {
+      continue;
+    }
+
+    let carrying = crate::supply::seat_logins(ground, agent).await;
+    let mut refusals: Vec<String> = vec![];
+
+    for (at, road) in roads.iter().enumerate() {
+      match answers_in_list(ground, role, &roads, at, carrying, &mut judged).await? {
+        Ok(()) if at == 0 => return Ok(Ok(road.clone())),
+        Ok(()) => {
+          fallback.get_or_insert_with(|| road.clone());
+          break;
+        }
+        Err(Refused { why, clear }) => {
+          refusals.push(why);
+
+          if !clear {
+            break;
+          }
+        }
+      }
+    }
+
+    refused.push(format!("{}: {}", agent.name, refusals.join("; on its own road, ")));
+  }
+
+  Ok(fallback.ok_or_else(|| refused.join("\n")))
+}
+
+// What the road at `at` of a seat's list answers: one that answers but stands blocked for a refused access or a
+// limit gives way to the road after it, where the list holds one; an outage block gives way to nothing.
+async fn answers_in_list(
+  ground: &Ground,
+  role: &AgentRole,
+  roads: &[Entry],
+  at: usize,
+  user: Carrying,
+  judged: &mut Vec<RoadJudged>,
+) -> Result<Result<(), Refused>, Fault> {
+  let answered = answers_now(ground, role, &roads[at], user, judged).await?;
+
+  if answered.is_ok()
+    && at + 1 < roads.len()
+    && let Some(why) = clear_block(ground, &roads[at]).await
+  {
+    return Ok(Err(Refused { why, clear: true }));
+  }
+
+  Ok(answered)
 }
 
 // A road's sentence, which runs over several lines, on one line as a log keeps it.

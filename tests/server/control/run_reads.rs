@@ -204,6 +204,21 @@ async fn a_supervisors_run_reads_its_own_accounts_rows_alone() {
     }
   }
 
+  // Seats on a road no login answers: the reasons a run reads name the seats its account reaches alone.
+  stood
+    .scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'claude-opus-5-5'"#,
+      vec![],
+    )
+    .await;
+
+  let (status, body) = stood.read("/roles/worker", None).await;
+  let why = body["waitingFor"].as_str().unwrap_or_default();
+
+  assert_eq!(status, 200, "{body}");
+  assert!(why.contains("worker-mine: ") && !why.contains("worker-theirs"), "{body}");
+
   let (status, body) = stood.read("/roles/worker?askedBy=other-bmo", None).await;
 
   assert_eq!((status, body["code"].as_str()), (422, Some("unknown-supervisor")), "{body}");

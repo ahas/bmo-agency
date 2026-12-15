@@ -999,3 +999,70 @@ async fn a_seat_is_copied_into_a_place_once_by_whoever_may_change_it() {
 
   assert_eq!(status, 422, "{refused}");
 }
+
+// A role's provider and its wait are judged on its seats' roads with each seat owner's logins, so a reader of no
+// account is told the road a run would go out on: a seat's first road before any seat's fallback, and where no
+// seat's road answers, why, seat by seat.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_wait_is_judged_with_its_seat_owners_logins_whoever_reads_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
+  crate::support::grounds::deepseek_road(home.path());
+  crate::support::rows::seats(scratch.db(), "producer", &[("claude-code", "claude-opus-5-5")]).await;
+  crate::support::grounds::deepseek_balance(
+    &crate::support::grounds::ground_on(scratch.db().clone(), home.path()),
+    5.0,
+  )
+  .await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+  let read = async || {
+    let (status, read) = ask(reqwest::Method::GET, port, "/roles/producer", None).await;
+
+    assert_eq!(status, 200, "{read}");
+    (read["provider"].clone(), read["waitingFor"].clone())
+  };
+
+  assert_eq!(read().await, (json!("claude-code"), Value::Null));
+
+  // The login moved to another owner, the seat's owner holds none.
+  scratch
+    .run(
+      r#"UPDATE "claude_accounts" SET "owner_account" = $1"#,
+      vec![(crate::support::grounds::SEED_OWNER + 1).into()],
+    )
+    .await;
+
+  let (provider, waiting_for) = read().await;
+
+  assert_eq!(provider, Value::Null);
+  assert!(
+    waiting_for.as_str().is_some_and(|why| why.starts_with("producer-01: ")),
+    "{waiting_for}"
+  );
+
+  // A seat's fallback stands for the role while no seat's first road answers.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash"}]'
+         WHERE "name" = 'producer-01'"#,
+      vec![],
+    )
+    .await;
+  assert_eq!(read().await, (json!("deepseek"), Value::Null));
+
+  // Another seat's first road goes before that fallback.
+  scratch
+    .run(
+      r#"INSERT INTO "role_agents" ("name", "role", "provider", "model", "owner_account")
+         VALUES ('producer-02', 'producer', 'claude-code', 'claude-opus-5-5', $1)"#,
+      vec![(crate::support::grounds::SEED_OWNER + 1).into()],
+    )
+    .await;
+  assert_eq!(read().await, (json!("claude-code"), Value::Null));
+}

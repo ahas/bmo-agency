@@ -24,7 +24,6 @@ use crate::order;
 use crate::order_run::dispatch;
 use crate::organisation::resources::Reach;
 use crate::places::Ground;
-use crate::road::{self, Ask, Row};
 use crate::seeds::released_prompts;
 use crate::text::length;
 use store::prompt_source::Slot;
@@ -69,13 +68,9 @@ pub fn bundle_view(name: &str) -> Value {
   json!({ "name": name, "code": name.replace('.', "-"), "label": ROLES.bundle_label(name) })
 }
 
-/// What stands of a role now for `user`, the one reading it, whose logins a road holding logins walks: how many of
-/// its runs go and wait, its active provider and why its runs wait.
-async fn standing(
-  ground: &Ground,
-  role: &AgentRole,
-  user: crate::control::claude_accounts::Carrying,
-) -> Result<Value, Refused> {
+/// What stands of a role now, whoever reads it: how many of its runs go and wait, its active provider and why its
+/// runs wait, the roads judged with the logins of each seat's owner.
+async fn standing(ground: &Ground, role: &AgentRole) -> Result<Value, Refused> {
   let count = |state: &'static str| {
     let db = &ground.db;
     let name = role.name.clone();
@@ -94,23 +89,15 @@ async fn standing(
   let running = count("active").await? + i64::try_from(seated).unwrap_or(i64::MAX);
   let waiting = count("waiting").await?;
 
-  // A role whose order is empty and on which no provider is forced has no road of its own: its runs go out
-  // on the asking supervisor's.
-  if role.order.follows_supervisor() && role.order.forced.is_none() {
-    return Ok(json!({
-      "running": running,
-      "waiting": waiting,
-      "provider": Value::Null,
-      "waitingFor": Value::Null,
-    }));
-  }
-
-  let resolution =
-    road::resolve(ground, &Ask::of(Row::Role(&role.name), &role.line, &role.order).carrying(user))
-      .await
-      .map_err(Refused::failed)?;
-  let provider = resolution.road().map(|road| road.provider.clone());
-  let waiting_for = provider.is_none().then(|| resolution.sentence());
+  // A role whose switched-on agents name no road has none of its own: its runs go out on the asking supervisor's.
+  let (provider, waiting_for) = if role.order.follows_supervisor() {
+    (None, None)
+  } else {
+    match dispatch::seat_answers(ground, role).await.map_err(Refused::failed)? {
+      Ok(road) => (Some(road.provider), None),
+      Err(why) => (None, Some(why)),
+    }
+  };
 
   Ok(json!({
     "running": running,
@@ -134,7 +121,6 @@ pub async fn view(
   ground: &Ground,
   role: &AgentRole,
   released: &BTreeMap<Slot, String>,
-  user: crate::control::claude_accounts::Carrying,
 ) -> Result<Value, Refused> {
   let seats = super::role_agents::Standing::of_role(ground, &role.name).await?;
   let prompts = agent_roles::provider_prompts(&ground.db, &role.name).await?;
@@ -176,7 +162,7 @@ pub async fn view(
       .collect::<Vec<_>>(),
   });
 
-  if let (Some(shown), Value::Object(now)) = (shown.as_object_mut(), standing(ground, role, user).await?) {
+  if let (Some(shown), Value::Object(now)) = (shown.as_object_mut(), standing(ground, role).await?) {
     shown.extend(now);
   }
 
@@ -512,14 +498,12 @@ impl Route for RoleList {
   const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
     let acting = Acting::of(&call).await?;
-    let user = crate::control::claude_accounts::Carrying::from(acting.person());
     let mut roles = vec![];
     let released = released_prompts(&Trees::of(call.ground()).code);
 
     for role in agent_roles::every(call.store()).await? {
-      let mut shown = view(call.ground(), &role, &released, user).await?;
+      let mut shown = view(call.ground(), &role, &released).await?;
 
       if !call.bearer().is_service() {
         keep_reached(call.ground(), acting, &role, &mut shown).await?;
@@ -550,13 +534,11 @@ impl Route for RoleRead {
   const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
-    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
     let acting = Acting::of(&call).await?;
-    let user = crate::control::claude_accounts::Carrying::from(acting.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
-    let mut shown = view(call.ground(), &role, &released, user).await?;
+    let mut shown = view(call.ground(), &role, &released).await?;
 
     if let Some(asked_by) = call.query("askedBy").filter(|name| !name.trim().is_empty()) {
       let asker = crate::asker::Asker::named(call.store(), asked_by.trim()).await?;
@@ -605,6 +587,17 @@ async fn keep_reached(
     agents.retain(|agent| agent["name"].as_str().is_some_and(|name| reached.contains(&name)));
   }
 
+  // The reasons a role waits for name its seats, so they are told of the reached ones alone.
+  if reached.len() < role.agents.len() && !shown["waitingFor"].is_null() {
+    let mut narrowed = role.clone();
+
+    narrowed.agents.retain(|agent| reached.contains(&agent.name.as_str()));
+
+    let answers = dispatch::seat_answers(ground, &narrowed).await.map_err(Refused::failed)?;
+
+    shown["waitingFor"] = json!(answers.err().filter(|why| !why.is_empty()));
+  }
+
   Ok(())
 }
 
@@ -635,9 +628,6 @@ impl Route for RoleCreate {
   const PATH: &'static str = "/roles";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
-    let user =
-      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let body = call.body().await?;
     let words = &CONTROL_WORDS.agent_roles;
     let name = body.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -691,7 +681,7 @@ impl Route for RoleCreate {
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
 
-    Ok(answer(StatusCode::CREATED, view(call.ground(), &role, &released, user).await?))
+    Ok(answer(StatusCode::CREATED, view(call.ground(), &role, &released).await?))
   }
 }
 
@@ -706,9 +696,6 @@ impl Route for RoleChange {
   const PATH: &'static str = "/roles/{roleName}";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
-    let user =
-      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let Some(held) = agent_roles::named(call.store(), &name).await? else {
@@ -780,7 +767,7 @@ impl Route for RoleChange {
     }
 
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
-    let mut shown = view(call.ground(), &role, &released, user).await?;
+    let mut shown = view(call.ground(), &role, &released).await?;
 
     // The branch the change takes for the role's runs going now (docs/change-branches.md).
     if !crate::role_agents::carrying(call.store(), &name).await?.is_empty() {
@@ -802,9 +789,6 @@ impl Route for RoleMove {
   const PATH: &'static str = "/roles/{roleName}/move";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    // A role's standing is judged for the person the call acts for, whose logins its roads walk.
-    let user =
-      crate::control::claude_accounts::Carrying::from(crate::access::Acting::of(&call).await?.person());
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let body = call.body().await?;
     let mut names: Vec<String> =
@@ -841,7 +825,7 @@ impl Route for RoleMove {
     let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
 
-    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released, user).await?))
+    Ok(answer(StatusCode::OK, view(call.ground(), &role, &released).await?))
   }
 }
 
