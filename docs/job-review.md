@@ -112,6 +112,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   It then stands at the failed node, the other running branches waiting: a turn the review asks for works that
   node, and once it ends the branches that were stopped go out again, or the job passes the join where every
   branch is done. A stop of the job cancels every branch's run.
+- **A node names the agent its run takes in one of two ways,** or neither, so that its `agent` role alone
+  stands. `seat` is an agent of the deployment by its key or label, as an item's `agent=` label names one
+  (`docs/role-agents.md`, 「Which agent a run takes」). `declare` is an agent the node holds in itself: its
+  `prompt`, `provider`, `model` and, where it needs one, `effort`; the pipeline registers it with the agency as a
+  declaration of its own and takes it a seat. A node never names both, and a `join` names neither.
 - **Only nodes that commit nothing run in parallel,** since branches share the job's checkout. A node whose
   `commits` is set runs beside no other, and a graph that would run it so is refused with that reason, both as it
   is saved and as it runs. A graph is refused as well where a node that two or more such edges lead into is not a

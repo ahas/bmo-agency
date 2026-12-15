@@ -17,6 +17,7 @@ mod gateway;
 mod handoff;
 mod job_checks;
 mod job_handoff;
+mod job_nodes;
 mod job_notices;
 mod keepalive;
 mod machine_room;

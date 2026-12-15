@@ -394,6 +394,17 @@ pub struct DeleteRoomHoldingQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ListDeclarationsQuery {
+  /// the unit whose declarations are read; none for the platform's
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub unit: Option<i64>,
+  /// the service whose declarations are read, by the platform's own call alone
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub declared_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListAssignmentsQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub holder_name: Option<String>,
@@ -1240,6 +1251,43 @@ impl AgencyClient {
           .request(Method::POST, &["role-agents", agent_name, "roads", &position, "move"])
           .json(body),
       )
+      .await
+  }
+
+  /// `GET /declarations`: The declarations of a unit, of the platform where none is named, or of a service.
+  pub async fn list_declarations(&self, query: &ListDeclarationsQuery) -> Answer<Declarations> {
+    self.answered(self.request(Method::GET, &["declarations"]).query(query)).await
+  }
+
+  /// `POST /declarations`: Declare an agent for a unit's people or the platform's, or for a service that brings it.
+  pub async fn create_declaration(&self, body: &DeclarationAsk) -> Answer<RoleAgent> {
+    self.answered(self.request(Method::POST, &["declarations"]).json(body)).await
+  }
+
+  /// `PATCH /declarations/{declarationName}`: Change any field of a declaration, laid on the agents given of it where it is fixed.
+  pub async fn change_declaration(
+    &self,
+    declaration_name: &str,
+    body: &RoleAgentChange,
+  ) -> Answer<RoleAgent> {
+    self
+      .answered(self.request(Method::PATCH, &["declarations", declaration_name]).json(body))
+      .await
+  }
+
+  /// `DELETE /declarations/{declarationName}`: Remove a declaration; the agents given of it stand on as their people's own, or go with it where a service brought it.
+  pub async fn remove_declaration(&self, declaration_name: &str) -> Answer<()> {
+    self.nothing(self.request(Method::DELETE, &["declarations", declaration_name])).await
+  }
+
+  /// `POST /declarations/{declarationName}/seats`: Give a service's declaration a seat for an account, answering the seat already there where one stands.
+  pub async fn declaration_seat(
+    &self,
+    declaration_name: &str,
+    body: &DeclarationSeatAsk,
+  ) -> Answer<RoleAgent> {
+    self
+      .answered(self.request(Method::POST, &["declarations", declaration_name, "seats"]).json(body))
       .await
   }
 

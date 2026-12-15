@@ -2539,10 +2539,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The declarations of a unit, or of the platform where none is named. */
+        /** The declarations of a unit, of the platform where none is named, or of a service. */
         get: operations["declarations"];
         put?: never;
-        /** Declare an agent for a unit's people or the platform's. */
+        /** Declare an agent for a unit's people or the platform's, or for a service that brings it. */
         post: operations["createDeclaration"];
         delete?: never;
         options?: never;
@@ -2560,12 +2560,29 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a declaration; the agents given of it stand on as their people's own. */
+        /** Remove a declaration; the agents given of it stand on as their people's own, or go with it where a service brought it. */
         delete: operations["deleteDeclaration"];
         options?: never;
         head?: never;
         /** Change any field of a declaration, laid on the agents given of it where it is fixed. */
         patch: operations["changeDeclaration"];
+        trace?: never;
+    };
+    "/declarations/{declarationName}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a service's declaration a seat for an account, answering the seat already there where one stands. */
+        post: operations["createDeclarationSeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/withheld-models": {
@@ -8025,6 +8042,12 @@ export interface components {
             /** @description the declaration an agent was given of, null for one given of none */
             declaredFrom?: string | null;
             /**
+             * @description the service that brought a declaration, or a seat given of one, and removes it; null for a row of a link or of
+             *     a person
+             * @default null
+             */
+            declaredBy: string | null;
+            /**
              * @description the seat it was copied of into its place, or null where it is no copy
              * @default null
              */
@@ -8346,11 +8369,18 @@ export interface components {
             /** @description Each declaration, the oldest first, in the order people's seats are numbered by. */
             items: components["schemas"]["RoleAgent"][];
         };
-        /** @description A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes. */
+        /**
+         * @description A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes;
+         *     or, for a service's own (`declaredBy`, the platform's own call alone), the `name` it is made under.
+         */
         DeclarationAsk: {
             /** Format: int64 */
             unit?: number | null;
             role: string;
+            /** @description the service bringing the declaration, which removes it; the declaration belongs to no link and needs `name` */
+            declaredBy?: string | null;
+            /** @description the declaration's key, kebab-case, which a service's declaration is made under; a link's is named by the service */
+            name?: string | null;
             /**
              * @description the name a screen shows it by, unique among its owner's agents, at most 64 characters; null shows it by its
              *     key. Renaming an agent is changing this; its key never changes.
@@ -8447,6 +8477,14 @@ export interface components {
              *     now; null gives its role's setting back
              */
             followsAsker?: boolean | null;
+        };
+        /** @description DeclarationSeatAsk: the account a service's declaration is given a seat for, or null for a run of no account. */
+        DeclarationSeatAsk: {
+            /**
+             * Format: int64
+             * @default null
+             */
+            ownerAccount: number | null;
         };
         /** @description The models the chain withholds for a unit or a person, every provider the build carries. */
         WithheldModels: {
@@ -16672,6 +16710,7 @@ export interface operations {
         parameters: {
             query?: {
                 unit?: number;
+                declaredBy?: string;
             };
             header?: never;
             path?: never;
@@ -16742,6 +16781,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["AccessUnchecked"];
         };
     };
@@ -16762,6 +16802,45 @@ export interface operations {
         responses: {
             /** @description Answered. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    createDeclarationSeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declarationName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclarationSeatAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAgent"];
+                };
+            };
+            /** @description Answered. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

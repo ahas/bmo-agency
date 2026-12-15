@@ -557,10 +557,11 @@ performs.
 | DELETE | `/role-agents/{agentName}/roads/{position}` | Remove one road of an agent's list. |
 | POST | `/role-agents/{agentName}/roads/{position}/move` | Move one road of an agent's list to another position. |
 | POST | `/composed-agents/{ownerAccount}` | Make a person's agents as the declarations standing for them give. |
-| GET | `/declarations` | The declarations of a unit (`unit`) or of the platform (no `unit`). |
-| POST | `/declarations` | Declare an agent for a unit's people or the platform's. |
+| GET | `/declarations` | The declarations of a unit (`unit`), of the platform (no `unit`) or of a service (`declaredBy`). |
+| POST | `/declarations` | Declare an agent for a unit's people or the platform's, or for a service that brings it (`declaredBy`). |
 | PATCH | `/declarations/{declarationName}` | Change any field of a declaration, laid on the agents given of it where it is fixed. |
-| DELETE | `/declarations/{declarationName}` | Remove a declaration; the agents given of it stand on as their people's own. |
+| DELETE | `/declarations/{declarationName}` | Remove a declaration; the agents given of it stand on as their people's own, or go with it where a service brought it. |
+| POST | `/declarations/{declarationName}/seats` | Give a service's declaration a seat for an account, answering the seat already there where one stands. |
 
 - **The agents an account is given** are `docs/role-agents.md`, 「The agents an account is given」: the agents
   made by the deployment's own call alone, and a role off for a member refused their `POST /role-agents` with 403
@@ -585,6 +586,17 @@ performs.
   stand as the declarations now give them (`docs/role-agents.md`, 「The agents an account is given」). A name that is no declaration is 404.
 - **`DELETE /declarations/{declarationName}`** removes it, answering 204. The agents given of it stay their people's,
   naming it no more, and the declarations standing for its role now reach its people as a change does.
+- **A service brings declarations of its own** (`docs/role-agents.md`, 「What an agent row holds」), by the
+  platform's own call alone, each row marked `declaredBy`, which belongs to no link and supplies no seat to anyone:
+  - `GET /declarations?declaredBy=<service>` answers that service's declarations;
+  - `POST /declarations` with `declaredBy` and `name`, the key the service makes it under, then `role` and the agent
+    fields; it refuses `unit` and `locked` 422, fixes every group, and answers 201;
+  - `PATCH` changes it as any declaration and lays the change on every seat given of it;
+  - `DELETE` removes it with every seat given of it, refused 409 `conflict` while one of them carries a run;
+  - `POST /declarations/{declarationName}/seats` takes `ownerAccount`, a login account's id or null, and answers 201
+    with the seat it made, or 200 with the one already there. The seat is named `<declaration>-u<account>`, or
+    `<declaration>-p` for none, holds no place and rests, so it takes only a run that names it by its key. A
+    declaration of a link is refused 422.
 
 - **The roles are the store's rows** (`docs/agent-roles.md`, 「What a role row holds」), and these routes are
   the one way to change them.

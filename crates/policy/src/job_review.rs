@@ -42,6 +42,25 @@ pub struct Node {
   /// Whether the node's work ends in commits; such a node runs beside no other.
   #[serde(default)]
   pub commits: bool,
+  /// An agent of the deployment the node's run takes, by its key or label (docs/role-agents.md, 「Which agent a
+  /// run takes」); none for a node that takes the role's own.
+  #[serde(default)]
+  pub seat: Option<String>,
+  /// An agent the node declares in itself, which the pipeline registers with the agency as its own declaration;
+  /// none for a node that declares none. A node names a `seat` or declares one, never both.
+  #[serde(default)]
+  pub declare: Option<NodeAgent>,
+}
+
+/// An agent declared inside a node: the instructions it takes beside its role's, and the road it runs on.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodeAgent {
+  pub prompt: String,
+  pub provider: String,
+  pub model: String,
+  #[serde(default)]
+  pub effort: Option<String>,
 }
 
 impl Node {

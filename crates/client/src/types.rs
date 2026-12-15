@@ -1304,15 +1304,30 @@ pub struct Declarations {
   pub items: Vec<RoleAgent>,
 }
 
-/// A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes.
+/// A declaration made: the unit declaring it, none for the platform's, its role, and the fields an agent's add takes;
+/// or, for a service's own (`declaredBy`, the platform's own call alone), the `name` it is made under.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DeclarationAsk {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub unit: Option<i64>,
   pub role: String,
+  /// the service bringing the declaration, which removes it; the declaration belongs to no link and needs `name`
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub declared_by: Option<String>,
+  /// the declaration's key, kebab-case, which a service's declaration is made under; a link's is named by the service
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
   #[serde(flatten)]
   pub fields: RoleAgentChange,
+}
+
+/// DeclarationSeatAsk: the account a service's declaration is given a seat for, or null for a run of no account.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclarationSeatAsk {
+  #[serde(default)]
+  pub owner_account: Option<i64>,
 }
 
 /// One model of a provider as the chain stands for a subject: whether a link withholds it, and the outermost
@@ -5305,6 +5320,10 @@ pub struct RoleAgent {
   /// the declaration an agent was given of, null for one given of none
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared_from: Option<String>,
+  /// the service that brought a declaration, or a seat given of one, and removes it; null for a row of a link or of
+  /// a person
+  #[serde(default)]
+  pub declared_by: Option<String>,
   /// the seat it was copied of into its place, or null where it is no copy
   #[serde(default)]
   pub copied_from: Option<String>,
