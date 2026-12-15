@@ -90,7 +90,8 @@ async fn standing(
       .map(|row| row.and_then(|row| row.try_get::<i64>("", "count").ok()).unwrap_or(0))
     }
   };
-  let running = count("active").await?;
+  let seated = ground.sessions.seated_runs().iter().filter(|run| run.role == role.name).count();
+  let running = count("active").await? + i64::try_from(seated).unwrap_or(i64::MAX);
   let waiting = count("waiting").await?;
 
   // A role whose order is empty and on which no provider is forced has no road of its own: its runs go out
@@ -135,7 +136,7 @@ pub async fn view(
   released: &BTreeMap<Slot, String>,
   user: crate::control::claude_accounts::Carrying,
 ) -> Result<Value, Refused> {
-  let seats = super::role_agents::Standing::of_role(&ground.db, &role.name).await?;
+  let seats = super::role_agents::Standing::of_role(ground, &role.name).await?;
   let prompts = agent_roles::provider_prompts(&ground.db, &role.name).await?;
   let marks = agent_roles::provider_prompt_marks(&ground.db, &role.name).await?;
   let differing = |provider: &str, text: &str| {

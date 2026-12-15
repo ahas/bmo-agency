@@ -55,16 +55,8 @@ fn append(place: &Place, line: Value) {
   writeln!(file, "{line}").unwrap();
 }
 
-// The turn a process before the server sent under `key` and its program took: kept in flight, its program
-// standing and its record naming it as it begun.
-async fn left_in_flight(
-  scratch: &Scratch,
-  place: &Place,
-  program: &Program,
-  turn: i64,
-  run: &str,
-  key: &str,
-) {
+// A turn's program as it took the turn: standing, its record naming the turn as it began.
+fn took(place: &Place, program: &Program, run: &str) {
   let identity = agent_host::identity::ProcessIdentity::of(program.0.id() as i32).unwrap();
 
   std::fs::create_dir_all(&place.path).unwrap();
@@ -75,6 +67,18 @@ async fn left_in_flight(
     .to_string(),
   )
   .unwrap();
+  append(place, json!({ "kind": "start", "id": "w", "name": run, "title": "a turn", "at": 1 }));
+}
+
+// The turn a process before the server sent under `key` and its program took, kept in flight.
+async fn left_in_flight(
+  scratch: &Scratch,
+  place: &Place,
+  program: &Program,
+  turn: i64,
+  run: &str,
+  key: &str,
+) {
   keep(
     scratch.db(),
     &InFlight {
@@ -86,11 +90,12 @@ async fn left_in_flight(
       chat_id: Some(5),
       ledger: None,
       job: None,
+      seat: None,
       started_at: now_ms() - 1_000,
     },
   )
   .await;
-  append(place, json!({ "kind": "start", "id": "w", "name": run, "title": "a turn", "at": 1 }));
+  took(place, program, run);
 }
 
 // The program writes the turn's answer and its end.
@@ -308,5 +313,51 @@ async fn a_kill_under_a_keyed_send_and_a_stream_leaves_cuts_both_resume_on_the_n
   assert_eq!(
     (ended["data"]["turn"].as_i64(), ended["data"]["key"].as_str()),
     (Some(44), Some("round-8"))
+  );
+}
+
+// A role session holding no slot keeps its seat across a restart while its turn goes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_role_session_still_shows_on_its_seat() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let place = Place::of(&home.path().join("data"), "apart-producer-run-1");
+  let program = Program::stand();
+  let row = json!({ "role": "producer", "provider": "deepseek", "model": "deepseek-flash",
+                    "inboxTurn": { "name": "apart-turn" } });
+
+  crate::support::rows::seats(scratch.db(), "producer", &[("deepseek", "deepseek-flash")]).await;
+  store::run(
+    scratch.db(),
+    r#"INSERT INTO "agent_executions" ("id", "body") VALUES ('e-1', $1)"#,
+    vec![row.to_string().into()],
+  )
+  .await
+  .unwrap();
+  keep(
+    scratch.db(),
+    &InFlight {
+      session: "producer@run:1".into(),
+      turn: 43,
+      run: "apart-turn".into(),
+      key: None,
+      agent: "producer".into(),
+      chat_id: None,
+      ledger: None,
+      job: None,
+      seat: Some("producer-01".into()),
+      started_at: now_ms() - 1_000,
+    },
+  )
+  .await;
+  took(&place, &program, "apart-turn");
+
+  let server = server(home.path(), &scratch);
+  let (status, role) = read(server.port, "/roles/producer").await;
+
+  assert_eq!(
+    (status, role["agents"][0]["carries"].as_bool(), role["running"].as_i64()),
+    (200, Some(true), Some(1)),
+    "{role}"
   );
 }

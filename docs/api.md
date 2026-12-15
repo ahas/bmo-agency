@@ -608,7 +608,7 @@ performs.
   `providerPromptsDiffering`, the providers whose prompt of the role is the release's and those whose text
   differs from what the release gives them now; and
   what stands of it now: `running` and `waiting`, how
-  many of its runs go and wait, `provider`, the provider its next run goes out on, or null where none of its
+  many of its runs go, seated runs among them, and wait, `provider`, the provider its next run goes out on, or null where none of its
   agents' roads can answer now or none names a road, and `waitingFor`, why its runs wait, or null, null too
   while it follows the supervisor.
 - **`GET /roles/{roleName}?askedBy=<supervisor>` answers the role as a run that supervisor asks reads it,** for a
@@ -659,7 +659,7 @@ performs.
   asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
-  own setting or its role's, `carries`, whether a run stands let in on it now, `busy`, whether it takes no other run now as a launch reads it, a
+  own setting or its role's, `carries`, whether a run stands let in on it now or a seated run stands on it (`docs/role-agents.md`, 「When an agent is busy」), `busy`, whether it takes no other run now as a launch reads it, a
   job of it standing in the machine's turn leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
   (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor`, an empty
   list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
@@ -1564,13 +1564,17 @@ none was named. A request answers `account`, the account it belongs to: its aski
 or null for the deployment's own (`docs/role-slots.md`, 「Accounts」).
 
 `GET /slots` answers `items`, for every role its `role`, `maxConcurrent`, `active`, `reserved` and `waiting`, and
-`runs`, each active run: its `token`, `role`, `path`, `provider`, `model`, `source` and `since` in epoch
-milliseconds; `agent`, the agent of the role it was let in on (`docs/role-agents.md`), or null where none is
-named; `place`, the place of that agent, or null where none is named or it is of no place; `session`, the role session it is bound to, or null; `runName`, the run a binding named where one
-did since the slot's last start, else for a slot bound to a role session the run name of that session's
-running turn, null while no turn runs, and for any other slot the child it is bound to, null until bound;
-`jobId`, the job whose run it is where its source is `job`, else null; and `title`. A screen opens a tile's
-log by its job's where `jobId` is named, else by its `runName` where it stands, else by its `session`.
+`runs`, each active run and each seated run: its `token`, `role`, `path`, `provider`, `model`, `source` and
+`since` in epoch milliseconds; `agent`, the agent of the role it was let in on (`docs/role-agents.md`), or null
+where none is named; `place`, the place of that agent, or null where none is named or it is of no place;
+`session`, the role session it is bound to, or null; `runName`, the run a binding named where one did since the
+slot's last start, else for a slot bound to a role session the run name of that session's running turn, null
+while no turn runs, and for any other slot the child it is bound to, null until bound; `jobId`, the job whose run
+it is where its source is `job`, else null; and `title`. A screen opens a tile's log by its job's where `jobId`
+is named, else by its `runName` where it stands, else by its `session`. A seated run is a role session still open
+on a seat it was started on with no slot (`docs/role-agents.md`, 「When an agent is busy」), which `active` does
+not count: its `token`, `since`, `jobId` and `title` are null, its `source` is the line it stands on, `path` its
+working folder and `runName` the run of its running turn, null between turns.
 
 `DELETE /slot-requests` takes `owner` in its query and gives back everything that owner holds, each request
 and reservation kept with `outcome` where the query names one (`docs/role-slots.md`, 「An owner's release」):

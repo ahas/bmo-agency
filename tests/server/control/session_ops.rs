@@ -933,8 +933,8 @@ async fn a_roles_run_that_names_no_slot_is_refused_by_its_seat_its_road_or_its_r
   );
 }
 
-// A role's session started with no slot goes by its role's name, not the agent it names as its seat, and
-// stands on that seat's road.
+// A role's session started with no slot goes by its role's name, not the agent it names as its seat, stands
+// on that seat's road, and shows on the seat without a lease for as long as it stands.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_roles_session_started_with_no_slot_goes_by_its_roles_name_on_its_seats_road() {
   let scratch = Scratch::new().await;
@@ -970,6 +970,58 @@ async fn a_roles_session_started_with_no_slot_goes_by_its_roles_name_on_its_seat
     (started["provider"].as_str(), started["model"].as_str()),
     (Some("deepseek"), Some("deepseek-flash")),
     "the run goes out on the seat's road: {started}"
+  );
+
+  let client = reqwest::Client::new();
+  let base = format!("http://127.0.0.1:{}", server.port);
+  let read = async |path: &str| -> Value {
+    let request = client.get(format!("{base}{path}")).bearer_auth(token);
+
+    request.send().await.unwrap().json().await.unwrap()
+  };
+  let role = read("/roles/producer").await;
+
+  assert_eq!(
+    (
+      role["agents"][0]["name"].as_str(),
+      role["agents"][0]["carries"].as_bool(),
+      role["running"].as_i64()
+    ),
+    (Some("producer-01"), Some(true), Some(1)),
+    "{role}"
+  );
+
+  let listed = read("/role-agents?role=producer").await;
+
+  assert_eq!(listed["items"][0]["carries"], json!(true), "{listed}");
+
+  let slots = read("/slots").await;
+  let producer = slots["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|item| item["role"] == "producer")
+    .unwrap();
+  let run = &producer["runs"][0];
+
+  assert_eq!(producer["active"], json!(0), "it holds no slot: {producer}");
+  assert_eq!(
+    (&run["agent"], &run["session"], &run["token"]),
+    (&json!("producer-01"), &started["id"], &Value::Null),
+    "{producer}"
+  );
+
+  let id = started["id"].as_str().unwrap();
+  let ended = client.delete(format!("{base}/sessions/{id}")).bearer_auth(token).send().await.unwrap();
+
+  assert!(ended.status().is_success(), "{}", ended.status());
+
+  let role = read("/roles/producer").await;
+
+  assert_eq!(
+    (role["agents"][0]["carries"].as_bool(), role["running"].as_i64()),
+    (Some(false), Some(0)),
+    "{role}"
   );
 }
 

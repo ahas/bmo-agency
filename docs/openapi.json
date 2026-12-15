@@ -30330,7 +30330,12 @@
         "type": "object",
         "properties": {
           "token": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the slot's token, null for a seated run",
+            "default": null
           },
           "role": {
             "type": "string"
@@ -30418,7 +30423,7 @@
           "jobId",
           "title"
         ],
-        "description": "SlotRun: one run let in on a role's slot."
+        "description": "SlotRun: one run let in on a role's slot, or one seated run that holds none."
       },
       "SlotRequestPage": {
         "type": "object",

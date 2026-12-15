@@ -31,8 +31,9 @@ fn unknown(name: &str) -> Refused {
   )
 }
 
-/// What stands of the agents a view answers now: the agents a slot request stands let in on, and the agents that take
-/// no other run, as a launch reads them (docs/role-agents.md, 「When an agent is busy」).
+/// What stands of the agents a view answers now: the agents a slot request stands let in on or a seated run stands
+/// on, and the agents that take no other run, as a launch reads them (docs/role-agents.md, 「When an agent is
+/// busy」).
 #[derive(Default)]
 pub struct Standing {
   carrying: Vec<String>,
@@ -41,18 +42,27 @@ pub struct Standing {
 
 impl Standing {
   /// The standing of one role's agents.
-  pub async fn of_role<C: sea_orm::ConnectionTrait>(db: &C, role: &str) -> Result<Self, store::Fault> {
+  pub async fn of_role(ground: &Ground, role: &str) -> Result<Self, store::Fault> {
+    let mut carrying = role_agents::carrying(&ground.db, role).await?;
+    let seated = ground.sessions.seated_runs().into_iter().filter(|run| run.role == role);
+
+    carrying.extend(seated.map(|run| run.seat));
+
     Ok(Self {
-      carrying: role_agents::carrying(db, role).await?,
-      busy: crate::agent_capacity::carried(db, None).await?.full(),
+      carrying,
+      busy: crate::agent_capacity::carried(&ground.db, None).await?.full(),
     })
   }
 
   /// The standing of every agent.
-  pub async fn every<C: sea_orm::ConnectionTrait>(db: &C) -> Result<Self, store::Fault> {
+  pub async fn every(ground: &Ground) -> Result<Self, store::Fault> {
+    let mut carrying = role_agents::carrying_any(&ground.db).await?;
+
+    carrying.extend(ground.sessions.seated_runs().into_iter().map(|run| run.seat));
+
     Ok(Self {
-      carrying: role_agents::carrying_any(db).await?,
-      busy: crate::agent_capacity::carried(db, None).await?.full(),
+      carrying,
+      busy: crate::agent_capacity::carried(&ground.db, None).await?.full(),
     })
   }
 }
@@ -555,7 +565,7 @@ impl Route for RoleAgentList {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call).await?;
     let role = call.query("role");
-    let standing = Standing::every(call.store()).await?;
+    let standing = Standing::every(call.ground()).await?;
     let following: Vec<String> = agent_roles::every(call.store())
       .await?
       .into_iter()
@@ -611,7 +621,7 @@ impl Route for RoleAgentRead {
     let follows = agent_roles::named(call.store(), &agent.role)
       .await?
       .is_some_and(|role| role.follows_asker);
-    let standing = Standing::of_role(call.store(), &agent.role).await?;
+    let standing = Standing::of_role(call.ground(), &agent.role).await?;
 
     Ok(answer(StatusCode::OK, view(&agent, follows, &standing)))
   }
@@ -758,7 +768,7 @@ impl Route for RoleAgentCopy {
     }
 
     let status = if made { StatusCode::CREATED } else { StatusCode::OK };
-    let standing = Standing::of_role(db, &copy.role).await?;
+    let standing = Standing::of_role(call.ground(), &copy.role).await?;
 
     Ok(answer(status, view(&copy, role.follows_asker, &standing)))
   }
@@ -803,7 +813,7 @@ impl Route for RoleAgentChange {
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 
-    let mut shown = view(&agent, role.follows_asker, &Standing::of_role(db, &agent.role).await?);
+    let mut shown = view(&agent, role.follows_asker, &Standing::of_role(call.ground(), &agent.role).await?);
 
     // The branch the change takes for the run it carries (docs/change-branches.md).
     if shown["carries"] == json!(true) {
@@ -1035,15 +1045,15 @@ pub fn roads_set(agent: &mut RoleAgent, roads: Vec<order::Entry>) {
 // The agent written with its roads changed, answered as the routes answer an agent, with the branch its running
 // work takes (docs/change-branches.md).
 async fn roads_written(
-  db: &sea_orm::DatabaseConnection,
+  ground: &Ground,
   events: &crate::events::Bus,
   role: &AgentRole,
   agent: &RoleAgent,
 ) -> Result<Response, Refused> {
-  role_agents::write(db, agent).await?;
-  seats_changed(db, events, &agent.role).await?;
+  role_agents::write(&ground.db, agent).await?;
+  seats_changed(&ground.db, events, &agent.role).await?;
 
-  let mut shown = view(agent, role.follows_asker, &Standing::of_role(db, &agent.role).await?);
+  let mut shown = view(agent, role.follows_asker, &Standing::of_role(ground, &agent.role).await?);
 
   if shown["carries"] == json!(true) {
     shown["runningWork"] = json!(RUN_TO_END);
@@ -1063,7 +1073,7 @@ async fn roads_kept(
   roads_set(&mut agent, roads);
   filed(call.ground(), acting, &mut agent).await?;
 
-  let written = roads_written(call.store(), call.events(), role, &agent).await;
+  let written = roads_written(call.ground(), call.events(), role, &agent).await;
 
   queue_told(&call);
   written

@@ -121,6 +121,21 @@ impl Event for TurnStarted {
   const NAME: &'static str = "turn.created";
 }
 
+/// An open role session that stands on a seat of its role and holds no slot (docs/role-agents.md, 「When an agent
+/// is busy」).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatedRun {
+  pub session: SessionId,
+  pub role: String,
+  pub seat: String,
+  pub provider: String,
+  pub model: String,
+  pub line: Option<String>,
+  pub path: String,
+  /// The run of the turn going in it, none between turns.
+  pub run: Option<String>,
+}
+
 /// What a running turn waits for, as it begins, changes and clears (docs/api.md, 「sessions」): the session,
 /// the turn, the run it goes out as, and the wait, none once it has cleared.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1984,6 +1999,36 @@ impl HerdrSessions {
     carried_scope_of(self.ground(), session)
   }
 
+  /// Every seated run standing: of the sessions started here and of those the pickup carries, each once.
+  pub fn seated_runs(&self) -> Vec<SeatedRun> {
+    let mut scopes: BTreeMap<SessionId, Apart> = self
+      .ground()
+      .carried
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner)
+      .iter()
+      .map(|(session, (_, apart))| (session.clone(), apart.clone()))
+      .collect();
+
+    scopes.extend(self.apart().iter().map(|(session, (_, apart))| (session.clone(), apart.clone())));
+
+    scopes
+      .into_iter()
+      .filter_map(|(session, apart)| {
+        Some(SeatedRun {
+          run: self.turn_run(&session),
+          session,
+          role: apart.role?,
+          seat: apart.seat?,
+          provider: apart.provider,
+          model: apart.model,
+          line: apart.line,
+          path: apart.cwd,
+        })
+      })
+      .collect()
+  }
+
   fn ground(&self) -> &Ground {
     &self.places.ground
   }
@@ -3695,6 +3740,10 @@ impl HerdrSessions {
         chat_id: room_id,
         ledger,
         job: turn.context.job.as_ref().map(|job| job.job),
+        seat: match &scope {
+          Scope::Apart(apart) => apart.seat.clone(),
+          _ => None,
+        },
         started_at: at,
       },
     )
@@ -5215,6 +5264,11 @@ impl SessionsStand {
   /// The backend standing, where one does.
   pub fn shared(&self) -> Option<Shared> {
     self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner).upgrade()
+  }
+
+  /// The seated runs of the backend standing, none where none does.
+  pub fn seated_runs(&self) -> Vec<SeatedRun> {
+    self.shared().map(|sessions| sessions.seated_runs()).unwrap_or_default()
   }
 }
 

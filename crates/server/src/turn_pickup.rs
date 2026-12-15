@@ -77,6 +77,9 @@ pub struct InFlight {
   pub ledger: Option<i64>,
   #[serde(default)]
   pub job: Option<i64>,
+  /// The seat a role session started with no slot stands on, which nothing else keeps.
+  #[serde(default)]
+  pub seat: Option<String>,
   pub started_at: i64,
 }
 
@@ -642,6 +645,7 @@ async fn carried_apart(ground: &Ground, turn: &InFlight, place: &Place, pane: Op
       cwd: pane.cwd.clone().unwrap_or_default(),
       role: pane.role.clone(),
       line: pane.line.clone(),
+      seat: turn.seat.clone(),
       ..Apart::default()
     }),
     None => {
@@ -655,6 +659,7 @@ async fn carried_apart(ground: &Ground, turn: &InFlight, place: &Place, pane: Op
         cwd: cwd.unwrap_or_default(),
         role: row.text("role").map(str::to_owned),
         line: row.text("line").map(str::to_owned),
+        seat: turn.seat.clone(),
         ..Apart::default()
       })
     }

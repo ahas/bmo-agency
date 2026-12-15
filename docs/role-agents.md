@@ -416,6 +416,9 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A run that holds no lease makes no agent busy.** A run started on its role's configuration with no slot leaves
   the agent free, and any number of them go out on one agent at once (`docs/api.md`, 「sessions」;
   `docs/role-slots.md`, 「The cap」).
+- **A seat carries a session started without a slot while that session stands,** whether or not a turn is going
+  in it, and it shows: the agent reads as carrying, its role counts it as running and `GET /slots` lists it. It
+  holds no lease, so it takes nothing off the cap and makes no agent busy.
 - **Which jobs wait is read, never assumed.** A job under review is read by its state. The machine's turn is
   read every few seconds (`policy/machine-turn.toml`): the runs resting on their own background work, as each
   round's watch names them, and the runs whose every open call is a shell command, as the turn's watch reads

@@ -6756,11 +6756,13 @@ pub struct SlotRequestsQuery {
   pub waiting: Option<bool>,
 }
 
-/// SlotRun: one run let in on a role's slot.
+/// SlotRun: one run let in on a role's slot, or one seated run that holds none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SlotRun {
-  pub token: String,
+  /// the slot's token, null for a seated run
+  #[serde(default)]
+  pub token: Option<String>,
   pub role: String,
   pub path: Option<String>,
   pub provider: String,

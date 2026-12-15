@@ -9502,9 +9502,13 @@ export interface components {
             waiting: number;
             runs: components["schemas"]["SlotRun"][];
         };
-        /** @description SlotRun: one run let in on a role's slot. */
+        /** @description SlotRun: one run let in on a role's slot, or one seated run that holds none. */
         SlotRun: {
-            token: string;
+            /**
+             * @description the slot's token, null for a seated run
+             * @default null
+             */
+            token: string | null;
             role: string;
             path: string | null;
             provider: string;

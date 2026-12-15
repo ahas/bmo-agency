@@ -67,6 +67,7 @@ fn in_flight(session: &str, run: &str, turn: i64, key: Option<&str>, job: Option
     chat_id: Some(5),
     ledger: None,
     job,
+    seat: None,
     started_at: now_ms() - 1_000,
   }
 }

@@ -452,8 +452,8 @@ impl Route for SlotOpenRequests {
 
 crate::moved!(SlotOpenRequests);
 
-/// `GET /slots`: every role's slots — its cap, the runs let in, reserved and waiting, and what holds each
-/// active one.
+/// `GET /slots`: every role's slots — its cap, the runs let in, reserved and waiting, what holds each active
+/// one, and the seated runs that hold none.
 pub struct Slots;
 
 impl Route for Slots {
@@ -463,6 +463,7 @@ impl Route for Slots {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let open = dispatch::requests(call.store(), &OPEN).await.map_err(refused)?;
     let backend = call.sessions();
+    let seated = call.ground().sessions.seated_runs();
     let seat_places: HashMap<String, Option<String>> = crate::role_agents::every(call.store())
       .await?
       .into_iter()
@@ -473,7 +474,7 @@ impl Route for Slots {
     for role in agent_roles::every(call.store()).await? {
       let of_role: Vec<_> = open.iter().filter(|request| request.role == role.name).collect();
       let count = |state: &str| of_role.iter().filter(|request| request.state == state).count();
-      let runs: Vec<Value> = of_role
+      let mut runs: Vec<Value> = of_role
         .iter()
         .filter(|request| request.state == "active")
         .map(|request| {
@@ -503,6 +504,24 @@ impl Route for Slots {
           })
         })
         .collect();
+
+      runs.extend(seated.iter().filter(|run| run.role == role.name).map(|run| {
+        json!({
+          "token": Value::Null,
+          "role": run.role,
+          "path": run.path,
+          "provider": run.provider,
+          "model": run.model,
+          "source": run.line.as_deref().unwrap_or(crate::lines::worker::LINE),
+          "since": Value::Null,
+          "agent": run.seat,
+          "place": seat_places.get(&run.seat),
+          "runName": run.run,
+          "session": run.session.0,
+          "jobId": Value::Null,
+          "title": Value::Null,
+        })
+      }));
 
       items.push(json!({
         "role": role.name,

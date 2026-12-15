@@ -93,7 +93,7 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
   let mut out = Vec::new();
 
   for role in &supply {
-    let standing = super::role_agents::Standing::of_role(&ground.db, &role.role.name).await?;
+    let standing = super::role_agents::Standing::of_role(ground, &role.role.name).await?;
     let mut agents: Vec<Value> = role
       .supplied
       .iter()
@@ -389,7 +389,7 @@ async fn seat_answered(
   seats_changed(call.store(), call.events(), &agent.role).await?;
   queue_told(&call);
 
-  let standing = super::role_agents::Standing::of_role(call.store(), &agent.role).await?;
+  let standing = super::role_agents::Standing::of_role(call.ground(), &agent.role).await?;
 
   Ok(answer(StatusCode::OK, agent_view(Some(agent), seat, follows, &standing)))
 }

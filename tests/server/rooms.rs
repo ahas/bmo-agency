@@ -437,6 +437,7 @@ async fn the_route_refuses_a_move_under_a_turn_and_one_of_no_two_rooms_and_answe
     chat_id: Some(7),
     ledger: None,
     job: None,
+    seat: None,
     started_at: agency_server::now_ms(),
   };
   let body = json!({ "fromRoomId": 7, "toRoomId": -9, "messages": [pair(1, 2)] });

@@ -168,6 +168,7 @@ async fn a_road_moved_while_the_room_carries_a_turn_signals_nothing_and_hands_ov
     chat_id: Some(CHAT),
     ledger: None,
     job: None,
+    seat: None,
     started_at: agency_server::now_ms(),
   };
 
