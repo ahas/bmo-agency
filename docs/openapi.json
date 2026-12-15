@@ -167,6 +167,9 @@
       "name": "item-states"
     },
     {
+      "name": "pipelines"
+    },
+    {
       "name": "workspaces"
     },
     {
@@ -4619,6 +4622,294 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/JobStopAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pipelines": {
+      "get": {
+        "operationId": "listPipelines",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "The job pipelines that stand, each with its latest version, and the name of the one a job runs where its item names none.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "job-pipeline-unanswered"
+        ]
+      },
+      "post": {
+        "operationId": "createPipelines",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Define a job pipeline as a graph of nodes and edges: checked before it is written, and refused with the node or edge and the reason where it cannot be run.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/PipelineExists"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "pipeline-invalid",
+          "pipeline-exists",
+          "job-pipeline-unanswered"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pipelines/{name}": {
+      "get": {
+        "operationId": "readPipelinesByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "One pipeline's definition, its latest version or the one asked for, with every version it was written as.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-pipeline",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the pipeline's name"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "the version to read; the latest where none is given"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "changePipelinesByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Write a pipeline's next version, checked as a new one is. A job already running keeps the version it began on.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "pipeline-invalid",
+          "no-pipeline",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the pipeline's name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePipelinesByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Remove a pipeline: its versions stay, and a job already running on one runs on it to its end. Refused for the default pipeline and for one an unfinished job runs on.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "409": {
+            "$ref": "#/components/responses/DefaultPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "no-pipeline",
+          "default-pipeline",
+          "pipeline-in-use",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the pipeline's name"
+            }
+          }
+        ]
+      }
+    },
+    "/pipeline-default": {
+      "put": {
+        "operationId": "putPipelineDefault",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Name the pipeline a job runs where its item names none; a pipeline that stands.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineDefaultChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoPipeline"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-pipeline",
+          "job-pipeline-unanswered"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineDefaultChange"
               }
             }
           }
@@ -21552,6 +21843,397 @@
         ],
         "description": "JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the\none its harness plugin was started for, and whether that turn may stop it is agency's to read."
       },
+      "PipelineList": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "type": "string"
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSummary"
+            }
+          }
+        },
+        "required": [
+          "default",
+          "pipelines"
+        ],
+        "description": "PipelineList: the pipelines that stand, and the name of the one a job runs where its item names none."
+      },
+      "PipelineSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The latest version."
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "writtenBy": {
+            "type": "string"
+          },
+          "writtenAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds."
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "default",
+          "writtenBy",
+          "writtenAt"
+        ],
+        "description": "PipelineSummary: one pipeline's latest version, without its definition."
+      },
+      "PipelineRecord": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version `node` and `edge` are."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Whether the pipeline is the one a job runs where its item names none."
+          },
+          "node": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineNode"
+            }
+          },
+          "edge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineEdge"
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineVersion"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "default",
+          "node",
+          "edge",
+          "versions"
+        ],
+        "description": "PipelineRecord: one version of a pipeline's definition, and every version it was written as."
+      },
+      "PipelineNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The key the node's labels and the edges name it by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the node is shown by."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PipelineNodeKind"
+          },
+          "agent": {
+            "type": "string",
+            "description": "The role the node's run holds; empty for a node that takes the seat of the node before it or runs no turn.",
+            "default": ""
+          },
+          "instruction": {
+            "type": "string",
+            "description": "The words the node's turn works by; empty for a `tool` node.",
+            "default": ""
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineTool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tool a `tool` node calls.",
+            "default": null
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineRepeat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the node runs once for each of; none for a node that runs once.",
+            "default": null
+          },
+          "commits": {
+            "type": "boolean",
+            "description": "Whether the node's work ends in commits; such a node runs beside no other.",
+            "default": false
+          },
+          "seat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An agent of the deployment the node's run takes, by its key or label.",
+            "default": null
+          },
+          "declare": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineAgent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An agent the node declares in itself; a node names a `seat` or declares one, never both.",
+            "default": null
+          },
+          "aside": {
+            "type": "boolean",
+            "description": "Whether a `review` node stands aside: work that passes cleanly before it runs on past it, and only a report\nthat falls short is put to the orderer at it.",
+            "default": false
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "agent",
+          "instruction",
+          "tool",
+          "repeat",
+          "commits",
+          "seat",
+          "declare",
+          "aside"
+        ],
+        "description": "PipelineNode: one node of a pipeline's graph."
+      },
+      "PipelineNodeKind": {
+        "type": "string",
+        "enum": [
+          "work",
+          "instruction",
+          "tool",
+          "review",
+          "check",
+          "join"
+        ],
+        "description": "What a pipeline node does (docs of the job pipeline, 「Pipelines」): works, carries out an instruction on the report\nbefore it, calls a tool, has the report before it reviewed by the orderer, rules on the work before it, or waits\nfor every branch that leads into it."
+      },
+      "PipelineTool": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true,
+            "default": {}
+          }
+        },
+        "required": [
+          "namespace",
+          "name",
+          "input"
+        ],
+        "description": "PipelineTool: the tool a `tool` node calls, by its namespace and name as `bmo use` names it, and its input."
+      },
+      "PipelineRepeat": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "parts",
+            "description": "Once for each part the investigation divided the work into."
+          }
+        ],
+        "description": "What a pipeline node runs once for each of."
+      },
+      "PipelineAgent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "The instructions the agent takes beside its role's."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "prompt",
+          "provider",
+          "model",
+          "effort"
+        ],
+        "description": "PipelineAgent: an agent a pipeline node declares in itself, registered with the agency under the pipeline's name."
+      },
+      "PipelineEdge": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/PipelineCondition"
+          },
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The most times a `fail` edge may be taken before the failed verdict goes to the supervisor as a question;\nevery edge of a loop carries one.",
+            "default": null
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "when",
+          "max"
+        ],
+        "description": "PipelineEdge: a way from one node to another, taken when the first ends as `when` says."
+      },
+      "PipelineCondition": {
+        "type": "string",
+        "enum": [
+          "always",
+          "pass",
+          "fail"
+        ],
+        "description": "When a pipeline's edge is taken: whatever the node's end, or its passed or its failed verdict."
+      },
+      "PipelineVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "writtenBy": {
+            "type": "string",
+            "description": "`install` for the installation's own, else the caller that wrote it."
+          },
+          "writtenAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds."
+          }
+        },
+        "required": [
+          "version",
+          "writtenBy",
+          "writtenAt"
+        ],
+        "description": "PipelineVersion: one version a pipeline was written as."
+      },
+      "PipelineCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "node": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineNode"
+            }
+          },
+          "edge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineEdge"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "node",
+          "edge"
+        ],
+        "description": "PipelineCreate: a pipeline's first definition."
+      },
+      "PipelineChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineNode"
+            }
+          },
+          "edge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineEdge"
+            }
+          }
+        },
+        "required": [
+          "node",
+          "edge"
+        ],
+        "description": "PipelineChange: a pipeline's next definition, which is written as its next version."
+      },
+      "PipelineDefaultChange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "description": "PipelineDefaultChange: the pipeline a job runs where its item names none."
+      },
       "JobMoved": {
         "type": "object",
         "properties": {
@@ -32094,6 +32776,16 @@
           }
         }
       },
+      "DefaultPipeline": {
+        "description": "default-pipeline",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "DirectoryTaken": {
         "description": "directory-taken",
         "content": {
@@ -32424,6 +33116,16 @@
           }
         }
       },
+      "NoPipeline": {
+        "description": "no-pipeline",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoPort": {
         "description": "no-port",
         "content": {
@@ -32736,6 +33438,36 @@
       },
       "PersonalLocalAiWithheld": {
         "description": "personal-local-ai-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PipelineExists": {
+        "description": "pipeline-exists",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PipelineInUse": {
+        "description": "pipeline-in-use",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PipelineInvalid": {
+        "description": "pipeline-invalid",
         "content": {
           "application/json": {
             "schema": {

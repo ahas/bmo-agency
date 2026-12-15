@@ -366,6 +366,14 @@ pub struct ReadItemStatesQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReadPipelinesByNameQuery {
+  /// the version to read; the latest where none is given
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub version: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GetUsageQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub group_by: Option<String>,
@@ -949,6 +957,44 @@ impl AgencyClient {
   /// `POST /job-moves`: Change the seat one stage of a running job runs on, for the turn an agent is carrying now.
   pub async fn create_job_moves(&self, body: &JobMoveAsk) -> Answer<JobMoved> {
     self.answered(self.request(Method::POST, &["job-moves"]).json(body)).await
+  }
+
+  /// `GET /pipelines`: The job pipelines that stand, and the one a job runs where its item names none.
+  pub async fn list_pipelines(&self) -> Answer<PipelineList> {
+    self.answered(self.request(Method::GET, &["pipelines"])).await
+  }
+
+  /// `POST /pipelines`: Define a job pipeline as a graph of nodes and edges, checked before it is written.
+  pub async fn create_pipelines(&self, body: &PipelineCreate) -> Answer<PipelineRecord> {
+    self.answered(self.request(Method::POST, &["pipelines"]).json(body)).await
+  }
+
+  /// `GET /pipelines/{name}`: One pipeline's definition, its latest version or the one asked for.
+  pub async fn read_pipelines_by_name(
+    &self,
+    name: &str,
+    query: &ReadPipelinesByNameQuery,
+  ) -> Answer<PipelineRecord> {
+    self.answered(self.request(Method::GET, &["pipelines", name]).query(query)).await
+  }
+
+  /// `PUT /pipelines/{name}`: Write a pipeline's next version.
+  pub async fn change_pipelines_by_name(
+    &self,
+    name: &str,
+    body: &PipelineChange,
+  ) -> Answer<PipelineRecord> {
+    self.answered(self.request(Method::PUT, &["pipelines", name]).json(body)).await
+  }
+
+  /// `DELETE /pipelines/{name}`: Remove a pipeline, keeping its versions.
+  pub async fn delete_pipelines_by_name(&self, name: &str) -> Answer<()> {
+    self.nothing(self.request(Method::DELETE, &["pipelines", name])).await
+  }
+
+  /// `PUT /pipeline-default`: Name the pipeline a job runs where its item names none.
+  pub async fn put_pipeline_default(&self, body: &PipelineDefaultChange) -> Answer<PipelineDefaultChange> {
+    self.answered(self.request(Method::PUT, &["pipeline-default"]).json(body)).await
   }
 
   /// `POST /job-reviews`: Examine a job's report under review, for the turn an agent is carrying now.

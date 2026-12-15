@@ -150,6 +150,22 @@ const JOB_ID_IN_PATH: Param = Param {
   description: "",
 };
 
+const PIPELINE_NAME_IN_PATH: Param = Param {
+  name: "name",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the pipeline's name",
+};
+
+const PIPELINE_VERSION_IN_QUERY: Param = Param {
+  name: "version",
+  place: "query",
+  required: false,
+  kind: "integer",
+  description: "the version to read; the latest where none is given",
+};
+
 const KINDS_IN_QUERY: Param = Param {
   name: "kinds",
   place: "query",
@@ -1731,6 +1747,72 @@ pub const OPERATIONS: &[Operation] = &[
     body: Some("JobStopAsk"),
     answers: &[(200, Some("Job"), false)],
     codes: &["bad-request", "no-turn", "not-owner", "no-job", "conflict"],
+  },
+  Operation {
+    method: "GET",
+    path: "/pipelines",
+    id: "listPipelines",
+    tag: "pipelines",
+    summary: "The job pipelines that stand, each with its latest version, and the name of the one a job runs where its item names none.",
+    params: &[],
+    body: None,
+    answers: &[(200, Some("PipelineList"), false)],
+    codes: &["job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "POST",
+    path: "/pipelines",
+    id: "createPipelines",
+    tag: "pipelines",
+    summary: "Define a job pipeline as a graph of nodes and edges: checked before it is written, and refused with the node or edge and the reason where it cannot be run.",
+    params: &[],
+    body: Some("PipelineCreate"),
+    answers: &[(201, Some("PipelineRecord"), false)],
+    codes: &["bad-request", "pipeline-invalid", "pipeline-exists", "job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "GET",
+    path: "/pipelines/{name}",
+    id: "readPipelinesByName",
+    tag: "pipelines",
+    summary: "One pipeline's definition, its latest version or the one asked for, with every version it was written as.",
+    params: &[PIPELINE_NAME_IN_PATH, PIPELINE_VERSION_IN_QUERY],
+    body: None,
+    answers: &[(200, Some("PipelineRecord"), false)],
+    codes: &["bad-request", "no-pipeline", "job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "PUT",
+    path: "/pipelines/{name}",
+    id: "changePipelinesByName",
+    tag: "pipelines",
+    summary: "Write a pipeline's next version, checked as a new one is. A job already running keeps the version it began on.",
+    params: &[PIPELINE_NAME_IN_PATH],
+    body: Some("PipelineChange"),
+    answers: &[(200, Some("PipelineRecord"), false)],
+    codes: &["bad-request", "pipeline-invalid", "no-pipeline", "job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "DELETE",
+    path: "/pipelines/{name}",
+    id: "deletePipelinesByName",
+    tag: "pipelines",
+    summary: "Remove a pipeline: its versions stay, and a job already running on one runs on it to its end. Refused for the default pipeline and for one an unfinished job runs on.",
+    params: &[PIPELINE_NAME_IN_PATH],
+    body: None,
+    answers: &[(204, None, false)],
+    codes: &["no-pipeline", "default-pipeline", "pipeline-in-use", "job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "PUT",
+    path: "/pipeline-default",
+    id: "putPipelineDefault",
+    tag: "pipelines",
+    summary: "Name the pipeline a job runs where its item names none; a pipeline that stands.",
+    params: &[],
+    body: Some("PipelineDefaultChange"),
+    answers: &[(200, Some("PipelineDefaultChange"), false)],
+    codes: &["bad-request", "no-pipeline", "job-pipeline-unanswered"],
   },
   Operation {
     method: "POST",
@@ -4611,6 +4693,14 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "Wait" => g.subschema_for::<Wait>(),
     "WaitingCommit" => g.subschema_for::<WaitingCommit>(),
     "JobStopAsk" => g.subschema_for::<JobStopAsk>(),
+    "PipelineNode" => g.subschema_for::<PipelineNode>(),
+    "PipelineEdge" => g.subschema_for::<PipelineEdge>(),
+    "PipelineCreate" => g.subschema_for::<PipelineCreate>(),
+    "PipelineChange" => g.subschema_for::<PipelineChange>(),
+    "PipelineRecord" => g.subschema_for::<PipelineRecord>(),
+    "PipelineSummary" => g.subschema_for::<PipelineSummary>(),
+    "PipelineList" => g.subschema_for::<PipelineList>(),
+    "PipelineDefaultChange" => g.subschema_for::<PipelineDefaultChange>(),
     "JobMoveAsk" => g.subschema_for::<JobMoveAsk>(),
     "JobMoved" => g.subschema_for::<JobMoved>(),
     "MoveJob" => g.subschema_for::<MoveJob>(),
@@ -4904,12 +4994,13 @@ fn status_of(code: &str) -> u16 {
     | "item-ids-unsaid"
     | "item-ids-not-numbers"
     | "too-many-items"
-    | "unknown-query" => 400,
+    | "unknown-query"
+    | "pipeline-invalid" => 400,
     "unauthorized" => 401,
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
     | "unknown-account" | "unknown-supply" | "unknown-source" | "unknown-member" | "not-supplied"
-    | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" => 404,
+    | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" | "no-pipeline" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
@@ -4962,7 +5053,10 @@ fn status_of(code: &str) -> u16 {
     | "no-pc"
     | "no-port"
     | "no-cli"
-    | "no-tools" => 409,
+    | "no-tools"
+    | "pipeline-exists"
+    | "default-pipeline"
+    | "pipeline-in-use" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,

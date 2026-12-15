@@ -1134,6 +1134,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The job pipelines that stand, each with its latest version, and the name of the one a job runs where its item names none. */
+        get: operations["listPipelines"];
+        put?: never;
+        /** Define a job pipeline as a graph of nodes and edges: checked before it is written, and refused with the node or edge and the reason where it cannot be run. */
+        post: operations["createPipelines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One pipeline's definition, its latest version or the one asked for, with every version it was written as. */
+        get: operations["readPipelinesByName"];
+        /** Write a pipeline's next version, checked as a new one is. A job already running keeps the version it began on. */
+        put: operations["changePipelinesByName"];
+        post?: never;
+        /** Remove a pipeline: its versions stay, and a job already running on one runs on it to its end. Refused for the default pipeline and for one an unfinished job runs on. */
+        delete: operations["deletePipelinesByName"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipeline-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Name the pipeline a job runs where its item names none; a pipeline that stands. */
+        put: operations["putPipelineDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/job-moves": {
         parameters: {
             query?: never;
@@ -6138,6 +6192,162 @@ export interface components {
             itemId?: number | null;
             reason: string;
         };
+        /** @description PipelineList: the pipelines that stand, and the name of the one a job runs where its item names none. */
+        PipelineList: {
+            default: string;
+            pipelines: components["schemas"]["PipelineSummary"][];
+        };
+        /** @description PipelineSummary: one pipeline's latest version, without its definition. */
+        PipelineSummary: {
+            name: string;
+            /**
+             * Format: int64
+             * @description The latest version.
+             */
+            version: number;
+            default: boolean;
+            writtenBy: string;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            writtenAt: number;
+        };
+        /** @description PipelineRecord: one version of a pipeline's definition, and every version it was written as. */
+        PipelineRecord: {
+            name: string;
+            /**
+             * Format: int64
+             * @description The version `node` and `edge` are.
+             */
+            version: number;
+            /** @description Whether the pipeline is the one a job runs where its item names none. */
+            default: boolean;
+            node: components["schemas"]["PipelineNode"][];
+            edge: components["schemas"]["PipelineEdge"][];
+            versions: components["schemas"]["PipelineVersion"][];
+        };
+        /** @description PipelineNode: one node of a pipeline's graph. */
+        PipelineNode: {
+            /** @description The key the node's labels and the edges name it by. */
+            key: string;
+            /** @description The name the node is shown by. */
+            name: string;
+            kind: components["schemas"]["PipelineNodeKind"];
+            /**
+             * @description The role the node's run holds; empty for a node that takes the seat of the node before it or runs no turn.
+             * @default
+             */
+            agent: string;
+            /**
+             * @description The words the node's turn works by; empty for a `tool` node.
+             * @default
+             */
+            instruction: string;
+            /**
+             * @description The tool a `tool` node calls.
+             * @default null
+             */
+            tool: components["schemas"]["PipelineTool"] | null;
+            /**
+             * @description What the node runs once for each of; none for a node that runs once.
+             * @default null
+             */
+            repeat: components["schemas"]["PipelineRepeat"] | null;
+            /**
+             * @description Whether the node's work ends in commits; such a node runs beside no other.
+             * @default false
+             */
+            commits: boolean;
+            /**
+             * @description An agent of the deployment the node's run takes, by its key or label.
+             * @default null
+             */
+            seat: string | null;
+            /**
+             * @description An agent the node declares in itself; a node names a `seat` or declares one, never both.
+             * @default null
+             */
+            declare: components["schemas"]["PipelineAgent"] | null;
+            /**
+             * @description Whether a `review` node stands aside: work that passes cleanly before it runs on past it, and only a report
+             *     that falls short is put to the orderer at it.
+             * @default false
+             */
+            aside: boolean;
+        };
+        /**
+         * @description What a pipeline node does (docs of the job pipeline, 「Pipelines」): works, carries out an instruction on the report
+         *     before it, calls a tool, has the report before it reviewed by the orderer, rules on the work before it, or waits
+         *     for every branch that leads into it.
+         * @enum {string}
+         */
+        PipelineNodeKind: "work" | "instruction" | "tool" | "review" | "check" | "join";
+        /** @description PipelineTool: the tool a `tool` node calls, by its namespace and name as `bmo use` names it, and its input. */
+        PipelineTool: {
+            namespace: string;
+            name: string;
+            /** @default {} */
+            input: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description What a pipeline node runs once for each of. */
+        PipelineRepeat: "parts";
+        /** @description PipelineAgent: an agent a pipeline node declares in itself, registered with the agency under the pipeline's name. */
+        PipelineAgent: {
+            /** @description The instructions the agent takes beside its role's. */
+            prompt: string;
+            provider: string;
+            model: string;
+            /** @default null */
+            effort: string | null;
+        };
+        /** @description PipelineEdge: a way from one node to another, taken when the first ends as `when` says. */
+        PipelineEdge: {
+            from: string;
+            to: string;
+            when: components["schemas"]["PipelineCondition"];
+            /**
+             * Format: int64
+             * @description The most times a `fail` edge may be taken before the failed verdict goes to the supervisor as a question;
+             *     every edge of a loop carries one.
+             * @default null
+             */
+            max: number | null;
+        };
+        /**
+         * @description When a pipeline's edge is taken: whatever the node's end, or its passed or its failed verdict.
+         * @enum {string}
+         */
+        PipelineCondition: "always" | "pass" | "fail";
+        /** @description PipelineVersion: one version a pipeline was written as. */
+        PipelineVersion: {
+            /** Format: int64 */
+            version: number;
+            /** @description `install` for the installation's own, else the caller that wrote it. */
+            writtenBy: string;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            writtenAt: number;
+        };
+        /** @description PipelineCreate: a pipeline's first definition. */
+        PipelineCreate: {
+            name: string;
+            node: components["schemas"]["PipelineNode"][];
+            edge: components["schemas"]["PipelineEdge"][];
+        };
+        /** @description PipelineChange: a pipeline's next definition, which is written as its next version. */
+        PipelineChange: {
+            node: components["schemas"]["PipelineNode"][];
+            edge: components["schemas"]["PipelineEdge"][];
+        };
+        /** @description PipelineDefaultChange: the pipeline a job runs where its item names none. */
+        PipelineDefaultChange: {
+            name: string;
+        };
         /** @description JobMoved: what a job's stage names for its seat after a move, and what it named before. */
         JobMoved: {
             /** Format: int64 */
@@ -10313,6 +10523,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description default-pipeline */
+        DefaultPipeline: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description directory-taken */
         DirectoryTaken: {
             headers: {
@@ -10610,6 +10829,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-pipeline */
+        NoPipeline: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-port */
         NoPort: {
             headers: {
@@ -10891,6 +11119,33 @@ export interface components {
         };
         /** @description personal-local-ai-withheld */
         PersonalLocalAiWithheld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description pipeline-exists */
+        PipelineExists: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description pipeline-in-use */
+        PipelineInUse: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description pipeline-invalid */
+        PipelineInvalid: {
             headers: {
                 [name: string]: unknown;
             };
@@ -13660,6 +13915,166 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
             409: components["responses"]["NoTurn"];
+        };
+    };
+    listPipelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    createPipelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineCreate"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["PipelineExists"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    readPipelinesByName: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    changePipelinesByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    deletePipelinesByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            409: components["responses"]["DefaultPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    putPipelineDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDefaultChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDefaultChange"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NoPipeline"];
+            503: components["responses"]["JobPipelineUnanswered"];
         };
     };
     createJobMoves: {
