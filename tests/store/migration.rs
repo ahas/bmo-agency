@@ -11,9 +11,9 @@ use store::migration::{
   CATALOGUE_PIECES, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS,
   DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
   JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
-  JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD,
-  MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP,
-  PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
+  JOB_REVIEW_NODES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD,
+  JOB_WORD_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS,
+  OWNERSHIP, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
   REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
   SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
@@ -90,6 +90,7 @@ const CUSTOM_PROVIDER_HEADERS_SQL: &str =
 const JOB_STAGE_SEATS_SQL: &str = include_str!("../../crates/store/src/migration/job_stage_seats.sql");
 const THINKING_BUDGET_SQL: &str = include_str!("../../crates/store/src/migration/thinking_budget.sql");
 const JOB_REVIEW_PARTS_SQL: &str = include_str!("../../crates/store/src/migration/job_review_parts.sql");
+const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migration/job_review_nodes.sql");
 const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migration/review_wait_clock.sql");
 const JOB_STAGE_TAKEN_SQL: &str = include_str!("../../crates/store/src/migration/job_stage_taken.sql");
 const JOB_RESUMED_FROM_SQL: &str = include_str!("../../crates/store/src/migration/job_resumed_from.sql");
@@ -373,6 +374,7 @@ fn every_run() -> Vec<String> {
       AGENT_COPIED_FROM.to_owned(),
       SUPERVISOR_LOOP_RECALL.to_owned(),
       REGISTERED_MODEL_RERANKER.to_owned(),
+      JOB_REVIEW_NODES.to_owned(),
     ])
     .collect()
 }
@@ -469,6 +471,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_COPIED_FROM_SQL).await.unwrap();
   laid.db().execute_unprepared(SUPERVISOR_LOOP_RECALL_SQL).await.unwrap();
   laid.db().execute_unprepared(REGISTERED_MODEL_RERANKER_SQL).await.unwrap();
+  laid.db().execute_unprepared(JOB_REVIEW_NODES_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
