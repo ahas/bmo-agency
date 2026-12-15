@@ -72,6 +72,7 @@ pub mod supervisor_sleep;
 pub mod supervisor_typed_turn;
 mod supply_choices;
 pub mod supply_test;
+mod tool_calls;
 pub mod translation_runs;
 mod turn_marks;
 mod turn_waits;

@@ -1477,6 +1477,25 @@ question of its own the turn was last seen waiting on and from when; `rests`, th
 `logs`, what was last read of each of those commands' logs, by task; and `commandTurn`, the commands its turn
 stands in and when the oldest was made.
 
+### tool calls
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/tool-calls` | Call one tool under a worker session of a job's run. |
+
+A job pipeline in a process of its own holds no issuer token of the tool host, and a tool its graph names is to reach
+no further than a turn of the same job would. Only the deployment's own callers ask it: a run's session token is
+refused.
+
+- **`POST /tool-calls`** takes `agent`, `role`, `checkout`, `run`, `namespace`, `name` and `input`, the tool's own
+  arguments as an object. It issues a session for the `worker` line, as the run's turn would hold, with the role's
+  bundles and `agent`, `role` and `run` named as the turn's own variables, calls the tool under that token and takes
+  the session back before it answers, whether the call went through or not. It answers the tool host's call whole:
+  `namespace`, `name`, `result`, which is the tool's MCP result as it wrote it, `isError` among it, and `spentMs`.
+- A field left out or empty is answered 400. A line that grants the role no tool is 409 `no-tools`. A call the
+  tool host refuses is answered with the status and the code the host gave; a host that does not answer is 502
+  `tool-host-unreached`.
+
 ### overtime-requests
 
 | Method | Path | Does |

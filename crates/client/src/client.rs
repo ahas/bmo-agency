@@ -718,6 +718,11 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["asides"]).json(body)).await
   }
 
+  /// `POST /tool-calls`: Call one tool under a worker session of a job's run.
+  pub async fn create_tool_calls(&self, body: &ToolCallAsk) -> Answer<ToolCalled> {
+    self.answered(self.request(Method::POST, &["tool-calls"]).json(body)).await
+  }
+
   /// `PUT /supply-choices/{agentName}`: Keep the supply a run was chosen.
   pub async fn put_supply_choice(&self, agent_name: &str, body: &SupplyChoice) -> Answer<()> {
     self

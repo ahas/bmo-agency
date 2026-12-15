@@ -1163,6 +1163,17 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "POST",
+    path: "/tool-calls",
+    id: "createToolCalls",
+    tag: "tool-calls",
+    summary: "Call one tool under a worker session of a job's run.",
+    params: &[],
+    body: Some("ToolCallAsk"),
+    answers: &[(200, Some("ToolCalled"), false)],
+    codes: &["bad-request", "no-tools", "tool-host-unreached"],
+  },
+  Operation {
+    method: "POST",
     path: "/asides",
     id: "createAsides",
     tag: "asides",
@@ -4768,6 +4779,8 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "AsideAsk" => g.subschema_for::<AsideAsk>(),
     "SupplyChoice" => g.subschema_for::<SupplyChoice>(),
     "AsideTaken" => g.subschema_for::<AsideTaken>(),
+    "ToolCallAsk" => g.subschema_for::<ToolCallAsk>(),
+    "ToolCalled" => g.subschema_for::<ToolCalled>(),
     "OvertimeAnswer" => g.subschema_for::<OvertimeAnswer>(),
     "StopMarkAsk" => g.subschema_for::<StopMarkAsk>(),
     "PoolWanted" => g.subschema_for::<PoolWanted>(),
@@ -4948,11 +4961,16 @@ fn status_of(code: &str) -> u16 {
     | "login-elsewhere"
     | "no-pc"
     | "no-port"
-    | "no-cli" => 409,
+    | "no-cli"
+    | "no-tools" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,
-    "upstream-failed" | "runner-unreached" | "pane-unread" | "job-service-unreached" => 502,
+    "upstream-failed"
+    | "runner-unreached"
+    | "pane-unread"
+    | "job-service-unreached"
+    | "tool-host-unreached" => 502,
     "not-ready"
     | "no-login-open"
     | "no-word-road"

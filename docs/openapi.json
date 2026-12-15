@@ -125,6 +125,9 @@
       "name": "turn-waits"
     },
     {
+      "name": "tool-calls"
+    },
+    {
       "name": "asides"
     },
     {
@@ -2614,6 +2617,55 @@
         "x-codes": [
           "unauthorized"
         ]
+      }
+    },
+    "/tool-calls": {
+      "post": {
+        "operationId": "createToolCalls",
+        "tags": [
+          "tool-calls"
+        ],
+        "summary": "Call one tool under a worker session of a job's run.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolCalled"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoTools"
+          },
+          "502": {
+            "$ref": "#/components/responses/ToolHostUnreached"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "no-tools",
+          "tool-host-unreached"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolCallAsk"
+              }
+            }
+          }
+        }
       }
     },
     "/asides": {
@@ -17328,6 +17380,97 @@
           "at"
         ],
         "description": "One shell command a turn holds open."
+      },
+      "ToolCalled": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ToolCallResult"
+          },
+          "spentMs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How long the call took, in milliseconds."
+          }
+        },
+        "required": [
+          "namespace",
+          "name",
+          "result",
+          "spentMs"
+        ],
+        "description": "A tool call made, and the result as the tool answered it."
+      },
+      "ToolCallResult": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": true
+          },
+          "isError": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the tool says it failed."
+          },
+          "structuredContent": true
+        },
+        "required": [
+          "content"
+        ],
+        "additionalProperties": true,
+        "description": "A tool's result, as the tool host answered it."
+      },
+      "ToolCallAsk": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The agent the run works for."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role the run holds, whose bundles the session's record carries."
+          },
+          "checkout": {
+            "type": "string",
+            "description": "The checkout the run works in."
+          },
+          "run": {
+            "type": "string",
+            "description": "The run's name."
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The tool's own arguments."
+          }
+        },
+        "required": [
+          "agent",
+          "role",
+          "checkout",
+          "run",
+          "namespace",
+          "name",
+          "input"
+        ],
+        "description": "The body that asks one tool called under a worker session of a job's run."
       },
       "AsideTaken": {
         "type": "object",
@@ -32331,6 +32474,16 @@
           }
         }
       },
+      "NoTools": {
+        "description": "no-tools",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoTurn": {
         "description": "no-turn",
         "content": {
@@ -32803,6 +32956,16 @@
       },
       "TooManySources": {
         "description": "too-many-sources",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ToolHostUnreached": {
+        "description": "tool-host-unreached",
         "content": {
           "application/json": {
             "schema": {

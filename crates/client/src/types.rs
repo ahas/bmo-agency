@@ -4092,6 +4092,50 @@ pub struct AsideTaken {
   pub said: AsideSaid,
 }
 
+/// The body that asks one tool called under a worker session of a job's run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCallAsk {
+  /// The agent the run works for.
+  pub agent: String,
+  /// The role the run holds, whose bundles the session's record carries.
+  pub role: String,
+  /// The checkout the run works in.
+  pub checkout: String,
+  /// The run's name.
+  pub run: String,
+  pub namespace: String,
+  pub name: String,
+  /// The tool's own arguments.
+  pub input: serde_json::Map<String, Value>,
+}
+
+/// A tool's result, as the tool host answered it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCallResult {
+  pub content: Vec<Value>,
+  /// Whether the tool says it failed.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub is_error: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub structured_content: Option<Value>,
+  /// Whatever else the tool wrote, kept as it wrote it.
+  #[serde(flatten)]
+  pub rest: serde_json::Map<String, Value>,
+}
+
+/// A tool call made, and the result as the tool answered it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCalled {
+  pub namespace: String,
+  pub name: String,
+  pub result: ToolCallResult,
+  /// How long the call took, in milliseconds.
+  pub spent_ms: u64,
+}
+
 /// Where a run's supply comes from (docs/supply.md, 「The sources」).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]

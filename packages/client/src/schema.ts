@@ -611,6 +611,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tool-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Call one tool under a worker session of a job's run. */
+        post: operations["createToolCalls"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/asides": {
         parameters: {
             query?: never;
@@ -4490,6 +4507,43 @@ export interface components {
             description: string | null;
             /** Format: int64 */
             at: number;
+        };
+        /** @description A tool call made, and the result as the tool answered it. */
+        ToolCalled: {
+            namespace: string;
+            name: string;
+            result: components["schemas"]["ToolCallResult"];
+            /**
+             * Format: uint64
+             * @description How long the call took, in milliseconds.
+             */
+            spentMs: number;
+        };
+        /** @description A tool's result, as the tool host answered it. */
+        ToolCallResult: {
+            content: unknown[];
+            /** @description Whether the tool says it failed. */
+            isError?: boolean | null;
+            structuredContent?: unknown;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The body that asks one tool called under a worker session of a job's run. */
+        ToolCallAsk: {
+            /** @description The agent the run works for. */
+            agent: string;
+            /** @description The role the run holds, whose bundles the session's record carries. */
+            role: string;
+            /** @description The checkout the run works in. */
+            checkout: string;
+            /** @description The run's name. */
+            run: string;
+            namespace: string;
+            name: string;
+            /** @description The tool's own arguments. */
+            input: {
+                [key: string]: unknown;
+            };
         };
         /** @description The answer of words offered to a working turn. */
         AsideTaken: {
@@ -10601,6 +10655,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-tools */
+        NoTools: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-turn */
         NoTurn: {
             headers: {
@@ -11026,6 +11089,15 @@ export interface components {
         };
         /** @description too-many-sources */
         TooManySources: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description tool-host-unreached */
+        ToolHostUnreached: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12460,6 +12532,34 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    createToolCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolCallAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolCalled"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["NoTools"];
+            502: components["responses"]["ToolHostUnreached"];
         };
     };
     createAsides: {

@@ -113,6 +113,7 @@ mod control {
   mod supervisor_typed_turn;
   mod supply_choices;
   mod supply_test;
+  mod tool_calls;
   mod turn_marks;
   mod turn_restart;
   mod turn_waits;
