@@ -114,7 +114,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   is saved and as it runs. A graph is refused as well where a node that two or more such edges lead into is not a
   `join`, or a `join` has fewer than two; where branches meet anywhere but at their join; where a node with
   `repeat` runs beside another; and where a `fail` edge of a node inside a branch leads anywhere but to the node
-  that forked it or one before.
+  that forked it or one before. A branch is one line of nodes from its fork to its join, so a graph is refused too
+  where a branch is empty, forks again or ends before the join, and where any `fail` edge leads into a branch or a
+  join.
 - **Each stage keeps the seat its own turn ran on:** the agent, the role it ran as and the road its turns went
   out on, written on the job under the stage's number as that stage settles its seat — the launch settles the
   first stage's, and the turn going out settles every one after it. A read of the job answers the plan's stages
