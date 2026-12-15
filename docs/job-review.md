@@ -6,8 +6,9 @@ supervisor questions the worker, sends the work back, or passes it, one report a
 A job runs its stages one at a time: a stage whose work is examined is examined before the next is handed over,
 the investigation and the implementation, which are not examined, run on of themselves on their turn's word that
 the step is done («A stage that is not examined runs on»), and the verifier alone rules on the change the
-implementation left («Stages»). Where the investigation divides the work into parts, an implementation runs for each part and the
-verification rules once on the whole («Parts»). Every move of the
+implementation left («Stages»). The stages are the nodes of the default pipeline, `AHAS Dev`. Where the
+investigation divides the work into parts, an implementation runs for each part and the verification rules once on
+the whole («Parts»). Every move of the
 examination, and every report that ran on, is written onto the item's review in the job service, in order.
 
 This document states how a job goes through its review: its stages, the checks, what the supervisor may do at
@@ -83,7 +84,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
-- **Every job runs in the same three stages,** whose words and roles stand in `policy/job-review.toml`: the
+- **Every job runs the default pipeline, `AHAS Dev`,** a graph in `policy/job-review.toml` whose three nodes are
+  the job's stages, with their words and roles, and whose edges say which follows which: the
   investigation, run by the scout, which settles briefly what the goal needs done, where and how; the
   implementation, run by the coder, which does the work; and the verification, run by the verifier, which checks
   the work against the goal and rules on it. An investigation whose report divides the work into parts runs an
@@ -93,6 +95,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   「An agent an item names」). A stage that names neither names no agent on the job: as its turn begins the job
   asks the line for a free seat of the stage's role, and the seat it is let in on is written on the job, kept to
   that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
+- **The job's row keeps where each node stands** in `review_nodes`: waiting, running, done or failed, which run of
+  a node repeated by parts, and how many times a `fail` edge led back into it. `review_stage` is the running node's
+  place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that stage.
 - **Each stage keeps the seat its own turn ran on:** the agent, the role it ran as and the road its turns went
   out on, written on the job under the stage's number as that stage settles its seat — the launch settles the
   first stage's, and the turn going out settles every one after it. A read of the job answers the plan's stages
