@@ -116,6 +116,8 @@ part_alone = "One part was named ({part}), so the work still runs as one line: n
 # What was found where a stage that was to run on could not, told to the orderer with its report.
 run_on_heading = "\n\n## What was found\n\n"
 run_on_unsaid = "- Its turn did not say with `bmo job done` that the step is done, so the step is not taken as done whole."
+# The report of a tool node whose tool failed or was refused: `{tool}` is `namespace/name`, `{why}` the tool's own error.
+tool_failed = "The tool {tool} failed: {why}"
 run_on_moved = "- Its turn said with `bmo job done` that the step is done, then a checkout moved before the turn ended, so the step is not taken as done whole."
 run_on_uncommitted = "- {checkout} holds files no commit took: {files}"
 run_on_unreadable = "- {checkout} could not be read for files no commit took ({why}): commit what it holds, or say that it holds nothing."
@@ -186,8 +188,10 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 
 # The pipeline every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
 # background, the scout investigates, the coder works, and the verifier rules on the change. It is a graph: each
-# node names its kind (`work` runs on once its turn said its step is done, `check` rules on the work by its own
-# verdict, `join` waits for every branch into it), the role its run holds where the item names no agent for it,
+# node names its kind (`work` runs on once its turn said its step is done, `instruction` does the same on the report
+# before it and takes the seat of the node it follows where it names no `agent`, `tool` calls the tool its `tool`
+# table names with the input it holds and hands on the result, `review` has the report before it reviewed by the
+# orderer, `check` rules on the work by its own verdict, `join` waits for every branch into it), the role its run holds where the item names no agent for it,
 # and the words its turn works by; a node with `repeat = "parts"` runs once for each part the investigation named.
 # Each edge is gone `always`, on `pass` or on `fail`. A `fail` edge has `max`, the most times it may be taken: the
 # failed verdict after that goes to the supervisor as a question.

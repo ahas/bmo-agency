@@ -1,7 +1,7 @@
 //! The shape of a pipeline's node (docs/job-review.md, 「Stages」): the agent it names by reference or declares in
 //! itself, both left out of every node the policy ships.
 
-use policy::job_review::{JOB_REVIEW, NodeAgent, Pipeline};
+use policy::job_review::{Examiner, JOB_REVIEW, NodeAgent, NodeKind, Pipeline};
 
 fn pipeline(extra: &str) -> Result<Pipeline, toml::de::Error> {
   toml::from_str(&format!(
@@ -73,4 +73,96 @@ fn a_declaration_without_its_road_or_with_an_unknown_field_is_refused() {
   assert!(
     pipeline("[node.declare]\nprompt = \"p\"\nprovider = \"x\"\nmodel = \"m\"\nplace = \"q\"\n").is_err()
   );
+}
+
+#[test]
+fn a_tool_node_names_its_tool_and_the_input_it_is_called_with() {
+  let held: Pipeline = toml::from_str(
+    r#"
+name = "shape"
+version = 1
+edge = []
+
+[[node]]
+key = "call"
+name = "Call"
+kind = "tool"
+
+[node.tool]
+namespace = "bmo"
+name = "brain_list"
+
+[node.tool.input]
+situation = "a job"
+limit = 3
+"#,
+  )
+  .expect("a tool node without an agent or an instruction reads");
+  let node = &held.node[0];
+  let tool = node.tool.as_ref().expect("the tool is kept");
+
+  assert_eq!((tool.namespace.as_str(), tool.name.as_str()), ("bmo", "brain_list"));
+  assert_eq!(tool.input["situation"].as_str(), Some("a job"));
+  assert_eq!(tool.input["limit"].as_integer(), Some(3));
+  assert!(node.agent.is_empty() && node.instruction.is_empty());
+  assert_eq!(node.examiner(), Examiner::None);
+}
+
+#[test]
+fn a_tool_without_input_reads_and_an_unknown_tool_field_is_refused() {
+  let body = |tool: &str| {
+    toml::from_str::<Pipeline>(&format!(
+      "name = \"s\"\nversion = 1\nedge = []\n[[node]]\nkey = \"c\"\nname = \"C\"\nkind = \"tool\"\n[node.tool]\n{tool}"
+    ))
+  };
+
+  assert!(
+    body("namespace = \"bmo\"\nname = \"x\"\n").expect("no input reads").node[0]
+      .tool
+      .as_ref()
+      .is_some_and(|tool| tool.input.is_empty())
+  );
+  assert!(body("namespace = \"bmo\"\nname = \"x\"\nargs = 1\n").is_err());
+  assert!(body("namespace = \"bmo\"\n").is_err());
+}
+
+#[test]
+fn a_node_has_no_tool_unless_it_is_given_one() {
+  assert!(pipeline("").expect("reads").node[0].tool.is_none());
+  assert!(JOB_REVIEW.pipeline.node.iter().all(|node| node.tool.is_none()));
+}
+
+#[test]
+fn a_review_and_an_instruction_node_read_and_the_orderer_examines_only_the_review() {
+  let held: Pipeline = toml::from_str(
+    r#"
+name = "shape"
+version = 1
+edge = []
+
+[[node]]
+key = "ask"
+name = "Ask"
+kind = "instruction"
+instruction = "Summarise the report."
+
+[[node]]
+key = "look"
+name = "Look"
+kind = "review"
+instruction = "Review it."
+"#,
+  )
+  .expect("instruction and review nodes read with no agent");
+
+  assert_eq!(held.node[0].kind, NodeKind::Instruction);
+  assert_eq!(held.node[0].examiner(), Examiner::None);
+  assert_eq!(held.node[1].kind, NodeKind::Review);
+  assert_eq!(held.node[1].examiner(), Examiner::Orderer);
+  assert!(held.node.iter().all(|node| node.agent.is_empty()));
+}
+
+#[test]
+fn the_failed_tool_words_name_the_tool_and_the_reason() {
+  assert!(JOB_REVIEW.tool_failed.contains("{tool}") && JOB_REVIEW.tool_failed.contains("{why}"));
 }

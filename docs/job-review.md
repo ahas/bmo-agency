@@ -163,6 +163,23 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose turn said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.
+- **A node is one of six kinds.** `work`, `check` and `join` are described above; three more let a graph carry
+  what a stage does beside a turn of an agent.
+  - An `instruction` node carries out its `instruction` on the report of the node before it, which is put ahead of
+    the instruction as it is for a `work` node. Its `agent` may stay empty, and then its turn runs on the seat of
+    the nearest node before it that names one. It is not examined: it runs on once its turn said its step is done.
+  - A `tool` node runs no turn. It calls the tool its `tool` table names (`namespace`, `name` and an `input`
+    table) as the job's own run would, and the tool's result is its report, handed to the node after it. A tool
+    that fails or is refused makes `tool_failed` its report, with no word that the step is done, so the orderer
+    examines it. Its `instruction`, `agent`, `seat` and `declare` stay empty; its step reads `namespace/name`.
+    A job that starts again after a restart calls the tool of the node it stood at once more.
+  - A `review` node has the report of the node before it reviewed by the orderer, with the rulings the orderer
+    gives each stage today: pass, send back, ask, correct and put to the owner. Its `pass` edge is the pass and its
+    `fail` edge the sending back, which loops to the node before it and has a `max`; asking, correcting and putting
+    to the owner leave the job at the review. It is examined by the orderer (`Examiner::Orderer`), and its turns
+    run on the seat of the node it reviews.
+  - A graph can carry the default pipeline's own shape with them: the investigation, the implementation of each
+    part with a `review` after each, and the verification whose `fail` edge loops to the implementation.
 - **A review opens on the investigation,** or, on a job resumed from an earlier one, on the stage that job stood at
   (「A stopped job resumed」), and a rejection sends the stage under way back whole. A verifier's
   fail is a sending back to the implementation and is counted as one.

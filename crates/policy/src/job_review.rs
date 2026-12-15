@@ -3,11 +3,13 @@
 use serde::Deserialize;
 
 /// Who rules on a node's report as its turn ends (docs/job-review.md, 「Stages」): nobody, the job running on on
-/// its word that it is done; or the verifier, whose own verdict is the ruling.
+/// its word that it is done; the verifier, whose own verdict is the ruling; or the orderer, whose review of the
+/// report is the ruling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Examiner {
   None,
   Verifier,
+  Orderer,
 }
 
 /// One pipeline: a named and versioned graph of nodes and the edges a job goes along between them.
@@ -35,8 +37,15 @@ pub struct Node {
   pub key: String,
   pub name: String,
   pub kind: NodeKind,
+  /// The role the node's run holds; empty for a node that takes the seat of the node before it or runs no turn.
+  #[serde(default)]
   pub agent: String,
+  /// The words the node's turn works by; empty for a `tool` node, whose step is the tool it calls.
+  #[serde(default)]
   pub instruction: String,
+  /// The tool a `tool` node calls; none for every other node.
+  #[serde(default)]
+  pub tool: Option<NodeTool>,
   /// What the node runs once for each of; none for a node that runs once.
   pub repeat: Option<Repeat>,
   /// Whether the node's work ends in commits; such a node runs beside no other.
@@ -63,20 +72,36 @@ pub struct NodeAgent {
   pub effort: Option<String>,
 }
 
+/// The tool a `tool` node calls and the arguments it calls it with: the tool's namespace and name as `bmo use`
+/// names them, and its input as a table.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NodeTool {
+  pub namespace: String,
+  pub name: String,
+  #[serde(default)]
+  pub input: toml::Table,
+}
+
 impl Node {
   pub fn examiner(&self) -> Examiner {
     match self.kind {
-      NodeKind::Work | NodeKind::Join => Examiner::None,
+      NodeKind::Work | NodeKind::Instruction | NodeKind::Tool | NodeKind::Join => Examiner::None,
       NodeKind::Check => Examiner::Verifier,
+      NodeKind::Review => Examiner::Orderer,
     }
   }
 }
 
-/// What a node does: works, rules on the work before it, or waits for every branch that leads into it.
+/// What a node does: works, carries out an instruction on the report before it, calls a tool, has the report before
+/// it reviewed by the orderer, rules on the work before it, or waits for every branch that leads into it.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum NodeKind {
   Work,
+  Instruction,
+  Tool,
+  Review,
   Check,
   Join,
 }
@@ -199,6 +224,8 @@ pub struct JobReview {
   pub run_on_heading: String,
   /// Its turn did not say that the step is done.
   pub run_on_unsaid: String,
+  /// The report of a `tool` node whose tool failed or was refused: `{tool}` and `{why}`.
+  pub tool_failed: String,
   /// Its turn said that the step is done, and a checkout moved after it.
   pub run_on_moved: String,
   /// A checkout holds files no commit took: `{checkout}` and `{files}`.
