@@ -96,8 +96,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   asks the line for a free seat of the stage's role, and the seat it is let in on is written on the job, kept to
   that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
 - **The job's row keeps where each node stands** in `review_nodes`: waiting, running, done or failed, which run of
-  a node repeated by parts, and how many times a `fail` edge led back into it. `review_stage` is the running node's
-  place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that stage.
+  a node repeated by parts, and, on a check node, how many times its `fail` edge was taken. `review_stage` is the
+  running node's place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that
+  stage.
 - **Each stage keeps the seat its own turn ran on:** the agent, the role it ran as and the road its turns went
   out on, written on the job under the stage's number as that stage settles its seat — the launch settles the
   first stage's, and the turn going out settles every one after it. A read of the job answers the plan's stages
@@ -119,8 +120,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **The verification is ruled on by the verifier itself.** Its turn saying with `bmo job done` that the result
   passes passes the stage, and its report leaving the word unsaid fails it. A failed verification hands the
   last part's implementation the work again, with the verifier's grounds, counted as a sending back; the
-  implementation's next run-on hands the verification the change again. The verification passing hands the close
-  over, and the job ends once the close's report passed. Where no commit stands outside its main, no close turn
+  implementation's next run-on hands the verification the change again. A `fail` edge loops so up to its `max`;
+  the next failed verdict puts a question to the supervisor, as `escalate` does (「The owner's word」). A check's
+  pass follows its `pass` edge where one leads on, and waits for the close where none does: the default
+  pipeline's verification has none, so its passing hands the close over, and the job ends once the close's report
+  passed. Where no commit stands outside its main, no close turn
   can bring a report, so the verifier's own report is the final one: it is examined as the close's report is, with
   the checks the work named under it, and the job ends once that passed.
 - **Work no change to its code can make pass goes to the orderer at once.** A verifier that finds what stands in
@@ -541,8 +545,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   failed there. Its checkouts were given back, so nothing says the branch still holds the commit its review
   permitted: the verification is run again, and its pass hands the close over.
 - **The new job opens on the stage the stopped one stood at.** Its row takes the stopped job's plan, stage, parts,
-  finding and live checks, with the round at 1, and its `resumedFrom` names that job. It runs in the item's checkouts on the same
-  job branch, so what was committed is there, and the stopped job's handoff stands ahead of its prompt.
+  finding, live checks and each node's `loops`, with the round at 1, and its `resumedFrom` names that job. It runs
+  in the item's checkouts on the same job branch, so what was committed is there, and the stopped job's handoff
+  stands ahead of its prompt.
 - **A stage that goes on is given what a stage handed over is.** An implementation is given the investigation's
   finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as
   the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
@@ -581,9 +586,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   `ran-on` (a stage that went on with no examination), `escalated` and `ruled` (the work put to the owner and
   the owner's word), and `close-handed`.
 - **An entry that could not be written is said in the job's log** and stops nothing.
-- **The rejections are counted twice:** the job keeps its own, which the ceiling reads and one verdict raises
-  once however many steps it names, and the item answers every rejection of its review, which the console shows as a
-  badge on the item's row.
+- **The rejections are counted twice:** the job keeps its own, which the `escalate` ceiling reads and one verdict
+  raises once however many steps it names, and the item answers every rejection of its review, which the console
+  shows as a badge on the item's row. Neither bounds a loop: a `fail` edge is bounded by its own count, kept on its
+  check node.
 
 ## The job's end
 

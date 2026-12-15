@@ -187,7 +187,8 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 # node names its kind (`work` runs on once its turn said its step is done, `check` rules on the work by its own
 # verdict, `join` waits for every branch into it), the role its run holds where the item names no agent for it,
 # and the words its turn works by; a node with `repeat = "parts"` runs once for each part the investigation named.
-# Each edge is gone `always`, on `pass` or on `fail`, a `fail` edge with the most sendings back it may be gone on.
+# Each edge is gone `always`, on `pass` or on `fail`. A `fail` edge has `max`, the most times it may be taken: the
+# failed verdict after that goes to the supervisor as a question.
 # Each stage names its agent and model with the labels `agent-<key>` and `model-<key>` beside the item's own
 # `agent` and `model` (docs/repositories.md, 「An agent an item names」).
 [pipeline]
@@ -230,7 +231,7 @@ when = "always"
 from = "verification"
 to = "implementation"
 when = "fail"
-max = 10
+max = 9
 
 # The check every report is examined by, with what it requires.
 [check]

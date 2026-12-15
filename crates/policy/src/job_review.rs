@@ -73,7 +73,7 @@ pub struct Edge {
   pub from: String,
   pub to: String,
   pub when: Condition,
-  /// How many sendings back the job may have had when a `fail` edge is gone along for the last time.
+  /// The most times a `fail` edge may be taken; the failed verdict after that goes to the supervisor as a question.
   pub max: Option<i64>,
 }
 
