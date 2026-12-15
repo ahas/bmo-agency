@@ -187,7 +187,8 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   or to an account the ask cannot belong to, the job is ended failed at once with that reason in its report, and
   never left waiting in `starting` on a seat that can never open.
 - **Each stage runs as its role, and may name its own agent and model.** The labels `agent-<stage>` and
-  `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat: an agent over a model,
+  `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat (only a node that holds
+  a seat has them: not a `review`, `tool` or `join` node): an agent over a model,
   and a stage naming neither running on a free agent of its role. Where the investigation divided the work into
   parts, `agent-implementation` and `model-implementation` name the seat of every part's implementation, and
   `agent-verification` and `model-verification` the one verification after them (`docs/job-review.md`, 「Parts」). A stage naming an agent of another role runs as

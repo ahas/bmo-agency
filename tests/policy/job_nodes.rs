@@ -1,7 +1,7 @@
 //! The shape of a pipeline's node (docs/job-review.md, 「Stages」): the agent it names by reference or declares in
 //! itself, both left out of every node the policy ships.
 
-use policy::job_review::{Examiner, JOB_REVIEW, NodeAgent, NodeKind, Pipeline};
+use policy::job_review::{Condition, Examiner, JOB_REVIEW, NodeAgent, NodeKind, Pipeline};
 
 fn pipeline(extra: &str) -> Result<Pipeline, toml::de::Error> {
   toml::from_str(&format!(
@@ -165,4 +165,52 @@ instruction = "Review it."
 #[test]
 fn the_failed_tool_words_name_the_tool_and_the_reason() {
   assert!(JOB_REVIEW.tool_failed.contains("{tool}") && JOB_REVIEW.tool_failed.contains("{why}"));
+}
+
+#[test]
+fn ahas_dev_has_an_aside_review_after_each_stage_and_only_the_seat_holding_nodes_hold_seats() {
+  let held = &JOB_REVIEW.pipeline;
+  let asides: Vec<&str> =
+    held.node.iter().filter(|node| node.aside).map(|node| node.key.as_str()).collect();
+
+  assert_eq!(asides, ["investigation-review", "implementation-review", "verification-review"]);
+  for key in &asides {
+    let node = held.find(key).unwrap();
+
+    assert_eq!(node.kind, NodeKind::Review);
+    assert!(node.agent.is_empty() && !node.instruction.is_empty());
+    assert!(!node.holds_seat());
+  }
+  assert_eq!(
+    held.find("implementation-review").unwrap().repeat,
+    Some(policy::job_review::Repeat::Parts)
+  );
+
+  let edge =
+    |from: &str, to: &str| held.edge.iter().find(|edge| edge.from == from && edge.to == to).unwrap();
+
+  assert_eq!(edge("investigation", "investigation-review").when, Condition::Always);
+  assert_eq!(edge("investigation-review", "implementation").when, Condition::Pass);
+  assert_eq!(edge("investigation-review", "investigation").max, Some(10));
+  assert_eq!(edge("implementation", "implementation-review").when, Condition::Always);
+  assert_eq!(edge("implementation-review", "verification").when, Condition::Pass);
+  assert_eq!(edge("implementation-review", "implementation").max, Some(10));
+  assert_eq!(edge("verification", "verification-review").when, Condition::Pass);
+  assert_eq!(edge("verification-review", "verification").max, Some(10));
+  assert_eq!(edge("verification", "implementation").max, Some(9));
+  assert!(
+    held
+      .edge
+      .iter()
+      .all(|edge| edge.from != "verification-review" || edge.when == Condition::Fail)
+  );
+
+  let seats: Vec<&str> = held
+    .node
+    .iter()
+    .filter(|node| node.holds_seat())
+    .map(|node| node.key.as_str())
+    .collect();
+
+  assert_eq!(seats, ["investigation", "implementation", "verification"]);
 }

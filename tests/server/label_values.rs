@@ -51,6 +51,15 @@ fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> R
   }
 }
 
+fn seats() -> usize {
+  policy::job_review::JOB_REVIEW
+    .pipeline
+    .node
+    .iter()
+    .filter(|node| node.holds_seat())
+    .count()
+}
+
 #[test]
 fn a_label_may_name_every_role_every_agent_on_or_off_every_model_a_road_names_and_auto() {
   let roles = ["worker".to_owned(), "coder".to_owned()];
@@ -69,7 +78,7 @@ fn a_label_may_name_every_role_every_agent_on_or_off_every_model_a_road_names_an
     "by name and by provider, a road that names none adding nothing"
   );
   // Every stage names its own agent and model under the label its key names.
-  for stage in &policy::job_review::JOB_REVIEW.pipeline.node {
+  for stage in policy::job_review::JOB_REVIEW.pipeline.node.iter().filter(|node| node.holds_seat()) {
     assert_eq!(
       held[&agency_server::repositories::stage_agent_label(&stage.key)],
       held["agent"],
@@ -83,7 +92,7 @@ fn a_label_may_name_every_role_every_agent_on_or_off_every_model_a_road_names_an
       stage.key
     );
   }
-  assert_eq!(held.len(), 3 + 2 * policy::job_review::JOB_REVIEW.pipeline.node.len());
+  assert_eq!(held.len(), 3 + 2 * seats());
 }
 
 #[tokio::test]
@@ -117,11 +126,7 @@ async fn each_key_is_put_to_the_job_service_once_and_again_only_where_it_changed
   let put = peers.lock().unwrap().label_values();
   let added = &put[held.len()..];
 
-  assert_eq!(
-    added.len(),
-    1 + policy::job_review::JOB_REVIEW.pipeline.node.len(),
-    "the agent keys alone are put again: {put:?}"
-  );
+  assert_eq!(added.len(), 1 + seats(), "the agent keys alone are put again: {put:?}");
 
   for (key, values) in added {
     assert!(key == "agent" || key.starts_with("agent-"), "`{key}` is no agent key: {put:?}");

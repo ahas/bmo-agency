@@ -195,6 +195,9 @@ no_candidate_untaken = "{item} names model={model} for the {role} role, and agen
 # and the words its turn works by; a node with `repeat = "parts"` runs once for each part the investigation named.
 # Each edge is gone `always`, on `pass` or on `fail`. A `fail` edge has `max`, the most times it may be taken: the
 # failed verdict after that goes to the supervisor as a question.
+# A `review` node with `aside = true` stands aside: the job runs on past it while the work before it passes cleanly,
+# and it holds no stage; the report that falls short is what the orderer is asked to rule on there, and its `fail`
+# edge's `max` is the most times the work is sent back before the question goes to the owner.
 # Several edges that are not `fail` leaving one node fork the job: the nodes they lead to run at once, each a branch
 # on a seat of its own, and meet at a `join`. A node with `commits = true` leaves commits and runs beside no other.
 # Each stage names its agent and model with the labels `agent-<key>` and `model-<key>` beside the item's own
@@ -226,15 +229,70 @@ kind = "check"
 agent = "verifier"
 instruction = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
 
+[[pipeline.node]]
+key = "investigation-review"
+name = "Investigation review"
+kind = "review"
+aside = true
+instruction = "Review the investigation's report before the implementation stands on it: it must settle where and how the goal is reached, as a to-do list of steps, each with the file or module it changes and the test that shows it holds, and it must cover every part of the goal. Pass it, send it back with what falls short, ask the owner, put in the correction yourself, or raise it to the owner."
+
+[[pipeline.node]]
+key = "implementation-review"
+name = "Implementation review"
+kind = "review"
+aside = true
+repeat = "parts"
+instruction = "Review the implementation's report before it is verified: it must quote the plan's steps, say where the change carries each out and the test that shows it, and name each check run with its outcome, and every change must stand in a commit. Pass it, send it back with what falls short, ask the owner, put in the correction yourself, or raise it to the owner."
+
+[[pipeline.node]]
+key = "verification-review"
+name = "Verification review"
+kind = "review"
+aside = true
+instruction = "Review the verification's verdict: a pass must name each step it confirmed and where, and a fail must name each step that does not hold and where it was seen. Pass it, send it back with what falls short, ask the owner, put in the correction yourself, or raise it to the owner."
+
 [[pipeline.edge]]
 from = "investigation"
-to = "implementation"
+to = "investigation-review"
 when = "always"
 
 [[pipeline.edge]]
+from = "investigation-review"
+to = "implementation"
+when = "pass"
+
+[[pipeline.edge]]
+from = "investigation-review"
+to = "investigation"
+when = "fail"
+max = 10
+
+[[pipeline.edge]]
 from = "implementation"
-to = "verification"
+to = "implementation-review"
 when = "always"
+
+[[pipeline.edge]]
+from = "implementation-review"
+to = "verification"
+when = "pass"
+
+[[pipeline.edge]]
+from = "implementation-review"
+to = "implementation"
+when = "fail"
+max = 10
+
+[[pipeline.edge]]
+from = "verification"
+to = "verification-review"
+when = "pass"
+
+[[pipeline.edge]]
+from = "verification-review"
+to = "verification"
+when = "fail"
+max = 10
 
 [[pipeline.edge]]
 from = "verification"

@@ -59,6 +59,10 @@ pub struct Node {
   /// none for a node that declares none. A node names a `seat` or declares one, never both.
   #[serde(default)]
   pub declare: Option<NodeAgent>,
+  /// Whether a `review` node stands aside: a job whose work before it passes cleanly runs on past it, and only a
+  /// report that falls short is put to the orderer at it, so it holds no stage of its own.
+  #[serde(default)]
+  pub aside: bool,
 }
 
 /// An agent declared inside a node: the instructions it takes beside its role's, and the road it runs on.
@@ -84,6 +88,16 @@ pub struct NodeTool {
 }
 
 impl Node {
+  /// Whether the node's run holds a seat of its own, which the labels `agent-<key>` and `model-<key>` name an
+  /// agent and a model for: a `work` or `check` node, and an `instruction` node that names an `agent`.
+  pub fn holds_seat(&self) -> bool {
+    match self.kind {
+      NodeKind::Work | NodeKind::Check => true,
+      NodeKind::Instruction => !self.agent.is_empty(),
+      NodeKind::Tool | NodeKind::Review | NodeKind::Join => false,
+    }
+  }
+
   pub fn examiner(&self) -> Examiner {
     match self.kind {
       NodeKind::Work | NodeKind::Instruction | NodeKind::Tool | NodeKind::Join => Examiner::None,

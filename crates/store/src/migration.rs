@@ -70,6 +70,7 @@ mod m20271230_000001_supervisor_loop_recall;
 mod m20271231_000001_registered_model_reranker;
 mod m20280101_000001_job_review_nodes;
 mod m20280102_000001_declaration_declared_by;
+mod m20280103_000001_pipelines;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -221,6 +222,8 @@ pub const JOB_REVIEW_PARTS: &str = m20271221_000001_job_review_parts::NAME;
 pub const JOB_REVIEW_NODES: &str = m20280101_000001_job_review_nodes::NAME;
 /// The migration that marks a declaration a service brought with the service's name.
 pub const DECLARATION_DECLARED_BY: &str = m20280102_000001_declaration_declared_by::NAME;
+/// The migration that keeps the pipelines a job may run and every version of each.
+pub const PIPELINES: &str = m20280103_000001_pipelines::NAME;
 /// The migration that keeps when a job's review wait began with no turn running, when its orderer was last told
 /// of it, and when it was raised to the owner's room.
 pub const REVIEW_WAIT_CLOCK: &str = m20271222_000001_review_wait_clock::NAME;
@@ -250,7 +253,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 77] = [
+pub const OWN_TABLES: [&str; 79] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -328,6 +331,8 @@ pub const OWN_TABLES: [&str; 77] = [
   "catalogue_github",
   "usage_sources",
   "relation_writes",
+  "pipelines",
+  "pipeline_versions",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
@@ -517,6 +522,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20271231_000001_registered_model_reranker::Migration),
       Box::new(m20280101_000001_job_review_nodes::Migration),
       Box::new(m20280102_000001_declaration_declared_by::Migration),
+      Box::new(m20280103_000001_pipelines::Migration),
     ]
   }
 

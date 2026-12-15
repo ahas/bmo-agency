@@ -238,6 +238,9 @@ seeds. The other crates and the server reach the store only through it.
   - the owner relations agency wrote to the account service: `relation_writes`, one row a tuple — its object,
     its subject and when it was written — so a removal takes back only what agency wrote
     (`docs/account-isolation.md`, 「Relations」);
+  - the pipelines a job may run: `pipelines`, one row a name — its latest version and when it was removed, if it
+    was —, and `pipeline_versions`, one row a version written — the definition of nodes and edges, who wrote it
+    (`install` or a caller) and when — never changed once written (`docs/job-review.md`, 「Stages」);
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a turn wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer

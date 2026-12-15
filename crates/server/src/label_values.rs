@@ -49,9 +49,9 @@ pub fn values(roles: &[String], agents: &[RoleAgent]) -> BTreeMap<String, Vec<St
     (MODEL_LABEL.to_owned(), model_values.clone()),
   ]);
 
-  // Every stage names its own agent and model: the same values, under the label its key names
+  // Every node that holds a seat names its own agent and model: the same values, under the label its key names
   // (docs/repositories.md, 「An agent an item names」).
-  for node in &policy::job_review::JOB_REVIEW.pipeline.node {
+  for node in policy::job_review::JOB_REVIEW.pipeline.node.iter().filter(|node| node.holds_seat()) {
     held.insert(stage_agent_label(&node.key), agent_values.clone());
     held.insert(stage_model_label(&node.key), model_values.clone());
   }
