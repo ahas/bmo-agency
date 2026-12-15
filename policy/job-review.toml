@@ -186,8 +186,10 @@ no_candidate = "{item} names model={model} for the {role} role, and no agent of 
 # `{item}`, `{model}`, `{role}`, `{untaken}`, each such agent a line with why it is not taken, and `{agents}`.
 no_candidate_untaken = "{item} names model={model} for the {role} role, and agents of that role run that model, but none of them is one this launch may take, so no launch can take it; it is never launched on another agent in its place. The agents on that model, and why each is not taken:\n{untaken}\n\nThe agents of the {role} role:\n{agents}\n\nName a model an agent this launch may take runs with model=<model>, or one agent with agent=<name>, and call again; an agent switched off, or filed under an account this launch may not take, is the owner's to switch on or file again."
 
-# The pipeline every item's job runs in (docs/job-review.md, 「Stages」): the supervisor writes the goal and the
-# background, the scout investigates, the coder works, and the verifier rules on the change. It is a graph: each
+# The pipeline `AHAS Dev`, which a job runs where its item's `pipeline` label names no other (docs/job-review.md,
+# 「Stages」). It is installed into the store where nobody has written a pipeline of its name, and a job keeps the
+# version it began on. The supervisor writes the goal and the background, the scout investigates, the coder works,
+# and the verifier rules on the change. It is a graph: each
 # node names its kind (`work` runs on once its turn said its step is done, `instruction` does the same on the report
 # before it and takes the seat of the node it follows where it names no `agent`, `tool` calls the tool its `tool`
 # table names with the input it holds and hands on the result, `review` has the report before it reviewed by the

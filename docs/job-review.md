@@ -84,17 +84,27 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 
 ## Stages
 
-- **Every job runs the default pipeline, `AHAS Dev`,** a graph in `policy/job-review.toml` whose three nodes are
-  the job's stages, with their words and roles, and whose edges say which follows which: the
+- **Every job runs a pipeline,** a graph of nodes and the edges that say which follows which. The item's label
+  `pipeline=<name>` names it, and an item with none runs the default pipeline, `AHAS Dev` unless the setting
+  `job-pipeline-default` names another; a name no pipeline stands under refuses the launch 409 `no-pipeline`. The
+  pipelines and every version written of them are kept in the store (`pipelines`, `pipeline_versions`) and edited
+  through the job pipeline's own routes (bmo-pipeline's `docs/api.md`, 「Pipelines」). A job keeps the name and
+  version it began on in `review_nodes`, so editing a pipeline moves no job under way.
+- **`AHAS Dev` is the policy's pipeline,** in `policy/job-review.toml`, installed into the store where nobody has
+  written one under its name. Its three working nodes are the job's stages, with their words and roles: the
   investigation, run by the scout, which settles briefly what the goal needs done, where and how; the
   implementation, run by the coder, which does the work; and the verification, run by the verifier, which checks
   the work against the goal and rules on it. An investigation whose report divides the work into parts runs an
-  implementation for each part, in order, and one verification of the whole (「Parts」 below). No item carries steps of its own,
-  and nothing of a work order is read or written. The item's `agent-<stage>` and `model-<stage>` labels name
-  that stage's seat, and its own `agent` and `model` name the first stage's alone (`docs/repositories.md`,
-  「An agent an item names」). A stage that names neither names no agent on the job: as its turn begins the job
-  asks the line for a free seat of the stage's role, and the seat it is let in on is written on the job, kept to
-  that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
+  implementation for each part, in order, and one verification of the whole (「Parts」 below). A `review` node
+  that stands aside (`aside = true`) follows each of them: the job runs on past it while the work before it
+  passes cleanly, and it holds no stage, so the stages and their numbers are the three nodes'. The report that
+  falls short is put to the orderer as that review, whose `fail` edge's `max` is how many times the work is sent
+  back before the question goes to the owner; a node with no review behind it takes `escalate_after`. No item
+  carries steps of its own, and nothing of a work order is read or written. The item's `agent-<stage>` and
+  `model-<stage>` labels name that stage's seat, and its own `agent` and `model` name the first stage's alone
+  (`docs/repositories.md`, 「An agent an item names」). A stage that names neither names no agent on the job: as
+  its turn begins the job asks the line for a free seat of the stage's role, and the seat it is let in on is
+  written on the job, kept to that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
 - **The job's row keeps where each node stands** in `review_nodes`: waiting, running, done or failed, which run of
   a node repeated by parts, and, on a check node, how many times its `fail` edge was taken. `review_stage` is the
   running node's place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that
@@ -177,9 +187,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
     gives each stage today: pass, send back, ask, correct and put to the owner. Its `pass` edge is the pass and its
     `fail` edge the sending back, which loops to the node before it and has a `max`; asking, correcting and putting
     to the owner leave the job at the review. It is examined by the orderer (`Examiner::Orderer`), and its turns
-    run on the seat of the node it reviews.
+    run on the seat of the node it reviews. A review with `aside` set stands aside as the first item of this list
+    says; it may follow a `check` node too, and has one `pass` edge at most. A review without it is a stage of its
+    own, and reviews a `work` or `instruction` node.
   - A graph can carry the default pipeline's own shape with them: the investigation, the implementation of each
-    part with a `review` after each, and the verification whose `fail` edge loops to the implementation.
+    part and the verification whose `fail` edge loops to the implementation, a `review` that stands aside behind
+    each.
 - **A review opens on the investigation,** or, on a job resumed from an earlier one, on the stage that job stood at
   (「A stopped job resumed」), and a rejection sends the stage under way back whole. A verifier's
   fail is a sending back to the implementation and is counted as one.
@@ -449,7 +462,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   it brings back, and any end it came to, are told by the next instruction or by the job's own end and change
   nothing of the answer already given.
 - **Any reason to send the work back sends it back.** While the job's work has been sent back fewer times than
-  the review policy's ceiling, ten (`policy/job-review.toml`, `escalate_after`), `escalate` is refused 409
+  the ceiling of the stage that is running, which is the `max` of the `fail` edge of the review that stands aside
+  behind its node, else ten (`policy/job-review.toml`, `escalate_after`), `escalate` is refused 409
   `escalation-early`: the supervisor's only moves are to ask, to send it back or to pass it, and the manual
   holds it to send back whatever falls short.
 - **A check that needs the job's own commit live is reported as not confirmed, naming the commit.** A job never

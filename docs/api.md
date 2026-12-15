@@ -1011,7 +1011,9 @@ as it comes, so the callers call the control port; the pipeline judges the calle
 that does not answer is refused 503 `job-pipeline-unanswered`. Agency asks it at `GET /jobs/{jobId}/carried` whether
 it carries a turn of an ended job before closing that job's open run as cut, reading the job as carried where no
 answer comes. With the variable unset or empty, or holding any other value, which the server's log names, no job
-route is answered.
+route is answered. The routes that define the pipelines a job runs, `/pipelines`, `/pipelines/{name}` and
+`/pipeline-default`, are among them: their graph format, checks and codes are bmo-pipeline's `docs/api.md`,
+「Pipelines」, and agency's OpenAPI document (`docs/openapi.json`) describes their shapes.
 
 **Keeping the pipeline in step.** bmo-pipeline is built from this repository's crates and reads the store they
 migrate. Every migration, the jobs' tables' among them, runs in agency's server as it starts and in no other
