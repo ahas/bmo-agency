@@ -48,7 +48,7 @@ if (existsSync(join(dir, "fail-start"))) {
   log({ event: "failed" });
   process.exit(3);
 }
-log({ event: "started", args, cwd: process.cwd(), env: process.env });
+log({ event: "started", args, cwd: process.cwd(), env: process.env, limits: readFileSync("/proc/self/limits", "utf8") });
 process.on("SIGTERM", () => {
   if (existsSync(join(dir, "stubborn"))) {
     log({ event: "refused" });
@@ -250,6 +250,8 @@ struct World {
   linked: bool,
   /// How often the gateway reads the store, in milliseconds.
   beat_ms: u64,
+  /// The soft open-file limit the gateway is started with, where the test names one below its hard limit.
+  soft_files: Option<u64>,
 }
 
 impl World {
@@ -280,6 +282,7 @@ impl World {
       child_stop_ms: None,
       linked: false,
       beat_ms: 100,
+      soft_files: None,
     };
     world.write(registry).await;
     world
@@ -323,6 +326,12 @@ impl World {
   /// what is written after that reading reaches it only by a lookup of its own.
   fn reading_the_store_once(mut self) -> World {
     self.beat_ms = 3_600_000;
+    self
+  }
+
+  /// The world whose gateway is started with a soft open-file limit of `files`, its hard limit unchanged.
+  fn with_soft_open_file_limit(mut self, files: u64) -> World {
+    self.soft_files = Some(files);
     self
   }
 
@@ -435,9 +444,31 @@ impl World {
       .stdin(Stdio::null())
       .stdout(log.try_clone().unwrap())
       .stderr(log)
-      .process_group(0)
-      .spawn()
-      .expect("the gateway starts")
+      .process_group(0);
+    if let Some(files) = self.soft_files {
+      // SAFETY: getrlimit and setrlimit are async-signal-safe and touch only the child's own limit.
+      unsafe {
+        command.pre_exec(move || {
+          let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+          };
+
+          if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) < 0 {
+            return Err(std::io::Error::last_os_error());
+          }
+
+          limit.rlim_cur = files.min(limit.rlim_max);
+
+          if libc::setrlimit(libc::RLIMIT_NOFILE, &limit) < 0 {
+            return Err(std::io::Error::last_os_error());
+          }
+
+          Ok(())
+        });
+      }
+    }
+    command.spawn().expect("the gateway starts")
   }
 
   /// The gateway started on a port of its own choosing, read off the line it names it in, so no
@@ -936,6 +967,32 @@ async fn the_table_is_written_private_beside_its_hooks_and_the_keys_reach_the_ch
     tokio::time::sleep(Duration::from_millis(100)).await;
   }
   assert_eq!(world.events("started").len(), started.len());
+}
+
+#[tokio::test]
+async fn the_gateway_raises_its_soft_open_file_limit_before_it_starts_its_child() {
+  let world = World::new(PAIR).await.with_soft_open_file_limit(1024).start().await;
+  let table = world.serving(None).await;
+  let started = world.events("started");
+  let child = started
+    .iter()
+    .find(|entry| entry["table"] == table.as_str())
+    .expect("the child serving the table wrote down how it was started");
+  let limits = child["limits"].as_str().expect("the child wrote down its limits");
+  let line = limits
+    .lines()
+    .find(|line| line.starts_with("Max open files"))
+    .expect("the child's limits name its open-file limit");
+  let fields: Vec<&str> = line.split_whitespace().collect();
+  let number =
+    |field: &str| -> u64 { if field == "unlimited" { u64::MAX } else { field.parse().unwrap() } };
+  let soft = number(fields[3]);
+  let hard = number(fields[4]);
+
+  assert_eq!(soft, hard, "the child's soft open-file limit was not raised to its hard limit: {line}");
+  if hard > 1024 {
+    assert!(soft > 1024, "the child's soft open-file limit stays at or below 1024: {line}");
+  }
 }
 
 #[tokio::test]

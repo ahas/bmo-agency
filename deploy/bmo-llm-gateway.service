@@ -19,6 +19,10 @@ RestartSec=5
 # gateway」); the unit waits for the launcher however long it takes, and never escalates its stop to a kill.
 TimeoutStopSec=infinity
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The launcher and the LiteLLM child it starts inherit both limits: systemd's default soft 1024 is reached
+# under a burst of connections and every new one fails with Too many open files, so open the soft limit
+# far above the gateway's working set while the hard limit keeps its ceiling.
+LimitNOFILE=65536:1048576
 
 [Install]
 WantedBy=default.target

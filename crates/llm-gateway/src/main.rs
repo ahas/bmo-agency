@@ -212,8 +212,37 @@ fn units(data_root: &Path) -> Option<Chain> {
   })
 }
 
+// The LiteLLM child inherits this process's open-file limits: a soft limit below the hard one (an older
+// unit, or a manual start) would hand the child a ceiling it reaches under a burst of connections. Raise
+// the soft limit to the hard one before anything of the gateway starts.
+fn raise_open_file_limit() {
+  // SAFETY: getrlimit and setrlimit read and write only this process's own limits.
+  unsafe {
+    let mut limit = libc::rlimit {
+      rlim_cur: 0,
+      rlim_max: 0,
+    };
+    if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) < 0 {
+      eprintln!("llm-gateway: reading the open file limit failed: {}", std::io::Error::last_os_error());
+      return;
+    }
+    if limit.rlim_cur >= limit.rlim_max {
+      return;
+    }
+    limit.rlim_cur = limit.rlim_max;
+    if libc::setrlimit(libc::RLIMIT_NOFILE, &limit) < 0 {
+      eprintln!(
+        "llm-gateway: raising the open file limit to {} failed: {}",
+        limit.rlim_max,
+        std::io::Error::last_os_error()
+      );
+    }
+  }
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+  raise_open_file_limit();
   let args: Vec<String> = std::env::args().skip(1).collect();
   let Some(port) = port_of(&args) else {
     eprintln!("llm-gateway: --port takes a port number.");
