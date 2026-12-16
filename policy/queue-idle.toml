@@ -60,6 +60,13 @@ Already running of that repository: {running}. Its engine: {limit}.{road} The it
 May this seat take Job#{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. Nothing is launched while the ask stands open, and the seat asks nothing else until it is answered.
 A `wait` that names this seat itself — `@{agent}` — means the seat takes nothing until the job it holds ends: while that job stands, the seat asks for nothing at all, and the items behind keep their place in the order with no wait written on them.
 {answered}"""
+# The notice of a stage that waits for its supervisor to give it a seat, and the question it puts: `{agent}`,
+# `{role}`, `{model}`, `{item}`, `{key}`, the stage's key, and `{asked}`, the question the answer is given on; the
+# question also names `{provider}` and `{place}` (docs/job-review.md, 「Stages」).
+ask_stage_order = "{agent} ({role}, {model}) asks for a seat for the {key} stage of Job#{item}: question {asked}"
+ask_stage_question = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and is asked for the {key} stage of Job#{item}.
+Stage {key}, role {role}. Place {place}.
+May this seat take the {key} stage of Job#{item}? Answer the question {asked} with `start`, or with `wait` naming why and what it waits for. The stage does not go out until it is answered, and the seat asks nothing else until it is answered."""
 ask_run_answer = "The answer you gave the seat's ask for Job#{item} stands for this run: it waits, because {why}."
 ask_road_open = " The seat's run would go out now on {road}, which answers."
 ask_road_closed = " None of the seat's roads answers now: {why}"

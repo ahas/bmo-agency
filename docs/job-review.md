@@ -102,9 +102,17 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   back before the question goes to the owner; a node with no review behind it takes `escalate_after`. No item
   carries steps of its own, and nothing of a work order is read or written. The item's `agent-<stage>` and
   `model-<stage>` labels name that stage's seat, and its own `agent` and `model` name the first stage's alone
-  (`docs/repositories.md`, 「An agent an item names」). A stage that names neither names no agent on the job: as
-  its turn begins the job asks the line for a free seat of the stage's role, and the seat it is let in on is
-  written on the job, kept to that stage's pass (`docs/role-agents.md`, 「Which agent a run takes」).
+  (`docs/repositories.md`, 「An agent an item names」). A stage that names neither names no agent on the job: it
+  does not ask the line for a seat by its role or model alone, and its turn never goes out until the supervisor
+  gives it a seat. The stage gives the seat of the stage before back, keeps a `StageWait` settings row under
+  `stage_seat_wait:<job>:<key>`, and is held at its seat while the queue's take asks a free seat that may take it
+  about the stage (`docs/agent-control.md`, 「A free seat asks for the top item of its place」). The supervisor
+  answers `start`, giving the stage the asking seat's agent through the same move a supervisor's `POST /job-moves`
+  makes, or `wait`, leaving it waiting until it is asked about again; a move of the stage on its judgement names
+  the agent as well. Once an agent stands on the stage's seat the wait is forgotten, the stage's turn asks the line
+  for that agent by name, and the seat it is let in on is written on the job, kept to that stage's pass
+  (`docs/role-agents.md`, 「Which agent a run takes」). The wait is read from the store, so it stands across a
+  restart of agency. A branch of a fork that names no agent waits the same way, under its own node key.
 - **The job's row keeps where each node stands** in `review_nodes`: waiting, running, done or failed, which run of
   a node repeated by parts, and, on a check node, how many times its `fail` edge was taken. `review_stage` is the
   running node's place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that
@@ -592,6 +600,14 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   committed is there and the investigation is not done again.
 - **A stop outranks a move,** the job then ending stopped as it does. A stage not yet under way, or a job no turn
   carries, is moved by the seat alone, and its turn is asked on the new seat when it goes out.
+- **A seat a stage was moved to is promised to that job.** A live job whose current stage's seat names an agent
+  that holds no active slot request of the job's own promises that seat, and the queue's take asks no free seat of
+  the agent's name about any item or any other job's stage while the promise stands. The promise is read from the
+  job's kept stage seats and its active request alone, so it holds across a restart of agency, and it ends as the
+  job is let in on that seat, when its active request names it.
+- **A stage waiting for its supervisor is moved the same way.** A `POST /job-moves` naming the stage's agent, or
+  the queue take's `start` answer to the stage's ask, writes the agent on the stage's seat; the waiting stage
+  forgets its `StageWait`, lets its seat hold go and goes on as a stage moved by name does.
 
 ## A stopped job resumed
 

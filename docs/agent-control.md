@@ -3981,6 +3981,24 @@ them run a browser, and whose a place is.
   the queue's standing, its reasons and the items no agent runs are read by the same rule. An ask is taken back,
   and a `start` answer not carried out, where the seat serves the item no longer, as once the item has moved to
   another queue.
+- **A stage waiting for a seat is asked about before the top item.** A job's stage that names no agent waits
+  with a `stage_seat_wait:<job>:<key>` settings row naming its item, stage key, role, model, place, account and
+  checkout node (`docs/job-review.md`, 「Stages」). A free seat that may take it — of the same place and role, on
+  the model the stage names where it names one, a seat the wait's account may take, and standing where the job's
+  checkout stands — asks the supervisor about that stage before asking about any item: the oldest wait it can
+  take first. The question names the item's number, the stage key and the role, and carries the two answers
+  `start` and `wait` as an item's ask does. `start` gives the stage that seat's agent through the move a
+  supervisor makes, records the ask as `seated`, and forgets the wait; a move refused is refused as any answer
+  that could not be taken is. `wait` closes the ask `waiting`, records when it was given and leaves the stage
+  waiting, writing no label on the item, and the stage is asked about again once `ask_again_seconds` has passed.
+  A stage ask whose wait is gone or whose seat no longer serves it is taken back. Waits of ended jobs are
+  forgotten. One seat holds one ask and one item stands one ask, so a job's stage and its item never hold two open
+  asks at once.
+- **A seat promised to a moved stage asks for nothing.** A live job whose current stage names an agent that holds
+  no active slot request of the job's own promises that seat; until the job is let in on it the queue's take asks
+  no item and no other job's stage of that seat, whatever its place or role. The promise is read from the job's
+  kept stage seats and active request, so it holds across a restart of agency (`docs/job-review.md`, 「A stage
+  moved to another seat」).
 - **The ask is a question of the job service, put in the seat's name.** `askerName` is the seat, `itemId` the
   item, `addressee` the supervisor and `supervisorOnly` true, so it never stands before a person; it carries
   the two choices `start` and `wait`, and no recommendation, because whether the work may start is the

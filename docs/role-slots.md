@@ -167,7 +167,8 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   job's (`docs/role-agents.md`, 「When an agent is busy」). Where the next stage runs as another role or on
   another road, or is a stage that names no agent, the stage that passed gives this lease back as the next
   stage's turn asks the line for its own seat, which waits in the line as any ask does (`docs/job-review.md`,
-  「Stages」).
+  「Stages」). A stage that names no agent asks the line for no slot at all: its job waits for the supervisor to
+  give it a seat, and only once an agent stands named on it does its turn ask the line for that agent by name.
 - **A job's lease is given back when that job ends,** however it ended: its turn's end, its stop
   (`docs/api.md`, 「assignments and jobs」) or its reap as a job whose process went away. Every write of a
   job's end gives back every request asked under the job's owner, as that owner's release gives it back
@@ -176,7 +177,8 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   reaps jobs whose process went away.
 - **The one pause that gives a job's lease back before its end is its review's,** waiting on the owner past
   its due time (`docs/job-review.md`, 「The owner's word」). Its agent is then free for other work, and before
-  its next turn the job asks for a slot again, in the line as any ask stands there.
+  its next turn the job asks for a slot again, in the line as any ask stands there — or, where its next stage
+  names no agent, waits for the supervisor to give it a seat and asks the line for no slot until then.
 - **An admitted lease bound to nothing is given back only by its holder or its owner:** the line reads no end
   of a run that never named itself, so such a lease stands until its holder finishes it or its owner's release
   gives it back, however long that is.

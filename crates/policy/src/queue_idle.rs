@@ -47,6 +47,12 @@ pub struct QueueIdle {
   pub ask_order: String,
   /// What the supervisor is told of an answer that could not be carried out: `{agent}`, `{item}` and `{said}`.
   pub ask_refused_order: String,
+  /// What the supervisor is told of a stage waiting for a seat: `{agent}`, `{role}`, `{model}`, `{item}`, `{key}`
+  /// and `{asked}`.
+  pub ask_stage_order: String,
+  /// The question a stage waiting for a seat puts to the supervisor: `{agent}`, `{role}`, `{provider}`, `{model}`,
+  /// `{place}`, `{item}`, `{key}` and `{asked}`.
+  pub ask_stage_question: String,
   /// The question an ask puts to the supervisor: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
   /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{limit}`, `{waiting}`,
   /// `{road}`, the road the seat's run would go out on now as `ask_road_open` or `ask_road_closed` gives it,

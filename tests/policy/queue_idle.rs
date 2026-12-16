@@ -26,6 +26,10 @@ fn an_ask_s_line_the_question_it_puts_and_every_queue_line_carry_their_marks_and
 
   for (order, marks) in [
     (&QUEUE_IDLE.ask_order, &["{agent}", "{role}", "{model}", "{item}", "{asked}"][..]),
+    (
+      &QUEUE_IDLE.ask_stage_order,
+      &["{agent}", "{role}", "{model}", "{item}", "{key}", "{asked}"][..],
+    ),
     (&QUEUE_IDLE.ask_refused_order, &["{agent}", "{item}", "{said}"][..]),
     (&QUEUE_IDLE.draft_order, &["{item}", "{raised_by}", "{repository}"][..]),
     (&QUEUE_IDLE.agents_unused_order, &["{agents}", "{shared}"][..]),
@@ -47,6 +51,10 @@ fn an_ask_s_line_the_question_it_puts_and_every_queue_line_carry_their_marks_and
   // notice, and is read by its number.
   for mark in ["{agent}", "{item}", "{title}", "{running}", "{waiting}", "{asked}"] {
     assert!(QUEUE_IDLE.ask_question.contains(mark), "{mark}");
+  }
+
+  for mark in ["{agent}", "{role}", "{model}", "{item}", "{key}", "{asked}"] {
+    assert!(QUEUE_IDLE.ask_stage_question.contains(mark), "{mark}");
   }
 
   assert!(QUEUE_IDLE.ask_running_job.contains("{job}"));
