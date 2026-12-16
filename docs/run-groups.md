@@ -26,7 +26,7 @@ server again starts it again.
 A run ends in one of three ways, and each passes the same point: the run's program ends.
 
 - **It finishes:** the turn's end is read, the door closes the pane, and the program ends on the hangup.
-- **It is stopped:** the stop's words end the turn, or the stop closes the pane (`docs/agent-control.md`,
+- **It is stopped:** the stop's cut or words end the turn, or the stop closes the pane (`docs/agent-control.md`,
   「Stopping」); either way the program ends.
 - **It is cut or lost:** the program dies, herdr loses the pane, agency's server restarts and the turn's
   pickup closes the pane, or the leftover sweep closes the pane of a run nothing carries any more.

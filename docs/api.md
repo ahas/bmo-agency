@@ -3177,8 +3177,8 @@ service.
     502 `upstream-failed`, with the job as it stood. A deployment naming no job service writes the job alone;
   - it answers 200 with `JobMoved`: the job, the item, the stage's `stage` key and `role`, the `agent` or `model`
     it names now, the `previousAgent` and `previousModel` it named, and `underWay`, whether the stage is the one
-    under way, and `runningWork`, `graceful-resume` where a turn carrying the stage was asked to end. The call
-    does not wait for that turn: it answers as the turn is asked, and the turn's end hands the same stage back on
+    under way, and `runningWork`, `graceful-resume` where a turn carrying the stage was cut at once. The call
+    does not wait for that turn: it answers as the turn is cut, and the turn's end hands the same stage back on
     the new seat (`docs/job-review.md`, 「A stage moved to another seat」, `docs/change-branches.md`). A stage not
     yet under way is asked on the new seat when it comes.
 
@@ -3245,15 +3245,13 @@ service.
   examination has passed;
   `rejections`; `question`, the owner's question while the work waits on it, else null; and `parked`, whether
   the job gave its checkout up while that question waited.
-- **A job is stopped by asking its turn to end.** `PATCH /jobs/{jobId}` with `state` `stopped` and
+- **A job is stopped by cutting its turn at once.** `PATCH /jobs/{jobId}` with `state` `stopped` and
   `POST /job-stops` stop a job alike:
   - the reason, the `report` the stop names, is kept as the job's stop mark, and the job's run is cancelled:
-    the cancellation the turn's door reads in the run's program, which puts the stop words in — commit,
-    push, write the handoff, exit — and leaves the turn to end on them, a turn picked up across a restart
-    included; the turn's answer to them is the job's handoff, noted on its item as above, and a turn that
-    ends with no answer leaves one written from its run log. A tool
-    call blocked on a read or a write is stopped on the stop, so the words are read at the next boundary,
-    and a turn that has not ended within the stop's bound is interrupted and ends stopped;
+    the cancellation the turn's door reads in the run's program cuts the turn at once with the surface's
+    interrupt, working or resting, a turn picked up across a restart included; no stop's words go in, and the
+    job's handoff is written from its own record, noted on its item as above. A tool call blocked on a read or
+    a write is stopped on the stop, and a turn that has not ended within the stop's bound is likewise cut;
   - the answer waits for that turn to end. The turn's end writes the job
     `stopped`, outcome `stopped`, with the reason as its report, releases its assignment, gives its slot
     back, returns its lease and tells its room, so its slot and its checkout take the next launch as soon as

@@ -2119,11 +2119,12 @@ pub struct JobMoved {
   pub previous_agent: Option<String>,
   /// The model the stage named before; none where it named an agent or nothing.
   pub previous_model: Option<String>,
-  /// Whether the stage is the one under way, whose turn at work is asked to end with its handoff so the stage goes
-  /// on at the new seat.
+  /// Whether the stage is the one under way, whose turn at work is cut at once so the stage goes on at the new
+  /// seat.
   pub under_way: bool,
-  /// What the turn at work does: `graceful-resume` where a turn was asked to end and the stage goes on at the new
-  /// seat from its handoff; left out where no turn carries the job, whose next turn goes out on the new seat.
+  /// What the turn at work does: `graceful-resume` where a turn was cut at once and the stage goes on at the new
+  /// seat from the words the turn went out with; left out where no turn carries the job, whose next turn goes out
+  /// on the new seat.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub running_work: Option<String>,
 }

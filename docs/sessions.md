@@ -672,22 +672,15 @@ statements below about either are kept for a rollback to the road a deployment l
   - **the job's road stops answering in the middle of a turn** and the turn goes out again on the next road
     (`docs/cache-fallback.md`): a road that stopped answering cannot be asked, so the handoff is written from
     the job's own record (below), and the turn on the next road opens with it ahead of its words;
-  - **the job is stopped:** the stop words its turn reads ask for the handoff as the turn ends, and the turn's
-    answer to them is the handoff. A stop that comes while the program rests on background work of its own
-    round has no turn reading it — the round's watch holds the turn, and the program is idle waiting on its
-    run — so the stop's words are put into the program for one turn of its own, which it ends with its handoff,
-    as a turn at work does. The handoff is read from that turn alone: an answer the round holds from before
-    those words went in is never the handoff, and neither are the words that stood in the run's offer queue
-    beside them, which are kept for the turn after. A turn that ends with no answer, a job stopped while no
-    turn carries it, and a stop whose words could not go in — the program gone, or the stop's bound passed
-    over the turn it opened — leave the handoff written from the job's own record. The stop, and the
-    item moved to another coder, which stops the job the same way, are the only things that end a job's
-    session: a session's interrupt of a job still at work only cuts its working turn or is told to
-    a resting one, and ends nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
+  - **the job is stopped:** the job's turn is cut at once with the surface's interrupt, working or resting, and
+    the job's handoff is written from its own record (`job_handoff::from_log`, below), whether or not a turn
+    carries it. The stop, and the item moved to another coder, are the only things that end a job's session: a
+    session's interrupt of a job still at work only cuts its working turn or is told to a resting one, and ends
+    nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
   - **the owner moves the seat of the stage under way** (`docs/job-review.md`, 「A stage moved to another
-    seat」): the turn at work is asked to end with the stop's words, and its answer, or its run log where it gave
-    none, is the handoff; the job is not stopped, and the same stage's turn opens a new session on that handoff on
-    the stage's new seat;
+    seat」): the turn is cut at once with the surface's interrupt and what it wrote is dropped; the job is not
+    stopped, no handoff is noted, and the same stage's turn opens a new session on the words the turn went out
+    with — the handoff last saved among them — on the stage's new seat;
   - **the job's session is handed over as the job ends:** the session is asked one more turn for its handoff
     before it is closed, as a review's moved session is.
 - **A session that cannot be asked leaves its job's record instead:** an ask whose session's record is gone,

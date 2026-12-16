@@ -1388,9 +1388,9 @@ pub fn holds_call_clock(turn: &InFlight) -> bool {
 // its program the one in its pane of its own (`own`) wherever it is read. Its record is read into the run log
 // on every look, so the log follows the turn as a live one's would. A
 // job's turn, a role session's and a supervisor's are held to the same tool clock as a door's: a blocked
-// call is cut so the turn can go on, and a stop cuts it so the stop's words can be read. A job's turn past
-// its bound is cut and its item released, and a call of a job's gone silent and idle is asked about. The
-// asks opened on its calls close with it.
+// call is cut so the turn can go on, and a stop cuts it — at once for a job's turn, so the stop's words can
+// be read for another's. A job's turn past its bound is cut and its item released, and a call of a job's
+// gone silent and idle is asked about. The asks opened on its calls close with it.
 pub async fn waited(
   ground: &Ground,
   place: &Place,
@@ -1684,7 +1684,13 @@ async fn followed(
         cut_tools(ground, turn, records, program, watch, &mut following.log, now).await;
       }
 
-      interrupt(ground, &turn.run, own).await;
+      // A job's turn is cut at once with the surface's interrupt, as the door cuts it; a kept turn of no job
+      // is interrupted as its own kind is.
+      if turn.job.is_some() {
+        surface_interrupt(ground, &turn.run, own).await;
+      } else {
+        interrupt(ground, &turn.run, own).await;
+      }
     } else if let (Some(seen), Some(bound)) = (stop_seen_at, stop_bound_ms)
       && now - seen >= bound
     {

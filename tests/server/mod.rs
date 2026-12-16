@@ -256,6 +256,7 @@ mod translate;
 mod turn_close;
 mod turn_files;
 mod turn_keys;
+mod turn_pickup;
 mod turn_resume;
 mod usage_balances;
 mod worker_english;

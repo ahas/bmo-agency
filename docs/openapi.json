@@ -22286,14 +22286,14 @@
           },
           "underWay": {
             "type": "boolean",
-            "description": "Whether the stage is the one under way, whose turn at work is asked to end with its handoff so the stage goes\non at the new seat."
+            "description": "Whether the stage is the one under way, whose turn at work is cut at once so the stage goes on at the new\nseat."
           },
           "runningWork": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What the turn at work does: `graceful-resume` where a turn was asked to end and the stage goes on at the new\nseat from its handoff; left out where no turn carries the job, whose next turn goes out on the new seat."
+            "description": "What the turn at work does: `graceful-resume` where a turn was cut at once and the stage goes on at the new\nseat from the words the turn went out with; left out where no turn carries the job, whose next turn goes out\non the new seat."
           }
         },
         "required": [

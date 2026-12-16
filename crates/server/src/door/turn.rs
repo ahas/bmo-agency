@@ -268,6 +268,12 @@ pub trait Watch {
     false
   }
 
+  /// Whether a stop or a move cuts this turn at once with the surface's interrupt, rather than asking it
+  /// to write its handoff and end: a job's turn is cut at once, working or resting, and no other turn is.
+  fn cuts_on_stop(&self) -> bool {
+    false
+  }
+
   /// The clock the turn's tool calls are held to, where its caller keeps one: a job's turn and a role
   /// session's turn do, and no other turn does.
   fn tool_clock(&self) -> Option<super::tool_clock::ToolClock> {
@@ -2766,13 +2772,13 @@ async fn watch_turn<W: Watch>(
       door.cut(pane, &turn.interrupt).await;
     }
 
-    // Stopped from outside while the turn was running. A job is asked to end its work and waited on
-    // until it has; a chat round has no work of its own to wind down and is cut short at once. A pane of
-    // the turn's own is closed with the turn, which ends its program.
+    // Stopped from outside while the turn was running. A job's turn and a chat round are cut short at once;
+    // a role session's turn is asked to end its work and waited on until it has. A pane of the turn's own is
+    // closed with the turn, which ends its program.
     if door.watch.stopping() || door.cancelled().await {
       let now = now_ms();
       let seen = *stop_seen_at.get_or_insert(now);
-      let asks_first = !turn.on_chat();
+      let asks_first = !turn.on_chat() && !door.watch.cuts_on_stop();
 
       // A call blocked on a read or a write cannot take the stop's words; its processes are cut so the
       // words are read at the next boundary. A call still burning processor time is left to the bound.
@@ -3248,10 +3254,12 @@ async fn watch_turn<W: Watch>(
         door.watch.note(&said).await;
       }
 
-      // A stop that came while the program rests on background work of its round is no end of the round: the
-      // stop's words go into the program for one turn of its own, whose answer is what the job's handoff is
-      // written from (docs/sessions.md, 「The handoff a job's session leaves」). The working loop's stop path
-      // stands behind this wait, so a stop seen here would otherwise end the turn with no turn having read it.
+      // A stop that came while the program rests on background work of its round is no end of the round: for
+      // a caller that asks its turn, the stop's words go into the program for one turn of its own, whose
+      // answer is what the job's handoff is written from (docs/sessions.md, 「The handoff a job's session
+      // leaves」). A caller that cuts its turn on a stop ends it stopped here at once, with no turn woken. The
+      // working loop's stop path stands behind this wait, so a stop seen here would otherwise end the turn
+      // with no turn having read it.
       if door.watch.stopping() || door.cancelled().await {
         // A word standing for this run is answered as kept rather than put in beside the stop's: the stop's
         // turn ends this round, and the word belongs to the turn after it.
@@ -3259,9 +3267,20 @@ async fn watch_turn<W: Watch>(
           listening.answer_standing(standing_outcome(false));
         }
 
-        let woke = stop_while_resting(door, pane, from, turn, stop_bound_ms, prompted_at, every).await;
-
         *ending = End::Cancelled;
+
+        if door.watch.cuts_on_stop() {
+          let shown = door.screen(pane).await;
+          let screen = door.kept_screen(&DOOR_WORDS.screens.stopped, shown).await;
+
+          if door.notices == Notices::Apart {
+            door.end_background().await;
+          }
+
+          return Ok(Ending::Stopped { screen });
+        }
+
+        let woke = stop_while_resting(door, pane, from, turn, stop_bound_ms, prompted_at, every).await;
 
         let Some(at) = woke else {
           let shown = door.screen(pane).await;

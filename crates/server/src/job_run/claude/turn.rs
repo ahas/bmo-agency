@@ -1187,6 +1187,11 @@ impl Watch for WorkWatch<'_> {
     work_clocks(self.job).bound
   }
 
+  // A job's turn is cut at once on a stop or a move, working or resting; a role session's turn is asked.
+  fn cuts_on_stop(&self) -> bool {
+    self.job.is_some()
+  }
+
   // A job's call gone silent and idle is asked about, its verdict read on each read while the ask stands.
   async fn silent_call(&mut self, call: &SilentCall) -> CallVerdict {
     match self.asks.as_mut() {

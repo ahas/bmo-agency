@@ -494,9 +494,9 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       only with its next turn.
     - A stop standing over the run — the interrupt of a run that is no job's at work (`docs/api.md`,
       「sessions」; 「An interrupt ends no job's session」) or `bmo-agency run stop` — ends this wait: the turn ends `stopped` and its run is closed as cancelled, so the session takes its
-      next turn. It is not read as the end of a round still waiting on background work the round left: there
-      the stop's own words go into the program for a turn of its own first, which is what a job's handoff is
-      written from (「The handoff a job's session leaves」 in `docs/sessions.md`).
+      next turn. It is not read as the end of a round still waiting on background work the round left: there a
+      job's stop cuts the turn at once instead, and the job's handoff is written from its own record
+      (「The handoff a job's session leaves」 in `docs/sessions.md`).
     - The split by model is the `cost-state` line, which the program writes when its session
       changes or the program ends — at `/clear`, at `/exit`, on SIGTERM and as a pane closed — and
       never at `/cost`, at `/compact` or on an Escape that interrupts a turn (measured). It settles
@@ -1508,11 +1508,12 @@ takes them, however the job stands when they arrive.
   execution id, and the reach is the surface's interrupt.
   - Claude Code's is Escape: the turn stops within seconds and the session stays usable (measured),
     and the reader closes the row as a stop.
-  - A job's stop asks and waits: the words to commit, write the handoff and exit go in, and the turn is
-    left to end on them; its answer to them is the job's handoff (`docs/sessions.md`, 「The handoff a job's
-    session leaves」). A tool call that has stopped making progress is stopped on the stop, so the words are
-    read at the next boundary; a turn that has not ended within its stop bound is interrupted and ends
-    stopped. A chat round has no work of its own to wind down and is interrupted at once.
+  - A job's stop, and its item moved to another coder, cut its turn at once with the surface's interrupt,
+    working or resting: Escape goes into the program and the turn ends stopped, with no stop's words put in;
+    a stopped job's handoff is written from its own record (`docs/sessions.md`, 「The handoff a job's session
+    leaves」). A tool call that has stopped making progress is stopped on the stop; a turn that has not ended
+    within its stop bound is likewise cut. A chat round has no work of its own to wind down and is interrupted
+    at once.
   - A surface with no measured interrupt ends the program, and the loop starts it again on the same
     session.
   - A stop never closes a supervisor's resident pane; a run's own pane closes once its run has ended.
@@ -1747,8 +1748,9 @@ it names a job.
   own, so the log's reads hand such a line the same `toolClock` read back out of its words, with no
   `call`, and with `pid` and `elapsedMs` null where its sentence never said them.
 - **A stop cuts a blocked call.** A call that has burned no processor time for the stop's stall is
-  stopped when the stop is read, so the stop words — commit, write the handoff, exit — are read at the next
-  boundary. A turn that has not ended within the stop's bound is ended by the surface's interrupt as a
+  stopped when the stop is read, so the stop reaches the turn without waiting on the call; a turn asked to
+  end reads the stop words — commit, write the handoff, exit — at the next boundary, and a job's turn is cut at
+  once. A turn that has not ended within the stop's bound is likewise ended by the surface's interrupt as a
   stop, so the item and the queue behind it are not held by a turn that will not end.
 - **A job's turn has a hard bound.** A job's turn past its bound is cut and its item released: the door
   writes the job's stop mark with the bound's reason and interrupts the turn, the turn ends stopped, and
@@ -2346,10 +2348,10 @@ running in its own background, and a session ended there leaves that notice nowh
 nobody. So a session's interrupt (`docs/api.md`, 「sessions」) never ends the session of a job that is still at
 work.
 
-- **Two things end a job's session: the job's stop and its item moved to another coder.** The stop wakes a resting
-  program for one turn of its own, reads its handoff from that turn and only then ends the session
-  (「The handoff a job's session leaves」 in `docs/sessions.md`). An item moved to another coder is stopped the same
-  way, and both write the job's stop mark before its run is cancelled.
+- **Two things end a job's session: the job's stop and its item moved to another coder.** Both cut the job's
+  turn at once with the surface's interrupt, working or resting; a stopped job's handoff is written from its own
+  record (「The handoff a job's session leaves」 in `docs/sessions.md`). Both write the job's stop mark before its
+  run is cancelled.
 - **The interrupt reads the job before it reaches the turn.** The turn of a run that is no job's, of a job that has
   ended, or of a job whose stop mark stands gets a stop over its run, as before. The turn of a job still at work with
   no stop marked gets a cut in its place, and no cancellation is written for it.
@@ -2634,32 +2636,26 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
   - **A runner and a job** each stand in a unit of their own, and the id is that unit's name. A
     run in a host is ended through the cancellation markers its execution records lead to, and its host
     signals its group and waits for its leader to end; a unit whose run is a turn of a resident program
-    is asked over the channel to stop and left to end its turn on the stop words, the program and its
-    pane staying; a run in a pane of its own is asked the same way and waited on until it has ended,
-    its pane never closed under it; a unit still standing once its run has ended is stopped as its own
-    unit.
-  - **A resident turn is wound down by its own collector.** The collector reads the cancellation,
-    puts the stop words in where a job gets them and waits for the turn to end on them, or interrupts
-    a chat turn's program at once, so the unit whose coordinator holds that collector is not stopped
-    under it: the coordinator ends on its own once the turn has. Behind the collector the stop keeps a
-    reach of its own for one event: where the collector is gone while the turn's row is still open, the
-    stop interrupts a chat turn's program itself by its surface's interrupt, and leaves a job's turn to
-    end on the stop words already in — its blocked call cut, and the turn ended by the interrupt at the
-    stop's bound — the reconciliation closing its row on the program's record. The row a resident turn
-    opens says it is one, and names the program's record and the process the program was, which
-    is what its collector and the reconciliation both close it on.
+    is asked over the channel to stop and left to end its turn (a job's turn cut at once with the surface's
+    interrupt, a role session's ended on the stop words), the program and its pane staying; a run in a
+    pane of its own is asked the same way and waited on until it has ended, its pane never closed under it;
+    a unit still standing once its run has ended is stopped as its own unit.
+  - **A resident turn is wound down by its own collector.** The collector reads the cancellation and
+    interrupts a job's or chat turn's program at once, or puts the stop words in for a role session's turn and
+    waits for it to end on them, so the unit whose coordinator holds that collector is not stopped under it: the
+    coordinator ends on its own once the turn has. Behind the collector the stop keeps a reach of its own for one
+    event: where the collector is gone while the turn's row is still open, the stop interrupts a chat turn's
+    program itself by its surface's interrupt, and leaves a job's turn to the reconciliation closing its row on
+    the program's record. The row a resident turn opens says it is one, and names the program's record and the
+    process the program was, which is what its collector and the reconciliation both close it on.
   - **A job stopped through agency's routes** — `PATCH /jobs/{jobId}`, and the supervisor's `stop_job`
     as its own call (`docs/api.md`, 「assignments and jobs」) — is the same cancellation of the job's
-    run, read by the door carrying its turn or by the pass that picked the turn up across a restart, each
-    of which puts the stop words in and waits for the turn to end on them, a blocked call cut and the
-    turn ended by the interrupt at the stop's bound. A job whose program has come to rest while its round
-    waits on background work of its own has no turn there to read those words, so the door carrying its turn
-    wakes it for one turn of its own and reads its handoff from that turn alone, leaving out what the round
-    answered before them. The pass that picked the turn up after a restart asks the same way: its stop road
-    puts those words into the program's pane, or into the program of each row the run left open, and the
-    answer it reads is the round whole, whose handoff the job's road finds inside it. The route answers once
-    the turn has ended, so the job's checkout reads free, and takes the next launch, only when its run's
-    program no longer carries the turn.
+    run, read by the door carrying its turn or by the pass that picked the turn up across a restart: both cut
+    the turn at once with the surface's interrupt, working or resting, a blocked call cut, with no stop's
+    words put in. A job whose program has come to rest while its round waits on background work of its own is
+    not woken: the door ends the turn stopped there at once. The route answers once the turn has ended, so the
+    job's checkout reads free, and takes the next launch, only when its run's program no longer carries the
+    turn.
   - **A work order** is named by its item, and the item's stop is its stop (the job unit's
     `work-orders.md`, 「The owner stops an item now」): it reaches every run the order holds, each by the reach that run's own kind
     has. A skipped or folded branch is stopped the same way.

@@ -1,7 +1,6 @@
-//! A job stopped while its program rests on background work of its own round (docs/sessions.md, 「The handoff
-//! a job's session leaves」): no turn is there to read the stop's words, so the round's watch puts them into the
-//! program for one turn of its own, and the answer of that turn — never an answer the round holds from before
-//! them — is what the turn hands over for the job's handoff.
+//! A job's turn stopped at once, working or resting on background work of its own round (docs/sessions.md,
+//! 「The handoff a job's session leaves」): the stop is cut with the surface's interrupt and no stop's words are
+//! put in, so a resting program is not woken for a turn of its own.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -16,7 +15,9 @@ use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
 use agency_server::door::stand::Interrupt;
 use agency_server::door::turn::{Ending, Seat, Timings, Turn, Watch, missing_paths};
+use agency_server::lines::place::Place;
 use agency_server::places::Ground;
+use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use policy::run_stop::RUN_STOP;
@@ -130,9 +131,12 @@ impl Watch for Stopping {
   fn stopping(&mut self) -> bool {
     self.asked.load(Ordering::SeqCst)
   }
-}
 
-const HANDOFF: &str = "HANDOFF: the change is made and committed; two test files were left open.";
+  // The watch stands for a job's turn, which a stop cuts at once.
+  fn cuts_on_stop(&self) -> bool {
+    true
+  }
+}
 
 // What a job's turn stands on in these tests: the store, a fake herdr, the program the door finds by its
 // session, and the turn itself, put into a pane of its own.
@@ -221,6 +225,121 @@ async fn stage(name: &str) -> Stage {
   }
 }
 
+// What a job's turn in a standing program stands on: the store, a fake herdr with the program's pane listed,
+// the program's place carrying it as working, and the turn on that place.
+struct StandingStage {
+  _scratch: Scratch,
+  _home: tempfile::TempDir,
+  _program: Program,
+  ground: Ground,
+  herdr: HerdrModel,
+  record: std::path::PathBuf,
+  turn: Turn,
+  pane: String,
+}
+
+async fn standing_stage(name: &str) -> StandingStage {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  let cwd = home.path().join("work");
+  std::fs::create_dir_all(&cwd).unwrap();
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let (_workspace, pane) = herdr_model.workspace("the worker", json!(null), None);
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
+  let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone())));
+  let agent = format!("worker-{name}");
+  let session = own_session(name);
+  let record = ClaudeCode::records_under(&config, &cwd, &session).swap_remove(0);
+
+  append(&record, &[]);
+
+  let sleep_loop = "while :; do sleep 0.05; done";
+  let program = Program::spawn_args(&["bash", "-c", sleep_loop, "--session-id", session.as_str()]);
+  let identity = ProcessIdentity::of(program.pid).unwrap();
+  let place = Place::of(&ground.roots.data, &agent);
+  let turn_name = format!("job-{name}");
+
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": 1, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("loop.jsonl"),
+    format!(
+      "{}\n",
+      json!({ "kind": "start", "id": "w", "name": turn_name, "title": "the work", "at": 1 })
+    ),
+  )
+  .unwrap();
+  std::fs::write(place.path.join("status.jsonl"), format!("{}\n", json!({ "at": 2 }))).unwrap();
+
+  let home_of = ground.home_of(&agent, &agent).unwrap();
+  let turn = Turn {
+    name: turn_name,
+    title: "the work".into(),
+    seat: Seat::Standing(home_of),
+    cwd: at(&cwd),
+    command: vec!["bash".to_owned(), "-c".to_owned(), sleep_loop.to_owned()],
+    env: BTreeMap::from([
+      ("CLAUDE_CONFIG_DIR".to_owned(), at(&config)),
+      ("HOME".to_owned(), at(home.path())),
+    ]),
+    prompt: "the work".into(),
+    session,
+    identity: Identity {
+      agent: None,
+      root: None,
+      parent: None,
+      role: Some("worker".into()),
+      model: Some("claude-sonnet-5".into()),
+      effort: None,
+    },
+    line: "worker".into(),
+    provider: "claude-code".into(),
+    lead: String::new(),
+    trusts_folder: true,
+    ends_what_it_starts: false,
+    clock: None,
+    interrupt: Interrupt::Keys(vec!["escape".into()]),
+    timings: Timings {
+      poll: Duration::from_millis(30),
+      redraw: Duration::from_millis(500),
+      submit: Duration::from_secs(5),
+      gone: GoneConfirm::default(),
+    },
+  };
+
+  herdr_model.agent_status(&pane, "idle");
+
+  StandingStage {
+    _scratch: scratch,
+    _home: home,
+    _program: program,
+    ground,
+    herdr: herdr_model,
+    record,
+    turn,
+    pane,
+  }
+}
+
 // The pane the door opened for the turn, found by the turn's command, read idle until the prompt goes in and
 // then working: what the program does once it has taken the prompt.
 async fn prompt_taken(herdr: &HerdrModel, command: &[String]) -> String {
@@ -290,10 +409,10 @@ async fn cut_read(db: &sea_orm::DatabaseConnection, run: &str) {
 }
 
 // A job's turn put into a pane whose program leaves a check running in its own background and comes to rest on
-// its notice: the stop asked there puts its words into the program for a turn of its own, that turn ends with
-// the handoff, and the handoff — not the answer the round holds from before — is what the turn hands over.
+// its notice: the stop asked there ends it stopped at once, with no stop's words put into the resting program
+// and no turn of its own woken for a handoff.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() {
+async fn a_job_stopped_while_its_program_rests_ends_stopped_and_wakes_no_turn() {
   let notes = Arc::new(Mutex::new(Vec::new()));
   let asked = Arc::new(AtomicBool::new(false));
   let stage = stage("stop-41").await;
@@ -301,8 +420,7 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
     (&stage.ground, stage.herdr.clone(), stage.record.clone(), &stage.turn);
 
   // The program the pane plays: the prompt taken, a check left running in the background, the turn ended, and
-  // the program resting on that check's notice. The stop is asked there; its words go in as a turn of their
-  // own, which ends with the handoff.
+  // the program resting on that check's notice. The stop is asked while it rests.
   let herdr_for_writer = herdr_model.clone();
   let record_for_writer = record.clone();
   let command_for_writer = turn.command.clone();
@@ -312,37 +430,8 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
 
     rests_on_its_check(&herdr_for_writer, &record_for_writer, &pane).await;
 
-    // The round waits on that check, and the stop is asked while the program rests.
     tokio::time::sleep(Duration::from_millis(400)).await;
     asked_for_writer.store(true, Ordering::SeqCst);
-
-    let mut stop_words = None;
-
-    for _ in 0..600 {
-      let prompts = herdr_for_writer.prompts();
-
-      if prompts.len() > 1 {
-        stop_words = Some(prompts.last().unwrap().1.clone());
-        break;
-      }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    let stop_words = stop_words.expect("the stop's words put into the resting program");
-
-    herdr_for_writer.agent_status(&pane, "working");
-    append(&record_for_writer, &[handed(&stop_words), answer(HANDOFF), turn_end()]);
-    herdr_for_writer.agent_status(&pane, "idle");
-
-    // The check's notice goes in only after that turn: the round the stop's words opened now owes a turn of
-    // its own, and the handoff just written is handed over rather than held for that turn.
-    append(
-      &record_for_writer,
-      &[queued("enqueue", NOTICE), handed(NOTICE), queued("remove", NOTICE)],
-    );
-
-    stop_words
   });
 
   let checking = record.clone();
@@ -366,25 +455,23 @@ async fn a_job_stopped_while_its_program_rests_wakes_one_turn_for_its_handoff() 
   })
   .expect("the turn is put in and ended");
 
-  let stop_words = writing.await.unwrap();
+  writing.await.unwrap();
 
-  let Ending::Answered { reply, .. } = ended else {
-    panic!("the turn ends with the answer its stop words woke, not {ended:?}");
-  };
-
-  assert_eq!(reply.text, HANDOFF, "the handoff is the answer of the turn the stop's words opened");
-  assert!(
-    !reply.text.contains("I wait for its notice"),
-    "the answer from before the stop's words stands out of it: {}",
-    reply.text
+  assert!(matches!(ended, Ending::Stopped { .. }), "the resting job ends stopped: {ended:?}");
+  assert_eq!(
+    stage.herdr.prompts().len(),
+    1,
+    "no stop's words go into the resting program: {:?}",
+    stage.herdr.prompts()
   );
   assert!(
-    stop_words.contains(RUN_STOP.instruction.as_str()),
-    "the words put in are the stop's own: {stop_words}"
+    stage.herdr.keys().is_empty(),
+    "no key is typed into the resting program: {:?}",
+    stage.herdr.keys()
   );
   assert!(
-    kept.lock().unwrap().iter().any(|line| line.contains("stopped while it rests")),
-    "the wake is said to the run log: {:?}",
+    !kept.lock().unwrap().iter().any(|line| line.contains(RUN_STOP.instruction.as_str())),
+    "no stop's words are noted: {:?}",
     kept.lock().unwrap()
   );
 }
@@ -473,6 +560,73 @@ async fn an_interrupt_of_a_job_resting_on_its_round_keeps_its_session_and_the_ro
     "the notice's turn ended the round: {}",
     reply.text
   );
+}
+
+// A job's working turn stopped from outside is cut at once with the surface's interrupt: Escape goes into the
+// standing program, no stop's words go in, and the turn ends stopped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_stopped_while_it_works_is_cut_at_once_with_the_surface_interrupt() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let asked = Arc::new(AtomicBool::new(false));
+  let stage = standing_stage("work-stop-44").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let asked_for_writer = asked.clone();
+  let herdr_for_writer = herdr.clone();
+  let writing = tokio::spawn(async move {
+    for _ in 0..600 {
+      if !herdr_for_writer.prompts().is_empty() {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    herdr_for_writer.agent_status(&pane, "working");
+    append(&record, &[handed("the work"), answer("Reading the code first.")]);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    asked_for_writer.store(true, Ordering::SeqCst);
+
+    for _ in 0..600 {
+      if herdr_for_writer.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")) {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    herdr_for_writer.agent_status(&pane, "idle");
+  });
+
+  let kept = notes.clone();
+  let ended = tokio::time::timeout(Duration::from_secs(30), async {
+    let mut watch = Stopping {
+      notes: notes.clone(),
+      asked: asked.clone(),
+    };
+
+    agency_server::door::turn::put(&stage.ground, &stage.turn, &mut watch).await
+  })
+  .await
+  .unwrap_or_else(|_| {
+    panic!(
+      "the turn ends within its bound; notes: {:?}; writer finished: {}",
+      kept.lock().unwrap(),
+      writing.is_finished()
+    )
+  })
+  .expect("the turn is put in and ended");
+
+  writing.await.unwrap();
+
+  assert!(matches!(ended, Ending::Stopped { .. }), "the working job ends stopped: {ended:?}");
+  assert!(
+    stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")),
+    "the working turn is cut with the surface's interrupt: {:?}",
+    stage.herdr.keys()
+  );
+  assert_eq!(stage.herdr.prompts().len(), 1, "no stop's words go in: {:?}", stage.herdr.prompts());
 }
 
 // "an interrupt of a job's working turn cuts that turn with the surface's interrupt and puts no stop's words in"
