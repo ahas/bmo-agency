@@ -24,3 +24,10 @@ claude_retries = 3
 # LiteLLM's own shutdown can hang on its remaining work, and a child that never ended would hold the launcher's
 # stop, or the place of the child that took over its table, forever (docs/own-llm.md, 「The gateway」).
 stop_seconds = 10
+# How many upstream HTTP connections LiteLLM's child may hold open across every engine at once, and to any one
+# engine, and how long an idle connection is kept before it closes (docs/own-llm.md, 「The gateway」): LiteLLM's
+# own defaults leave up to 1000 across hosts and 500 to one host for 120 seconds, so a burst of requests opens
+# hundreds of descriptors in the child and hundreds of threads in the engine.
+upstream_connections = 256
+upstream_connections_per_host = 64
+upstream_keepalive_seconds = 5

@@ -721,8 +721,17 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   is started again on another free port, a few times at most. Where no listener's holder can be read, the
   answer is taken as the child's. The table names each key by a variable
   the launcher sets from the key's file in that child's environment alone, and never a key; the child's
-  environment holds nothing else but its `PATH`, its `HOME` and the front's own address, `LLM_GATEWAY_FRONT`, which
-  the costs hook hands each request's cost to.
+  environment holds nothing else but its `PATH`, its `HOME`, the front's own address, `LLM_GATEWAY_FRONT`, which
+  the costs hook hands each request's cost to, and LiteLLM's three upstream connection bounds below.
+  - The unit opens the gateway's open-file soft limit far above its working set (`LimitNOFILE=65536:1048576`
+    in `deploy/bmo-llm-gateway.service`), and the launcher raises its own soft limit to its hard limit before it
+    starts any child, so a launcher started outside the unit hands its children the same ceiling.
+  - LiteLLM's upstream HTTP connection pools are bounded through its environment variables
+    `AIOHTTP_CONNECTOR_LIMIT`, `AIOHTTP_CONNECTOR_LIMIT_PER_HOST` and `AIOHTTP_KEEPALIVE_TIMEOUT`, set from
+    `policy/gateway.toml` (`upstream_connections`, `upstream_connections_per_host`,
+    `upstream_keepalive_seconds`): without them LiteLLM leaves up to 1000 connections open across hosts and 500
+    to one host for 120 seconds, so a burst of requests opens hundreds of descriptors in the child and threads
+    in the engine it asks. The bound caps both pools, and idle connections close soon after the burst.
   - An address a custom provider laid is asked with the provider's headers beside its key, every request to it
     alike (`docs/providers.md`, 「The form」); a model's own address carries none.
   - A registry not settled yet reads as nothing to serve for now, and is read again at the next beat.

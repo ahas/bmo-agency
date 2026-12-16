@@ -20,6 +20,12 @@ pub struct Gateway {
   pub claude_retries: u64,
   /// How long a child asked to end is waited on before it is killed, in seconds.
   pub stop_seconds: u64,
+  /// How many upstream HTTP connections LiteLLM's child may hold open across all engines at once.
+  pub upstream_connections: u64,
+  /// How many upstream HTTP connections LiteLLM's child may hold open to any one engine.
+  pub upstream_connections_per_host: u64,
+  /// How long an idle upstream connection is kept before it closes, in seconds.
+  pub upstream_keepalive_seconds: u64,
 }
 
 crate::part!(pub GATEWAY: Gateway = "gateway.toml");

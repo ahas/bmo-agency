@@ -222,6 +222,21 @@ pub async fn start(place: &Place, table: &Table, digest: &str) -> Result<Box<dyn
     place.folder.join(ROLES_STATE).to_string_lossy().into_owned(),
   );
   env.insert(GATEWAY_KEY_VARIABLE.to_owned(), place.gateway_key.clone());
+  // LiteLLM's own defaults (litellm/constants.py) leave up to 1000 connections open across hosts and 500 to
+  // one host for 120 seconds, so a burst of requests piles descriptors in the child and threads in the engine;
+  // bound both pools and close idle connections soon after the burst.
+  env.insert(
+    "AIOHTTP_CONNECTOR_LIMIT".to_owned(),
+    policy::gateway::GATEWAY.upstream_connections.to_string(),
+  );
+  env.insert(
+    "AIOHTTP_CONNECTOR_LIMIT_PER_HOST".to_owned(),
+    policy::gateway::GATEWAY.upstream_connections_per_host.to_string(),
+  );
+  env.insert(
+    "AIOHTTP_KEEPALIVE_TIMEOUT".to_owned(),
+    policy::gateway::GATEWAY.upstream_keepalive_seconds.to_string(),
+  );
   for (variable, key_file) in &table.key_files {
     let key = read_key(&place.env_dir, key_file);
     if key.is_none() {

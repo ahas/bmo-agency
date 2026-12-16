@@ -957,6 +957,18 @@ async fn the_table_is_written_private_beside_its_hooks_and_the_keys_reach_the_ch
   assert_eq!(child["env"]["LLM_GATEWAY_KEY"], GATEWAY_KEY);
   assert_eq!(child["env"]["BMO_KEY_ALPHA_LLM_TOKEN"], "alpha-key");
   assert_eq!(child["env"]["LLM_GATEWAY_FRONT"], format!("http://127.0.0.1:{}", world.port));
+  assert_eq!(
+    child["env"]["AIOHTTP_CONNECTOR_LIMIT"],
+    policy::gateway::GATEWAY.upstream_connections.to_string()
+  );
+  assert_eq!(
+    child["env"]["AIOHTTP_CONNECTOR_LIMIT_PER_HOST"],
+    policy::gateway::GATEWAY.upstream_connections_per_host.to_string()
+  );
+  assert_eq!(
+    child["env"]["AIOHTTP_KEEPALIVE_TIMEOUT"],
+    policy::gateway::GATEWAY.upstream_keepalive_seconds.to_string()
+  );
   for kept in ["BMO_DATA_DIR", "BMO_ARCHIVE_URL", "LLM_GATEWAY_REFRESH_MS"] {
     assert!(child["env"].get(kept).is_none(), "the child was handed {kept}");
   }
@@ -1449,6 +1461,85 @@ async fn through_litellm_a_registration_marked_as_a_reranker_answers_the_rerank_
     (&json!("rerank-model"), &json!("which one"), &json!(["the first", "the second"])),
     "{}",
     seen[0]
+  );
+}
+
+// A reranker that holds each request briefly and counts how many reach it at once, to see how many upstream
+// connections the child opens to one engine.
+async fn counting_rerank_backend(delay: Duration) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+  let in_flight = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+  let peak = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+  let live = in_flight.clone();
+  let most = peak.clone();
+  let app = axum::Router::new().route(
+    "/v1/rerank",
+    axum::routing::post(move || {
+      let live = live.clone();
+      let most = most.clone();
+      async move {
+        let now = live.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        most.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
+        tokio::time::sleep(delay).await;
+        live.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        axum::Json(json!({
+          "id": "rerank-echo",
+          "model": "rerank-model",
+          "usage": { "total_tokens": 12 },
+          "results": [
+            { "index": 1, "document": { "text": "the second" }, "relevance_score": 0.92 },
+            { "index": 0, "document": { "text": "the first" }, "relevance_score": 0.08 },
+          ],
+        }))
+      }
+    }),
+  );
+  let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  (port, peak)
+}
+
+// A burst of requests on one engine opens no more upstream connections to it than the policy allows
+// (docs/own-llm.md, 「The gateway」).
+#[tokio::test(flavor = "multi_thread")]
+async fn through_litellm_upstream_connections_to_an_engine_stay_within_the_policy_bound() {
+  use std::sync::atomic::Ordering;
+
+  let per_host = policy::gateway::GATEWAY.upstream_connections_per_host as usize;
+  let (port, peak) = counting_rerank_backend(Duration::from_millis(150)).await;
+  let reranker = format!(
+    "INSERT INTO registered_models VALUES ('reranker', 'Reranker', 'rerank-model', 32768, 4096, 0, 0, 3, 0);
+     UPDATE registered_models SET reranker = 1 WHERE name = 'reranker';
+     INSERT INTO registered_model_addresses VALUES ('reranker', 'local', 1, 'http://127.0.0.1:{port}/v1/chat/completions', NULL, 0, NULL);"
+  );
+  let world = World::new(&reranker).await.on_litellm().start().await;
+  world.serving_within(None, wait_bound()).await;
+
+  let asked = json!({
+    "model": "reranker",
+    "query": "which one",
+    "documents": ["the first", "the second"],
+  })
+  .to_string();
+  let key = format!("Bearer {GATEWAY_KEY}");
+  let headers = [("authorization", key.as_str()), ("content-type", "application/json")];
+
+  let answers = futures_util::future::join_all(
+    (0..per_host + 1).map(|_| world.ask("POST", "/v1/rerank", &headers, &asked)),
+  )
+  .await;
+
+  for (status, _, body) in &answers {
+    assert_eq!(*status, 200, "{body}\n{}", world.said());
+  }
+  let reached = peak.load(Ordering::SeqCst);
+  assert!(
+    reached <= per_host,
+    "{reached} requests reached the engine at once, above the policy's {per_host}"
+  );
+  assert!(
+    reached >= 2,
+    "the requests did not overlap at the engine; peak was {reached}, so the bound was not tried"
   );
 }
 
