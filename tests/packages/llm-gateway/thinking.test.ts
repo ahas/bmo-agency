@@ -111,22 +111,13 @@ describe("the gateway's thinking hook", () => {
     });
   });
 
-  test("turns a DeepSeek address's thinking off through reasoning_effort", async () => {
+  test("leaves a DeepSeek address's thinking field for LiteLLM to turn into reasoning_effort", async () => {
     const asked = { ...message, model: "deepseek-model", thinking: { type: "disabled" } };
     const askedOn = { ...message, model: "deepseek-model", thinking: { type: "enabled" } };
     const [off, on] = await hook([{ data: asked }, { data: askedOn }]);
 
-    expect(off).toEqual({
-      ...message,
-      model: "deepseek-model",
-      chat_template_kwargs: { enable_thinking: false },
-      reasoning_effort: "none",
-    });
-    expect(on).toEqual({
-      ...message,
-      model: "deepseek-model",
-      chat_template_kwargs: { enable_thinking: true },
-    });
+    expect(off).toEqual(asked);
+    expect(on).toEqual(askedOn);
   });
 
   test("leaves an Anthropic-compatible address's thinking in the Messages request", async () => {

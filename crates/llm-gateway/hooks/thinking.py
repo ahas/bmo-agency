@@ -74,8 +74,9 @@ def asks_messages(model) -> bool:
 
 
 def served_by_deepseek(model) -> bool:
-    """Whether the table serves the model at DeepSeek's own OpenAI-compatible address, whose chat completion
-    reads a disabled thinking choice from `reasoning_effort` and ignores `chat_template_kwargs`."""
+    """Whether the table serves the model at DeepSeek's own OpenAI-compatible address, which reads a disabled
+    thinking choice from the Messages request's `thinking` field itself as `reasoning_effort` and ignores
+    `chat_template_kwargs`, so the hook leaves that field in the request."""
     try:
         from litellm.proxy.proxy_server import llm_router
     except ImportError:
@@ -123,8 +124,6 @@ def carry_thinking(data: dict) -> dict:
     if enable is not None:
         template.setdefault("enable_thinking", enable)
         data["chat_template_kwargs"] = template
-        if enable is False and served_by_deepseek(data.get("model")):
-            data["reasoning_effort"] = "none"
 
     budget = named_budget(data)
     if budget is not None and template.get("enable_thinking") is True:
@@ -146,6 +145,8 @@ def carry_budget_in_messages(data: dict) -> dict:
 class ThinkingCarrier(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         if call_type != "anthropic_messages":
+            return data
+        if served_by_deepseek(data.get("model")):
             return data
         if asks_messages(data.get("model")):
             return carry_budget_in_messages(data)
