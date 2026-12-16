@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_session::{Apart, Failure, Outcome, SessionId, TurnEnd};
+use agent_session::{Apart, EngineError, Failure, Outcome, SessionId, TurnEnd};
 use policy::fill_marks;
 use policy::resident_turn::RESIDENT_TURN;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
@@ -224,6 +224,11 @@ pub async fn in_flight(db: &sea_orm::DatabaseConnection) -> Result<Vec<InFlight>
 pub enum Came {
   Answered(Box<Reply>),
   Failed(String),
+  /// A turn its program's own failed request ended, with the error's words and the kind the program named.
+  Errored {
+    error: String,
+    kind: Option<String>,
+  },
   /// A job's turn stopped from outside, handed back at once without waiting on its program's record.
   Stopped,
 }
@@ -516,8 +521,8 @@ fn came_of(
   let read = read_turn(lines, 0);
   let answered = answered_since(lines, 0);
 
-  if let Some((error, _)) = turn_error(&read, answer_written(lines, 0), failure) {
-    return Came::Failed(error);
+  if let Some((error, kind)) = turn_error(&read, answer_written(lines, 0), failure) {
+    return Came::Errored { error, kind };
   }
 
   if !answered {
@@ -2311,6 +2316,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
         text: match &came {
           Came::Answered(_) => SUPERVISOR_RUNNER.log.answered.clone(),
           Came::Failed(why) => why.clone(),
+          Came::Errored { error, .. } => error.clone(),
           Came::Stopped => "the turn was stopped from outside".to_owned(),
         },
         state: Some(if answered { "succeeded" } else { "failed" }),
@@ -2333,6 +2339,17 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
       spent_of(&reply.spend),
     ),
     Came::Failed(why) => (TurnEnd::failed(&turn.run, why.clone(), None), None),
+    Came::Errored { error, kind } => (
+      TurnEnd {
+        failure: Some(crate::job_run::claude::turn::failure_of(
+          &crate::job_run::claude::failure::of_errored(error, kind.as_deref(), &turn.run),
+        )),
+        engine_error: Some(EngineError { kind: kind.clone() }),
+        ending: Some("errored".to_owned()),
+        ..TurnEnd::failed(&turn.run, error.clone(), None)
+      },
+      None,
+    ),
     Came::Stopped => (
       TurnEnd {
         failure: Some(Failure::Stopped),
@@ -2349,7 +2366,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
     if let Some(chat_id) = turn.chat_id.filter(|_| !source.is_empty()) {
       let reply = match &came {
         Came::Answered(reply) => Some(reply.as_ref()),
-        Came::Failed(_) | Came::Stopped => None,
+        Came::Failed(_) | Came::Errored { .. } | Came::Stopped => None,
       };
 
       ground.events.publish(road_walked(chat_id, turn, &source, reply));

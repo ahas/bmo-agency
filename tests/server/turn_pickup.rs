@@ -298,3 +298,144 @@ async fn a_picked_up_job_turn_read_off_its_place_ends_stopped_at_once() {
   );
   assert!(!kept(scratch.db(), &run).await, "the turn is no longer kept in flight");
 }
+
+// A picked-up job turn resting on Claude's weekly limit menu: the hooks report the failure, the rest rule closes
+// the open run, and the turn is handed back with the structured limit failure and engine kind a live job turn
+// carries, so the job's pipeline walks on to the next load.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_turn_at_the_limit_menu_hands_back_a_limit_failure() {
+  use agency_server::job_listener::{JobMoment, Moment};
+  use agent_session::{EngineError, Failure, Outcome, TurnEnd};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  let cwd = home.path().join("work");
+  std::fs::create_dir_all(&cwd).unwrap();
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let (_workspace, pane) = herdr_model.workspace("the worker", json!(null), None);
+  herdr_model.agent_status(&pane, "done");
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let service = common::service(&scratch, &[]);
+  let ground =
+    Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))));
+  let told = Arc::new(std::sync::Mutex::new(Vec::<(i64, Moment)>::new()));
+  let taken = told.clone();
+  ground.hooks.register::<JobMoment, _, _>(move |ask| {
+    taken.lock().unwrap().push(ask);
+
+    async { None }
+  });
+  let place = Place::of(&ground.roots.data, "worker-1");
+  let started_at = now_ms() - 1_000;
+  let transcript = home.path().join("transcript.jsonl");
+  let session = "worker-session".to_owned();
+  let run = "job-51-1".to_owned();
+  let limit_words = "You've hit your weekly limit · resets Dec 21, 2am (Asia/Seoul)";
+
+  append(
+    &transcript,
+    &[
+      handed("the work", now_ms()),
+      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
+        "error": "rate_limit",
+        "message": { "id": "e", "model": "<synthetic>",
+          "content": [{ "type": "text", "text": format!("API Error: {limit_words}") }] } }),
+    ],
+  );
+
+  let program = Program::stand();
+  let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    json!({ "name": run, "title": "the work", "person": false, "startedAt": started_at, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  append(&place.path.join("status.jsonl"), &[json!({ "at": now_ms(), "payload": {} })]);
+  append(
+    &place.path.join("hooks.jsonl"),
+    &[
+      json!({ "at": now_ms(), "kind": "submit",
+              "payload": { "session_id": session, "transcript_path": at(&transcript) } }),
+      json!({ "at": now_ms(), "kind": "failure",
+              "payload": { "session_id": session, "transcript_path": at(&transcript),
+                           "error": "rate_limit", "last_assistant_message": limit_words } }),
+    ],
+  );
+
+  let turn = InFlight {
+    session: session.clone(),
+    turn: 1,
+    run: run.clone(),
+    key: None,
+    agent: "worker-1".to_owned(),
+    chat_id: None,
+    ledger: None,
+    job: Some(51),
+    seat: None,
+    started_at,
+  };
+
+  keep(scratch.db(), &turn).await;
+
+  let clock = turn.clock();
+  tokio::time::timeout(Duration::from_secs(10), waited(&ground, &place, None, None, &turn, clock))
+    .await
+    .expect("the picked-up job turn ends off its place's record");
+
+  let ends: Vec<TurnEnd> = told
+    .lock()
+    .unwrap()
+    .iter()
+    .filter_map(|(_, moment)| match moment {
+      Moment::PickedUpEnded { end, .. } => Some(end.as_ref().clone()),
+      _ => None,
+    })
+    .collect();
+
+  assert_eq!(ends.len(), 1, "the turn's picked-up end is told once");
+  let end = &ends[0];
+
+  assert_eq!(end.outcome, Outcome::Failed);
+  assert_eq!(
+    end.failure,
+    Some(Failure::Limit {
+      resets_at: None,
+      account: None,
+      silenced: false,
+      model: None,
+    })
+  );
+  assert_eq!(
+    end.engine_error,
+    Some(EngineError {
+      kind: Some("rate_limit".into())
+    })
+  );
+  assert_eq!(end.ending.as_deref(), Some("errored"));
+  assert!(
+    agency_server::road::stopped_answering(end, "job-51").is_some(),
+    "the road reads the turn as stopped answering"
+  );
+  assert!(!kept(scratch.db(), &run).await, "the turn is no longer kept in flight");
+}
