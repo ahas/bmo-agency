@@ -64,6 +64,7 @@ fn template(role: &str) -> RoleAgent {
     keeps_cache: false,
     place: Some("todo".to_owned()),
     rest: false,
+    project_use: true,
     declared: true,
     editable: true,
     fixed: Vec::new(),

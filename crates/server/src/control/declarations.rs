@@ -205,7 +205,10 @@ fn lay(agent: &mut RoleAgent, declaration: &RoleAgent, groups: &[Group]) {
         agent.fallbacks = declaration.fallbacks.clone();
         agent.follows_asker = declaration.follows_asker;
       }
-      Group::Switch => agent.enabled = declaration.enabled,
+      Group::Switch => {
+        agent.enabled = declaration.enabled;
+        agent.project_use = declaration.project_use;
+      }
       Group::Instructions => agent.prompt = declaration.prompt.clone(),
       Group::Extensions => {
         agent.bundles = declaration.bundles.clone();

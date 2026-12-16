@@ -79,6 +79,7 @@ fn template() -> RoleAgent {
     keeps_cache: false,
     place: Some("todo".to_owned()),
     rest: false,
+    project_use: true,
     declared: true,
     editable: true,
     fixed: Vec::new(),
@@ -192,5 +193,92 @@ async fn a_project_s_seats_are_not_counted_among_the_person_s_own() {
 
   assert_eq!(status, 201, "{added}");
 
+  serving.abort();
+}
+
+// A person's agent has project use on by default, and switching it off on the own route switches its copies off
+// and refuses switching a copy on while it is off (docs/role-agents.md, 「A seat copied into a place」).
+#[tokio::test(flavor = "multi_thread")]
+async fn project_use_switches_copies_off_on_the_own_agent_route() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (address, serving) = chain_service().await;
+  let vars =
+    BTreeMap::from([("WEB_ADDRESS".to_owned(), address), ("WEB_TOKEN".to_owned(), "chain".to_owned())]);
+  let ground = ground_with(scratch.db().clone(), home.path(), &vars);
+
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio")
+         VALUES ('making', 'Making', '[]', 1, 0, 1, 1, 'worker', '[]', 0.5)"#,
+      vec![],
+    )
+    .await;
+
+  let source = RoleAgent {
+    name: "making-u7".to_owned(),
+    declared: false,
+    declared_from: None,
+    owner_account: Some(7),
+    place: Some("todo".to_owned()),
+    project_use: true,
+    ..template()
+  };
+
+  role_agents::write(scratch.db(), &source).await.unwrap();
+  role_agents::write(
+    scratch.db(),
+    &RoleAgent {
+      name: "making-copy-1".to_owned(),
+      declared: false,
+      declared_from: None,
+      owner_account: Some(7),
+      place: Some("project-3".to_owned()),
+      copied_from: Some("making-u7".to_owned()),
+      project_use: true,
+      ..template()
+    },
+  )
+  .await
+  .unwrap();
+
+  let port = front(ground).await;
+  let patch = |name: &'static str, body: Value| async move {
+    let answer = reqwest::Client::new()
+      .patch(format!("http://127.0.0.1:{port}/own-agents/7/{name}"))
+      .bearer_auth(TOKEN)
+      .header("Owner-Key", "7")
+      .header("Owner-Role", "member")
+      .json(&body)
+      .send()
+      .await
+      .unwrap();
+    let status = answer.status().as_u16();
+
+    (status, answer.json::<Value>().await.unwrap_or(Value::Null))
+  };
+
+  let (status, off) = patch("making-u7", json!({ "projectUse": false })).await;
+
+  assert_eq!(status, 200, "{off}");
+  assert_eq!(off["agent"]["projectUse"], json!(false));
+  assert!(
+    !role_agents::named(scratch.db(), "making-copy-1").await.unwrap().unwrap().enabled,
+    "the copy is switched off with its source's project use"
+  );
+
+  let (status, refused) = patch("making-copy-1", json!({ "enabled": true })).await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+
+  let (status, on) = patch("making-u7", json!({ "projectUse": true })).await;
+
+  assert_eq!(status, 200, "{on}");
+  assert_eq!(on["agent"]["projectUse"], json!(true));
+  assert!(
+    role_agents::named(scratch.db(), "making-copy-1").await.unwrap().unwrap().enabled,
+    "the copy comes back on with its source's project use"
+  );
   serving.abort();
 }

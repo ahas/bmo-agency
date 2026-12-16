@@ -3411,6 +3411,7 @@ pub const OPERATIONS: &[Operation] = &[
       "road-choice-withheld",
       "road-not-supplied",
       "declared-fixed",
+      "project-use-off",
       "access-unchecked",
     ],
   },
@@ -3621,6 +3622,7 @@ pub const OPERATIONS: &[Operation] = &[
       "label-taken",
       "unit-holds-no-seat",
       "declared-fixed",
+      "project-use-off",
     ],
   },
   Operation {
@@ -3632,7 +3634,7 @@ pub const OPERATIONS: &[Operation] = &[
     params: &[AGENT_NAME_IN_PATH],
     body: Some("RoleAgentCopyAsk"),
     answers: &[(200, Some("RoleAgent"), false), (201, Some("RoleAgent"), false)],
-    codes: &["not-found", "unprocessable-entity", "forbidden", "label-taken"],
+    codes: &["not-found", "unprocessable-entity", "forbidden", "label-taken", "project-use-off"],
   },
   Operation {
     method: "DELETE",
@@ -5056,7 +5058,8 @@ fn status_of(code: &str) -> u16 {
     | "no-tools"
     | "pipeline-exists"
     | "default-pipeline"
-    | "pipeline-in-use" => 409,
+    | "pipeline-in-use"
+    | "project-use-off" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,

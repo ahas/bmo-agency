@@ -264,6 +264,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   reaches it, and is changed like any other seat. It keeps its source's label, or takes its role's where an
   agent of that place already reads so.
 - **A declaration is never copied,** and the caller may copy only a seat it may change.
+- **Whether a seat is used in projects,** `projectUse`, on by default: off, it is copied into no project, the copies
+  already standing are switched off, and a copy may not be switched on while its source's project use is off (409
+  `project-use-off`). Switching it on again switches its copies on again. A seat with project use off is still used
+  in its own global place.
 - **A seat of a project's place is none of a person's global set:** it is not listed among their own agents, not
   counted against the most a role holds, and stands for no seat a declaration supplies.
 

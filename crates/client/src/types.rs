@@ -5519,6 +5519,9 @@ pub struct RoleAgent {
   /// whether it rests: a resting seat asks for no item of its own, and still takes a run that names it
   #[serde(default)]
   pub rest: bool,
+  /// whether it is used in projects: off, it is copied into no project and its copies take no work
+  #[serde(default = "project_use_by_default")]
+  pub project_use: bool,
   /// a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
   #[serde(default)]
   pub declared: bool,
@@ -5709,6 +5712,9 @@ pub struct RoleAgentChange {
   /// whether the seat rests: it asks for no item of its own while it does
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub rest: Option<bool>,
+  /// whether the seat is used in projects: off, it is copied into no project and its copies take no work
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub project_use: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub declared: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7197,7 +7203,8 @@ pub struct OwnAgentAsk {
   pub effort: Option<String>,
 }
 
-/// A change of a person's agent: its road, a provider with a model or both null to follow the asker, or its switch.
+/// A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch, or
+/// whether it is used in projects.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnAgentChange {
@@ -7209,6 +7216,8 @@ pub struct OwnAgentChange {
   pub effort: Option<String>,
   #[serde(default)]
   pub enabled: Option<bool>,
+  #[serde(default)]
+  pub project_use: Option<bool>,
 }
 
 /// A model a person may stand an agent on.
@@ -7345,6 +7354,11 @@ pub struct RemoveSupervisorAccount {
 
 // A declaration lets its people change the agents given of it unless it says otherwise.
 fn editable_by_default() -> bool {
+  true
+}
+
+// An agent is used in projects unless it says otherwise.
+fn project_use_by_default() -> bool {
   true
 }
 

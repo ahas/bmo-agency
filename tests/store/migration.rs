@@ -7,8 +7,8 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL,
-  AGENT_LABELS, AGENT_NAMED_ONLY, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB,
-  CATALOGUE_PIECES, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS,
+  AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW,
+  CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS,
   DECLARATION_DECLARED_BY, DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED,
   JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
   JOB_REVIEW_NODES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD,
@@ -92,6 +92,7 @@ const THINKING_BUDGET_SQL: &str = include_str!("../../crates/store/src/migration
 const JOB_REVIEW_PARTS_SQL: &str = include_str!("../../crates/store/src/migration/job_review_parts.sql");
 const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migration/job_review_nodes.sql");
 const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipelines.sql");
+const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const DECLARATION_DECLARED_BY_SQL: &str =
   include_str!("../../crates/store/src/migration/declaration_declared_by.sql");
 const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migration/review_wait_clock.sql");
@@ -380,6 +381,7 @@ fn every_run() -> Vec<String> {
       JOB_REVIEW_NODES.to_owned(),
       DECLARATION_DECLARED_BY.to_owned(),
       PIPELINES.to_owned(),
+      AGENT_PROJECT_USE.to_owned(),
     ])
     .collect()
 }
@@ -479,6 +481,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(JOB_REVIEW_NODES_SQL).await.unwrap();
   laid.db().execute_unprepared(DECLARATION_DECLARED_BY_SQL).await.unwrap();
   laid.db().execute_unprepared(PIPELINES_SQL).await.unwrap();
+  laid.db().execute_unprepared(AGENT_PROJECT_USE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

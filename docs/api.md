@@ -670,7 +670,9 @@ performs.
   `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
-  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
+  asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」),
+  `projectUse` (whether it is used in projects, on by default: off, it is copied into no project and its copies take
+  no work, `docs/role-agents.md`, 「A seat copied into a place」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now or a seated run stands on it (`docs/role-agents.md`, 「When an agent is busy」), `busy`, whether it takes no other run now as a launch reads it, a
@@ -697,7 +699,8 @@ performs.
   is fixed.
 - **`POST /role-agents/{agentName}/copies`** takes `place`, the queue the copy takes work of its own from, and
   answers 201 with the copy made, or 200 with the copy of that agent already standing there (`docs/role-agents.md`,
-  「A seat copied into a place」). It refuses 404 an agent the store does not hold, 422 a declaration or a body
+  「A seat copied into a place」). It refuses 404 an agent the store does not hold, 409 `project-use-off` a seat whose
+  project use is off, 422 a declaration or a body
   naming no place, 403 a caller who may not change the agent, and 409 `label-taken` where the copy would read alike
   with another agent of its owner and place under its source's label and its role's.
 - **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
@@ -763,9 +766,10 @@ performs.
   first (`docs/role-agents.md`), for a label 422 `bad-label` and 409 `label-taken` where another of the person's
   agents is shown by it, and for a road named 403 `road-choice-withheld` and 409 `road-not-supplied`.
 - **`PATCH /own-agents/{ownerAccount}/{agentName}`** takes a road — `provider` with `model` and `effort`, or both
-  null to follow the asker — and `enabled`; 404 `not-found` for no agent of the person's, 403
+  null to follow the asker —, `enabled`, and `projectUse`; 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
-  switched off, and 403 `declared-fixed` for an agent given of a fixed declaration.
+  switched off, 403 `declared-fixed` for an agent given of a fixed declaration, and 409 `project-use-off` for a
+  copy switched on while its source's project use is off (`docs/role-agents.md`, 「A seat copied into a place」).
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
   supplied and 409 `agent-busy` while it carries a run.

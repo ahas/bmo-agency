@@ -291,7 +291,16 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
   }
 
   if let Some(enabled) = body.get("enabled") {
-    agent.enabled = enabled.as_bool().ok_or_else(|| unprocessable("enabled: true or false."))?;
+    let enabled = enabled.as_bool().ok_or_else(|| unprocessable("enabled: true or false."))?;
+
+    if enabled
+      && let Some(refused) =
+        role_agents::project_use_refused(&ground.db, &agent).await.map_err(Refused::failed)?
+    {
+      return Err(refused);
+    }
+
+    agent.enabled = enabled;
     agent.withdrawn = false;
   }
 
@@ -317,6 +326,10 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
 
   if let Some(rest) = body.get("rest") {
     agent.rest = rest.as_bool().ok_or_else(|| unprocessable("rest: true or false."))?;
+  }
+
+  if let Some(project_use) = body.get("projectUse") {
+    agent.project_use = project_use.as_bool().ok_or_else(|| unprocessable("projectUse: true or false."))?;
   }
 
   // Whether a run a supervisor asks of it goes out on that supervisor's road, its own road standing where none
@@ -675,6 +688,7 @@ impl Route for RoleAgentCreate {
       keeps_cache: false,
       place: Some(crate::queue::GLOBAL_PLACE.to_owned()),
       rest: true,
+      project_use: true,
       declared: false,
       declared_by: None,
       editable: true,
@@ -755,6 +769,16 @@ impl Route for RoleAgentCopy {
       )));
     }
 
+    if !held.project_use {
+      return Err(
+        Refused::new(
+          StatusCode::CONFLICT,
+          format!("{name} has project use off, so it is copied into no project."),
+        )
+        .with_code("project-use-off"),
+      );
+    }
+
     let Some(place) = text(body.get("place").unwrap_or(&Value::Null), "place")? else {
       return Err(unprocessable("place: the queue the copy takes work of its own from."));
     };
@@ -789,6 +813,7 @@ impl Route for RoleAgentChange {
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let db = call.store();
     let held = role_agents::named(db, &name).await?.ok_or_else(|| unknown(&name))?;
+    let project_use_was = held.project_use;
     let role = agent_roles::named(db, &held.role)
       .await?
       .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
@@ -806,6 +831,12 @@ impl Route for RoleAgentChange {
     home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, false).await?;
     let agent = as_written(db, agent).await?;
+
+    if agent.project_use != project_use_was {
+      role_agents::switch_copies(db, &agent.name, agent.project_use)
+        .await
+        .map_err(Refused::failed)?;
+    }
 
     if agent.declared {
       super::declarations::laid_on_given(call.ground(), &agent).await?;

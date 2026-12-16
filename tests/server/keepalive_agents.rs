@@ -38,6 +38,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     keeps_cache,
     place: Some("todo".to_owned()),
     rest: false,
+    project_use: true,
     declared: false,
     editable: true,
     fixed: Vec::new(),

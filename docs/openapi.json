@@ -10540,6 +10540,7 @@
           "road-choice-withheld",
           "road-not-supplied",
           "declared-fixed",
+          "project-use-off",
           "access-unchecked"
         ],
         "parameters": [
@@ -11261,7 +11262,8 @@
           "unprocessable-entity",
           "label-taken",
           "unit-holds-no-seat",
-          "declared-fixed"
+          "declared-fixed",
+          "project-use-off"
         ],
         "parameters": [
           {
@@ -11372,7 +11374,8 @@
           "not-found",
           "unprocessable-entity",
           "forbidden",
-          "label-taken"
+          "label-taken",
+          "project-use-off"
         ],
         "parameters": [
           {
@@ -27063,6 +27066,11 @@
             "description": "whether it rests: a resting seat asks for no item of its own, and still takes a run that names it",
             "default": false
           },
+          "projectUse": {
+            "type": "boolean",
+            "description": "whether it is used in projects: off, it is copied into no project and its copies take no work",
+            "default": true
+          },
           "declared": {
             "type": "boolean",
             "description": "a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch",
@@ -27220,6 +27228,7 @@
           "enabled",
           "keepsCache",
           "rest",
+          "projectUse",
           "declared",
           "editable",
           "fixed",
@@ -27896,15 +27905,23 @@
               "null"
             ],
             "default": null
+          },
+          "projectUse": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
           }
         },
         "required": [
           "provider",
           "model",
           "effort",
-          "enabled"
+          "enabled",
+          "projectUse"
         ],
-        "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, or its switch."
+        "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch, or\nwhether it is used in projects."
       },
       "OwnInstructions": {
         "type": "object",
@@ -28117,6 +28134,13 @@
             ],
             "description": "whether the seat rests: it asks for no item of its own while it does"
           },
+          "projectUse": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether the seat is used in projects: off, it is copied into no project and its copies take no work"
+          },
           "declared": {
             "type": [
               "boolean",
@@ -28298,6 +28322,13 @@
               "null"
             ],
             "description": "whether the seat rests: it asks for no item of its own while it does"
+          },
+          "projectUse": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether the seat is used in projects: off, it is copied into no project and its copies take no work"
           },
           "declared": {
             "type": [
@@ -28594,6 +28625,13 @@
               "null"
             ],
             "description": "whether the seat rests: it asks for no item of its own while it does"
+          },
+          "projectUse": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether the seat is used in projects: off, it is copied into no project and its copies take no work"
           },
           "declared": {
             "type": [
@@ -33478,6 +33516,16 @@
       },
       "PrivateAddress": {
         "description": "private-address",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ProjectUseOff": {
+        "description": "project-use-off",
         "content": {
           "application/json": {
             "schema": {

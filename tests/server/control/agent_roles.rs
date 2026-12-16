@@ -1000,6 +1000,90 @@ async fn a_seat_is_copied_into_a_place_once_by_whoever_may_change_it() {
   assert_eq!(status, 422, "{refused}");
 }
 
+// A seat's project use is on by default; off, it is copied into no project, its standing copies are switched off,
+// and a copy may not be switched on until it comes back on (docs/role-agents.md, 「A seat copied into a place」).
+#[tokio::test(flavor = "multi_thread")]
+async fn project_use_off_stops_copies_and_switches_the_standing_ones_with_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _stub) = access::granted(&scratch, home.path()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let db = scratch.db();
+  let mut source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+
+  source.enabled = true;
+  source.place = Some("todo".to_owned());
+  source.project_use = true;
+  role_agents::write(db, &source).await.unwrap();
+
+  let copy = |place: &'static str| async move {
+    access::send(
+      port,
+      reqwest::Method::POST,
+      "/role-agents/worker-seven/copies",
+      Some("7"),
+      Some("member"),
+      json!({ "place": place }),
+    )
+    .await
+  };
+  let change = |path: String, body: Value| async move {
+    access::send(port, reqwest::Method::PATCH, &path, Some("7"), Some("member"), body).await
+  };
+
+  let (status, first) = copy("project-3").await;
+
+  assert_eq!(status, 201, "{first}");
+
+  let (status, second) = copy("project-4").await;
+
+  assert_eq!(status, 201, "{second}");
+  assert_eq!(first["projectUse"], json!(true), "project use is on by default");
+
+  let names = [first["name"].as_str().unwrap().to_owned(), second["name"].as_str().unwrap().to_owned()];
+  let enabled = |name: String| {
+    let db = db.clone();
+
+    async move { role_agents::named(&db, &name).await.unwrap().unwrap().enabled }
+  };
+
+  assert!(enabled(names[0].clone()).await);
+  assert!(enabled(names[1].clone()).await);
+
+  let (status, off) = change("/role-agents/worker-seven".to_owned(), json!({ "projectUse": false })).await;
+
+  assert_eq!(status, 200, "{off}");
+  assert_eq!(off["projectUse"], json!(false));
+  assert!(!enabled(names[0].clone()).await, "a standing copy is switched off");
+  assert!(!enabled(names[1].clone()).await, "every standing copy is switched off");
+
+  let (status, refused) = copy("project-5").await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+  assert!(
+    role_agents::every(db)
+      .await
+      .unwrap()
+      .iter()
+      .all(|agent| agent.place.as_deref() != Some("project-5")),
+    "no copy is made into another project while project use is off"
+  );
+
+  let (status, refused) = change(format!("/role-agents/{}", names[0]), json!({ "enabled": true })).await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+  assert!(!enabled(names[0].clone()).await, "the refused switch writes nothing");
+
+  let (status, back) = change("/role-agents/worker-seven".to_owned(), json!({ "projectUse": true })).await;
+
+  assert_eq!(status, 200, "{back}");
+  assert_eq!(back["projectUse"], json!(true));
+  assert!(enabled(names[0].clone()).await, "every copy comes back on");
+  assert!(enabled(names[1].clone()).await);
+}
+
 // A role's provider and its wait are judged on its seats' roads with each seat owner's logins, so a reader of no
 // account is told the road a run would go out on: a seat's first road before any seat's fallback, and where no
 // seat's road answers, why, seat by seat.

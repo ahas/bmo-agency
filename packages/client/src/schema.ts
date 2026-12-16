@@ -8282,6 +8282,11 @@ export interface components {
              */
             rest: boolean;
             /**
+             * @description whether it is used in projects: off, it is copied into no project and its copies take no work
+             * @default true
+             */
+            projectUse: boolean;
+            /**
              * @description a declaration the agents people are given are made from: it names no owner, takes no run and is taken by no launch
              * @default false
              */
@@ -8585,7 +8590,10 @@ export interface components {
             /** @default null */
             effort: string | null;
         };
-        /** @description A change of a person's agent: its road, a provider with a model or both null to follow the asker, or its switch. */
+        /**
+         * @description A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch, or
+         *     whether it is used in projects.
+         */
         OwnAgentChange: {
             /** @default null */
             provider: string | null;
@@ -8595,6 +8603,8 @@ export interface components {
             effort: string | null;
             /** @default null */
             enabled: boolean | null;
+            /** @default null */
+            projectUse: boolean | null;
         };
         /**
          * @description A person's own instructions, whether they may give any, the agents they may give one to, and the organisation's,
@@ -8671,6 +8681,8 @@ export interface components {
             place?: string | null;
             /** @description whether the seat rests: it asks for no item of its own while it does */
             rest?: boolean | null;
+            /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
+            projectUse?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
             /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
@@ -8722,6 +8734,8 @@ export interface components {
             place?: string | null;
             /** @description whether the seat rests: it asks for no item of its own while it does */
             rest?: boolean | null;
+            /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
+            projectUse?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
             /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
@@ -8811,6 +8825,8 @@ export interface components {
             place?: string | null;
             /** @description whether the seat rests: it asks for no item of its own while it does */
             rest?: boolean | null;
+            /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
+            projectUse?: boolean | null;
             declared?: boolean | null;
             editable?: boolean | null;
             /** @description for a declaration, the groups held fixed on the agents given of it; the editable switch is set with it */
@@ -11155,6 +11171,15 @@ export interface components {
         };
         /** @description private-address */
         PrivateAddress: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description project-use-off */
+        ProjectUseOff: {
             headers: {
                 [name: string]: unknown;
             };

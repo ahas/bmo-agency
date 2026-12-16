@@ -53,6 +53,9 @@ pub struct RoleAgent {
   /// Whether it rests: a resting seat asks for no item of its own, and still takes a run that names it
   /// (docs/role-agents.md, 「A seat at rest」).
   pub rest: bool,
+  /// Whether it is used in projects (docs/role-agents.md, 「A seat copied into a place」): off, it is copied into
+  /// no project and its copies take no work.
+  pub project_use: bool,
   /// A declaration the agents people are given are made from, which takes no run and no launch seats
   /// (docs/role-agents.md, 「What an agent is」).
   pub declared: bool,
@@ -142,7 +145,7 @@ impl Group {
     match field {
       "provider" | "account" | "model" | "effort" | "thinking" | "thinkingBudget" | "answerTokens"
       | "advisor" | "followsAsker" | "roads" => Some(Self::Roads),
-      "enabled" => Some(Self::Switch),
+      "enabled" | "projectUse" => Some(Self::Switch),
       "prompt" => Some(Self::Instructions),
       "bundles" | "skills" | "mcpOff" => Some(Self::Extensions),
       "keepsCache" | "sessions" | "foldRatio" => Some(Self::Settings),
@@ -191,6 +194,7 @@ impl RoleAgent {
       keeps_cache: row.try_get::<i64>("", "keeps_cache")? != 0,
       place: text("place")?,
       rest: row.try_get::<i64>("", "rest")? != 0,
+      project_use: row.try_get::<i64>("", "project_use")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
       declared_by: text("declared_by")?,
       editable: row.try_get::<i64>("", "editable")? != 0,
@@ -958,6 +962,46 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
   Ok(Ok((copy, true)))
 }
 
+/// Switches every copy of the seat `source` on or off (docs/role-agents.md, 「A seat copied into a place」): off, a
+/// copy takes no work while its source's project use is off, and on again as its source's comes back.
+pub async fn switch_copies<C: ConnectionTrait>(db: &C, source: &str, on: bool) -> Result<u64, Fault> {
+  run(
+    db,
+    r#"UPDATE "role_agents" SET "enabled" = $1 WHERE "copied_from" = $2"#,
+    vec![i64::from(on).into(), source.into()],
+  )
+  .await
+}
+
+/// The refusal of switching a copy on while its source's project use is off (docs/role-agents.md, 「A seat copied
+/// into a place」), none for any other agent.
+pub async fn project_use_refused<C: ConnectionTrait>(
+  db: &C,
+  agent: &RoleAgent,
+) -> Result<Option<crate::control::Refused>, Fault> {
+  let Some(source) = agent.copied_from.as_deref() else {
+    return Ok(None);
+  };
+  let Some(source) = named(db, source).await? else {
+    return Ok(None);
+  };
+
+  if source.project_use {
+    return Ok(None);
+  }
+
+  Ok(Some(
+    crate::control::Refused::new(
+      axum::http::StatusCode::CONFLICT,
+      format!(
+        "The agent {} is a copy of {}, whose project use is off; switch project use on before switching the copy on.",
+        agent.name, source.name
+      ),
+    )
+    .with_code("project-use-off"),
+  ))
+}
+
 /// The label an agent written with none is given (docs/role-agents.md, 「What an agent row holds」): its role's label,
 /// numbered from 2 past every name another agent of the same owner and place is shown or keyed by, case aside. A role's
 /// label is never empty (docs/agent-roles.md, 「A role's label」); an agent of a role the store does not hold is
@@ -1002,10 +1046,10 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          ("name", "role", "provider", "model", "effort", "thinking", "answer_tokens", "enabled",
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
-          "place", "rest", "declared", "editable", "declared_from", "fixed", "locked",
+          "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
           "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -1018,7 +1062,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "home_node" = excluded."home_node", "advisor" = excluded."advisor",
          "follows_asker" = excluded."follows_asker", "fallbacks" = excluded."fallbacks",
          "label" = excluded."label", "account" = excluded."account", "place" = excluded."place",
-         "rest" = excluded."rest",
+         "rest" = excluded."rest", "project_use" = excluded."project_use",
          "declared" = excluded."declared", "editable" = excluded."editable",
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
@@ -1049,6 +1093,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.account.clone().into(),
       agent.place.clone().into(),
       i64::from(agent.rest).into(),
+      i64::from(agent.project_use).into(),
       i64::from(agent.declared).into(),
       i64::from(agent.editable).into(),
       agent.declared_from.clone().into(),

@@ -30,6 +30,7 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     keeps_cache: false,
     place: Some("todo".to_owned()),
     rest: false,
+    project_use: true,
     declared: false,
     editable: true,
     fixed: Vec::new(),
