@@ -35,6 +35,8 @@ pub struct Place {
   pub hooks: Vec<PathBuf>,
   /// The front's own address, which the costs hook hands each request's cost to.
   pub front: String,
+  /// How long a child asked to end is given to end before it is killed.
+  pub stop_wait: Duration,
 }
 
 /// The variable the child is handed the front's own address in.
@@ -89,6 +91,7 @@ struct Litellm {
   port: u16,
   process: Mutex<Option<tokio::process::Child>>,
   table: PathBuf,
+  stop_wait: Duration,
 }
 
 impl Child for Litellm {
@@ -99,18 +102,27 @@ impl Child for Litellm {
   fn stop(&self) -> BoxFuture<'_, ()> {
     Box::pin(async move {
       if let Some(mut process) = self.process.lock().await.take() {
-        stop_process(&mut process).await;
+        stop_process(&mut process, self.stop_wait).await;
       }
       let _ = std::fs::remove_file(&self.table);
     })
   }
 }
 
-// A child asked to end, and waited for until it has.
-async fn stop_process(process: &mut tokio::process::Child) {
+// A child asked to end and waited for up to the stop span; one still standing then is killed and reaped, since
+// a child that hangs its own shutdown would otherwise hold the launcher's stop, or the place of the child that
+// took over its table, forever.
+async fn stop_process(process: &mut tokio::process::Child, wait: Duration) {
   if let Some(pid) = process.id() {
     unsafe {
       libc::kill(pid as i32, libc::SIGTERM);
+    }
+    if tokio::time::timeout(wait, process.wait()).await.is_err() {
+      eprintln!(
+        "llm-gateway: the child {pid} did not end within {} ms, so it was killed",
+        wait.as_millis()
+      );
+      let _ = process.start_kill();
     }
   }
   let _ = process.wait().await;
@@ -283,11 +295,12 @@ async fn started_on_a_free_port(
           port,
           process: Mutex::new(Some(process)),
           table: table_path.to_path_buf(),
+          stop_wait: place.stop_wait,
         })));
       }
 
       eprintln!("llm-gateway: another process holds port {port}; LiteLLM starts again on another");
-      stop_process(&mut process).await;
+      stop_process(&mut process, place.stop_wait).await;
       return None;
     }
     tokio::time::sleep(READINESS_LOOK).await;

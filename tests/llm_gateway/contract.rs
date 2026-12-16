@@ -50,6 +50,10 @@ if (existsSync(join(dir, "fail-start"))) {
 }
 log({ event: "started", args, cwd: process.cwd(), env: process.env });
 process.on("SIGTERM", () => {
+  if (existsSync(join(dir, "stubborn"))) {
+    log({ event: "refused" });
+    return;
+  }
   log({ event: "stopped" });
   process.exit(0);
 });
@@ -238,6 +242,9 @@ struct World {
   /// How long a request before any table waits for one, in place of the policy's, in milliseconds, where the test
   /// names one.
   table_wait_ms: Option<u64>,
+  /// How long a child asked to end is given to end before it is killed, in place of the policy's, in
+  /// milliseconds, where the test names one.
+  child_stop_ms: Option<u64>,
   /// Whether the gateway is started through the world's `live` link, as its unit starts it through the
   /// deploy link, and told no code root.
   linked: bool,
@@ -270,6 +277,7 @@ impl World {
       master: None,
       stall_ms: None,
       table_wait_ms: None,
+      child_stop_ms: None,
       linked: false,
       beat_ms: 100,
     };
@@ -302,6 +310,12 @@ impl World {
   /// The world with a gateway that holds a request before any table for `ms` milliseconds at most.
   fn waiting_for_a_table(mut self, ms: u64) -> World {
     self.table_wait_ms = Some(ms);
+    self
+  }
+
+  /// The world with a gateway that gives a child asked to end `ms` milliseconds before it kills it.
+  fn killing_a_child_after(mut self, ms: u64) -> World {
+    self.child_stop_ms = Some(ms);
     self
   }
 
@@ -398,6 +412,7 @@ impl World {
     command
       .env_remove("LLM_GATEWAY_STALL_MS")
       .env_remove("LLM_GATEWAY_TABLE_WAIT_MS")
+      .env_remove("LLM_GATEWAY_CHILD_STOP_MS")
       .env_remove("BMO_LLM_GATEWAY_MEMBERS");
     // The account service is the world's own stand-in, named in its env file, never the one the worker's environment
     // names.
@@ -407,6 +422,9 @@ impl World {
     }
     if let Some(ms) = self.table_wait_ms {
       command.env("LLM_GATEWAY_TABLE_WAIT_MS", ms.to_string());
+    }
+    if let Some(ms) = self.child_stop_ms {
+      command.env("LLM_GATEWAY_CHILD_STOP_MS", ms.to_string());
     }
     command
       .args(["--port", &self.port.to_string()])
@@ -1090,6 +1108,32 @@ async fn a_stopped_gateway_stops_its_children_and_takes_its_status_away() {
   };
   assert_eq!(ended.code(), Some(0));
   assert!(world.events("stopped").iter().any(|entry| entry["table"] == table.as_str()));
+  assert!(!world.folder().join("status.json").exists());
+  assert!(!world.folder().join(format!("config-{table}.yaml")).exists());
+}
+
+#[tokio::test]
+async fn a_child_that_refuses_to_end_is_killed_after_the_stop_span() {
+  let mut world = World::new(PAIR).await.killing_a_child_after(300).start().await;
+  let table = world.serving(None).await;
+
+  // The stand-in holds out on SIGTERM from now on, as LiteLLM's own shutdown can hang.
+  std::fs::write(world.root().join("stubborn"), "").unwrap();
+
+  world.terminate();
+  let gateway = world.gateway.as_mut().unwrap();
+  let bound = Instant::now() + Duration::from_secs(20);
+  let ended = loop {
+    if let Some(ended) = gateway.try_wait().unwrap() {
+      break ended;
+    }
+    assert!(Instant::now() < bound, "the gateway did not end once its child was killed");
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  };
+  assert_eq!(ended.code(), Some(0));
+  assert!(world.events("refused").iter().any(|entry| entry["table"] == table.as_str()));
+  assert!(world.events("stopped").is_empty(), "the child ended itself, so nothing was killed");
+  assert!(world.said().contains("so it was killed"), "{}", world.said());
   assert!(!world.folder().join("status.json").exists());
   assert!(!world.folder().join(format!("config-{table}.yaml")).exists());
 }

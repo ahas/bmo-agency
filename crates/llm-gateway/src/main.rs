@@ -271,6 +271,13 @@ async fn main() -> ExitCode {
     .filter(|ms| *ms > 0)
     .map_or(Duration::from_secs(policy::gateway::GATEWAY.table_wait_seconds), Duration::from_millis);
 
+  // How long a child asked to end is given before it is killed: the policy's span, unless a check names a
+  // shorter one.
+  let stop_wait = named("LLM_GATEWAY_CHILD_STOP_MS")
+    .and_then(|ms| ms.parse().ok())
+    .filter(|ms| *ms > 0)
+    .map_or(Duration::from_secs(policy::gateway::GATEWAY.stop_seconds), Duration::from_millis);
+
   // Its own key is the only door every request passes, so without it the gateway does not stand at all.
   // It is read once here: the key the front checks and the one each child is handed.
   let Some(gateway_key) = read_key(&env_dir, "llm-gateway.key").filter(|key| !key.is_empty()) else {
@@ -294,6 +301,7 @@ async fn main() -> ExitCode {
     gateway_key: gateway_key.clone(),
     hooks: HOOKS.iter().map(|hook| hooks_dir.join(format!("{hook}.py"))).collect(),
     front: format!("http://127.0.0.1:{port}"),
+    stop_wait,
   });
   if let Err(fault) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&place.folder) {
     eprintln!("llm-gateway: {} could not be made: {fault}", place.folder.display());

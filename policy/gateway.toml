@@ -20,3 +20,7 @@ busy_most_seconds = 60
 # a 429 or a 5xx, before it ends the turn on that error (docs/own-llm.md, 「How requests go」): few, so a road that
 # stopped answering ends a turn within minutes rather than after the program's own hour of tries.
 claude_retries = 3
+# How long a child asked to end (SIGTERM) is waited on for it to end before it is killed (SIGKILL), in seconds:
+# LiteLLM's own shutdown can hang on its remaining work, and a child that never ended would hold the launcher's
+# stop, or the place of the child that took over its table, forever (docs/own-llm.md, 「The gateway」).
+stop_seconds = 10

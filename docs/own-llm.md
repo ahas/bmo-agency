@@ -729,7 +729,9 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     A launcher with no store address named at all does not start.
   - A child is ready once its readiness check answers, however long it takes to come up; one that ends
     first is given up, and the child serving goes on serving.
-  - A child is stopped by asking it to end and waiting until it has.
+  - A child is stopped by asking it to end and waiting for the stop span (`policy/gateway.toml`,
+    `stop_seconds`); one still standing then is killed and waited for, so a child that hangs its own stop holds
+    neither the launcher's stop nor the place of the child that took over its table.
   - Tables left by a launcher that ended without stopping its children are removed as it starts.
 - **The launcher is the front:** it listens on the gateway's loopback port itself and streams every
   request through to the child it serves from, and every answer back, as they stand, but for the model a
