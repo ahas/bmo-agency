@@ -54,14 +54,6 @@ const AGENT_NAME_IN_QUERY: Param = Param {
   description: "",
 };
 
-const REQUIRED_AGENT_NAME_IN_QUERY: Param = Param {
-  name: "agentName",
-  place: "query",
-  required: true,
-  kind: "string",
-  description: "",
-};
-
 const APP_ID_IN_PATH: Param = Param {
   name: "appId",
   place: "path",

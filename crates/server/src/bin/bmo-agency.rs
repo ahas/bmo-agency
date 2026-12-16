@@ -902,11 +902,7 @@ async fn run(verb: Verb) -> ExitCode {
       request,
       data_root: named,
     } => ended(turns::host_run(&named.unwrap_or(data_root), &request).await),
-    Verb::Mcp {
-      url,
-      token,
-      agent,
-    } => mcp(url, token, agent).await,
+    Verb::Mcp { url, token, agent } => mcp(url, token, agent).await,
     Verb::Openapi => {
       print!("{}", agency_server::openapi::openapi_json());
       ExitCode::SUCCESS

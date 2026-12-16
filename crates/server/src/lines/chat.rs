@@ -622,7 +622,7 @@ fn harness_servers(
       beside.filter(|cli| cli.exists()).unwrap_or(server)
     };
 
-    let mut args = vec![
+    let args = vec![
       Ordered::text("mcp"),
       Ordered::text("--url"),
       Ordered::text(url),
