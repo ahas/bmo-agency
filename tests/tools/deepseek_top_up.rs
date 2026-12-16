@@ -21,6 +21,8 @@ use deepseek_top_up_tool::{Payer, Place, TopUpInput, answer, default_profile, la
 use serde_json::{Value, json};
 use tool_call::{Asked, Handed, PROTOCOL, Session};
 
+use crate::support::common::alone::alone;
+
 pub(super) const NUMBER: &str = "4000123412341234";
 pub(super) const CVC: &str = "987";
 pub(super) const HOLDER: &str = "TEST HOLDER";
@@ -888,6 +890,18 @@ fn a_run_sweeps_what_killed_runs_left_past_the_hour_by_its_prefix_alone() {
 
 #[tokio::test]
 async fn a_call_where_no_control_token_is_named_is_refused_naming_it_before_anything_is_read() {
+  let Some(_run) = alone(
+    module_path!(),
+    "a_call_where_no_control_token_is_named_is_refused_naming_it_before_anything_is_read",
+  ) else {
+    return;
+  };
+
+  // The tool reads its control variables from the call's environment, which this machine's shell names.
+  for name in ["AGENCY_CONTROL_PORT", "AGENCY_CONTROL_TOKEN", "AGENCY_CONTROL_TOKEN_FILE"] {
+    unsafe { std::env::remove_var(name) };
+  }
+
   let root = saved_root();
   let handed = Handed {
     protocol: PROTOCOL,
