@@ -3938,6 +3938,10 @@ pub struct TurnWords {
   /// The room files the words name, laid as a turn's are.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub files: Option<Vec<String>>,
+  /// Whether every message the words carry is the owner's: words delivered with it raise the turn's room
+  /// mark to privileged (docs/api.md, 「Sessions」).
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub privileged: Option<bool>,
 }
 
 /// One of the values the API accepts.

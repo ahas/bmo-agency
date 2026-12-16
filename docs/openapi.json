@@ -16472,6 +16472,13 @@
               "type": "string"
             },
             "description": "The room files the words name, laid as a turn's are."
+          },
+          "privileged": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether every message the words carry is the owner's: words delivered with it raise the turn's room\nmark to privileged (docs/api.md, 「Sessions」)."
           }
         },
         "required": [

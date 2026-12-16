@@ -40,6 +40,19 @@ pub fn ended(place: &str, run: &str) {
   }
 }
 
+/// The turn `run` of the program standing in `place` is the owner's after all, as a push of words that are
+/// all the owner's into a turn opened on none says: its mark reads privileged from now on. A newer turn of
+/// that program is left as it stands, and a turn that has ended carries no mark to raise.
+pub fn raise(place: &str, run: &str) {
+  let mut carried = carried();
+
+  if let Some((carrying, mark)) = carried.get_mut(place)
+    && carrying == run
+  {
+    mark.privileged = true;
+  }
+}
+
 /// The room turn the program standing in `place` is carrying now, where it carries one.
 pub fn of(place: &str) -> Option<Mark> {
   carried().get(place).map(|(_, mark)| mark.clone())

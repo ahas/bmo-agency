@@ -1999,6 +1999,22 @@ impl HerdrSessions {
     carried_scope_of(self.ground(), session)
   }
 
+  /// Raise the room turn mark the turn `turn` going in `session` carries, as a push of words that are all
+  /// the owner's asks once they are delivered (docs/api.md, 「Sessions」). The run is the one a push of that
+  /// turn goes out as; where no such turn is going, or it carries no room turn, nothing stands to raise.
+  pub fn raise_mark(&self, session: &SessionId, turn: i64) {
+    let Ok((agent, scope)) = self.scope_held(session) else {
+      return;
+    };
+
+    let run = match self.going().get(session).map(Vec::as_slice) {
+      Some([running]) if running.turn == turn => running.run.clone(),
+      _ => return,
+    };
+
+    crate::turn_marks::raise(&program_place(&agent, &scope), &run);
+  }
+
   /// Every seated run standing: of the sessions started here and of those the pickup carries, each once.
   pub fn seated_runs(&self) -> Vec<SeatedRun> {
     let mut scopes: BTreeMap<SessionId, Apart> = self

@@ -1396,8 +1396,17 @@ impl Route for SessionPush {
     let turn = turn_asked(&call)?;
     let words = text(&body, "words")?.to_owned();
     let files = files_named(&body)?;
+    let privileged = privileged_named(&body)?;
+    let backend = backend(&call)?;
+    let said = backend.push(&session, turn, &words, &files).await;
 
-    Ok(match backend(&call)?.push(&session, turn, &words, &files).await {
+    // Words that are all the owner's raise the turn's room mark, once they are in (docs/api.md,
+    // 「Sessions」).
+    if privileged && matches!(said, Ok(Aside::Delivered)) {
+      backend.raise_mark(&session, turn);
+    }
+
+    Ok(match said {
       Ok(said) => answer(StatusCode::CREATED, json!({ "words": words, "said": said_word(said) })),
       Err(fault) => faulted(fault),
     })
@@ -1413,6 +1422,16 @@ fn files_named(body: &Value) -> Result<Vec<String>, Refused> {
     None | Some(Value::Null) => Ok(vec![]),
     Some(files) => serde_json::from_value(files.clone())
       .map_err(|_| bad("files, when named, is a list of paths").with_field("files")),
+  }
+}
+
+// Whether the pushed words are all the owner's, as the body names it (docs/api.md, 「Sessions」): false
+// where the body names none.
+fn privileged_named(body: &Value) -> Result<bool, Refused> {
+  match body.get("privileged") {
+    None | Some(Value::Null) => Ok(false),
+    Some(Value::Bool(privileged)) => Ok(*privileged),
+    Some(_) => Err(bad("privileged, when named, is true or false").with_field("privileged")),
   }
 }
 

@@ -1186,7 +1186,9 @@ and `reason`, why it did not go in, where it did not.
   alone may say words to it, whatever supervisor its start names as `askedBy`.
   Any other name is refused 403 `not-the-sender`; the control port's own bearer is what stands behind a name.
 - **A run's session is a role's, never a supervisor's or a room's:** any other scope's session is refused 422
-  `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`).
+  `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`),
+  whose body may carry `privileged`: true, saying every message the words carry is the owner's; words
+  delivered with it raise that turn's room mark (「turn marks and asides」).
 - **The words are offered to the turn the run carries now,** and taken only where its provider declares it
   takes words mid-turn (`docs/agent-control.md`, 「Words that arrive while a turn is working」). A job's turn
   takes them while it works and while it rests on background work of its own round that still goes. A look
@@ -1450,6 +1452,8 @@ Both read what only agency's server process holds, for a caller outside it.
 - **`GET /turn-marks`** takes `agentName`, and `place`, the place the calling program stands in. It answers the
   `chatId` of the room turn that program carries, `privileged`, whether every new message in it is the owner's,
   and `answers`, the numbers of the messages it answers. A program carrying no turn is answered 409 `no-turn`.
+  A push that carried `privileged`: true and was delivered raises the turn's mark to privileged, so a turn
+  opened on no person's words reads as the owner's once its messages all are (「sessions」).
 - **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working turn and
   answers once a look of that turn says what became of them: `said` is `delivered`, `waiting` where the turn
   stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
