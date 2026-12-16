@@ -1814,10 +1814,12 @@ it names a job.
   bound. A blocked call is cut there as it is in the door, a silent and idle call is asked about and
   its verdict carried out the same way, a call with no process of its own is cut by the same words put
   into the turn, and a turn past its bound is marked stopped and cut, so its item and
-  assignment are released and the queue behind it moves. A role session's turn and a supervisor's turn
-  picked up are held to the call clock and the stop the same way, with no ask and no bound, as their live
-  turns are. The words put into a room's turn picked up — a cut call's, an alike call's, a resting command's cut or
-  failing — are the chat's one lines (「The order for putting in one turn and waiting for it to end」, a chat's words
+  assignment are released and the queue behind it moves. A picked-up job's turn is cut at once when its job
+  is stopped or moved, with the surface's interrupt, and handed back stopped without waiting on what its
+  program writes down, its place and pane ended then; a picked-up turn of no job still waits on the record.
+  A role session's turn and a supervisor's turn picked up are held to the call clock and the stop the same
+  way, with no ask and no bound, as their live turns are. The words put into a room's turn picked up — a cut
+  call's, an alike call's, a resting command's cut or failing — are the chat's one lines (「The order for putting in one turn and waiting for it to end」, a chat's words
   are lines), a job's and a role's keep their sentences.
 
 ### A command the round rests on is held to the same clock

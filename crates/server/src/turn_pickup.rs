@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_session::{Apart, SessionId, TurnEnd};
+use agent_session::{Apart, Failure, Outcome, SessionId, TurnEnd};
 use policy::fill_marks;
 use policy::resident_turn::RESIDENT_TURN;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
@@ -224,6 +224,8 @@ pub async fn in_flight(db: &sea_orm::DatabaseConnection) -> Result<Vec<InFlight>
 pub enum Came {
   Answered(Box<Reply>),
   Failed(String),
+  /// A job's turn stopped from outside, handed back at once without waiting on its program's record.
+  Stopped,
 }
 
 /// Where a kept turn stands in its agent's pane program's record.
@@ -1334,7 +1336,8 @@ async fn agent_stands(ground: &Ground, turn: &InFlight) -> bool {
 // A turn the program goes on with, waited on with its place's program held, so no turn of this process
 // goes into it meanwhile, and handed back once the record says it ended; a program gone is a turn gone. A
 // cancellation of its run cuts it short with its surface's interrupt, as the door carrying a live turn
-// does, and the record's end of it is handed back as any other. A thrown-away session's place it was
+// does: a job's turn is handed back stopped at once, and its place and pane ended with it, while a turn of
+// no job is waited on and the record's end handed back as any other. A thrown-away session's place it was
 // carried in is ended once the end is handed back, its session ending with its turn, and the pane of the
 // turn's own, `own`, is closed, as the door closes it with its run, whether the turn was read in it (`pane`) or
 // in its place.
@@ -1684,10 +1687,14 @@ async fn followed(
         cut_tools(ground, turn, records, program, watch, &mut following.log, now).await;
       }
 
-      // A job's turn is cut at once with the surface's interrupt, as the door cuts it; a kept turn of no job
-      // is interrupted as its own kind is.
+      // A job's turn is cut at once with the surface's interrupt, as the door cuts it, and handed back stopped
+      // without waiting on the program's record: its place and pane end with the hand-back, taking the
+      // program with them. A kept turn of no job is interrupted as its own kind is and waited on.
       if turn.job.is_some() {
         surface_interrupt(ground, &turn.run, own).await;
+        following.feed(ground, turn, place, pane).await;
+
+        return hand_back(ground, place, turn, Came::Stopped, true).await;
       } else {
         interrupt(ground, &turn.run, own).await;
       }
@@ -2304,6 +2311,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
         text: match &came {
           Came::Answered(_) => SUPERVISOR_RUNNER.log.answered.clone(),
           Came::Failed(why) => why.clone(),
+          Came::Stopped => "the turn was stopped from outside".to_owned(),
         },
         state: Some(if answered { "succeeded" } else { "failed" }),
         ..Line::default()
@@ -2325,6 +2333,13 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
       spent_of(&reply.spend),
     ),
     Came::Failed(why) => (TurnEnd::failed(&turn.run, why.clone(), None), None),
+    Came::Stopped => (
+      TurnEnd {
+        failure: Some(Failure::Stopped),
+        ..TurnEnd::of(&turn.run, Outcome::Stopped)
+      },
+      None,
+    ),
   };
 
   end.turn = turn.turn;
@@ -2334,7 +2349,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, turn: &InFlight, came: Ca
     if let Some(chat_id) = turn.chat_id.filter(|_| !source.is_empty()) {
       let reply = match &came {
         Came::Answered(reply) => Some(reply.as_ref()),
-        Came::Failed(_) => None,
+        Came::Failed(_) | Came::Stopped => None,
       };
 
       ground.events.publish(road_walked(chat_id, turn, &source, reply));

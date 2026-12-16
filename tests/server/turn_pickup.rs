@@ -14,7 +14,7 @@ use agency_server::now_ms;
 use agency_server::places::Ground;
 use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
 use agency_server::queue::settings;
-use agency_server::turn_pickup::{InFlight, OwnPane, keep, waited};
+use agency_server::turn_pickup::{InFlight, OwnPane, keep, kept, waited};
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
 use serde_json::{Value, json};
@@ -123,6 +123,7 @@ async fn a_picked_up_job_turn_is_cut_with_the_surface_interrupt_and_no_stop_word
     line: Some("worker".to_owned()),
     cwd: Some(at(&cwd)),
   };
+  let run = turn.run.clone();
   let waited_ground = ground.clone();
   let clock = turn.clock();
   let following = tokio::spawn(async move {
@@ -151,15 +152,9 @@ async fn a_picked_up_job_turn_is_cut_with_the_surface_interrupt_and_no_stop_word
     herdr_model.prompts()
   );
 
-  append(
-    &transcript,
-    &[json!({ "type": "user", "timestamp": stamp(now_ms()), "message": { "role": "user",
-      "content": [{ "type": "text", "text": "[Request interrupted by user]" }] } })],
-  );
-
   tokio::time::timeout(Duration::from_secs(10), following)
     .await
-    .expect("the picked-up turn ends")
+    .expect("the picked-up turn ends without an interrupted marker on its transcript")
     .expect("the wait does not panic");
 
   assert!(
@@ -167,4 +162,139 @@ async fn a_picked_up_job_turn_is_cut_with_the_surface_interrupt_and_no_stop_word
     "no stop's words are typed into the program: {:?}",
     herdr_model.prompts()
   );
+  assert!(!kept(scratch.db(), &run).await, "the turn is no longer kept in flight");
+}
+
+// The shape a live picked-up job turn has after a restart: its hooks write into a place while its program
+// stands in a pane of its own, named by an execution row marked resident, so the turn is read off the place's
+// run and hooks, and its transcript ends on the error a failed request wrote in the answer's place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_turn_read_off_its_place_ends_stopped_at_once() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  let cwd = home.path().join("work");
+  std::fs::create_dir_all(&cwd).unwrap();
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let (_workspace, pane) = herdr_model.workspace("the worker", json!(null), None);
+  herdr_model.agent_status(&pane, "done");
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let service = common::service(&scratch, &[]);
+  let ground =
+    Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))));
+  let place = Place::of(&ground.roots.data, "worker-1");
+  let started_at = now_ms() - 1_000;
+  let transcript = home.path().join("transcript.jsonl");
+  let session = "worker-session".to_owned();
+  let run = "job-51-1".to_owned();
+
+  append(
+    &transcript,
+    &[
+      handed("the work", now_ms()),
+      json!({ "type": "assistant", "timestamp": stamp(now_ms()), "isApiErrorMessage": true,
+        "message": { "id": "e", "model": "<synthetic>",
+          "content": [{ "type": "text", "text": "API Error: 503 Service Unavailable" }] } }),
+    ],
+  );
+
+  let program = Program::stand();
+  let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    json!({ "name": run, "title": "the work", "person": false, "startedAt": started_at, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  append(&place.path.join("status.jsonl"), &[json!({ "at": now_ms(), "payload": {} })]);
+  append(
+    &place.path.join("hooks.jsonl"),
+    &[json!({ "at": now_ms(), "kind": "submit",
+              "payload": { "session_id": session, "transcript_path": at(&transcript) } })],
+  );
+
+  let turn = InFlight {
+    session: session.clone(),
+    turn: 1,
+    run: run.clone(),
+    key: None,
+    agent: "worker-1".to_owned(),
+    chat_id: None,
+    ledger: None,
+    job: Some(51),
+    seat: None,
+    started_at,
+  };
+
+  store::run(
+    scratch.db(),
+    r#"INSERT INTO "agent_executions" ("id", "body") VALUES ('execution-1', $1)"#,
+    vec![
+      json!({ "id": "execution-1", "agent": "worker-1", "provider": "claude-code",
+                  "model": "claude-sonnet-5", "paneId": pane, "sessionId": session,
+                  "startedAt": started_at, "resident": { "record": at(&transcript) } })
+      .to_string()
+      .into(),
+    ],
+  )
+  .await
+  .unwrap();
+  store::run(
+    scratch.db(),
+    r#"INSERT INTO "turn_liveness" ("execution", "run", "line", "session", "phase", "pane", "opened_at",
+         "written_at") VALUES ('execution-1', $1, 'worker', $2, 'working', $3, $4, $4)"#,
+    vec![run.clone().into(), session.into(), pane.clone().into(), started_at.into()],
+  )
+  .await
+  .unwrap();
+
+  keep(scratch.db(), &turn).await;
+  settings::set(scratch.db(), &format!("{EXECUTION_CANCEL_PREFIX}{}", turn.run), &now_ms().to_string())
+    .await
+    .unwrap();
+
+  let waited_ground = ground.clone();
+  let clock = turn.clock();
+  let following = tokio::spawn(async move {
+    waited(&waited_ground, &place, None, None, &turn, clock).await;
+  });
+
+  tokio::time::timeout(Duration::from_secs(10), following)
+    .await
+    .expect("the picked-up job turn ends at once without waiting on the stop bound")
+    .expect("the wait does not panic");
+
+  assert!(
+    herdr_model
+      .keys()
+      .iter()
+      .any(|(target, keys)| target == &pane && keys.iter().any(|key| key == "escape")),
+    "the surface's interrupt goes into the row's pane: {:?}",
+    herdr_model.keys()
+  );
+  assert!(
+    herdr_model.prompts().is_empty(),
+    "no stop's words are typed into the program: {:?}",
+    herdr_model.prompts()
+  );
+  assert!(!kept(scratch.db(), &run).await, "the turn is no longer kept in flight");
 }

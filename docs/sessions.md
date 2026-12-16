@@ -158,7 +158,10 @@ statements below about either are kept for a rollback to the road a deployment l
     failed. The program is the one in the turn's pane of its own where it has one, the process its liveness
     row names, whatever place the turn is read in: the place a job's hooks write into records no program of
     its own, so reading the program there would find every such turn's program gone at once; only a turn
-    with no pane of its own is read against its place's program;
+    with no pane of its own is read against its place's program. A cancellation of a picked-up job's turn
+    cuts it at once with the surface's interrupt and hands it back stopped without waiting on what the
+    program writes down, its place and pane ended then; a picked-up turn of no job is interrupted as its
+    own kind is and still waits on the record's end;
   - **a job's turn whose program did not outlive the restart is resumed in a new program.** A job's turn whose
     round is still open while the process its liveness row names no longer runs, whether its pane of its own
     or the place its hooks write into is read, is not ended: its kept turn is let go, its pane and rows
@@ -197,7 +200,9 @@ statements below about either are kept for a rollback to the road a deployment l
     call that stops making progress is cut and the failed result handed to the model, a call with no
     process of its own is cut by words put into the turn, a stop cuts a blocked call, and a turn past
     its bound is cut with its item marked stopped, so the item's lease is given back and its assignment
-    released; the turn's tool lines are kept in the run's log and the unit's own;
+    released; a cancellation of its job's turn cuts it at once with the surface's interrupt and hands it
+    back stopped without waiting on the record's end, its place and pane ended then, while a picked-up turn
+    of no job still waits on the record; the turn's tool lines are kept in the run's log and the unit's own;
   - a picked-up turn listens for words as a live one does, where its provider takes words mid-turn: a word
     offered to its run is typed into the program while it works, and while it rests on background work of the
     round's own that still goes, and is answered as taken; what its look cannot put in it answers at once as
