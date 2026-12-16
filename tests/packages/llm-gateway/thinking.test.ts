@@ -17,7 +17,11 @@ sys.modules["litellm.integrations.custom_logger"] = custom_logger
 # The proxy's router, which holds one Anthropic-compatible entry: messages-model.
 class Router:
     def get_model_list(self, model_name=None):
-        return [{"litellm_params": {"model": "anthropic/served"}}] if model_name == "messages-model" else []
+        if model_name == "messages-model":
+            return [{"litellm_params": {"model": "anthropic/served"}}]
+        if model_name == "deepseek-model":
+            return [{"litellm_params": {"model": "deepseek/deepseek-flash", "api_base": "https://api.deepseek.com/v1"}}]
+        return []
 proxy_server = types.ModuleType("litellm.proxy.proxy_server")
 proxy_server.llm_router = Router()
 sys.modules["litellm.proxy"] = types.ModuleType("litellm.proxy")
@@ -104,6 +108,24 @@ describe("the gateway's thinking hook", () => {
       proxy_server_request: { headers: { "X-BMO-Thinking-Budget": "32000" } },
       chat_template_kwargs: { enable_thinking: true },
       reasoning_budget_tokens: 32000,
+    });
+  });
+
+  test("turns a DeepSeek address's thinking off through reasoning_effort", async () => {
+    const asked = { ...message, model: "deepseek-model", thinking: { type: "disabled" } };
+    const askedOn = { ...message, model: "deepseek-model", thinking: { type: "enabled" } };
+    const [off, on] = await hook([{ data: asked }, { data: askedOn }]);
+
+    expect(off).toEqual({
+      ...message,
+      model: "deepseek-model",
+      chat_template_kwargs: { enable_thinking: false },
+      reasoning_effort: "none",
+    });
+    expect(on).toEqual({
+      ...message,
+      model: "deepseek-model",
+      chat_template_kwargs: { enable_thinking: true },
     });
   });
 

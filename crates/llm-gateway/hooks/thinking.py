@@ -73,6 +73,23 @@ def asks_messages(model) -> bool:
     )
 
 
+def served_by_deepseek(model) -> bool:
+    """Whether the table serves the model at DeepSeek's own OpenAI-compatible address, whose chat completion
+    reads a disabled thinking choice from `reasoning_effort` and ignores `chat_template_kwargs`."""
+    try:
+        from litellm.proxy.proxy_server import llm_router
+    except ImportError:
+        return False
+    if llm_router is None or not isinstance(model, str):
+        return False
+    entries = [entry for entry in llm_router.get_model_list(model_name=model) or [] if isinstance(entry, dict)]
+    for entry in entries:
+        params = entry.get("litellm_params") or {}
+        if str(params.get("model", "")).startswith("deepseek/") or "api.deepseek.com" in str(params.get("api_base", "")):
+            return True
+    return False
+
+
 def carry_thinking(data: dict) -> dict:
     """The Messages request body with its thinking choice moved into `chat_template_kwargs`, and its budget
     into the field the engine reads, where the request thinks.
@@ -106,6 +123,8 @@ def carry_thinking(data: dict) -> dict:
     if enable is not None:
         template.setdefault("enable_thinking", enable)
         data["chat_template_kwargs"] = template
+        if enable is False and served_by_deepseek(data.get("model")):
+            data["reasoning_effort"] = "none"
 
     budget = named_budget(data)
     if budget is not None and template.get("enable_thinking") is True:
