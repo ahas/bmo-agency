@@ -726,6 +726,118 @@ fn the_chat_s_own_launch_stands_on_claude_code_in_its_agent_s_home_and_a_named_f
   assert!(std::path::Path::new(&folder).is_dir());
 }
 
+// A room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」): every road
+// composes the run standing in the room's own place, never in its supervisor's main one. The place's settings,
+// the status line and the hooks each name that place, so what the program writes lands where the door reads it;
+// the main place is left untouched, and no other room's turn shows in this room's record.
+#[tokio::test]
+async fn a_rooms_own_program_is_composed_in_its_own_place_on_every_road() {
+  let home = tempfile::tempdir().unwrap();
+  crate::support::grounds::standalone(&home.path().join("data"));
+  let scratch = Scratch::new().await;
+  let ground = ground_on(scratch.db().clone(), home.path(), &[]);
+  let key = ground.roots.data.join("env/llm-gateway.key");
+
+  std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+  std::fs::write(&key, "sk-gateway\n").unwrap();
+  std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+  let run = ChatRun {
+    place: "own--5_chat-agent".into(),
+    ..chat_run(home.path())
+  };
+  let own = agency_server::lines::place::Place::of(&ground.roots.data, "own--5_chat-agent");
+  let main = agency_server::lines::place::Place::of(&ground.roots.data, "chat-agent");
+  let login_home = home.path().join("login");
+  let login = Account {
+    workspace: None,
+    id: "main".into(),
+    name: "main".into(),
+    place: 0,
+    enabled: true,
+    credential: Credential::Directory { home: login_home },
+    needs_login_at: None,
+    owner_account: None,
+    owner_unit: None,
+    node: None,
+    base_prompt: None,
+    node_token_gone: None,
+  };
+  let held = GatewayModel {
+    name: "vendor/model".into(),
+    label: "Vendor Model".into(),
+    home: ground.roots.data.join("claude-roads/openrouter/vendor-model"),
+    context_tokens: 131_072,
+    answer_tokens: 16_384,
+    thinking: true,
+    registration: None,
+    road: Some("openrouter"),
+  };
+  let roads = [
+    (
+      "gateway",
+      Door::Gateway {
+        held: Box::new(held),
+        placement: None,
+      },
+    ),
+    (
+      "claude",
+      Door::Claude {
+        login: Some(Box::new(login)),
+      },
+    ),
+  ];
+
+  for (road, door) in roads {
+    let composed = compose_stand_in(
+      &ground,
+      &ground.machine(),
+      &run,
+      &step("openrouter", "vendor/model"),
+      &door,
+      &[],
+      1,
+    )
+    .await
+    .unwrap_or_else(|why| panic!("{road} road: {}", why.detail));
+    let args = &composed.command.args;
+    let at = args
+      .iter()
+      .position(|arg| arg == "--settings")
+      .unwrap_or_else(|| panic!("{road}: {args:?}"));
+    let settings = std::fs::read_to_string(&args[at + 1]).unwrap_or_else(|why| panic!("{road}: {why}"));
+    let read: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    let own_key = own.path.to_string_lossy().into_owned();
+    let main_key = main.path.to_string_lossy().into_owned();
+    let calls = std::iter::once(read["statusLine"]["command"].as_str().unwrap_or_default().to_owned())
+      .chain(
+        read["hooks"]
+          .as_object()
+          .into_iter()
+          .flat_map(|events| events.values())
+          .flat_map(|events| events.as_array().into_iter().flatten())
+          .flat_map(|event| event["hooks"].as_array().into_iter().flatten())
+          .map(|hook| hook["command"].as_str().unwrap_or_default().to_owned()),
+      )
+      .filter(|command| !command.is_empty())
+      .collect::<Vec<_>>();
+
+    assert!(!calls.is_empty(), "{road}: the settings name no status line or hook: {settings}");
+
+    for command in &calls {
+      // Each word of the call stands quoted, `--place` and its path among them.
+      assert!(command.contains(&format!("'--place' '{own_key}'")), "{road}: {command}");
+      assert!(!command.contains(&format!("'--place' '{main_key}'")), "{road}: {command}");
+    }
+
+    assert!(
+      !main.path.join("settings.json").exists(),
+      "{road}: the run wrote its supervisor's main place, not the room's own"
+    );
+  }
+}
+
 // A supervisor's step hands its road's own thinking switch to its provider's effort word: a DeepSeek road that turns
 // thinking off goes out at DeepSeek's `none` and does not think, and one that names no switch goes out at its effort
 // and thinks (docs/provider-order.md, 「Effort and thinking」).

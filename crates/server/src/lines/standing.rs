@@ -164,7 +164,11 @@ impl GatewayModel {
 /// its thinking is read from, the folder it works in, the settings its place is given, whether a person's
 /// typed line is composed, whether its shell is guarded, and the sampling it asks the gateway for.
 pub struct OnGateway<'a> {
+  /// The agent the run is of: its supply, its account and the name its requests carry.
   pub agent: &'a str,
+  /// The key of the place the run's program stands in, which its settings, hooks and record files are written
+  /// under — the agent's name, or a room's own key for a room that keeps a program of its own.
+  pub place: &'a str,
   pub model: &'a str,
   pub effort: &'a str,
   pub cwd: &'a str,
@@ -218,7 +222,7 @@ pub async fn gateway_command(
   std::fs::create_dir_all(&home).map_err(|why| fault(format!("{}: {why}", home.display())))?;
   ready_config(config_file(&home), Some(on.cwd.to_owned())).await;
 
-  let place = Place::of(&trees.data, on.agent);
+  let place = Place::of(&trees.data, on.place);
   // The model's row in the program's picker, whose label the program shows at the top of its screen in
   // place of the name the run is sent under (docs/own-llm.md, 「Claude Code in the pane」): the run as it
   // is placed.

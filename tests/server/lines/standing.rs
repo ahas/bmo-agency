@@ -188,6 +188,7 @@ async fn a_role_s_run_on_the_gateway_goes_out_on_the_call_key_of_the_seat_it_is_
           held,
           OnGateway {
             agent: "role-helper",
+            place: "role-helper",
             model: "served",
             effort: "",
             cwd: &cwd,

@@ -407,7 +407,8 @@ pub async fn compose(
       mcp: Some(&mcp),
       compact_at,
     };
-    let command = super::chat::inbox_command(ground, machine, turn.provider, turn.agent, &laid, &env)?;
+    let command =
+      super::chat::inbox_command(ground, machine, turn.provider, turn.place, turn.agent, &laid, &env)?;
 
     return Ok(ComposedTurn {
       system_path: system,
@@ -578,6 +579,7 @@ pub async fn compose(
   });
   let on = OnGateway {
     agent: turn.agent,
+    place: turn.place,
     model: turn.model,
     effort: &effort,
     cwd: &cwd,

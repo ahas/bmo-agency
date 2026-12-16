@@ -625,7 +625,7 @@ async fn claude_road(
   began: i64,
   shown: Option<OutputWatch<'_>>,
 ) -> Result<Result<Reply, String>, NoAnswer> {
-  let place = Place::of(&ground.roots.data, &run.agent);
+  let place = Place::of(&ground.roots.data, &run.place);
   let on_node = matches!(Runs::of_place(&ground.roots.data, &place.path), Runs::OnNode { .. });
   let login = match walked_login_for(ground, &run.agent, on_node).await {
     Ok(login) => login,

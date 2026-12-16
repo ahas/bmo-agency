@@ -1556,7 +1556,7 @@ pub async fn compose_stand_in(
         mcp: Some(&run.mcp_config),
         compact_at,
       };
-      let command = inbox_command(ground, machine, provider, &run.agent, &laid, &env)?;
+      let command = inbox_command(ground, machine, provider, &run.place, &run.agent, &laid, &env)?;
 
       Ok(ComposedTurn {
         given: Some(serde_json::json!({ "prompt": run.prompt })),
@@ -1600,6 +1600,7 @@ pub async fn compose_stand_in(
       let worker = sent_run.worker.as_deref();
       let on = OnGateway {
         agent: &sent_run.agent,
+        place: &sent_run.place,
         model: &step.model,
         effort: &step.effort,
         cwd: &cwd,
@@ -1700,7 +1701,7 @@ pub async fn compose_stand_in(
         (true, true, Some(instead)) => instead.to_owned(),
         _ => run.prompt.clone(),
       };
-      let place = Place::of(&ground.roots.data, &run.agent);
+      let place = Place::of(&ground.roots.data, &run.place);
       // A role's run on the worker line stands on the line whole, its settings and their hooks among it.
       let worker = run.worker.as_deref();
       let holds = Holds {
@@ -1776,12 +1777,14 @@ pub async fn compose_stand_in(
 }
 
 /// The command a provider's pane program stands on for a turn: the program and the harness its declaration
-/// names, and the overlay the run's own words compose. The turn's environment is left as it was handed in, so
-/// no key a program reads reaches the run the turn is written down as.
+/// names, and the overlay the run's own words compose. The program stands in the place its key names and is
+/// told which agent it runs for, which differ where a room keeps a program of its own. The turn's environment
+/// is left as it was handed in, so no key a program reads reaches the run the turn is written down as.
 pub fn inbox_command(
   ground: &Ground,
   machine: &Machine,
   provider: &str,
+  place: &str,
   agent: &str,
   run: &Composed<'_>,
   env: &BTreeMap<String, String>,
@@ -1801,7 +1804,7 @@ pub fn inbox_command(
     .dsh
     .clone()
     .ok_or_else(|| fault(format!("{provider} names no harness program")))?;
-  let place = Place::of(&ground.roots.data, agent);
+  let stands = Place::of(&ground.roots.data, place);
 
-  resident_command(ground, machine, provider, &program, &dsh, &place.path, agent, run, env)
+  resident_command(ground, machine, provider, &program, &dsh, &stands.path, agent, run, env)
 }
