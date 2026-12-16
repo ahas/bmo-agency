@@ -91,6 +91,23 @@ def served_by_deepseek(model) -> bool:
     return False
 
 
+def carry_deepseek(data: dict) -> dict:
+    """The Messages request for a DeepSeek address, with parts LiteLLM would read over the thinking choice
+    taken out: `output_config.effort` becomes a reasoning effort that turns thinking back on, so it is dropped,
+    and a request naming no thinking choice gets the table's default off."""
+    output_config = data.get("output_config")
+    if isinstance(output_config, dict) and "effort" in output_config:
+        rest = {key: value for key, value in output_config.items() if key != "effort"}
+        if rest:
+            data["output_config"] = rest
+        else:
+            del data["output_config"]
+    thinking = data.get("thinking")
+    if not isinstance(thinking, dict) or "type" not in thinking:
+        data["thinking"] = {"type": "disabled"}
+    return data
+
+
 def carry_thinking(data: dict) -> dict:
     """The Messages request body with its thinking choice moved into `chat_template_kwargs`, and its budget
     into the field the engine reads, where the request thinks.
@@ -147,7 +164,7 @@ class ThinkingCarrier(CustomLogger):
         if call_type != "anthropic_messages":
             return data
         if served_by_deepseek(data.get("model")):
-            return data
+            return carry_deepseek(data)
         if asks_messages(data.get("model")):
             return carry_budget_in_messages(data)
         return carry_thinking(data)

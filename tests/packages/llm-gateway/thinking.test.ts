@@ -111,13 +111,20 @@ describe("the gateway's thinking hook", () => {
     });
   });
 
-  test("leaves a DeepSeek address's thinking field for LiteLLM to turn into reasoning_effort", async () => {
-    const asked = { ...message, model: "deepseek-model", thinking: { type: "disabled" } };
-    const askedOn = { ...message, model: "deepseek-model", thinking: { type: "enabled" } };
-    const [off, on] = await hook([{ data: asked }, { data: askedOn }]);
+  test("leaves a DeepSeek address's thinking choice for LiteLLM and drops the effort that would turn it back on", async () => {
+    const off = { ...message, model: "deepseek-model", thinking: { type: "disabled" }, output_config: { effort: "high" } };
+    const on = { ...message, model: "deepseek-model", thinking: { type: "enabled" } };
+    const bare = { ...message, model: "deepseek-model", output_config: { effort: "high", format: { type: "json_schema" } } };
+    const [keptOff, keptOn, defaultOff] = await hook([{ data: off }, { data: on }, { data: bare }]);
 
-    expect(off).toEqual(asked);
-    expect(on).toEqual(askedOn);
+    expect(keptOff).toEqual({ ...message, model: "deepseek-model", thinking: { type: "disabled" } });
+    expect(keptOn).toEqual(on);
+    expect(defaultOff).toEqual({
+      ...message,
+      model: "deepseek-model",
+      thinking: { type: "disabled" },
+      output_config: { format: { type: "json_schema" } },
+    });
   });
 
   test("leaves an Anthropic-compatible address's thinking in the Messages request", async () => {
