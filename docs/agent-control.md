@@ -3965,8 +3965,8 @@ them run a browser, and whose a place is.
   earliest place, then the lowest number. Nothing is launched because a seat is free: the seat asks first, and the
   supervisor answers.
 - **A seat asks where all of these hold.** The machine has room for a launch (「A launch waits for room」 above); it
-  is switched on, a seat of the account an open item is for, which that item's launch, made for that account,
-  may take, and its road names a provider and a model; it can be used now
+  is switched on, and for an item it would ask about it is a seat of the account that item is for, which the
+  item's launch, made for that account, may take, and its road names a provider and a model; it can be used now
   (「An agent that cannot be used now」 below) and is not held back by its engine serving all of its runs at once
   (「A seat whose engine is full asks for nothing」); it is free, carrying no run at work, read as the launch
   reads it (`docs/role-agents.md`, 「When an agent is busy」); it belongs to a place and is not at rest
@@ -3986,7 +3986,9 @@ them run a browser, and whose a place is.
   checkout node (`docs/job-review.md`, 「Stages」). A free seat that may take it — of the same place and role, on
   the model the stage names where it names one, a seat the wait's account may take, and standing where the job's
   checkout stands — asks the supervisor about that stage before asking about any item: the oldest wait it can
-  take first. The question names the item's number, the stage key and the role, and carries the two answers
+  take first. The wait's account offers the account's seats whether or not any open item is for that account, so
+  a seat asks about the waiting stage even when no open item stands. The question names the item's number, the
+  stage key and the role, and carries the two answers
   `start` and `wait` as an item's ask does. `start` gives the stage that seat's agent through the move a
   supervisor makes, records the ask as `seated`, and forgets the wait; a move refused is refused as any answer
   that could not be taken is. `wait` closes the ask `waiting`, records when it was given and leaves the stage
