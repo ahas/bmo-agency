@@ -29,7 +29,7 @@ use super::dsh::Composed;
 use super::openrouter::resident_command;
 use super::ordered::Ordered;
 use super::pieces::{ComposedTurn, LOST_SESSION, Window, walked_login};
-use super::place::{Holds, Place, PLACE_VARIABLE, is_turn_variable, read_settings, write_place_settings};
+use super::place::{Holds, PLACE_VARIABLE, Place, is_turn_variable, read_settings, write_place_settings};
 use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::token::{self, facts};
 use super::worker::{
@@ -412,8 +412,7 @@ pub fn mcp_config(
   let path = trees.agents.join(format!("chat.{place}.mcp.json"));
   let text = format!(
     "{}\n",
-    Ordered::map([("mcpServers", harness_servers(ground, agent, place, limits, owner))])
-      .pretty()
+    Ordered::map([("mcpServers", harness_servers(ground, agent, place, limits, owner))]).pretty()
   );
 
   agent_host::disk::private_dir(&trees.agents)
