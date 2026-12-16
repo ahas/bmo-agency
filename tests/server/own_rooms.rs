@@ -1,21 +1,45 @@
 //! A room with a program of its own (docs/supervisors.md, 「A room with a program of its own」): its session id
 //! names the room apart from the supervisor's main sessions, its place is keyed apart from the main one and
 //! holds a lock of its own, and a room that moves between the two marks its session row and stands where it
-//! moved to.
+//! moved to. Its turns reach the room's own place on every road: the settings, the status line and the hooks
+//! name that place, so the door sees the program drawn and takes its prompt, and a replacement the lane owes
+//! is settled before a waiting turn goes out, so the turn stands the road the row names now.
 
 use std::collections::HashMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::Request;
+use axum::response::IntoResponse;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
 
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::herdr_backend::{id_of, scope_of};
-use agency_server::places::Ground;
+use agency_server::door::endpoint::session_named;
+use agency_server::herdr_backend::{HerdrSessions, id_of, scope_of};
+use agency_server::lines::place::{Place, Program};
+use agency_server::now_ms;
 use agency_server::places::locks::{agent_lock_path, try_hold};
+use agency_server::places::{Ground, Places};
 use agency_server::supervisor_turn::own_rooms::{
   Lane, held_rooms, mark, moved_to, place_key, place_named, places_of, room_place, supervisor_of,
 };
+use agency_server::supervisor_turn::replacement;
 use agency_server::supervisor_turn::sessions::open_generation;
-use agent_session::{Scope, SessionId};
+use agent_host::identity::ProcessIdentity;
+use agent_host::place::ResidentCommand;
+use agent_session::{Outcome, RoomBlock, Scope, SessionId, Sessions, Turn, TurnContext};
+use harness_providers::Machine;
+use harness_providers::claude_code::ClaudeCode;
 
+use crate::support::common;
+use crate::support::common::herdr::HerdrModel;
+use crate::support::grounds::{seeded, signed_in};
+use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
 
 fn ground(scratch: &Scratch, data: &std::path::Path) -> Ground {
@@ -133,4 +157,480 @@ async fn a_rooms_own_lane_keeps_its_session_and_its_road_apart_from_another_room
   seven.keep(db, None).await.unwrap();
   assert_eq!(seven.held(db).await.unwrap(), None);
   assert!(held_rooms(db, "supervisor-a").await.is_empty());
+}
+
+// --- The room's own program through a road move and an owed replacement.
+//
+// The door reads a room's own place for its turn: the program is drawn by the status line its settings name,
+// its turn ends by the stop hook they name, and its words go in once it is drawn. So the settings, the status
+// line and the hooks must name the room's own place, not the supervisor's main one (where another room's turn
+// would show and this room's program would read as never drawn, leaving its prompt unsubmitted); and a turn
+// that finds its lane owing a replacement must settle it before going out, so it stands the road the row
+// names now rather than resuming the session that just went (docs/sessions.md, 「Session replacement」).
+
+const AGENT: &str = "own-room-supervisor";
+const CHAT: i64 = 7;
+// The harness session the room held on the road its supervisor's row moved off.
+const OLD_SESSION: &str = "harness-old";
+
+// A deployment of the test's own: a supervisor of the agent scope whose room keeps a program of its own, a
+// herdr of the test's own, and a tool host issuing the program its session token. Where `receiver` names a
+// port, the handoff asks go there.
+struct Stand {
+  scratch: Scratch,
+  _home: tempfile::TempDir,
+  ground: Arc<Ground>,
+  sessions: Arc<HerdrSessions>,
+  herdr: HerdrModel,
+  pane: String,
+}
+
+async fn stand(receiver: Option<u16>) -> Stand {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  crate::support::grounds::standalone(&home.path().join("data"));
+  seeded(scratch.db(), home.path()).await;
+
+  // The supervisor's owner's Claude login, signed in, as the accounts list holds it.
+  let login = home.path().join("logins/main");
+
+  signed_in(&login);
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts" ("id", "name", "place", "enabled", "credential_kind", "credential_path",
+                                         "added_at", "owner_account")
+         VALUES ('main', 'main', 1, 1, 'directory', $1, 1, $2)
+         ON CONFLICT ("id") DO UPDATE SET "credential_path" = $1, "owner_account" = $2"#,
+      vec![login.to_string_lossy().into_owned().into(), crate::support::grounds::SEED_OWNER.into()],
+    )
+    .await;
+  supervisor(scratch.db(), AGENT, &[("serves_platform", 1i64.into()), ("account", "main".into())]).await;
+
+  // The room keeps a program of its own.
+  open_generation(scratch.db(), AGENT, CHAT).await.unwrap();
+  mark(scratch.db(), AGENT, CHAT, true).await.unwrap();
+
+  let config = home.path().join("config");
+
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let tools = home.path().join("tools.sock");
+
+  tool_host(&tools);
+
+  let mut env = vec![
+    ("HOME".to_owned(), at(home.path())),
+    ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+    ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+    ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ("BMO_MCP_HOST_SOCKET".to_owned(), at(&tools)),
+    ("BMO_MCP_HOST_ISSUER_TOKEN".to_owned(), "issuer".to_owned()),
+  ];
+
+  if let Some(port) = receiver {
+    env.push(("BMO_RECEIVER_URL".to_owned(), format!("http://127.0.0.1:{port}")));
+    env.push(("BMO_RECEIVER_TOKEN".to_owned(), "receiver-token".to_owned()));
+  }
+
+  let machine = Machine::with_env(env, home.path().join("data"));
+  let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
+  let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
+  let (_, pane) = herdr.workspace("own", Value::Null, None);
+
+  herdr.agent_status(&pane, "idle");
+
+  let places = Places::new(ground, Arc::default());
+  let ground = places.ground.clone();
+  let sessions = Arc::new(HerdrSessions::new(places));
+
+  Stand {
+    scratch,
+    _home: home,
+    ground,
+    sessions,
+    herdr,
+    pane,
+  }
+}
+
+// A tool host that issues a program its session token.
+fn tool_host(socket: &Path) {
+  let listener = tokio::net::UnixListener::bind(socket).unwrap();
+  let app = axum::Router::new().route(
+    "/tool-sessions",
+    axum::routing::post(|| async {
+      (
+        axum::http::StatusCode::CREATED,
+        axum::Json(json!({
+          "token": "a tool token", "holderName": AGENT, "namespaces": [], "capabilities": [], "grants": [],
+          "shown": [], "variables": {}, "variablesFile": null, "labels": {}, "expiresAt": null, "createdAt": 1,
+        })),
+      )
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+}
+
+// A receiver of the test's own: each handoff ask it hears is kept, and answered with a written note.
+async fn receiver() -> (Arc<Mutex<Vec<String>>>, u16) {
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+  let kept = heard.clone();
+  let app = Router::new().fallback(move |request: Request| {
+    let kept = kept.clone();
+
+    async move {
+      if request.uri().path() == "/owner" {
+        return axum::Json(json!({ "sender": 7, "senders": [7] })).into_response();
+      }
+
+      let agent = request.uri().path().rsplit('/').next().unwrap_or_default().to_owned();
+
+      kept.lock().unwrap().push(agent);
+      axum::Json(json!({ "path": "/handoffs/agent.md", "bytes": 12 })).into_response()
+    }
+  });
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  (heard, port)
+}
+
+// The record of the session the program stands on.
+fn record_of(place: &Place) -> Option<PathBuf> {
+  let program = place.program()?;
+  let session = session_named(&program.command.args)?.to_owned();
+  let home = PathBuf::from(program.command.env.get("CLAUDE_CONFIG_DIR")?.as_str());
+
+  Some(ClaudeCode::records_under(&home, &program.command.cwd, &session).swap_remove(0))
+}
+
+fn written(path: &Path, lines: &[Value]) {
+  std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+
+  for line in lines {
+    writeln!(file, "{line}").unwrap();
+  }
+}
+
+// The room's own program, played as Claude Code stands: it reads the settings its launch names and writes its
+// status line's calls and its stop hook where those commands are told to write, as the `bmo agent status` and
+// hook verbs do with their `--place`. Where the composition named the supervisor's main place instead, the
+// door reading the room's own place never sees the program drawn, and its prompt goes unsubmitted.
+struct OwnProgram {
+  herdr: HerdrModel,
+  place: Place,
+  pane: String,
+}
+
+impl OwnProgram {
+  // The settings the standing program was launched with, by the `--settings` its command names.
+  fn settings(&self) -> Value {
+    let program = self.place.program().expect("the program stands");
+    let args = &program.command.args;
+    let at = args.iter().position(|arg| arg == "--settings").expect("the launch names its settings");
+
+    serde_json::from_str(&std::fs::read_to_string(&args[at + 1]).unwrap()).unwrap()
+  }
+
+  // The place a status-line or hook command of the settings writes into: the `--place` its quoted words name.
+  fn written_to(&self, settings: &Value, event: &str) -> PathBuf {
+    let command = match event {
+      "status" => settings["statusLine"]["command"].as_str().unwrap_or_default().to_owned(),
+      other => settings["hooks"][other][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned(),
+    };
+    let words: Vec<&str> = command.split('\'').filter(|word| !word.trim().is_empty()).collect();
+    let at = words.iter().position(|word| *word == "--place");
+
+    at.and_then(|at| words.get(at + 1))
+      .map_or_else(|| self.place.path.clone(), PathBuf::from)
+  }
+
+  fn stood(&self) {
+    let Some(program) = self.place.program() else { return };
+
+    // Only a launch of the line's own, which names its settings, is a program this room's door stands; the
+    // old road's row left behind by a test is not played.
+    if !program.command.args.iter().any(|arg| arg == "--settings") {
+      return;
+    }
+
+    if self.place.program_alive().is_some_and(|running| running.identity == program.identity) {
+      return;
+    }
+
+    // The stand-in outlives its test, so it holds none of the test run's streams.
+    let mut process = std::process::Command::new("sleep")
+      .arg("600")
+      .stdin(std::process::Stdio::null())
+      .stdout(std::process::Stdio::null())
+      .stderr(std::process::Stdio::null())
+      .spawn()
+      .unwrap();
+    let identity = ProcessIdentity::of(process.id() as i32).unwrap();
+    let at = now_ms();
+
+    std::thread::spawn(move || process.wait());
+    std::fs::write(
+      self.place.path.join("running.json"),
+      json!({ "identity": program.identity, "pid": identity.pid, "birth": identity.birth, "loop": identity,
+              "starts": 1, "startedAt": at, "paneId": self.pane, "recent": [] })
+      .to_string(),
+    )
+    .unwrap();
+    // The call as the program draws itself, which says it is up — where its own settings tell it to.
+    let status = self.written_to(&self.settings(), "status");
+
+    written(&status.join("status.jsonl"), &[json!({ "at": at, "payload": {} })]);
+  }
+
+  async fn answers(&self, record: &Path, words: &str) {
+    self.herdr.agent_status(&self.pane, "working");
+    written(record, &[json!({ "type": "user", "message": { "role": "user", "content": words } })]);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let session = record.file_stem().unwrap().to_string_lossy().into_owned();
+
+    written(
+      record,
+      &[
+        json!({ "type": "assistant", "message": {
+          "id": format!("m-{}", now_ms()), "model": "claude-opus-5", "role": "assistant",
+          "content": [{ "type": "text", "text": "the room's answer" }],
+          "usage": { "input_tokens": 1_000, "output_tokens": 5 },
+        }}),
+        json!({ "type": "system", "subtype": "turn_duration" }),
+      ],
+    );
+    let settings = self.settings();
+    let hooks = self.written_to(&settings, "Stop");
+
+    written(
+      &hooks.join("hooks.jsonl"),
+      &[json!({ "at": now_ms(), "kind": "stop", "payload": { "session_id": session } })],
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let status = self.written_to(&settings, "status");
+
+    written(
+      &status.join("status.jsonl"),
+      &[json!({ "at": now_ms(), "payload": { "session_id": session } })],
+    );
+    self.herdr.agent_status(&self.pane, "idle");
+  }
+
+  async fn run(self) {
+    let mut seen = 0;
+
+    loop {
+      self.stood();
+
+      let prompts = self.herdr.prompts();
+
+      for (_, words) in prompts.iter().skip(seen) {
+        let record = record_of(&self.place).expect("a prompt goes into a program standing on a session");
+
+        self.answers(&record, words).await;
+      }
+
+      seen = prompts.len();
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+  }
+}
+
+// The program as the door's place sees it before any turn stood it: the old road's, resuming the session the
+// lane still held.
+fn old_program(home: &Path) -> Program {
+  let command = |resume: bool| ResidentCommand {
+    args: {
+      let mut args = vec!["claude".into(), "--model".into(), "claude-sonnet-5".into()];
+
+      if resume {
+        args.extend(["--resume".into(), OLD_SESSION.into()]);
+      }
+
+      args
+    },
+    cwd: home.to_path_buf(),
+    env: [].into(),
+    login_file: None,
+  };
+
+  Program {
+    identity: "old-road".into(),
+    command: command(false),
+    restart: Some(command(true)),
+    opened: None,
+  }
+}
+
+fn turn(prompt: &str) -> Turn {
+  Turn {
+    session: SessionId(format!("{AGENT}@own-{CHAT}")),
+    prompt: prompt.into(),
+    context: TurnContext {
+      room: Some(RoomBlock {
+        chat_id: CHAT,
+        text: "the room's block".into(),
+        mark: "[a]".into(),
+      }),
+      ..TurnContext::default()
+    },
+  }
+}
+
+// After its supervisor's road moved, the room's first turn stands a fresh program in the room's own place:
+// the settings, the status line and the hooks name that place, so the door sees the program drawn, puts the
+// prompt in and reads the answer — never leaving the words unsubmitted on a place the door does not read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rooms_first_turn_after_a_road_move_stands_its_program_in_its_own_place() {
+  let stand = stand(None).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+  let main = Place::of(&stand.ground.roots.data, AGENT);
+
+  lane.keep(stand.scratch.db(), Some((OLD_SESSION, CHAT))).await.unwrap();
+  std::fs::create_dir_all(&own.path).unwrap();
+  std::fs::write(
+    own.path.join("program.json"),
+    serde_json::to_vec(&old_program(stand._home.path())).unwrap(),
+  )
+  .unwrap();
+
+  // The road moves on the row: the room's program on the session that went is taken down with it.
+  stand.sessions.replaced_road(AGENT).await;
+
+  assert!(own.program().is_none(), "the old program went with the session");
+  assert!(lane.held(stand.scratch.db()).await.unwrap().is_none(), "the session was let go");
+
+  tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send_turn(turn("hello")))
+    .await
+    .expect("the turn ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+  // The program drew itself where the door reads it: the room's own place holds its settings, its status line
+  // and its hooks, and the supervisor's main place holds none of them.
+  assert!(
+    own.path.join("settings.json").is_file(),
+    "the run's settings stand in the room's own place"
+  );
+  assert!(
+    own.path.join("status.jsonl").is_file(),
+    "the status line called into the room's own place"
+  );
+  assert!(own.path.join("hooks.jsonl").is_file(), "the stop hook wrote into the room's own place");
+  assert!(
+    !main.path.join("settings.json").exists(),
+    "the main place holds no settings of the room's run"
+  );
+  assert!(
+    !main.path.join("status.jsonl").exists(),
+    "no status call of the room reached the main place"
+  );
+  assert!(!main.path.join("hooks.jsonl").exists(), "no hook of the room reached the main place");
+}
+
+// A turn that finds its lane owing a replacement — its road moved while the turn was still to come — settles
+// it before going out: the handoff is asked, the old session let go and its program taken down, and the turn
+// stands the road the row names now on a session of its own rather than resuming the one that just went, so
+// what the receiver queued behind it is consumed rather than sent back pending.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_on_a_lane_owing_its_replacement_settles_it_before_going_out() {
+  let (heard, port) = receiver().await;
+  let stand = stand(Some(port)).await;
+  let lane = Lane::Own {
+    agent: AGENT,
+    chat_id: CHAT,
+  };
+  let own = Place::of(&stand.ground.roots.data, &lane.place());
+
+  lane.keep(stand.scratch.db(), Some((OLD_SESSION, CHAT))).await.unwrap();
+  std::fs::create_dir_all(&own.path).unwrap();
+  std::fs::write(
+    own.path.join("program.json"),
+    serde_json::to_vec(&old_program(stand._home.path())).unwrap(),
+  )
+  .unwrap();
+  replacement::owe(stand.scratch.db(), &lane.session(), &policy::handoff::HANDOFF.reasons.road)
+    .await
+    .unwrap();
+
+  // The old session's record stands where its program kept it, so a turn that resumed it would find a session
+  // to resume: only the replacement going first keeps the turn off the road that moved.
+  let folder = harness_machine::supervisor_prompt::folder(
+    &harness_machine::supervisor_prompt::Roots {
+      assets: stand.ground.code_root(),
+      data: stand.ground.roots.data.clone(),
+    },
+    AGENT,
+  );
+  let held_record =
+    ClaudeCode::records_under(&stand._home.path().join("logins/main"), &folder, OLD_SESSION).swap_remove(0);
+
+  std::fs::create_dir_all(held_record.parent().unwrap()).unwrap();
+  std::fs::write(&held_record, "").unwrap();
+
+  tokio::spawn(
+    OwnProgram {
+      herdr: stand.herdr.clone(),
+      place: Place::of(&stand.ground.roots.data, &lane.place()),
+      pane: stand.pane.clone(),
+    }
+    .run(),
+  );
+
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send_turn(turn("hello")))
+    .await
+    .expect("the turn ends")
+    .unwrap();
+
+  assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
+
+  // The replacement went before the turn: the receiver was asked for the handoff, the debt is settled, and
+  // the program the turn stood resumes no session of the road that moved off — it opened one of its own.
+  assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the handoff was asked once");
+  assert!(
+    replacement::owed(stand.scratch.db(), &lane.session()).await.unwrap().is_none(),
+    "the replacement the turn found owed is settled"
+  );
+  let program = own.program().expect("the turn stands its program");
+
+  assert_ne!(program.identity, "old-road", "the old program went with the replacement");
+  for command in std::iter::once(&program.command).chain(program.restart.as_ref()) {
+    assert!(
+      !command.args.iter().any(|arg| arg == OLD_SESSION),
+      "the turn resumed the session that went: {:?}",
+      command.args
+    );
+  }
+  assert_ne!(
+    lane.held(stand.scratch.db()).await.unwrap().as_deref(),
+    Some(OLD_SESSION),
+    "the lane holds the session the turn opened, not the one that went"
+  );
 }

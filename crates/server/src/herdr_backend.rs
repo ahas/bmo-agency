@@ -1264,12 +1264,16 @@ impl HerdrSessions {
   /// made. One already being made is not made twice, and an agent in a turn keeps its session until the
   /// turn ends, when its end makes the replacement.
   pub async fn settle_owed(&self, agent: &str) -> bool {
-    self.settle_owed_on(Lane::Main(agent)).await
+    self.settle_owed_on(Lane::Main(agent), None).await
   }
 
   /// The replacement a lane's session owes made as `settle_owed` makes it: the one session across rooms, or the
   /// session of a room with a program of its own (docs/supervisors.md, 「A room with a program of its own」).
-  pub async fn settle_owed_on(&self, lane: Lane<'_>) -> bool {
+  /// `except_run` names the run of the turn asking for the replacement: that turn stands in the session it asks
+  /// the replacement of, so its own standing holds nothing back, and the replacement is made before the turn
+  /// goes out — which is how a turn that finds its lane on a road its owner moved on goes out on the road the
+  /// row names now rather than the one it is still held on.
+  pub async fn settle_owed_on(&self, lane: Lane<'_>, except_run: Option<&str>) -> bool {
     let ground = self.ground();
     let db = &ground.db;
     let agent = lane.agent();
@@ -1279,7 +1283,7 @@ impl HerdrSessions {
     };
     let session = SessionId(key.clone());
 
-    if self.turn_run(&session).is_some() || self.handing().contains(&session) {
+    if self.turn_run_apart_from(&session, except_run).is_some() || self.handing().contains(&session) {
       return false;
     }
 
@@ -1333,6 +1337,18 @@ impl HerdrSessions {
           session: key.clone(),
           run: log.run().to_owned(),
         });
+      } else {
+        // The lane holds no session to end, but a program may still stand on the old one: a first turn that
+        // failed before its answer saved no session id, and its program is left standing there, resuming a
+        // session the lane no longer names. It goes with the replacement all the same, under the place's lock,
+        // so the next turn stands the road the row names now on a session of its own.
+        crate::supervisor_turn::run::take_down_in(
+          ground,
+          &lane.place(),
+          &crate::supervisor_turn::run::Release::Asked,
+          |_| true,
+        )
+        .await;
       }
 
       crate::supervisor_turn::replacement::settle(db, &key).await.map_err(store_fault)?;
@@ -1379,7 +1395,7 @@ impl HerdrSessions {
         eprintln!("{}: the replacement its moved road owes was not written down: {why}", lane.session());
       }
 
-      self.settle_owed_on(lane).await;
+      self.settle_owed_on(lane, None).await;
     }
   }
 
@@ -2085,6 +2101,19 @@ impl HerdrSessions {
       .get(session)
       .and_then(|runs| runs.first())
       .map(|running| running.run.clone())
+  }
+
+  // The run of a turn the session carries besides the one `except_run` names, none while it carries no other
+  // turn: what a replacement asked by the turn going in the session itself is judged against.
+  fn turn_run_apart_from(&self, session: &SessionId, except_run: Option<&str>) -> Option<String> {
+    self
+      .going()
+      .get(session)
+      .into_iter()
+      .flatten()
+      .map(|running| running.run.as_str())
+      .find(|run| except_run != Some(run))
+      .map(str::to_owned)
   }
 
   /// The turn a session carries now: its id and the run it goes out as, none while it carries no turn.
@@ -2917,6 +2946,20 @@ impl HerdrSessions {
     // leaves (docs/sessions.md, 「Session replacement」).
     if !handoff {
       self.wait_replaced(&lane.session()).await;
+
+      // A replacement the lane owes that no other turn holds — its road moved while this turn was still to
+      // come — is made before the turn goes out, so the turn stands its program on the road the row names now
+      // and what the receiver queued behind it is consumed rather than sent back pending. The turn's own
+      // standing in the session holds nothing back: the handoff the replacement asks is lined up ahead of it
+      // by the same `handing` and `parked` device that orders a receiver's handoff turn against a waiting one.
+      if crate::supervisor_turn::replacement::owed(&db, &lane.session())
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+      {
+        self.settle_owed_on(lane, Some(run)).await;
+      }
     }
 
     let mut held = lane.held(&db).await.map_err(store_fault)?;
@@ -3969,19 +4012,25 @@ impl HerdrSessions {
 
               tokio::spawn(async move {
                 backend
-                  .settle_owed_on(Lane::Own {
-                    agent: &agent,
-                    chat_id,
-                  })
+                  .settle_owed_on(
+                    Lane::Own {
+                      agent: &agent,
+                      chat_id,
+                    },
+                    None,
+                  )
                   .await;
               });
             }
             None => {
               self
-                .settle_owed_on(Lane::Own {
-                  agent: &agent,
-                  chat_id,
-                })
+                .settle_owed_on(
+                  Lane::Own {
+                    agent: &agent,
+                    chat_id,
+                  },
+                  None,
+                )
                 .await;
             }
           }
