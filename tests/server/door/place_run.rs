@@ -84,6 +84,73 @@ fn a_failed_request_s_end_closes_the_run_and_is_the_latest_turn_s_until_a_prompt
   assert!(latest_failure(dir.path(), 10).is_none());
 }
 
+// A background task's notice the program handed itself is its own bookkeeping, not a word said to the
+// turn: the failure its turn ended on stands under it, and the notice opens no turn of anyone's.
+#[test]
+fn a_notice_after_a_failure_hides_it_neither_and_opens_no_turn() {
+  let dir = place();
+  let failed = serde_json::json!({
+    "hook_event_name": "StopFailure",
+    "error": "rate_limit",
+    "last_assistant_message": "You've hit your weekly limit · resets Oct 16, 6am",
+  });
+  let notice = serde_json::json!({
+    "prompt": "<task-notification>\n<task-id>t-1</task-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>",
+    "session_id": "s",
+  });
+
+  begin_run(dir.path(), "job-1", "a job", 10, BTreeMap::new()).unwrap();
+  record_call(dir.path(), FAILURE_KIND, &failed, 12, false, None).unwrap();
+  record_call(dir.path(), "submit", &notice, 13, false, None).unwrap();
+
+  let failure = latest_failure(dir.path(), 10).expect("the notice leaves the failure the latest turn's");
+
+  assert_eq!(failure.kind, FAILURE_KIND);
+  assert_eq!(failure.failure().1, Some("rate_limit".to_owned()));
+  // The notice closed nothing and opened nothing: the run stands as the failure left it.
+  let run = read_run(dir.path()).unwrap();
+
+  assert!(!run.person, "a notice is no person's turn");
+  assert_eq!(run.ended_at, Some(12), "the failure closed the run and the notice reopened nothing");
+
+  // The call itself is kept: the record says the notice went in, whatever the run does.
+  assert!(
+    read_hooks(dir.path(), 0).iter().any(|hook| hook.kind == "submit" && hook.at == 13),
+    "the notice's submit stands in the record"
+  );
+
+  // A word of the conversation after it is a turn of its own: the failure is no longer the latest turn's.
+  record_call(
+    dir.path(),
+    "submit",
+    &serde_json::json!({ "prompt": "go on", "session_id": "s" }),
+    14,
+    false,
+    None,
+  )
+  .unwrap();
+  assert!(latest_failure(dir.path(), 10).is_none(), "a real prompt bounds the failure");
+}
+
+// A notice the program hands itself after its run ended takes back no mark for a word of the bot's still
+// to arrive: the submit that follows the mark is the bot's own word, and the notice must not eat it.
+#[test]
+fn a_notice_submit_leaves_an_ended_run_ended_and_its_handed_mark_standing() {
+  let dir = place();
+  let notice = serde_json::json!({
+    "prompt": "<task-notification>\n<task-id>t-1</task-id>\n<status>completed</status>\n</task-notification>",
+    "session_id": "s",
+  });
+
+  begin_run(dir.path(), "job-1", "a job", 10, BTreeMap::new()).unwrap();
+  end_run(dir.path(), 11).unwrap();
+  hand_run(dir.path(), true);
+  record_call(dir.path(), "submit", &notice, 12, false, None).unwrap();
+
+  assert_eq!(read_run(dir.path()).unwrap().ended_at, Some(11), "the ended run stands ended");
+  assert!(handed_file(dir.path()).exists(), "the mark for a word still to arrive stands");
+}
+
 #[test]
 fn a_failure_ends_the_holds_count_as_a_stop_does() {
   let dir = place();
@@ -448,12 +515,18 @@ fn a_typed_turn_is_read_only_while_a_typed_line_opened_it_and_it_has_not_ended()
   record_call(dir.path(), "stop", &Value::Null, 11, false, None).unwrap();
   assert_eq!(typed_turn(dir.path()), None);
 
-  // A slash command and a background task's notice open a person's turn in the record, but no typed one.
+  // A slash command opens a person's turn in the record but no typed one; a background task's notice opens
+  // neither, and leaves the ended run as it stands.
   record_call(dir.path(), "submit", &submit("/compact"), 20, false, None).unwrap();
   assert_eq!(read_run(dir.path()).map(|run| run.person), Some(true));
   assert_eq!(typed_turn(dir.path()), None);
   record_call(dir.path(), "stop", &Value::Null, 21, false, None).unwrap();
   record_call(dir.path(), "submit", &submit("<task-notification> done"), 30, false, None).unwrap();
+  assert_eq!(
+    read_run(dir.path()).map(|run| (run.person, run.ended_at)),
+    Some((true, Some(21))),
+    "the notice opened no turn of anyone's"
+  );
   assert_eq!(typed_turn(dir.path()), None);
   record_call(dir.path(), "stop", &Value::Null, 31, false, None).unwrap();
 

@@ -540,10 +540,13 @@ async fn run_on<W: Watch>(
   }
 
   let own = own_unit(ground.env());
+  // The place the program's hooks write into travels on the seat, so the door reads the failure a turn
+  // ended on from it as it does from a standing program's place.
+  let seat = Seat::Own(herdr, hooks.as_ref().map(|(name, _)| Place::of(&ground.roots.data, name).path));
   let turn = Turn {
     name,
     title: apart.title,
-    seat: Seat::Own(herdr),
+    seat,
     cwd: apart.command.cwd.clone(),
     command: hooks.as_ref().map_or_else(|| apart.command.args.clone(), |(_, args)| args.clone()),
     env,
@@ -679,7 +682,7 @@ pub fn answered(ending: Ending, key: &str) -> Result<Reply, Failure> {
 
   match ending {
     Ending::Answered { reply, .. } => Ok(*reply),
-    Ending::Errored { error, .. } => Err(of_errored(&error, key)),
+    Ending::Errored { error, kind } => Err(of_errored(&error, kind.as_deref(), key)),
     Ending::Stopped { .. } => Err(Failure::Stopped),
     Ending::Vanished { .. } => Err(Failure::Transport {
       message: format!("{key}: the run's pane went away under it"),

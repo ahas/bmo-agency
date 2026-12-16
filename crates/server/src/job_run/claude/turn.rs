@@ -24,7 +24,7 @@ use agent_session::{
 use sea_orm::DatabaseConnection;
 use serde_json::Value;
 
-use super::failure::{AccountFailure, Failure, RunEnding, of_unanswered};
+use super::failure::{AccountFailure, Failure, RunEnding, of_errored, of_unanswered};
 use super::renewal::Renewing;
 use super::walk::{Attempt, PassedOver, Walking, on_accounts};
 use crate::Refusal;
@@ -1093,7 +1093,12 @@ impl Attempting<'_, '_> {
             self.beside.engine_error = Some(EngineError { kind: kind.clone() });
           }
 
-          Err(of_unanswered(evidence(&other), &work.work_key))
+          // The program's own error is read as such, its kind beside its words: a rate_limit the words do
+          // not name is still the login's window full, and the job goes to the next road.
+          match &other {
+            Ending::Errored { error, kind } => Err(of_errored(error, kind.as_deref(), &work.work_key)),
+            _ => Err(of_unanswered(evidence(&other), &work.work_key)),
+          }
         }
       }
     };

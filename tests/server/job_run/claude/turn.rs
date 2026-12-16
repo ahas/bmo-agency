@@ -71,7 +71,7 @@ fn composed() -> Turn {
   Turn {
     name: "bmo-job-41".into(),
     title: "#1802 build".into(),
-    seat: Seat::Own(herdr::Herdr::there("/nowhere/herdr.sock".into())),
+    seat: Seat::Own(herdr::Herdr::there("/nowhere/herdr.sock".into()), None),
     cwd: "/checkouts/a".into(),
     command: vec![],
     env: BTreeMap::from([("BMO_RUN_NAME".into(), "bmo-job-41".into()), (TASK_LOCKED.into(), "1".into())]),

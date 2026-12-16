@@ -301,7 +301,7 @@ async fn an_endpoints_refusal_marks_or_rests_its_account_and_the_walk_moves_on()
       .await;
 
     let mut turn = Refusing {
-      failure: of_errored(said, "bmo"),
+      failure: of_errored(said, None, "bmo"),
       tried: vec![],
     };
 

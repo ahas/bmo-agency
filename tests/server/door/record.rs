@@ -560,6 +560,35 @@ fn a_turn_whose_conversation_ends_on_the_program_s_error_rests_on_it() {
   assert!(!rests_on_error(&[full, notice, prompt], 2));
 }
 
+// The notice of a background task the program took up as a line, the queue operation that carried it and a
+// tool's answer with nothing of anyone's beside it are what the program wrote beside the conversation: the
+// turn keeps resting on the error under them, and a word of the conversation after it is the turn going on.
+#[test]
+fn a_turn_rests_on_its_error_under_the_lines_the_program_wrote_beside_the_conversation() {
+  let full = json!({ "type": "assistant", "isApiErrorMessage": true, "error": "rate_limit", "message": { "id": "r", "model": "<synthetic>", "content": [{ "type": "text", "text": "You've hit your weekly limit" }] } });
+  let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
+  let taken_notice = json!({ "type": "user", "message": { "role": "user", "content": "<task-notification>\n<task-id>t-1</task-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>" } });
+  let queued = json!({ "type": "queue-operation", "operation": "dequeue", "content": "<task-notification>\n<task-id>t-1</task-id>\n<status>completed</status>\n</task-notification>" });
+  let tool_answer = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t-1", "content": "done" }] } });
+
+  assert!(rests_on_error(&[prompt.clone(), full.clone(), taken_notice.clone()], 0));
+  assert!(rests_on_error(&[prompt.clone(), full.clone(), queued.clone(), tool_answer.clone()], 0));
+  // The error's own words and kind are still read off the line behind them.
+  let read = read_turn(&[prompt.clone(), full.clone(), taken_notice.clone(), queued.clone()], 0);
+
+  assert_eq!(read.error.as_deref(), Some("You've hit your weekly limit"));
+  assert_eq!(read.error_kind.as_deref(), Some("rate_limit"));
+
+  // A word of the conversation after the error is the turn going on past it.
+  let spoke = |words: &str| json!({ "type": "user", "message": { "role": "user", "content": words } });
+
+  assert!(!rests_on_error(
+    &[prompt.clone(), full.clone(), taken_notice.clone(), spoke("go on")],
+    0
+  ));
+  assert!(!rests_on_error(&[prompt, full, tool_answer, spoke("and now this")], 0));
+}
+
 // An answer the record holds is the round's once a turn wrote its end after it: a step a turn took before its failed
 // request, whose error has not reached the record, is none, and neither is an end with no answer before it.
 #[test]

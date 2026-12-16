@@ -435,12 +435,13 @@ pub fn transcript_since(transcript: &Path, since: i64) -> Option<Vec<Value>> {
 }
 
 /// The failure the program's latest turn since `since` ended with: none where that turn ended with a stop,
-/// or a prompt came after its end.
+/// or a prompt came after its end. A background task's notice the program handed itself is no prompt: it
+/// bounds nothing, and the failure its turn ended on stands under it.
 pub fn latest_failure(place: &Path, since: i64) -> Option<HookRecord> {
   read_hooks(place, since)
     .into_iter()
     .rev()
-    .find(|hook| hook.ends_turn() || hook.kind == "submit")
+    .find(|hook| hook.ends_turn() || (hook.kind == "submit" && !notice_submitted(&hook.payload)))
     .filter(|hook| hook.kind == FAILURE_KIND)
 }
 
@@ -540,6 +541,13 @@ pub fn record_call(
   }
 
   append(&hooks_file(place), &serde_json::json!({ "at": at, "kind": kind, "payload": payload }))?;
+
+  // A background task's notice the program handed itself is its own bookkeeping, not a word said to the
+  // turn: the call is kept and nothing else moves. It opens no person's turn, reopens no run of the bot's
+  // whose end had closed it, and takes back no mark for a word of the bot's still to arrive.
+  if kind == "submit" && notice_submitted(payload) {
+    return Ok(());
+  }
 
   let run = read_run(place);
 

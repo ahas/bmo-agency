@@ -798,21 +798,34 @@ pub fn ended_on_error(records: &[Value], from: usize) -> bool {
       .is_some_and(|last| is_true(last, "isApiErrorMessage"))
 }
 
-/// Whether the turn begun at `from` stands on the program's own error with nothing after it: the last line of
-/// the conversation is an error the program wrote in the answer's place. A program at rest on such a line has
-/// ended the turn even where it writes no closing line, as on a full window, where it opens its own choice of
-/// what to do next instead.
+/// Whether the turn begun at `from` stands on the program's own error with nothing after it: the last line
+/// of the conversation is an error the program wrote in the answer's place. A program at rest on such a
+/// line has ended the turn even where it writes no closing line, as on a full window, where it opens its
+/// own choice of what to do next instead. What the program writes beside the conversation — its own
+/// bookkeeping, a background task's notice it took up as a line, a tool's answer with no words of anyone's
+/// — says nothing after the error: the reading goes back past them to the last word of the conversation.
 pub fn rests_on_error(records: &[Value], from: usize) -> bool {
   records
     .get(from..)
     .unwrap_or_default()
     .iter()
     .rev()
-    .find(|record| {
-      matches!(kind(record), Some("user" | "assistant" | "queue-operation"))
-        && !is_true(record, "isSidechain")
+    .filter(|record| !is_true(record, "isSidechain"))
+    .find_map(|record| match kind(record) {
+      Some("assistant") => Some(is_true(record, "isApiErrorMessage")),
+      Some("user") if speaks_a_word(record) => Some(false),
+      _ => None,
     })
-    .is_some_and(|last| kind(last) == Some("assistant") && is_true(last, "isApiErrorMessage"))
+    .unwrap_or(false)
+}
+
+// Whether a user line is a word of the conversation rather than what the program wrote beside it: not a
+// background task's notice it took up as a line of its own, and not a tool's answer with nothing of
+// anyone's beside it.
+fn speaks_a_word(record: &Value) -> bool {
+  let spoken = spoken_text(record);
+
+  !spoken.trim().is_empty() && !spoken.trim_start().starts_with(NOTICE_MARK)
 }
 
 /// The error a turn come back to rest ended on, with its kind, out of its reading and the failure its place

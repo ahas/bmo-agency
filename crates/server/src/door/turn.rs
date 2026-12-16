@@ -107,7 +107,10 @@ impl Default for Timings {
 #[derive(Clone, Debug)]
 pub enum Seat {
   Standing(Home),
-  Own(Herdr),
+  /// The herdr the pane is opened on, and the place the program's hooks write into where its line holds
+  /// the turn's end (docs/agent-control.md, 「What a resident turn reads」): the door reads the failure a
+  /// turn ended on from there, as it does from a standing program's place.
+  Own(Herdr, Option<PathBuf>),
 }
 
 impl Seat {
@@ -115,7 +118,7 @@ impl Seat {
   pub fn herdr(&self) -> &Herdr {
     match self {
       Self::Standing(home) => &home.herdr,
-      Self::Own(herdr) => herdr,
+      Self::Own(herdr, _) => herdr,
     }
   }
 }
@@ -954,10 +957,20 @@ impl<W: Watch> Door<'_, W> {
     own_peer(self.program.as_ref())
   }
 
+  // The place whose status-line and hook records the door reads beside the session's: the standing
+  // program's place, or the place a pane of the turn's own was stood with its hooks on, where its line
+  // holds the turn's end.
+  fn hook_place(&self) -> Option<&Path> {
+    match (&self.standing, &self.turn.seat) {
+      (Some((place, _)), _) => Some(place.path.as_path()),
+      (None, Seat::Own(_, place)) => place.as_deref(),
+      (None, Seat::Standing(_)) => None,
+    }
+  }
+
   // The program's own signals now: its record's length, and its place's status-line calls and hook events.
   fn signals(&mut self) -> Signals {
-    let signals =
-      signals_of(self.tail.path(), self.standing.as_ref().map(|(place, _)| place.path.as_path()));
+    let signals = signals_of(self.tail.path(), self.hook_place());
 
     self.liveness.signals(&signals);
     signals
@@ -1382,10 +1395,11 @@ impl<W: Watch> Door<'_, W> {
     }
   }
 
-  // The failure a failed request ended the program's latest turn with since a moment, where it ended so; a
-  // pane of the turn's own has no place, and its record alone says how its turn ended.
+  // The failure a failed request ended the program's latest turn with since a moment, where it ended so:
+  // read from the standing program's place, or from the place a pane of the turn's own was stood with its
+  // hooks on, whose StopFailure the door otherwise never sees.
   fn failure_since(&self, since: i64) -> Option<HookRecord> {
-    self.standing.as_ref().and_then(|(place, _)| latest_failure(&place.path, since))
+    self.hook_place().and_then(|place| latest_failure(place, since))
   }
 
   // Bringing a wedged program back to rest: it is ended, its loop starts it again on the same session
@@ -1862,7 +1876,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
   let identity = Identity {
     agent: turn.identity.agent.clone().or_else(|| match &turn.seat {
       Seat::Standing(home) => Some(home.agent.clone()),
-      Seat::Own(_) => None,
+      Seat::Own(..) => None,
     }),
     ..turn.identity.clone()
   };
@@ -1883,14 +1897,19 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
 
   let standing = match &turn.seat {
     Seat::Standing(home) => Some((Place::of(&ground.roots.data, &home.agent), home)),
-    Seat::Own(_) => None,
+    Seat::Own(..) => None,
   };
-  // The turn's liveness row names every record its wait reads: the session's, and a standing program's
-  // status line and hooks in its place.
+  // The turn's liveness row names every record its wait reads: the session's, and the status line and
+  // hooks of the place the program answers to — a standing program's own, or the place a pane of the
+  // turn's own was stood with its hooks on.
   let mut read = vec![record.clone()];
 
   if let Some((place, _)) = &standing {
     read.extend([status_file(&place.path), hooks_file(&place.path)]);
+  }
+
+  if let Seat::Own(_, Some(place)) = &turn.seat {
+    read.extend([status_file(place), hooks_file(place)]);
   }
 
   let mut liveness = Liveness::new(row.id(), &turn.name, &turn.line, &turn.session, read);
@@ -1936,7 +1955,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
 
   let opened = match &turn.seat {
     Seat::Standing(home) => stand(&mut door, home).await,
-    Seat::Own(_) => open_own(&mut door).await,
+    Seat::Own(..) => open_own(&mut door).await,
   };
   // Whatever the run starts once its program stands is the run's (docs/run-groups.md, 「A run in a standing
   // program」); a person's turn waited out before it is not.
@@ -2036,7 +2055,7 @@ pub async fn put<W: Watch>(ground: &Ground, turn: &Turn, watch: &mut W) -> Resul
       // A label that named the run goes back to what the agent is, once the row is closed.
       home.rest(&pane).await;
     }
-    Seat::Own(_) => {
+    Seat::Own(..) => {
       // Closed before the archive's writes, so a broken archive never strands the program.
       let _ = herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
 
@@ -3240,7 +3259,9 @@ async fn watch_turn<W: Watch>(
         )
       };
 
-      if !working {
+      // The round is over once its last turn wrote its end — or once it stands on the program's own error,
+      // which the program ends without writing a closing line at all, as on a full window.
+      if !working || rests_on_error(door.lines(), answer_from) {
         break;
       }
 

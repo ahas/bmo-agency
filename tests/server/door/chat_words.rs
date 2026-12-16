@@ -23,7 +23,7 @@ fn turn_on(line: &str) -> Turn {
   Turn {
     name: "run-1".into(),
     title: "a turn".into(),
-    seat: Seat::Own(herdr::Herdr::there("/nowhere".into())),
+    seat: Seat::Own(herdr::Herdr::there("/nowhere".into()), None),
     cwd: "/nowhere".into(),
     command: vec![],
     env: BTreeMap::new(),

@@ -13,9 +13,10 @@ use std::time::Duration;
 
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
+use agency_server::door::place_run::record_call;
 use agency_server::door::stand::Interrupt;
 use agency_server::door::turn::{Ending, Seat, Timings, Turn, Watch, missing_paths};
-use agency_server::lines::place::Place;
+use agency_server::lines::place::{FAILURE_KIND, Place};
 use agency_server::places::Ground;
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
@@ -182,7 +183,7 @@ async fn stage(name: &str) -> Stage {
   let turn = Turn {
     name: format!("job-{name}"),
     title: "the work".into(),
-    seat: Seat::Own(herdr::Herdr::there(herdr_model.socket.clone())),
+    seat: Seat::Own(herdr::Herdr::there(herdr_model.socket.clone()), None),
     cwd: at(&cwd),
     command: vec!["bash".to_owned(), "-c".to_owned(), sleep_loop.to_owned()],
     env: BTreeMap::from([
@@ -476,26 +477,28 @@ async fn a_job_stopped_while_its_program_rests_ends_stopped_and_wakes_no_turn() 
   );
 }
 
-// The turn put in with a watch no stop is raised on, ended within its bound.
-async fn put_unstopped(stage: &Stage, notes: &Arc<Mutex<Vec<String>>>) -> Ending {
+// The turn put in with a watch no stop is raised on, ended within its bound, on either seat's stage.
+async fn put_unstopped(
+  ground: &Ground,
+  turn: &Turn,
+  record: &Path,
+  notes: &Arc<Mutex<Vec<String>>>,
+) -> Ending {
   let mut watch = Stopping {
     notes: notes.clone(),
     asked: Arc::new(AtomicBool::new(false)),
   };
 
-  tokio::time::timeout(
-    Duration::from_secs(30),
-    agency_server::door::turn::put(&stage.ground, &stage.turn, &mut watch),
-  )
-  .await
-  .unwrap_or_else(|_| {
-    panic!(
-      "the turn ends within its bound; notes: {:?}; record:\n{}",
-      notes.lock().unwrap(),
-      std::fs::read_to_string(&stage.record).unwrap_or_default()
-    )
-  })
-  .expect("the turn is put in and ended")
+  tokio::time::timeout(Duration::from_secs(30), agency_server::door::turn::put(ground, turn, &mut watch))
+    .await
+    .unwrap_or_else(|_| {
+      panic!(
+        "the turn ends within its bound; notes: {:?}; record:\n{}",
+        notes.lock().unwrap(),
+        std::fs::read_to_string(record).unwrap_or_default()
+      )
+    })
+    .expect("the turn is put in and ended")
 }
 
 // "an interrupt of a job resting on its round keeps its session: no stop's words, no key, the round waits on"
@@ -536,7 +539,7 @@ async fn an_interrupt_of_a_job_resting_on_its_round_keeps_its_session_and_the_ro
     after_cut
   });
 
-  let ended = put_unstopped(&stage, &notes).await;
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
   let (prompts, keys) = writing.await.unwrap();
 
   assert_eq!(prompts, 1, "no stop's words go into the resting program: {:?}", stage.herdr.prompts());
@@ -662,7 +665,7 @@ async fn an_interrupt_of_a_jobs_working_turn_cuts_it_and_puts_no_stop_words_in()
     herdr.agent_status(&pane, "idle");
   });
 
-  let ended = put_unstopped(&stage, &notes).await;
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
 
   writing.await.unwrap();
 
@@ -714,7 +717,7 @@ async fn a_pane_gone_before_its_program_stands_ends_the_turn_unready() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     herdr_model.call("pane.close", json!({ "pane_id": pane }));
   });
-  let ended = put_unstopped(&stage, &notes).await;
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
 
   ending.await.unwrap();
 
@@ -786,7 +789,7 @@ async fn a_pane_gone_before_its_program_stands_says_the_paths_its_command_names_
     tokio::time::sleep(Duration::from_millis(200)).await;
     herdr_model.call("pane.close", json!({ "pane_id": pane }));
   });
-  let ended = put_unstopped(&stage, &notes).await;
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
 
   ending.await.unwrap();
 
@@ -795,4 +798,188 @@ async fn a_pane_gone_before_its_program_stands_says_the_paths_its_command_names_
   let said = notes.lock().unwrap().join("\n");
 
   assert!(said.contains(&format!("stand nowhere: {gone}.")), "{said}");
+}
+
+// The full window as Claude Code leaves it: its error in the answer's place, the notice of a task it took
+// up after it, and no closing line at all — the program stands at its own choice of what to do next.
+fn limit_error() -> Value {
+  json!({ "type": "assistant", "isApiErrorMessage": true, "error": "rate_limit", "apiErrorStatus": 429,
+    "message": { "id": "e-1", "model": "<synthetic>", "role": "assistant",
+      "content": [{ "type": "text", "text": "You've hit your weekly limit · resets Oct 16, 6am (Asia/Seoul)" }] } })
+}
+
+fn taken_notice() -> Value {
+  json!({ "type": "user", "message": { "role": "user", "content": NOTICE } })
+}
+
+fn failure_hook() -> Value {
+  json!({
+    "hook_event_name": "StopFailure",
+    "error": "rate_limit",
+    "last_assistant_message": "You've hit your weekly limit · resets Oct 16, 6am (Asia/Seoul)",
+  })
+}
+
+// A job's turn in a pane of its own ends on the failure its hooks place reported, whatever its record
+// still lacks and however herdr still reads the pane: the StopFailure stands in the apart place's
+// hooks.jsonl, not a standing place's, and the door reads it from there — without it the working pane
+// would be waited on for ever.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_turn_in_its_own_pane_fails_on_the_hook_of_its_hooks_place() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let mut stage = stage("limit-45").await;
+  let hooks = tempfile::tempdir().unwrap();
+
+  stage.turn.seat =
+    Seat::Own(herdr::Herdr::there(stage.herdr.socket.clone()), Some(hooks.path().to_path_buf()));
+
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.turn.command.clone();
+  let session = stage.turn.session.clone();
+  let hooks_path = hooks.path().to_path_buf();
+  let writing = tokio::spawn(async move {
+    prompt_taken(&herdr, &command).await;
+
+    append(&record, &[handed("the work"), limit_error(), taken_notice()]);
+
+    // The program's hook reported the failed request into the place its hooks write into, and the notice
+    // the program handed itself came after it: the submit of a notice bounds nothing.
+    record_call(&hooks_path, FAILURE_KIND, &failure_hook(), agency_server::now_ms(), false, None).unwrap();
+    record_call(
+      &hooks_path,
+      "submit",
+      &json!({ "prompt": NOTICE, "session_id": session }),
+      agency_server::now_ms(),
+      false,
+      None,
+    )
+    .unwrap();
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Errored { error, kind } = ended else {
+    panic!("the turn ends on the failure its own place reported, not {ended:?}");
+  };
+
+  assert_eq!(kind.as_deref(), Some("rate_limit"));
+  assert!(error.contains("weekly limit"), "the program's own words stand: {error}");
+  assert_eq!(stage.herdr.prompts().len(), 1, "only the turn's own prompt went in");
+}
+
+// The limit menu on a standing program: the turn ends errored on the failure its place reported, past the
+// notice's submit that followed it, and the menu is closed with the surface's interrupt so the next turn's
+// words find the input box and not one of its answers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_standing_turn_ended_on_the_limit_menu_is_errored_and_the_menu_closed() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = standing_stage("limit-menu-46").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let session = stage.turn.session.clone();
+  let place = Place::of(&stage.ground.roots.data, "worker-limit-menu-46");
+  let writing = {
+    let herdr = herdr.clone();
+    let record = record.clone();
+    let pane = pane.clone();
+    let place = place.path.clone();
+
+    tokio::spawn(async move {
+      for _ in 0..600 {
+        if !herdr.prompts().is_empty() {
+          break;
+        }
+
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+
+      herdr.agent_status(&pane, "working");
+      append(&record, &[handed("the work"), limit_error(), taken_notice()]);
+      record_call(&place, FAILURE_KIND, &failure_hook(), agency_server::now_ms(), false, None).unwrap();
+      record_call(
+        &place,
+        "submit",
+        &json!({ "prompt": NOTICE, "session_id": session }),
+        agency_server::now_ms(),
+        false,
+        None,
+      )
+      .unwrap();
+
+      // The program at rest on its error, standing at the menu of what to do next: herdr reads the
+      // question it asks.
+      herdr.agent_status(&pane, "blocked");
+    })
+  };
+
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Errored { error, kind } = ended else {
+    panic!("the turn ends on the failure its place reported, not {ended:?}");
+  };
+
+  assert_eq!(kind.as_deref(), Some("rate_limit"));
+  assert!(error.contains("weekly limit"), "the program's own words stand: {error}");
+  assert!(
+    stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")),
+    "the menu is closed with the surface's interrupt: {:?}",
+    stage.herdr.keys()
+  );
+  assert_eq!(stage.herdr.prompts().len(), 1, "no wake words go into the resting program");
+}
+
+// The same menu where the program reported no failure at all: the record's own error line, standing under
+// the notice it took up after it, says the turn is over — and the wait must not sit on a closing line the
+// program will never write.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_standing_turn_resting_on_its_record_error_ends_errored_without_the_hook() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = standing_stage("limit-menu-47").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let writing = {
+    let herdr = herdr.clone();
+    let record = record.clone();
+    let pane = pane.clone();
+
+    tokio::spawn(async move {
+      for _ in 0..600 {
+        if !herdr.prompts().is_empty() {
+          break;
+        }
+
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+
+      herdr.agent_status(&pane, "working");
+      append(&record, &[handed("the work"), limit_error(), taken_notice()]);
+
+      // The program at rest on its error, standing at the menu of what to do next.
+      herdr.agent_status(&pane, "blocked");
+    })
+  };
+
+  let ended = put_unstopped(&stage.ground, &stage.turn, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Errored { error, kind } = ended else {
+    panic!("the turn ends on the error its record rests on, not {ended:?}");
+  };
+
+  assert_eq!(kind.as_deref(), Some("rate_limit"));
+  assert!(error.contains("weekly limit"), "the program's own words stand: {error}");
+  assert!(
+    stage.herdr.keys().iter().any(|(_, keys)| keys.iter().any(|key| key == "escape")),
+    "the menu is closed with the surface's interrupt: {:?}",
+    stage.herdr.keys()
+  );
+  assert_eq!(stage.herdr.prompts().len(), 1, "no wake words go into the resting program");
 }

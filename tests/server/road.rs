@@ -1246,6 +1246,7 @@ impl agency_server::job_run::claude::walk::Attempt<()> for ModelLimited {
   ) -> Result<(), agency_server::job_run::claude::failure::Failure> {
     Err(agency_server::job_run::claude::failure::of_errored(
       "You've reached your Fable limit. Run /usage-credits to continue or switch models with /model.",
+      None,
       "job-worker",
     ))
   }

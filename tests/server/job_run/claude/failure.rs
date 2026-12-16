@@ -34,7 +34,7 @@ fn a_limit_named_for_a_model_is_told_from_the_logins_own() {
     "You've reached your Fable limit. Run /usage-credits to continue or switch models with /model.";
 
   assert_eq!(limit_named(fable).as_deref(), Some("Fable"));
-  assert_eq!(of_errored(fable, "job-worker"), Failure::limit(None, Some("Fable".into())));
+  assert_eq!(of_errored(fable, None, "job-worker"), Failure::limit(None, Some("Fable".into())));
   assert_eq!(limit_named("You've hit your limit · resets 7pm"), None);
   assert!(names_model("Fable", "claude-fable-5-2"));
   assert!(!names_model("Fable", "claude-opus-5-5"));
@@ -119,7 +119,7 @@ fn a_failure_travels_by_its_kind() {
 fn a_refused_connection_is_an_outage_and_a_request_refused_for_its_shape_is_the_work_s() {
   let refused = "API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)";
 
-  assert_eq!(of_errored(refused, "bmo").account_failure(), Some(AccountFailure::Outage));
+  assert_eq!(of_errored(refused, None, "bmo").account_failure(), Some(AccountFailure::Outage));
   assert!(!request_refused(refused, Some("server_error")));
   assert!(!request_refused("API Error: 503 Service is too busy", Some("server_error")));
   assert!(request_refused("API Error: 400 messages must alternate", None));
@@ -136,7 +136,7 @@ fn a_key_not_scoped_to_a_workspace_is_a_refused_login_and_no_request_s_shape() {
   let unscoped = r#"API Error: 400 litellm.BadRequestError: AnthropicException - {"type":"error","error":{"type":"invalid_request_error","message":"This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use."}}"#;
 
   assert!(!request_refused(unscoped, Some("invalid_request")));
-  assert_eq!(of_errored(unscoped, "bmo").account_failure(), Some(AccountFailure::Login));
+  assert_eq!(of_errored(unscoped, None, "bmo").account_failure(), Some(AccountFailure::Login));
 }
 
 // The endpoint answers in HTTP status codes rather than in a subscription's words: a refused key or a
@@ -148,7 +148,7 @@ fn an_endpoints_refusals_are_read_as_its_accounts_and_never_as_the_works() {
 
   // The interactive line the resident program leaves, and the line a print run leaves.
   for said in [format!("Please run /login · {refused}"), format!("Failed to authenticate. {refused}")] {
-    for failed in [of_unanswered(&said, "bmo"), of_errored(&said, "bmo")] {
+    for failed in [of_unanswered(&said, "bmo"), of_errored(&said, None, "bmo")] {
       assert_eq!(failed.account_failure(), Some(AccountFailure::Login), "{said}");
     }
   }
@@ -158,13 +158,14 @@ fn an_endpoints_refusals_are_read_as_its_accounts_and_never_as_the_works() {
     "API Error: 402 Insufficient Balance",
     r#"API Error: {"error":{"message":"Insufficient Balance","type":"unknown_error","param":null,"code":"invalid_request_error"}}"#,
   ] {
-    assert_eq!(of_errored(said, "bmo").account_failure(), Some(AccountFailure::Login), "{said}");
+    assert_eq!(of_errored(said, None, "bmo").account_failure(), Some(AccountFailure::Login), "{said}");
   }
 
   // A body read without a status in front is still its key refused.
   assert_eq!(
     of_errored(
       r#"API Error: {"error":{"message":"Authentication Fails, Your api key: ****0000 is invalid","type":"authentication_error","param":null,"code":"invalid_request_error"}}"#,
+      None,
       "bmo"
     )
     .account_failure(),
@@ -173,7 +174,11 @@ fn an_endpoints_refusals_are_read_as_its_accounts_and_never_as_the_works() {
 
   // Too many requests at once is a short rest, never a work failure.
   assert_eq!(
-    of_errored("API Error: Request rejected (429) · this may be a temporary capacity issue.", "bmo"),
+    of_errored(
+      "API Error: Request rejected (429) · this may be a temporary capacity issue.",
+      None,
+      "bmo"
+    ),
     Failure::Limit {
       resets_at: None,
       account: None,
@@ -197,7 +202,7 @@ fn a_403_is_the_account_s_refusal_whatever_stands_beside_it() {
     "Please run /login · API Error: 403 Attention Required! | Cloudflare",
     "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare",
   ] {
-    for failed in [of_unanswered(said, "coder"), of_errored(said, "coder")] {
+    for failed in [of_unanswered(said, "coder"), of_errored(said, None, "coder")] {
       assert_eq!(failed.account_failure(), Some(AccountFailure::Login), "{said}");
       assert_eq!(failed.message(), format!("coder: {said}"));
     }
@@ -207,7 +212,7 @@ fn a_403_is_the_account_s_refusal_whatever_stands_beside_it() {
 #[test]
 fn a_server_error_is_an_outage_and_every_failure_names_its_cause_in_english() {
   assert_eq!(
-    of_errored("API Error: 529 overloaded", "k").account_failure(),
+    of_errored("API Error: 529 overloaded", None, "k").account_failure(),
     Some(AccountFailure::Outage)
   );
 
@@ -228,8 +233,72 @@ fn a_server_error_is_an_outage_and_every_failure_names_its_cause_in_english() {
 #[test]
 fn the_anthropic_api_s_credit_spent_is_a_refused_balance() {
   assert_eq!(
-    of_errored("Credit balance is too low", "bmo").account_failure(),
+    of_errored("Credit balance is too low", None, "bmo").account_failure(),
     Some(AccountFailure::Login)
   );
   assert!(!request_refused("Credit balance is too low", None));
+}
+
+// A full window is a full window whatever words the program chose beside it: the weekly limit's sentence
+// carries no wording the patterns know, and the kind the failure names decides on its own. Both are the
+// login's window full, so the job goes to the next road rather than standing at the menu.
+#[test]
+fn a_rate_limit_is_the_login_s_window_whatever_words_it_wore() {
+  let weekly = "You've hit your weekly limit · resets Oct 16, 6am (Asia/Seoul)";
+
+  assert_eq!(
+    of_errored(weekly, Some("rate_limit"), "job-worker"),
+    Failure::limit(None, Some("weekly".into()))
+  );
+  assert_eq!(
+    of_errored(weekly, Some("rate_limit"), "job-worker").account_failure(),
+    Some(AccountFailure::Limit)
+  );
+
+  // The kind names the window where the words say nothing of one.
+  for said in ["the request failed", "API Error: something the CLI never said"] {
+    let failed = of_errored(said, Some(RATE_LIMIT_KIND), "job-worker");
+
+    assert_eq!(failed, Failure::limit(None, None), "{said}");
+    assert_eq!(failed.account_failure(), Some(AccountFailure::Limit), "{said}");
+  }
+
+  // The kind alone decides: without it the same words are no window.
+  assert_eq!(
+    of_errored("the request failed", None, "job-worker").account_failure(),
+    None,
+    "a plain error stays a plain error"
+  );
+}
+
+// The door's own reading of a run apart hands a rate_limit ending to the same classification, so a job's
+// turn that ended at the limit menu is a limit failure and its road moves on.
+#[test]
+fn the_errored_kind_a_run_apart_ends_on_is_the_same_limit() {
+  use agency_server::door::apart::answered;
+  use agency_server::door::turn::Ending;
+
+  let failed = answered(
+    Ending::Errored {
+      error: "You've hit your weekly limit · resets Oct 16, 6am (Asia/Seoul)".to_owned(),
+      kind: Some(RATE_LIMIT_KIND.to_owned()),
+    },
+    "job-1",
+  )
+  .expect_err("an errored ending is no answer");
+
+  assert_eq!(failed.account_failure(), Some(AccountFailure::Limit));
+  assert_eq!(failed, Failure::limit(None, Some("weekly".into())));
+
+  // The kind alone carries the judgement through the door's reading too.
+  let said = answered(
+    Ending::Errored {
+      error: "the request failed".to_owned(),
+      kind: Some(RATE_LIMIT_KIND.to_owned()),
+    },
+    "job-1",
+  )
+  .expect_err("a rate_limit is a window whatever it said");
+
+  assert_eq!(said.account_failure(), Some(AccountFailure::Limit));
 }

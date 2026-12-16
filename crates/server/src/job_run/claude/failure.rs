@@ -438,17 +438,23 @@ fn status_refusal(evidence: &str, key: &str) -> Option<Failure> {
   (status == Some(429)).then(|| Failure::limit(None, None))
 }
 
+/// The kind the program names for a request its login's window refused, in its failure hook and in the
+/// error line it writes in the answer's place. A turn that ends on it is a full window whatever words the
+/// program chose: the weekly limit's sentence carries no wording the patterns below know.
+pub const RATE_LIMIT_KIND: &str = "rate_limit";
+
 /// What a turn whose program wrote its own error in the answer's place comes to: the endpoint refusing its
 /// key, its balance or its request, or too many of its requests at once; a full window, with the reset it names; the
 /// service answering with a server error or refusing the connection, which no other login would get past
 /// either; or, read as a turn
-/// that did not answer, a login gone or the run having died.
-pub fn of_errored(error: &str, key: &str) -> Failure {
+/// that did not answer, a login gone or the run having died. The kind the program names beside its words
+/// decides where the words say nothing: a `rate_limit` is a full window on its own.
+pub fn of_errored(error: &str, kind: Option<&str>, key: &str) -> Failure {
   if let Some(refused) = status_refusal(error, key) {
     return refused;
   }
 
-  if mentions_limit(error) {
+  if mentions_limit(error) || kind == Some(RATE_LIMIT_KIND) {
     return Failure::limit(limit_reset_from_text(error), limit_named(error));
   }
 

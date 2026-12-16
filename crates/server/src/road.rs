@@ -849,7 +849,7 @@ impl BlockKind {
       return None;
     }
 
-    Some(match failure::of_errored(why, "") {
+    Some(match failure::of_errored(why, None, "") {
       Failure::Limit { resets_at, .. } => Self::Limit { resets_at },
       Failure::Account {
         failure: AccountFailure::Limit,
@@ -970,7 +970,7 @@ pub fn stopped_answering(end: &agent_session::TurnEnd, key: &str) -> Option<Stri
     return said();
   }
 
-  match reading::of_errored(&words, key) {
+  match reading::of_errored(&words, engine, key) {
     reading::Failure::Limit { .. }
     | reading::Failure::Account {
       failure: Read::Limit | Read::Login | Read::Outage,
