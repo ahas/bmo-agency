@@ -1783,7 +1783,7 @@ pub struct ItemRewriteAsk {
   /// What was found of the work, rewritten; left out, what stood stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
-  /// The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand.
+  /// The pieces this instruction adds, in the order they were said; left out, the messages your run answers stand.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
 }
@@ -3859,8 +3859,6 @@ pub struct TurnSend {
   pub via: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub base_persona: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub privileged: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub answers: Option<Vec<i64>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -524,7 +524,7 @@ performs.
 - **A relay is one BMO's word to another** (`docs/relays.md`). The body is `from`, the sending BMO;
   `to`, the receiving BMO; `text`, the line; `room`, the room it is said in; and `person`, the receiving
   person's account id where the sender names one. The receiving BMO's own session is started or taken up and
-  the line goes into it as a turn, marked as another BMO's word and never privileged.
+  the line goes into it as a turn, marked as another BMO's word.
 - **The answer is the record,** `{ "relay": Relay, "answer": <the receiving BMO's answer or null> }`, 201
   where the line was taken. A receiving BMO in a turn is answered 409 `relay-busy`, and a turn that failed 422 `relay-failed`; each is also recorded with the
   state it came to. An unknown receiving BMO is 404 `unknown-supervisor`, an unknown sender 422

@@ -358,7 +358,7 @@ export async function callToolEntry(
     namespaces: [namespace],
     capabilities: capabilities ?? [],
     grants: grant === null || grant === undefined ? [] : [{ resource: grant }],
-    variables: { BMO_DATA_DIR: dataRoot(), BMO_TURN_PRIVILEGED: "1" },
+    variables: { BMO_DATA_DIR: dataRoot() },
     labels: { line: "shell" },
   };
   const issued = await asIssuer(issuer, (bearer) => asked("/tool-sessions", bearer, record));

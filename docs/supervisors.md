@@ -992,8 +992,8 @@ rule to.
 - **A line to another person's BMO, and a chat into that person's room** (`docs/relays.md`): a turn calls
   `bmo/relay` or `bmo/chat`, and agency carries the line into the receiving BMO's own session as a turn.
 - **The receiving BMO answers it as another agent's word, never its person's:** the line's prompt names the
-  sender, the turn is never privileged whatever the sender's turn held, and the receiving BMO may refuse it,
-  which is recorded and reported to the sender.
+  sender and marks it as another BMO's word, and the receiving BMO may refuse it, which is recorded and
+  reported to the sender.
 - **Both sides read the record:** `GET /relays?agent=<name>` answers the lines the supervisor sent or
   received, and the receiving supervisor's own session keeps the turn and its answer.
 

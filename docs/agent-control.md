@@ -1080,11 +1080,9 @@ The owner's words:
   pushed into a working round」).
 - **The round's answer is judged once.** The output gates read the one answer
   the round sends, at its end; nothing a turn wrote before a push is judged on its own.
-- **A push never widens what the turn was told.** A round's prompt declares its standing —
-  privileged when every carried message is the owner's, restricted otherwise — and whether tools are
-  enabled in the room, and the turn acts under that declaration from its first step. A batch goes in
-  only when it keeps both: into a privileged round, only a batch whose every message is the owner's.
-  Any other batch stays in the buffer for the next round, which declares its own standing.
+- **A push brings any words the room has.** Whatever the room sends while the round works goes into
+  its working turn. The round's prompt still declares whether tools are enabled in the room, and the
+  turn acts under that declaration from its first step.
 - **Only the round's own room.** A batch for another room waits for that room's own round. A round's
   prompt carries its room's switch block and its answer goes to that room alone
   (`unified-bmo.md`), so another room's words pushed into it would be answered in the wrong
@@ -1098,8 +1096,8 @@ The owner's words:
     — a program that is blocked, a turn that has ended — leaves them in the buffer, unmarked, for the
     next round.
   - Everything the round decides from its carried set is decided at its end over the grown set: the
-    read position and the last consumed message, whether every carried message is the owner's, the
-    output gates' judgement of the answer, and the reply target.
+    read position and the last consumed message, the output gates' judgement of the answer, and the
+    reply target.
   - The reply target is the room's newest carried message, with the exceptions it has on every
     round: none where that message came through the reader, and none on a road that cannot pin an
     answer to a message.

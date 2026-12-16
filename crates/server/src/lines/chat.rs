@@ -2,8 +2,8 @@
 //! model and effort the agent's own key is mapped to on Claude Code with the agent's own thinking and
 //! effort, the system prompt of the chat's documents and rulebooks with the base persona after them, the
 //! room's block and its mark, the same tools in every room with the whole of the deployment's own server
-//! allowed, the one MCP configuration, the digest of what that server shows, and the room, the road and
-//! the standing of the turn in the run's own variables. The base persona is the agent's brain's base layer,
+//! allowed, the one MCP configuration, the digest of what that server shows, and the room and the road of
+//! the turn in the run's own variables. The base persona is the agent's brain's base layer,
 //! read once at the launch (`super::persona`), else the caller's. The room's block, the road that answers
 //! and the persona the caller hands in are the caller's: agency composes the line around them and judges
 //! none of them.
@@ -73,9 +73,9 @@ pub struct RoomContext {
 }
 
 /// One turn's launch as the round asks for it: the agent whose turn it is, the room and its block, the road
-/// answering it where that is not the room's own, the session it continues, whether every new message of it
-/// is the owner's, whether it is the keepalive's touch, and the base persona the caller keeps, which follows
-/// the system prompt where the agent's brain gives none.
+/// answering it where that is not the room's own, the session it continues, whether it is the keepalive's
+/// touch, and the base persona the caller keeps, which follows the system prompt where the agent's brain
+/// gives none.
 #[derive(Clone)]
 pub struct ChatLaunch<'a> {
   pub agent: &'a str,
@@ -86,7 +86,6 @@ pub struct ChatLaunch<'a> {
   pub room: RoomContext,
   pub via: Option<&'a str>,
   pub resume: Option<String>,
-  pub privileged: bool,
   pub ping: bool,
   pub base_persona: Option<&'a str>,
   /// The model the turn goes out on where the caller names one rather than the agent's key.
@@ -844,7 +843,6 @@ pub async fn chat_run(
   if !launch.ping {
     env.insert("BMO_TURN_CHAT".to_owned(), launch.chat_id.to_string());
     env.insert("BMO_TURN_AGENT".to_owned(), agent.to_owned());
-    env.insert("BMO_TURN_PRIVILEGED".to_owned(), if launch.privileged { "1" } else { "0" }.to_owned());
 
     if let Some(via) = launch.via {
       env.insert("BMO_TURN_VIA".to_owned(), via.to_owned());

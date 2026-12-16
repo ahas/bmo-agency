@@ -82,7 +82,7 @@ fn settings(scope: TurnScope) -> Settings {
 }
 
 #[tokio::test]
-async fn a_line_goes_into_the_receiving_bmos_own_room_session_as_an_unprivileged_turn() {
+async fn a_line_goes_into_the_receiving_bmos_own_room_session_marked_as_another_bmos_word() {
   let sessions = FakeSessions::default();
   let served = relays::deliver(&sessions, "beta", &settings(TurnScope::Room), -5, "the line".into())
     .await
@@ -102,7 +102,6 @@ async fn a_line_goes_into_the_receiving_bmos_own_room_session_as_an_unprivileged
   assert_eq!(sent[0].session, SessionId("beta@-5".into()));
   assert_eq!(sent[0].prompt, "the line");
   assert_eq!(sent[0].context.room.as_ref().map(|room| room.chat_id), Some(-5));
-  assert!(!sent[0].context.privileged, "a relay is never the person's");
 }
 
 #[tokio::test]

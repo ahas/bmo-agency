@@ -256,7 +256,6 @@ async fn handed(ground: &Ground, hold: &ResetHold, supervisor: &Speaker, chat_id
       model: &model,
       system: &due.system,
       prompt: &instruction,
-      privileged: true,
       resume: Some((&due.session, due.placement.as_deref())),
       opens: None,
       card: card.as_ref(),

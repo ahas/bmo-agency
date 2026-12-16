@@ -67,8 +67,6 @@ struct ContextRead {
   #[serde(default)]
   base_persona: Option<String>,
   #[serde(default)]
-  privileged: bool,
-  #[serde(default)]
   answers: Vec<i64>,
   #[serde(default)]
   began: Option<i64>,
@@ -279,7 +277,6 @@ pub fn context_read(body: &Value) -> Result<TurnContext, Refused> {
     }),
     via: named(read.via),
     base_persona: named(read.base_persona),
-    privileged: read.privileged,
     answers: read.answers,
     began: read.began,
     round: named(read.round),

@@ -3,7 +3,7 @@
 //! taken up and the line goes into it as a turn, and what came of it is kept for both sides to read.
 //!
 //! The line is marked in its prompt as another BMO's word, so the receiving BMO never takes it for its
-//! person's: it is never privileged, and a receiving BMO that will not take it says so briefly in its answer.
+//! person's, and a receiving BMO that will not take it says so briefly in its answer.
 
 use agent_session::{Fault, Outcome, RoomBlock, Scope, Sessions, Start, Turn, TurnContext, TurnEnd};
 use sea_orm::{ConnectionTrait, QueryResult};
@@ -88,7 +88,8 @@ pub fn verdict(end: &TurnEnd) -> Verdict {
 }
 
 /// The line carried into another BMO's session: its scope's session started or taken up, and a turn put
-/// into it with the room it is said in and no privilege, whatever its sender holds (docs/relays.md).
+/// into it with the room it is said in and marked as another BMO's word, whatever its sender holds
+/// (docs/relays.md).
 pub async fn deliver(
   sessions: &impl Sessions,
   to: &str,

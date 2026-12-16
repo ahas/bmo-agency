@@ -72,8 +72,8 @@ they are the operator's.
      (`Results in: <language>`).
    - `background`: what stands around the work, only where the goal cannot hold it: the situation, a constraint, a
      figure, the passage of the talk a reader needs. Write it in the asker's language too.
-   - The conversation is written for you: the messages of the turn you call in, each with who said it and when, as
-     they were said. You name `conversation` only for words standing in no message of that turn — a document's own
+   - The conversation is written for you: the messages your run answers, each with who said it and when, as
+     they were said. You name `conversation` only for words standing in no message your run answers — a document's own
      terms, a word handed you outside the room. Where the answer says the words could not be read, file again
      naming them.
    Nothing files a `brief` any more. The title is a short line in the console's language.

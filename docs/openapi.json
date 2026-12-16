@@ -16220,12 +16220,6 @@
               "null"
             ]
           },
-          "privileged": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "answers": {
             "type": [
               "array",
@@ -20767,7 +20761,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationPiece"
             },
-            "description": "The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand."
+            "description": "The pieces this instruction adds, in the order they were said; left out, the messages your run answers stand."
           }
         },
         "required": [

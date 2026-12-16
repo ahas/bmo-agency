@@ -168,11 +168,10 @@ pub struct RoomBlock {
 
 /// What the caller composed around a turn's prompt, every part of it optional: the room it answers, which a
 /// session across rooms needs; the road it answers on where that is not the room's own; the persona that
-/// follows the line's system prompt where the agent's brain gives none; whether every new message it
-/// answers is the owner's or no person's message opened it; the messages it answers; the moment it took its
-/// words, in epoch milliseconds, which is the moment it is sent where none is named; the round of the room
-/// it belongs to, as the caller names it; the job a worker's turn is of; a work turn's parts; a gate's one
-/// turn; the key its caller re-attaches to it by, which the backend keeps with the turn across its own
+/// follows the line's system prompt where the agent's brain gives none; the messages it answers; the moment
+/// it took its words, in epoch milliseconds, which is the moment it is sent where none is named; the round
+/// of the room it belongs to, as the caller names it; the job a worker's turn is of; a work turn's parts; a
+/// gate's one turn; the key its caller re-attaches to it by, which the backend keeps with the turn across its own
 /// restart and names on its end; and the files of this machine its prompt hands over, which a backend whose
 /// program stands elsewhere lays where that program reads them. A backend carries each part as the line
 /// declares and judges none of it.
@@ -184,7 +183,6 @@ pub struct TurnContext {
   pub round: Option<String>,
   pub via: Option<String>,
   pub base_persona: Option<String>,
-  pub privileged: bool,
   pub answers: Vec<i64>,
   pub began: Option<i64>,
   pub job: Option<JobMark>,

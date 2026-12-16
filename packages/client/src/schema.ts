@@ -4060,7 +4060,6 @@ export interface components {
             room?: components["schemas"]["RoomBlockAsk"] | null;
             via?: string | null;
             basePersona?: string | null;
-            privileged?: boolean | null;
             answers?: number[] | null;
             /** Format: int64 */
             began?: number | null;
@@ -5734,7 +5733,7 @@ export interface components {
             background?: string | null;
             /** @description What was found of the work, rewritten; left out, what stood stands. */
             found?: string | null;
-            /** @description The pieces this instruction adds, in the order they were said; left out, the turn's own messages stand. */
+            /** @description The pieces this instruction adds, in the order they were said; left out, the messages your run answers stand. */
             conversation?: components["schemas"]["ConversationPiece"][];
         };
         /**

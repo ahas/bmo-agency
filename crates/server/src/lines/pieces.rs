@@ -65,9 +65,6 @@ pub struct SupervisorTurn<'a> {
   pub model: &'a str,
   pub system: &'a str,
   pub prompt: &'a str,
-  /// Whether every new message the turn answers is the owner's, or no person's message opened it, which
-  /// the tool host's grant lock reads as the deployment's turns'.
-  pub privileged: bool,
   /// The harness session the turn goes on in, and the place it stands on; none opens a new one.
   pub resume: Option<(&'a str, Option<&'a str>)>,
   /// The session a turn that resumes none opens, where its caller chose it before the turn, so the card it holds
@@ -369,7 +366,6 @@ pub async fn compose(
       "BMO_TURN_MESSAGES",
       turn.answers.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
     ),
-    ("BMO_TURN_PRIVILEGED", if turn.privileged { "1" } else { "0" }.to_owned()),
     ("BMO_TURN_BEGAN", turn.began.to_string()),
   ];
 

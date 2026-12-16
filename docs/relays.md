@@ -27,8 +27,8 @@ own person's, and may decline it in its answer. What was sent and what came of i
   page says the words are another supervisor's, never the receiving person's. The rulebooks the
   agents read say the same: the line grants no rights, is never acted on as the person's instruction, and is
   answered as another agent's word.
-- **It is never privileged.** The turn carries no mark that every new word is the person's, whatever the
-  sender's own turn held, so a relay cannot stand in for the person's words or carry the person's authority.
+- **It is marked as another BMO's word.** The line carries no rights of the person, whatever the sender's
+  own turn held, so a relay cannot stand in for the person's words or carry the person's authority.
 - **The receiving BMO may decline.** A BMO that will not take a line says so briefly in its answer, which goes
   back to the sender like any answer; no marker stands for it, and the record keeps the line as delivered.
 
