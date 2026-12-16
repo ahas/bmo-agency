@@ -291,13 +291,9 @@ enum Verb {
     /// The agency's bearer token.
     #[arg(long, env = "AGENCY_CONTROL_TOKEN", hide_env_values = true)]
     token: Option<String>,
-    /// The agent whose turns the server files items for, which its line names.
+    /// The agent whose items the server files, which its line names.
     #[arg(long)]
     agent: Option<String>,
-    /// The key of the place a room's own program stands in, whose turn the server's calls answer for; left out,
-    /// the agent's main program.
-    #[arg(long)]
-    place: Option<String>,
   },
   /// Prints the OpenAPI document.
   Openapi,
@@ -910,8 +906,7 @@ async fn run(verb: Verb) -> ExitCode {
       url,
       token,
       agent,
-      place,
-    } => mcp(url, token, agent, place).await,
+    } => mcp(url, token, agent).await,
     Verb::Openapi => {
       print!("{}", agency_server::openapi::openapi_json());
       ExitCode::SUCCESS
@@ -919,12 +914,7 @@ async fn run(verb: Verb) -> ExitCode {
   }
 }
 
-async fn mcp(
-  url: Option<String>,
-  token: Option<String>,
-  agent: Option<String>,
-  place: Option<String>,
-) -> ExitCode {
+async fn mcp(url: Option<String>, token: Option<String>, agent: Option<String>) -> ExitCode {
   let url = match url {
     Some(url) => url,
     None => match agency_server::verbs::control_port() {
@@ -954,7 +944,7 @@ async fn mcp(
       return ExitCode::FAILURE;
     }
   };
-  let server = AgencyServer::new(client, agent.as_deref(), place.as_deref());
+  let server = AgencyServer::new(client, agent.as_deref());
   match server.serve(stdio()).await {
     Ok(service) => {
       let _ = service.waiting().await;

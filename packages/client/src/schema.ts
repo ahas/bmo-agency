@@ -543,23 +543,6 @@ export interface paths {
         patch: operations["changeExecution"];
         trace?: never;
     };
-    "/turn-marks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The room turn an agent's program carries now. */
-        get: operations["getTurnMark"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/jobs/{jobId}/carried": {
         parameters: {
             query?: never;
@@ -1075,7 +1058,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** File an item in the job service for the turn an agent is carrying now: its room as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word where every message of that turn is theirs. */
+        /** File an item in the job service as a supervisor asks: the room the request names as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once. */
         post: operations["createItemFilings"];
         delete?: never;
         options?: never;
@@ -1092,7 +1075,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put a further instruction on an item filed already: its background and goal rewritten and this turn's messages added to its conversation, in one save. */
+        /** Put a further instruction on an item filed already: its background and goal rewritten and the messages the request names added to its conversation, in one save. */
         post: operations["createItemRewrites"];
         delete?: never;
         options?: never;
@@ -1126,7 +1109,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's: its turn asked to end first, and the job answered once that turn has ended, however long that takes. */
+        /** Stop a job, by its id or by its item, as a supervisor asks: its turn asked to end first, and the job answered once that turn has ended, however long that takes. */
         post: operations["createJobStops"];
         delete?: never;
         options?: never;
@@ -1197,7 +1180,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it. */
+        /** Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it. */
         post: operations["createJobMoves"];
         delete?: never;
         options?: never;
@@ -1214,7 +1197,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner once it was sent back as often as the review's ceiling. */
+        /** Examine a job's report under review, as a supervisor asks: ask the worker, send the work back, pass the check due, or put the work to the owner once it was sent back as often as the review's ceiling. */
         post: operations["createJobReviews"];
         delete?: never;
         options?: never;
@@ -4473,15 +4456,6 @@ export interface components {
         ExecutionChange: {
             cancelled?: boolean | null;
         };
-        /** @description The room turn an agent's program carries now. */
-        TurnMark: {
-            /** Format: int64 */
-            chatId: number;
-            /** @description Whether every new message in the turn is the owner's. */
-            privileged: boolean;
-            /** @description The messages the turn answers, in the order the receiver numbered them. */
-            answers: number[];
-        };
         /** @description Whether the job pipeline carries a turn of a job now. */
         JobCarried: {
             carried: boolean;
@@ -5622,8 +5596,8 @@ export interface components {
             /** @description The item's labels, each a string. */
             labels: unknown;
             /**
-             * @description The words the item was asked in, as the filing wrote them: the pieces named, or the turn's own messages read
-             *     off the receiver, in the order they were said. Empty where neither came.
+             * @description The words the item was asked in, as the filing wrote them: the pieces named, or the messages the request
+             *     named, read off the receiver, in the order they were said. Empty where neither came.
              * @default []
              */
             conversation: components["schemas"]["ConversationPiece"][];
@@ -5635,8 +5609,8 @@ export interface components {
              */
             raisedFrom: components["schemas"]["ConversationPiece"] | null;
             /**
-             * @description The sentence saying why the turn's messages could not be read; null where none was to be read or they all
-             *     came. The item is filed either way, with an empty conversation.
+             * @description The sentence saying why the messages the request named could not be read; null where none was to be read or
+             *     they all came. The item is filed either way, with an empty conversation.
              * @default null
              */
             wordsRefused: string | null;
@@ -5664,17 +5638,22 @@ export interface components {
             text: string;
         };
         /**
-         * @description ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness
-         *     plugin was started for, and the item's room, whose words asked for it and which messages the turn answers are
-         *     agency's to read.
+         * @description ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the
+         *     room whose words asked for it and the messages it answers are named by the calling program's own run record.
          */
         ItemFilingAsk: {
             agentName: string;
             /**
-             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             * Format: int64
+             * @description The room whose words asked for the item, read off the run standing in the place the calling program
+             *     stands in; none where its run answers no room.
              */
-            place?: string | null;
+            room?: number | null;
+            /**
+             * @description The messages the item was asked in, in the order the receiver numbered them, read off the run standing in
+             *     the place the calling program stands in; empty where its run answers none.
+             */
+            messages?: number[];
             title: string;
             /** @description What the work is to reach, in the language the asker used. */
             goal: string;
@@ -5685,7 +5664,7 @@ export interface components {
              *     was checked against. The investigation starts from it; left out, nothing was found.
              */
             found?: string | null;
-            /** @description The words the item was asked in, in the order they were said; left out, the turn's own messages stand. */
+            /** @description The words the item was asked in, in the order they were said; left out, the `messages` named stand. */
             conversation?: components["schemas"]["ConversationPiece"][];
             queueName: string;
             /** @description The repository the work is in, written as the item's `assigneeName`; none for host work. */
@@ -5724,7 +5703,7 @@ export interface components {
              *     was stopped by nothing.
              */
             runningWork?: string | null;
-            /** @description Where the turn's messages could not be read, why; null where they came or none was to be read. */
+            /** @description Where the messages the request named could not be read, why; null where they came or none was to be read. */
             wordsRefused?: string | null;
             /** @description The judgements the save leaves to the orderer, said with the goal as it now stands. */
             owes: string;
@@ -5737,10 +5716,16 @@ export interface components {
         ItemRewriteAsk: {
             agentName: string;
             /**
-             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+             * Format: int64
+             * @description The room whose words this instruction was said in, read off the run standing in the place the calling
+             *     program stands in; none where its run answers no room.
              */
-            place?: string | null;
+            room?: number | null;
+            /**
+             * @description The messages this instruction was said in, in the order the receiver numbered them, read off the run
+             *     standing in the place the calling program stands in; empty where its run answers none.
+             */
+            messages?: number[];
             /** Format: int64 */
             itemId: number;
             /** @description What the work is to reach, rewritten; left out, the goal stands as it stood. */
@@ -6176,16 +6161,11 @@ export interface components {
             parts: number | null;
         };
         /**
-         * @description JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
-         *     one its harness plugin was started for, and whether that turn may stop it is agency's to read.
+         * @description JobStopAsk: a job a supervisor stops, by its id or by its item; the agent is the one its harness plugin was
+         *     started for.
          */
         JobStopAsk: {
             agentName: string;
-            /**
-             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-             */
-            place?: string | null;
             /** Format: int64 */
             jobId?: number | null;
             /** Format: int64 */
@@ -6379,17 +6359,11 @@ export interface components {
             runningWork?: string | null;
         };
         /**
-         * @description JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named
-         *     by its id or by its item; the agent is the one its harness plugin was started for, and whether that turn
-         *     may move it is agency's to read.
+         * @description JobMoveAsk: the seat of one stage of a running job changed as a supervisor asks, the job named by its id or by
+         *     its item; the agent is the one its harness plugin was started for.
          */
         JobMoveAsk: {
             agentName: string;
-            /**
-             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-             */
-            place?: string | null;
             /** Format: int64 */
             jobId?: number | null;
             /** Format: int64 */
@@ -6439,16 +6413,11 @@ export interface components {
             question: number | null;
         };
         /**
-         * @description JobReviewAsk: a supervisor's move on a job's report under review, for the turn it carries now; the agent is the
-         *     one its harness plugin was started for (docs/job-review.md, 「What the orderer may do」).
+         * @description JobReviewAsk: a supervisor's move on a job's report under review; the agent is the one its harness plugin was
+         *     started for (docs/job-review.md, 「What the orderer may do」).
          */
         JobReviewAsk: {
             agentName: string;
-            /**
-             * @description The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-             *     program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-             */
-            place?: string | null;
             /** Format: int64 */
             jobId: number;
             /** @description `ask`, `correct`, `reject`, `pass` or `escalate`. */
@@ -7425,15 +7394,9 @@ export interface components {
             instruction?: components["schemas"]["JobInstruction"] | null;
             /**
              * @description True to take up again the item's job that stopped or failed past its first stage, from that stage, or that is
-             *     past its verification without its close, from the verification: agency reads the turn the call came from and
-             *     refuses one holding another person's message.
+             *     past its verification without its close, from the verification.
              */
             resume?: boolean | null;
-            /**
-             * @description The place of the program whose turn this is; the agency's server for an agent fills it in, whatever a call
-             *     names.
-             */
-            place?: string | null;
         };
         /** @description The body that ends or stops a job. */
         JobChange: {
@@ -10079,8 +10042,8 @@ export interface components {
              */
             found?: string | null;
             /**
-             * @description The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with
-             *     who said it and when, as they were said. Name it only for words standing in no message of that turn.
+             * @description The words the item was asked in. Leave it out: agency writes the messages your run answers, each with who
+             *     said it and when, as they were said. Name it only for words standing in no message of those.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
             /** @description The queue it is filed in, unless the room's owning service answers a queue and scope of its own. */
@@ -10124,8 +10087,8 @@ export interface components {
             /** @description What was found of the work, rewritten as it now stands; left out, what stood stands. */
             found?: string | null;
             /**
-             * @description The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each
-             *     with who said it and when, as they were said.
+             * @description The words this instruction was said in. Leave it out: agency adds the messages your run answers, each with
+             *     who said it and when, as they were said.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
         };
@@ -10909,15 +10872,6 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description no-turn */
-        NoTurn: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
         /** @description no-webhook-secret */
         NoWebhookSecret: {
             headers: {
@@ -11019,15 +10973,6 @@ export interface components {
         };
         /** @description not-offered */
         NotOffered: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description not-owner */
-        NotOwner: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12716,32 +12661,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getTurnMark: {
-        parameters: {
-            query: {
-                agentName: string;
-                place?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TurnMark"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["NoTurn"];
-        };
-    };
     getJobCarried: {
         parameters: {
             query?: never;
@@ -13857,7 +13776,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["UnknownRepository"];
-            409: components["responses"]["NoTurn"];
             422: components["responses"]["AgentUnnamed"];
             502: components["responses"]["UpstreamFailed"];
         };
@@ -13886,7 +13804,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            409: components["responses"]["NoTurn"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["NoItem"];
             502: components["responses"]["UpstreamFailed"];
         };
@@ -13940,7 +13858,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
-            409: components["responses"]["NoTurn"];
+            409: components["responses"]["Conflict"];
         };
     };
     listPipelines: {
@@ -14128,7 +14046,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
-            409: components["responses"]["NoTurn"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnknownAgent"];
             502: components["responses"]["UpstreamFailed"];
         };
@@ -14158,7 +14076,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
-            409: components["responses"]["NoTurn"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["NotReviewing"];
             502: components["responses"]["UpstreamFailed"];
         };

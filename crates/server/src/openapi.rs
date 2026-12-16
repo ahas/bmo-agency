@@ -286,14 +286,6 @@ const PLACE_ID_IN_PATH: Param = Param {
   description: "",
 };
 
-const PLACE_IN_QUERY: Param = Param {
-  name: "place",
-  place: "query",
-  required: false,
-  kind: "string",
-  description: "the place the calling program stands in; left out, the agent's main program",
-};
-
 const POINT_IN_PATH: Param = Param {
   name: "point",
   place: "path",
@@ -1135,17 +1127,6 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "GET",
-    path: "/turn-marks",
-    id: "getTurnMark",
-    tag: "turn-marks",
-    summary: "The room turn an agent's program carries now.",
-    params: &[REQUIRED_AGENT_NAME_IN_QUERY, PLACE_IN_QUERY],
-    body: None,
-    answers: &[(200, Some("TurnMark"), false)],
-    codes: &["bad-request", "no-turn"],
-  },
-  Operation {
-    method: "GET",
     path: "/jobs/{jobId}/carried",
     id: "getJobCarried",
     tag: "jobs",
@@ -1687,13 +1668,12 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/item-filings",
     id: "createItemFilings",
     tag: "assignments-and-jobs",
-    summary: "File an item in the job service for the turn an agent is carrying now: its room as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word where every message of that turn is theirs.",
+    summary: "File an item in the job service as a supervisor asks: the room the request names as the item's scope, the repository it names as its assigneeName, ordered-by its own name, its supervisor's account as its account, and raised as that person's own word, so it opens at once.",
     params: &[],
     body: Some("ItemFilingAsk"),
     answers: &[(201, Some("ItemFiled"), false)],
     codes: &[
       "bad-request",
-      "no-turn",
       "unknown-repository",
       "agent-unnamed",
       "unknown-agent",
@@ -1708,11 +1688,11 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/item-rewrites",
     id: "createItemRewrites",
     tag: "assignments-and-jobs",
-    summary: "Put a further instruction on an item filed already: its background and goal rewritten and this turn's messages added to its conversation, in one save.",
+    summary: "Put a further instruction on an item filed already: its background and goal rewritten and the messages the request names added to its conversation, in one save.",
     params: &[],
     body: Some("ItemRewriteAsk"),
     answers: &[(200, Some("ItemRewritten"), false)],
-    codes: &["bad-request", "no-turn", "no-item", "conflict", "upstream-failed"],
+    codes: &["bad-request", "no-item", "conflict", "upstream-failed"],
   },
   Operation {
     method: "GET",
@@ -1742,11 +1722,11 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/job-stops",
     id: "createJobStops",
     tag: "assignments-and-jobs",
-    summary: "Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's: its turn asked to end first, and the job answered once that turn has ended, however long that takes.",
+    summary: "Stop a job, by its id or by its item, as a supervisor asks: its turn asked to end first, and the job answered once that turn has ended, however long that takes.",
     params: &[],
     body: Some("JobStopAsk"),
     answers: &[(200, Some("Job"), false)],
-    codes: &["bad-request", "no-turn", "not-owner", "no-job", "conflict"],
+    codes: &["bad-request", "no-job", "conflict"],
   },
   Operation {
     method: "GET",
@@ -1819,14 +1799,12 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/job-moves",
     id: "createJobMoves",
     tag: "assignments-and-jobs",
-    summary: "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it.",
+    summary: "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it.",
     params: &[],
     body: Some("JobMoveAsk"),
     answers: &[(200, Some("JobMoved"), false)],
     codes: &[
       "bad-request",
-      "no-turn",
-      "not-owner",
       "no-job",
       "conflict",
       "stage-passed",
@@ -1846,13 +1824,12 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/job-reviews",
     id: "createJobReviews",
     tag: "assignments-and-jobs",
-    summary: "Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner once it was sent back as often as the review's ceiling.",
+    summary: "Examine a job's report under review, as a supervisor asks: ask the worker, send the work back, pass the check due, or put the work to the owner once it was sent back as often as the review's ceiling.",
     params: &[],
     body: Some("JobReviewAsk"),
     answers: &[(200, Some("JobReviewed"), false)],
     codes: &[
       "bad-request",
-      "no-turn",
       "no-job",
       "not-reviewing",
       "awaits-owner",
@@ -2712,8 +2689,6 @@ pub const OPERATIONS: &[Operation] = &[
       "agent-busy",
       "no-candidate",
       "unknown-role",
-      "no-turn",
-      "not-owner",
       "nothing-to-resume",
     ],
   },
@@ -4863,7 +4838,6 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "ExecutionLaunch" => g.subschema_for::<ExecutionLaunch>(),
     "ExecutionChange" => g.subschema_for::<ExecutionChange>(),
     "ExecutionChanged" => g.subschema_for::<ExecutionChanged>(),
-    "TurnMark" => g.subschema_for::<TurnMark>(),
     "TurnWaitList" => g.subschema_for::<TurnWaitList>(),
     "JobCarried" => g.subschema_for::<JobCarried>(),
     "JobHookAsk" => g.subschema_for::<JobHookAsk>(),
@@ -5028,12 +5002,10 @@ fn status_of(code: &str) -> u16 {
     | "node-taken"
     | "seeded"
     | "running"
-    | "no-turn"
     | "not-listening"
     | "stage-passed"
     | "no-seats"
     | "turn-working"
-    | "not-owner"
     | "worker-on-node"
     | "agent-busy"
     | "node-not-attached"

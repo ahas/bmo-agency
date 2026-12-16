@@ -3752,22 +3752,6 @@ impl HerdrSessions {
     // Carried by this process until its end, which closes it; the queue's pass leaves it to that end.
     let _carrying = crate::turn_pickup::Carrying::of(&run);
 
-    // A room turn of a conversational agent is what an item it files is filed under, kept by the place its
-    // program stands in, so a room's own program and the main one never take each other's turn.
-    let program_place = program_place(&agent, &scope);
-
-    if let (Some(room), None, None) = (&room, work, &turn.context.gate) {
-      crate::turn_marks::carrying(
-        &program_place,
-        &run,
-        crate::turn_marks::Mark {
-          chat_id: room.parse().unwrap_or_default(),
-          privileged: turn.context.privileged,
-          answers: turn.context.answers.clone(),
-        },
-      );
-    }
-
     self.ground().events.publish(TurnStarted {
       session: turn.session.0.clone(),
       run: run.clone(),
@@ -3947,7 +3931,6 @@ impl HerdrSessions {
     };
 
     self.ended(&turn.session, &run);
-    crate::turn_marks::ended(&program_place, &run);
 
     if let Scope::OwnRoom(room) = &scope {
       self

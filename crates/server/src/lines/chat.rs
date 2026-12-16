@@ -29,7 +29,7 @@ use super::dsh::Composed;
 use super::openrouter::resident_command;
 use super::ordered::Ordered;
 use super::pieces::{ComposedTurn, LOST_SESSION, Window, walked_login};
-use super::place::{Holds, Place, is_turn_variable, read_settings, write_place_settings};
+use super::place::{Holds, Place, PLACE_VARIABLE, is_turn_variable, read_settings, write_place_settings};
 use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::token::{self, facts};
 use super::worker::{
@@ -412,7 +412,7 @@ pub fn mcp_config(
   let path = trees.agents.join(format!("chat.{place}.mcp.json"));
   let text = format!(
     "{}\n",
-    Ordered::map([("mcpServers", harness_servers(ground, agent, own_place(place), limits, owner))])
+    Ordered::map([("mcpServers", harness_servers(ground, agent, place, limits, owner))])
       .pretty()
   );
 
@@ -422,11 +422,6 @@ pub fn mcp_config(
     .map_err(|why| fault(format!("{}: {why}", path.display())))?;
 
   Ok(path)
-}
-
-// The place key a room's own program stands in, where `place` is one; none for the supervisor's main place.
-fn own_place(place: &str) -> Option<&str> {
-  crate::supervisor_turn::own_rooms::place_named(place).map(|_| place)
 }
 
 // The shell in front of a stdio plugin that takes its job token from its environment alone: the token read from
@@ -442,7 +437,7 @@ const TOKEN_FROM_FILE: &str = r#"BMO_JOB_TOKEN=$(cat "$BMO_JOB_TOKEN_FILE") || e
 fn harness_servers(
   ground: &Ground,
   agent: &str,
-  own: Option<&str>,
+  place: &str,
   limits: &Limits,
   owner: &[(String, String)],
 ) -> Ordered {
@@ -635,25 +630,28 @@ fn harness_servers(
       Ordered::text(agent),
     ];
 
-    // A room's own program names its place, so what it files and stops answers for its own turn rather than
-    // the main program's (docs/supervisors.md, 「A room with a program of its own」).
-    if let Some(place) = own {
-      args.extend([Ordered::text("--place"), Ordered::text(place)]);
-    }
-
-    let mut fields = vec![
-      ("type", Ordered::text("stdio")),
-      ("command", Ordered::text(program.to_string_lossy().into_owned())),
-      ("args", Ordered::List(args)),
-    ];
+    // The place the program stands in, so what the server files reads the room and the messages of the run
+    // standing there now, its own program's rather than the main one's (docs/supervisors.md, 「A room with a
+    // program of its own」).
+    let mut server_env = vec![(
+      PLACE_VARIABLE.to_owned(),
+      Ordered::text(Place::of(&ground.roots.data, place).path.to_string_lossy().into_owned()),
+    )];
 
     // The control token as the file it stands in, which the verb reads; by value only where the launch
     // holds it so.
     if let Some(file) = env.get(&file_variable(CONTROL_TOKEN)).filter(|file| !file.trim().is_empty()) {
-      fields.push(("env", Ordered::map([(file_variable(CONTROL_TOKEN), Ordered::text(file.as_str()))])));
+      server_env.push((file_variable(CONTROL_TOKEN), Ordered::text(file.as_str())));
     } else if let Some(token) = env.get(CONTROL_TOKEN).filter(|token| !token.is_empty()) {
-      fields.push(("env", Ordered::map([(CONTROL_TOKEN, Ordered::text(token.as_str()))])));
+      server_env.push((CONTROL_TOKEN.to_owned(), Ordered::text(token.as_str())));
     }
+
+    let fields = vec![
+      ("type", Ordered::text("stdio")),
+      ("command", Ordered::text(program.to_string_lossy().into_owned())),
+      ("args", Ordered::List(args)),
+      ("env", Ordered::map(server_env)),
+    ];
 
     servers.push(("agency".to_owned(), Ordered::map(fields)));
   }
@@ -750,7 +748,7 @@ pub async fn composed_system(
     documents,
     owner,
     reference,
-    servers: harness_servers(ground, agent, None, &limits, &[])
+    servers: harness_servers(ground, agent, agent, &limits, &[])
       .entries()
       .into_iter()
       .flatten()

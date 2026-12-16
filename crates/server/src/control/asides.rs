@@ -1,4 +1,4 @@
-//! Words offered to a run's working turn from another process (docs/api.md, 「turn marks and asides」): the offers
+//! Words offered to a run's working turn from another process (docs/api.md, 「asides」): the offers
 //! stand in this server's memory, where the door carrying the turn takes them.
 
 use axum::http::{Method, StatusCode};

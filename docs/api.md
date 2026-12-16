@@ -1442,18 +1442,14 @@ a clock note filed before its fields were kept is answered with them read back o
 going (`docs/agent-control.md`, 「Stopping」). With `cancelled` false or left out, a call with no body included,
 it takes back the cancellations standing over them, naming them in `dropped`.
 
-### turn marks and asides
+### asides
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/turn-marks` | The room turn an agent's program carries now. |
 | POST | `/asides` | Offer words to a run's working turn. |
 
-Both read what only agency's server process holds, for a caller outside it.
+It reads what only agency's server process holds, for a caller outside it.
 
-- **`GET /turn-marks`** takes `agentName`, and `place`, the place the calling program stands in. It answers the
-  `chatId` of the room turn that program carries, `privileged`, whether every new message in it is the owner's,
-  and `answers`, the numbers of the messages it answers. A program carrying no turn is answered 409 `no-turn`.
 - **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working turn and
   answers once a look of that turn says what became of them: `said` is `delivered`, `waiting` where the turn
   stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
@@ -2844,11 +2840,11 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/jobs/{jobId}/carried` | `carried`, whether the job pipeline carries a turn of the job now. |
 | POST | `/job-hooks` | Ask the job pipeline at one of its hook points, `point` with its `ask`; answered `answer`. Refused `not-found` for a point the pipeline does not answer and `service-unavailable` where the process holds no pipeline. |
 | POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
-| POST | `/item-filings` | File an item in the job service for the turn an agent is carrying now: its goal and where it says one its background, the turn's own messages as the item's conversation, its room as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and, where every message of that turn is that person's, raised as that person's own word. |
-| POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the turn's own messages added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
-| POST | `/job-stops` | Stop a job, by its id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
-| POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, for the turn an agent is carrying now, only where every message of that turn is the owner's. |
-| POST | `/job-reviews` | Examine a job's report under review, for the turn an agent is carrying now: ask the worker, send the work back, pass the check due, or put the work to the owner. |
+| POST | `/item-filings` | File an item in the job service as a supervisor asks: its goal and where it says one its background, the messages the request names as the item's conversation, the room the request names as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and raised as that person's own word, so it opens at once. |
+| POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the messages the request names added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
+| POST | `/job-stops` | Stop a job, by its id or by its item, as a supervisor asks. |
+| POST | `/job-moves` | Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks. |
+| POST | `/job-reviews` | Examine a job's report under review, as a supervisor asks: ask the worker, send the work back, pass the check due, or put the work to the owner. |
 | POST | `/jobs/{jobId}/owner-pass` | The owner passes the stage of a job under review himself, from the console, as its orderer would; a pass at the last stage hands the job its close. |
 | GET | `/items/{itemId}/workspace` | An item's workspace: its job branch in every repository it stands in, the item's jobs and its overlaps with other items at work (`docs/worker-slots.md`, 「An item's workspace」). |
 | POST | `/items/{itemId}/workspace/clean` | Clean an item's workspace once no job of it is at work; refused `job-at-work` before. |
@@ -3032,39 +3028,39 @@ service.
   and the lease is renewed again with every key held.
 
 
-- **The turn a supervisor's call answers for is the turn of the program it came from.** `POST /item-filings`,
-  `POST /item-rewrites`, `POST /job-stops`, `POST /job-moves`, `POST /job-reviews` and a `POST /jobs` with `resume` each
-  take, beside the `agentName` (`holderName` for the launch), an optional `place`: the key of the place the calling program stands in, which its harness plugin
-  was started for, or which the tool host's record of the program names. agency keeps each program's room turn by
-  that place (`docs/supervisors.md`, 「A room with a program of its own」), so a call from a room's own program
-  reads that program's turn, and one naming no place, or a place that is no room's own, reads the supervisor's
-  main program's; a room's own place of another supervisor's carries no turn of this one's. A turn starting or
-  ending in one program never moves what a call from another reads.
+- **The room and the messages a filing or a rewrite speaks of are read off the calling program's own run record.**
+  `POST /item-filings` and `POST /item-rewrites` each take, beside the `agentName`, a `room` and `messages`: the room
+  whose words asked for the item and the numbers of the messages it answers, which the calling tool reads off the
+  run standing in the place its program stands in. A room's own program and the supervisor's main program each
+  stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
+  speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
+  `POST /jobs` with `resume` ask nothing of what the program is handling now.
 
 - **An item a supervisor files goes through agency,** `POST /item-filings`, so what the item says of where it
-  was asked and who asked is agency's reading of the turn rather than anything the model writes. It takes the
+  was asked and who asked is agency's reading of the messages the request names rather than anything the model
+  writes. It takes the
   `agentName` its harness plugin was started for — never one the model names — and the item's `title`, its `goal`
   and, where there is more to the work than the goal holds, its `background`, what the filer already `found` of
   the work, with its `queueName`, and where they
   apply `repository`, `priority`, `assigneeName`, `requesterName` and `labels`, and raises it in the job service
   (`POST /items`) on the chat's own caller token where the deployment names one:
-  - **an item says three things of itself, and agency writes the one of them the turn says.** `goal` is what the
+  - **an item says three things of itself, and agency writes the one of them the request names.** `goal` is what the
     work is to reach, in the language the person who asked wrote in, and is required; `background` says what stands
     around that work; `conversation` holds the words the item was asked in, each with who said it and when
-    (bmo-job's `docs/api.md`, Items, 「Its three texts」). Where the call names no conversation, agency writes that
-    turn's own messages: the numbers the turn's mark carries are read at the receiver
+    (bmo-job's `docs/api.md`, Items, 「Its three texts」). Where the call names no conversation, agency writes the
+    messages the request names: the numbers `messages` carries are read at the receiver
     (`GET /rooms/{roomId}/messages/{messageId}`, on the receiver address and token the outbox is sent at, `docs/agent-control.md`, 「An item's change is told to its orderer」) and each becomes one
     piece `messageId`, `speakerName` (the agent an answer stands under where the receiver archived it itself, else
     the sender's own name), `at` and `text`, in the order they were said; a message whose words the record cleared
     carries no piece. Nothing writes an item's `brief` any more, and a filing naming one is refused 400 with the
     goal's name, so a filer on the old shape is told what to write rather than filing words no worker reads. What
     the goal is not is said once, in the steps: a goal holds no step, no file name and no repository;
-  - **words agency could not read are said, and the filing goes on.** Where the turn carries no message numbers,
+  - **words agency could not read are said, and the filing goes on.** Where the request names no messages,
     or the receiver names none or does not answer them, the item is raised with an empty conversation, the answer
     says why (`wordsRefused`) and shows the one piece the item was raised from — the filing itself, under the
     filing supervisor's name at the moment of the filing (`raisedFrom`) — so what stands behind the empty list is
     seen; none of that piece is written into the item. `conversation` answers the pieces as the item now holds them;
-  - its `scope` is the room of the turn that agent is carrying now, unless the room's owner answers a queue and
+  - its `scope` is the room the request names, unless the room's owner answers a queue and
     scope of its own (「Hook points」, `room-queue`), which then stand in place of the call's `queueName` and the
     room;
   - `repository` names the repository the work is in, one the store holds (`GET /repositories`), and is
@@ -3085,17 +3081,11 @@ service.
     `account` beside it, any `account` the call names let go, so a person's console reads the items their own
     supervisors filed as theirs (bmo-web's `docs/web.md`, the TODO panel's section); an item of a supervisor of the
     platform's carries neither;
-  - it is raised as that person's own word, `Acting-Account` naming the account (bmo-job's `docs/api.md`,
-    「Access」), where the receiver marked the turn privileged — every new message in it the owner's, said under the
-    owner's own sender, which the account service links to the owner's account, whatever surface it came through,
-    the console's included (`STRUCTURE.md`, 「In the console a person is their account」) — so the job service opens
-    it at once; one the agent raised itself, or anyone else asked for, is raised for nobody and stays a draft until
-    a person who may edit it approves it, and agency tells the orderer of each such draft once
-    (`docs/agent-control.md`, 「An item's change is told to its orderer」);
+  - it is raised as that person's own word, `Acting-Account` naming the account the supervisor is filed under
+    (bmo-job's `docs/api.md`, 「Access」), so the job service opens it at once;
   - its labels gain `ordered-by`, the name of the supervisor that filed it, and lose any `ordered-by` the call
     names, so the item itself says whose work it is: a notice told of the item, in the room several supervisors
     answer, is spoken by the one that ordered the work (bmo-job's `docs/cli.md`, 「`bmo-job job ask`」);
-  - an agent carrying no turn now files no item: 409 `no-turn`;
   - **it names its agent, or a model and a role** (`docs/repositories.md`, 「An agent an item names」): a call
     whose `agent` and `model` labels are both missing, empty or `auto` is refused 409 `agent-unnamed`, nothing
     filed, its sentence listing the agents of the role it would run as — its `role` label's, else the role a
@@ -3116,15 +3106,15 @@ service.
 
 - **A further instruction on an item filed already is one rewrite,** `POST /item-rewrites` (bmo-job's `docs/api.md`,
   Items, 「Its three texts」). It takes the `agentName` its harness plugin was started for, never one the model
-  names; `itemId`; `background`, `goal` and `found` where the instruction moves them; `conversation`, the pieces this
+  names; `itemId`; `room` and `messages` as a filing gives them; `background`, `goal` and `found` where the
+  instruction moves them; `conversation`, the pieces this
   instruction adds, each as a filing gives them. A field the call leaves out stands as it stands, and a call naming
   no word of its own is 400 `bad-request`, which would change nothing.
-  - **the words the turn was said in are added as they were said.** Where the call names no conversation, the
-    turn's own messages are read as a filing reads them and stand behind the conversation that stood;
+  - **the words the instruction was said in are added as they were said.** Where the call names no conversation, the
+    messages the request names are read as a filing reads them and stand behind the conversation that stood;
   - **one save writes the words.** agency asks the job service once (`POST /items/{itemId}/rewrites`). The words the rewrite takes out of the item become
     one row of its rewrites there, answered at that route alone and on no read a job is launched from: no work is
     ever told the goal it worked before this one;
-  - an agent carrying no turn now rewrites nothing: 409 `no-turn`;
   - **the answer is what the item says now, and the judgement its orderer owes itself.** `item`, `title`, `goal`,
     `background`, `found` and `conversation` answer the item as the save left it, `plan` is `ItemPlanned` as it now stands
     and `runningWork` is `run-to-end` where the item stood leased before the save, which is the save saying it
@@ -3143,11 +3133,7 @@ service.
 
 - **A supervisor stops a job,** `POST /job-stops`. It takes the `agentName` its harness
   plugin was started for, never one the model names; exactly one of `jobId`, the job, and `itemId`, the item
-  whose `starting` or `running` job it stops; and `reason`, a short line that becomes the job's report. The
-  turn's privilege decides, as it does for a filing, so no one else in a room stops a job through the chat
-  agent:
-  - an agent carrying no turn now stops nothing: 409 `no-turn`;
-  - a turn the receiver did not mark privileged stops nothing: 409 `not-owner`;
+  whose `starting` or `running` job it stops; and `reason`, a short line that becomes the job's report:
   - an item with no job `starting` or `running` is 404 `no-job`, and a job already ended or stopped 409.
   The stop is the one below, and its answer is that stop's.
 
@@ -3155,10 +3141,8 @@ service.
   `agentName` its harness plugin was started for; exactly one of `jobId` and `itemId`, the item whose `starting`,
   `running` or `reviewing` job it moves; `stage`, a key of the job's plan (`investigation`, `implementation` or
   `verification`), the stage under way where left out; and exactly one of `agent`, a key or label of an agent, and
-  `model`. The turn's privilege decides as for a stop, and nothing happens by itself: no failure of a seat, wait
+  `model`. Nothing happens by itself: no failure of a seat, wait
   or road moves a stage.
-  - an agent carrying no turn now moves nothing: 409 `no-turn`; a turn holding another person's message:
-    409 `not-owner`;
   - an item with no live job is 404 `no-job`, a job already ended 409, and a job that kept no stage seats from its
     launch, or whose kept seats cannot be read, 409 `no-seats`;
   - a job whose branches are running (`docs/job-review.md`, 「Stages」) is 409 `branches-under-way` until they join;
@@ -3184,10 +3168,7 @@ service.
 
 - **A supervisor resumes a stopped job,** `POST /jobs` with `resume` true, after the lease and
   `assign_worker` as any launch, so nothing resumes by itself: the queue's own take sends no `resume`. The call takes
-  the `holderName` its harness plugin was started for, and a `place` its plugin fills in as for a stop. The turn's
-  privilege decides, and is read before anything is written:
-  - an agent carrying no turn now resumes nothing: 409 `no-turn`; a turn holding another person's message:
-    409 `not-owner`;
+  the `holderName` its harness plugin was started for:
   - the job taken up is the item's newest job that stopped, or ended without an answer, past its first stage, or
     that is past its verification without its close, whether it ended, stopped or failed there, with no job that
     ended with an answer after it; a job that stopped in the first stage is none, since launching from
@@ -3213,7 +3194,6 @@ service.
   takes the `agentName` its harness plugin was started for, never one the model names; `jobId`; `action`, one of
   `ask`, `reject`, `pass` and `escalate`; `text`, the words the action hands on, required for every action but
   `pass`. A rejection sends the stage under way back whole.
-  - an agent carrying no turn now acts on nothing: 409 `no-turn`;
   - a job that is not `reviewing` is 409 `not-reviewing`, and one naming no job 404 `no-job`;
   - `escalate` while the job's work was sent back fewer times than the review policy's ceiling is 409
     `escalation-early`, and every action while the owner's question on it waits is 409 `awaits-owner`;
@@ -3996,8 +3976,8 @@ seat the lease is renewed without that stage's two label keys and the item's lab
 before it is held again; as a job is stopped, the
 job service's lease is given back, and while an ended job's lease stands for its item's close it is renewed; as a
 job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, and as a job's work moves to
-another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, its
-turn's own messages are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
+another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, the
+messages the filing names are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
 with the job service's `POST /items`; as a further instruction is put on an item filed already, the item's own
 words, the words that instruction was said in and the plan behind the work are saved in one ask of the job
 service's `POST /items/{itemId}/rewrites`; as a job's review puts

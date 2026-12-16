@@ -15,10 +15,10 @@ pub struct Tool {
 }
 
 /// What `file_item` does, as the supervisor's own server and the tool host's entry both say it.
-pub const FILE_ITEM: &str = "File an item in the job service from this turn, with this turn's own messages as the item's conversation: an item the owner asked for opens at once, any other is a draft until it is approved. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.";
+pub const FILE_ITEM: &str = "File an item in the job service, with the messages your run answers as the item's conversation: it opens at once as filed. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.";
 
 /// What `rewrite_item` does, as its server and the document both say it.
-pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed already: rewrite its background and goal, and add this turn\'s messages to its conversation.";
+pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed already: rewrite its background and goal, and add the messages your run answers to its conversation.";
 
 /// What `stop_job` does, as its server and the document both say it.
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
@@ -163,7 +163,7 @@ pub const TOOLS: [Tool; 16] = [
   },
   Tool {
     name: "run_job",
-    description: "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification, on a turn holding no other person's message. The agency calls nothing of the job service.",
+    description: "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification. The agency calls nothing of the job service.",
     input: "RunJob",
     output: "Job",
     route: "POST /jobs",

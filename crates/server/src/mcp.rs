@@ -28,7 +28,7 @@ use serde_json::{Map, Value, json};
 
 /// What the server tells a harness of itself when it starts.
 const INSTRUCTIONS: &str = "Files items and runs them on the agency's workers. An item is filed with file_item, \
-  which files it for the turn being carried now, and a running job is stopped with stop_job. \
+  which opens it at once as filed, and a running job is stopped with stop_job. \
   A harness holding an item asks for a worker \
   with assign_worker, hands the item and its lease over with run_job, and reads the job's progress, questions \
   and outcome from the job's events and fields; the harness renews its lease and reports and closes the item \
@@ -131,16 +131,27 @@ where
   }
 }
 
-/// The tools the server lists, and the document states under `x-tools`: `file_item` and `stop_job` where the
-/// server was started for an agent, whose turn its items are filed and its stops asked for, the turn of the
-/// program standing in `place` where it was started for a room's own program.
-pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
+/// The room and the messages the calling program's run answers, read off the run standing in its place now
+/// (`door::place_run::turn_environment`): none where the program stands in no place, or its run is a person's.
+fn answered_messages() -> (Option<i64>, Vec<i64>) {
+  let own = std::env::vars().collect::<std::collections::BTreeMap<String, String>>();
+  let env = crate::door::place_run::turn_environment(&own);
+  let room = env.get("BMO_TURN_CHAT").and_then(|room| room.trim().parse().ok());
+  let messages = env
+    .get("BMO_TURN_MESSAGES")
+    .map(|messages| messages.split(',').filter_map(|number| number.trim().parse().ok()).collect())
+    .unwrap_or_default();
+
+  (room, messages)
+}
+
+/// The tools the server lists, and the document states under `x-tools`: `file_item`, `rewrite_item`, `stop_job`,
+/// `move_job` and `review_job` where the server was started for an agent, whose items they file and whose jobs
+/// they stop, move and review.
+pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
   let mut tools = vec![];
-  let place = place.map(str::to_owned);
 
   if let Some(agent) = agent.map(str::to_owned) {
-    let (filed_in, rewritten_in, stopped_in, moved_in, reviewed_in) =
-      (place.clone(), place.clone(), place.clone(), place.clone(), place.clone());
     let stopper = agent.clone();
     let mover = agent.clone();
     let reviewer = agent.clone();
@@ -151,9 +162,11 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       FILE_ITEM,
       "POST /item-filings",
       move |client, item: FileItem| {
+        let (room, messages) = answered_messages();
         let ask = ItemFilingAsk {
           agent_name: agent.clone(),
-          place: filed_in.clone(),
+          room,
+          messages,
           title: item.title,
           goal: item.goal,
           background: item.background,
@@ -177,9 +190,11 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       REWRITE_ITEM,
       "POST /item-rewrites",
       move |client, rewrite: ItemRewrite| {
+        let (room, messages) = answered_messages();
         let ask = ItemRewriteAsk {
           agent_name: rewriter.clone(),
-          place: rewritten_in.clone(),
+          room,
+          messages,
           item_id: rewrite.item_id,
           goal: rewrite.goal,
           background: rewrite.background,
@@ -198,7 +213,6 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       move |client, stop: StopJob| {
         let ask = JobStopAsk {
           agent_name: stopper.clone(),
-          place: stopped_in.clone(),
           job_id: stop.job_id,
           item_id: stop.item_id,
           reason: stop.reason,
@@ -215,7 +229,6 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       move |client, change: MoveJob| {
         let ask = JobMoveAsk {
           agent_name: mover.clone(),
-          place: moved_in.clone(),
           job_id: change.job_id,
           item_id: change.item_id,
           stage: change.stage,
@@ -234,7 +247,6 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
       move |client, review: ReviewJob| {
         let ask = JobReviewAsk {
           agent_name: reviewer.clone(),
-          place: reviewed_in.clone(),
           job_id: review.job_id,
           action: review.action,
           text: review.text,
@@ -346,7 +358,6 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   // supervisor's launch takes its own seats and never another's (docs/api.md, 「The harness plugin」).
   let assigner = agent.map(str::to_owned);
   let launcher = agent.map(str::to_owned);
-  let launched_in = place.clone();
 
   tools.push(tool::<AssignWorker, Assignment, _, _>(
     "assign_worker",
@@ -374,12 +385,11 @@ pub fn tools(agent: Option<&str>, place: Option<&str>) -> Vec<AgencyTool> {
   ));
   tools.push(tool::<RunJob, Job, _, _>(
     "run_job",
-    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification: the agency refuses it on a turn holding another person's message.",
+    "Run an item on its assigned worker: the harness hands over the item's content and the lease it holds, and the agency launches the worker's session on it; as the job ends the agency gives the lease back and queues the report in the room. `resume: true` takes up again the item's job that stopped or failed past its first stage, from that stage, or that is past its verification without its close, from the verification.",
     "POST /jobs",
     move |client, mut body: RunJob| {
       if let Some(agent) = &launcher {
         body.holder_name = agent.clone();
-        body.place = launched_in.clone();
       }
 
       async move { client.relayed(Method::POST, &["jobs"], Some(&body)).await }
@@ -396,11 +406,11 @@ pub struct AgencyServer {
 }
 
 impl AgencyServer {
-  /// The server over the agency `client` reaches, filing items for `agent`'s turns where it names one.
-  pub fn new(client: AgencyClient, agent: Option<&str>, place: Option<&str>) -> Self {
+  /// The server over the agency `client` reaches, filing items as `agent` where it names one.
+  pub fn new(client: AgencyClient, agent: Option<&str>) -> Self {
     Self {
       client,
-      tools: tools(agent, place),
+      tools: tools(agent),
     }
   }
 

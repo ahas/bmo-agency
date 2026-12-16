@@ -46,13 +46,10 @@ pub fn stop_takes(target: &Task, on_node: bool, mut running: Vec<Task>) -> (Vec<
   (running, true)
 }
 
-/// Whether agency carries a turn in the program standing in `place` now: a room turn it marked for that place, or a
-/// run of its own the place names still open.
-pub fn carries_turn(place: &Place, agent: &str) -> bool {
-  let key = place.path.file_name().map(|name| name.to_string_lossy().into_owned());
-
-  crate::turn_marks::of(key.as_deref().unwrap_or(agent)).is_some()
-    || read_run(&place.path).is_some_and(|run| !run.person && run.ended_at.is_none())
+/// Whether agency carries a turn in the program standing in `place` now: a run of its own the place names still
+/// open, the room's turn among them, which the door writes into the place's run record as it begins it.
+pub fn carries_turn(place: &Place) -> bool {
+  read_run(&place.path).is_some_and(|run| !run.person && run.ended_at.is_none())
 }
 
 /// One task a place's program still runs stopped, by its id, with whatever its stop cannot leave running; the
@@ -68,7 +65,7 @@ pub async fn stop_task(
   let (taken, whole_program) =
     stop_takes(&found.task, found.place.node().is_some(), running_tasks(&found.place));
 
-  if whole_program && carries_turn(&found.place, &found.agent) {
+  if whole_program && carries_turn(&found.place) {
     return Err(StopRefused::TurnWorking(found.agent));
   }
 

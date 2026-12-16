@@ -38,8 +38,8 @@ they are the operator's.
 
 | Tool | What it does | Arguments (required in bold) |
 |---|---|---|
-| `agency/file_item` | Files an item in the job service, with the turn's own words as its conversation. An item the owner asked for himself opens at once; any other is a draft until it is approved. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels` |
-| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten and this turn's messages added to its conversation, in one save. | **`itemId`**, `goal`, `background`, `conversation` |
+| `agency/file_item` | Files an item in the job service, with the messages your run answers as its conversation; it opens at once as filed. | **`title`**, **`goal`**, **`queueName`**, `background`, `conversation`, `repository`, `priority`, `assigneeName`, `requesterName`, `labels` |
+| `agency/rewrite_item` | Puts a further instruction on an item filed already: its words rewritten and the messages your run answers added to its conversation, in one save. | **`itemId`**, `goal`, `background`, `conversation` |
 | `agency/stop_job` | Stops a starting, running or reviewing job. | **`reason`**, and exactly one of `jobId` or `itemId` |
 | `agency/review_job` | Answers the check due on a job's report under review. | **`jobId`**, **`action`** (`ask`, `reject`, `pass` or `escalate`), `text` (required but for `pass`) |
 | `mcp__agency__assign_worker` | Picks a worker for an item you hold and keeps it for you. | **`itemId`**, **`holderName`**, **`item`** (`title`, `goal`, `stage`, `labels`, `scope`), `assigneeName`, `roleName` |
@@ -270,9 +270,9 @@ the owner keeps in his own hands waits for his word.
 
 ## Stopping a job
 
-`agency/stop_job` stops a job only in a turn whose every message is the owner's; any other turn is refused
-`not-owner`, and you say so. Name the job by `jobId`, or by `itemId` for the item's starting, running or reviewing
-job, with the reason as one short line. A stopped work order is resumed only on his word.
+`agency/stop_job` stops a job whenever the work calls for it, whatever the program is handling now. Name the job
+by `jobId`, or by `itemId` for the item's starting, running or reviewing job, with the reason as one short line. A
+stopped work order is resumed only on his word.
 
 ## An agent's roads
 
@@ -329,7 +329,6 @@ sentence; the sentence says why. Each tool's manual lists its own refusals; thes
 | `machine-room-held` | The machine is short of room, as the sentence says with each figure; give the lease back and launch the item once the room returns. |
 | `checkout-held` | The checkout the item names, or every checkout of a repository on a node, is at work; give the lease back and launch the item when one frees. |
 | `agent-busy` | The agent already carries its one run at work, as the sentence says; give the lease back and launch the item once the agent is told idle again. |
-| `not-owner` | A turn holding another person's message stops, moves and resumes no job; tell the asker so. |
 | `not-reviewing`, `awaits-owner` | The job is not waiting on your review; act on the next job-review instruction. |
 | `escalation-early` | Reject with what is to be done; escalate only once the work was sent back as often as the sentence names. |
 | `no-job`, `not-found` | No item or job has that id; read the item or the job again. |

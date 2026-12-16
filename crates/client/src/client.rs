@@ -695,15 +695,6 @@ impl AgencyClient {
       .await
   }
 
-  /// `GET /turn-marks`: The room turn an agent's program carries now.
-  pub async fn get_turn_mark(&self, agent_name: &str, place: Option<&str>) -> Answer<TurnMark> {
-    let mut query = vec![("agentName", agent_name)];
-
-    query.extend(place.map(|place| ("place", place)));
-
-    self.answered(self.request(Method::GET, &["turn-marks"]).query(&query)).await
-  }
-
   /// `GET /jobs/{jobId}/carried`: Whether the job pipeline carries a turn of the job now.
   pub async fn get_job_carried(&self, job_id: i64) -> Answer<JobCarried> {
     self

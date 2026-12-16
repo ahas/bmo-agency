@@ -15,7 +15,6 @@ use agency_server::background_tasks::{
 use agency_server::door::place_run::{BackgroundLine, Launch, background_file, begin_run, read_background};
 use agency_server::door::tool_clock::task_processes;
 use agency_server::lines::place::place_of;
-use agency_server::turn_marks;
 use agency_server::watches::background_work::Task;
 use agent_host::identity::ProcessIdentity;
 use serde_json::json;
@@ -183,9 +182,8 @@ async fn a_subagent_s_stop_ends_the_program_and_every_task_it_ran() {
   assert!(task_processes(program.pid, &["bsh".to_owned()]).is_empty());
 }
 
-/// a stop that would end the program is refused while agency carries a turn of the agent there, by its room
-/// turn's mark or by a run of its own the place names open, and writes nothing; a task no program runs is not
-/// found
+/// a stop that would end the program is refused while a run of its own the place names open, and writes nothing;
+/// a task no program runs is not found
 #[tokio::test]
 async fn a_program_s_end_is_refused_while_a_turn_is_carried() {
   let data = tempfile::tempdir().unwrap();
@@ -194,21 +192,7 @@ async fn a_program_s_end_is_refused_while_a_turn_is_carried() {
   let place =
     place_with(data.path(), agent, std::process::id() as i32, &[launched("asub", "subagent", 2_000)]);
 
-  turn_marks::carrying(
-    agent,
-    "chat:-500:1",
-    turn_marks::Mark {
-      chat_id: -500,
-      privileged: false,
-      answers: Vec::new(),
-    },
-  );
-  let marked = stop_task(data.path(), "asub", None).await;
-  turn_marks::ended(agent, "chat:-500:1");
-
-  assert_eq!(marked.unwrap_err(), StopRefused::TurnWorking(agent.to_owned()));
-
-  begin_run(&place, "chat:-500:2", "a round", 2_500, Default::default()).unwrap();
+  begin_run(&place, "chat:-500:1", "a round", 2_500, Default::default()).unwrap();
 
   assert_eq!(
     stop_task(data.path(), "asub", None).await.unwrap_err(),

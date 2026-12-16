@@ -1630,17 +1630,20 @@ pub struct ConversationPiece {
   pub text: String,
 }
 
-/// ItemFilingAsk: an item a supervisor files for the turn it carries now; the agent is the one its harness
-/// plugin was started for, and the item's room, whose words asked for it and which messages the turn answers are
-/// agency's to read.
+/// ItemFilingAsk: an item a supervisor files; the agent is the one its harness plugin was started for, and the
+/// room whose words asked for it and the messages it answers are named by the calling program's own run record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemFilingAsk {
   pub agent_name: String,
-  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  /// The room whose words asked for the item, read off the run standing in the place the calling program
+  /// stands in; none where its run answers no room.
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
+  pub room: Option<i64>,
+  /// The messages the item was asked in, in the order the receiver numbered them, read off the run standing in
+  /// the place the calling program stands in; empty where its run answers none.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub messages: Vec<i64>,
   pub title: String,
   /// What the work is to reach, in the language the asker used.
   pub goal: String,
@@ -1651,7 +1654,7 @@ pub struct ItemFilingAsk {
   /// was checked against. The investigation starts from it; left out, nothing was found.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
-  /// The words the item was asked in, in the order they were said; left out, the turn's own messages stand.
+  /// The words the item was asked in, in the order they were said; left out, the `messages` named stand.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
   /// An item's one older text. Named on a filing it is refused with the goal's name, since nothing writes a brief
@@ -1695,8 +1698,8 @@ pub struct FileItem {
   /// from it instead of finding it again. Write what you saw, not guesses; left out, you found nothing.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
-  /// The words the item was asked in. Leave it out: agency writes the messages of the turn you call in, each with
-  /// who said it and when, as they were said. Name it only for words standing in no message of that turn.
+  /// The words the item was asked in. Leave it out: agency writes the messages your run answers, each with who
+  /// said it and when, as they were said. Name it only for words standing in no message of those.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
   /// An item's one older text, which nothing writes any more: named here the filing is refused with the goal's
@@ -1740,8 +1743,8 @@ pub struct ItemFiled {
   pub scope: Option<String>,
   /// The item's labels, each a string.
   pub labels: Value,
-  /// The words the item was asked in, as the filing wrote them: the pieces named, or the turn's own messages read
-  /// off the receiver, in the order they were said. Empty where neither came.
+  /// The words the item was asked in, as the filing wrote them: the pieces named, or the messages the request
+  /// named, read off the receiver, in the order they were said. Empty where neither came.
   #[serde(default)]
   pub conversation: Vec<ConversationPiece>,
   /// Where `conversation` came back empty, the one piece the item was raised from: the filing itself, under the
@@ -1749,8 +1752,8 @@ pub struct ItemFiled {
   /// stands in the item.
   #[serde(default)]
   pub raised_from: Option<ConversationPiece>,
-  /// The sentence saying why the turn's messages could not be read; null where none was to be read or they all
-  /// came. The item is filed either way, with an empty conversation.
+  /// The sentence saying why the messages the request named could not be read; null where none was to be read or
+  /// they all came. The item is filed either way, with an empty conversation.
   #[serde(default)]
   pub words_refused: Option<String>,
 }
@@ -1762,10 +1765,14 @@ pub struct ItemFiled {
 #[serde(rename_all = "camelCase")]
 pub struct ItemRewriteAsk {
   pub agent_name: String,
-  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
+  /// The room whose words this instruction was said in, read off the run standing in the place the calling
+  /// program stands in; none where its run answers no room.
   #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
+  pub room: Option<i64>,
+  /// The messages this instruction was said in, in the order the receiver numbered them, read off the run
+  /// standing in the place the calling program stands in; empty where its run answers none.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub messages: Vec<i64>,
   pub item_id: i64,
   /// What the work is to reach, rewritten; left out, the goal stands as it stood.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1798,8 +1805,8 @@ pub struct ItemRewrite {
   /// What was found of the work, rewritten as it now stands; left out, what stood stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
-  /// The words this instruction was said in. Leave it out: agency adds the messages of the turn you call in, each
-  /// with who said it and when, as they were said.
+  /// The words this instruction was said in. Leave it out: agency adds the messages your run answers, each with
+  /// who said it and when, as they were said.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
 }
@@ -1826,7 +1833,7 @@ pub struct ItemRewritten {
   /// was stopped by nothing.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub running_work: Option<String>,
-  /// Where the turn's messages could not be read, why; null where they came or none was to be read.
+  /// Where the messages the request named could not be read, why; null where they came or none was to be read.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub words_refused: Option<String>,
   /// The judgements the save leaves to the orderer, said with the goal as it now stands.
@@ -2009,16 +2016,12 @@ pub struct WaitingCommit {
   pub commit: String,
 }
 
-/// JobReviewAsk: a supervisor's move on a job's report under review, for the turn it carries now; the agent is the
-/// one its harness plugin was started for (docs/job-review.md, 「What the orderer may do」).
+/// JobReviewAsk: a supervisor's move on a job's report under review; the agent is the one its harness plugin was
+/// started for (docs/job-review.md, 「What the orderer may do」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobReviewAsk {
   pub agent_name: String,
-  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
   pub job_id: i64,
   /// `ask`, `correct`, `reject`, `pass` or `escalate`.
   pub action: String,
@@ -2053,17 +2056,12 @@ pub struct ReviewJob {
   pub report: Option<String>,
 }
 
-/// JobMoveAsk: the seat of one stage of a running job changed for the turn a supervisor carries now, the job named
-/// by its id or by its item; the agent is the one its harness plugin was started for, and whether that turn
-/// may move it is agency's to read.
+/// JobMoveAsk: the seat of one stage of a running job changed as a supervisor asks, the job named by its id or by
+/// its item; the agent is the one its harness plugin was started for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobMoveAsk {
   pub agent_name: String,
-  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub job_id: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2301,16 +2299,12 @@ pub struct PipelineDefaultChange {
   pub name: String,
 }
 
-/// JobStopAsk: a job a supervisor stops for the turn it carries now, by its id or by its item; the agent is the
-/// one its harness plugin was started for, and whether that turn may stop it is agency's to read.
+/// JobStopAsk: a job a supervisor stops, by its id or by its item; the agent is the one its harness plugin was
+/// started for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobStopAsk {
   pub agent_name: String,
-  /// The key of the place the calling program stands in, which its harness plugin was started for: a room's own
-  /// program names it, so the call answers for that program's turn; left out, the supervisor's main program.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub job_id: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3539,14 +3533,9 @@ pub struct RunJob {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub instruction: Option<JobInstruction>,
   /// True to take up again the item's job that stopped or failed past its first stage, from that stage, or that is
-  /// past its verification without its close, from the verification: agency reads the turn the call came from and
-  /// refuses one holding another person's message.
+  /// past its verification without its close, from the verification.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub resume: Option<bool>,
-  /// The place of the program whose turn this is; the agency's server for an agent fills it in, whatever a call
-  /// names.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub place: Option<String>,
 }
 
 /// The body that ends or stops a job.
@@ -4130,17 +4119,6 @@ pub struct ExecutionChanged {
   pub state: String,
   pub cancelled: bool,
   pub dropped: Vec<String>,
-}
-
-/// The room turn an agent's program carries now.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct TurnMark {
-  pub chat_id: i64,
-  /// Whether every new message in the turn is the owner's.
-  pub privileged: bool,
-  /// The messages the turn answers, in the order the receiver numbered them.
-  pub answers: Vec<i64>,
 }
 
 /// What one run's turn waits on, as agency's watches read it.

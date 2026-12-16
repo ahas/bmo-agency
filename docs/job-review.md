@@ -482,9 +482,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   action but `pass` 400 `bad-request`, a job
   whose work waits on the owner's question 409 `awaits-owner` for every action but `reject` and `pass` once the
   owner has answered.
-- **Who may act:** the supervisor whose harness plugin calls, carrying a turn now (409 `no-turn` otherwise), as
-  `POST /item-filings` reads it; the job need not be in the room of that turn, since a review instruction is
-  taken in whatever room the orderer reads it.
+- **Who may act:** the supervisor whose harness plugin calls, whatever its program is handling now; the job need
+  not be in the room the call came from, since a review instruction is taken in whatever room the orderer reads it.
 
 ## The owner's word
 
