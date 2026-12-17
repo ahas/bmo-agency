@@ -14,10 +14,11 @@ WorkingDirectory=%h/.local/share/bmo-agency/deploy
 ExecStart=%h/.local/share/bmo-agency/deploy/bin/llm-gateway
 Restart=always
 RestartSec=5
-# On its SIGTERM the launcher takes no new request, lets every request in hand end and then stops its
-# children itself, killing a child that hangs its own stop after the stop span (docs/own-llm.md, 「The
-# gateway」); the unit waits for the launcher however long it takes, and never escalates its stop to a kill.
-TimeoutStopSec=infinity
+# On its SIGTERM the launcher takes no new request, gives the requests in hand the drain span and lets go of
+# what still stands then, then stops its children itself, killing a child that hangs its own stop after the
+# stop span (docs/own-llm.md, 「The gateway」); this timeout is the last safeguard above the drain span and
+# the stop span together.
+TimeoutStopSec=60
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 # The launcher and the LiteLLM child it starts inherit both limits: systemd's default soft 1024 is reached
 # under a burst of connections and every new one fails with Too many open files, so open the soft limit

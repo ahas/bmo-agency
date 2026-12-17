@@ -7,10 +7,12 @@
 
 use bmo_chain::Chain;
 use std::collections::HashMap;
+use std::future::IntoFuture;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use harness_machine::card_master::{Master, MasterAddress, entry_of};
@@ -307,6 +309,13 @@ async fn main() -> ExitCode {
     .filter(|ms| *ms > 0)
     .map_or(Duration::from_secs(policy::gateway::GATEWAY.stop_seconds), Duration::from_millis);
 
+  // How long a stop lets the requests in hand go on before the rest are let go of: the policy's span, unless a
+  // check names a shorter one.
+  let drain = named("LLM_GATEWAY_DRAIN_MS")
+    .and_then(|ms| ms.parse().ok())
+    .filter(|ms| *ms > 0)
+    .map_or(Duration::from_secs(policy::gateway::GATEWAY.drain_seconds), Duration::from_millis);
+
   // Its own key is the only door every request passes, so without it the gateway does not stand at all.
   // It is read once here: the key the front checks and the one each child is handed.
   let Some(gateway_key) = read_key(&env_dir, "llm-gateway.key").filter(|key| !key.is_empty()) else {
@@ -388,21 +397,63 @@ async fn main() -> ExitCode {
     eprintln!("llm-gateway: the stop signals could not be listened for");
     return ExitCode::FAILURE;
   };
-  // A stop drains the front (docs/own-llm.md, 「The gateway」): from the signal on no connection is taken, and
-  // every request in hand ends as it would have, however long it takes, before the children are stopped.
+  // A stop drains the front within a bound (docs/own-llm.md, 「The gateway」): from the signal on no connection
+  // is taken and the background refresh stops so no new table starts, the requests in hand are given the drain
+  // span and whatever still stands then is let go of, then the children are stopped and the launcher ends.
+  // Unlike a change of table, whose old child drains every request to its end however long it takes, a stop
+  // cuts what outlasts its bound so a restart is never held open by one request.
+  let (stop_begun_tx, stop_begun_rx) = tokio::sync::watch::channel(false);
+  let refreshing_stop = refreshing.abort_handle();
   let stopped = async move {
     let named = tokio::select! {
       _ = terminate.recv() => "SIGTERM",
       _ = interrupt.recv() => "SIGINT",
     };
 
+    refreshing_stop.abort();
     println!("llm-gateway: {named}: draining the requests in hand");
+    let _ = stop_begun_tx.send(true);
   };
 
-  if let Err(fault) = bmo_app_transport::serving(listener, router(Arc::clone(&front)))
-    .with_graceful_shutdown(stopped)
-    .await
-  {
+  // Requests still in hand when the drain bound passes are let go of: their answers are never written, and the
+  // process ends them when it closes the connections as it exits.
+  let let_go = Arc::new(AtomicBool::new(false));
+  let served = {
+    let mut begun = stop_begun_rx;
+    let cut = Arc::clone(&let_go);
+    let spent = async move {
+      let _ = begun.wait_for(|begun| *begun).await;
+      tokio::time::sleep(drain).await;
+      cut.store(true, Ordering::SeqCst);
+    };
+    let app = router(Arc::clone(&front)).layer(axum::middleware::from_fn({
+      let let_go = Arc::clone(&let_go);
+      move |request: axum::extract::Request, next: axum::middleware::Next| {
+        let let_go = Arc::clone(&let_go);
+        async move {
+          let answer = next.run(request).await;
+          if let_go.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+          }
+          answer
+        }
+      }
+    }));
+    let serving = bmo_app_transport::serving(listener, app)
+      .with_graceful_shutdown(stopped)
+      .with_stop_grace(drain)
+      .into_future();
+    tokio::pin!(serving);
+    tokio::select! {
+      biased;
+      () = spent => {
+        eprintln!("llm-gateway: requests still in hand at the drain's end are let go of");
+        Ok(())
+      }
+      served = &mut serving => served,
+    }
+  };
+  if let Err(fault) = served {
     eprintln!("llm-gateway: {fault}");
   }
 

@@ -32,7 +32,9 @@ const GATEWAY_KEY: &str = "gateway-key-0123456789";
 // `whole` and holding it open with nothing more where it names `stall`, and writes down its caller going;
 // echoes every other request, the model list's and the model information routes' with each name its table
 // holds as a model of the list's `data`, named as LiteLLM names it there; answers a request carrying
-// `x-standin-busy` busy as many times as it names; holds `/held` open until the test lets it go; ends at `/die`; and writes down its stop. A
+// `x-standin-busy` busy as many times as it names; holds `/held` open until the test lets it go; holds a
+// request carrying `x-standin-before-headers` before it sends any response header and writes that down; ends at
+// `/die`; and writes down its stop. A
 // `fail-start` file beside it makes it end before it answers.
 const STANDIN: &str = r#"
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -64,6 +66,10 @@ Bun.serve({
   idleTimeout: 0,
   async fetch(request) {
     const url = new URL(request.url);
+    if (request.headers.get("x-standin-before-headers")) {
+      log({ event: "before-headers", table, path: url.pathname });
+      await new Promise(() => {});
+    }
     if (url.pathname === "/health/liveliness") return new Response("I'm alive!");
     if (url.pathname === "/die") process.exit(1);
     if (url.pathname === "/held") {
@@ -245,6 +251,9 @@ struct World {
   /// How long a child asked to end is given to end before it is killed, in place of the policy's, in
   /// milliseconds, where the test names one.
   child_stop_ms: Option<u64>,
+  /// How long a stop lets the requests in hand go on before letting the rest go, in place of the policy's, in
+  /// milliseconds, where the test names one.
+  drain_ms: Option<u64>,
   /// Whether the gateway is started through the world's `live` link, as its unit starts it through the
   /// deploy link, and told no code root.
   linked: bool,
@@ -280,6 +289,7 @@ impl World {
       stall_ms: None,
       table_wait_ms: None,
       child_stop_ms: None,
+      drain_ms: None,
       linked: false,
       beat_ms: 100,
       soft_files: None,
@@ -319,6 +329,13 @@ impl World {
   /// The world with a gateway that gives a child asked to end `ms` milliseconds before it kills it.
   fn killing_a_child_after(mut self, ms: u64) -> World {
     self.child_stop_ms = Some(ms);
+    self
+  }
+
+  /// The world with a gateway whose stop lets the requests in hand go on for `ms` milliseconds before letting
+  /// the rest go.
+  fn draining_after(mut self, ms: u64) -> World {
+    self.drain_ms = Some(ms);
     self
   }
 
@@ -422,6 +439,7 @@ impl World {
       .env_remove("LLM_GATEWAY_STALL_MS")
       .env_remove("LLM_GATEWAY_TABLE_WAIT_MS")
       .env_remove("LLM_GATEWAY_CHILD_STOP_MS")
+      .env_remove("LLM_GATEWAY_DRAIN_MS")
       .env_remove("BMO_LLM_GATEWAY_MEMBERS");
     // The account service is the world's own stand-in, named in its env file, never the one the worker's environment
     // names.
@@ -434,6 +452,9 @@ impl World {
     }
     if let Some(ms) = self.child_stop_ms {
       command.env("LLM_GATEWAY_CHILD_STOP_MS", ms.to_string());
+    }
+    if let Some(ms) = self.drain_ms {
+      command.env("LLM_GATEWAY_DRAIN_MS", ms.to_string());
     }
     command
       .args(["--port", &self.port.to_string()])
@@ -679,6 +700,32 @@ async fn read_whole(answer: hyper::Response<Incoming>) -> (u16, hyper::HeaderMap
   let (status, headers) = (answer.status().as_u16(), answer.headers().clone());
   let body = answer.into_body().collect().await.unwrap().to_bytes();
   (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// A keyed request to the gateway on `port`, its outcome left as hyper gives it: a connection closed before
+/// an answer is an error here.
+async fn try_open(
+  port: u16,
+  method: &str,
+  path: &str,
+  headers: &[(&str, &str)],
+  body: &str,
+) -> Result<hyper::Response<Incoming>, hyper::Error> {
+  let keyed = format!("Bearer {GATEWAY_KEY}");
+  let mut headers = headers.to_vec();
+  if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("authorization")) {
+    headers.push(("authorization", &keyed));
+  }
+  let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+  let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
+  tokio::spawn(connection);
+  let mut request = hyper::Request::builder().method(method).uri(path).header("host", "127.0.0.1:18030");
+  for (name, value) in headers {
+    request = request.header(name, value);
+  }
+  sender
+    .send_request(request.body(Full::new(Bytes::from(body.to_owned()))).unwrap())
+    .await
 }
 
 impl Drop for World {
@@ -1258,6 +1305,75 @@ async fn a_stopped_gateway_takes_no_new_request_and_lets_the_one_in_hand_end_bef
 
   assert_eq!(ended.code(), Some(0));
   assert!(world.events("stopped").iter().any(|entry| entry["table"] == table.as_str()));
+}
+
+// A stop gives a request that is still waiting for its response headers the drain span and then lets it go,
+// so no one request can hold a restart open while the next launcher waits to start.
+#[tokio::test]
+async fn a_stopped_gateway_lets_go_of_a_request_still_waiting_for_headers_at_the_drain_s_end() {
+  let mut world = World::new(PAIR).await.draining_after(500).start().await;
+  let table = world.serving(None).await;
+  let port = world.port;
+  let mut waiting = tokio::spawn(async move {
+    try_open(
+      port,
+      "POST",
+      "/v1/messages",
+      &[("x-standin-before-headers", "1")],
+      r#"{"model":"pair-0-1"}"#,
+    )
+    .await
+  });
+
+  until("the child to hold the request before its headers", || {
+    world.events("before-headers").iter().any(|entry| entry["table"] == table.as_str())
+  })
+  .await;
+  assert!(
+    tokio::time::timeout(Duration::from_millis(100), &mut waiting).await.is_err(),
+    "the request waiting for headers was answered before the stop"
+  );
+
+  let stopping = Instant::now();
+  world.terminate();
+
+  // Before the drain bound the gateway is still serving the request in hand.
+  tokio::time::sleep(Duration::from_millis(150)).await;
+  assert!(
+    world.gateway.as_mut().unwrap().try_wait().unwrap().is_none(),
+    "the gateway ended within the drain span"
+  );
+
+  let gateway = world.gateway.as_mut().unwrap();
+  let bound = Instant::now() + Duration::from_secs(20);
+  let ended = loop {
+    if let Some(ended) = gateway.try_wait().unwrap() {
+      break ended;
+    }
+    assert!(Instant::now() < bound, "the gateway did not end once the drain bound passed");
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  };
+  assert_eq!(ended.code(), Some(0));
+  assert!(
+    stopping.elapsed() >= Duration::from_millis(500),
+    "the gateway ended before its drain span passed"
+  );
+
+  match waiting.await.unwrap() {
+    Err(_) => {}
+    Ok(answer) => {
+      panic!("the request still waiting for headers was answered: {}", answer.status());
+    }
+  }
+
+  assert!(
+    world.said().contains("still in hand at the drain's end are let go of"),
+    "{}",
+    world.said()
+  );
+  assert!(world.events("stopped").iter().any(|entry| entry["table"] == table.as_str()));
+  assert!(!world.folder().join("status.json").exists());
+  assert!(!world.folder().join(format!("config-{table}.yaml")).exists());
 }
 
 // A backend of the test's own: it keeps every chat request it is sent and answers each with one word.

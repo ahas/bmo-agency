@@ -11,6 +11,11 @@ fn a_child_is_given_ten_seconds_to_end_before_it_is_killed() {
 }
 
 #[test]
+fn a_stop_gives_the_requests_in_hand_thirty_seconds_before_letting_them_go() {
+  assert_eq!(GATEWAY.drain_seconds, 30);
+}
+
+#[test]
 fn upstream_connections_are_bounded_per_gateway_and_per_host() {
   assert_eq!(GATEWAY.upstream_connections, 256);
   assert_eq!(GATEWAY.upstream_connections_per_host, 64);

@@ -20,6 +20,8 @@ pub struct Gateway {
   pub claude_retries: u64,
   /// How long a child asked to end is waited on before it is killed, in seconds.
   pub stop_seconds: u64,
+  /// How long a stop lets the requests in hand go on before the rest are let go of, in seconds.
+  pub drain_seconds: u64,
   /// How many upstream HTTP connections LiteLLM's child may hold open across all engines at once.
   pub upstream_connections: u64,
   /// How many upstream HTTP connections LiteLLM's child may hold open to any one engine.
