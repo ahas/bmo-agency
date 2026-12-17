@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use agency_server::door::place_run::{
-  BackgroundLine, begin_run, end_run, hand_run, person_submits, read_background, read_hooks, read_run,
-  read_status,
+  BackgroundLine, begin_run, end_run, hand_run, person_submits, push_run, read_background, read_hooks,
+  read_run, read_status,
 };
 use agency_server::verbs::agent_status::{
   Asked, CLOSED_INPUT, Ground, Refuses, add_context, agent_status, notice_mark_output, shell_guard,
@@ -598,6 +598,46 @@ fn bearers(asked: &[(Option<String>, Value)]) -> Vec<&'static str> {
 
 fn bodies(asked: &[(Option<String>, Value)]) -> Vec<Value> {
   asked.iter().map(|(_, body)| body.clone()).collect()
+}
+
+/// a stop run before the program has written down a word pushed into the send leaves the run open
+#[tokio::test]
+async fn a_stop_run_before_the_program_has_written_down_a_pushed_word_leaves_the_run_open() {
+  let hook = Hook::new();
+  let session = tempfile::tempdir().unwrap();
+  let started_at = now() - 1_000;
+  let stamped = |mut line: Value| {
+    line["timestamp"] = json!(at(now()));
+    line
+  };
+  let mut lines = vec![
+    stamped(json!({ "type": "user", "message": { "content": "the work" } })),
+    stamped(json!({ "type": "system", "subtype": "turn_duration" })),
+  ];
+  let stopped = json!({ "session_id": SESSION, "transcript_path": transcript(session.path(), &lines) });
+  let ended_at = || read_run(hook.path()).unwrap().ended_at;
+
+  begin_run(hook.path(), "job-1", "a job", started_at, BTreeMap::new()).unwrap();
+  push_run(hook.path(), true);
+  hook.call("stop", &[], &stopped).await;
+  assert_eq!(ended_at(), None, "the word is on its way");
+
+  lines.push(stamped(
+    json!({ "type": "queue-operation", "operation": "enqueue", "content": "one more" }),
+  ));
+  transcript(session.path(), &lines);
+  push_run(hook.path(), false);
+  hook.call("stop", &[], &stopped).await;
+  assert_eq!(ended_at(), None, "the record holds the word, which the round still owes");
+
+  lines.extend([
+    stamped(json!({ "type": "queue-operation", "operation": "dequeue" })),
+    stamped(json!({ "type": "user", "message": { "content": "one more" } })),
+    stamped(json!({ "type": "system", "subtype": "turn_duration" })),
+  ]);
+  transcript(session.path(), &lines);
+  hook.call("stop", &[], &stopped).await;
+  assert!(ended_at().is_some(), "nothing is owed and no word is on its way");
 }
 
 /// a word the service pushed that lands after the send's end is the round's, not a typed line

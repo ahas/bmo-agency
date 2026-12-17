@@ -8,7 +8,10 @@ use std::process::Child;
 use std::sync::Arc;
 use std::time::Duration;
 
+use agency_server::door::aside;
 use agency_server::door::liveness::Program as LiveProgram;
+use agency_server::door::place_run::{pushing_file, read_run, record_call};
+use agency_server::door::resident::AsideOutcome;
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::Ground;
@@ -434,5 +437,127 @@ async fn a_picked_up_job_send_at_the_limit_menu_hands_back_a_limit_failure() {
     agency_server::road::stopped_answering(end, "job-51").is_some(),
     "the road reads the send as stopped answering"
   );
+  assert!(!kept(scratch.db(), &run).await, "the send is no longer kept in flight");
+}
+
+// A word put into a picked-up send just before its turn ends: the stop hook run before the program has written
+// the word down closes nothing, and the mark goes once the record holds it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_put_into_a_picked_up_send_holds_its_run_open_until_the_record_holds_it() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let config = home.path().join("config");
+  std::fs::create_dir_all(config.join("herdr")).unwrap();
+
+  let herdr_model = HerdrModel::stand(config.join("herdr").join("herdr.sock"));
+  let (_workspace, pane) = herdr_model.workspace("the worker", json!(null), None);
+  herdr_model.agent_status(&pane, "working");
+  let at = |path: &Path| path.to_string_lossy().into_owned();
+  let machine = Machine::with_env(
+    [
+      ("HOME".to_owned(), at(home.path())),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("XDG_CONFIG_HOME".to_owned(), at(&config)),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+  let service = common::service(&scratch, &[]);
+  let ground =
+    Arc::new(Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr_model.socket.clone()))));
+  let place = Place::of(&ground.roots.data, "worker-1");
+  let started_at = now_ms() - 1_000;
+  let transcript = home.path().join("transcript.jsonl");
+  let session = "worker-session".to_owned();
+  let run = "job-52-1".to_owned();
+  let hook = json!({ "session_id": session, "transcript_path": at(&transcript) });
+
+  append(&transcript, &[handed("the work", now_ms())]);
+
+  let program = Program::stand();
+  let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
+  std::fs::create_dir_all(&place.path).unwrap();
+  std::fs::write(
+    place.path.join("running.json"),
+    json!({ "identity": "old", "pid": identity.pid, "birth": identity.birth, "loop": identity,
+            "starts": 1, "startedAt": started_at, "paneId": pane, "recent": [] })
+    .to_string(),
+  )
+  .unwrap();
+  std::fs::write(
+    place.path.join("run.json"),
+    json!({ "name": run, "title": "the work", "person": false, "startedAt": started_at, "endedAt": null })
+      .to_string(),
+  )
+  .unwrap();
+  append(&place.path.join("status.jsonl"), &[json!({ "at": now_ms(), "payload": {} })]);
+  record_call(&place.path, "submit", &hook, now_ms(), false, None).unwrap();
+
+  let send = InFlight {
+    session,
+    run: run.clone(),
+    key: None,
+    agent: "worker-1".to_owned(),
+    chat_id: None,
+    ledger: None,
+    job: Some(52),
+    seat: None,
+    started_at,
+  };
+
+  keep(scratch.db(), &send).await;
+
+  let waited_ground = ground.clone();
+  let waited_place = Place::of(&ground.roots.data, "worker-1");
+  let clock = send.clock();
+  let following = tokio::spawn(async move {
+    waited(&waited_ground, &waited_place, None, None, &send, clock).await;
+  });
+  let comes_to = async |what: &str, held: &dyn Fn() -> bool| {
+    for _ in 0..600 {
+      if held() {
+        return;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    panic!("{what}");
+  };
+
+  comes_to("the picked-up send listens for words", &|| aside::listens(&run)).await;
+
+  let offer = aside::offer(&run, "one more thing").expect("the send listens");
+
+  comes_to("the words are put into the program", &|| !herdr_model.prompts().is_empty()).await;
+  record_call(&place.path, "stop", &hook, now_ms(), false, None).unwrap();
+  assert_eq!(read_run(&place.path).unwrap().ended_at, None, "the word is on its way");
+
+  append(
+    &transcript,
+    &[
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
+      json!({ "type": "queue-operation", "operation": "enqueue", "content": "one more thing",
+              "timestamp": stamp(now_ms()) }),
+    ],
+  );
+  assert_eq!(offer.answer.await.unwrap(), AsideOutcome::Delivered);
+  assert!(!pushing_file(&place.path).exists(), "the record holds the word");
+
+  append(
+    &transcript,
+    &[
+      json!({ "type": "queue-operation", "operation": "dequeue", "timestamp": stamp(now_ms()) }),
+      handed("one more thing", now_ms()),
+      json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(now_ms()) }),
+    ],
+  );
+  herdr_model.agent_status(&pane, "done");
+  record_call(&place.path, "stop", &hook, now_ms(), false, None).unwrap();
+
+  tokio::time::timeout(Duration::from_secs(10), following)
+    .await
+    .expect("the picked-up send ends off its place's record")
+    .expect("the wait does not panic");
   assert!(!kept(scratch.db(), &run).await, "the send is no longer kept in flight");
 }

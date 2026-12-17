@@ -4,10 +4,11 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 
-import { beginPlaceRun, endPlaceRun, holdFlag, readHooks, readRun, readStatus, recordCall, residentEnvironment, runVariables, statusAfterSend, statusAround, runProcessEnvironment, typedFlag, typedHookSeconds, wordingHoldFlag, writePlaceSettings, type HookRecord, type StatusRecord } from "@agency/agent/agent-place";
+import { beginPlaceRun, endPlaceRun, holdFlag, pushingPending, pushPlaceRun, readHooks, readRun, readStatus, recordCall, residentEnvironment, runVariables, statusAfterSend, statusAround, runProcessEnvironment, typedFlag, typedHookSeconds, wordingHoldFlag, writePlaceSettings, type HookRecord, type StatusRecord } from "@agency/agent/agent-place";
 import { endpointPlaceSettings, readClaudeResidentSend } from "@agency/agent/claude-code";
 import { codeRoot } from "@agency/support/roots";
 import { scratchDir } from "@agency/test-support/scratch";
+import declaredRun from "@agency/policy/resident-run.toml";
 
 import type { HarnessRun } from "@agency/agent/harness";
 
@@ -125,6 +126,49 @@ describe("a send cut short by Escape", () => {
 
     endPlaceRun(place, promptCut + 6000);
     expect(readRun(place)?.endedAt).toBe(promptCut + 6000);
+  });
+});
+
+describe("a word on its way into the record", () => {
+  test("holds the bot's run open against a send's end for as long as its mark is fresh", () => {
+    const place = join(root, "pushing");
+
+    beginPlaceRun(place, "bmo-job-1", "a job", 10);
+    const before = Date.now();
+
+    pushPlaceRun(place);
+    expect(pushingPending(place, before)).toBe(true);
+    const past = Date.now() + declaredRun.submit_ms;
+
+    expect(pushingPending(place, past)).toBe(false);
+
+    for (const kind of ["stop", "failure"] as const) {
+      recordCall(place, kind, {});
+      expect(readRun(place)?.endedAt).toBeNull();
+    }
+
+    recordCall(place, "stop", {}, past);
+    expect(readRun(place)?.endedAt).toBe(past);
+
+    endPlaceRun(place);
+    expect(pushingPending(place, before)).toBe(false);
+    pushPlaceRun(place);
+    beginPlaceRun(place, "bmo-job-2", "the next", 20);
+    expect(pushingPending(place, before)).toBe(false);
+    pushPlaceRun(place);
+    pushPlaceRun(place, false);
+    expect(pushingPending(place, before)).toBe(false);
+  });
+
+  test("is no mark of a person's send, which ends with its stop", () => {
+    const place = join(root, "person-pushing");
+
+    recordCall(place, "submit", {}, 1);
+    pushPlaceRun(place);
+    expect(pushingPending(place, Date.now())).toBe(false);
+
+    recordCall(place, "stop", {}, 2);
+    expect(readRun(place)?.endedAt).toBe(2);
   });
 });
 

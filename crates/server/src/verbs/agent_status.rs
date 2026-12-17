@@ -32,8 +32,8 @@ use crate::command_reading::records::claude_launch;
 use crate::command_reading::{hook_input, hook_refusal};
 pub use crate::door::place_run::typed_submission;
 use crate::door::place_run::{
-  OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits, read_hooks,
-  read_run, record_call, record_notice, status_line, stop_hold, write_launches,
+  OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits, push_pending,
+  read_hooks, read_run, record_call, record_notice, status_line, stop_hold, write_launches,
 };
 use crate::door::record::{Notices, background_going, read_send, sends_owed};
 use crate::door::resident::program_login;
@@ -87,12 +87,19 @@ fn lines_since(payload: &Value, started_at: i64) -> Option<Vec<Value>> {
 // queued, one taken off the queue that opens a send after this one, or, read with notices joined, work put in
 // the background whose notice is still to come and opens a send of its own. The ends are counted by the hooks,
 // since the program writes its own end line after this hook may already have run. Read with notices apart,
-// a notice owes the round nothing, so only a word handed over and still queued keeps the run open.
-fn round_owes_more(place: &Path, kind: &str, payload: &Value, notices: Notices) -> bool {
+// a notice owes the round nothing, so only a word handed over and still queued keeps the run open. A word typed
+// and not yet written down owes a send too; its mark is read before the record, since it is taken back only once
+// the record holds the word.
+fn round_owes_more(place: &Path, kind: &str, payload: &Value, at: i64, notices: Notices) -> bool {
   let Some(run) = read_run(place).filter(|run| ends_send(kind) && !run.person && run.ended_at.is_none())
   else {
     return false;
   };
+
+  if push_pending(place, at) {
+    return true;
+  }
+
   let Some(lines) = lines_since(payload, run.started_at) else { return false };
   let lines = from_its_prompt(place, run.started_at, lines);
   let owed = sends_owed(&lines, notices);
@@ -504,7 +511,7 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
         kind,
         &payload,
         ground.now_ms,
-        round_owes_more(place, kind, &payload, notices),
+        round_owes_more(place, kind, &payload, ground.now_ms, notices),
         login.as_ref(),
       )
     }

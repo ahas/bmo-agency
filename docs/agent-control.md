@@ -875,7 +875,8 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   leaves the bot's run open while a word is still queued or a later send is owed, counted by the ends
   the program reported, or, read with notices joined, while work it put in the background still goes and
   its notice is still to open a send (「What a round owes, read off the record」), so the status line goes on
-  naming the run through the send that follows.
+  naming the run through the send that follows. Nor does an end close a run while a word typed into it is not
+  yet in the program's record (「Words that arrive while a send is working」).
 - **The status line is the state that is always shown.**
   - While a run is going it names the run and the time it started.
   - At rest it says the agent is resting and since when — the end of the last run — with that run
@@ -1045,9 +1046,14 @@ The owner's words:
   - any submit takes the mark away, so the next prompt is judged afresh;
   - the round reads that send as one it owes (below), and its answer goes to the round's room as the
     paragraph pushed with the word says;
+  - the program can run its end hook before it has written the word down, so the bot also marks the run as
+    pushing the word from before the keys go until the record holds it, and while that mark is no older than
+    the submit pace (`submit_ms`) a stop or a failure closes no run of the bot's;
   - a push that went in is waited on until the record holds it — queued, or submitted as a prompt —
-    or the round reads as no longer working, before the round reads its end again, so the program
-    writing it down a moment late does not end the round without it.
+    whatever the record says of the round meanwhile, so the program writing it down a moment late does not
+    end the round without it, and the next push goes in at once. The wait lasts the submit pace at most and
+    ends on an interrupt; a word the record does not hold by then has its handed mark taken back;
+  - a send picked up after a restart marks its push as pushing and waits on it the same way.
 - **A later run of the round reads the push too.** Every paragraph a push put in is carried behind
   the round's own prompt by any run of that round after the one that took it — a login moved to, a
   lost session opened again — so a run that starts the answer again answers the pushed words as

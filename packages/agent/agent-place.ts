@@ -2,6 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
+import declaredRun from "@agency/policy/resident-run.toml";
+
 import { agentVerbs } from "./verbs";
 import { dataRoot, deployedTree, PLACE_VARIABLE } from "@agency/support/roots";
 
@@ -14,8 +16,8 @@ import type { ProgramLogin } from "./program-login";
 //
 // Three files. The status readings, one line per call the program made, each with the moment it was
 // made. The hook calls, the same way. The run: the one the bot put in last, or a person's send, with
-// when it started and when it ended. Beside them, while the bot is handing its run a word, a mark
-// saying so (`handPlaceRun`).
+// when it started and when it ended. Beside them, marks while the bot is handing its run a word
+// (`handPlaceRun`) and while a word it typed is not yet in the program's record (`pushPlaceRun`).
 
 export function agentPlace(agent: string, root: string = dataRoot()): string {
   const directory = /^[a-zA-Z0-9_-]{1,64}$/.test(agent) ? agent : `h-${createHash("sha256").update(agent).digest("hex").slice(0, 16)}`;
@@ -27,6 +29,7 @@ const statusFile = (place: string) => join(place, "status.jsonl");
 const hooksFile = (place: string) => join(place, "hooks.jsonl");
 const runFile = (place: string) => join(place, "run.json");
 const handedFile = (place: string) => join(place, "handed");
+const pushingFile = (place: string) => join(place, "pushing");
 
 export const settingsFileName = "settings.json";
 
@@ -104,12 +107,14 @@ function writeRun(place: string, run: PlaceRun): void {
 // The bot names the run it is about to put in, before it puts it in, so the prompt the program takes
 // is already the bot's by the time its hook asks whose it is.
 export function beginPlaceRun(place: string, name: string, title: string, at: number = Date.now(), env: Record<string, string> = {}): void {
+  pushPlaceRun(place, false);
   writeRun(place, { name, title, person: false, startedAt: at, endedAt: null, env });
 }
 
 // The bot closes its run once it has read the send's end — the only close an interrupted send gets,
 // since an Escape fires no hook.
 export function endPlaceRun(place: string, at: number = Date.now()): void {
+  pushPlaceRun(place, false);
   const run = readRun(place);
 
   if (run !== null && run.endedAt === null) writeRun(place, { ...run, endedAt: at });
@@ -121,8 +126,31 @@ export function endPlaceRun(place: string, at: number = Date.now()): void {
 // all the same. The next submit takes the mark away; a person's send is never marked. The mark is a
 // file of its own, so the bot never writes the run while a hook may be writing its end.
 export function handPlaceRun(place: string, handing: boolean = true): void {
-  if (!handing) {
-    rmSync(handedFile(place), { force: true });
+  markBotRun(place, handedFile(place), handing);
+}
+
+// The bot marks its run as pushing a word from before the keys go until the program's record holds it: the
+// program can run the send's end hook before it has written the word down, and that end closes no run while
+// the mark is fresh.
+export function pushPlaceRun(place: string, pushing: boolean = true): void {
+  markBotRun(place, pushingFile(place), pushing);
+}
+
+// Whether a word typed into the bot's run is still on its way into the record at a moment. A mark older
+// than the wait it covers is one its door never took back, and holds nothing open.
+export function pushingPending(place: string, at: number): boolean {
+  try {
+    return at - Number.parseInt(readFileSync(pushingFile(place), "utf8"), 10) < declaredRun.submit_ms;
+  } catch {
+    return false;
+  }
+}
+
+// A mark beside the run, stamped with the moment it was made; a person's send is never marked. The mark is
+// replaced whole, so a hook reading it beside the write finds the old stamp or the new one.
+function markBotRun(place: string, mark: string, marked: boolean): void {
+  if (!marked) {
+    rmSync(mark, { force: true });
     return;
   }
 
@@ -130,7 +158,10 @@ export function handPlaceRun(place: string, handing: boolean = true): void {
 
   if (run === null || run.person) return;
 
-  writeFileSync(handedFile(place), `${Date.now()}\n`);
+  const temporary = `${mark}.${process.pid}`;
+
+  writeFileSync(temporary, `${Date.now()}\n`);
+  renameSync(temporary, mark);
 }
 
 function handedPending(place: string): boolean {
@@ -142,7 +173,8 @@ function handedPending(place: string): boolean {
 // submit the bot marked for opens its run again where a send's end had closed it, and takes the mark
 // away. A send's end, a stop or a failure, closes whatever run is going, except a
 // bot's run whose round still owes a send — a word handed to the program after its last tool call opens
-// a send of its own, and the round is not over until that send is (`keepsRun`). What the program handed
+// a send of its own, and the round is not over until that send is (`keepsRun`) — or has a word still on
+// its way into the record (`pushingPending`). What the program handed
 // over is kept whole beside the moment it arrived: this writer stands in for the hook command in tests, and
 // the records a deployment keeps are that command's, which reads them for secrets (docs/agent-control.md,
 // 「A record holds no secret」).
@@ -169,7 +201,7 @@ export function recordCall(
     writeRun(place, { name: null, title: null, person: true, startedAt: at, endedAt: null });
   } else if (kind === "submit" && run !== null && !run.person && run.endedAt !== null) {
     writeRun(place, { ...run, endedAt: null });
-  } else if (endsSend(kind) && run !== null && run.endedAt === null && !(options.keepsRun === true && !run.person)) {
+  } else if (endsSend(kind) && run !== null && run.endedAt === null && (run.person || !(options.keepsRun === true || pushingPending(place, at)))) {
     writeRun(place, { ...run, endedAt: at });
   }
 

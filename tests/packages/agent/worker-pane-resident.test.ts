@@ -1,10 +1,11 @@
 import "@agency/test-support/setup";
 
-import { mkdirSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 
-import { agentPlace, readRun, runNameOf, runProcessEnvironment } from "@agency/agent/agent-place";
+import { agentPlace, readRun, recordCall, runNameOf, runProcessEnvironment } from "@agency/agent/agent-place";
+import { transcriptPath } from "@agency/agent/cli-transcripts";
 import { Archive } from "@agency/archive/archive";
 import { addClaudeAccount, SEED_ACCOUNT_ID } from "@agency/agent/claude-account";
 import { executionCancelKey } from "@agency/agent/execution-identity";
@@ -52,7 +53,7 @@ const home = (agent: string): AgentHome => ({ agent, label: agent, head: { comma
 const send = (
   agent: string,
   socket: string,
-  options: { model?: string; resume?: boolean; name?: string; log?: RunLog; confirm?: PaneSendConfirm; env?: Record<string, string>; prompt?: string } = {},
+  options: { model?: string; resume?: boolean; name?: string; log?: RunLog; confirm?: PaneSendConfirm; env?: Record<string, string>; prompt?: string; aside?: Parameters<typeof runSendInPane>[0]["aside"] } = {},
 ) =>
   runSendInPane({
     name: options.name ?? "bmo-job-1",
@@ -67,6 +68,7 @@ const send = (
     pollMs: 5,
     log: options.log,
     confirm: options.confirm,
+    aside: options.aside,
     socket,
   });
 
@@ -188,6 +190,74 @@ describe("a standing worker's sends", () => {
       expect(ended.outcome).toBe("answered");
       expect(ended.outcome === "answered" ? ended.reply.text : "").toBe("done\n\nnoted");
       expect(notes.some((note) => note.includes("1 waiting, 2 sends owed, 2 sends ended"))).toBe(true);
+    } finally {
+      installProviderSettings(null);
+      herdr.stop();
+    }
+  }, 30_000);
+
+  // A word pushed just before the send ends is queued by the program, whose end line and Stop hook can come
+  // before the queued line (docs/agent-control.md, 「Words that arrive while a send is working」).
+  test("a word pushed as the send ends is waited for past the end line, the run held open until the record holds it", async () => {
+    const archive = await scratchArchive();
+    const agent = "pushing-worker";
+    const place = agentPlace(agent);
+    const sendEnd = { type: "system", subtype: "turn_duration" };
+    const herdr = standInHerdr("resident-push", {
+      answer: async ({ text }) => {
+        if (text.endsWith("one more thing")) return null;
+        if (text.endsWith("wrap up")) return [{ type: "queue-operation", operation: "remove" }, answerRecord({ text: "done, both taken in" }), sendEnd];
+
+        return [answerRecord({ text: "reading" })];
+      },
+      ending: [],
+      stops: (text) => text.endsWith("wrap up"),
+      after: (text) => (text.endsWith("wrap up") ? ["done"] : ["working"]),
+    });
+    const record = transcriptPath(root, sessionId);
+    const append = (line: unknown) => appendFileSync(record, `${JSON.stringify(line)}\n`);
+    const pushed: string[] = [];
+
+    installProviderSettings(archive);
+
+    try {
+      const ended = await send(agent, herdr.socket, {
+        name: "bmo-job-push",
+        aside: async (say) => {
+          if (pushed.length > 0) {
+            if (pushed.length === 1) {
+              pushed.push("wrap up");
+              await say("wrap up");
+            }
+
+            return;
+          }
+
+          pushed.push("one more thing");
+
+          let went = false;
+          const said = say("one more thing").then(() => { went = true; });
+
+          while (!herdr.asked.some((one) => one.method === "agent.prompt" && one.params.text === "one more thing")) await Bun.sleep(5);
+
+          append(sendEnd);
+          recordCall(place, "stop", {});
+          await Bun.sleep(100);
+
+          expect(went).toBe(false);
+          expect(readRun(place)?.endedAt).toBeNull();
+          expect(existsSync(join(place, "pushing"))).toBe(true);
+
+          append({ type: "queue-operation", operation: "enqueue" });
+          await said;
+
+          expect(existsSync(join(place, "pushing"))).toBe(false);
+        },
+      });
+
+      expect(pushed).toEqual(["one more thing", "wrap up"]);
+      expect(ended.outcome === "answered" ? ended.reply.text : "").toBe("done, both taken in");
+      expect(existsSync(join(place, "pushing"))).toBe(false);
     } finally {
       installProviderSettings(null);
       herdr.stop();

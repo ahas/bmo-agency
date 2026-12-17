@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use agency_server::door::place_run::*;
 use agency_server::lines::place::{FAILURE_KIND, PLACE_VARIABLE};
+use policy::resident_run::RESIDENT_RUN;
 use serde_json::Value;
 
 fn place() -> tempfile::TempDir {
@@ -44,6 +45,62 @@ fn a_run_begun_is_ended_once_and_a_person_s_send_is_never_marked_handed() {
   .unwrap();
   hand_run(dir.path(), true);
   assert!(!handed_file(dir.path()).exists());
+}
+
+#[test]
+fn a_word_on_its_way_into_the_record_holds_the_bot_s_run_open_against_a_send_s_end_for_as_long_as_its_mark_is_fresh()
+ {
+  let dir = place();
+
+  begin_run(dir.path(), "job-1", "a job", 10, BTreeMap::new()).unwrap();
+
+  let before = agency_server::now_ms();
+
+  push_run(dir.path(), true);
+  assert!(push_pending(dir.path(), before), "a mark made after the end was stamped is fresh to it");
+
+  // A mark its door never took back holds nothing once the wait it covers has passed.
+  let past = agency_server::now_ms() + RESIDENT_RUN.submit_ms as i64;
+
+  assert!(!push_pending(dir.path(), past));
+
+  for kind in ["stop", FAILURE_KIND] {
+    record_call(dir.path(), kind, &Value::Null, agency_server::now_ms(), false, None).unwrap();
+    assert_eq!(read_run(dir.path()).unwrap().ended_at, None, "{kind}");
+  }
+
+  record_call(dir.path(), "stop", &Value::Null, past, false, None).unwrap();
+  assert_eq!(read_run(dir.path()).unwrap().ended_at, Some(past));
+
+  end_run(dir.path(), past).unwrap();
+  assert!(!pushing_file(dir.path()).exists(), "the send's end takes the mark");
+
+  push_run(dir.path(), true);
+  begin_run(dir.path(), "job-2", "the next", 20, BTreeMap::new()).unwrap();
+  assert!(!pushing_file(dir.path()).exists(), "a run begun takes no mark of the one before");
+
+  push_run(dir.path(), true);
+  push_run(dir.path(), false);
+  assert!(!push_pending(dir.path(), before));
+}
+
+#[test]
+fn a_person_s_send_is_never_marked_pushing_and_ends_with_its_stop() {
+  let dir = place();
+  let person = r#"{"name":null,"title":null,"person":true,"startedAt":1,"endedAt":null}"#;
+
+  push_run(dir.path(), true);
+  assert!(!pushing_file(dir.path()).exists(), "a place naming no run is marked nothing");
+
+  begin_run(dir.path(), "job-1", "a job", 10, BTreeMap::new()).unwrap();
+  push_run(dir.path(), true);
+  std::fs::write(run_file(dir.path()), person).unwrap();
+  record_call(dir.path(), "stop", &Value::Null, agency_server::now_ms(), false, None).unwrap();
+  assert!(read_run(dir.path()).unwrap().ended_at.is_some(), "a mark left holds no person's send");
+
+  push_run(dir.path(), false);
+  push_run(dir.path(), true);
+  assert!(!pushing_file(dir.path()).exists());
 }
 
 #[test]

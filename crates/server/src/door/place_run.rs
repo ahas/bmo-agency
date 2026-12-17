@@ -1,14 +1,16 @@
 //! What an agent's place holds of the sends put into its resident program (docs/agent-control.md,
 //! 「What a resident send reads」, 「Runs and sessions in one pane」). The program writes into it through
 //! the status-line command and the hooks its settings name — one line per call in `status.jsonl` and
-//! `hooks.jsonl` — and the door writes one thing, the run it is putting in, in `run.json`, with a mark
-//! beside it while it is handing that run a word (`handed`), so the line at the foot of the program's
-//! screen can say what is going on and a hook can tell the bot's send from a person's.
+//! `hooks.jsonl` — and the door writes one thing, the run it is putting in, in `run.json`, with marks
+//! beside it while it is handing that run a word (`handed`) and while a word it typed is not yet in the
+//! program's record (`pushing`), so the line at the foot of the program's screen can say what is going on,
+//! a hook can tell the bot's send from a person's and no end closes a run a word is still on its way to.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use policy::resident_run::RESIDENT_RUN;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -21,6 +23,10 @@ pub fn run_file(place: &Path) -> PathBuf {
 
 pub fn handed_file(place: &Path) -> PathBuf {
   place.join("handed")
+}
+
+pub fn pushing_file(place: &Path) -> PathBuf {
+  place.join("pushing")
 }
 
 /// The run standing in the place: the one the bot put in last, or a person's send, which has no name of
@@ -66,6 +72,7 @@ pub fn begin_run(
   at: i64,
   env: BTreeMap<String, String>,
 ) -> std::io::Result<()> {
+  push_run(place, false);
   write_run(
     place,
     &PlaceRun {
@@ -82,6 +89,8 @@ pub fn begin_run(
 /// The bot closes its run once it has read the send's end — the only close an interrupted send gets,
 /// since an Escape fires no hook.
 pub fn end_run(place: &Path, at: i64) -> std::io::Result<()> {
+  push_run(place, false);
+
   match read_run(place) {
     Some(run) if run.ended_at.is_none() => write_run(
       place,
@@ -100,8 +109,30 @@ pub fn end_run(place: &Path, at: i64) -> std::io::Result<()> {
 /// is never marked. The mark is a file of its own, so the bot never writes the run while a hook may be
 /// writing its end.
 pub fn hand_run(place: &Path, handing: bool) {
-  if !handing {
-    let _ = std::fs::remove_file(handed_file(place));
+  mark_bot_run(place, &handed_file(place), handing);
+}
+
+/// The bot marks its run as pushing a word from before the keys go until the program's record holds it: the
+/// program can run the send's end hook before it has written the word down, and that end closes no run while
+/// the mark is fresh.
+pub fn push_run(place: &Path, pushing: bool) {
+  mark_bot_run(place, &pushing_file(place), pushing);
+}
+
+/// Whether a word typed into the bot's run is still on its way into the record at a moment. A mark older
+/// than the wait it covers is one its door never took back, and holds nothing open.
+pub fn push_pending(place: &Path, at: i64) -> bool {
+  std::fs::read_to_string(pushing_file(place))
+    .ok()
+    .and_then(|marked| marked.trim().parse::<i64>().ok())
+    .is_some_and(|marked| at - marked < RESIDENT_RUN.submit_ms as i64)
+}
+
+// A mark beside the run, stamped with the moment it was made; a person's send is never marked. The mark is
+// replaced whole, so a hook reading it beside the write finds the old stamp or the new one.
+fn mark_bot_run(place: &Path, mark: &Path, marked: bool) {
+  if !marked {
+    let _ = std::fs::remove_file(mark);
 
     return;
   }
@@ -110,7 +141,13 @@ pub fn hand_run(place: &Path, handing: bool) {
     return;
   }
 
-  let _ = std::fs::write(handed_file(place), format!("{}\n", crate::now_ms()));
+  let mut temporary = mark.as_os_str().to_owned();
+
+  temporary.push(format!(".{}", std::process::id()));
+
+  if std::fs::write(&temporary, format!("{}\n", crate::now_ms())).is_ok() {
+    let _ = std::fs::rename(&temporary, mark);
+  }
 }
 
 /// How far out of their stamps' order two of a place's lines can land: each is stamped as its call arrives
@@ -518,7 +555,8 @@ pub fn typed_line(place: &Path) -> Option<i64> {
 /// it arrived. A prompt submitted while no run of the bot's is going, and no word of the bot's is still to
 /// arrive, is a person's send; a submit the bot marked for opens its run again where a send's end had
 /// closed it, and takes the mark away. A send's end, a stop or a failure, closes whatever run is going,
-/// except a bot's run whose round still owes a send (`keeps_run`). A status reading carries the login of
+/// except a bot's run whose round still owes a send (`keeps_run`) or has a word still on its way into the
+/// record (`push_pending`, asked just before the run is written). A status reading carries the login of
 /// the program that made it.
 pub fn record_call(
   place: &Path,
@@ -574,7 +612,8 @@ pub fn record_call(
       },
     )?;
   } else if ends_send(kind)
-    && let Some(run) = run.filter(|run| run.ended_at.is_none() && !(keeps_run && !run.person))
+    && let Some(run) =
+      run.filter(|run| run.ended_at.is_none() && (run.person || !(keeps_run || push_pending(place, at))))
   {
     write_run(
       place,

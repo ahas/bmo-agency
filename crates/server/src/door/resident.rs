@@ -44,7 +44,8 @@ use super::looks::{
 use super::node_take::{NodeTake, Take};
 use super::place_run::{
   HookRecord, ProgramLogin, begin_run, end_run, foreground_rests, hand_run, hooks_file, last_stop_tasks,
-  latest_failure, program_drawn, read_hooks, read_run, run_variables, status_after_send, status_file,
+  latest_failure, program_drawn, push_run, read_hooks, read_run, run_variables, status_after_send,
+  status_file,
 };
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answer_written,
@@ -1395,6 +1396,13 @@ impl<W: Watch> Door<'_, W> {
     }
   }
 
+  // Whether the place's run is marked as pushing a word its record does not hold yet.
+  fn pushing(&self, pushing: bool) {
+    if let Some((place, _)) = &self.standing {
+      push_run(&place.path, pushing);
+    }
+  }
+
   // The failure a failed request ended the program's latest send with since a moment, where it ended so:
   // read from the standing program's place, or from the place a pane of the send's own was stood with its
   // hooks on, whose StopFailure the door otherwise never sees.
@@ -1686,10 +1694,12 @@ impl<W: Watch> Door<'_, W> {
   // making the push takes seconds more, so whether the send still works is read again just before the
   // keys go: off the place, whose stop hook closes the run at the end, and off the record. The run is
   // marked as handed the word first, so an end landing between that reading and the keys still finds
-  // the word the bot's; a push that does not go in takes the mark back, and one that does is waited on
-  // until the record holds it.
+  // the word the bot's, and as pushing it, so that end closes no run; a push that does not go in takes
+  // both marks back. One that does is waited on until the record holds it, whatever the record says of
+  // the round meanwhile: the program can write its end line before the word it queued.
   async fn push_word(&mut self, pane: &str, from: usize, text: &str) -> Result<Value, Fault> {
     self.hand(true);
+    self.pushing(true);
 
     let run = self.standing.as_ref().and_then(|(place, _)| read_run(&place.path));
     let notices = self.notices;
@@ -1712,16 +1722,30 @@ impl<W: Watch> Door<'_, W> {
     };
 
     if said.is_err() {
+      self.pushing(false);
       self.hand(false);
 
       return said;
     }
 
-    // Waited on until the record holds it, or the round no longer works and the word is the next
-    // round's.
-    while !word_written_down(self.lines(), at) && self.round_state(from) == RoundState::Working {
+    // The keys have only now gone, however long they took, so the mark's freshness runs from here.
+    self.pushing(true);
+
+    let by = tokio::time::Instant::now() + self.send.timings.submit;
+
+    while !word_written_down(self.lines(), at)
+      && self.round_state(from) != RoundState::Interrupted
+      && tokio::time::Instant::now() < by
+    {
       tokio::time::sleep(self.send.timings.poll).await;
     }
+
+    // A word the record never took has no submit coming, which would leave its mark to a person's line.
+    if !word_written_down(self.lines(), at) {
+      self.hand(false);
+    }
+
+    self.pushing(false);
 
     said
   }

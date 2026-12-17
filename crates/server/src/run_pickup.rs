@@ -28,11 +28,13 @@ use crate::door::execution::{Row, cancelled, publish_envelope};
 use crate::door::inbox::{
   State, provider_named, read_run_on, record_of, span_named, span_named_after, waiting_in_inbox,
 };
-use crate::door::place_run::{HookRecord, end_run, latest_failure, read_hooks, read_run, transcript_since};
+use crate::door::place_run::{
+  HookRecord, end_run, latest_failure, push_run, read_hooks, read_run, transcript_since,
+};
 use crate::door::record::{
   CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answer_written, answered_since,
   at_round_end, background_going, duration_ends, prompted_since, read_round, read_send, rests_on_error,
-  send_closed_since, send_coming, send_error, sends_owed, shells_left,
+  send_closed_since, send_coming, send_error, sends_owed, shells_left, word_written_down,
 };
 use crate::door::resident::{
   AsideOutcome, RestStep, RoundLook, RoundRest, kill_line, kill_looks, rest_end_line, takes_words_mid_send,
@@ -327,7 +329,7 @@ fn standing_on_hooks(place: &Place, flight: &InFlight) -> Standing {
   let Some(closed_at) = run.ended_at else {
     return Standing::Going;
   };
-  let (lines, session) = hooks_round(place, &hooks, run.started_at);
+  let (lines, session, _) = hooks_round(place, &hooks, run.started_at);
   let failure = latest_failure(&place.path, run.started_at).map(|failure| failure.failure());
 
   // The hooks close the run as the send ends, and the program's last lines can reach its transcript after them:
@@ -345,8 +347,12 @@ fn standing_on_hooks(place: &Place, flight: &InFlight) -> Standing {
 }
 
 // The round a Claude Code pane's run holds, read from the transcript its hooks name from the run's start, the
-// latest naming it the one the round is in, and the session they name.
-fn hooks_round(place: &Place, hooks: &[HookRecord], started_at: i64) -> (Vec<Value>, String) {
+// latest naming it the one the round is in, the session they name and that transcript.
+fn hooks_round(
+  place: &Place,
+  hooks: &[HookRecord],
+  started_at: i64,
+) -> (Vec<Value>, String, Option<PathBuf>) {
   let named = |key: &str| {
     hooks
       .iter()
@@ -354,12 +360,13 @@ fn hooks_round(place: &Place, hooks: &[HookRecord], started_at: i64) -> (Vec<Val
       .find_map(|hook| hook.payload.get(key).and_then(Value::as_str).map(str::to_owned))
   };
   let session = named("session_id").unwrap_or_default();
-  let lines = named("transcript_path")
-    .map(|transcript| transcript_here(place, &transcript, &session))
-    .and_then(|transcript| transcript_since(&transcript, started_at))
+  let transcript = named("transcript_path").map(|named| transcript_here(place, &named, &session));
+  let lines = transcript
+    .as_deref()
+    .and_then(|transcript| transcript_since(transcript, started_at))
     .unwrap_or_default();
 
-  (lines, session)
+  (lines, session, transcript)
 }
 
 // How the line a place's program stands on reads its background work's notices.
@@ -410,6 +417,7 @@ pub fn hook_round_end(
     started_at,
     lines,
     notices,
+    ..
   }) = round.filter(|_| span_named(&record_of(&place.path).1, &flight.run).is_none())
   else {
     *rest = RoundRest::default();
@@ -448,11 +456,13 @@ pub fn hook_round_end(
 }
 
 /// The round a picked-up send stands in, read off its place's hooks once a look and handed to every reading of
-/// that look: when its run opened, the lines its round holds and how its notices come back.
+/// that look: when its run opened, the lines its round holds, the transcript they were read from and how its
+/// notices come back.
 #[derive(Clone, Debug)]
 pub struct HookedRound {
   pub started_at: i64,
   pub lines: Vec<Value>,
+  pub transcript: Option<PathBuf>,
   pub notices: Notices,
 }
 
@@ -470,11 +480,12 @@ pub fn hooked_round(place: &Place, flight: &InFlight) -> Option<HookedRound> {
     !run.person && run.ended_at.is_none() && run.name.as_deref() == Some(flight.run.as_str())
   })?;
   let hooks = read_hooks(&place.path, run.started_at);
-  let (lines, _) = hooks_round(place, &hooks, run.started_at);
+  let (lines, _, transcript) = hooks_round(place, &hooks, run.started_at);
 
   Some(HookedRound {
     started_at: run.started_at,
     lines,
+    transcript,
     notices: notices_of(place),
   })
 }
@@ -1879,6 +1890,12 @@ async fn took_words(
   }
 
   let Some(offered) = listening.take() else { return };
+
+  // Only an open run of this send is marked: the place can stand on another's.
+  if round.is_some() {
+    push_run(&place.path, true);
+  }
+
   let outcome = match herdr
     .call("agent.prompt", json!({ "target": target, "text": offered.words }), None)
     .await
@@ -1888,7 +1905,32 @@ async fn took_words(
     Err(_) => AsideOutcome::Refused,
   };
 
+  if let Some(round) = round {
+    if matches!(outcome, AsideOutcome::Delivered) {
+      // The keys have only now gone, so the mark's freshness runs from here.
+      push_run(&place.path, true);
+      written_down(round).await;
+    }
+
+    push_run(&place.path, false);
+  }
+
   listening.said(offered, outcome);
+}
+
+// Waits, within the submit pace, until the round's transcript holds a word pushed after the lines it was read
+// with, so the program's end hook finds either the push's mark or the word.
+async fn written_down(round: &HookedRound) {
+  let Some(transcript) = &round.transcript else { return };
+  let by = tokio::time::Instant::now() + Duration::from_millis(RESIDENT_RUN.submit_ms);
+  let written = || {
+    transcript_since(transcript, round.started_at)
+      .is_some_and(|lines| word_written_down(&lines, round.lines.len()))
+  };
+
+  while !written() && tokio::time::Instant::now() < by {
+    tokio::time::sleep(Duration::from_millis(RESIDENT_RUN.poll_ms)).await;
+  }
 }
 
 /// The program whose process tree a picked-up send's calls are read in: the pane's own program where the

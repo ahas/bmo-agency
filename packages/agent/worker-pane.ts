@@ -34,7 +34,7 @@ import { transcriptRecords } from "./transcript-tail";
 
 import { herdrCall, isBlocked } from "./herdr";
 import { closePane, openPane, relabelHome, stopInstruction, type AgentHome } from "./herdr-run";
-import { agentPlace, beginPlaceRun, endPlaceRun, endsSend, handPlaceRun, readHooks, readRun, residentEnvironment, runVariables, statusAfterSend } from "./agent-place";
+import { agentPlace, beginPlaceRun, endPlaceRun, endsSend, handPlaceRun, pushPlaceRun, readHooks, readRun, residentEnvironment, runVariables, statusAfterSend } from "./agent-place";
 import type { ProcessIdentity } from "./agent-host";
 import { interruptProgram, placeAlive, programAlive, programDrawn, readRunning, standResident, type ResidentProgram, type RunningProgram } from "./resident-pane";
 import { commandDigest } from "./resident";
@@ -439,14 +439,14 @@ export function closesOnEnd(records: readonly TranscriptRecord[]): boolean {
 export const sendEndedCode = "send_ended";
 
 // Waits until the record holds a word pushed at the point it stood — queued by a working send, or
-// submitted straight as a prompt by a program at rest — or until `over` says the send it was pushed into
-// has ended, after which the word belongs to the next send.
-async function wordWrittenDown(path: string, from: number, timing: { over: () => boolean; everyMs: number }): Promise<void> {
+// submitted straight as a prompt by a program at rest — or until `givenUp` says to wait no longer, and
+// answers whether the record holds it.
+async function wordWrittenDown(path: string, from: number, timing: { givenUp: () => boolean; everyMs: number }): Promise<boolean> {
   for (;;) {
     const records = lines(path);
 
-    if (promptedSince(records, from) || records.slice(from).some((record) => record.type === "queue-operation" && record.operation === "enqueue")) return;
-    if (timing.over()) return;
+    if (promptedSince(records, from) || records.slice(from).some((record) => record.type === "queue-operation" && record.operation === "enqueue")) return true;
+    if (timing.givenUp()) return false;
 
     await Bun.sleep(timing.everyMs);
   }
@@ -1071,10 +1071,14 @@ export async function runSendInPane(options: {
     // seconds more, so whether the send still works is read again just before the keys go: off the
     // place, whose stop hook closes the run at the end, and off the record. The run is marked as
     // handed the word first, so an end landing between that reading and the keys still finds the
-    // word the bot's; a push that does not go in takes the mark back. One that does is waited on
-    // until the record holds it, so the round does not read its end without it.
+    // word the bot's, and as pushing it, so that end closes no run; a push that does not go in takes
+    // both marks back. One that does is waited on until the record holds it, whatever the record says
+    // of the round meanwhile: the program can write its end line before the word it queued.
     const pushWord = async (text: string): Promise<HerdrAnswer<unknown>> => {
-      if (resident !== null) handPlaceRun(resident.place);
+      if (resident !== null) {
+        handPlaceRun(resident.place);
+        pushPlaceRun(resident.place);
+      }
 
       const run = resident === null ? null : readRun(resident.place);
       const over = (run !== null && (run.person || run.endedAt !== null)) || residentReading(lines(path).slice(from), execution).state !== "working";
@@ -1082,12 +1086,26 @@ export async function runSendInPane(options: {
       const said: HerdrAnswer<unknown> = over ? { ok: false, error: { code: sendEndedCode, message: "the send ended before the words could go in" } } : await promptWithLead(pane, lead, text, where);
 
       if (!said.ok) {
-        if (resident !== null) handPlaceRun(resident.place, false);
+        if (resident !== null) {
+          pushPlaceRun(resident.place, false);
+          handPlaceRun(resident.place, false);
+        }
 
         return said;
       }
 
-      await wordWrittenDown(path, at, { over: () => residentReading(lines(path).slice(from), execution).state !== "working", everyMs });
+      // The keys have only now gone, however long they took, so the mark's freshness runs from here.
+      if (resident !== null) pushPlaceRun(resident.place);
+
+      const by = Date.now() + (options.submitMs ?? submitMs);
+      const givenUp = () => Date.now() >= by || residentReading(lines(path).slice(from), execution).state === "interrupted";
+      const written = await wordWrittenDown(path, at, { givenUp, everyMs });
+
+      if (resident !== null) {
+        // A word the record never took has no submit coming, which would leave its mark to a person's line.
+        if (!written) handPlaceRun(resident.place, false);
+        pushPlaceRun(resident.place, false);
+      }
 
       return said;
     };

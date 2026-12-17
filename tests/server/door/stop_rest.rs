@@ -11,10 +11,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use agency_server::door::aside;
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
-use agency_server::door::place_run::record_call;
-use agency_server::door::resident::{Ending, ResidentRun, Seat, Timings, Watch, missing_paths};
+use agency_server::door::place_run::{handed_file, pushing_file, read_run, record_call};
+use agency_server::door::resident::{
+  AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, missing_paths,
+};
 use agency_server::door::stand::Interrupt;
 use agency_server::lines::place::{FAILURE_KIND, Place};
 use agency_server::places::Ground;
@@ -633,6 +636,107 @@ async fn a_job_stopped_while_it_works_is_cut_at_once_with_the_surface_interrupt(
     stage.herdr.keys()
   );
   assert_eq!(stage.herdr.prompts().len(), 1, "no stop's words go in: {:?}", stage.herdr.prompts());
+}
+
+// A condition the door or the stand-in comes to, waited on within a bound.
+async fn comes_to(what: &str, held: impl Fn() -> bool) {
+  for _ in 0..600 {
+    if held() {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(10)).await;
+  }
+
+  panic!("{what}");
+}
+
+// Words offered to the send and typed into its program, their outcome still to be answered.
+async fn pushed(
+  herdr: &HerdrModel,
+  run: &str,
+  words: &str,
+) -> tokio::sync::oneshot::Receiver<AsideOutcome> {
+  let before = herdr.prompts().len();
+
+  comes_to("the door listens for the send's words", || aside::listens(run)).await;
+
+  let offer = aside::offer(run, words).expect("the door listens");
+
+  comes_to("the words are typed into the program", || herdr.prompts().len() > before).await;
+  offer.answer
+}
+
+// A word pushed just before the send ends is queued by the program, whose end line and stop hook can come before
+// the queued line: the run stays open and the door waits for the word, so the next push goes in too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_holds_it() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let mut stage = standing_stage("push-end-46").await;
+  // The wait a word the record never takes is given.
+  stage.send.timings.submit = Duration::from_secs(2);
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let place = Place::of(&stage.ground.roots.data, "worker-push-end-46").path;
+  let writing = tokio::spawn(async move {
+    let ended_at = || read_run(&place).expect("the send's run").ended_at;
+
+    comes_to("the send's prompt goes in", || !herdr.prompts().is_empty()).await;
+    herdr.agent_status(&pane, "working");
+    append(&record, &[handed("the work"), answer("Reading the code first.")]);
+
+    let mut first = pushed(&herdr, &run, "one more thing").await;
+
+    append(&record, &[send_end()]);
+    record_call(&place, "stop", &Value::Null, agency_server::now_ms(), false, None).unwrap();
+    assert_eq!(ended_at(), None, "the stop run before the word is written down closes nothing");
+    assert!(
+      tokio::time::timeout(Duration::from_millis(150), &mut first).await.is_err(),
+      "the door waits for the word past the send's end line"
+    );
+
+    append(&record, &[queued("enqueue", "one more thing")]);
+    assert_eq!(first.await.unwrap(), AsideOutcome::Delivered);
+    assert!(!pushing_file(&place).exists(), "the record holds the word");
+
+    let second = pushed(&herdr, &run, "and another").await;
+
+    append(&record, &[queued("enqueue", "and another")]);
+    assert_eq!(second.await.unwrap(), AsideOutcome::Delivered);
+
+    let unwritten = pushed(&herdr, &run, "never written down").await;
+
+    assert_eq!(unwritten.await.unwrap(), AsideOutcome::Delivered);
+    assert!(
+      !pushing_file(&place).exists() && !handed_file(&place).exists(),
+      "both marks are taken back"
+    );
+
+    append(
+      &record,
+      &[
+        queued("dequeue", ""),
+        queued("dequeue", ""),
+        handed("one more thing"),
+        handed("and another"),
+        answer("Done, both taken in."),
+        send_end(),
+      ],
+    );
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the send answers: {ended:?}")
+  };
+
+  assert_eq!(reply.text, "Done, both taken in.");
 }
 
 // "an interrupt of a job's working send cuts that send with the surface's interrupt and puts no stop's words in"
