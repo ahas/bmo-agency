@@ -178,8 +178,9 @@
 - **A job starts on a branch of its own, fresh from the remote's main** (「A job's own branch」). A support worktree is
   made at the launch from main, detached, and set up, its last job's end having taken the earlier one away (「A
   support checkout after its job」); one still standing at a launch — its taking away failed, or it stands beside its
-  base from before the folders moved — is brought up to main where nothing is open in it, and otherwise handed as it
-  stands, the failure said on the error stream. It is then put on the job's branch. Past that agency moves no branch
+  base from before the folders moved — is brought up to main where it stands detached with nothing open in it, and
+  otherwise handed as it stands, a failure said on the error stream. One standing on a branch is never brought up, so a
+  job keeps its branch from stage to stage. It is then put on the job's branch. Past that agency moves no branch
   in it while the job holds it: what the job commits stays on its branch until its close lands it (「Landing on
   main」).
 - **Main is the branch the base checkout stands on,** read off the base checkout — the one the
@@ -214,6 +215,9 @@
   from the base's main. A fetch that fails or hangs is said on the error stream and the branch is cut from what git
   last knew. The branch follows no remote
   branch, and main is written down beside it in the repository's git config.
+- **A detached commit main lacks is carried onto the job's branch:** where a checkout stands detached at a commit the
+  base's main does not hold, the branch is made there, or moved there where the commit carries on from it. A branch it
+  does not carry on from leaves the checkout as it stands, said on the error stream for the job's own checkout.
 - **The setup runs on the fresh branch:** the submodules brought to their pins, then the repository's
   `worktree:setup` script where its `package.json` names one, and otherwise its testbed declaration's `[test]
   setup` through `bmo-testbed setup`, within `setup_seconds`, with the ready mark the job's own change check reads,

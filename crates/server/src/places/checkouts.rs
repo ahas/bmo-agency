@@ -73,9 +73,10 @@ async fn support_row(ground: &Ground, worker: &str) -> Result<Option<(AgentRow, 
 /// A support checkout made where it is missing, before its program is stood: a worktree detached at its base
 /// checkout's main branch, the submodules first and the repository's own setup after them, or an empty folder
 /// where the base is no git checkout. What an earlier job that has ended left in it is cleared first (「A support
-/// checkout after its job」), and a worktree standing is then brought up to main where nothing in it is open —
-/// no tracked change, and no commit main does not hold — and left as it stands otherwise. A base, an umbrella's
-/// support checkout, which is the umbrella's own folder, and one on a node are left as they are.
+/// checkout after its job」), and a worktree standing detached is then brought up to main where nothing in it is
+/// open — no tracked change, and no commit main does not hold — and left as it stands otherwise, as one standing on
+/// a branch always is. A base, an umbrella's support checkout, which is the umbrella's own folder, and one on a node
+/// are left as they are.
 pub async fn ensure_support_checkout(ground: &Ground, worker: &str) -> Result<(), String> {
   let Some((row, base)) = support_row(ground, worker).await? else { return Ok(()) };
   let Some(cwd) = row.cwd.as_deref().filter(|cwd| !cwd.is_empty()) else { return Ok(()) };
@@ -191,10 +192,15 @@ pub async fn put_job_on_branch(ground: &Ground, worker: &str, item: i64) -> Resu
   Ok(())
 }
 
-/// A standing support worktree put on its base's main, detached, and set up again, where nothing in it is open:
-/// no tracked file changed, and its `HEAD` a commit main holds, so no job's work stands only there. One holding
-/// anything open, or already at main, is left as it stands; a setup that fails says why.
+/// A detached support worktree put on its base's main, still detached, and set up again, where nothing in it is
+/// open: no tracked file changed, and its `HEAD` a commit main holds, so no job's work stands only there. One
+/// standing on a branch, holding anything open, or already at main is left as it stands; a setup that fails says why.
 pub fn bring_up(base: &str, cwd: &str, installers: &Installers) -> Result<(), String> {
+  // A job stands on its branch between its stages, and detached there its next commit would be on none.
+  if super::loan_branch::standing_branch(cwd).is_some() {
+    return Ok(());
+  }
+
   let main = main_branch(base);
   let (Ok(head), Ok(tip)) = (git_at(cwd, &["rev-parse", "HEAD"]), git_at(base, &["rev-parse", &main]))
   else {

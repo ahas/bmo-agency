@@ -194,3 +194,29 @@ fn a_standing_support_worktree_is_brought_up_to_main_only_where_nothing_in_it_is
   );
   assert_eq!(std::fs::read_to_string(open.join("file.txt")).unwrap(), "changed\n");
 }
+
+#[test]
+fn a_worktree_standing_on_a_branch_is_not_brought_up_to_main() {
+  let home = tempfile::tempdir().unwrap();
+  let repo = home.path().join("repo");
+  let place = home.path().join("repo-w2");
+
+  git(&["init", "-q", "-b", "main", &at(&repo)]);
+  git(&["-C", &at(&repo), "commit", "-q", "--allow-empty", "-m", "start"]);
+  git(&["-C", &at(&repo), "worktree", "add", "-q", "-b", "work/7", &at(&place), "main"]);
+
+  let before = git(&["-C", &at(&place), "rev-parse", "HEAD"]);
+
+  git(&["-C", &at(&repo), "commit", "-q", "--allow-empty", "-m", "landed"]);
+
+  let installers = Installers {
+    bun: "bun".to_owned(),
+    testbed: "bmo-testbed".to_owned(),
+    data_root: home.path().join("data"),
+  };
+
+  bring_up(&at(&repo), &at(&place), &installers).unwrap();
+
+  assert_eq!(git(&["-C", &at(&place), "symbolic-ref", "--short", "HEAD"]), "work/7");
+  assert_eq!(git(&["-C", &at(&place), "rev-parse", "HEAD"]), before);
+}

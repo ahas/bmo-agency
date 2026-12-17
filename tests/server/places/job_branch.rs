@@ -142,6 +142,48 @@ fn a_branch_a_close_landed_is_deleted_as_the_checkout_moves_on_and_one_still_ope
 }
 
 #[test]
+fn a_commit_on_a_detached_head_is_carried_onto_the_job_s_branch() {
+  let home = tempfile::tempdir().unwrap();
+  let repository = repository(home.path());
+  let tools = installers(home.path(), 0);
+  let commit_detached = |message: &str| {
+    git(&["-C", &repository.worktree, "checkout", "-q", "--detach"]);
+    git(&["-C", &repository.worktree, "commit", "-q", "--allow-empty", "-m", message]);
+
+    git(&["-C", &repository.worktree, "rev-parse", "HEAD"])
+  };
+
+  put_on_branch(&repository.worktree, &repository.base, "work/7", &tools).unwrap();
+
+  let ahead = commit_detached("the job's work");
+
+  assert!(put_on_branch(&repository.worktree, &repository.base, "work/7", &tools).unwrap());
+  assert_eq!(standing_branch(&repository.worktree).as_deref(), Some("work/7"));
+  assert_eq!(
+    git(&["-C", &repository.base, "rev-parse", "work/7"]),
+    ahead,
+    "the branch moved up to it"
+  );
+
+  let other = commit_detached("more work");
+
+  assert!(put_on_branch(&repository.worktree, &repository.base, "work/8", &tools).unwrap());
+  assert_eq!(standing_branch(&repository.worktree).as_deref(), Some("work/8"));
+  assert_eq!(git(&["-C", &repository.base, "rev-parse", "work/8"]), other, "the branch is made there");
+  assert_eq!(git(&["-C", &repository.base, "config", "--get", "branch.work/8.bmo-main"]), "main");
+
+  git(&["-C", &repository.worktree, "checkout", "-q", "--detach", "main"]);
+
+  let aside = commit_detached("work beside the branch");
+  let refused = put_on_branch(&repository.worktree, &repository.base, "work/7", &tools)
+    .expect_err("a branch the HEAD does not carry on from is not moved");
+
+  assert!(refused.contains(&aside) && refused.contains(&ahead), "{refused}");
+  assert_eq!(git(&["-C", &repository.worktree, "rev-parse", "HEAD"]), aside);
+  assert_eq!(git(&["-C", &repository.base, "rev-parse", "work/7"]), ahead);
+}
+
+#[test]
 fn the_declared_setup_runs_where_no_script_is_named_and_only_its_failing_line_fails_the_move() {
   let home = tempfile::tempdir().unwrap();
   let repository = repository(home.path());

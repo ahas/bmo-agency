@@ -68,7 +68,9 @@ pub fn open_on_main(cwd: &str, base: &str) -> bool {
 /// branch other than main and the job's parked onto that branch, which is then deleted where main already holds
 /// all of it; the job's branch checked out where it exists, and otherwise cut from the remote's main fetched just
 /// before, with main written beside it in the repository's git config; and the repository's setup run where the
-/// branch moved. Main is read off `base`, the repository's base checkout. Answers whether the checkout moved.
+/// branch moved. A detached `HEAD` holding a commit main lacks is instead carried onto the job's branch, which is
+/// made or moved there; a branch that `HEAD` does not carry on from fails the move, the checkout left as it stands.
+/// Main is read off `base`, the repository's base checkout. Answers whether the checkout moved.
 pub fn put_on_branch(cwd: &str, base: &str, branch: &str, installers: &Installers) -> Result<bool, String> {
   let standing = standing_branch(cwd);
 
@@ -77,13 +79,20 @@ pub fn put_on_branch(cwd: &str, base: &str, branch: &str, installers: &Installer
   }
 
   let main = main_branch(base);
+  let detached_ahead = standing.is_none() && {
+    let tip = git_at(base, &["rev-parse", &main])?;
+
+    git_at(cwd, &["merge-base", "--is-ancestor", "HEAD", &tip]).is_err()
+  };
   let left = standing.filter(|other| *other != main);
 
   if let Some(other) = left.as_deref() {
     park(cwd, other)?;
   }
 
-  let moved = if branch_exists(cwd, branch) {
+  let moved = if detached_ahead {
+    carry(cwd, branch, &main)
+  } else if branch_exists(cwd, branch) {
     git_at(cwd, &["switch", "--quiet", branch])
   } else {
     let from = start_point(base, &main);
@@ -101,6 +110,26 @@ pub fn put_on_branch(cwd: &str, base: &str, branch: &str, installers: &Installer
   set_up(Path::new(cwd), installers, false)?;
 
   Ok(true)
+}
+
+// The job's branch made at a detached `HEAD`, or moved up to it, so no commit there is left on no branch.
+fn carry(cwd: &str, branch: &str, main: &str) -> Result<String, String> {
+  if !branch_exists(cwd, branch) {
+    git_at(cwd, &["switch", "--quiet", "--create", branch])?;
+
+    return git_at(cwd, &["config", &format!("branch.{branch}.bmo-main"), main]);
+  }
+
+  let tip = format!("refs/heads/{branch}");
+
+  if git_at(cwd, &["merge-base", "--is-ancestor", &tip, "HEAD"]).is_err() {
+    let head = git_at(cwd, &["rev-parse", "HEAD"])?;
+    let held = git_at(cwd, &["rev-parse", &tip])?;
+
+    return Err(format!("its detached HEAD {head} does not carry on from {branch} at {held}"));
+  }
+
+  git_at(cwd, &["switch", "--quiet", "--force-create", branch])
 }
 
 // The commit a job's new branch is cut from: the remote's main, fetched first within the policy's
