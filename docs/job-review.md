@@ -275,6 +275,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `open` phase of the item's record of closes, and only the caller the settings mark as supervising writes it:
   a job's own close merges nothing that no examination passed, whatever the job's own plan or its worker says
   (the job service's `docs/api.md`, 「Where its closes stand」).
+- **A commit a word named is owed even where its checkout has left it.** The heads each word names are kept per
+  repository until a close is handed them or the job ends; one that main lacks and the checkout's head does not
+  hold is permitted in the head's place, the checkout fast-forwarded to it where it is clean and stands behind it.
+  A head with no commit of its own never takes the place of a kept one main lacks.
 - **Where the job holds nothing its mains do not, no close is owed and the verifier's report is the final one.**
   A pass reaching the close over checkouts that hold no commit their main branch does not — a job that only
   verified or read the live system, or that changed nothing — owes no close send and waits for none, so no job
