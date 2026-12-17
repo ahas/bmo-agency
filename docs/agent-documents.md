@@ -134,8 +134,10 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   grammar of the lines a turn is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
   system is `[tag][room:…][whisper][again][time:…]: one English line`, and a line opening at column 0 on `[` is
   always the system's, never the words'); how the session answers, through `say` alone, with its reply, naming,
-  attachment and silence rules; what each tag and verb calls for, one row each; what it reads when its window has
-  been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
+  attachment and silence rules; that it says one short line when work begins, one more while the work runs long,
+  and one before and one after a long command run in the background; what each tag and verb calls for, one row
+  each, with a job's end and a deployment reported where the memory attached to the item says; what it reads
+  when its window has been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
   marker: silence is a turn that calls no tool. The owner's paragraph follows it, naming the owner by every user number the receiver's `GET /owner` answers in `senders`, one for each messenger account of his, and the gate's reading of the
   supervisor's brain stands last under its own heading; each is left out, and said in the log, where its peer
   cannot answer. A supervisor of the pieces shape takes the same page after its frame, with the same paragraph.
@@ -193,10 +195,9 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **The rulebooks the role carries hold rules, never past cases:** a rulebook states what an answer
   is, and no example answer or account of a turn that went wrong stands in one, since an example becomes
   the agent's own phrasing.
-- **What the agent says of an item it says in the room the item was asked in,** the room its `scope` or
-  `roomId` names, and in the owner's private room only for an item that names none. A run's end is relayed
-  there in a few lines: its outcome, the commit or artefact it left, and one line of what it left out; the
-  worker's report stays whole on the item, where the console shows it, and is never pasted into the room.
+- **What the agent says of an item it says where the memory attached to the item directs.** A run's end is
+  relayed there in a few lines: its outcome, the commit or artefact it left, and one line of what it left out;
+  the worker's report stays whole on the item, where the console shows it, and is never pasted into the room.
 - **The persona's voice holds in every round.** The persona sets how the agent speaks to each person,
   the owner included, and the header it stands under says that voice holds for every message the agent
   sends, a report or what a run came to among them; the role never frames a round's answer as a report

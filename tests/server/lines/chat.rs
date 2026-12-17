@@ -319,6 +319,33 @@ fn the_room_hears_what_the_agent_will_do_and_never_which_tool_does_it() {
   assert!(page.contains("no tool, server, search, translator or gate named"), "{page}");
 }
 
+// A supervisor speaks when work starts, while it runs long, and around a long command in the background; where a
+// job's end or a deployment is reported is the memory attached to the item, not a room fixed by the page.
+#[test]
+fn the_page_asks_for_progress_lines_and_leaves_the_reporting_place_to_the_items_memory() {
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+  let answering = page.find("# Answering").unwrap();
+  let language = page.find("\nLanguage:").unwrap();
+
+  for said in [
+    "when you start, say one short line in the room that asked",
+    "if it takes long, say one more line as it goes",
+    "for a long command, say one line before running it in the background and one when it ends",
+  ] {
+    let at = page.find(said).unwrap_or_else(|| panic!("{said}: {page}"));
+    assert!(at > answering && at < language, "{said} is outside the answering rules: {page}");
+  }
+
+  for said in [
+    "relay in a few lines where the memory attached to the item says to report",
+    "say once where the memory attached to the item says to report what went live and what waits",
+  ] {
+    assert!(page.contains(said), "{said}: {page}");
+  }
+  assert!(!page.contains("in the item's room"), "{page}");
+  assert!(!page.contains("say once in the room"), "{page}");
+}
+
 // An answer goes out plain unless the room moved past the message it answers, and a joined answer names no
 // message.
 #[test]
