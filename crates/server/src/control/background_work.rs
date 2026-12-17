@@ -1,18 +1,23 @@
 //! A supervisor's background work as room state (docs/api.md, 「background-work」): what every supervisor's
 //! program still runs after the send that launched it, read from the background records as they stand; one task
-//! of it stopped outside any send, and what one task has written.
+//! of it stopped outside any send, what one task has written, and a subagent's record as log lines.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
-use bmo_agency_client::BackgroundWorkStopAsk;
+use bmo_agency_client::{AgentLogPage, BackgroundWorkStopAsk, LogLine};
 use policy::background_work::BACKGROUND_WORK;
-use serde_json::json;
+use serde_json::{Value, json};
 
+use super::run_log::PAGE;
 use super::{Call, Refused, Route, answer};
+use crate::access::Acting;
 use crate::background_tasks::{
-  OutputRefused, StopRefused, Want, programs_temp_root, read_output, stop_task,
+  Cursor, LinesRefused, OutputRefused, StopRefused, Want, programs_temp_root, read_lines, read_output,
+  stop_task,
 };
-use crate::watches::background_work::running_work;
+use crate::organisation::resources::{Reach, chain};
+use crate::run_ledger;
+use crate::watches::background_work::{find_task, running_work};
 
 /// The background work still running, of one room where the call names one.
 pub struct BackgroundWorkList;
@@ -44,6 +49,20 @@ fn task_of(call: &Call) -> Result<String, Refused> {
     .param("task")
     .map(str::to_owned)
     .ok_or_else(|| Refused::new(StatusCode::BAD_REQUEST, "the path names a task").with_code("bad-request"))
+}
+
+fn bad_query(why: impl Into<String>, field: &str) -> Refused {
+  Refused::new(StatusCode::BAD_REQUEST, why).with_code("bad-request").with_field(field)
+}
+
+fn unlaunched(task: &str) -> Refused {
+  Refused::new(StatusCode::NOT_FOUND, format!("no background record launched a task {task}"))
+    .with_code("not-found")
+}
+
+fn unreachable_output(task: &str) -> Refused {
+  Refused::new(StatusCode::NOT_FOUND, format!("the output of task {task} cannot be reached from here"))
+    .with_code("no-output")
 }
 
 /// One task still running stopped, with whatever its stop cannot leave running.
@@ -93,41 +112,136 @@ impl Route for BackgroundWorkOutputRead {
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let task = task_of(&call)?;
-    let bad = |why: &str, field: &str| {
-      Refused::new(StatusCode::BAD_REQUEST, why.to_owned())
-        .with_code("bad-request")
-        .with_field(field)
-    };
     let all = match call.query("all").as_deref().map(str::trim) {
       None | Some("false") => false,
       Some("true") => true,
-      Some(_) => return Err(bad("all is true or false", "all")),
+      Some(_) => return Err(bad_query("all is true or false", "all")),
     };
     let lines = match call.query("lines") {
       None => BACKGROUND_WORK.output_lines,
       Some(lines) => lines
         .trim()
         .parse::<i64>()
-        .map_err(|_| bad("lines is a whole number", "lines"))?
+        .map_err(|_| bad_query("lines is a whole number", "lines"))?
         .clamp(1, BACKGROUND_WORK.output_most_lines as i64) as usize,
     };
     let want = if all { Want::All } else { Want::Last(lines) };
 
     match read_output(&call.data_root(), &programs_temp_root(), &task, want) {
       Ok(output) => Ok(answer(StatusCode::OK, json!(output))),
-      Err(OutputRefused::NotFound) => Err(
-        Refused::new(StatusCode::NOT_FOUND, format!("no background record launched a task {task}"))
-          .with_code("not-found"),
-      ),
-      Err(OutputRefused::NoOutput) => Err(
-        Refused::new(
-          StatusCode::NOT_FOUND,
-          format!("the output of task {task} cannot be reached from here"),
-        )
-        .with_code("no-output"),
-      ),
+      Err(OutputRefused::NotFound) => Err(unlaunched(&task)),
+      Err(OutputRefused::NoOutput) => Err(unreachable_output(&task)),
     }
   }
 }
 
 crate::moved!(BackgroundWorkOutputRead);
+
+// Which lines a read of a subagent's record asks for, and how many at most, as the agent log's query says it.
+fn page_of(call: &Call) -> Result<(Option<Cursor>, usize), Refused> {
+  let number = |field: &str| {
+    call
+      .query(field)
+      .map(|value| {
+        value
+          .trim()
+          .parse::<i64>()
+          .map_err(|_| bad_query(format!("{field} is a whole number"), field))
+      })
+      .transpose()
+  };
+  let cursor = match (number("before")?, number("after")?) {
+    (Some(_), Some(_)) => return Err(bad_query("before and after are not given together", "before")),
+    (Some(before), None) => Some(Cursor::Before(before)),
+    (None, Some(after)) => Some(Cursor::After(after)),
+    (None, None) => None,
+  };
+  let limit = number("limit")?.unwrap_or(PAGE).clamp(1, PAGE) as usize;
+
+  Ok((cursor, limit))
+}
+
+/// A subagent's own record as log lines, in the shape and by the paging of one agent's log.
+pub struct BackgroundWorkLinesRead;
+
+impl Route for BackgroundWorkLinesRead {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/background-work/{task}/lines";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let task = task_of(&call)?;
+    let (cursor, limit) = page_of(&call)?;
+    let data_root = call.data_root();
+    // A member reaches the lines as they reach the agent's log; judged first, so no refusal below tells them
+    // of a task they do not reach.
+    let acting = Acting::of(&call).await?;
+
+    if let Acting::Person(_) = acting {
+      let agent = find_task(&data_root, &task).ok_or_else(|| unlaunched(&task))?.agent;
+      let chain = chain(call.ground());
+
+      if Reach::new(call.ground(), &chain, acting).reached_agents(&[agent]).await?.is_empty() {
+        return Err(unlaunched(&task));
+      }
+    }
+
+    let page = read_lines(&data_root, &task, cursor, limit).map_err(|why| match why {
+      LinesRefused::NotFound => unlaunched(&task),
+      LinesRefused::NoOutput => unreachable_output(&task),
+      LinesRefused::NotSubagent => {
+        Refused::new(StatusCode::NOT_FOUND, format!("task {task} is no subagent, so it keeps no log lines"))
+          .with_code("no-lines")
+      }
+    })?;
+    let agent = page.found.agent;
+    let launch = page.found.task.launch;
+    let ledger = match &launch.run {
+      Some(unit) => run_ledger::of_unit(call.store(), &agent, unit).await?,
+      None => None,
+    };
+    let chat = launch.room.as_deref().and_then(|room| room.parse::<i64>().ok());
+    let items = page
+      .lines
+      .into_iter()
+      .map(|held| LogLine {
+        id: held.id,
+        run_id: ledger.as_ref().map_or(0, |run| run.id),
+        job_id: None,
+        stage: None,
+        agent_name: agent.clone(),
+        kind: held.line.kind.to_owned(),
+        text: held.line.text,
+        at: held.at,
+        fields: json!({
+          "run": launch.run.as_deref().unwrap_or_default(),
+          "chatId": chat,
+          "name": held.line.name,
+          "parent": held.line.parent,
+          "reference": held.line.reference,
+          "state": held.line.state,
+          "truncated": held.truncated,
+          "detail": null,
+        }),
+        metadata: held
+          .line
+          .metadata
+          .and_then(|metadata| serde_json::from_str(&metadata.stringify()).ok())
+          .unwrap_or(Value::Null),
+        room_id: ledger.as_ref().map_or(chat, |run| run.chat_id),
+        round: ledger.as_ref().and_then(|run| run.round.clone()),
+        message_id: ledger.as_ref().and_then(|run| run.message_id),
+      })
+      .collect();
+
+    Ok(answer(
+      StatusCode::OK,
+      json!(AgentLogPage {
+        items,
+        has_more: page.more,
+        has_older: false,
+      }),
+    ))
+  }
+}
+
+crate::moved!(BackgroundWorkLinesRead);

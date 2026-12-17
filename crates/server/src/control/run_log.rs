@@ -27,7 +27,7 @@ use crate::run_log::lines::{LINE_STATES, Line};
 use crate::run_log::{MAX_TOOL_CHARS, RunLog, Target, preview};
 
 // The most lines one read answers.
-const PAGE: i64 = 500;
+pub(super) const PAGE: i64 = 500;
 
 // A tool call's arguments as the log keeps them: whole in its detail where the line was cut.
 const CALLED: &str = r#"COALESCE("detail", "text")"#;

@@ -2780,6 +2780,84 @@
         ]
       }
     },
+    "/background-work/{task}/lines": {
+      "get": {
+        "operationId": "readBackgroundWorkLines",
+        "tags": [
+          "background-work"
+        ],
+        "summary": "A background subagent's record as log lines: the newest page, or a page before or after an id.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentLogPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/NoLines"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "no-output",
+          "no-lines"
+        ],
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "read the page before this line id"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "read the page after this line id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
     "/overtime-requests": {
       "get": {
         "operationId": "listOvertimeRequests",
@@ -32884,6 +32962,16 @@
       },
       "NoJob": {
         "description": "no-job",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoLines": {
+        "description": "no-lines",
         "content": {
           "application/json": {
             "schema": {

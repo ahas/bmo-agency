@@ -1293,6 +1293,7 @@ lines held within its span as it closed; an open run's `counts` is empty.
 | GET | `/background-work` | The background work every supervisor's program still runs after the send that launched it, oldest first; by room. |
 | POST | `/background-work/{task}/stop` | Stop one task still running, and with it whatever its stop cannot leave running. |
 | GET | `/background-work/{task}/output` | What one task has written: its last lines, or the whole of it within a bound. |
+| GET | `/background-work/{task}/lines` | A subagent's record as log lines: the newest page, or a page before or after an id. |
 
 A supervisor's background work is a shell command or a subagent its program put in its own background and that
 outlived the send that launched it (`docs/agent-control.md`, 「Background work on a line that carries it apart」).
@@ -1340,6 +1341,15 @@ numbers are `output_lines`, `output_most_lines`, `output_all_lines` and `output_
 is `task`; `kind`; `lines`, oldest first; `more`, whether earlier lines were left out; and `running`, whether the
 list still answers the task. Output that cannot be reached — a task on a place standing on a node, or a file no
 longer there — is 404 `no-output`.
+
+`GET /background-work/{task}/lines` reads a subagent's own record as log lines, in the shape and page of one
+agent's log (「log-lines」), no further back than the record's last `lines_bytes` (`policy/background-work.toml`),
+with credentials masked as the log masks them. A line's `id` is this route's own, not one of `agent_log`'s, and
+stays as the record grows; `jobId`, `stage` and `fields.detail` are null, and `runId` is 0 where the ledger holds
+no run of the launch. `before`, `after` and `limit` page as the agent log's do, so a reader follows the task by
+`after` its last id; `before` and `after` together, or a value that is no whole number, are 400 `bad-request`.
+A member reads it only of an agent they reach, and any other task is 404 `not-found` to them, as is an id no
+record launched. Lines that cannot be reached are 404 `no-output`, and a task that is no subagent 404 `no-lines`.
 
 ### log-lines
 

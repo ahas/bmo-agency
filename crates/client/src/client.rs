@@ -305,6 +305,17 @@ pub struct ReadBackgroundWorkOutputQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReadBackgroundWorkLinesQuery {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub before: Option<i64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub after: Option<i64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListReservationsQuery {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub owner: Option<String>,
@@ -735,6 +746,17 @@ impl AgencyClient {
   ) -> Answer<BackgroundWorkOutput> {
     self
       .answered(self.request(Method::GET, &["background-work", task, "output"]).query(query))
+      .await
+  }
+
+  /// `GET /background-work/{task}/lines`: A background subagent's record as log lines.
+  pub async fn read_background_work_lines(
+    &self,
+    task: &str,
+    query: &ReadBackgroundWorkLinesQuery,
+  ) -> Answer<AgentLogPage> {
+    self
+      .answered(self.request(Method::GET, &["background-work", task, "lines"]).query(query))
       .await
   }
 

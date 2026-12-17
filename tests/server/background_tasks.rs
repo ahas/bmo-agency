@@ -21,7 +21,10 @@ use agency_server::run_log::secrets::MASKED_VALUE;
 use agency_server::watches::background_work::Task;
 use agent_host::identity::ProcessIdentity;
 use policy::background_work::BACKGROUND_WORK;
-use serde_json::json;
+use serde_json::{Value, json};
+
+use crate::support::scratch::Scratch;
+use crate::support::{relations, rows, standing};
 
 // A program of the test's own, in a process group of its own so every process it starts is taken down with it.
 struct Program {
@@ -554,4 +557,150 @@ fn a_task_with_no_record_is_refused_its_lines() {
   assert_eq!(refused("bsh"), Some(LinesRefused::NotSubagent));
   assert_eq!(refused("agone"), Some(LinesRefused::NoOutput));
   assert_eq!(refused("none"), Some(LinesRefused::NotFound));
+}
+
+// A read of the running server on its control token, for the account `keyed` where one is named.
+async fn get(port: u16, path: &str, keyed: Option<i64>) -> (u16, Value) {
+  let mut request = reqwest::Client::new()
+    .get(format!("http://127.0.0.1:{port}{path}"))
+    .bearer_auth("secret");
+
+  if let Some(account) = keyed {
+    request = request.header("owner-key", account.to_string());
+  }
+
+  let answer = request.send().await.unwrap();
+
+  (answer.status().as_u16(), answer.json().await.unwrap_or(Value::Null))
+}
+
+/// the lines route answers a subagent's record as a page of the agent log, under the ledger's run of its launch,
+/// to the service and to whoever reaches the agent, and refuses any other task or query by its code
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lines_route_answers_a_subagent_s_record_as_log_lines() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let records = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let own = records.path().join("session-1").join("subagents");
+  let program = with_tasks(records.path(), &["bsh"]);
+  let subagent = |task: &str, run: Option<&str>| {
+    let BackgroundLine::Launched(mut launch) = launched(task, "subagent", 2_000) else {
+      unreachable!()
+    };
+
+    launch.run = run.map(str::to_owned);
+    launch.transcript = Some(records.path().join("session-1.jsonl").to_string_lossy().into_owned());
+    BackgroundLine::Launched(launch)
+  };
+
+  std::fs::create_dir_all(&own).unwrap();
+
+  for task in ["asub", "afree"] {
+    let record =
+      jsonl(&[called("t1", "Bash", json!({ "command": "cargo test" })), answered("t1", "passed")]);
+
+    std::fs::write(own.join(format!("agent-{task}.jsonl")), record).unwrap();
+  }
+
+  place_with(
+    &data,
+    "lines-route",
+    program.pid,
+    &[
+      subagent("asub", Some("unit-r")),
+      subagent("afree", None),
+      launched("bsh", "shell", 2_000),
+    ],
+  );
+  rows::supervisor(scratch.db(), "lines-route", &[("owner_account", 5i64.into())]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "runs" ("id", "agent", "chat_id", "work_unit", "depth", "started_at", "message_id", "round")
+         VALUES (31, 'lines-route', -500, 'unit-r', 0, 1000, 77, 'round-1')"#,
+      vec![],
+    )
+    .await;
+
+  let account = relations::Stub::serving(scratch.db(), "chain-token", axum::Router::new()).await;
+
+  account.name_to(&data);
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), "secret");
+  let port = server.port;
+  let (status, page) = get(port, "/background-work/asub/lines", None).await;
+
+  assert_eq!(status, 200, "{page}");
+  assert_eq!((&page["hasMore"], &page["hasOlder"]), (&json!(false), &json!(false)));
+
+  let lines = page["items"].as_array().unwrap();
+  let first = lines[0]["id"].as_i64().unwrap();
+
+  assert_eq!(
+    lines[0],
+    json!({
+      "id": first, "runId": 31, "roomId": -500, "round": "round-1", "messageId": 77, "jobId": null,
+      "stage": null, "agentName": "lines-route", "kind": "tool", "text": r#"{"command":"cargo test"}"#,
+      "at": 2000,
+      "fields": {
+        "run": "unit-r", "chatId": -500, "name": "Bash", "parent": null, "reference": "t1",
+        "state": "requested", "truncated": false, "detail": null,
+      },
+      "metadata": null,
+    })
+  );
+  assert_eq!(
+    (&lines[1]["kind"], &lines[1]["fields"]["reference"], &lines[1]["fields"]["state"]),
+    (&json!("tool-result"), &json!("t1"), &json!("succeeded"))
+  );
+
+  let (status, next) = get(port, &format!("/background-work/asub/lines?after={first}&limit=1"), None).await;
+
+  assert_eq!((status, &next["items"]), (200, &json!([lines[1]])), "{next}");
+
+  let second = lines[1]["id"].as_i64().unwrap();
+  let (_, older) = get(port, &format!("/background-work/asub/lines?before={second}"), None).await;
+
+  assert_eq!(older["items"], json!([lines[0]]));
+
+  let (_, newest) = get(port, "/background-work/asub/lines?limit=0", None).await;
+
+  assert_eq!((&newest["items"], &newest["hasMore"]), (&json!([lines[1]]), &json!(true)));
+
+  let (_, unheld) = get(port, "/background-work/afree/lines", None).await;
+  let line = &unheld["items"][0];
+
+  assert_eq!(
+    (&line["runId"], &line["roomId"], &line["round"], &line["fields"]["run"]),
+    (&json!(0), &json!(-500), &Value::Null, &json!("")),
+    "{unheld}"
+  );
+
+  for query in ["before=x", "after=1.5", "limit=", "before=1&after=2"] {
+    let (status, body) = get(port, &format!("/background-work/asub/lines?{query}"), None).await;
+
+    assert_eq!((status, &body["code"]), (400, &json!("bad-request")), "{query}: {body}");
+  }
+
+  let (status, body) = get(port, "/background-work/asub/lines", Some(5)).await;
+
+  assert_eq!((status, &body["items"]), (200, &page["items"]), "{body}");
+
+  for (task, keyed, code) in [
+    ("asub", Some(8), "not-found"),
+    ("bsh", Some(8), "not-found"),
+    ("none", Some(5), "not-found"),
+    ("none", None, "not-found"),
+    ("bsh", None, "no-lines"),
+  ] {
+    let (status, body) = get(port, &format!("/background-work/{task}/lines"), keyed).await;
+
+    assert_eq!((status, &body["code"]), (404, &json!(code)), "{task} {keyed:?}: {body}");
+  }
+
+  std::fs::remove_file(own.join("agent-afree.jsonl")).unwrap();
+
+  let (status, body) = get(port, "/background-work/afree/lines", None).await;
+
+  assert_eq!((status, &body["code"]), (404, &json!("no-output")), "{body}");
 }
