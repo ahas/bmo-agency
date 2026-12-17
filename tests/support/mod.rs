@@ -19,6 +19,7 @@ pub mod peers;
 pub mod relations;
 pub mod rows;
 pub mod scratch;
+pub mod shell;
 pub mod standing;
 pub mod supply;
 pub mod wording;

@@ -1197,6 +1197,10 @@ impl Watch for WorkWatch<'_> {
     work_clocks(self.job).bound
   }
 
+  fn job(&self) -> Option<i64> {
+    self.job.map(|job| job.job)
+  }
+
   // A job's send is cut at once on a stop or a move, working or resting; a role session's send is asked.
   fn cuts_on_stop(&self) -> bool {
     self.job.is_some()

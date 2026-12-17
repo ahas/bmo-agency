@@ -24,10 +24,12 @@ use serde_json::{Map, Value, json};
 use store::{all, one};
 
 use crate::door::aside;
+use crate::door::background_keep::{Leaving, keep_shells};
 use crate::door::execution::{Row, cancelled, publish_envelope};
 use crate::door::inbox::{
   State, provider_named, read_run_on, record_of, span_named, span_named_after, waiting_in_inbox,
 };
+use crate::door::liveness::Program;
 use crate::door::place_run::{
   HookRecord, end_run, latest_failure, push_run, read_hooks, read_run, transcript_since,
 };
@@ -1128,7 +1130,7 @@ pub async fn at_start(ground: &Arc<Ground>) -> Result<usize, Refusal> {
         let mut following = Following::of(ground, &flight, &place, pane.as_ref()).await;
 
         following.feed(ground, &flight, &place, pane.as_ref()).await;
-        hand_back(ground, &place, &flight, came, true).await;
+        end_followed(ground, &place, own.as_ref(), &flight, &mut following, came).await;
         close_pane(ground, own.as_ref()).await;
       }
       // No program took a job's send, so the job is launched again from the words it keeps; the pane of its
@@ -1498,17 +1500,19 @@ async fn followed(
       Standing::Ended(came) => {
         following.feed(ground, flight, place, pane).await;
 
-        return hand_back(ground, place, flight, came, true).await;
+        return end_followed(ground, place, own, flight, &mut following, came).await;
       }
       Standing::Lost => {
         following.feed(ground, flight, place, pane).await;
 
-        return hand_back(ground, place, flight, Came::Failed(LOST.to_owned()), true).await;
+        return end_followed(ground, place, own, flight, &mut following, Came::Failed(LOST.to_owned()))
+          .await;
       }
       Standing::Gone => {
         following.feed(ground, flight, place, pane).await;
 
-        return hand_back(ground, place, flight, Came::Failed(GONE.to_owned()), true).await;
+        return end_followed(ground, place, own, flight, &mut following, Came::Failed(GONE.to_owned()))
+          .await;
       }
       Standing::Going => {}
     }
@@ -1654,7 +1658,7 @@ async fn followed(
       surface_interrupt(ground, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
-      return hand_back(ground, place, flight, Came::Failed(why), true).await;
+      return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
     if let Some(cut) = &in_process_cut
@@ -1677,7 +1681,7 @@ async fn followed(
       surface_interrupt(ground, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
-      return hand_back(ground, place, flight, Came::Failed(why), true).await;
+      return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
     let looked = program_look(ground, place, own).await;
@@ -1697,7 +1701,7 @@ async fn followed(
       surface_interrupt(ground, &flight.run, own).await;
       following.feed(ground, flight, place, pane).await;
 
-      return hand_back(ground, place, flight, Came::Failed(why), true).await;
+      return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
     if let Some(listening) = &listening {
@@ -1719,7 +1723,7 @@ async fn followed(
         surface_interrupt(ground, &flight.run, own).await;
         following.feed(ground, flight, place, pane).await;
 
-        return hand_back(ground, place, flight, Came::Stopped, true).await;
+        return end_followed(ground, place, own, flight, &mut following, Came::Stopped).await;
       } else {
         interrupt(ground, &flight.run, own).await;
       }
@@ -1736,7 +1740,7 @@ async fn followed(
 
       println!("{why}");
 
-      return hand_back(ground, place, flight, Came::Failed(why), true).await;
+      return end_followed(ground, place, own, flight, &mut following, Came::Failed(why)).await;
     }
 
     // A pane of its own reads its program on every look above.
@@ -1819,10 +1823,11 @@ async fn followed(
       // that did not end; its orderer is told by that end. The other is the round read as ended: the next
       // look reads the send's end from the run the hooks closed.
       if matches!(ended, HookEnd::Session(_)) {
+        keep_left(ground, flight, place, own, &mut following).await;
         end_program(place).await;
         following.feed(ground, flight, place, pane).await;
 
-        return hand_back(ground, place, flight, Came::Failed(said), true).await;
+        return end_followed(ground, place, own, flight, &mut following, Came::Failed(said)).await;
       }
 
       let _ = end_run(&place.path, now_ms());
@@ -1836,11 +1841,68 @@ async fn followed(
     if unseen >= RESIDENT_RUN.gone_looks {
       following.feed(ground, flight, place, pane).await;
 
-      return hand_back(ground, place, flight, Came::Failed(GONE.to_owned()), true).await;
+      return end_followed(ground, place, own, flight, &mut following, Came::Failed(GONE.to_owned())).await;
     }
 
     tokio::time::sleep(every).await;
   }
+}
+
+// A followed send's end handed back, its running shells kept first.
+async fn end_followed(
+  ground: &Ground,
+  place: &Place,
+  own: Option<&OwnPane>,
+  flight: &InFlight,
+  following: &mut Following,
+  came: Came,
+) {
+  keep_left(ground, flight, place, own, following).await;
+  hand_back(ground, place, flight, came, true).await;
+}
+
+// A job's send ending with shells of its round still running keeps them, before anything ends its program, as
+// the door's does (docs/run-groups.md, 「A job's background work kept past its end」). A place on a node runs
+// them out of reach.
+async fn keep_left(
+  ground: &Ground,
+  flight: &InFlight,
+  place: &Place,
+  own: Option<&OwnPane>,
+  following: &mut Following,
+) {
+  let Some(job) = flight.job else { return };
+  let in_place = || {
+    place.program_alive().filter(|_| place.node().is_none()).map(|running| Program {
+      pid: running.pid,
+      birth: running.birth,
+    })
+  };
+  let Some(program) = own.and_then(|own| own.program.clone()).or_else(in_place) else {
+    return;
+  };
+  let execution = match own {
+    Some(own) => own.execution.clone(),
+    None => {
+      let rows = open_rows(ground, &flight.run).await;
+
+      rows.first().map_or_else(|| flight.run.clone(), |row| row.id().to_owned())
+    }
+  };
+  let cwd = own
+    .and_then(|own| own.cwd.clone())
+    .or_else(|| place.program().map(|program| program.command.cwd.to_string_lossy().into_owned()))
+    .unwrap_or_default();
+  let Some(tail) = following.tail.as_mut() else { return };
+  let round = tail.look().get(following.begins..).unwrap_or_default();
+  let leaving = Leaving {
+    job,
+    run: &flight.run,
+    execution: &execution,
+    cwd: &cwd,
+  };
+
+  keep_shells(&ground.roots.data, leaving, &program, round).await;
 }
 
 // Whether a picked-up send read off its place's hooks has answered: a send of its round wrote its end after an

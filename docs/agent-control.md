@@ -2627,7 +2627,9 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
     run, read by the door carrying its send or by the pass that picked the send up across a restart: both cut
     the send at once with the surface's interrupt, working or resting, a blocked call cut, with no stop's
     words put in. A job whose program has come to rest while its round waits on background work of its own is
-    not woken: the door ends the send stopped there at once. The route answers once the send has ended, so the
+    not woken: the door ends the send stopped there at once. Shells the job left running are kept past the send,
+    and its program killed (`docs/run-groups.md`, 「A job's background work kept past its end」). The route
+    answers once the send has ended, so the
     job's checkout reads free, and takes the next launch, only when its run's program no longer carries the send.
   - **A work order** is named by its item, and the item's stop is its stop (the job unit's
     `work-orders.md`, 「The owner stops an item now」): it reaches every run the order holds, each by the reach that run's own kind

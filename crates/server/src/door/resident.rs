@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::aside;
+use super::background_keep;
 use super::confirm::{Asking, Confirmation, Questions};
 use super::execution::{Children, Identity, Row, cancelled, publish_envelope};
 use super::guard::{send_refusal, socket_refusal};
@@ -364,6 +365,12 @@ pub trait Watch {
     _seconds: u64,
   ) -> impl Future<Output = Option<String>> + Send {
     async { None }
+  }
+
+  /// The job the send is of, none where it is no job's: a job's send that ends with shells of its round still
+  /// running keeps them past it (docs/run-groups.md, 「A job's background work kept past its end」).
+  fn job(&self) -> Option<i64> {
+    None
   }
 
   /// What the send waits for before its program is put to work, as it begins, and none as it clears: a program on
@@ -896,6 +903,8 @@ struct Door<'a, W: Watch> {
   // When the run's window opens, clock ticks since boot: once its program stands, after any person's send
   // in it was waited out.
   began: u64,
+  // Where the send's own lines begin in the record, once its prompt goes in.
+  sent_from: Option<usize>,
 }
 
 // What the wait for a program to be told something came to: ready, as a look read it with the screen it kept, or
@@ -914,6 +923,31 @@ impl<W: Watch> Door<'_, W> {
       .as_ref()
       .map(|(place, _)| place)
       .filter(|place| self.send.ends_what_it_starts && place.node().is_none())
+  }
+
+  // A job's send ending with shells of its round still running keeps them, before anything ends its program
+  // (docs/run-groups.md, 「A job's background work kept past its end」). A place on a node runs them out of
+  // reach.
+  async fn keep_shells(&mut self) {
+    let (Some(job), Some(from)) = (self.watch.job(), self.sent_from) else { return };
+
+    if self.standing.as_ref().is_some_and(|(place, _)| place.node().is_some()) {
+      return;
+    }
+
+    // A pane of the send's own finds its program here where no look found it yet.
+    let _ = self.peer();
+    let Some(program) = self.program.clone() else { return };
+    let execution = self.row.id().to_owned();
+    let leaving = background_keep::Leaving {
+      job,
+      run: &self.send.name,
+      execution: &execution,
+      cwd: &self.send.cwd,
+    };
+    let round = self.tail.look().get(from..).unwrap_or_default();
+
+    background_keep::keep_shells(&self.ground.roots.data, leaving, &program, round).await;
   }
 
   // The run put into the standing program recorded as its words go in, so the sweep takes it down where
@@ -1965,6 +1999,7 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     local_take: None,
     notices: Notices::of_line(&send.line),
     began: 0,
+    sent_from: None,
   };
 
   door.node_take = door
@@ -2042,6 +2077,8 @@ pub async fn put<W: Watch>(ground: &Ground, send: &ResidentRun, watch: &mut W) -
     }
     Err(why) => door.liveness.close(&ground.db, "failed", why).await,
   }
+
+  door.keep_shells().await;
 
   match &send.seat {
     Seat::Standing(home) => {
@@ -2475,6 +2512,7 @@ async fn watch_run<W: Watch>(
     door.keep_standing_run(prompted_at);
 
     from = from.max(door.lines().len());
+    door.sent_from = Some(from);
 
     if let Some(resident) = door.row.body.get_mut("resident") {
       resident["from"] = json!(from);
@@ -3449,6 +3487,8 @@ async fn watch_run<W: Watch>(
 
           // The session itself is ended: its program would not take the notice up, and its send is handed
           // back as one that did not end rather than held for ever.
+          door.keep_shells().await;
+
           if let Some((place, _)) = door.standing.as_ref() {
             end_program(place).await;
           }
@@ -3546,6 +3586,7 @@ async fn watch_run<W: Watch>(
     // What a program of the send's own cost it writes as it ends, so its pane is closed first and the
     // record watched for that line; a run whose account never comes keeps what its own lines say, with no
     // price.
+    door.keep_shells().await;
     let _ = door.herdr.call("pane.close", json!({ "pane_id": pane }), None).await;
 
     let Some(spend) = door.account_line(pane, records.len()).await else {

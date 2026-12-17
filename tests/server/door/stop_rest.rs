@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use crate::support::common;
 use crate::support::common::Scratch;
 use crate::support::common::herdr::HerdrModel;
+use crate::support::shell::Shelled;
 
 // A program of the test's own, in a process group of its own, so every process it starts goes with it.
 struct Program {
@@ -134,6 +135,10 @@ impl Watch for Stopping {
 
   fn stopping(&mut self) -> bool {
     self.asked.load(Ordering::SeqCst)
+  }
+
+  fn job(&self) -> Option<i64> {
+    Some(41)
   }
 
   // The watch stands for a job's send, which a stop cuts at once.
@@ -636,6 +641,56 @@ async fn a_job_stopped_while_it_works_is_cut_at_once_with_the_surface_interrupt(
     stage.herdr.keys()
   );
   assert_eq!(stage.herdr.prompts().len(), 1, "no stop's words go in: {:?}", stage.herdr.prompts());
+}
+
+// A job stopped while it rests on a shell that still runs: the shell is kept and its program killed as the send
+// ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_stopped_over_a_running_shell_keeps_it_and_kills_its_program() {
+  let asked = Arc::new(AtomicBool::new(false));
+  let stage = stage("stop-keep-45").await;
+
+  drop(stage._program);
+
+  let dir = tempfile::tempdir().unwrap();
+  let shelled = Shelled::stand(dir.path(), "bcheck1", &["--session-id", &stage.send.session]);
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.send.command.clone();
+  let asked_for_writer = asked.clone();
+  let writing = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+
+    rests_on_its_check(&herdr, &record, &pane).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    asked_for_writer.store(true, Ordering::SeqCst);
+  });
+  let mut watch = Stopping {
+    notes: Arc::new(Mutex::new(Vec::new())),
+    asked,
+  };
+  let ended = tokio::time::timeout(
+    Duration::from_secs(30),
+    agency_server::door::resident::put(&stage.ground, &stage.send, &mut watch),
+  )
+  .await
+  .expect("the send ends within its bound")
+  .expect("the send is put in and ended");
+
+  writing.await.unwrap();
+
+  assert!(matches!(ended, Ending::Stopped { .. }), "the resting job ends stopped: {ended:?}");
+  assert!(!shelled.program.alive(), "the send's program still runs");
+  assert!(shelled.shell.alive(), "the running shell was ended");
+
+  let records = agency_server::run_groups::kept_records(&stage.ground.roots.data);
+  let tasks: Vec<(i64, &str)> = records
+    .iter()
+    .flat_map(|(_, shells)| shells)
+    .map(|shell| (shell.job, shell.task.as_str()))
+    .collect();
+
+  assert_eq!(tasks, [(41, "bcheck1")]);
 }
 
 // A condition the door or the stand-in comes to, waited on within a bound.

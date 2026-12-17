@@ -548,6 +548,10 @@ impl<W: Watch + Send> Watch for Asked<'_, W> {
     self.inner.cuts_on_stop()
   }
 
+  fn job(&self) -> Option<i64> {
+    self.inner.job()
+  }
+
   fn waiting(&mut self, waiting: Option<agent_session::Waiting>) -> impl Future<Output = ()> + Send {
     self.inner.waiting(waiting)
   }

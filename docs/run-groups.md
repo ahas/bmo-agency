@@ -113,9 +113,13 @@ group or record already removed is not an error.
 
 ## A job's background work kept past its end
 
-A shell a job left running in the background can be kept past the job's end, so that the job that takes the
-work up waits on it and reads its result.
+A job's send that ends with shells of its round still running keeps them, whatever ended it, so that the job
+that takes the work up waits on them and reads their results.
 
+- **They are kept as the send ends,** by the door and by the pickup alike, before anything closes the pane or
+  ends the program: each shell still running is recorded, and then the program is killed outright, so nothing
+  it does as it ends reaches them. A send with no shell running ends as any other, and a place on a node,
+  whose processes are out of this machine's reach, keeps none.
 - **One record per execution** stands in the data root's `run-groups/kept/`, holding one entry per shell:
   the job, the run's name, the background task, the command and its description, when it went to the
   background and when it was kept, its processes with their starts, the task's output file, the command's

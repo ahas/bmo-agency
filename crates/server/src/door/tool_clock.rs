@@ -1550,18 +1550,34 @@ impl BackgroundClock {
   }
 }
 
+// How the path of the file the program keeps for a background task ends.
+fn output_name(task: &str) -> String {
+  format!("/tasks/{task}.output")
+}
+
+// The file a process's standard output or error goes to, where its path ends as named.
+fn writes_to(pid: i32, file: &str) -> Option<String> {
+  [1, 2]
+    .iter()
+    .filter_map(|fd| std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).ok())
+    .map(|path| path.to_string_lossy().into_owned())
+    .find(|path| path.ends_with(file))
+}
+
+/// The output file of a background task, as one of the processes named writes it.
+pub fn task_output(pids: &[i32], task: &str) -> Option<String> {
+  let file = output_name(task);
+
+  pids.iter().find_map(|pid| writes_to(*pid, &file))
+}
+
 // The processes of the program's tree standing on a background task's output file, and every process they
 // began.
 fn on_output(procs: &[Proc], program: i32, task: &str) -> Vec<Proc> {
-  let file = format!("/tasks/{task}.output");
+  let file = output_name(task);
   let roots: HashSet<i32> = descendants(procs, program)
     .iter()
-    .filter(|proc| {
-      [1, 2].iter().any(|fd| {
-        std::fs::read_link(format!("/proc/{}/fd/{fd}", proc.pid))
-          .is_ok_and(|path| path.to_string_lossy().ends_with(&file))
-      })
-    })
+    .filter(|proc| writes_to(proc.pid, &file).is_some())
     .map(|proc| proc.pid)
     .collect();
 

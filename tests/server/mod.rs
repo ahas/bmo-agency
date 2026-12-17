@@ -129,6 +129,7 @@ mod designed;
 mod door {
   mod apart;
   mod aside;
+  mod background_keep;
   mod chat_words;
   mod confirm;
   mod endpoint;

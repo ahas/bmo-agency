@@ -17,6 +17,7 @@ use agency_server::now_ms;
 use agency_server::places::Ground;
 use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
 use agency_server::queue::settings;
+use agency_server::run_groups::{KeptShell, kept_records};
 use agency_server::run_pickup::{InFlight, OwnPane, keep, kept, waited};
 use agent_host::identity::ProcessIdentity;
 use harness_providers::Machine;
@@ -25,6 +26,7 @@ use serde_json::{Value, json};
 use crate::support::common;
 use crate::support::common::Scratch;
 use crate::support::common::herdr::HerdrModel;
+use crate::support::shell::Shelled;
 
 // The send's program, standing for as long as the test does and taken down with it however the test ends.
 struct Program(Child);
@@ -32,6 +34,12 @@ struct Program(Child);
 impl Program {
   fn stand() -> Self {
     Self(std::process::Command::new("sleep").arg("300").spawn().unwrap())
+  }
+}
+
+impl Program {
+  fn identity(&self) -> ProcessIdentity {
+    ProcessIdentity::of(self.0.id() as i32).unwrap()
   }
 }
 
@@ -590,9 +598,14 @@ enum Read {
   OwnPane,
 }
 
-// A job's send picked up long past its bound, waited on until a word offered to it is reached. Answers how the
-// send ended, where it did.
-async fn overdue_send(read: Read, answered: bool, run: &str) -> Option<agent_session::SendEnd> {
+// A job's send picked up long past its bound, its program the one named, waited on until a word offered to it is
+// reached. Answers how the send ended, where it did, and the shells recorded as kept.
+async fn overdue_send(
+  read: Read,
+  answered: bool,
+  run: &str,
+  identity: &ProcessIdentity,
+) -> (Option<agent_session::SendEnd>, Vec<KeptShell>) {
   use agency_server::job_listener::{JobMoment, Moment};
 
   let scratch = Scratch::new().await;
@@ -632,8 +645,6 @@ async fn overdue_send(read: Read, answered: bool, run: &str) -> Option<agent_ses
 
   append(&transcript, &overdue_record(answered));
 
-  let program = Program::stand();
-  let identity = ProcessIdentity::of(program.0.id() as i32).unwrap();
   let send = InFlight {
     session: session.clone(),
     run: run.to_owned(),
@@ -739,23 +750,50 @@ async fn overdue_send(read: Read, answered: bool, run: &str) -> Option<agent_ses
   following.abort();
   let _ = following.await;
 
-  ended
+  let shells = kept_records(&ground.roots.data).into_iter().flat_map(|(_, shells)| shells).collect();
+
+  (ended, shells)
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picked_up_job_send_that_answered_is_not_cut_at_its_bound_while_its_background_work_goes() {
   for (read, run) in [(Read::Hooks, "job-53-1"), (Read::ClosedRun, "job-53-2"), (Read::OwnPane, "job-53-3")]
   {
-    assert_eq!(overdue_send(read, read != Read::ClosedRun, run).await, None, "{read:?}");
+    let program = Program::stand();
+    let (end, _) = overdue_send(read, read != Read::ClosedRun, run, &program.identity()).await;
+
+    assert_eq!(end, None, "{read:?}");
   }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picked_up_job_send_still_working_is_cut_at_its_bound() {
   for (read, run) in [(Read::Hooks, "job-53-4"), (Read::OwnPane, "job-53-5")] {
-    let end = overdue_send(read, false, run).await.expect("the send past its bound is cut");
+    let program = Program::stand();
+    let (end, _) = overdue_send(read, false, run, &program.identity()).await;
+    let end = end.expect("the send past its bound is cut");
 
     assert_eq!(end.outcome, agent_session::Outcome::Failed, "{read:?}");
     assert!(format!("{end:?}").contains("240-minute bound"), "{read:?}: {end:?}");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_up_job_send_cut_over_a_running_shell_keeps_it_and_kills_its_program() {
+  for (read, run) in [(Read::Hooks, "job-53-6"), (Read::OwnPane, "job-53-7")] {
+    let dir = tempfile::tempdir().unwrap();
+    let shelled = Shelled::stand(dir.path(), "b1", &[]);
+    let (end, shells) = overdue_send(read, false, run, &shelled.program).await;
+
+    assert!(end.is_some(), "{read:?}: the send past its bound is cut");
+    assert!(!shelled.program.alive(), "{read:?}: the send's program still runs");
+    assert!(shelled.shell.alive(), "{read:?}: the running shell was ended");
+
+    let kept: Vec<(i64, &str, &str)> = shells
+      .iter()
+      .map(|shell| (shell.job, shell.run.as_str(), shell.task.as_str()))
+      .collect();
+
+    assert_eq!(kept, [(53, run, "b1")], "{read:?}");
   }
 }
