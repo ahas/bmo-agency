@@ -1,6 +1,6 @@
 //! The words the door puts into a working send, as the send's line takes them (docs/agent-control.md, 「Words put
 //! into a working send are kept in the record」): a chat's send is typed no lead and no head line, and every word
-//! put into it stands as one line of the chat page's grammar, `[session][whisper][time:MM-DD HH:MM]: <words>`; a
+//! put into it stands as one line of the chat page's grammar, `[session][time:MM-DD HH:MM]: <words>`; a
 //! job's send keeps its own words.
 
 use std::collections::BTreeMap;
@@ -59,14 +59,11 @@ fn a_moment_is_shown_on_the_deployments_clock() {
   assert_eq!(line_time(AT), "12-11 16:09");
 }
 
-/// every word put into a chat's send is one tagged whispered line with the moment it went in
+/// every word put into a chat's send is one tagged line with the moment it went in
 #[test]
 fn a_word_put_into_a_chat_is_one_session_line() {
-  assert_eq!(
-    chat_line(&DOOR_WORDS.chat.compacted, AT),
-    "[session][whisper][time:12-11 16:09]: compacted"
-  );
-  assert_eq!(chat_line(&DOOR_WORDS.chat.stop, AT), "[session][whisper][time:12-11 16:09]: stop");
+  assert_eq!(chat_line(&DOOR_WORDS.chat.compacted, AT), "[session][time:12-11 16:09]: compacted");
+  assert_eq!(chat_line(&DOOR_WORDS.chat.stop, AT), "[session][time:12-11 16:09]: stop");
 }
 
 /// a chat's send takes the chat's key of each word and a job's takes its own
@@ -85,7 +82,7 @@ fn a_chat_takes_the_chat_key_of_a_word_and_a_job_keeps_its_own() {
     job.spoken(&DOOR_WORDS.notes.compacted, &DOOR_WORDS.chat.compacted),
     DOOR_WORDS.notes.compacted
   );
-  assert!(chat.wrapped("call cut: x").starts_with("[session][whisper][time:"));
+  assert!(chat.wrapped("call cut: x").starts_with("[session][time:"));
   assert!(chat.wrapped("call cut: x").ends_with("]: call cut: x"));
   assert_eq!(job.wrapped("words as they are"), "words as they are");
 }
@@ -119,9 +116,9 @@ fn lead_of(template: &str) -> &str {
   template.split('{').next().unwrap_or_default().trim()
 }
 
-// One line the chat page reads under the session tag: whispered, with its moment as month-day and hour-minute.
+// One line the chat page reads under the session tag, with its moment as month-day and hour-minute.
 fn is_one_tagged_line(line: &str) -> bool {
-  let Some(rest) = line.strip_prefix("[session][whisper][time:") else { return false };
+  let Some(rest) = line.strip_prefix("[session][time:") else { return false };
   let Some((moment, words)) = rest.split_once("]: ") else { return false };
   let digits = |text: &str| text.len() == 2 && text.bytes().all(|byte| byte.is_ascii_digit());
   let shaped = moment.split_once(' ').is_some_and(|(day, clock)| {

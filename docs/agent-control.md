@@ -3072,7 +3072,7 @@ The measured, fixed order.
      word, which is read as a command only when it stands alone.
    - **A chat's words are lines.** What the door puts into a chat's working send — the compaction, a stop, a refusal
      of a command, a call the clock cut, an alike call repeated, background work unread or failing — goes in as one
-     line `[session][whisper][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
+     line `[session][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
      `policy/tool-clock.toml`, a person's typed line the hook cannot compose as `[typed][time:…]: <line>`, and
      another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says what each calls for. Words that
      stand on several lines are joined into one, so each word is exactly one line, and none carries a lead, a

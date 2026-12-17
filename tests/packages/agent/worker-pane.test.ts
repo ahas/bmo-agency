@@ -1210,8 +1210,8 @@ describe("a send driven over a socket", () => {
     const at = 1_796_972_940_000;
 
     expect(lineTime(at)).toBe("12-11 16:09");
-    expect(chatLine("stop", at)).toBe("[session][whisper][time:12-11 16:09]: stop");
-    expect(chatLine("refused: a\n  b \r\n\nc", at)).toBe("[session][whisper][time:12-11 16:09]: refused: a b c");
+    expect(chatLine("stop", at)).toBe("[session][time:12-11 16:09]: stop");
+    expect(chatLine("refused: a\n  b \r\n\nc", at)).toBe("[session][time:12-11 16:09]: refused: a b c");
   });
 
   test("a chat's send is told its refusal as one tagged line with no lead", async () => {
@@ -1223,7 +1223,7 @@ describe("a send driven over a socket", () => {
 
     expect(told[0]).toBe("the work");
     expect(told).toHaveLength(2);
-    expect(told[1]).toMatch(/^\[session\]\[whisper\]\[time:\d\d-\d\d \d\d:\d\d\]: refused: Refused\. Guard the variable\.$/);
+    expect(told[1]).toMatch(/^\[session\]\[time:\d\d-\d\d \d\d:\d\d\]: refused: Refused\. Guard the variable\.$/);
     expect(told[1]).not.toMatch(/<<[A-Z]/);
     expect(told[1]).not.toContain(pastedLead);
     expect(chat.herdr.asked.filter((one) => one.method === "pane.send_text").map((one) => String(one.params.text))).toEqual([]);

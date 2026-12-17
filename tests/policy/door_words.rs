@@ -25,7 +25,7 @@ fn the_words_a_chat_is_told_are_one_tagged_line_each() {
   let chat = &DOOR_WORDS.chat;
   let line = fill_marks(&chat.line, &[("time", "12-11 16:09"), ("words", &chat.compacted)]);
 
-  assert_eq!(line, "[session][whisper][time:12-11 16:09]: compacted");
+  assert_eq!(line, "[session][time:12-11 16:09]: compacted");
   assert_eq!(fill_marks(&chat.refused, &[("what", "not run")]), "refused: not run");
   assert_eq!(
     fill_marks(&chat.typed, &[("time", "12-11 16:09"), ("words", "plan")]),

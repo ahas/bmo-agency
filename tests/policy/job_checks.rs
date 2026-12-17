@@ -3,7 +3,6 @@
 //! of each sentence filled, and a next step the notice says.
 
 use policy::job_checks::JOB_CHECKS;
-use policy::job_notices::JOB_NOTICES;
 
 #[test]
 fn a_job_is_marked_only_after_more_than_a_retry_and_a_stretch_of_time() {
@@ -31,9 +30,4 @@ fn every_sentence_names_the_marks_it_is_filled_with() {
       assert!(sentence.contains(&format!("{{{mark}}}")), "{{{mark}}} in {sentence}");
     }
   }
-}
-
-#[test]
-fn the_notice_is_whispered() {
-  assert!(JOB_NOTICES.tags.whisper.iter().any(|kind| kind == "job-looping"));
 }

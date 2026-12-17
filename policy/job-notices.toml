@@ -180,47 +180,8 @@ answer_seconds = 30
 # default of agency's setting `noticeOweGraceSeconds`.
 owe_grace_seconds = 120
 
-# Which kinds are told with the `whisper` flag, the receiver then putting `[whisper]` on the line: what the session
-# handles without saying anything in the room. A kind is named by its event, the number a kind may end in left off.
-# `publisher` names the tag of a kind where it differs from the kind's first word.
-[tags]
-whisper = [
-  "queue-ask",
-  "queue-ask-refused",
-  "queue-take-failed",
-  "agents-unused",
-  "item-waits-for-room",
-  "item-opened",
-  "item-awaits-deploy",
-  "item-queue-paused",
-  "item-queue-resumed",
-  "item-agent-refused",
-  "item-role-unknown",
-  "item-lease-changed",
-  "item-lease-expired",
-  "job-review",
-  "job-review-waiting",
-  "job-review-held",
-  "job-woken",
-  "job-stalled",
-  "job-looping",
-  "job-run-failing",
-  "job-starting-long",
-  "job-awaits-close",
-  "deploy-started",
-  "deploy-failed",
-  "deploy-undeployable",
-  "deploy-stale",
-  "machine-room-held",
-  "machine-room-returned",
-  "workspace-overlap",
-  "model-state",
-  "node-link",
-  "session-tools",
-  "session-apps",
-  "support-cleanup-failed",
-]
-
+# The tag of a kind where it differs from the kind's first word, the receiver then putting that tag on the line it
+# shows. A kind is named by its event, the number a kind may end in left off.
 [tags.publisher]
 job-question-due = "question"
 job-question-due-supervisor = "question"

@@ -8,8 +8,7 @@ use serde::Deserialize;
 pub struct JobNotices {
   /// How many items up the chain an item was raised from are read to find its orderer.
   pub orderer_depth: usize,
-  /// Which kinds of notice are told with the `whisper` flag, and the tag of those whose differs from their kind's
-  /// first word.
+  /// The tag of a kind where it differs from the kind's first word.
   pub tags: Tags,
   /// Why a waiting item does not start and why an agent cannot be used now, as the queue's standing keeps them
   /// (docs/agent-control.md, 「The queue's standing」).
@@ -237,12 +236,10 @@ pub struct JobNotices {
 
 crate::part!(pub JOB_NOTICES: JobNotices = "job-notices.toml");
 
-/// Which kinds of notice are told with the `whisper` flag and under which tag.
+/// The tag a kind is told under where it is not the kind's first word.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tags {
-  /// The kinds, by event, whose line the session handles without saying anything in the room.
-  pub whisper: Vec<String>,
   /// The tag of a kind whose tag is not its first word, by event.
   pub publisher: std::collections::BTreeMap<String, String>,
 }

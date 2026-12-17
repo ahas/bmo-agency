@@ -1673,14 +1673,6 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
   .map(str::to_owned)
   .into();
 
-  tags.extend(
-    JOB_NOTICES
-      .tags
-      .whisper
-      .iter()
-      .filter_map(|kind| kind.split('-').next())
-      .map(str::to_owned),
-  );
   tags.extend(JOB_NOTICES.tags.publisher.values().cloned());
 
   for tag in tags {

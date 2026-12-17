@@ -118,7 +118,7 @@ rested_after_run = "resting · since {at} · last run {name}"
 # clock reads it and `{words}` one of the words below; the chat's sends carry no typed lead or head line before them.
 # The words a job's send is put into keep their texts above.
 [chat]
-line = "[session][whisper][time:{time}]: {words}"
+line = "[session][time:{time}]: {words}"
 # Put in beside a compaction boundary, once the record shows one.
 compacted = "compacted"
 # Put in where a send is stopped from outside: the page says how the session ends then.

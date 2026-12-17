@@ -287,7 +287,7 @@ describe("a send of the registry's Claude Code on the gateway, by either side", 
     const said = seen.put.filter((one) => one.method === "agent.prompt" || one.method === "pane.send_text").map((one) => String(one.params.text));
 
     expect(said.filter((text) => /<<[A-Z]/.test(text))).toEqual([]);
-    expect(said.filter((text) => text.startsWith("[session]")).every((text) => /^\[session\]\[whisper\]\[time:\d\d-\d\d \d\d:\d\d\]: [^\n]+$/.test(text))).toBe(true);
+    expect(said.filter((text) => text.startsWith("[session]")).every((text) => /^\[session\]\[time:\d\d-\d\d \d\d:\d\d\]: [^\n]+$/.test(text))).toBe(true);
   }, 300_000);
 
   test("a send that wrote the program's own error is that error", async () => {

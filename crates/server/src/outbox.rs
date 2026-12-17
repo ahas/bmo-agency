@@ -851,15 +851,10 @@ fn event_of(kind: &str) -> &str {
   }
 }
 
-/// The notice's body with the marks its kind is told under (`policy/job-notices.toml`, `[tags]`): `whisper` where
-/// the kind is one the session handles without saying anything in the room, and `publisher` where the kind's tag is
-/// not its first word. The receiver puts them on the line it shows.
+/// The notice's body with the tag its kind is told under where it is not the kind's first word
+/// (`policy/job-notices.toml`, `[tags.publisher]`). The receiver puts it on the line it shows.
 pub fn tagged(mut body: Value) -> Value {
   let event = event_of(body["kind"].as_str().unwrap_or_default()).to_owned();
-
-  if JOB_NOTICES.tags.whisper.contains(&event) {
-    body["whisper"] = Value::Bool(true);
-  }
 
   if let Some(tag) = JOB_NOTICES.tags.publisher.get(&event) {
     body["publisher"] = Value::String(tag.clone());

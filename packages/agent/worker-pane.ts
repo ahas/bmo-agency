@@ -157,8 +157,8 @@ export function lineTime(at: number): string {
   return new Date(at + 9 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
 }
 
-// Words the door puts into a chat's working send, as the one line the chat's page reads: whispered under the
-// session tag, with the moment they went in (the door's `chat_line`); words on several lines are joined into one.
+// Words the door puts into a chat's working send, as the one line the chat's page reads: under the session tag,
+// with the moment they went in (the door's `chat_line`); words on several lines are joined into one.
 export function chatLine(words: string, at: number): string {
   const one = words.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "").join(" ");
 

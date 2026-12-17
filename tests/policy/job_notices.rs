@@ -55,69 +55,10 @@ fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instr
   }
 }
 
-// Which kinds the session handles without saying anything in the room, and which kinds' tag is not their first word
-// (docs/agent-control.md, 「Every queue notice is one line」): the plan's list of whisper kinds stands whole, and a
-// kind told to the room is none of them.
+// Which kinds' tag is not their first word (docs/agent-control.md, 「Every queue notice is one line」): every kind
+// is told the same way, so only the table of kinds whose tag differs from their first word stands.
 #[test]
-fn the_whisper_kinds_are_the_ones_the_session_handles_quietly() {
-  for kind in [
-    "queue-ask",
-    "queue-ask-refused",
-    "queue-take-failed",
-    "agents-unused",
-    "item-waits-for-room",
-    "item-opened",
-    "item-awaits-deploy",
-    "item-queue-paused",
-    "item-queue-resumed",
-    "item-agent-refused",
-    "item-role-unknown",
-    "item-lease-changed",
-    "item-lease-expired",
-    "job-review",
-    "job-woken",
-    "job-stalled",
-    "job-run-failing",
-    "job-starting-long",
-    "job-awaits-close",
-    "deploy-started",
-    "deploy-failed",
-    "deploy-undeployable",
-    "deploy-stale",
-    "machine-room-held",
-    "machine-room-returned",
-    "workspace-overlap",
-    "model-state",
-    "node-link",
-    "session-tools",
-    "session-apps",
-    "support-cleanup-failed",
-  ] {
-    assert!(JOB_NOTICES.tags.whisper.iter().any(|whisper| whisper == kind), "{kind} is a whisper");
-  }
-
-  for kind in [
-    "job-started",
-    "job-waiting",
-    "job-waiting-long",
-    "job-ended",
-    "job-failed",
-    "job-review-parked",
-    "job-question-due",
-    "job-question-due-supervisor",
-    "job-question-settled",
-    "question-awaits-answer",
-    "item-awaits-approval",
-    "item-unlaunchable",
-    "item-no-candidate",
-    "item-wait-ended",
-    "item-moved-under-job",
-    "item-closed",
-    "deploy-live",
-  ] {
-    assert!(!JOB_NOTICES.tags.whisper.iter().any(|whisper| whisper == kind), "{kind} is told");
-  }
-
+fn the_tag_of_a_kind_is_its_first_word_unless_the_table_declares_another() {
   assert_eq!(
     JOB_NOTICES
       .tags
