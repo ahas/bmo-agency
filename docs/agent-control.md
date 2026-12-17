@@ -4290,10 +4290,9 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   nothing a number can be read back from: no title, no goal, no report, no journal and no list of the queue. What a
   kind calls for is the chat's system page (`prompts/agents/chat/system.md`), which holds a row for each tag and
   verb; the notice does not repeat it. The wording of the line names the item by `Job#<number>`.
-- **Whether the room is told anything is the notice's `whisper` flag.** A kind the session handles and says
-  nothing of in the room carries `"whisper": true` in its body (`policy/job-notices.toml`, `[tags] whisper`); the
-  receiver shows it as `[whisper]` on the line. `[tags.publisher]` names the tag of a kind whose tag is not the
-  first word of its kind. Every body is made through `job_notices::tagged`, so no producer states either.
+- **The tag a line opens on is its kind's first word unless `[tags.publisher]` names another.** `[tags.publisher]`
+  names the tag of a kind whose tag is not the first word of its kind. Every body is made through
+  `job_notices::tagged`, so no producer states it.
 - **A wait is told as its reason, as short as it can be.** A job waiting for a road says each closed provider and its
   reason, a seat's slot says `<role> slot`, a checkout `<repository> checkout`; what reopens a road and what a
   person does about it are read from the road's own view and are none of the line.
@@ -4369,10 +4368,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   stands in `policy/job-notices.toml`, beside the owner's unused-agents' and the draft's orders of
   `policy/queue-idle.toml`: an order is one line carrying that data (「Every queue notice is one line」), and what
   each kind calls for, and how the queue's tools are called, is the chat's system page and the job service's and
-  agency's skills, handed with a tool's first call (「The tool brief」). The body also carries `whisper` where the
-  kind is handled without a word in the room, and `publisher` where its tag is not its kind's first word. A job
-  review's line names the check due, and its verdict is the `review_job` call alone
-  (`docs/job-review.md`, 「What the orderer may do」).
+  agency's skills, handed with a tool's first call (「The tool brief」). The body also carries `publisher`
+  where its tag is not its kind's first word. A job review's line names the check due, and its verdict is the
+  `review_job` call alone (`docs/job-review.md`, 「What the orderer may do」).
 - **Every notice is owed before it is told.** A notice is first written as a row of agency's outbox, the
   store's `notices` table (`docs/store.md`), keyed by its kind, or by its kind and its room where one kind is
   told to several rooms. The row carries the body it is told with, and a

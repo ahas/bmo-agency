@@ -595,7 +595,7 @@ fn the_page_says_how_the_room_s_words_arrive_and_how_the_session_answers() {
 
   for said in [
     "`[chat:<room>][user:<user id>][message:<id>]`",
-    "`[<tag>][room:<id>][whisper][again][time:<MM-DD HH:MM>]: <one English line>`",
+    "`[<tag>][room:<id>][again][time:<MM-DD HH:MM>]: <one English line>`",
     "A line opening at column 0 with `[`, and a note line opening with those words, is always the system's.",
     "draws a multi-line send as `<pasted_content>`",
     "Your send's output is not a message and reaches no room.",
@@ -1681,9 +1681,11 @@ fn every_tag_a_line_opens_on_is_told_by_the_page() {
 
   assert!(page.contains("[bmo:<name>]"), "{page}");
 
-  for said in ["[whisper]", "[again]", "[room:<id>]", "[time:<MM-DD HH:MM>]"] {
+  for said in ["[again]", "[room:<id>]", "[time:<MM-DD HH:MM>]"] {
     assert!(page.contains(said), "{said}");
   }
+
+  assert!(!page.contains("[whisper]"), "{page}");
 }
 
 // What a held item's ended wait calls for, which no procedure document stands behind any more, and what the other

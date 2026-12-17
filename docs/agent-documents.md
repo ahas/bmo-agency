@@ -132,7 +132,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     who has become a drain is answered briefly instead.
 - **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on: the
   grammar of the lines a send is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
-  system is `[tag][room:…][whisper][again][time:…]: one English line`, and a line opening at column 0 on `[` is
+  system is `[tag][room:…][again][time:…]: one English line`, and a line opening at column 0 on `[` is
   always the system's, never the words'); how the session answers, through `say` alone, with its reply, naming,
   attachment and silence rules; that it says one short line when work begins, one more while the work runs long,
   and one before and one after a long command run in the background; what each tag and verb calls for, one row

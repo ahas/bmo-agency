@@ -407,9 +407,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the owner's word, or words agency hands over because it examines nothing itself (and the checks the send named
   owed once the change is live). The line carries the check's name and nothing else of it: what the check requires,
   the verdict's rules, the language the result is written in and the report itself are the chat's system page and
-  the tools it reads the job and the item with (`bmo/jobs` with `full`, the job service's `todo_show`). It is a
-  `whisper`: the verdict is the `review_job` call alone, and nothing is said in the room for it (「What the
-  orderer may do」). The supervisor writes its own questions from what it read; nothing composes them for it.
+  the tools it reads the job and the item with (`bmo/jobs` with `full`, the job service's `todo_show`). The verdict
+  is the `review_job` call alone, and nothing is said in the room for it (「What the orderer may do」). The supervisor writes its own questions from what it read; nothing composes them for it.
 - **The words under review are the job's record's,** told by their number: the report stands on the job once a
   round, and an answer to a question and the owner's word are written into the review's record as they come, a
   report or an answer whose send named checks owed once the change is live with those checks under it. Nothing of
@@ -459,9 +458,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 | `escalate` | What the owner is asked, and why | The work is put to the owner (「The owner's word」 below) |
 
 - **The call is the verdict, and the room's reply carries nothing for it:** no action's name and no account of
-  the verdict. The line is a `whisper`, which the receiver marks as processed and not answered in the room, so a
-  round that came for it alone says nothing, and a round that is already writing a reply to the room keeps that
-  reply: no mark stands in the supervisor's words for either.
+  the verdict. A round that came for the line alone says nothing, and a round that is already writing a reply to
+  the room keeps that reply: no mark stands in the supervisor's words for either.
 - **The call answers the move it made, and nothing of its report:** the job's id, its item, the state the move
   left it in and the review's position as that one writing put it — the stage, how many stages there are, the
   round, the check due, the rejections and the owner's question — so the verdict's answer never carries the words

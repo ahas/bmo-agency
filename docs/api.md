@@ -3982,8 +3982,7 @@ changed (`docs/worker-language.md`, 「What agency translates on the way in」),
 handed to that job (「assignments and
 jobs」, 「Words and notes for a running job」); an idle agent, and every change of an item or a job that calls
 for a judgement, is told to the item's orderer through the receiver's `POST /instructions`, as an order of one
-line under the sort `job` with a kind of its own, carrying `"whisper": true` where the kind is one the session
-handles without saying anything in the room and `publisher` where the kind's tag is not its first word
+line under the sort `job` with a kind of its own, carrying `publisher` where the kind's tag is not its first word
 (`policy/job-notices.toml`, `[tags]`), and a job failed in another room to the owner's private room the same
 way, each owed in agency's outbox and sent again until the receiver takes it, a standing one told
 again under its kind while its condition holds; and an instruction for a question a settling reply answered,
