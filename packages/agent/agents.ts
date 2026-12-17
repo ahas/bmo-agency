@@ -175,7 +175,7 @@ export function harness(): string {
 // names them for both sides, opened by the harness and the platform's rules a supervisor of the administrator's account carries.
 export function chatSystemStatic(_kind?: ChatKind): string {
   return [harness(), ...(chatLine.system.platform as string[]).map((name) => platformRulebook(name)),
-    agentFile("chat", chatLine.system.opening), absoluteRules(), agentFile("chat", chatLine.system.manual),
+    agentFile("chat", chatLine.system.page), absoluteRules(),
     ...(chatLine.system.rulebooks as string[]).map((name) => rulebook(name))].join("\n\n");
 }
 
