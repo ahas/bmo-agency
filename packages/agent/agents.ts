@@ -171,8 +171,8 @@ export function harness(): string {
   return readRequired(join(assetRoot(), "prompts", "harness.md"));
 }
 
-// The chat's documents around the absolute rules and the rulebooks it reads, as the chat line's policy
-// names them for both sides, opened by the harness and the platform's rules a supervisor of the administrator's account carries.
+// The chat's system page around the absolute rules and the rulebooks it reads, as the chat line's policy
+// names it for both sides, opened by the harness and the platform's rules a supervisor of the administrator's account carries.
 export function chatSystemStatic(_kind?: ChatKind): string {
   return [harness(), ...(chatLine.system.platform as string[]).map((name) => platformRulebook(name)),
     agentFile("chat", chatLine.system.page), absoluteRules(),
