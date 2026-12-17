@@ -493,6 +493,11 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       changes or the program ends — at `/clear`, at `/exit`, on SIGTERM and as a pane closed — and
       never at `/cost`, at `/compact` or on an Escape that interrupts a send (measured). It settles
       everything the session ran.
+    - A job's send in a pane of its own that is answered with a shell still running is priced by the status
+      line as above, while its program stands: the program is then killed for the shell (`docs/run-groups.md`,
+      「A job's background work kept past its end」) and writes no `cost-state` line. An interrupted send,
+      which runs no `Stop` hook, ended with its record's last line, and the whole price is the answering
+      model's.
   - **Account windows.** The status line carries `rate_limits.five_hour` and `rate_limits.seven_day`,
     each a used percentage and a reset time. They are absent from the call at startup and present
     once a request has been made (measured), so a program that has made no request yet reports no

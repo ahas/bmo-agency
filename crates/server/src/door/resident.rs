@@ -925,6 +925,13 @@ impl<W: Watch> Door<'_, W> {
       .filter(|place| self.send.ends_what_it_starts && place.node().is_none())
   }
 
+  // Whether the send is a job's whose round left a shell running, so that keeping it ends the program.
+  fn leaves_shells(&mut self) -> bool {
+    let Some(from) = self.sent_from else { return false };
+
+    self.watch.job().is_some() && !shells_left(self.tail.look().get(from..).unwrap_or_default()).is_empty()
+  }
+
   // A job's send ending with shells of its round still running keeps them, before anything ends its program
   // (docs/run-groups.md, 「A job's background work kept past its end」). A place on a node runs them out of
   // reach.
@@ -3582,7 +3589,14 @@ async fn watch_run<W: Watch>(
   let accounts = claude_accounts::accounts(&door.ground.db).await.unwrap_or_default();
   let machine_config = ClaudeCode::machine_config_dir(&door.ground.machine());
   let login = program_login(&machine_config, &send.env);
-  let Some(place) = door.standing.as_ref().map(|(place, _)| place.path.clone()) else {
+  // A program of the send's own that is killed for the shells it keeps writes no account line, so its send is
+  // priced while it stands, as a standing program's is.
+  let keeping = door.standing.is_none() && door.leaves_shells();
+  let priced_at = match &door.standing {
+    Some((place, _)) => Some(place.path.clone()),
+    None => door.hook_place().filter(|_| keeping).map(Path::to_path_buf),
+  };
+  let Some(place) = priced_at else {
     // What a program of the send's own cost it writes as it ends, so its pane is closed first and the
     // record watched for that line; a run whose account never comes keeps what its own lines say, with no
     // price.
@@ -3605,14 +3619,17 @@ async fn watch_run<W: Watch>(
     });
   };
 
-  // The program stays up, so what the send cost is its status line's running total after the send less
+  // The program still stands, so what the send cost is its status line's running total after the send less
   // the total before it, with the account's windows beside it; a reading that does not come keeps what
   // the record says, with no price. The send ended where its Stop hook says.
-  let stopped_at = read_hooks(&place, prompted_at)
+  let hooked = read_hooks(&place, prompted_at)
     .iter()
     .rev()
     .find(|hook| hook.ends_send())
-    .map_or_else(now_ms, |hook| hook.at);
+    .map(|hook| hook.at);
+  // An interrupt runs no Stop hook, so a send it cut ended with its record's last line.
+  let ended = if keeping { hooked.max(last_activity(&records, from).at) } else { hooked };
+  let stopped_at = ended.unwrap_or_else(now_ms);
   let asked: &Door<'_, W> = door;
   let standing = asked.standing.as_ref().map(|(standing, _)| standing);
   let bound = Duration::from_millis(RESIDENT_RUN.status_after_ms);
@@ -3623,7 +3640,10 @@ async fn watch_run<W: Watch>(
     Some(&send.session),
     every,
     bound,
-    || standing.is_some_and(|standing| standing.program_alive().is_some()),
+    || match standing {
+      Some(standing) => standing.program_alive().is_some(),
+      None => matches!(own_peer(asked.program.as_ref()), Peer::Alive(_)),
+    },
     || asked.cancelled(),
   )
   .await;
@@ -3637,15 +3657,19 @@ async fn watch_run<W: Watch>(
   let wrote = around.login.as_ref().and_then(|login| account_of_login(&accounts, login, data));
   let figures = status_figures(around.before.as_ref(), around.after.as_ref());
   let spend = match figures.money {
-    Some(money) if read.spend.len() == 1 => read
-      .spend
-      .iter()
-      .cloned()
-      .map(|mut row| {
+    // A program killed after its send writes no split by model, so there the whole price is the answering
+    // model's.
+    Some(money) if read.spend.len() == 1 || keeping => {
+      let mut spend = read.spend.clone();
+      let answering =
+        spend.iter().position(|row| Some(&row.model) == read.model.as_ref()).unwrap_or_default();
+
+      if let Some(row) = spend.get_mut(answering) {
         row.cost = money;
-        row
-      })
-      .collect(),
+      }
+
+      spend
+    }
     _ => read.spend.clone(),
   };
   // The round is read whole from the send's beginning: where its answer went in beside a background notice the

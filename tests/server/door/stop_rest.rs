@@ -693,6 +693,79 @@ async fn a_job_stopped_over_a_running_shell_keeps_it_and_kills_its_program() {
   assert_eq!(tasks, [(41, "bcheck1")]);
 }
 
+// A job's send in a pane of its own, interrupted over a shell that still runs, is answered with that shell kept:
+// its program is killed and writes no account line, so the send is priced by the status line's running total,
+// waited for while the program stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_send_answered_in_its_own_pane_over_a_running_shell_keeps_it_and_its_price() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let mut stage = stage("price-46").await;
+
+  drop(stage._program);
+
+  let dir = tempfile::tempdir().unwrap();
+  let shelled = Shelled::stand(dir.path(), "bcheck1", &["--session-id", &stage.send.session]);
+  let hooks = dir.path().join("place");
+
+  stage.send.seat = Seat::Own(herdr::Herdr::there(stage.herdr.socket.clone()), Some(hooks.clone()));
+
+  let session = stage.send.session.clone();
+  let total = move |hooks: &Path, total: f64| {
+    let reading = json!({ "session_id": session, "cost": { "total_cost_usd": total } });
+
+    record_call(hooks, "status", &reading, agency_server::now_ms(), false, None).unwrap();
+  };
+
+  total(&hooks, 1.0);
+
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let command = stage.send.command.clone();
+  let db = stage.ground.db.clone();
+  let run = stage.send.name.clone();
+  let program = shelled.program.clone();
+  let writing = tokio::spawn(async move {
+    let pane = prompt_taken(&herdr, &command).await;
+
+    append(
+      &record,
+      &[handed("the work"), background_call(), call_started(), answer("Reading the code.")],
+    );
+    agency_server::queue::stops::ask_run_cut(&db, &run).await.unwrap();
+    comes_to("the interrupt's key", || !herdr.keys().is_empty()).await;
+
+    let stamp = chrono::Utc::now().to_rfc3339();
+
+    append(
+      &record,
+      &[json!({ "type": "user", "timestamp": stamp,
+        "message": { "role": "user", "content": "[Request interrupted by user]" } })],
+    );
+    herdr.agent_status(&pane, "idle");
+    // The program makes its status-line call a while after the send's end.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(program.alive(), "the program is killed before its status line has priced the send");
+    total(&hooks, 1.5);
+  });
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the interrupted send answers: {ended:?}")
+  };
+
+  assert_eq!(reply.spend.iter().map(|row| row.cost).sum::<f64>(), 0.5, "{:?}", reply.spend);
+  assert!(!shelled.program.alive(), "the send's program still runs");
+  assert!(shelled.shell.alive(), "the running shell was ended");
+
+  let records = agency_server::run_groups::kept_records(&stage.ground.roots.data);
+  let tasks: Vec<&str> =
+    records.iter().flat_map(|(_, shells)| shells).map(|shell| shell.task.as_str()).collect();
+
+  assert_eq!(tasks, ["bcheck1"]);
+}
+
 // A condition the door or the stand-in comes to, waited on within a bound.
 async fn comes_to(what: &str, held: impl Fn() -> bool) {
   for _ in 0..600 {
