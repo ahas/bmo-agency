@@ -76,7 +76,7 @@ hooks_end_wait_ms = 30000
 # Claude Code's own default share of its model's window.
 fold_ratio = 0.85
 
-# How long a send picked up across agency's restart that no job holds may go from its start before it is cut
+# How long a send picked up across agency's restart that no job holds may go from its start unanswered before it is cut
 # (docs/sessions.md, 「A restart hands the session over」): its caller went away with the process before, so
 # nothing else would ever end it. A job's send is held to the job's own bound (`tool-clock.toml`, `[send]`).
 adopted_bound_minutes = 240

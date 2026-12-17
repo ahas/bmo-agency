@@ -173,7 +173,7 @@ statements below about either are kept for a rollback to the road a deployment l
     its record composes, as a review's send does. A program that dies while the server attached to it waits is a death of
     a live send and ends the send failed;
   - **an attached send no job holds is held to the bound of an adopted send** (`policy/resident-run.toml`):
-    its caller went away with the process before, so nobody would ever cut it, and one that has not ended
+    its caller went away with the process before, so nobody would ever cut it, and one that has not answered
     within the bound from its start is interrupted with its surface's own keys and ended failed with the
     bound's reason, its pane closed where it has one of its own. A job's send is held to the job's own
     bound below;
@@ -194,7 +194,7 @@ statements below about either are kept for a rollback to the road a deployment l
   - a picked-up job's send is held to the same clocks as a live one (`docs/agent-control.md`, 「A run's tool calls are held to a clock」): its calls are read from the record its program writes, a
     call that stops making progress is cut and the failed result handed to the model, a call with no
     process of its own is cut by words put into the send, a stop cuts a blocked call, and a send past
-    its bound is cut with its item marked stopped, so the item's lease is given back and its assignment
+    its bound that has not answered is cut with its item marked stopped, so the item's lease is given back and its assignment
     released; a cancellation of its job's send cuts it at once with the surface's interrupt and hands it
     back stopped without waiting on the record's end, its place and pane ended then, while a picked-up send
     of no job still waits on the record; the send's tool lines are kept in the run's log and the unit's own;

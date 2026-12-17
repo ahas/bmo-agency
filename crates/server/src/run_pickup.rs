@@ -1513,17 +1513,6 @@ async fn followed(
       Standing::Going => {}
     }
 
-    // A send past its bound is cut, as the door cuts a live one: a job's with its item released, its stop
-    // mark written first, so the end of the send reads it and the job ends stopped.
-    if let Some(why) = over_bound(ground, flight, now).await {
-      // The send's program is cut short as the door cuts one past its bound, so it does not go on
-      // working a job whose item and queue have been released.
-      surface_interrupt(ground, &flight.run, own).await;
-      following.feed(ground, flight, place, pane).await;
-
-      return hand_back(ground, place, flight, Came::Failed(why), true).await;
-    }
-
     following.feed(ground, flight, place, pane).await;
 
     if let (Some(watch), Some(tail)) = (tools.as_mut(), following.tail.as_ref()) {
@@ -1695,6 +1684,21 @@ async fn followed(
     // The round off the place's hooks is read once a look, where anything of this look reads it: the words
     // offered to the send, and on a pane not its own the commands it rests on and its rest rule.
     let round = (listening.is_some() || pane.is_none()).then(|| hooked_round(place, flight)).flatten();
+    let answered = match pane {
+      Some(_) => records.is_some_and(|records| answer_written(records, following.begins)),
+      None => answered_on_hooks(place, flight, round.as_ref()),
+    };
+
+    // A send past its bound that has not answered is cut, as the door cuts a live one: a job's with its item
+    // released, its stop mark written first, so the end of the send reads it and the job ends stopped.
+    if let Some(why) = over_bound(ground, flight, answered, now).await {
+      // The send's program is cut short as the door cuts one past its bound, so it does not go on
+      // working a job whose item and queue have been released.
+      surface_interrupt(ground, &flight.run, own).await;
+      following.feed(ground, flight, place, pane).await;
+
+      return hand_back(ground, place, flight, Came::Failed(why), true).await;
+    }
 
     if let Some(listening) = &listening {
       took_words(ground, place, own, listening, looked.as_ref(), round.as_ref()).await;
@@ -1836,6 +1840,17 @@ async fn followed(
     }
 
     tokio::time::sleep(every).await;
+  }
+}
+
+// Whether a picked-up send read off its place's hooks has answered: a send of its round wrote its end after an
+// answer, or the hooks have closed its run, which they do once the round is over, ahead of the transcript's last
+// lines.
+fn answered_on_hooks(place: &Place, flight: &InFlight, round: Option<&HookedRound>) -> bool {
+  match round {
+    Some(round) => answer_written(&round.lines, 0),
+    None => read_run(&place.path)
+      .is_some_and(|run| run.name.as_deref() == Some(flight.run.as_str()) && run.ended_at.is_some()),
   }
 }
 
@@ -2148,11 +2163,16 @@ async fn keep_notes(ground: &Ground, notes: &[ClockNote], log: &mut RunLog) -> V
   sentences
 }
 
-/// A picked-up send past its bound, with why it is cut; none for one within it. A job's send is held to the
+/// A picked-up send past its bound, with why it is cut; none for one within it, and none for one that has
+/// answered, since the bound holds a send only until its answer, as the door's does. A job's send is held to the
 /// job's own bound and its job marked stopped with the reason, so the send's end reads it and the job ends
 /// stopped with its item's lease given back. A send no job holds is held to the bound of an adopted send, since
 /// its caller went away with the process before (docs/sessions.md, 「A restart hands the session over」).
-pub async fn over_bound(ground: &Ground, flight: &InFlight, now: i64) -> Option<String> {
+pub async fn over_bound(ground: &Ground, flight: &InFlight, answered: bool, now: i64) -> Option<String> {
+  if answered {
+    return None;
+  }
+
   let Some(job) = flight.job else {
     let minutes = RESIDENT_RUN.adopted_bound_minutes.max(1);
 

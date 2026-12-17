@@ -107,9 +107,11 @@ ask_log = ", log {log}{counts}"
 ask_counts = " ({passed} passed, {failed} failed)"
 
 [send]
-# A job send past this clock is cut and its item released, so a send held by something the call clock
-# cannot see does not keep its item and the queue behind it. It is generous: a working job does not reach
-# it, and the call clock catches a blocked call in minutes.
+# A job send past this clock that has not answered is cut and its item released, so a send held by something
+# the call clock cannot see does not keep its item and the queue behind it. It is generous: a working job does
+# not reach it, and the call clock catches a blocked call in minutes. Once the send has answered, the clock
+# holds it no more: its round's rest is left to the asks about its commands, the stall notice and the round's
+# wake and kill, on a live send and a picked-up one alike.
 bound_minutes = 240
 
 # Why a job's send was cut at its bound, in the job's report. `{minutes}` is the bound in minutes.

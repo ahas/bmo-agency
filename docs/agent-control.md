@@ -1723,11 +1723,14 @@ it names a job.
   end reads the stop words — commit, write the handoff, exit — at the next boundary, and a job's send is cut at
   once. A send that has not ended within the stop's bound is likewise ended by the surface's interrupt as a
   stop, so the item and the queue behind it are not held by a send that will not end.
-- **A job's send has a hard bound.** A job's send past its bound is cut and its item released: the door
-  writes the job's stop mark with the bound's reason and interrupts the send, the send ends stopped, and
-  the job's end reads the mark — written `stopped` with outcome `stopped`, its lease given back so the
-  item is open for a rerun. The bound is generous, since the call clock is what catches a hang; it is a
-  backstop for a send the call clock cannot see.
+- **A job's send has a hard bound until it answers.** A job's send past its bound that has not answered is
+  cut and its item released: the job's stop mark is written with the bound's reason and the send interrupted,
+  the send ends stopped, and the job's end reads the mark — written `stopped` with outcome `stopped`, its
+  lease given back so the item is open for a rerun. The bound is generous, since the call clock is what
+  catches a hang; it is a backstop for a send the call clock cannot see. Once the send has answered the bound
+  holds it no more, however long its round rests on background work of its own: that rest is held by the
+  asks about its commands, the stall notice and the round's wake and kill. A live send and a send picked up
+  across a restart are held alike.
 - **A job's send that makes no progress is told to its orderer.** The call clock's rules judge one call at a
   time, and a call that waits on the job's own work in the background is held for as long as the writing
   process lives, however still it stands. So the same reads also keep one moment for the whole send, its last
@@ -1785,7 +1788,7 @@ it names a job.
   reads its calls from the record its program writes and holds them to the same call clock, stop and
   bound. A blocked call is cut there as it is in the door, a silent and idle call is asked about and
   its verdict carried out the same way, a call with no process of its own is cut by the same words put
-  into the send, and a send past its bound is marked stopped and cut, so its item and
+  into the send, and a send past its bound that has not answered is marked stopped and cut, so its item and
   assignment are released and the queue behind it moves. A picked-up job's send is cut at once when its job
   is stopped or moved, with the surface's interrupt, and handed back stopped without waiting on what its
   program writes down, its place and pane ended then; a picked-up send of no job still waits on the record.
