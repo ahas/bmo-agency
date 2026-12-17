@@ -3930,8 +3930,9 @@ them run a browser, and whose a place is.
   item it could take stands open (approved, or raised with an unattended label), its queue is open and holds
   nothing, and it is the seat's: the seat's place serves the item (below), and its
   `agent`, `role` and `model` labels admit the seat (`docs/repositories.md`, 「An agent an item names」). What a
-  job of agency's is at work on, what its close merged and only waits to go live, and what has its notices
-  switched off are no items to ask for.
+  job of agency's is at work on, what its close merged and only waits to go live, unless a run that carried it
+  ended without going live (`docs/api.md`, 「assignments and jobs」), and what has its notices switched off are no
+  items to ask for.
 - **A seat's place serves its own items alone.** An item is served by its queue's seats
   (`docs/role-agents.md`, 「The place a seat belongs to」), so a global seat never asks over a project's item, and
   the queue's standing, its reasons and the items no agent runs are read by the same rule. An ask is taken back,
@@ -4651,9 +4652,10 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   finds it standing reads the item. An item whose close merged its commit, an entry of its record of closes
   reading `waiting-batch`, is not told: it stays leased until its repository's batch
   deployment closes it, and the notice of its commit awaiting its deployment already tells it; a notice of it
-  told before is let go. Any other item is owed to its orderer once, the notice marked with the lease, to close
-  the item or give the lease back, and kept, never told again for the same lease. The mark and the notice are
-  let go once the lease ends.
+  told before is let go. Where a run that carried that commit ended without going live, the pass gives the lease
+  back instead (`docs/api.md`, 「assignments and jobs」). Any other item is owed to its orderer once, the notice
+  marked with the lease, to close the item or give the lease back, and kept, never told again for the same
+  lease. The mark and the notice are let go once the lease ends.
 - **The deploy queue is flushed every hour.** A repository's commits waiting for its batch deployment go live
   together once no related work is left, as the supervisor judges, and at the latest at the next flush, which
   agency starts itself with no supervisor's send. The flush puts the whole queue live at once: every repository

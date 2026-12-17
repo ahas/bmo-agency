@@ -3239,11 +3239,16 @@ service.
   lease pass still finds leased at the pass after the one that first found its job ended is owed to its
   orderer once for that lease and kept until the lease ends (`job-awaits-close`), unless its commit waits for
   its repository's batch deployment, which the notice of that commit tells instead.
-- **An item whose commit waits to go live stays leased until it is live.** Where the job's close handed a commit
+- **An item whose commit waits to go live stays leased while it waits.** Where the job's close handed a commit
   over, the item's labels say so (the job service's `docs/cli.md`, 「`bmo-job job close`」), and the requester
   does not move it to `done` at the job's end: it puts the commit live, and closes the item once the deployment
-  ended live. A deployment that fails closes nothing and files nothing: the requester writes what failed onto
-  the item and launches the same item again on the lease that stands, as the same worker and role.
+  ended live. A deployment that fails closes nothing and files nothing. Where a run that carried the commit ended
+  without going live, the next lease pass gives the lease back and writes `deploy-failed` under the item's
+  `wait-reason` label, so the item is open again and a free seat then asks about it as about any other open item
+  (`docs/agent-control.md`, 「A free seat asks for the top item of its place」); its record of closes keeps the waiting
+  entry. A run carried the commit where it is the repository's last one and was made at that commit or at one
+  holding it; a run refused or not ended yet, a progress record that cannot be read and a repository with no
+  checkout on this machine count as no failure.
 - **A job's end takes back the merge permission it left unused.** Before its lease is kept or given back, the end
   reads the item's record of closes and moves every entry still `open` or `testing` out of it with one `POST
   /items/{itemId}/closes` per entry, under agency's ordinary job-service caller; an entry waiting for its batch
@@ -3255,8 +3260,9 @@ service.
 - **A job's end tells its item why it waits.** As the end is written, the reason is kept on the item under
   its `wait-reason` label, at this moment, on either road the end takes: `close-wait` where the job ended and
   the item is not closed, its close ending it, and `job-stopped` where the job ended any other way and the
-  item went back to the queue for a rerun. The console keeps `hold-released` under the same label when it
-  takes an item off its hold. `GET /item-states` answers it as the `waitReason` of an item in the queue with
+  item went back to the queue for a rerun. The lease pass keeps `deploy-failed` there as it gives back the lease
+  of an item whose deployment failed (above), and the console keeps `hold-released` when it takes an item off its
+  hold. `GET /item-states` answers it as the `waitReason` of an item in the queue with
   no job of it under way, deriving the same reason of the item's last ended job where no label stands
   (「item states」 above).
 - **A job's end reaches the room.** A job's answered send ends it only once its review has taken the
@@ -3642,7 +3648,7 @@ stands behind either:
 | `held` | set aside, nothing of it going |
 | `awaiting-approval` | a draft, waiting on whoever approves it |
 | `closing` | its close is under way: its examination passed and permitted the commit, or the close stands in its checks |
-| `awaiting-deploy` | its commit stands on its repository's main and waits for that repository's batch deployment |
+| `awaiting-deploy` | its commit stands on its repository's main and waits for that repository's batch deployment, no run that carried it having ended without going live |
 | `deploying` | a deployment run carrying that commit is under way |
 | `waiting-seat` | its job waits for the seat it runs on, or for a checkout of a repository its item lends |
 | `waiting-model` | its job waits for the engine its send runs on: a road, the supply that road runs on, its card |
@@ -3659,6 +3665,11 @@ an item open forever.
 An item held only until its own change goes live is not `held`: its change's place is said, as it is for every
 other item, since that hold ends with the deployment. Such a hold is the console's own, carried on the item as
 its label `hold-after-deploy`, and agency reads that label and no word of the hold's reason.
+
+Where a run that carried one of an item's waiting commits ended without going live (「assignments and jobs」), and
+no run carrying one is under way, the item is not `awaiting-deploy` and its `hold-after-deploy` label ends no
+hold: a held item is `held` or `stopping`, and an open or leased one reads as its job stands, `waiting` where
+none is going, with `waitingCommits` still listing the commit.
 
 The facts beside the code:
 
@@ -3689,8 +3700,9 @@ The facts beside the code:
   alone: one code, each screen having fixed words of its own for it. The code stands on the item under the
   `wait-reason` label, kept there at the moment the event that put the item in the queue happened: the job
   service keeps its own codes at the roads that open an item or end its lease (its docs/api.md, "Its waiting
-  reason"), agency keeps `close-wait` where a job ended and the item is not closed and `job-stopped` where a
-  job ended any other way, and the console keeps `hold-released` at its release. Where no label stands, the
+  reason"), agency keeps `close-wait` where a job ended and the item is not closed, `job-stopped` where a job
+  ended any other way and `deploy-failed` where the lease of an item whose deployment failed was given back, and
+  the console keeps `hold-released` at its release. Where no label stands, the
   reason is derived of the item's last ended job — a reading of the items that stood in the queue before their
   reason was kept, never the guarantee. The label's words are carried unchanged and never rewritten, and the
   fact is null at every other place and where nothing of the item holds a reason;
@@ -3963,7 +3975,9 @@ called: as a job is written, and with each renewal
 while it runs, the job service's lease is set to hold fixed what its launch read, and as the owner moves a stage's
 seat the lease is renewed without that stage's two label keys and the item's labels are merged with `PATCH /items`
 before it is held again; as a job is stopped, the
-job service's lease is given back, and while an ended job's lease stands for its item's close it is renewed; as a
+job service's lease is given back, and while an ended job's lease stands for its item's close, the item is read
+with `GET /items/{itemId}` and the lease renewed, or, where the run carrying its commit failed, given back and the
+item's `wait-reason` label merged with `PATCH /items`; as a
 job is written, its item's `GET /items/{itemId}/notes` is read for its handoff, and as a job's work moves to
 another session, `POST /items/{itemId}/notes` is handed the handoff the old session left; as an item is filed, the
 messages the filing names are read at the receiver's `GET /rooms/{roomId}/messages/{messageId}` and the item is raised
