@@ -811,10 +811,11 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   - The gateway does not pass on a caller that leaves: a request whose caller has gone goes on holding
     the backend, a node's card among them, until the backend has answered it.
 - **A streamed answer whose bytes stop is cut.** The owner decided that a stream whose bytes have
-  stopped counts as broken, and this is the one judgement of time the platform makes on a request. It
-  judges whether the peer is alive, not how long the work may take: a stream that has stopped sending will
-  never answer, and a backend that answered `200` and then sent nothing, its connection kept alive, would
-  otherwise hold the send with no event to end on.
+  stopped counts as broken, and this is the one judgement of time the platform makes on a request in
+  ordinary service; the only other is the bound on a stop's drain, which lets go of what outlasts it
+  (「It drains on its stop, within a bound」 below). It judges whether the peer is alive, not how long the
+  work may take: a stream that has stopped sending will never answer, and a backend that answered `200` and
+  then sent nothing, its connection kept alive, would otherwise hold the send with no event to end on.
   - What is watched: an answer the child streams, told by its content type `text/event-stream`, from its
     headers on — the wait for its first byte and every gap between two bytes. The wait for the headers is
     not watched, since a node sends none until it has read the whole prompt. A non-streamed answer has no
@@ -957,10 +958,28 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   the deployment, and carries the binary mark, so a deployment restarts it only where it placed a
   different `llm-gateway` binary; a deployment of agency that leaves the launcher as it stands leaves the
   gateway serving.
-- **It drains on its stop.** Asked to stop by `SIGTERM` or `SIGINT`, the front takes no new connection and
-  lets every request in hand end, however long it takes, as an old child is drained at a change of table;
-  a stream whose bytes stop is still cut at the stall span. Only then are the children stopped and the
-  launcher ends, so a restart cuts no request in hand.
+- **It drains on its stop, within a bound.** Asked to stop by `SIGTERM` or `SIGINT`, the launcher stops its
+  background refresh at once, so no new table starts while it drains, and the front takes no new connection;
+  the requests in hand are then given the drain span: `drain_seconds` in the gateway's policy part,
+  `policy/gateway.toml`, 30 seconds, or a shorter span a check names in the launcher's environment,
+  `LLM_GATEWAY_DRAIN_MS`, in milliseconds. A request that ends within the span ends as it would have, and a
+  stream whose bytes stop is still cut at the stall span. Where any request still stands when the span passes,
+  the launcher writes one line saying the requests still in hand at the drain's end are let go of, never
+  writes their answers, and ends them by closing their connections as it exits. Only then are the children
+  stopped within the child stop span, the status file removed and the launcher ended, with code 0. The unit's
+  `TimeoutStopSec` stands above the drain span and the child stop span together, the last safeguard.
+- **Why a stop cuts what a change of table never cuts.** The owner decided that no request in hand is cut at
+  random, and that stands for a change of table: its old child drains to the end of its last request, however
+  long it takes, since new requests already go to the new child and none is refused meanwhile. A stop is the
+  named exception, and the reason is the restart itself: systemd starts the next launcher only once the old
+  one has ended, so a single request still waiting for its response headers — a node reading a long prompt, an
+  engine gone silent after taking the request — held the stop open for minutes while every model call in
+  between was refused for want of a gateway. A bound on the stop drain is what guarantees a restart ends
+  within a finite span whatever the requests in hand are. What is lost is those last requests: cut with no
+  answer written, their callers read a broken connection, and Claude Code retries them against the new
+  gateway, as many times as `claude_retries` (`policy/gateway.toml`; `docs/provider-order.md`, 「A road
+  that fails」). No clock is put on the wait for headers during ordinary service, since a node
+  sends none until it has read the whole prompt; only the stop's drain bound reaches such a request.
 - **A changed hook needs no restart:** the table's digest covers the hooks' contents, so the next
   reading of the registry starts a new child on them and hands over the way a changed registry does. The
   launcher reads the hooks from the tree it was started by, which for its unit is the deploy link, so a

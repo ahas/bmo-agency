@@ -4,7 +4,10 @@
 //! streamed answer that sends no byte for the stall span is cut as broken (docs/own-llm.md, 「A streamed
 //! answer whose bytes stop is cut」). A new table is a new child: once it answers, new requests go to it,
 //! and the old child is stopped only when the requests in hand through it have ended, however long they
-//! take, so a saved change never cuts a request. A request on a registration
+//! take, so a saved change never cuts a request. A stop of the launcher is the exception: the requests in
+//! hand are given the drain span and what outlasts it is let go of without its answer being written, so a
+//! restart is never held open by one request (docs/own-llm.md, 「It drains on its stop, within a bound」).
+//! A request on a registration
 //! naming a card service whose engine stands nowhere asks the door for its card first, and is sent once
 //! the granted card's entry is served. A streamed answer whose request names its program's session has its
 //! open block counted as it passes (`streams`).
