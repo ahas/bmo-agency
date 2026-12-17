@@ -4975,7 +4975,8 @@ fn status_of(code: &str) -> u16 {
     "forbidden" => 403,
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
     | "unknown-account" | "unknown-supply" | "unknown-source" | "unknown-member" | "not-supplied"
-    | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" | "no-pipeline" => 404,
+    | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" | "no-pipeline"
+    | "no-lines" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
