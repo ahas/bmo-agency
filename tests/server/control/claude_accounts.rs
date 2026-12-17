@@ -144,6 +144,89 @@ async fn a_login_rests_until_a_full_window_s_reset_and_on_one_naming_none_only_w
   assert_eq!(rest(&read).await, None, "a keeping that cannot be read closes nothing");
 }
 
+// A limit's rest a run wrote closes its login until its moment, but a reading of the login seen after it,
+// standing, with no window full, opens it at once, since a provider may give a quota back before the reset it
+// named; a reading before it, a full one, a refused login's rest and a rest that names no writing moment open
+// nothing (docs/cache-fallback.md, 「The account judgement」).
+#[tokio::test]
+async fn a_limit_s_rest_is_lifted_by_a_later_reading_that_finds_no_window_full() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+  let ground_home = tempfile::tempdir().unwrap();
+  let ground = &ground_on(db.clone(), ground_home.path());
+  let now = now_ms() / 1000;
+  let until = now + 36_000;
+  let written = now - 600;
+  let read = Keeping::new(db.clone(), vec![Arc::new(HalfHour)]);
+  let week = |used: f64| Window {
+    name: "seven_day".into(),
+    utilization: used,
+    resets_at: Some(until),
+    duration_minutes: None,
+    limit_name: None,
+  };
+  let rest = |windows| async move {
+    rest_until(
+      Judging {
+        ground,
+        db,
+        windows,
+        data_root: Path::new("/nonexistent"),
+      },
+      "spare",
+    )
+    .await
+    .unwrap()
+  };
+  let write = |value: String| {
+    let scratch = &scratch;
+
+    async move {
+      scratch.run(r#"DELETE FROM "settings" WHERE "key" = 'rest_until:spare'"#, vec![]).await;
+      scratch
+        .run(
+          r#"INSERT INTO "settings" ("key", "value") VALUES ('rest_until:spare', $1)"#,
+          vec![value.into()],
+        )
+        .await;
+    }
+  };
+
+  write(format!("{until} limit {written}")).await;
+  read.replace(SPARE, &[week(0.4)], written - 60).await.unwrap();
+
+  assert_eq!(rest(&read).await, Some(until), "a reading before the rest opens nothing");
+
+  read.replace(SPARE, &[week(1.0)], now - 10).await.unwrap();
+
+  assert_eq!(
+    rest(&read).await,
+    Some(until),
+    "a later reading that finds a window full keeps it closed"
+  );
+
+  read.replace(SPARE, &[week(0.0)], now - 10).await.unwrap();
+
+  assert_eq!(rest(&read).await, None, "a later reading short of full opens it");
+
+  read.mark_unread("spare", now - 5).await.unwrap();
+
+  assert_eq!(rest(&read).await, Some(until), "a reading before the unread mark opens nothing");
+
+  read.lift_unread("spare").await.unwrap();
+  write(format!("{until} refused {written}")).await;
+
+  assert_eq!(rest(&read).await, Some(until), "a refused login's rest is lifted by no reading");
+
+  write(until.to_string()).await;
+
+  assert_eq!(
+    rest(&read).await,
+    Some(until),
+    "a rest that names no writing moment is lifted by no reading"
+  );
+}
+
 #[tokio::test]
 async fn each_account_s_view_carries_its_own_headline_windows_and_an_endpoint_account_none() {
   let scratch = Scratch::new().await;

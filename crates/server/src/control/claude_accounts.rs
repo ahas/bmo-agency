@@ -667,15 +667,74 @@ pub use store::settings::leading_integer;
 /// it.
 pub async fn rest_until(judging: Judging<'_>, account: &str) -> Result<Option<i64>, Refused> {
   let db = judging.db;
-  let own = match moment(db, &format!("rest_until:{account}")).await? {
-    Some(own) => Some(own),
+  let now = now_ms().div_euclid(1000);
+  let own = match setting(db, &format!("rest_until:{account}")).await? {
+    Some(value) => match WrittenRest::of(&value) {
+      Some(rest) if rest.lifted_by_reading(judging.windows, account, now).await => None,
+      Some(rest) => Some(rest.until),
+      None => None,
+    },
     None if account == SEED_ACCOUNT && setting(db, "rest_kind").await?.as_deref() != Some("outage") => {
       moment(db, "rest_until").await?
     }
     None => None,
   };
 
-  Ok(own.max(full_window_until(judging.windows, account, now_ms().div_euclid(1000)).await))
+  Ok(own.max(full_window_until(judging.windows, account, now).await))
+}
+
+/// A login's rest as it is written under its name: its moment in epoch seconds, then, where the writer named
+/// them, its kind's word and the moment it was written (`crate::rest::write_rest`). A rest written before
+/// either was kept names neither.
+struct WrittenRest {
+  until: i64,
+  kind: Option<String>,
+  written: Option<i64>,
+}
+
+impl WrittenRest {
+  // The value is agency's own three words, a moment, a word and a moment, so it is split on its spaces.
+  fn of(value: &str) -> Option<Self> {
+    let mut words = value.split_whitespace();
+    let until = words.next().and_then(leading_integer).map(store::settings::epoch_seconds)?;
+    let kind = words.next().map(str::to_owned);
+    let written = words.next().and_then(|word| word.parse::<i64>().ok());
+
+    Some(Self {
+      until,
+      kind,
+      written,
+    })
+  }
+
+  /// Whether a reading of the login seen after a limit's rest was written finds the quota back before the
+  /// rest's moment: a reading that stands, every window of it seen after the rest and none of them full, or
+  /// its usage credits paying (docs/cache-fallback.md, 「The account judgement」). A refusal's rest, and a rest
+  /// that names no moment of its writing, are lifted by no reading.
+  async fn lifted_by_reading(&self, windows: &Keeping, account: &str, now: i64) -> bool {
+    let (Some("limit"), Some(written)) = (self.kind.as_deref(), self.written) else {
+      return false;
+    };
+    let Ok(reading) = windows
+      .read(Slot {
+        mode: CLAUDE_CODE_MODE,
+        account,
+      })
+      .await
+    else {
+      return false;
+    };
+
+    if reading.credits_pay(now) && reading.windows.iter().any(|kept| kept.seen_at > written) {
+      return true;
+    }
+
+    !reading.windows.is_empty()
+      && reading
+        .windows
+        .iter()
+        .all(|kept| kept.seen_at > written && reading.stands(kept, now) && !kept.window.is_full())
+  }
 }
 
 /// The moment the latest of an account's windows read full resets, where one is and has not reset

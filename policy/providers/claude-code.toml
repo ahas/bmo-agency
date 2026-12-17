@@ -86,10 +86,11 @@ keepalive_idle_minutes = 40
 # is read, and for how many passes a reading stands — enough to ride out a
 # passing failure of the endpoint, few enough that a quota that came back early stops closing its login —
 # and how long an account the endpoint refused for asking too often is left unasked where its refusal names
-# no moment of its own.
+# no moment of its own. The endpoint refuses a machine that asks every minute for each account, pausing an
+# account for up to an hour, so a pass comes every five minutes.
 url = "https://api.anthropic.com/oauth/usage"
-pass_seconds = 60
-fresh_passes = 30
+pass_seconds = 300
+fresh_passes = 6
 refused_pause_seconds = 300
 # The run of the CLI that renews a directory account's login as it goes out, asked by the reader on a login
 # found expired or refused and by a run going out on a login near its end (docs/cache-fallback.md, 「A login

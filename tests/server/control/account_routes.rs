@@ -151,7 +151,7 @@ async fn a_running_server_answers_a_user_s_login_the_record_homes_and_a_job_s_us
   assert_eq!(
     scratch
       .count(
-        r#"SELECT count(*) FROM "settings" WHERE "key" = 'rest_until:login-a' AND "value"::numeric = $1"#,
+        r#"SELECT count(*) FROM "settings" WHERE "key" = 'rest_until:login-a' AND split_part("value", ' ', 1)::numeric = $1"#,
         vec![until.into()],
       )
       .await,

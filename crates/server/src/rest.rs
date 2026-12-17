@@ -388,7 +388,8 @@ impl DeploymentResting {
 /// A rest written down, answering whether it is the one that silenced the deployment: nothing was resting
 /// before it and nothing answers now. A limit's rest and a refusal's are their login's, and a login already
 /// resting is left as it stands; an outage is the service's, and a second one while the first goes on writes nothing. `until`
-/// is in epoch seconds, written in plain decimal, with no fraction where it is whole.
+/// is in epoch seconds, written in plain decimal, with no fraction where it is whole; a login's rest is
+/// followed by its kind's word and the moment it was written.
 pub async fn write_rest(
   judging: Judging<'_>,
   until: f64,
@@ -429,7 +430,10 @@ pub async fn write_rest(
         return Ok(false);
       }
 
-      settings::set(db, &format!("{REST_UNTIL}:{account}"), &until.to_string()).await?;
+      // Its kind and the moment it was written follow its moment, so a reading of the login seen after it
+      // can find a limit's rest lifted early (`claude_accounts::rest_until`).
+      settings::set(db, &format!("{REST_UNTIL}:{account}"), &format!("{until} {} {now}", kind.word()))
+        .await?;
     }
   }
 

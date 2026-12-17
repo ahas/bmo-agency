@@ -53,16 +53,17 @@ export function epochSeconds(moment: number): number {
   return Math.abs(moment) >= MILLISECOND_MOMENTS ? Math.floor(moment / 1000) : moment;
 }
 
-async function storedMoment(archive: Archive, key: string): Promise<number | null> {
-  const value = await archive.settings().getSetting(key);
-
-  if (value === null) {
-    return null;
-  }
-
+// A moment as a setting holds it, its leading whole number, in epoch seconds.
+function momentOf(value: string): number | null {
   const parsed = Number.parseInt(value, 10);
 
   return Number.isNaN(parsed) ? null : epochSeconds(parsed);
+}
+
+async function storedMoment(archive: Archive, key: string): Promise<number | null> {
+  const value = await archive.settings().getSetting(key);
+
+  return value === null ? null : momentOf(value);
 }
 
 // The provider the Claude logins' windows are kept under, and how long a reading of them stands: the reader's
@@ -122,7 +123,7 @@ export async function outageRest(archive: Archive, now: number = Date.now()): Pr
  * that stands for it, so that account reads its own key and the unnamed one alike.
  */
 export async function accountRestUntil(archive: Archive, account: string, now: number = Date.now()): Promise<number | null> {
-  const own = await writtenRestUntil(archive, account);
+  const own = await writtenRestUntil(archive, account, now);
   const windowed = await fullWindowUntil(archive, account, now);
 
   if (own === null || windowed === null) {
@@ -132,12 +133,41 @@ export async function accountRestUntil(archive: Archive, account: string, now: n
   return Math.max(own, windowed);
 }
 
-// The rest written under one account, or under no login where it is this machine's own.
-async function writtenRestUntil(archive: Archive, account: string): Promise<number | null> {
-  const own = await storedMoment(archive, accountRestKey(account));
+/**
+ * Whether a reading of the login seen after a limit's rest was written finds the quota back before the rest's
+ * moment, as the Rust side judges it: a rest written as its moment, `limit` and the moment it was written, and a
+ * reading that stands, every window of it seen after the rest and none of them full, or its usage credits paying.
+ * A refusal's rest, and one that names no moment of its writing, are lifted by no reading.
+ */
+async function liftedByReading(archive: Archive, account: string, value: string, now: number): Promise<boolean> {
+  // The value is agency's own three words, a moment, a word and a moment, so it is split on its spaces.
+  const [, kind, writtenWord] = value.trim().split(/\s+/);
+  const written = writtenWord === undefined ? Number.NaN : Number.parseInt(writtenWord, 10);
 
-  if (own !== null) {
-    return own;
+  if (kind !== "limit" || Number.isNaN(written)) {
+    return false;
+  }
+
+  const nowSeconds = Math.floor(now / 1000);
+  const unread = await storedMoment(archive, `usage_windows_unread:${account}`);
+  const stands = (seenAt: number) => seenAt >= nowSeconds - readingStandsSeconds && (unread === null || seenAt > unread);
+  const windows = await archive.usage().usageWindows(CLAUDE_CODE_MODE, account);
+  const creditsSeenAt = await storedMoment(archive, `usage_credits_pay:${account}`);
+
+  if (creditsSeenAt !== null && stands(creditsSeenAt) && windows.some((window) => window.seenAt > written)) {
+    return true;
+  }
+
+  return windows.length > 0 && windows.every((window) => window.seenAt > written && stands(window.seenAt) && window.utilization < FULL);
+}
+
+// The rest written under one account, or under no login where it is this machine's own.
+async function writtenRestUntil(archive: Archive, account: string, now: number): Promise<number | null> {
+  const value = await archive.settings().getSetting(accountRestKey(account));
+  const own = value === null ? null : momentOf(value);
+
+  if (value !== null) {
+    return own !== null && await liftedByReading(archive, account, value, now) ? null : own;
   }
 
   if (account !== SEED_ACCOUNT_ID || await archive.settings().getSetting(restKindKey) === "outage") {
@@ -230,7 +260,9 @@ export async function writeRest(
       return false;
     }
 
-    await archive.settings().setSetting(accountRestKey(account), String(until));
+    // Its kind and the moment it was written follow its moment, so a reading of the login seen after it can find
+    // a limit's rest lifted early (`liftedByReading`).
+    await archive.settings().setSetting(accountRestKey(account), `${until} ${kind} ${Math.floor(Date.now() / 1000)}`);
   }
 
   const whose = kind === "outage" ? "the service" : `account ${account}`;
