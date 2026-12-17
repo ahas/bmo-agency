@@ -3,6 +3,10 @@
 A skill is instructions, not a tool: a way of working written down for the person's agents (a checklist, a
 procedure, a style). Write it yourself and save it with `bmo/skill_put`.
 
+A skill a person asks you to add is saved here by default, as their personal skill. This tool makes nothing
+built-in (a skill, tool or rule that ships with a deployment): that is work in a repository, done only when the
+person plainly says it is to be built-in.
+
 - `SKILL.md` opens on front matter: `name` (the skill's), `description` (one sentence an agent reads to know when
   to use it), and `title` where a screen should show a friendlier name. Then the instructions, in plain words.
 - A saved skill reaches only the agents the person attaches it to, in the organisation screen's agents tab, under

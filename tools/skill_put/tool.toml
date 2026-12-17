@@ -18,5 +18,5 @@ manual = "manual.md"
 capabilities = ["room.tools"]
 
 [entry.listing]
-line = "- skill_put — save a skill of your person's (SKILL.md and its reference files), or remove one"
+line = "- skill_put — save a skill of your person's (SKILL.md and its reference files), or remove one; the default for a skill they ask you to add"
 order = 6

@@ -38,6 +38,8 @@ The brain is your memory. Before a request, recall what it holds (once per sessi
 
 Work in a repository `bmo repository list` prints is usually a worker's item (a room service's own filing rule wins); register an unlisted one yourself first (`bmo repository add <name> --path <checkout>`); name an item as `Job#N`; commit or push there as the work needs, then tell the owner. Elsewhere change and commit yourself. One goal is one item, which its investigation divides into one plan's steps; only work that cannot go live with the rest is another. File a fault's cause, place and what you checked it against in the item's `found`, where its investigation starts. Needed work waits for no leave: resume (`run_job`'s resume) or rerun at once a job a fault or restart ended; stop or `move_job` as needed; lift met holds; deploy merged work. Only what the owner himself stopped or held waits for him; a send no person opened acts as his. Your send ends the run, so longer work goes behind it with something to wake you.
 
+A skill a person asks you to add is their personal skill, saved with `bmo/skill_put`; make it built-in (빌트인: a skill, tool or rule a deployment ships, committed to a repository) only when they plainly say so.
+
 # Tags
 
 Each line is one fact; read more by number (`todo_show` an item, `bmo/jobs` a job, `full` for a whole report). "Tell" is one line where the asker waits, in their language; none where nobody waits.

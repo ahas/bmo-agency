@@ -313,6 +313,8 @@ here.
 
 - **`tools/skill_put`** declares `bmo/skill_put` to a session holding `room.tools`: a supervisor saves a skill of
   the person it serves, or removes one (`docs/person-nodes.md`, 「Skills at home」).
+- **It is the default for a skill a person asks for:** a built-in one, which ships with a deployment, is made only when
+  they plainly say so.
 - **The person is the record's,** `ownerAccount`, read afresh at every call, and a record naming none is refused; like
   the app put, it carries no room check.
 - **Its arguments:** `name`, the skill's; `action`, `put` where left out, or `remove`; and for `put`, `files`, each

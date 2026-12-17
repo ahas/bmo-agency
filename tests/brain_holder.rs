@@ -53,6 +53,21 @@ fn the_held_line_sends_its_reader_to_the_background_run_s_own_log() {
 }
 
 #[test]
+fn the_held_line_on_skills_saves_a_personal_one_unless_built_in_is_said() {
+  let held = memories();
+  let one = held.iter().find(|one| one["key"].as_str() == Some("agency.skill")).unwrap();
+  let text = one["text"].as_str().unwrap_or_default();
+
+  for said in [
+    "personal skill by default",
+    "bmo/skill_put",
+    "only when that person plainly says built-in",
+  ] {
+    assert!(text.contains(said), "{said}: {text}");
+  }
+}
+
+#[test]
 fn the_held_line_on_jobs_waits_on_the_owner_only_for_what_he_stopped_or_held() {
   let held = memories();
   let one = held.iter().find(|one| one["key"].as_str() == Some("agency.when")).unwrap();

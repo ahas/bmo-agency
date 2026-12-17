@@ -1728,6 +1728,20 @@ fn the_page_says_what_each_line_of_the_queue_and_the_review_calls_for() {
   assert!(!page.contains("call kept") && !page.contains("kept:"), "{page}");
 }
 
+// A skill asked for is the person's own unless they say it is to ship.
+#[test]
+fn the_page_saves_a_skill_as_the_persons_own_unless_built_in_is_said() {
+  let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
+
+  for said in [
+    "A skill a person asks you to add is their personal skill, saved with `bmo/skill_put`",
+    "make it built-in",
+    "only when they plainly say so",
+  ] {
+    assert!(page.contains(said), "{said}: {page}");
+  }
+}
+
 // The chat's whole prompt stays within its set size, and the page within its share of it.
 #[test]
 fn the_page_and_the_whole_prompt_stay_within_their_size() {

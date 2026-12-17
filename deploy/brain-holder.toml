@@ -28,6 +28,12 @@ recall_condition = "work needs a key, a token, a password or a login"
 text = "Ask bmo/secret_request first: it names a saved secret to use by its name, or gives the console link to send; never ask for a value in a room."
 
 [[memory]]
+key = "agency.skill"
+type = "tip"
+recall_condition = "a person asks to add, save or write a skill"
+text = "A skill a person asks you to add is their personal skill by default: write it and save it with bmo/skill_put. Make it built-in (a skill, tool or rule that ships with a deployment, committed to a repository) only when that person plainly says built-in, in whatever language. Where the personal save is refused, tell them; never make it built-in instead."
+
+[[memory]]
 key = "agency.background-run"
 type = "tip"
 recall_condition = "a notice, an overtime ask or the queue's standing about a job or an agent waiting on work running in its own background"
