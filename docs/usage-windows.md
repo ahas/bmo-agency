@@ -21,6 +21,11 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
 - **A reading replaces its slot's whole set** in one transaction: every window the slot held goes, and
   the windows read are written with the moment they were seen. A window an answer did not state is
   gone from the slot rather than kept from an older reading.
+- **Within one window a reading never lowers what is kept:** a window the reading states, kept short of
+  full, its reset still ahead and the reading's no more than an hour later, keeps the higher of the two
+  fractions. A full window, one whose reset has passed, one with no reset named, one whose reading names a
+  reset more than an hour later and one seen at or before the account's unread mark are written as read.
+  Writers of one slot take turns.
 - **The windows stand in the store** (`docs/store.md`), so a restart reads the last reading of every
   slot rather than nothing.
 
@@ -39,6 +44,8 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
 - **A reader on a clock.** Each provider whose windows can be asked outside a send has a reader, and
   each reader declares its own provider, how often it passes and how long its reading stands. A pass
   never runs beside itself.
+- **The two sources, and the sessions running at once on one login, disagree by the age of their
+  readings;** the rule that a reading never lowers a window (「A window and its slot」) settles them.
 
 ## The Claude account reader
 

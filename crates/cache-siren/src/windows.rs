@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sea_orm::{DatabaseConnection, QueryResult, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use store::{Fault, all, one, run};
 
@@ -56,6 +56,23 @@ pub struct KeptWindow {
   #[serde(flatten)]
   pub window: Window,
   pub seen_at: i64,
+}
+
+// How much later than the kept reset a reading may name its own and still mean the same window: shorter
+// than any window runs, and longer than two sources' accounts of one reset differ.
+const SAME_WINDOW: i64 = 3600;
+
+impl KeptWindow {
+  // Whether `read`, seen at `seen_at`, is of the window kept here and it has not come back since, so its
+  // figure does not go under this one's.
+  fn holds_over(&self, read: &Window, seen_at: i64) -> bool {
+    let same = matches!(
+      (self.window.resets_at, read.resets_at),
+      (Some(kept), Some(next)) if kept > seen_at && next <= kept + SAME_WINDOW
+    );
+
+    same && !self.window.is_full()
+  }
 }
 
 /// A slot's last reading as it is read back: its windows, how long a reading of its provider stands, the
@@ -128,9 +145,22 @@ impl Keeping {
   }
 
   /// Every window the slot holds replaced by `windows`, seen at `seen_at` in epoch seconds, in one
-  /// transaction.
+  /// transaction, none lowering the figure of a window that has not come back (docs/usage-windows.md,
+  /// 「A window and its slot」).
   pub async fn replace(&self, slot: Slot<'_>, windows: &[Window], seen_at: i64) -> Result<(), Fault> {
     let transaction = self.db.begin().await?;
+
+    // Writers of one slot take turns, so each compares against what the one before it wrote.
+    run(
+      &transaction,
+      "SELECT pg_advisory_xact_lock(hashtext('usage_windows'), hashtext($1))",
+      vec![format!("{}:{}", slot.mode, slot.account).into()],
+    )
+    .await?;
+
+    let held = slot_windows(&transaction, slot).await?;
+    // What was seen at or before the unread mark may be another login's, so it holds nothing over this one.
+    let unread_at = moment(&transaction, &unread_key(slot.account)).await?;
 
     run(
       &transaction,
@@ -140,6 +170,13 @@ impl Keeping {
     .await?;
 
     for window in windows {
+      let utilization = held
+        .iter()
+        .find(|kept| kept.window.name == window.name)
+        .filter(|kept| unread_at.is_none_or(|unread| kept.seen_at > unread))
+        .filter(|kept| kept.holds_over(window, seen_at))
+        .map_or(window.utilization, |kept| window.utilization.max(kept.window.utilization));
+
       run(
         &transaction,
         r#"INSERT INTO "usage_windows"
@@ -155,7 +192,7 @@ impl Keeping {
           slot.mode.into(),
           slot.account.into(),
           window.name.clone().into(),
-          window.utilization.into(),
+          utilization.into(),
           window.resets_at.into(),
           seen_at.into(),
           window.duration_minutes.into(),
@@ -173,34 +210,12 @@ impl Keeping {
   /// The slot's last reading, its windows in name order, with its provider's freshness and its account's
   /// unread mark.
   pub async fn read(&self, slot: Slot<'_>) -> Result<Reading, Fault> {
-    let rows = all(
-      &self.db,
-      r#"SELECT "name", "utilization", "resets_at", "seen_at", "duration_minutes", "limit_name"
-         FROM "usage_windows" WHERE "mode" = $1 AND "account" = $2 ORDER BY "name""#,
-      vec![slot.mode.into(), slot.account.into()],
-    )
-    .await?;
-    let windows = rows.iter().map(kept).collect::<Result<_, _>>()?;
-
     Ok(Reading {
-      windows,
+      windows: slot_windows(&self.db, slot).await?,
       fresh: self.fresh(slot.mode),
       unread_at: self.unread_at(slot.account).await?,
-      credits_seen_at: self.moment(&credits_key(slot.account)).await?,
+      credits_seen_at: moment(&self.db, &credits_key(slot.account)).await?,
     })
-  }
-
-  // A moment a setting holds in epoch seconds, where one stands.
-  async fn moment(&self, key: &str) -> Result<Option<i64>, Fault> {
-    let row = one(&self.db, r#"SELECT "value" FROM "settings" WHERE "key" = $1"#, vec![key.into()]).await?;
-
-    Ok(
-      row
-        .map(|row| row.try_get::<String>("", "value"))
-        .transpose()
-        .map_err(|why| Fault::new(format!("the setting {key}: {why}")))?
-        .and_then(|value| value.trim().parse().ok()),
-    )
   }
 
   /// Whether a reading seen at `at`, in epoch seconds, found the account's usage credits paying: the moment
@@ -228,7 +243,7 @@ impl Keeping {
 
   /// The moment an account was first found unreadable, where a reading has not lifted it since.
   pub async fn unread_at(&self, account: &str) -> Result<Option<i64>, Fault> {
-    self.moment(&unread_key(account)).await
+    moment(&self.db, &unread_key(account)).await
   }
 
   /// The account marked unread at `at`, in epoch seconds, unless a mark already stands: the mark keeps the
@@ -351,6 +366,32 @@ fn kept_balance(row: &QueryResult) -> Result<KeptBalance, Fault> {
     },
     seen_at: row.try_get("", "seen_at").map_err(field)?,
   })
+}
+
+// The slot's kept windows in name order.
+async fn slot_windows<C: ConnectionTrait>(db: &C, slot: Slot<'_>) -> Result<Vec<KeptWindow>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "name", "utilization", "resets_at", "seen_at", "duration_minutes", "limit_name"
+       FROM "usage_windows" WHERE "mode" = $1 AND "account" = $2 ORDER BY "name""#,
+    vec![slot.mode.into(), slot.account.into()],
+  )
+  .await?;
+
+  rows.iter().map(kept).collect()
+}
+
+// A moment a setting holds in epoch seconds, where one stands.
+async fn moment<C: ConnectionTrait>(db: &C, key: &str) -> Result<Option<i64>, Fault> {
+  let row = one(db, r#"SELECT "value" FROM "settings" WHERE "key" = $1"#, vec![key.into()]).await?;
+
+  Ok(
+    row
+      .map(|row| row.try_get::<String>("", "value"))
+      .transpose()
+      .map_err(|why| Fault::new(format!("the setting {key}: {why}")))?
+      .and_then(|value| value.trim().parse().ok()),
+  )
 }
 
 fn unread_key(account: &str) -> String {

@@ -1,6 +1,7 @@
-//! The keeping: a reading replaces its slot's whole set and no other slot's, a slot is read back with the
-//! freshness its provider's reader declares, and a window stands while its reading is young and later than
-//! the account's unread mark, which keeps the moment it was first set until a reading lifts it.
+//! The keeping: a reading replaces its slot's whole set and no other slot's, never lowering a window that has
+//! not come back, a slot is read back with the freshness its provider's reader declares, and a window stands
+//! while its reading is young and later than the account's unread mark, which keeps the moment it was first
+//! set until a reading lifts it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,6 +74,90 @@ async fn a_reading_replaces_its_slots_whole_set_and_leaves_every_other_slot_as_i
   assert_eq!(main.windows[0].window, window("seven_day", 0.3));
   assert_eq!(main.windows[0].seen_at, NOW);
   assert_eq!(keeping.read(spare).await.unwrap().windows[0].window, window("five_hour", 0.9));
+}
+
+fn resetting(utilization: f64, resets_at: i64) -> Window {
+  Window {
+    resets_at: Some(resets_at),
+    ..window("seven_day", utilization)
+  }
+}
+
+async fn kept_after(keeping: &Keeping, reading: Window, seen_at: i64) -> Window {
+  keeping.replace(MAIN, &[reading], seen_at).await.unwrap();
+  keeping.read(MAIN).await.unwrap().windows.remove(0).window
+}
+
+#[tokio::test]
+async fn an_older_figure_of_the_same_window_never_lowers_the_one_kept() {
+  let scratch = Scratch::new().await;
+  let keeping = keeping(&scratch);
+  let reset = NOW + 3600;
+
+  keeping.replace(MAIN, &[resetting(0.05, reset)], NOW - 60).await.unwrap();
+
+  assert_eq!(kept_after(&keeping, resetting(0.04, reset), NOW).await, resetting(0.05, reset));
+  assert_eq!(
+    keeping.read(MAIN).await.unwrap().windows[0].seen_at,
+    NOW,
+    "the reading is still the newer one"
+  );
+  assert_eq!(
+    kept_after(&keeping, resetting(0.04, reset + 5), NOW).await,
+    resetting(0.05, reset + 5),
+    "two sources naming a reset seconds apart name one window"
+  );
+  assert_eq!(kept_after(&keeping, resetting(0.06, reset), NOW).await, resetting(0.06, reset));
+}
+
+#[tokio::test]
+async fn a_window_that_reset_or_came_back_is_written_as_read() {
+  let scratch = Scratch::new().await;
+  let keeping = keeping(&scratch);
+  let reset = NOW + 3600;
+  let next = reset + 18_000;
+
+  keeping.replace(MAIN, &[resetting(0.5, reset)], NOW).await.unwrap();
+
+  assert_eq!(
+    kept_after(&keeping, resetting(0.1, next), NOW).await,
+    resetting(0.1, next),
+    "a later reset is a new window"
+  );
+  assert_eq!(
+    kept_after(&keeping, resetting(0.0, next), next).await,
+    resetting(0.0, next),
+    "the kept reset has passed"
+  );
+
+  keeping.replace(MAIN, &[resetting(1.0, reset)], NOW).await.unwrap();
+
+  assert_eq!(
+    kept_after(&keeping, resetting(0.2, reset), NOW).await,
+    resetting(0.2, reset),
+    "a full window came back early"
+  );
+}
+
+#[tokio::test]
+async fn writers_of_one_slot_at_once_leave_the_highest_figure() {
+  let scratch = Scratch::new().await;
+  let keeping = keeping(&scratch);
+  let reset = NOW + 3600;
+
+  for round in 0..20 {
+    keeping.replace(MAIN, &[resetting(0.0, reset)], NOW).await.unwrap();
+
+    let writes = [0.04, 0.03, 0.02, 0.01].map(|used| {
+      let (keeping, reading) = (keeping.clone(), [resetting(used, reset)]);
+
+      async move { keeping.replace(MAIN, &reading, NOW).await.unwrap() }
+    });
+
+    futures_util::future::join_all(writes).await;
+
+    assert_eq!(keeping.read(MAIN).await.unwrap().windows[0].window.utilization, 0.04, "round {round}");
+  }
 }
 
 #[tokio::test]
