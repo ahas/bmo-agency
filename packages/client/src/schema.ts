@@ -593,6 +593,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kept-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shells jobs left running past their ends. */
+        get: operations["listKeptRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tool-calls": {
         parameters: {
             query?: never;
@@ -4534,6 +4551,36 @@ export interface components {
             description: string | null;
             /** Format: int64 */
             at: number;
+        };
+        /** @description The shells kept past their jobs' ends, the longest kept first. */
+        KeptRunList: {
+            items: components["schemas"]["KeptRun"][];
+        };
+        /** @description One shell a job left running past its end, as agency's record keeps it. */
+        KeptRun: {
+            /** @description The run's name of the job that started it. */
+            run: string;
+            /** Format: int64 */
+            job: number;
+            /** @description The background task the shell ran as in that job's session. */
+            task: string;
+            command: string;
+            description: string | null;
+            /** Format: int64 */
+            backgroundedAt: number;
+            /** Format: int64 */
+            keptAt: number;
+            /**
+             * Format: int32
+             * @description The first of the shell's recorded processes, none where none was recorded.
+             */
+            pid: number | null;
+            /** @description Whether any of its recorded processes still runs. */
+            running: boolean;
+            /** @description The file the task's output goes to. */
+            output: string;
+            /** @description The log the command writes, where one was found. */
+            log: string | null;
         };
         /** @description A tool call made, and the result as the tool answered it. */
         ToolCalled: {
@@ -12720,6 +12767,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunWaitList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listKeptRuns: {
+        parameters: {
+            query?: {
+                run?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptRunList"];
                 };
             };
             401: components["responses"]["Unauthorized"];

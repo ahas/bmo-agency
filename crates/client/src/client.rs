@@ -215,6 +215,14 @@ pub struct ListSessionsQuery {
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ListKeptRunsQuery {
+  /// The run's name whose kept shells are read, every run's without it.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub run: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListRunsQuery {
   /// true the runs still open, false the closed ones
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -703,6 +711,11 @@ impl AgencyClient {
   /// `GET /run-waits`: What each run waits on.
   pub async fn list_run_waits(&self) -> Answer<RunWaitList> {
     self.answered(self.request(Method::GET, &["run-waits"])).await
+  }
+
+  /// `GET /kept-runs`: The shells jobs left running past their ends.
+  pub async fn list_kept_runs(&self, query: &ListKeptRunsQuery) -> Answer<KeptRunList> {
+    self.answered(self.request(Method::GET, &["kept-runs"]).query(query)).await
   }
 
   /// `POST /asides`: Offer words to a run's working send.

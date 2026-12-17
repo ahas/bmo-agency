@@ -81,6 +81,7 @@ mod control {
   mod github_deliveries;
   mod harness;
   mod job_log;
+  mod kept_runs;
   mod mcp;
   mod models;
   mod own_agent_add;

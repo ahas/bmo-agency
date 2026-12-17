@@ -92,4 +92,6 @@ checkout's own CLAUDE.md or AGENTS.md.
   work, or end the send with no word and rest on the notice: a send that ends on words while background work you
   still need runs is no report. The job keeps its agent while it rests. Nothing that depends on the command starts
   before its notice is read. `bmo wait` waits on a run, a log line or a process.
+- Where the handoff tells of a command still running, wait for it and use its result instead of starting the same
+  command again.
 - Where the first cases of a run fail the same way, stop it, fix the common cause and run again what failed.

@@ -75,6 +75,15 @@ pub struct Log {
   pub commits_more: String,
   pub files_line: String,
   pub files_more: String,
+  /// The kept shells named, and the characters of each one's command.
+  pub kept_runs: usize,
+  pub kept_command_chars: usize,
+  /// The section on the shells the job left running past its end, with `{runs}`, and its lines: one with
+  /// `{command}`, `{pid}`, `{output}` and `{log}`, the last filled from `kept_log` with its own `{log}` where
+  /// the command's log is known, else with nothing.
+  pub kept: String,
+  pub kept_run: String,
+  pub kept_log: String,
   /// The section on the job's last report, with `{report}`.
   pub report: String,
   /// The section on what its plan settled, with `{finding}`.

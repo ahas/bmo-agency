@@ -1021,7 +1021,8 @@ migrate. Every migration, the jobs' tables' among them, runs in agency's server 
 process, so a change of a schema is deployed to agency before the pipeline. The pipeline's testbed declaration names
 agency upstream, which runs its suite only as agency's version major moves (bmo-testbed's `docs/suite.md`, 「The
 dependents of a major change」), and the nightly round runs it once a day. A change of `crates/store`,
-`crates/client`, or the hook points and routes the pipeline reaches (`job_listener`, `job_facts`) therefore borrows
+`crates/client`, or the hook points and routes the pipeline reaches (`job_listener`, `job_facts`, `/kept-runs`,
+which the handoff of a job's kept shells is read from) therefore borrows
 bmo-pipeline in the same job, whose checkout then builds against the job's agency tree (`docs/worker-slots.md`,
 「The job's checkouts reach one another」), and runs its tests there:
 `bmo-testbed cargo test -p bmo-pipeline --test main`.
@@ -1467,6 +1468,20 @@ beside `parked` and `inCommand` for each of the two; `restingSince`, when the pr
 question of its own the send was last seen waiting on and from when; `rests`, the shell commands it rests on;
 `logs`, what was last read of each of those commands' logs, by task; and `commandRun`, the shell commands its
 send stands in, `since` when the oldest of them was made and `commands`, each `command`, `description` and `at`.
+
+### kept runs
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/kept-runs` | The shells jobs left running past their ends. |
+
+A job's send that ends with shells still running keeps them (`docs/run-groups.md`, 「A job's background work
+kept past its end」), and whoever hands the job's work on reads them here, `run` naming one run's alone. An item of
+`items` names its `run`, `job` and `task`; the `command` and its `description`; `backgroundedAt` and `keptAt`;
+`pid`, the first of its recorded processes; `running`, whether any of them still runs; `output`, the file the
+task's output goes to; and `log`, the command's log where one was found. The longest kept stands first. An item
+is gone once the sweep has found none of its processes running. The words a handoff tells a kept shell with are
+`policy/job-handoff.toml`'s `kept`, `kept_run` and `kept_log`.
 
 ### tool calls
 

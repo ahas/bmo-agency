@@ -50,6 +50,9 @@ file_chars = 80
 # How many of the background things a wait rests on are named, and how many characters of each.
 waits = 3
 wait_chars = 120
+# How many of the shells left running past the job's end are named, and how many characters of each command.
+kept_runs = 3
+kept_command_chars = 160
 # How many of the session's own last text lines stand at the end once repeats are collapsed, how many characters
 # of each, and how many of its newest lines are read to find them.
 tail_lines = 6
@@ -82,7 +85,14 @@ commits_more = "  - and {count} more commits outside main"
 files_line = "  - files outside a commit: {files}"
 files_more = "{files}, and {count} more"
 
-# The fourth and fifth sections: the job's last report, and the finding of its plan once a stage after the
+# The fourth section: the shells the job left running past its end (docs/run-groups.md, 「A job's background
+# work kept past its end」), for whoever composes the handoff to tell: `{runs}` one line each, `{log}` in a line
+# filled from `kept_log` where the command's log is known.
+kept = "### Still running from this job\n\n{runs}"
+kept_run = "- `{command}` is still running, as process {pid}; its output goes to {output}{log}. Wait for it with `bmo-testbed wait process {pid}`, then read what it wrote. Do not start it again. Its exit code cannot be read."
+kept_log = " and its log to {log}"
+
+# The fifth and sixth sections: the job's last report, and the finding of its plan once a stage after the
 # plan's own was reached.
 report = "### Its last report\n\n{report}"
 finding = "### What its plan settled\n\n{finding}"

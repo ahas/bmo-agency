@@ -4169,6 +4169,36 @@ pub struct RunWaitList {
   pub items: Vec<RunWait>,
 }
 
+/// One shell a job left running past its end, as agency's record keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptRun {
+  /// The run's name of the job that started it.
+  pub run: String,
+  pub job: i64,
+  /// The background task the shell ran as in that job's session.
+  pub task: String,
+  pub command: String,
+  pub description: Option<String>,
+  pub backgrounded_at: i64,
+  pub kept_at: i64,
+  /// The first of the shell's recorded processes, none where none was recorded.
+  pub pid: Option<i32>,
+  /// Whether any of its recorded processes still runs.
+  pub running: bool,
+  /// The file the task's output goes to.
+  pub output: String,
+  /// The log the command writes, where one was found.
+  pub log: Option<String>,
+}
+
+/// The shells kept past their jobs' ends, the longest kept first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptRunList {
+  pub items: Vec<KeptRun>,
+}
+
 /// Whether the job pipeline carries a send of a job now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -30,6 +30,12 @@ fn the_handoff_s_templates_carry_every_mark_their_readers_fill() {
     (&log.commits_more, &["{count}"]),
     (&log.files_line, &["{files}"]),
     (&log.files_more, &["{files}", "{count}"]),
+    (&log.kept, &["{runs}"]),
+    (
+      &log.kept_run,
+      &["{command}", "{pid}", "{output}", "{log}", "bmo-testbed wait process {pid}"],
+    ),
+    (&log.kept_log, &["{log}"]),
     (&log.report, &["{report}"]),
     (&log.finding, &["{finding}"]),
     (&log.said, &["{lines}"]),
@@ -67,6 +73,8 @@ fn the_log_handoff_s_bounds_are_set_and_its_parts_fit_the_whole() {
     log.wait_chars,
     log.tail_lines,
     log.tail_chars,
+    log.kept_runs,
+    log.kept_command_chars,
   ] {
     assert!(bound > 0);
   }
@@ -89,6 +97,18 @@ fn the_log_handoff_s_new_marks_read_as_sentences_once_filled() {
     fill_marks(&log.stage, &[("stage", "4"), ("stages", "5"), ("step", "Implementation, part 2")]);
   let repeated = fill_marks(&log.said_repeated, &[("line", "Running the tests."), ("count", "3")]);
 
+  let logged = fill_marks(&log.kept_log, &[("log", "/w/build.log")]);
+  let kept = fill_marks(
+    &log.kept_run,
+    &[("command", "make all"), ("pid", "41"), ("output", "/t/b1.output"), ("log", &logged)],
+  );
+
+  assert_eq!(
+    kept,
+    "- `make all` is still running, as process 41; its output goes to /t/b1.output and its log to \
+     /w/build.log. Wait for it with `bmo-testbed wait process 41`, then read what it wrote. Do not start it \
+     again. Its exit code cannot be read."
+  );
   assert_eq!(stage, "stage 4 of 5: Implementation, part 2");
   assert_eq!(repeated, "- Running the tests. (said 3 times in a row)");
 }

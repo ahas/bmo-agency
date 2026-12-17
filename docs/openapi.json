@@ -119,6 +119,9 @@
       "name": "run-waits"
     },
     {
+      "name": "kept-runs"
+    },
+    {
       "name": "tool-calls"
     },
     {
@@ -2471,6 +2474,44 @@
         },
         "x-codes": [
           "unauthorized"
+        ]
+      }
+    },
+    "/kept-runs": {
+      "get": {
+        "operationId": "listKeptRuns",
+        "tags": [
+          "kept-runs"
+        ],
+        "summary": "The shells jobs left running past their ends.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptRunList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-codes": [
+          "unauthorized"
+        ],
+        "parameters": [
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the run's name whose kept shells are read, every run's without it"
+            }
+          }
         ]
       }
     },
@@ -17557,6 +17598,92 @@
           "at"
         ],
         "description": "One shell command a send holds open."
+      },
+      "KeptRunList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptRun"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The shells kept past their jobs' ends, the longest kept first."
+      },
+      "KeptRun": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "The run's name of the job that started it."
+          },
+          "job": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "task": {
+            "type": "string",
+            "description": "The background task the shell ran as in that job's session."
+          },
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backgroundedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "keptAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The first of the shell's recorded processes, none where none was recorded."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether any of its recorded processes still runs."
+          },
+          "output": {
+            "type": "string",
+            "description": "The file the task's output goes to."
+          },
+          "log": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The log the command writes, where one was found."
+          }
+        },
+        "required": [
+          "run",
+          "job",
+          "task",
+          "command",
+          "description",
+          "backgroundedAt",
+          "keptAt",
+          "pid",
+          "running",
+          "output",
+          "log"
+        ],
+        "description": "One shell a job left running past its end, as agency's record keeps it."
       },
       "ToolCalled": {
         "type": "object",
