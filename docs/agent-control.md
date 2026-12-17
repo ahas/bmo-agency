@@ -1730,7 +1730,8 @@ it names a job.
   catches a hang; it is a backstop for a send the call clock cannot see. Once the send has answered the bound
   holds it no more, however long its round rests on background work of its own: that rest is held by the
   asks about its commands, the stall notice and the round's wake and kill. A live send and a send picked up
-  across a restart are held alike.
+  across a restart are held to the bound alike; a picked-up send read off its pane of its own, where no place
+  holds its run, has no asks, wake or kill over its rest.
 - **A job's send that makes no progress is told to its orderer.** The call clock's rules judge one call at a
   time, and a call that waits on the job's own work in the background is held for as long as the writing
   process lives, however still it stands. So the same reads also keep one moment for the whole send, its last
