@@ -259,7 +259,7 @@ export function dshOverlay(run: HarnessRun, route: DshRoute = openRouterRoute): 
   // effort」).
   //
   // An Anthropic model is asked for Anthropic's one-hour cache rather than its five-minute default,
-  // the same lifetime the Claude road runs on, so a turn's prefix outlives the keepalive interval
+  // the same lifetime the Claude road runs on, so a send's prefix outlives the keepalive interval
   // instead of expiring between pings. pi-ai marks the cache breakpoints for these ids on its own
   // and adds the longer lifetime only where both switches below are set; no other model has them.
   const anthropic = run.model.startsWith("anthropic/");
@@ -492,7 +492,7 @@ export function dshOn(route: DshRoute, name = `dsh:${route.provider}`): AgentAda
   return {
   name,
   // Every line whose run headless can answer as one task: a judgement with no tools, and a room's
-  // turn or a job, whose
+  // send or a job, whose
   // prompt already carries what it needs and whose road keeps no session on this program. The
   // runners are not carried: their tools are agency's own MCP servers and co-worker gate, and a run
   // without them would come back with nothing to record, so it offers neither.

@@ -1,9 +1,9 @@
-//! A window-shaped conversational agent's turn as a run of the `chat` line (docs/launch-lines.md): the
+//! A window-shaped conversational agent's send as a run of the `chat` line (docs/launch-lines.md): the
 //! model and effort the agent's own key is mapped to on Claude Code with the agent's own thinking and
 //! effort, the system prompt of the chat's documents and rulebooks with the base persona after them, the
 //! room's block and its mark, the same tools in every room with the whole of the deployment's own server
 //! allowed, the one MCP configuration, the digest of what that server shows, and the room and the road of
-//! the turn in the run's own variables. The base persona is the agent's brain's base layer,
+//! the send in the run's own variables. The base persona is the agent's brain's base layer,
 //! read once at the launch (`super::persona`), else the caller's. The room's block, the road that answers
 //! and the persona the caller hands in are the caller's: agency composes the line around them and judges
 //! none of them.
@@ -28,8 +28,8 @@ use super::codex::{Shape, resident_command_of};
 use super::dsh::Composed;
 use super::openrouter::resident_command;
 use super::ordered::Ordered;
-use super::pieces::{ComposedTurn, LOST_SESSION, Window, walked_login};
-use super::place::{Holds, PLACE_VARIABLE, Place, is_turn_variable, read_settings, write_place_settings};
+use super::pieces::{ComposedSend, LOST_SESSION, Window, walked_login};
+use super::place::{Holds, PLACE_VARIABLE, Place, is_run_variable, read_settings, write_place_settings};
 use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
 use super::token::{self, facts};
 use super::worker::{
@@ -63,8 +63,8 @@ pub fn denied() -> String {
   super::claude::line_denied(LINE)
 }
 
-/// The room's block as the caller composed it for the turn: the room it is, its text, and the mark the
-/// turn's answer carries.
+/// The room's block as the caller composed it for the send: the room it is, its text, and the mark the
+/// send's answer carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomContext {
   pub chat_id: i64,
@@ -72,7 +72,7 @@ pub struct RoomContext {
   pub mark: String,
 }
 
-/// One turn's launch as the round asks for it: the agent whose turn it is, the room and its block, the road
+/// One send's launch as the round asks for it: the agent whose send it is, the room and its block, the road
 /// answering it where that is not the room's own, the session it continues, whether it is the keepalive's
 /// touch, and the base persona the caller keeps, which follows the system prompt where the agent's brain
 /// gives none.
@@ -88,9 +88,9 @@ pub struct ChatLaunch<'a> {
   pub resume: Option<String>,
   pub ping: bool,
   pub base_persona: Option<&'a str>,
-  /// The model the turn goes out on where the caller names one rather than the agent's key.
+  /// The model the send goes out on where the caller names one rather than the agent's key.
   pub model: Option<&'a str>,
-  /// The folder the turn works in where the caller names one.
+  /// The folder the send works in where the caller names one.
   pub cwd: Option<&'a str>,
 }
 
@@ -100,7 +100,7 @@ pub struct ChatRun {
   /// The line the run composes under — `chat`, `gate` or `worker` — which its stand-in roads name its
   /// program, prompt and files by. The fallback mechanism is one; only the line it runs differs.
   pub line: &'static str,
-  /// The agent whose turn it is, whose work key and records the run stands under.
+  /// The agent whose send it is, whose work key and records the run stands under.
   pub agent: String,
   /// The key of the place, the lock and the files the run's program stands under: the agent's name, or a room's
   /// own key for a room that keeps a program of its own.
@@ -118,7 +118,7 @@ pub struct ChatRun {
   /// (docs/provider-order.md, 「The advisor」).
   pub advisor: Option<String>,
   pub system_path: PathBuf,
-  /// The SHA-256 of the system prompt as composed, which the next turn compares against the one its session
+  /// The SHA-256 of the system prompt as composed, which the next send compares against the one its session
   /// was last sent with (docs/supervisors.md, 「A session in each room」).
   pub system_hash: String,
   /// What the chat's system prompt was composed of, where the run is the chat's, so a road on another
@@ -146,7 +146,7 @@ pub struct ChatRun {
   pub prompt: String,
   /// Why the system prompt does not open with the brain's base persona, where it does not.
   pub persona_unused: Option<String>,
-  /// A fold: the fold word put into the program as its turn.
+  /// A fold: the fold word put into the program as its send.
   pub fold: bool,
   pub ping: bool,
   pub resume: Option<String>,
@@ -489,7 +489,7 @@ fn harness_servers(
     };
     let by_value = |variable: &str| env.get(variable).filter(|token| !token.trim().is_empty()).cloned();
     // An approval the plugin gives is made for the account the program acts as, the owner account its
-    // supervisor's row names and never anything a turn says: it opens what that account holds editor on and is
+    // supervisor's row names and never anything a send says: it opens what that account holds editor on and is
     // kept as a recommendation elsewhere (docs/agent-ownership.md, 「What the supervisor's row carries」).
     let approving = owner
       .iter()
@@ -667,7 +667,7 @@ fn harness_servers(
   Ordered::map(servers)
 }
 
-/// The run a turn of the chat goes out on, its prompt as it is handed in.
+/// The run a send of the chat goes out on, its prompt as it is handed in.
 /// The system prompt a chat session of `agent` is composed with: its text, its SHA-256, the parts it was made
 /// of and the base persona as it was read.
 pub struct ComposedSystem {
@@ -679,7 +679,7 @@ pub struct ComposedSystem {
 
 /// The system prompt a chat session of `agent` is composed with: the harness opening, the brain's and the tool
 /// host's disciplines, the base persona, the role's prompt where the agent holds a role, the documents and the
-/// servers it is handed. Composed for a turn, and on its own to tell whether the prompt a session holds has
+/// servers it is handed. Composed for a send, and on its own to tell whether the prompt a session holds has
 /// moved (docs/sessions.md, 「Session replacement」).
 pub async fn composed_system(
   ground: &Ground,
@@ -800,7 +800,7 @@ pub async fn chat_run(
     // know; its agent's own level is the whole of what the chat line hands it.
     Some(model) => (model.to_owned(), reasoning.level.clone().unwrap_or_default(), None),
     // The supervisor's one road: on Claude Code its effort is read as Claude Code takes it; on another provider
-    // the road's own program carries the turn, and the run only carries the road's model and effort.
+    // the road's own program carries the send, and the run only carries the road's model and effort.
     None => {
       let road = crate::supervisors::named(&ground.db, agent)
         .await
@@ -839,13 +839,13 @@ pub async fn chat_run(
 
   env.extend(own);
 
-  // What the turn is about, for what it runs to read without being told; a keepalive touch answers no room.
+  // What the send is about, for what it runs to read without being told; a keepalive touch answers no room.
   if !launch.ping {
-    env.insert("BMO_TURN_CHAT".to_owned(), launch.chat_id.to_string());
-    env.insert("BMO_TURN_AGENT".to_owned(), agent.to_owned());
+    env.insert("BMO_RUN_CHAT".to_owned(), launch.chat_id.to_string());
+    env.insert("BMO_RUN_AGENT".to_owned(), agent.to_owned());
 
     if let Some(via) = launch.via {
-      env.insert("BMO_TURN_VIA".to_owned(), via.to_owned());
+      env.insert("BMO_RUN_VIA".to_owned(), via.to_owned());
     }
   }
 
@@ -921,14 +921,14 @@ impl ChatRun {
   }
 }
 
-/// One turn of the chat line's agent across rooms, composed for the resident program standing in its place
+/// One send of the chat line's agent across rooms, composed for the resident program standing in its place
 /// (docs/api.md, 「Sessions」): the chat's run around the caller's room block, road and base persona, on
 /// the login the walk offers the agent now, on the session the launch resumes or a new one. A session it
-/// resumes that its program keeps no record of is refused as lost, which the turn reads as a session gone.
-/// The messages the turn answers and the moment it took its words go among its own variables, and the name
+/// resumes that its program keeps no record of is refused as lost, which the send reads as a session gone.
+/// The messages the send answers and the moment it took its words go among its own variables, and the name
 /// of the run its log stands under last; that log is told why the brain's persona was not used where it was
 /// not.
-pub async fn compose_turn(
+pub async fn compose_send(
   ground: &Ground,
   machine: &Machine,
   launch: &ChatLaunch<'_>,
@@ -936,7 +936,7 @@ pub async fn compose_turn(
   log: &mut RunLog,
   answers: &[i64],
   began: i64,
-) -> Result<ComposedTurn, Refusal> {
+) -> Result<ComposedSend, Refusal> {
   let run = chat_run(ground, machine, launch, prompt, false).await?;
 
   run.note_persona(ground, log).await;
@@ -965,8 +965,8 @@ pub fn claude_folder(ground: &Ground, run: &ChatRun) -> Result<String, Refusal> 
   Ok(home.to_string_lossy().into_owned())
 }
 
-/// A run already composed, its turn on Claude Code's chat line: the login the walk offers its agent, the
-/// place its program stands in, the turn's variables and its run's name.
+/// A run already composed, its send on Claude Code's chat line: the login the walk offers its agent, the
+/// place its program stands in, the send's variables and its run's name.
 pub async fn compose_prepared(
   ground: &Ground,
   machine: &Machine,
@@ -975,7 +975,7 @@ pub async fn compose_prepared(
   run_name: &str,
   answers: &[i64],
   began: i64,
-) -> Result<ComposedTurn, Refusal> {
+) -> Result<ComposedSend, Refusal> {
   let trees = Trees::of(ground);
   let login = walked_login(ground, &run.agent).await?;
   let home = match login.as_ref().and_then(|login| login.credential.own_home()) {
@@ -1008,10 +1008,10 @@ pub async fn compose_prepared(
   )?;
 
   env.insert(
-    "BMO_TURN_MESSAGES".to_owned(),
+    "BMO_RUN_MESSAGES".to_owned(),
     Some(answers.iter().map(i64::to_string).collect::<Vec<_>>().join(",")),
   );
-  env.insert("BMO_TURN_BEGAN".to_owned(), Some(began.to_string()));
+  env.insert("BMO_RUN_BEGAN".to_owned(), Some(began.to_string()));
 
   let command = Command {
     args: resident_args(run, &settings, &opened)?,
@@ -1020,7 +1020,7 @@ pub async fn compose_prepared(
   };
   let env = line_environment(&command, run_name, login.as_ref());
 
-  Ok(ComposedTurn {
+  Ok(ComposedSend {
     system_path: run.system_path.clone(),
     command: ResidentCommand {
       args: command.args,
@@ -1043,7 +1043,7 @@ pub async fn compose_prepared(
   })
 }
 
-/// The run a gate's turn goes out on: the gate's instructions as the program's whole system prompt, no tools
+/// The run a gate's send goes out on: the gate's instructions as the program's whole system prompt, no tools
 /// and no MCP server, the model and effort its mapping names, and the thinking the gate asks for.
 pub fn gate_run(
   ground: &Ground,
@@ -1057,7 +1057,7 @@ pub fn gate_run(
     .system
     .as_deref()
     .filter(|text| !text.trim().is_empty())
-    .ok_or_else(|| fault(format!("{agent}: a gate's turn names its system prompt")))?;
+    .ok_or_else(|| fault(format!("{agent}: a gate's send names its system prompt")))?;
   let digest = format!("{:x}", Sha256::digest(system.as_bytes()));
   let system_path = system_prompt_file(&trees, &format!("{agent}-{}", &digest[..16]), system)?;
   let mcp_config = trees.agents.join("gate.mcp.json");
@@ -1148,7 +1148,7 @@ pub enum Hands<'a> {
     kept: Option<&'a str>,
   },
   /// Only what it is shown, and of that only what it is allowed, in don't-ask mode: a gate's judgement, shown
-  /// nothing, and a runner line's turn on a gateway road.
+  /// nothing, and a runner line's send on a gateway road.
   Listed { shown: &'a str, allowed: &'a str },
 }
 
@@ -1291,7 +1291,7 @@ pub struct RunReasoning<'a> {
 /// The chat's run as a stand-in road takes it, in the fields and the order the TypeScript harness
 /// (`agents/agent`) describes a run in: what a Codex thread is kept with and a warm OpenRouter run warmed
 /// from, and what the deployment's loop is handed. The prompt, the session it resumes and the variables are
-/// each turn's own, and are left out of what is kept.
+/// each send's own, and are left out of what is kept.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StandIn<'a> {
@@ -1330,7 +1330,7 @@ pub struct StandIn<'a> {
 
 impl ChatRun {
   /// The run as a stand-in road takes it, on the model and effort the walk chose, with the prompt, the
-  /// session and the variables each turn hands it where they are given.
+  /// session and the variables each send hands it where they are given.
   pub fn stand_in<'a>(
     &'a self,
     model: &'a str,
@@ -1428,12 +1428,12 @@ pub fn prefix(run: &ChatRun, mode: &str) -> String {
   format!("{:x}", Sha256::digest(serde_json::to_string(&prefix).unwrap_or_default().as_bytes()))
 }
 
-/// The road a step's turn on a provider other than Claude Code goes out on (docs/cache-fallback.md, 「A
-/// supervisor's turn on a road other than Claude Code」), with what it holds of the turn beside the step.
+/// The road a step's send on a provider other than Claude Code goes out on (docs/cache-fallback.md, 「A
+/// supervisor's send on a road other than Claude Code」), with what it holds of the send beside the step.
 pub enum Door {
   /// Codex, on the agent's kept thread for the step's model and effort where it keeps one.
   Codex { thread: Option<String> },
-  /// A provider whose turns go through the pane program's inbox, on the dsh session it keeps.
+  /// A provider whose sends go through the pane program's inbox, on the dsh session it keeps.
   Inbox { provider: String },
   /// Claude Code on the gateway, under the model whose home, window and wait the run is sized to.
   Gateway {
@@ -1445,8 +1445,8 @@ pub enum Door {
   Claude { login: Option<Box<Account>> },
 }
 
-/// The chat's turn composed for one stand-in step: the agent's own program on the step's road, on the chat
-/// line's system prompt, tools and MCP configuration, and the turn's variables handed to its run beside a
+/// The chat's send composed for one stand-in step: the agent's own program on the step's road, on the chat
+/// line's system prompt, tools and MCP configuration, and the send's variables handed to its run beside a
 /// command that keeps them out of the program's identity. A stand-in's program is handed the process's own
 /// environment and none of Claude Code's launch variables.
 pub async fn compose_stand_in(
@@ -1457,7 +1457,7 @@ pub async fn compose_stand_in(
   door: &Door,
   answers: &[i64],
   began: i64,
-) -> Result<ComposedTurn, Refusal> {
+) -> Result<ComposedSend, Refusal> {
   let mut env: BTreeMap<String, String> = run
     .env
     .iter()
@@ -1468,14 +1468,14 @@ pub async fn compose_stand_in(
     .collect();
 
   env.insert(
-    "BMO_TURN_MESSAGES".to_owned(),
+    "BMO_RUN_MESSAGES".to_owned(),
     answers.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
   );
-  env.insert("BMO_TURN_BEGAN".to_owned(), began.to_string());
+  env.insert("BMO_RUN_BEGAN".to_owned(), began.to_string());
 
   let opened = run.opens.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
   let effort = Some(step.effort.clone()).filter(|effort| !effort.is_empty());
-  // The run as the road describes it, which a loop reads its turn by.
+  // The run as the road describes it, which a loop reads its send by.
   let described = |delivery: &str, keep: bool, resume: Option<&str>, env: &BTreeMap<String, String>| {
     let mut given = serde_json::to_value(run.stand_in(&step.model, &step.effort, delivery, keep))
       .unwrap_or(serde_json::Value::Null);
@@ -1486,7 +1486,7 @@ pub async fn compose_stand_in(
     given
   };
   let composed =
-    |command: ResidentCommand, session: String, effort: Option<String>, prompt: String| ComposedTurn {
+    |command: ResidentCommand, session: String, effort: Option<String>, prompt: String| ComposedSend {
       system_path: run.system_path.clone(),
       command,
       session,
@@ -1505,7 +1505,7 @@ pub async fn compose_stand_in(
   // supervisor to the built-in tools its limit keeps (docs/supervisors.md, 「What each capability stands for」).
   if run.tools_kept.is_some() && !matches!(door, Door::Gateway { .. } | Door::Claude { .. }) {
     return Err(fault(format!(
-      "{} holds a tool limit, so its turns go out on Claude Code alone and never on a harness of its own.",
+      "{} holds a tool limit, so its sends go out on Claude Code alone and never on a harness of its own.",
       run.agent
     )));
   }
@@ -1525,7 +1525,7 @@ pub async fn compose_stand_in(
       );
       let command = resident_command_of(&shape, thread.as_deref(), &env)?;
 
-      Ok(ComposedTurn {
+      Ok(ComposedSend {
         given: Some(described("input", true, thread.as_deref(), &env)),
         run_env: Some(env),
         ..composed(command, thread.clone().unwrap_or(opened), effort, run.prompt.clone())
@@ -1558,7 +1558,7 @@ pub async fn compose_stand_in(
       };
       let command = inbox_command(ground, machine, provider, &run.place, &run.agent, &laid, &env)?;
 
-      Ok(ComposedTurn {
+      Ok(ComposedSend {
         given: Some(serde_json::json!({ "prompt": run.prompt })),
         run_env: Some(env),
         ..composed(command, opened, None, run.prompt.clone())
@@ -1567,7 +1567,7 @@ pub async fn compose_stand_in(
     Door::Gateway { held, placement } => {
       // Claude Code on the gateway names its records after its folder's real path as on its own road.
       let cwd = claude_folder(ground, run)?;
-      // A session the road no longer holds is no session to resume: the turn opens one of its own, as a
+      // A session the road no longer holds is no session to resume: the send opens one of its own, as a
       // fresh session would. This is how a session left on another road or a deleted one is let go.
       let kept = run.resume.as_ref().is_some_and(|id| {
         ClaudeCode::records_under(&held.home, Path::new(&cwd), id)
@@ -1665,12 +1665,12 @@ pub async fn compose_stand_in(
       // record; the record's; and the supervisor's, which say whom the program acts as and whose key it spends.
       // A name the road owns, its address, its key and its model among them, is never carried over by a run.
       command.env.extend(env.into_iter().filter(|(name, _)| {
-        is_turn_variable(name)
+        is_run_variable(name)
           || token::RECORD_VARIABLES.contains(&name.as_str())
           || crate::supervisors::SUPERVISOR_VARIABLES.contains(&name.as_str())
       }));
 
-      Ok(ComposedTurn {
+      Ok(ComposedSend {
         placement: placement.clone(),
         window: Some(Window {
           context_tokens: held.context_tokens,
@@ -1741,7 +1741,7 @@ pub async fn compose_stand_in(
       let runs = Runs::of_place(&ground.roots.data, &place.path);
       let mut handed = command_env(&run.env, login, &runs, step.thinking, step.thinking_budget)?;
 
-      // A role's run compacts inside a turn at its seat's threshold (docs/sessions.md, 「Session compaction」).
+      // A role's run compacts inside a send at its seat's threshold (docs/sessions.md, 「Session compaction」).
       if let Some(threshold) = worker.and_then(|worker| worker.compact_at) {
         handed.insert(
           super::claude::COMPACT_SHARE.to_owned(),
@@ -1749,11 +1749,11 @@ pub async fn compose_stand_in(
         );
       }
 
-      // The turn's own variables over the login's, never a variable of the process that would stand over it.
+      // The send's own variables over the login's, never a variable of the process that would stand over it.
       handed.extend(
         env
           .into_iter()
-          .filter(|(name, _)| name.starts_with("BMO_TURN_"))
+          .filter(|(name, _)| name.starts_with("BMO_RUN_"))
           .map(|(name, value)| (name, Some(value))),
       );
       handed.insert(
@@ -1768,7 +1768,7 @@ pub async fn compose_stand_in(
         login_file: Some(config_file(&home)),
       };
 
-      Ok(ComposedTurn {
+      Ok(ComposedSend {
         account: login.map(|login| login.id.clone()),
         ..composed(command, resume.unwrap_or_else(|| opened.clone()), effort, carried)
       })
@@ -1776,10 +1776,10 @@ pub async fn compose_stand_in(
   }
 }
 
-/// The command a provider's pane program stands on for a turn: the program and the harness its declaration
+/// The command a provider's pane program stands on for a send: the program and the harness its declaration
 /// names, and the overlay the run's own words compose. The program stands in the place its key names and is
-/// told which agent it runs for, which differ where a room keeps a program of its own. The turn's environment
-/// is left as it was handed in, so no key a program reads reaches the run the turn is written down as.
+/// told which agent it runs for, which differ where a room keeps a program of its own. The send's environment
+/// is left as it was handed in, so no key a program reads reaches the run the send is written down as.
 pub fn inbox_command(
   ground: &Ground,
   machine: &Machine,

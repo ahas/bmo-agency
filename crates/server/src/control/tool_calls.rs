@@ -12,7 +12,7 @@ use super::{Call, Refused, Route, answer, bad};
 use crate::lines::token;
 use crate::places::Ground;
 
-// The line a job's turn runs on, whose capabilities the call reaches no further than.
+// The line a job's send runs on, whose capabilities the call reaches no further than.
 const LINE: &str = "worker";
 
 // How long the session issued for one call may stand: the call revokes it as it ends.
@@ -57,7 +57,7 @@ pub async fn tool_called(ground: &Ground, asked: ToolCallAsk) -> Result<ToolCall
   let env = BTreeMap::from([
     (token::RUN_ROLE.to_owned(), asked.role.clone()),
     ("BMO_RUN_NAME".to_owned(), asked.run.clone()),
-    ("BMO_TURN_AGENT".to_owned(), asked.agent.clone()),
+    ("BMO_RUN_AGENT".to_owned(), asked.agent.clone()),
   ]);
   let deadline = u64::try_from(crate::now_ms()).unwrap_or_default().saturating_add(SESSION_WINDOW_MS);
   let session = token::issue_for_run(ground, LINE, &asked.agent, &asked.checkout, &env, None, deadline)

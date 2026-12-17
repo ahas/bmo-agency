@@ -1,7 +1,7 @@
 //! Whether an item has a route to run on now (docs/cache-fallback.md, what a job does when its road
 //! fails): the selections its job may go out on, in the order a job walks them, and whether one of
 //! them is not blocked. The queue's telling asks it of each item at the head of a worker's queue, so a
-//! worker is told open only where its turn can actually be launched.
+//! worker is told open only where its send can actually be launched.
 
 use std::sync::LazyLock;
 

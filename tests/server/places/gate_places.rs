@@ -1,5 +1,5 @@
 //! A gate's places (docs/agent-control.md, 「A gate's places」): one set of places per program its ask
-//! composes, gates whose asks compose one program sharing them; a place takes one turn at a time and a
+//! composes, gates whose asks compose one program sharing them; a place takes one send at a time and a
 //! program stands in up to its bound, every program's places together up to theirs, the one unused longest
 //! making room, whatever its age; and the records a server leaves are taken over by the next.
 
@@ -52,10 +52,10 @@ fn each_program_stays_in_its_own_place_and_takes_it_again_once_let_go() {
 }
 
 #[test]
-fn turns_run_at_once_up_to_the_program_s_bound_and_every_program_s_together() {
+fn sends_run_at_once_up_to_the_program_s_bound_and_every_program_s_together() {
   let mut board = Board::default();
 
-  // Two overlapping turns of one program stand in two places; a third waits.
+  // Two overlapping sends of one program stand in two places; a third waits.
   assert_eq!(board.take("gate", "translate", 0, BOUNDS).unwrap().name, "gate-translate-1");
   assert_eq!(board.take("gate", "translate", 0, BOUNDS).unwrap().name, "gate-translate-2");
   assert!(board.take("gate", "translate", 0, BOUNDS).is_none());
@@ -90,7 +90,7 @@ fn a_place_unused_for_however_long_stands_and_is_taken_again() {
   board.take("gate", "rules", 0, BOUNDS).unwrap();
   board.let_go("gate-rules-1", 100);
 
-  // A day unused ends nothing: the next turn of its program takes the same place, standing as it was.
+  // A day unused ends nothing: the next send of its program takes the same place, standing as it was.
   let again = board.take("gate", "rules", 100 + 24 * 3_600_000, BOUNDS).unwrap();
 
   assert_eq!((again.name.as_str(), again.fresh, again.ended), ("gate-rules-1", false, None));

@@ -1,5 +1,5 @@
-//! What a failed Claude turn was (docs/run-records.md, 「Why a run died」). A job's
-//! Claude turn always runs in the resident program, so a turn that did not answer leaves no stream: what
+//! What a failed Claude send was (docs/run-records.md, 「Why a run died」). A job's
+//! Claude send always runs in the resident program, so a send that did not answer leaves no stream: what
 //! it left is the screen or the program's own error, read as the process's error output of a run that
 //! exited with 1. That one text is judged here once — a full window, a login gone or refusing the run (an
 //! endpoint's refused key or spent balance, and a 403 the firewall in front of the API answered, among
@@ -34,7 +34,7 @@ pub enum RunEnding {
   Exit { code: i64 },
 }
 
-/// A failed Claude turn, by the error it is known as.
+/// A failed Claude send, by the error it is known as.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Failure {
@@ -74,9 +74,9 @@ pub enum Failure {
   Untrusted { folder: String, config: String },
   /// The run was stopped from outside while it was working.
   Stopped,
-  /// The pane or the program the turn stood in failed under it, rather than the road or the work.
+  /// The pane or the program the send stood in failed under it, rather than the road or the work.
   Transport { message: String },
-  /// The road answered and refused the request the turn sent — one grown past its window among them —
+  /// The road answered and refused the request the send carried — one grown past its window among them —
   /// which is the work's failure and never the road's.
   Refused { message: String },
   /// The road the run was asked on is switched off.
@@ -241,7 +241,7 @@ static KEY_REFUSED: LazyLock<Regex> =
 static KEY_UNUSABLE: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(r"(?i)api key is not scoped to a workspace").expect("an unusable key's wording")
 });
-// The Anthropic API's own words for its credit spent, which Claude Code writes as the turn's whole text with no
+// The Anthropic API's own words for its credit spent, which Claude Code writes as the send's whole text with no
 // status in front: a balance spent, as DeepSeek's insufficient balance is.
 static BALANCE_SPENT: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(r#"(?i)"message"\s*:\s*"insufficient balance"|credit balance is too low"#)
@@ -258,7 +258,7 @@ pub fn balance_refused(text: &str) -> bool {
 static CONNECTION_REFUSED: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"(?i)connection refused|ECONNREFUSED").expect("a refused connection"));
 
-/// Whether a turn that ended on an API error was refused for the request it sent rather than for its road:
+/// Whether a send that ended on an API error was refused for the request it sent rather than for its road:
 /// the error's kind naming the request (`invalid_request`, `max_output_tokens`), or a 400, 413 or 422 status.
 /// That failure is the work's own and moves no road (docs/provider-order.md, 「A road that fails」).
 pub fn request_refused(error: &str, kind: Option<&str>) -> bool {
@@ -382,7 +382,7 @@ fn harness_failure(stderr: &str, code: i64) -> String {
   }
 }
 
-/// What a turn that did not answer comes to, read off the text it left as a run's error output on exit
+/// What a send that did not answer comes to, read off the text it left as a run's error output on exit
 /// 1: the endpoint refusing its key, its balance, its request or too many requests at once; a login gone, by what the
 /// harness reads of it; a full window; or the run having died.
 pub fn of_unanswered(evidence: &str, key: &str) -> Failure {
@@ -439,14 +439,14 @@ fn status_refusal(evidence: &str, key: &str) -> Option<Failure> {
 }
 
 /// The kind the program names for a request its login's window refused, in its failure hook and in the
-/// error line it writes in the answer's place. A turn that ends on it is a full window whatever words the
+/// error line it writes in the answer's place. A send that ends on it is a full window whatever words the
 /// program chose: the weekly limit's sentence carries no wording the patterns below know.
 pub const RATE_LIMIT_KIND: &str = "rate_limit";
 
-/// What a turn whose program wrote its own error in the answer's place comes to: the endpoint refusing its
+/// What a send whose program wrote its own error in the answer's place comes to: the endpoint refusing its
 /// key, its balance or its request, or too many of its requests at once; a full window, with the reset it names; the
 /// service answering with a server error or refusing the connection, which no other login would get past
-/// either; or, read as a turn
+/// either; or, read as a send
 /// that did not answer, a login gone or the run having died. The kind the program names beside its words
 /// decides where the words say nothing: a `rate_limit` is a full window on its own.
 pub fn of_errored(error: &str, kind: Option<&str>, key: &str) -> Failure {

@@ -5,10 +5,10 @@ checkout's own CLAUDE.md or AGENTS.md.
 
 ## What reaches you
 
-- **A job's instruction turn** is the owner's word, composed from the item: its goal and the step the work stands
-  on. It asks for that step done whole in this turn, in the checkout your worker stands in, ending with the report
+- **A job's instruction send** is the owner's word, composed from the item: its goal and the step the work stands
+  on. It asks for that step done whole in this send, in the checkout your worker stands in, ending with the report
   the trailer describes. Words added while you work are part of the same job; those added to the item arrive in
-  your turn, and `todo_show` shows the item with every change.
+  your send, and `todo_show` shows the item with every change.
 - **A subagent's task** is all the subagent knows, written in English; it ends with its final message, closes
   nothing and writes nothing into the brain.
 - **A line typed into the pane** is the owner at the keyboard: answer him there; no item, close or report.
@@ -73,10 +73,10 @@ checkout's own CLAUDE.md or AGENTS.md.
 
 ## Going live
 
-- **A work turn commits what it changed before it ends.** Only a commit merges: work left outside one is sent back
-  by the review, and no later turn commits it for you.
+- **A work send commits what it changed before it ends.** Only a commit merges: work left outside one is sent back
+  by the review, and no later send commits it for you.
 - **Nothing a job wrote reaches main before its review examined it.** Once the work passed, the review hands the
-  close over as a turn of its own, and only for commits that stand outside main; a close asked earlier is refused.
+  close over as a send of its own, and only for commits that stand outside main; a close asked earlier is refused.
   The close pushes onto main and leaves the batch deployment waiting.
 - **A job never deploys.** The supervisor puts a repository live. A batch deployment that fails names the commit
   that broke it, and that item comes back to be mended. A check that needs the commit live is named in the report
@@ -89,7 +89,7 @@ checkout's own CLAUDE.md or AGENTS.md.
 - Each tool call starts at the checkout's root; a `cd` carries to no later call.
 - A shell command still running after two minutes goes on in the background, and its notice wakes this job; the
   close, the whole suite and a question to the supervisor go there from the start. Meanwhile do the job's other
-  work, or end the turn with no word and rest on the notice: a turn that ends on words while background work you
+  work, or end the send with no word and rest on the notice: a send that ends on words while background work you
   still need runs is no report. The job keeps its agent while it rests. Nothing that depends on the command starts
   before its notice is read. `bmo wait` waits on a run, a log line or a process.
 - Where the first cases of a run fail the same way, stop it, fix the common cause and run again what failed.

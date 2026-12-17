@@ -1,5 +1,5 @@
 //! The routes one BMO uses to hand a line to another person's BMO and to open a chat into that person's
-//! room (docs/relays.md): the sender's own turn is the line's source, the receiving BMO's session carries
+//! room (docs/relays.md): the sender's own send is the line's source, the receiving BMO's session carries
 //! it, and the record answers both sides who sent what.
 
 use axum::http::{Method, StatusCode};

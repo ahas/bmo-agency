@@ -379,7 +379,7 @@ pub trait Provider: Sync {
     None
   }
 
-  /// Whether what one turn of it spent is its last request alone, the program counting its requests one
+  /// Whether what one send of it spent is its last request alone, the program counting its requests one
   /// by one, rather than the whole of what it reports spending.
   fn spends_by_last_request(&self) -> bool {
     false

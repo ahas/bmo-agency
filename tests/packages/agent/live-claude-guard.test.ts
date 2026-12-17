@@ -166,7 +166,7 @@ describe("a job driving herdr through the bot's own client", () => {
   });
 
   // The #318 job's own technique: a script of its own importing the pane opener and the herdr client
-  // straight, past the turn helpers. The script runs as a job's process would, against a socket of its
+  // straight, past the send helpers. The script runs as a job's process would, against a socket of its
   // own that counts what connects to it.
   test("meets the guard in the client itself, before anything reaches the socket", async () => {
     const dir = scratchDir("bmo-live-claude-herdr-");

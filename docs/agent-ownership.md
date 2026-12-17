@@ -17,8 +17,8 @@ role keeps no memory, reminder or watch of its own (`docs/agent-roles.md`).
   `supervisors` table, never a table of supervisors kept elsewhere and never a branch on a supervisor's
   name.
 - **Nothing counts the supervisors.** No code, schema, screen or test assumes a number of supervisors
-  or names one of them: every reader takes the supervisor a turn is for and reads that supervisor's
-  rows, so a supervisor added as a row has every part below on its own from its first turn.
+  or names one of them: every reader takes the supervisor a send is for and reads that supervisor's
+  rows, so a supervisor added as a row has every part below on its own from its first send.
 - **The rows that stood before the split are the supervisor's.** Each owner column is added with a
   backfill naming the supervisor's row — the row of the deployment's agent key, read at the
   settling, never a literal name — so nothing the supervisor held moves or changes.
@@ -37,26 +37,25 @@ Beside its one road, its cache warming per provider and its compaction threshold
 | `window_seconds` | how long a room it answered keeps it listening without a call, or none | the conversation window it has now | none |
 | `aliases` | its call names, the words that call it beside its label (`docs/supervisors.md`, 「Its call names」) | the owner's other words for it | the call names written for it, or none |
 | `session_scope` | one session across its rooms (`agent`) or one in each room (`room`) | `agent` | `room` |
-| `turn_shape` | the shape of its turns: the window (`window`) or the pieces (`pieces`) | `window` | `pieces` |
-| `prompts` | the folder under `prompts/agents/` a pieces-shaped turn's persona is read from, one plain name, or none | none: the chat line reads its own documents | none, or the folder its seed names |
+| `prompt_shape` | the shape of its sends: the window (`window`) or the pieces (`pieces`) | `window` | `pieces` |
+| `prompts` | the folder under `prompts/agents/` a pieces-shaped send's persona is read from, one plain name, or none | none: the chat line reads its own documents | none, or the folder its seed names |
 | `owner_account` | the id of the login account that owns it | the account it was registered under | the one its registration files it under |
 
-- **A supervisor of an account keeps its prompt apart from every other account's:** its system prompt, in either
-  turn shape, is led by a mark made from its owner account alone, so no engine or provider reuses a cached prompt
+- **A supervisor of an account keeps its prompt apart from every other account's:** its system prompt, in either prompt shape, is led by a mark made from its owner account alone, so no engine or provider reuses a cached prompt
   prefix across accounts, and no account's words are answered faster for having been read for another.
 - **A supervisor of an account's program holds that account in `BMO_OWNER_ACCOUNT`,** the user's id as a
-  decimal number, on every turn shape and road alike, and on the person's node, so what
+  decimal number, on every prompt shape and road alike, and on the person's node, so what
   it writes for its person names them: a secret request is that person's (`docs/agent-documents.md`). The mark
   stays the prompt's only sign of the account, since the prompt is what a provider reads; the variable is
   the program's environment alone.
 - **An approval a supervisor gives through the job plugin is its owner account's.** The chat line hands the plugin
-  that account, read from the supervisor's row and never from a turn, as `BMO_JOB_APPROVAL_ACCOUNT`, so the job
+  that account, read from the supervisor's row and never from a send, as `BMO_JOB_APPROVAL_ACCOUNT`, so the job
   service opens a draft that account holds `editor` on and keeps the approval as a recommendation where it does not.
 - **Every supervisor is filed under an account,** and nothing stands in for one it lacks. An organisation, the
   platform's whole among them, holds no supervisor and no agent: it declares the agents its people are given and
   sets the policies over them (`docs/role-agents.md`, 「The agents an account is given」). A registration naming a
   unit is refused 422 `unit-holds-no-seat`.
-  A row that names no account is refused its turns, 422 `no-owner`, rather than run as anyone's, and no seed
+  A row that names no account is refused its sends, 422 `no-owner`, rather than run as anyone's, and no seed
   files it under an account. A supervisor of an account the account service's relations answer `admin` on the
   platform holds the administrator's grant (`docs/account-isolation.md`, 「Relations」); serving the platform is a
   mark of its own (`docs/supervisors.md`, 「Serving the platform」).
@@ -67,7 +66,7 @@ Beside its one road, its cache warming per provider and its compaction threshold
   account's call key, and its runs on its account's supply (`docs/supervisors.md`, 「Serving the platform」).
 - **A job's program holds the variables of the supervisor that ordered it,** the name its launch keeps on the job's
   row from the item's `ordered-by` label, and not its `holderName`, which names whoever started the program — the
-  seat a launch the ordered take carried out ran on: the account it acts for, on every turn of the job
+  seat a launch the ordered take carried out ran on: the account it acts for, on every send of the job
   and on the session asked for its handoff. A job acts as whoever ordered it, so a document it files through the
   archive verb is that account's, and it reads only what it reads. Its tool session is the seat's
   it runs at (`docs/tools.md`, 「The owner and the runner a record names」), and the hosted tools act for that
@@ -80,8 +79,7 @@ Beside its one road, its cache warming per provider and its compaction threshold
 - **The deployment's own work stays on the deployment's grant.** What agency itself tells the receiver, the outbox's
   instructions, the handoffs and the kept lines, names an agent or a room the deployment delivers to and is made on
   the receiver's token naming no account (`docs/api.md`, 「Calls agency makes」).
-- **A supervisor with no voice makes no voice.** No briefing, voice chip or reading is made for its
-  turns, and a voice given to its row later turns all three on with no other change
+- **A supervisor with no voice makes no voice.** No briefing, voice chip or reading is made for its sends, and a voice given to its row later turns all three on with no other change
   (`voice-briefing.md`).
 - **The window and the call names are read by the receiver,** which wakes the supervisor on them; the call
   names are also told to a supervisor of the `pieces` shape in its system prompt.
@@ -95,27 +93,27 @@ Beside its one road, its cache warming per provider and its compaction threshold
 |---|---|---|
 | reminders | `agent` | the reminder clock, which wakes the owner when one comes due |
 | watches | `agent` | the watch runner, which wakes the owner when its check ends |
-| gate options | `agent` | the gates when they run for that supervisor's turn |
+| gate options | `agent` | the gates when they run for that supervisor's send |
 | usage runs | `agent` | the usage screens, grouped by supervisor |
 | room sessions | `agent` | the runner, for a supervisor of the `room` scope (`docs/supervisors.md`, 「A session in each room」) |
 | instructions | `agent` | the supervisor's own conversation: each supervisor's takes only its own rows |
 
-- **Every write names the supervisor it is for.** A tool or a block writes the supervisor of the turn
+- **Every write names the supervisor it is for.** A tool or a block writes the supervisor of the send
   it runs in; a script reads the supervisor from the run that calls it, whose environment carries the
   supervisor's name, or from its `--agent`; a write with no supervisor is refused rather than filed under
   a default.
 - **A reminder, a watch and a memory event wake their own supervisor:** their quiet instruction is
-  queued for the supervisor the row is, and only that supervisor's turns take it, through its own
+  queued for the supervisor the row is, and only that supervisor's sends take it, through its own
   conversation in the row's room, whatever its scope (`docs/supervisors.md`).
-  Nothing of another supervisor's ever reaches a supervisor's turn.
-- **A turn names its supervisor.** Every supervisor's turn carries its name in `BMO_TURN_AGENT`, which
+  Nothing of another supervisor's ever reaches a supervisor's send.
+- **A send names its supervisor.** Every supervisor's send carries its name in `BMO_RUN_AGENT`, which
   the reminder and watch scripts and the chat tools read; a script also takes `--agent`, and a call
   naming no supervisor is refused.
-- **Every read names the supervisor too.** A turn reads its own supervisor's rows, and a reminder or
+- **Every read names the supervisor too.** A send reads its own supervisor's rows, and a reminder or
   watch wakes its own supervisor. Every room several supervisors share holds rows of each, and each
   sees only its own.
 - **An added supervisor's gate options are made when it stands,** copied from an existing supervisor's as
-  they are then, so the gates run for it from its first turn and are tuned apart afterwards.
+  they are then, so the gates run for it from its first send and are tuned apart afterwards.
 
 ## Long-term memory
 
@@ -133,23 +131,22 @@ Beside its one road, its cache warming per provider and its compaction threshold
   supervisor it runs for (`docs/agent-roles.md`, 「The voyager and the seeker roles」).
 - **The persona comes from the brain.** At a chat launch the supervisor's brain renders the layer named
   `persona`, and its placeholders are filled from the deployment's values (`docs/api.md`, 「Calls agency
-  makes」); the lore and knowledge reach a turn only as the gates pick them.
+  makes」); the lore and knowledge reach a send only as the gates pick them.
 - **A brain that cannot be reached leaves the supervisor registered** and the failure logged; with no
   brain address configured, no supervisor has a brain.
 
 ## Who writes long-term memory
 
-- **Each supervisor writes its own,** in the turn itself and on its own model: as it reads each message, the live one that woke it and every
-  archived message a turn hands it — what arrived while it was away, after a handover or on its
+- **Each supervisor writes its own,** in the send itself and on its own model: as it reads each message, the live one that woke it and every
+  archived message a send hands it — what arrived while it was away, after a handover or on its
   return to a room — it writes what matters of them into its brain. The discipline its system prompt
   carries from the brain says so (`docs/api.md`, 「Calls agency makes」), and no other agent writes a
   supervisor's memory behind it.
 - **It writes from its own first-person view,** into its own brain, so what it remembers is read back
-  into its own turns as it wrote it, and no other model's judgement of what is fit to say reaches its
-  turns through its memory.
+  into its own sends as it wrote it, and no other model's judgement of what is fit to say reaches its sends through its memory.
 - **A room several supervisors answer is read by each,** and each writes its own.
 - **A supervisor on the registry's provider hands its own session over,** the session itself writing its state on its own
-  model in one more turn once its context reaches the handoff mark (`docs/supervisors.md`, 「Its
+  model in one more send once its context reaches the handoff mark (`docs/supervisors.md`, 「Its
   limit」).
 
 ## The console
@@ -158,5 +155,5 @@ Beside its one road, its cache warming per provider and its compaction threshold
   stands there the moment its row does. The console reads them from agency's supervisor list
   (`docs/api.md`, 「supervisors」).
 - **A supervisor's memories are read on the brain's own screen,** by the brain its two keys name.
-- **Each supervisor's own screen shows its usage,** its week's tokens read from the usage its turns
+- **Each supervisor's own screen shows its usage,** its week's tokens read from the usage its sends
   write (`web.md`, 「Agent screen」).

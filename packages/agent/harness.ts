@@ -30,16 +30,16 @@ export interface RunLineDeclaration {
   name: RunLine;
   // What its program has to offer for the line to go out on it.
   needs: readonly RunCapability[];
-  // Whether its turns follow one another on one session: a room's rounds come off one common queue
-  // and a worker's turns are held one at a time by its lock. Every other line is a call that
+  // Whether its sends follow one another on one session: a room's rounds come off one common queue
+  // and a worker's sends are held one at a time by its lock. Every other line is a call that
   // stands alone and may overlap another of the same agent, which one program holding one
   // conversation cannot carry.
   keepsSession: boolean;
   // Whether a line a person types into the line's standing program is handed, by the place's
-  // submit hook, the composition a turn the deployment puts in would carry. Left out, it is handed
+  // submit hook, the composition a send the deployment puts in would carry. Left out, it is handed
   // nothing.
   composesTypedLines?: boolean;
-  // Whether the place's stop hook holds a bot's turn's end while its background work runs, while its
+  // Whether the place's stop hook holds a bot's send's end while its background work runs, while its
   // final answer is a tool call written as text, or while that answer uses a word the glossary bans.
   // Left out, it holds none.
   holdsStops?: boolean;
@@ -211,41 +211,41 @@ export interface RunExtensions {
 
 export interface ResidentPlace {
   // The agent's own directory: the records a resident program's hooks and status line write, the
-  // current run's name, and — for a program agency runs itself — the inbox its turns arrive in.
+  // current run's name, and — for a program agency runs itself — the inbox its sends arrive in.
   place: string;
   // The settings file a program that reads one is started with, or null where it reads none.
   settingsPath: string | null;
 }
 
-// How a turn reaches a program that stays up in its pane. A program herdr recognises as an agent is
+// How a send reaches a program that stays up in its pane. A program herdr recognises as an agent is
 // spoken to over herdr like a person would type; a program agency runs itself reads its own inbox.
-export type TurnDoor = "agent-prompt" | "inbox";
+export type SendDoor = "agent-prompt" | "inbox";
 
-// How a working turn of a resident program is cut short. Keys the program itself reads as an
+// How a working send of a resident program is cut short. Keys the program itself reads as an
 // interruption, where that has been measured to leave the session usable; otherwise the program is
 // ended and its pane's loop starts it again on the same session.
 export type ResidentInterrupt = { keys: readonly string[] } | { endProgram: true };
 
-// What the program's own record added since a turn went in, as the lines it wrote, and the two
-// readings of its running totals either side of the turn where the program hands those over apart
+// What the program's own record added since a send went in, as the lines it wrote, and the two
+// readings of its running totals either side of the send where the program hands those over apart
 // from its record. What a line or a reading holds is the program's own shape: only its surface reads it.
-export interface ResidentTurnInput {
+export interface ResidentSendInput {
   lines: readonly unknown[];
   statusBefore?: unknown;
   statusAfter?: unknown;
 }
 
-// Where a resident turn stands. It is going until the record says it ended; one that was cut short
+// Where a resident send stands. It is going until the record says it ended; one that was cut short
 // says that instead, and is not an answer.
-export type ResidentTurnState = "working" | "ended" | "interrupted";
+export type ResidentSendState = "working" | "ended" | "interrupted";
 
-export interface ResidentTurnReading {
-  state: ResidentTurnState;
+export interface ResidentSendReading {
+  state: ResidentSendState;
   // Words the program was handed that it has not yet taken in. A round ends only when this is zero.
   queued: number;
   // The program's own words where it wrote them in the answer's place, and nothing otherwise.
   error: string | null;
-  // What the turn cost in money as a whole, where the program reports it, and null where it does
+  // What the send cost in money as a whole, where the program reports it, and null where it does
   // not; the reply's spend carries the tokens.
   money: number | null;
   reply: AgentReply;
@@ -255,30 +255,30 @@ export interface ResidentTurnReading {
 // how what it did is read back, and how it is stopped, folded and cleared. A provider with none says
 // so, and an agent on it is carried by its host.
 export interface ResidentSurface {
-  // The program to start in the pane, on the session the run names. It carries no prompt: turns go
+  // The program to start in the pane, on the session the run names. It carries no prompt: sends go
   // in afterwards, through the door.
   command(run: HarnessRun): Promise<HarnessCommand>;
-  door: TurnDoor;
-  takesWordsMidTurn: boolean;
-  readTurn(input: ResidentTurnInput, run: HarnessRun): ResidentTurnReading;
+  door: SendDoor;
+  takesWordsMidSend: boolean;
+  readSend(input: ResidentSendInput, run: HarnessRun): ResidentSendReading;
   interrupt: ResidentInterrupt;
   // The words the program takes as an order to fold or to clear its session, or null where the
   // program has none and a fresh session is a new program on the handed-over summary.
   fold: string | null;
   clear: string | null;
-  // What the standing program is compared by before every turn: a program started on a different
-  // command is a different program, and is started again between turns.
+  // What the standing program is compared by before every send: a program started on a different
+  // command is a different program, and is started again between sends.
   identity(command: HarnessCommand): string;
-  // One turn of the program from start to end, for a surface that carries its own turns: the program
-  // stood up by its command in the agent's pane, the turn put in through its door, and read back until
-  // it has ended. A surface whose turns its lines run themselves declares none.
-  turn?: (request: ResidentTurnRequest) => Promise<ResidentTurnResult>;
+  // One send of the program from start to end, for a surface that carries its own sends: the program
+  // stood up by its command in the agent's pane, the send put in through its door, and read back until
+  // it has ended. A surface whose sends its lines run themselves declares none.
+  send?: (request: ResidentSendRequest) => Promise<ResidentSendResult>;
 }
 
-// A turn put into an agent's resident program: the run it is, the agent whose pane holds the program,
+// A send put into an agent's resident program: the run it is, the agent whose pane holds the program,
 // what the run is called and what it is, and the work it belongs to, so a stop of that work reaches it.
-// No clock goes with it: the turn lasts until it ends or is stopped.
-export interface ResidentTurnRequest {
+// No clock goes with it: the send lasts until it ends or is stopped.
+export interface ResidentSendRequest {
   run: HarnessRun;
   home: AgentHome;
   name: string;
@@ -286,18 +286,18 @@ export interface ResidentTurnRequest {
   root?: string;
   parent?: string | null;
   socket?: string;
-  // Anything to say to the turn while it works, for a surface whose program takes words mid-turn; a
+  // Anything to say to the send while it works, for a surface whose program takes words mid-send; a
   // surface that takes none leaves it unasked.
-  aside?: TurnAside;
+  aside?: SendAside;
 }
 
-// Something to say to a working turn, asked on every look and handed the way to say it: the words
+// Something to say to a working send, asked on every look and handed the way to say it: the words
 // appended to a job's item, or said to the worker while it works.
-export type TurnAside = (say: (text: string) => Promise<HerdrAnswer<unknown>>) => Promise<void>;
+export type SendAside = (say: (text: string) => Promise<HerdrAnswer<unknown>>) => Promise<void>;
 
-// How the turn came out: an answer, or the reason there is none, in the words a failed step of the
+// How the send came out: an answer, or the reason there is none, in the words a failed step of the
 // fallback walk is carried in.
-export type ResidentTurnResult = { reply: AgentReply } | { error: string };
+export type ResidentSendResult = { reply: AgentReply } | { error: string };
 
 // A run made ready to start: what to spawn, where, with what around it, and what to write to its
 // input. Null input is a run whose prompt is already standing in the command.

@@ -1,5 +1,5 @@
 //! What a Codex thread leaves in the run log (docs/run-records.md): the program standing in a pane leaves no
-//! stream, so its turn is read out of the thread's session record (its rollout), whose response items are the
+//! stream, so its send is read out of the thread's session record (its rollout), whose response items are the
 //! messages, reasoning, calls and outputs.
 
 use super::json::Json;
@@ -9,8 +9,8 @@ fn text_field<'a>(value: &'a Json, name: &str) -> Option<&'a str> {
   value.get(name).and_then(Json::as_str)
 }
 
-/// What one line of a thread's rollout is, where it is one of the turn's own response items (docs/agent-control.md,
-/// 「What a resident turn reads」): the item; none for the rest of the rollout.
+/// What one line of a thread's rollout is, where it is one of the send's own response items (docs/agent-control.md,
+/// 「What a resident send reads」): the item; none for the rest of the rollout.
 pub fn rollout_item(record: &Json) -> Option<&Json> {
   (text_field(record, "type") == Some("response_item"))
     .then(|| record.get("payload"))
@@ -29,7 +29,7 @@ pub fn rollout_input(item: &Json) -> Json {
 }
 
 /// The lines one line of a thread's rollout leaves: what the program said and thought, each tool it called, and
-/// what each call handed back, tied to the call by its id. Neither the turn's context nor the words put to it is
+/// what each call handed back, tied to the call by its id. Neither the send's context nor the words put to it is
 /// a line, and a call's output carries no mark of failure, so how it ended is left unverified.
 pub fn rollout_lines(record: &Json) -> Vec<Line> {
   let Some(item) = rollout_item(record) else {

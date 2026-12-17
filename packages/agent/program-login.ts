@@ -9,7 +9,7 @@ import type { ClaudeAccount } from "./claude-account";
 // The login a Claude program runs under, as its own environment names it, and the registered
 // account that login belongs to. A resident program's status line runs in the program's own
 // environment, so what it stamps on a reading is the login that made the reading; the reader
-// attributes the reading by that stamp and never by the login a caller meant the turn to use.
+// attributes the reading by that stamp and never by the login a caller meant the send to use.
 
 /**
  * The configuration home the program reads its login from, and — for a program handed a token

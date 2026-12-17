@@ -27,11 +27,11 @@ use super::sessions::asked_by;
 use super::supervisor_settings::roots;
 use super::{Call, Refused, Route, answer};
 use crate::now_ms;
-use crate::places::follow::RoomTitle;
+use crate::places::RoomTitle;
 use crate::places::{Ground, Places};
-use crate::supervisor_turn::going::GoingRuns;
-use crate::supervisor_turn::overtaken::ResetHold;
-use crate::supervisor_turn::reset::SupervisorReset as Reset;
+use crate::supervisor_run::going::GoingRuns;
+use crate::supervisor_run::overtaken::ResetHold;
+use crate::supervisor_run::reset::SupervisorReset as Reset;
 
 /// What a reset was asked for: the supervisor, the ranges, and the rooms the caller says it answers alone
 /// and those it shares.
@@ -339,7 +339,7 @@ async fn carry_out(standing: &Standing, asked: &Asked, by: &str) -> Result<Value
   let mut kept: Vec<String> = vec![];
   let cut_off = || cut::cut_off(db, &ground.events, &standing.hold, &standing.going, &asked.agent);
 
-  // Every turn of the supervisor begun until now is overtaken and its runs cancelled before anything is
+  // Every send of the supervisor begun until now is overtaken and its runs cancelled before anything is
   // taken, so nothing it takes is written again behind it.
   cut_off().await?;
 
@@ -388,15 +388,15 @@ async fn carry_out(standing: &Standing, asked: &Asked, by: &str) -> Result<Value
   // The program standing in its place goes with the conversation, whatever session it stands on, since
   // every one is the conversation's (docs/supervisors.md, 「The program on an ended session」), and before
   // the records it writes to as it ends, which are read again then, so a session opened while the reset ran
-  // goes with the rest. A turn holding it is one the reset overtook, and takes it down itself as it ends.
+  // goes with the rest. A send holding it is one the reset overtook, and takes it down itself as it ends.
   if asked.takes(Range::Conversation)
     && let Some(places) = &standing.places
   {
-    crate::supervisor_turn::run::let_go_any(&places.ground, &asked.agent).await;
+    crate::supervisor_run::run::let_go_any(&places.ground, &asked.agent).await;
   }
 
   // Its place's records hold every prompt, answer and title of the sessions its program stood on, each of
-  // them the conversation's. A program an overtaken turn still holds writes on, and that turn takes its
+  // them the conversation's. A program an overtaken send still holds writes on, and that send takes its
   // session's lines out.
   let place = crate::lines::place::place_of(&ground.roots.data, &asked.agent);
 
@@ -412,7 +412,7 @@ async fn carry_out(standing: &Standing, asked: &Asked, by: &str) -> Result<Value
     }
   }
 
-  // A record an overtaken turn removed behind its own program, before or while the reset reached it, is
+  // A record an overtaken send removed behind its own program, before or while the reset reached it, is
   // gone as asked.
   for path in &files {
     if let Err(error) = files::remove(path)
@@ -438,7 +438,7 @@ async fn carry_out(standing: &Standing, asked: &Asked, by: &str) -> Result<Value
   )
   .await?;
 
-  // Cut off again now the store holds nothing of what it took: a turn begun while it ran may have read it.
+  // Cut off again now the store holds nothing of what it took: a send begun while it ran may have read it.
   if let Err(said) = cut_off().await {
     kept.push(format!("reset point: {}", said.error));
   }
@@ -461,7 +461,7 @@ async fn carry_out(standing: &Standing, asked: &Asked, by: &str) -> Result<Value
   Ok(shown)
 }
 
-/// The moment an agent's last reset cut it off at, which a consumer holds a turn it carries to: a turn begun
+/// The moment an agent's last reset cut it off at, which a consumer holds a send it carries to: a send begun
 /// at or before it is overtaken.
 pub struct ResetPoint;
 
@@ -477,7 +477,7 @@ impl Route for ResetPoint {
     else {
       return Err(Refused::new(StatusCode::BAD_REQUEST, "agent is required"));
     };
-    let point = crate::supervisor_turn::overtaken::point(call.store(), &agent).await;
+    let point = crate::supervisor_run::overtaken::point(call.store(), &agent).await;
 
     Ok(answer(StatusCode::OK, json!({ "point": point })))
   }

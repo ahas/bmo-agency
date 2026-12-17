@@ -2,7 +2,7 @@
 //! (docs/launch-lines.md, 「Search runner」, 「Browse runner」, 「Plain runner」; docs/api.md, 「sessions」):
 //! those instructions in place of the CLI's own prompt, behind the platform's harness opening where the line
 //! opens on it, written where the line hands them over; the line's standing MCP configuration, written where
-//! nothing has written it; the tools it allows; the model, effort and tier the turn's mapping names and the
+//! nothing has written it; the tools it allows; the model, effort and tier the send's mapping names and the
 //! line's agent's own thinking; and the directory it is deployed to. Each runner answers for what is its own:
 //! the tools it is allowed and its configuration. The pieces of its system prompt and whether its program keeps
 //! its own commands are the line's carries (docs/launch-lines.md, 「What a line carries」).

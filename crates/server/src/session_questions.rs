@@ -1,7 +1,7 @@
-//! The questions a session's turn stands on, put to the turn's caller (docs/api.md, 「Sessions」, a question
-//! in the middle of a turn): one a session at most, each known by an id of its own, shown on the session's
-//! state and published as `turn-question` while it waits, answered through the session contract, and gone
-//! once it is answered, withdrawn because the screen moved on, or the turn ends. Agency judges none of
+//! The questions a session's send stands on, put to the send's caller (docs/api.md, 「Sessions」, a question
+//! in the middle of a send): one a session at most, each known by an id of its own, shown on the session's
+//! state and published as `question.created` while it waits, answered through the session contract, and gone
+//! once it is answered, withdrawn because the screen moved on, or the send ends. Agency judges none of
 //! them: the answer is the caller's, and it is handed to the door as it was given.
 
 use std::collections::HashMap;
@@ -16,15 +16,15 @@ use tokio_util::sync::CancellationToken;
 use crate::door::confirm::{Asking, ConfirmAnswer, Confirmation, refusal_words};
 use crate::events::Event;
 
-/// A turn stopped on a question put to its caller: the session, the run and the question.
+/// A send stopped on a question put to its caller: the session, the run and the question.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct TurnQuestion {
+pub struct SendQuestion {
   pub session: String,
   pub run: String,
   pub question: Question,
 }
 
-impl Event for TurnQuestion {
+impl Event for SendQuestion {
   const NAME: &'static str = "question.created";
 }
 
@@ -37,7 +37,7 @@ struct Standing {
   withdrawn: CancellationToken,
 }
 
-/// The questions every session's turn stands on now.
+/// The questions every session's send stands on now.
 #[derive(Default)]
 pub struct Questions {
   standing: Mutex<HashMap<SessionId, Standing>>,
@@ -77,7 +77,7 @@ impl Questions {
     self.standing.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
-  /// A question the session's turn stopped on, put to its caller: the question as it is shown, and the
+  /// A question the session's send stopped on, put to its caller: the question as it is shown, and the
   /// asking the door waits on. A question standing before it on the session is let go.
   pub fn put(&self, session: &SessionId, asked: &Confirmation) -> (Question, Asking) {
     let (answer, answered) = oneshot::channel();
@@ -106,7 +106,7 @@ impl Questions {
     )
   }
 
-  /// The question the session's turn stands on now, none where it stands on none or the screen moved on
+  /// The question the session's send stands on now, none where it stands on none or the screen moved on
   /// from it.
   pub fn shown(&self, session: &SessionId) -> Option<Question> {
     let mut standing = self.standing();
@@ -118,7 +118,7 @@ impl Questions {
     standing.get(session).map(|one| one.question.clone())
   }
 
-  /// The caller's answer to the question named, handed to the door; a question the session's turn does not
+  /// The caller's answer to the question named, handed to the door; a question the session's send does not
   /// stand on now is refused.
   pub fn answer(&self, session: &SessionId, id: &str, answer: Answer) -> Result<(), Fault> {
     let unknown = || Fault::new(FaultKind::Unknown, format!("{session} stands on no question {id} now"));
@@ -136,7 +136,7 @@ impl Questions {
     one.answer.send(Ok(confirm_answer(&one.asked, answer))).map_err(|_| unknown())
   }
 
-  /// Whatever the session's turn stood on, let go as the turn ends.
+  /// Whatever the session's send stood on, let go as the send ends.
   pub fn clear(&self, session: &SessionId) {
     self.standing().remove(session);
   }

@@ -1,9 +1,9 @@
-//! The life of a turn put into a program's pane (docs/agent-control.md, 「Telling that a turn's program is
+//! The life of a send put into a program's pane (docs/agent-control.md, 「Telling that a send's program is
 //! gone」): its program named by its process — a pane's own by the session its command line carries, a
 //! standing one by its place — and each look's judgement of it: a program gone is lost, a record that closed
-//! the turn is the record's to read, a pane herdr says is gone is herdr's ending, and with no program to name
+//! the send is the record's to read, a pane herdr says is gone is herdr's ending, and with no program to name
 //! a pane at rest, blocked or holding none is the other end gone once a second look in a row finds nothing
-//! the program writes moved. The turn's row is opened, written, closed with its ending, and a row a process
+//! the program writes moved. The send's row is opened, written, closed with its ending, and a row a process
 //! left open is closed as `restarted` as the next server starts.
 
 use std::io::{BufRead, BufReader};
@@ -118,7 +118,7 @@ fn a_standing_program_is_gone_once_its_process_ends_or_its_place_stands_another(
   assert_eq!(standing_peer(&place, None), Peer::Unnamed);
   assert_eq!(standing_peer(&place, Some(&named)), Peer::Alive(named.clone()));
 
-  // Its loop stood another program in its stead: the one the turn was put into is gone.
+  // Its loop stood another program in its stead: the one the send was put into is gone.
   let second = Command::new("sleep").arg("30").spawn().unwrap();
 
   write_running(&place.path, &program_of(&second));
@@ -149,7 +149,7 @@ fn a_program_gone_is_lost_at_once_whatever_herdr_reads() {
 }
 
 #[test]
-fn a_record_that_closed_the_turn_is_the_record_s_to_read_even_with_its_program_gone() {
+fn a_record_that_closed_the_send_is_the_record_s_to_read_even_with_its_program_gone() {
   let gone = Peer::Gone(Program {
     pid: 4_000_000,
     birth: None,
@@ -170,7 +170,7 @@ fn a_pane_herdr_says_is_gone_is_herdr_s_ending_and_never_a_silent_peer() {
 }
 
 #[test]
-fn a_pane_at_rest_with_no_turn_end_and_no_program_is_a_silent_peer_once_nothing_moved_between_two_looks() {
+fn a_pane_at_rest_with_no_send_end_and_no_program_is_a_silent_peer_once_nothing_moved_between_two_looks() {
   let mut judge = Judge::default();
 
   // The first look only marks what the program's signals were.
@@ -229,21 +229,21 @@ fn a_program_alive_or_a_pane_working_is_waited_on_however_long() {
 }
 
 #[tokio::test]
-async fn a_turn_s_row_is_written_as_it_changes_closed_with_its_ending_and_one_left_open_closed_as_restarted()
+async fn a_send_s_row_is_written_as_it_changes_closed_with_its_ending_and_one_left_open_closed_as_restarted()
  {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let child = Command::new("sleep").arg("30").spawn().unwrap();
   let program = program_of(&child);
-  let mut turn = Liveness::new("exec-1", "search-1", "search", "s-1", vec!["/records/s-1.jsonl".into()]);
+  let mut send = Liveness::new("exec-1", "search-1", "search", "s-1", vec!["/records/s-1.jsonl".into()]);
 
-  turn.write(db).await;
-  turn.pane("pane-1");
-  turn.phase(Phase::Working);
-  turn.program(Some(&program));
-  turn.herdr(&status("working"));
-  turn.signals(&signals(40));
-  turn.write(db).await;
+  send.write(db).await;
+  send.pane("pane-1");
+  send.phase(Phase::Working);
+  send.program(Some(&program));
+  send.herdr(&status("working"));
+  send.signals(&signals(40));
+  send.write(db).await;
 
   let open = left_open(db).await.unwrap();
 
@@ -258,20 +258,20 @@ async fn a_turn_s_row_is_written_as_it_changes_closed_with_its_ending_and_one_le
     ("working", Some("pane-1"), Some(&program), Some("working"))
   );
 
-  turn.close(db, "program-lost", "program-lost: the program is gone").await;
+  send.close(db, "program-lost", "program-lost: the program is gone").await;
 
   assert!(left_open(db).await.unwrap().is_empty());
   assert_eq!(
     scratch
       .count(
-        r#"SELECT count(*) FROM "turn_liveness" WHERE "execution" = 'exec-1' AND "ending" = 'program-lost'"#,
+        r#"SELECT count(*) FROM "run_liveness" WHERE "execution" = 'exec-1' AND "ending" = 'program-lost'"#,
         vec![]
       )
       .await,
     1
   );
 
-  // A turn the process before this one left open is closed with what is found of its program now.
+  // A send the process before this one left open is closed with what is found of its program now.
   let mut left = Liveness::new("exec-2", "sources-2", "search", "s-2", vec![]);
 
   left.program(Some(&program));
@@ -283,7 +283,7 @@ async fn a_turn_s_row_is_written_as_it_changes_closed_with_its_ending_and_one_le
   assert_eq!(
     scratch
       .count(
-        r#"SELECT count(*) FROM "turn_liveness" WHERE "execution" = 'exec-2' AND "ending" = $1
+        r#"SELECT count(*) FROM "run_liveness" WHERE "execution" = 'exec-2' AND "ending" = $1
              AND "detail" LIKE '%gone%'"#,
         vec![RESTARTED.into()]
       )

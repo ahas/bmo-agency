@@ -114,30 +114,30 @@ wait_retell_seconds = 900
 wait_raise_seconds = 3600
 waiting_again_order = "Job#{item} waiting {minutes}m: {why}"
 waiting_long_order = "Job#{item} still waiting {minutes}m: {why}"
-# A job standing under review with no turn running, told again and raised (docs/job-review.md, 「The checks」): what
-# each notice says, `{job}`, `{item}`, `{minutes}` and `{why}`, and what `{why}` says of the turn the review waits
+# A job standing under review with no send running, told again and raised (docs/job-review.md, 「The checks」): what
+# each notice says, `{job}`, `{item}`, `{minutes}` and `{why}`, and what `{why}` says of the send the review waits
 # on. The spans are the job review's own, `review_retell_seconds`, `review_raise_seconds` and `review_park_seconds`.
-review_waiting_order = "Job#{item} review of job {job} waits {minutes}m with no turn running: {why}"
+review_waiting_order = "Job#{item} review of job {job} waits {minutes}m with no send running: {why}"
 review_waiting_long_order = "Job#{item} review of job {job} still waits {minutes}m: {why}"
 review_held_order = "Job#{item} review of job {job} waited {minutes}m: {why}; checkout and seat given up"
-review_why_close = "its close turn is owed"
-review_why_live = "its turn on the live system is owed"
+review_why_close = "its close send is owed"
+review_why_live = "its send on the live system is owed"
 review_why_check = "its orderer's check is owed"
-review_why_unsaid = "no turn of it stands"
-# A job whose first turn went out: `{item}`, `{agent}` and `{model}`, the road's model.
+review_why_unsaid = "no send of it stands"
+# A job whose first send went out: `{item}`, `{agent}` and `{model}`, the road's model.
 started_order = "Job#{item} started: {agent} ({model})"
 # A job standing `starting` past `starting_seconds`, the default of agency's setting `startingSeconds`, told once:
 # `{item}`, `{minutes}` and `{why}`, what it waits for as it stands now.
 starting_order = "Job#{item} starting {minutes}m: {why}"
 starting_seconds = 900
 starting_unsaid = "it names nothing it waits for"
-# A job's turn that has made no progress for its stall span (docs/agent-control.md, 「A run's tool calls are held to a
+# A job's send that has made no progress for its stall span (docs/agent-control.md, 「A run's tool calls are held to a
 # clock」): `{item}`, `{minutes}`, `{since}`, the time of day of its last progress, and `{waiting}`, each thing it
 # waits on as `stalled_call`, `stalled_resting_call` or `stalled_resting_no_log` gives it, joined by a semicolon, else
 # `stalled_no_call`. A resting command's `{counts}` is `resting_counts` where the runner prints counts.
 stalled_order = "Job#{item} stalled {minutes}m since {since}: {waiting}"
 stalled_call = "tool call {tool}"
-stalled_no_call = "no tool call, the model's own turn wrote nothing new"
+stalled_no_call = "no tool call, the model's own send wrote nothing new"
 stalled_no_lines = "(nothing written)"
 stalled_resting_no_log = "background {tool} {minutes}m, no log of its own"
 stalled_resting_call = "background {tool} {minutes}m, log {log} grew {grew}{counts}"
@@ -145,11 +145,11 @@ resting_counts = " ({passed} passed, {failed} failed)"
 # The background run a resting job waits on keeps failing while it goes: `{item}`, `{command}`, `{minutes}`,
 # `{failed}`, `{passed}` and `{log}`.
 failing_order = "Job#{item} run failing: {command}, {minutes}m, {failed} failed, {passed} passed, log {log}"
-# A job's program resting on a background task's notice that never went into a turn of its own, woken with agency's
-# own words: `{item}`, `{minutes}`, `{owed}`, the turns its record owes, and `{queued}`, the entries in its queue;
+# A job's program resting on a background task's notice that never went into a send of its own, woken with agency's
+# own words: `{item}`, `{minutes}`, `{owed}`, the sends its record owes, and `{queued}`, the entries in its queue;
 # and the same job's session still silent after the wake.
-woken_order = "Job#{item} woken after {minutes}m on a background notice no turn took: turns owed {owed}, queued {queued}"
-wake_unanswered_order = "Job#{item} silent {minutes}m since its wake: turns owed {owed}, queued {queued}"
+woken_order = "Job#{item} woken after {minutes}m on a background notice no send took: sends owed {owed}, queued {queued}"
+wake_unanswered_order = "Job#{item} silent {minutes}m since its wake: sends owed {owed}, queued {queued}"
 close_order = "Job#{item} job ended, still leased under lease {lease}"
 # A question the supervisor holds, its wait passed once: `{question}`; a person's question still open past its due
 # time: `{question}` and `{item}`; a question its due time passed on with no answer, settled by the job service on
@@ -166,8 +166,8 @@ failed_order = "Job#{item} failed: {outcome}"
 # default of agency's setting `noticeRetellSeconds` (docs/api.md, 「settings」); and how long one try waits for the
 # receiver's answer.
 send_seconds = 5
-# A notice told once is held until the receiver says a turn carried it: how often its instruction's state is asked,
-# how many times one the receiver let go without a turn is told again, and how long it is held at most, in seconds.
+# A notice told once is held until the receiver says a send carried it: how often its instruction's state is asked,
+# how many times one the receiver let go without a send is told again, and how long it is held at most, in seconds.
 confirm_seconds = 30
 resend_most = 3
 confirm_most_seconds = 86400
@@ -251,13 +251,13 @@ at_rest = "it is at rest, so it asks for nothing of its own"
 nothing_to_take = "it can be used and could take no open item"
 # Why an idle agent's row says it is idle: `{items}`, the items it could take.
 idle_for = "it is idle and could take {items}"
-# Why a free agent keeps a row of its own instead of an idle one while a job of its own stands in the
-# machine's turn (docs/agent-control.md, 「When an agent is idle with a job of its own resting」): `{job}`,
-# `{item}` and `{wait}`, one of the three lines below, which are what the machine's turn reads of that job.
+# Why a free agent keeps a row of its own instead of an idle one while a job of its own stands
+# resting (docs/agent-control.md, 「When an agent is idle with a job of its own resting」): `{job}`,
+# `{item}` and `{wait}`, one of the three lines below, which are what the rest reads of that job.
 job_resting = "its job {job} of Job#{item} {wait}"
 resting_work = "resting on its own background work"
-resting_command = "standing in a shell command of its turn"
-resting_marked = "standing in the machine's turn"
+resting_command = "standing in a shell command of its send"
+resting_marked = "marked resting"
 
 # Why an agent cannot be used now (docs/agent-control.md, 「An agent that cannot be used now」), each with its marks.
 [reasons.unusable]

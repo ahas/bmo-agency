@@ -1111,7 +1111,7 @@ pub async fn carried_for_user(
 /// The logins a run carried for `carrying` may go out on where its road names them: a person's own, a unit's own;
 /// none for a run no person and no unit stands behind. A road naming any other login offers nothing, so no run goes
 /// out on a login its owner did not give it, and supply reaches another person only through their organisation's
-/// (docs/supply.md, 「Who owns a login」). It asks no other service, so a turn never waits on one for it.
+/// (docs/supply.md, 「Who owns a login」). It asks no other service, so a send never waits on one for it.
 pub async fn usable_named(
   judging: Judging<'_>,
   carrying: Carrying,

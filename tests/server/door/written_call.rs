@@ -1,4 +1,4 @@
-//! Whether a final answer is a tool call written as text (docs/agent-control.md, 「What a resident turn
+//! Whether a final answer is a tool call written as text (docs/agent-control.md, 「What a resident send
 //! reads」): broad over the shapes a broken call takes, and blind to what an answer quotes as code.
 
 use agency_server::door::written_call::text_tool_call;

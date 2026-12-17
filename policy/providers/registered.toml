@@ -22,7 +22,7 @@ none_held = true
 launch = "either"
 
 [gateway]
-# The note the gateway opens a system turn with where it turns one into a user message of its own
+# The note the gateway opens a system message with where it folds one into a user message of its own
 # (docs/own-llm.md, 「The gateway」): words the road writes into what the model reads, beside the program's.
 own_words = ["originally a mid-conversation system-role reminder"]
 # Where the model gateway answers where the process names no address of its own in BMO_LLM_GATEWAY_URL.
@@ -47,22 +47,22 @@ node_missing = "The registered model {name} has no node {node}."
 
 [resident]
 # The keys typed into the pane of its standing program, Claude Code pointed at the registered endpoint,
-# that cut a working turn short (docs/agent-control.md, 「Stopping」).
+# that cut a working send short (docs/agent-control.md, 「Stopping」).
 interrupt = ["escape"]
-# Its surface carries its own turns: Claude Code's transcript door, each turn on a session of its own
+# Its surface carries its own sends: Claude Code's transcript door, each send on a session of its own
 # unless it goes on in the one the program stands on (docs/own-llm.md, 「Claude Code in the pane」).
-turns = "endpoint"
-# Words put in while a turn works are taken into that turn: its pane's Claude Code takes them as the
+sends = "endpoint"
+# Words put in while a send works are taken into that send: its pane's Claude Code takes them as the
 # claude-code provider's does, and a registration's window carries them.
-words_mid_turn = true
-# A conversation grown to its mark is handed over by a turn asking it for its note, which a new session opens
+words_mid_send = true
+# A conversation grown to its mark is handed over by a send asking it for its note, which a new session opens
 # with: the program's own fold goes out on a request of its own shape the engine holds no saved state for, and
 # reads the whole conversation again (docs/supervisors.md, 「Its limit」).
 handover = "handoff"
-# A conversation's turn is watched for going nowhere and cut at the conversation limits: a model on its own
-# engine loops where Claude would not (docs/supervisors.md, 「A turn that goes nowhere」).
-turn_limits = true
-# A conversation's turn waits while an open job runs on its registration, since the engine serves one slot
+# A conversation's send is watched for going nowhere and cut at the conversation limits: a model on its own
+# engine loops where Claude would not (docs/supervisors.md, 「A send that goes nowhere」).
+send_limits = true
+# A conversation's send waits while an open job runs on its registration, since the engine serves one slot
 # (docs/supervisors.md, 「The engine it shares」).
 waits_for_engine = true
 

@@ -3,21 +3,21 @@
 
 use std::sync::Mutex;
 
-use agency_server::conversational::{Scope as TurnScope, Settings, Shape};
+use agency_server::conversational::{Scope as ConversationScope, Settings, Shape};
 use agency_server::relays;
 use agency_server::relays::Verdict;
 use agent_session::{
-  Fault, FaultKind, Outcome, Scope, Session as SessionRow, SessionId, Sessions, Start, State, Turn, TurnEnd,
+  Fault, FaultKind, Outcome, Scope, Send, SendEnd, Session as SessionRow, SessionId, Sessions, Start, State,
 };
 
 use crate::support::scratch::Scratch;
 
-/// A backend that keeps what it was started on and handed, and answers every turn with one ending.
+/// A backend that keeps what it was started on and handed, and answers every send with one ending.
 #[derive(Default)]
 struct FakeSessions {
   started: Mutex<Vec<Start>>,
-  sent: Mutex<Vec<Turn>>,
-  end: Mutex<Option<TurnEnd>>,
+  sent: Mutex<Vec<Send>>,
+  end: Mutex<Option<SendEnd>>,
 }
 
 impl Sessions for FakeSessions {
@@ -40,8 +40,8 @@ impl Sessions for FakeSessions {
     Err(Fault::new(FaultKind::Refused, "a fake session does not switch"))
   }
 
-  async fn send_turn(&self, turn: Turn) -> Result<TurnEnd, Fault> {
-    self.sent.lock().unwrap().push(turn);
+  async fn send(&self, send: Send) -> Result<SendEnd, Fault> {
+    self.sent.lock().unwrap().push(send);
 
     Ok(
       self
@@ -49,7 +49,7 @@ impl Sessions for FakeSessions {
         .lock()
         .unwrap()
         .clone()
-        .unwrap_or_else(|| TurnEnd::answered("run", "an answer")),
+        .unwrap_or_else(|| SendEnd::answered("run", "an answer")),
     )
   }
 
@@ -57,7 +57,7 @@ impl Sessions for FakeSessions {
     Err(Fault::new(FaultKind::Refused, "a fake session has no state"))
   }
 
-  async fn interrupt(&self, _: &SessionId, _: i64) -> Result<(), Fault> {
+  async fn interrupt(&self, _: &SessionId) -> Result<(), Fault> {
     Ok(())
   }
 
@@ -74,7 +74,7 @@ impl Sessions for FakeSessions {
   }
 }
 
-fn settings(scope: TurnScope) -> Settings {
+fn settings(scope: ConversationScope) -> Settings {
   Settings {
     scope,
     shape: Shape::Pieces,
@@ -84,9 +84,10 @@ fn settings(scope: TurnScope) -> Settings {
 #[tokio::test]
 async fn a_line_goes_into_the_receiving_bmos_own_room_session_marked_as_another_bmos_word() {
   let sessions = FakeSessions::default();
-  let served = relays::deliver(&sessions, "beta", &settings(TurnScope::Room), -5, "the line".into())
-    .await
-    .unwrap();
+  let served =
+    relays::deliver(&sessions, "beta", &settings(ConversationScope::Room), -5, "the line".into())
+      .await
+      .unwrap();
 
   assert_eq!(served.outcome, Outcome::Answered);
 
@@ -108,7 +109,7 @@ async fn a_line_goes_into_the_receiving_bmos_own_room_session_marked_as_another_
 async fn a_line_to_a_supervisor_across_rooms_goes_into_its_one_session() {
   let sessions = FakeSessions::default();
 
-  relays::deliver(&sessions, "beta", &settings(TurnScope::Agent), -5, "the line".into())
+  relays::deliver(&sessions, "beta", &settings(ConversationScope::Agent), -5, "the line".into())
     .await
     .unwrap();
 
@@ -128,24 +129,24 @@ fn the_prompt_is_one_line_naming_the_sending_bmo() {
 }
 
 #[test]
-fn an_answered_turn_is_delivered_whatever_its_answer_says() {
-  assert_eq!(relays::verdict(&TurnEnd::answered("run", "an answer")), Verdict::Delivered);
-  assert_eq!(relays::verdict(&TurnEnd::answered("run", "I will not take this")), Verdict::Delivered);
+fn an_answered_send_is_delivered_whatever_its_answer_says() {
+  assert_eq!(relays::verdict(&SendEnd::answered("run", "an answer")), Verdict::Delivered);
+  assert_eq!(relays::verdict(&SendEnd::answered("run", "I will not take this")), Verdict::Delivered);
 }
 
 #[test]
-fn a_blocked_or_failed_turn_is_a_failure_with_its_reason() {
-  let mut failed = TurnEnd::of("run", Outcome::Failed);
+fn a_blocked_or_failed_send_is_a_failure_with_its_reason() {
+  let mut failed = SendEnd::of("run", Outcome::Failed);
   failed.reason = Some("the engine ended it".into());
 
   assert_eq!(
-    relays::verdict(&TurnEnd::of("run", Outcome::Blocked)),
+    relays::verdict(&SendEnd::of("run", Outcome::Blocked)),
     Verdict::Failed("the receiving BMO is waiting on a person".into())
   );
   assert_eq!(relays::verdict(&failed), Verdict::Failed("the engine ended it".into()));
   assert_eq!(
-    relays::verdict(&TurnEnd::of("run", Outcome::Stopped)),
-    Verdict::Failed("the receiving BMO's turn was stopped".into())
+    relays::verdict(&SendEnd::of("run", Outcome::Stopped)),
+    Verdict::Failed("the receiving BMO's send was stopped".into())
   );
 }
 

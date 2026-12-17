@@ -15,7 +15,7 @@ every node shares are `docs/work-nodes.md`.
   platform service for — a file put on the drive, an artifact made, a mail sent — is not its own work: the service
   keeps it where its own rule says. The test for anything new is one question: does the agent do it with its own
   tools, or ask a service for it.
-- **Only the deployment's own runs have the whole machine:** every job, run and turn of no account, and a
+- **Only the deployment's own runs have the whole machine:** every job, run and send of no account, and a
   supervisor serving the platform, whichever account it is filed under (`docs/supervisors.md`, 「Serving the
   platform」). They run as the owner's user, with what that user holds — its sudo, its docker, its home, the data
   root, the hub's settings file.
@@ -175,8 +175,8 @@ every node shares are `docs/work-nodes.md`.
   first and opened after: `..` climbs nothing, a link is never followed out of the ground, and a link laid between
   the ground's top and its file is refused as surely as one that reaches out of it. A file written is made beneath
   the ground the same way and never through a link.
-- **What an entry makes for a turn is laid on the caller's own ground.** A picture drawn or a sound made for a turn
-  stands in that turn's room's outbox, or in the caller's own work folder where the call stands in no room, before
+- **What an entry makes for a send is laid on the caller's own ground.** A picture drawn or a sound made for a send
+  stands in that send's room's outbox, or in the caller's own work folder where the call stands in no room, before
   the caller is told where it stands. A place the caller did not name is written nowhere else on this machine, so
   what an account made a moment ago stays a path it may send on.
 - **An entry's own keeping is no part of the ground and needs none of it.** An entry that stores what it was given
@@ -350,9 +350,9 @@ every node shares are `docs/work-nodes.md`.
 ## A room's files on the node
 
 A person's file reaches the receiver's room store on this machine, under the data root, and a supervisor on an
-isolation node cannot read the data root. So the turn that hands the file over lays it on the node first.
+isolation node cannot read the data root. So the send that hands the file over lays it on the node first.
 
-- **The caller names the files.** A turn and the words pushed into a working turn carry the paths their words name
+- **The caller names the files.** A send and the words pushed into a working send carry the paths their words name
   as `files` (`docs/api.md`, 「sessions」); agency lays nothing a person merely typed.
 - **Each is laid at the path the link reads it at:** the node's link record maps this machine's roots to the
   node's, so a file under the data root lands at the same place under the node's data root.
@@ -363,9 +363,9 @@ isolation node cannot read the data root. So the turn that hands the file over l
   of the owner's user writes into the home, where a link the account's user laid could lead it elsewhere. A file
   already standing there at the same length is not written again.
 - **The words name the node's path once it is laid,** and the path as it was where the laying failed or ran past
-  its bound (`policy/account-isolation.toml`); the turn goes on either way.
+  its bound (`policy/account-isolation.toml`); the send goes on either way.
 - **On any other node nothing is laid,** since only an isolation node stands on this machine to be written
-  before the turn goes, and the words go as they are.
+  before the send goes, and the words go as they are.
 
 ## Where it is checked
 

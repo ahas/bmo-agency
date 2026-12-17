@@ -41,8 +41,8 @@ const HEADLESS_OPENER: &str = "You are a coding agent powered by the {{model}} m
 // through the deployment's own server.
 const WEB_ROW: &str = "tool-web";
 
-// The rows a standing session goes without beside the web: a goal keeps the session working past the turn
-// that was put in, and a chat's turn ends with its answer.
+// The rows a standing session goes without beside the web: a goal keeps the session working past the send
+// that was put in, and a chat's send ends with its answer.
 const LOOP_ROWS: [&str; 1] = ["tool-goal"];
 
 // The row that spends a second model call titling a session nothing opens again; a worker keeps the

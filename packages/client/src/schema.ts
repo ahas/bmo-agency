@@ -221,7 +221,7 @@ export interface paths {
         /** Every session, by agent or scope. */
         get: operations["listSessions"];
         put?: never;
-        /** Start a session for an agent at a scope, readable at once before its first turn; a throwaway one is scope apart with its own options. A run on a runner line (search, browse, plain) is such a session naming the line and handing its instructions in whole as systemPrompt; on search and browse it calls the upstreams it needs through their own MCP servers, and on plain it is told those instructions alone and reaches nothing. A start may name continues, the harnessSession an earlier turn answered on, and continuesElse, the words a turn goes out with where that session cannot be resumed. */
+        /** Start a session for an agent at a scope, readable at once before its first send; a throwaway one is scope apart with its own options. A run on a runner line (search, browse, plain) is such a session naming the line and handing its instructions in whole as systemPrompt; on search and browse it calls the upstreams it needs through their own MCP servers, and on plain it is told those instructions alone and reaches nothing. A start may name continues, the session an earlier send's end named, and continuesElse, the words a send goes out with where that session cannot be resumed. */
         post: operations["createSessions"];
         delete?: never;
         options?: never;
@@ -253,7 +253,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the turn it carries now. A room's answers from its start, before its first turn, at generation 0. */
+        /** A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the send it carries now. A room's answers from its start, before its first send, at generation 0. */
         get: operations["getSession"];
         put?: never;
         post?: never;
@@ -282,7 +282,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/sessions/{sessionId}/turns": {
+    "/sessions/{sessionId}/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -291,33 +291,32 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send a turn into a session. */
-        post: operations["createSessionsTurns"];
+        /** Send a message into a session and be answered with its end. */
+        post: operations["createSessionsMessages"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/sessions/{sessionId}/turns/{turnId}": {
+    "/sessions/{sessionId}/output": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** A turn and what it has written so far. */
-        get: operations["getSessionsTurn"];
+        /** What the session's current or last run has written so far. */
+        get: operations["getSessionsOutput"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Interrupt a turn. */
-        patch: operations["changeSessionsTurn"];
+        patch?: never;
         trace?: never;
     };
-    "/sessions/{sessionId}/turns/{turnId}/inputs": {
+    "/sessions/{sessionId}/interrupt": {
         parameters: {
             query?: never;
             header?: never;
@@ -326,8 +325,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Push words into a working turn. */
-        post: operations["createSessionsTurnsInputs"];
+        /** Interrupt the run a session is carrying. */
+        post: operations["createSessionsInterrupt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -343,7 +342,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say words to a run's session, offered to the turn it is working. */
+        /** Push words into a session's working run. */
         post: operations["createSessionsWords"];
         delete?: never;
         options?: never;
@@ -360,7 +359,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. */
+        /** Say words to a job that is starting, running or reviewing: into the send it works now, or kept for its next send. */
         post: operations["createJobWords"];
         delete?: never;
         options?: never;
@@ -377,7 +376,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say words to a repository's worker, offered to the job's turn going there or carried in a turn of its own. */
+        /** Say words to a repository's worker, offered to the job's send going there or carried in a send of its own. */
         post: operations["createRepositoryWords"];
         delete?: never;
         options?: never;
@@ -394,7 +393,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a question a turn asked. */
+        /** Answer a question a send asked. */
         post: operations["createSessionsAnswers"];
         delete?: never;
         options?: never;
@@ -419,7 +418,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/turn-contexts": {
+    "/typed-line-contexts": {
         parameters: {
             query?: never;
             header?: never;
@@ -429,7 +428,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** The context the submit hook would add to a typed line. */
-        post: operations["makeTurnContexts"];
+        post: operations["makeTypedLineContexts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -550,7 +549,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the job pipeline carries a turn of the job now. */
+        /** Whether the job pipeline carries a send of the job now. */
         get: operations["getJobCarried"];
         put?: never;
         post?: never;
@@ -577,15 +576,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/turn-waits": {
+    "/run-waits": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** What each run's turn waits on. */
-        get: operations["listTurnWaits"];
+        /** What each run waits on. */
+        get: operations["listRunWaits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -620,7 +619,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Offer words to a run's working turn. */
+        /** Offer words to a run's working session. */
         post: operations["createAsides"];
         delete?: never;
         options?: never;
@@ -671,7 +670,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop one task of a supervisor's background work outside any turn: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it. */
+        /** Stop one task of a supervisor's background work outside any send: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it. */
         post: operations["stopBackgroundWork"];
         delete?: never;
         options?: never;
@@ -1109,7 +1108,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop a job, by its id or by its item, as a supervisor asks: its turn asked to end first, and the job answered once that turn has ended, however long that takes. */
+        /** Stop a job, by its id or by its item, as a supervisor asks: its send asked to end first, and the job answered once that send has ended, however long that takes. */
         post: operations["createJobStops"];
         delete?: never;
         options?: never;
@@ -1180,7 +1179,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it. */
+        /** Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next send goes out on it. */
         post: operations["createJobMoves"];
         delete?: never;
         options?: never;
@@ -1841,7 +1840,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the turn's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token. */
+        /** Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token. */
         post: operations["createWorkDone"];
         delete?: never;
         options?: never;
@@ -1926,14 +1925,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One job and what its turn spent. */
+        /** One job and what its send spent. */
         get: operations["readJobsByJobId"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** End a job with its outcome, or stop it, its turn asked to end first and the job answered once that turn has ended, however long that takes; its assignment is released, and the harness gives the lease back or closes the item in the job service. */
+        /** End a job with its outcome, or stop it, its send asked to end first and the job answered once that send has ended, however long that takes; its assignment is released, and the harness gives the lease back or closes the item in the job service. */
         patch: operations["changeJobsByJobId"];
         trace?: never;
     };
@@ -2121,7 +2120,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The rooms a supervisor's turns went into, each with its last run there, the latest first. */
+        /** The rooms a supervisor's sends went into, each with its last run there, the latest first. */
         get: operations["listSupervisorRooms"];
         put?: never;
         post?: never;
@@ -2155,7 +2154,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A supervisor's roads, the one its next turn goes out on, and whether it can take a turn now. */
+        /** A supervisor's roads, the one its next send goes out on, and whether it can take a send now. */
         get: operations["getSupervisorRoad"];
         put?: never;
         post?: never;
@@ -2341,15 +2340,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/supervisors/{supervisorName}/typed-turn": {
+    "/supervisors/{supervisorName}/typed-line": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The turn a person typed into a supervisor's program that it is on now. */
-        get: operations["getSupervisorTypedTurn"];
+        /** The line a person typed into a supervisor's program that it is on now. */
+        get: operations["getSupervisorTypedLine"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3522,7 +3521,7 @@ export interface paths {
     };
 }
 export interface webhooks {
-    "turn-submitting": {
+    "send-submitting": {
         parameters: {
             query?: never;
             header?: never;
@@ -3531,7 +3530,7 @@ export interface webhooks {
         };
         get?: never;
         put?: never;
-        /** The turn-submitting hook point, called at the URL registered for it. */
+        /** The send-submitting hook point, called at the URL registered for it. */
         post: {
             parameters: {
                 query?: never;
@@ -3584,13 +3583,11 @@ export interface components {
             quiet: boolean;
             work: components["schemas"]["QuietWork"][];
         };
-        /** @description QuietWork: a turn the server carries that no program's record names yet. */
+        /** @description QuietWork: a run the server carries that no program's record names yet. */
         QuietWork: {
             run: string;
             session: string;
             agent: string;
-            /** Format: int64 */
-            turnId: number;
             /**
              * Format: int64
              * @description epoch milliseconds
@@ -3756,12 +3753,12 @@ export interface components {
             options: unknown;
             /**
              * Format: double
-             * @description The share of its model's window the session may fill before it is folded once the turn that crossed it is
+             * @description The share of its model's window the session may fill before it is folded once the send that crossed it is
              *     over: the compaction threshold of its supervisor or its role, read afresh with each read.
              */
             foldRatio?: number | null;
             /**
-             * @description The context its last turn left, `carried` tokens against the model's `window`, or none.
+             * @description The context its last send left, `carried` tokens against the model's `window`, or none.
              * @default null
              */
             context: unknown;
@@ -3781,28 +3778,22 @@ export interface components {
              */
             role: string | null;
             /**
-             * @description Whether a supervisor's or a room's session was opened without the handoff it was owed, until a turn begun
+             * @description Whether a supervisor's or a room's session was opened without the handoff it was owed, until a send begun
              *     after that has answered on it.
              * @default false
              */
             handoffLost: boolean;
             /**
-             * @description The turn the session carries as this member is read, none while it carries none. A listing does not say it.
+             * @description The run the session carries as this member is read, none while it carries none. A listing does not say it.
              * @default null
              */
-            turnGoing: components["schemas"]["TurnGoing"] | null;
+            runGoing: string | null;
         };
         /**
          * @description One of the values the API accepts.
          * @enum {string}
          */
         SessionScope: "room" | "agent" | "role" | "conversation";
-        /** @description The turn a session carries now: its id and the run it goes out as. */
-        TurnGoing: {
-            /** Format: int64 */
-            turnId: number;
-            run: string;
-        };
         /**
          * @description The body that starts a session: the agent, the scope, the room and the options, with the older
          *     top-level names read where the options name none.
@@ -3836,15 +3827,15 @@ export interface components {
              *     lines, and as the whole system prompt on the plain line; needs `line`.
              */
             systemPrompt?: string | null;
-            /** @description The program's own session the session's turns continue, the `harnessSession` an earlier turn answered on. */
+            /** @description The program's own session the session's sends continue, the session an earlier send's end named as `continues`. */
             continues?: string | null;
-            /** @description The words a turn goes out with where the session `continues` names cannot be resumed; needs `continues`. */
+            /** @description The words a send goes out with where the session `continues` names cannot be resumed; needs `continues`. */
             continuesElse?: string | null;
             /** @description The key of the command the session `continues` names last went out under; needs `continues`. */
             continuesPrefix?: string | null;
             /** @description Whether a start naming no session opens a new one rather than the one its agent kept. */
             fresh?: boolean | null;
-            /** @description The parts of its road the caller resolved for the session's turns, in place of the role's order's. */
+            /** @description The parts of its road the caller resolved for the session's sends, in place of the role's order's. */
             road?: components["schemas"]["RoadParts"] | null;
             /** @description False where the slot the start names stays unbound, so its lease outlives the session. */
             bindSlot?: boolean | null;
@@ -3853,7 +3844,7 @@ export interface components {
              *     goes by the agent it names and its road is the body's own; the control token's holder's alone.
              */
             composed?: boolean | null;
-            /** @description The effort a composed start's turns go out at. */
+            /** @description The effort a composed start's sends go out at. */
             effort?: string | null;
             /** @description What the session's record carries under each key of its labels, for the placed tools that read them. */
             labels?: {
@@ -3863,13 +3854,13 @@ export interface components {
             toolsAllowed?: string[] | null;
             /**
              * Format: int64
-             * @description A granted demand of the caller's own on the arbiter's master, which each turn of a thrown-away session
+             * @description A granted demand of the caller's own on the arbiter's master, which each send of a thrown-away session
              *     on a registration naming a card service stands on, with no other asked.
              */
             demandId?: number | null;
             /**
              * Format: int64
-             * @description The caller's granted demand each turn's own demand is asked within.
+             * @description The caller's granted demand each send's own demand is asked within.
              */
             within?: number | null;
             /**
@@ -3893,7 +3884,7 @@ export interface components {
         };
         /**
          * @description The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its
-         *     thinking may spend, and the accounts its turn walks, in order.
+         *     thinking may spend, and the accounts its send walks, in order.
          */
         RoadParts: {
             /** Format: uint64 */
@@ -3911,7 +3902,7 @@ export interface components {
         };
         /**
          * @description What a session's start options name: the provider, the model and the folder a throwaway or a
-         *     conversation's turns go out on, and the item and role a co-work branch's place labels its run with.
+         *     conversation's sends go out on, and the item and role a co-work branch's place labels its run with.
          */
         SessionOptions: {
             provider: string | null;
@@ -3954,116 +3945,75 @@ export interface components {
             cwd: string | null;
             session: string | null;
         };
-        /** @description Turn: */
-        Turn: {
-            /** Format: int64 */
-            id: number;
-            sessionId: string;
-            prompt: string;
-            context: unknown;
-            state: components["schemas"]["TurnState"];
-            delivery: string | null;
-            outcome: string | null;
+        /** @description SendEnd: what a send came to. */
+        SendEnd: {
+            delivery: string;
+            run: string;
+            outcome: string;
             /**
-             * @description The word the turn's wait ended on, typed: for a turn put into a program's pane `answered`, `silent`,
-             *     `errored`, `vanished`, `program-lost`, `silent-peer`, `blocked`, `untrusted`, `unsubmitted`,
-             *     `overran` or `stopped`; for any other its outcome's word; none while the turn runs.
+             * @description The word the send's wait ended on, typed; none where its outcome's own word stands.
              * @default null
              */
             ending: string | null;
-            /**
-             * @description Why a turn with no answer has none; none where it answered or still runs.
-             * @default null
-             */
-            reason: string | null;
             answer: string | null;
             /**
-             * @description The answer of each turn of its program the round spanned, in order, which `answer` was built from;
-             *     empty while the turn runs and where its road reads no such turns.
+             * @description The answer of each run of its program the round spanned, in order, which `answer` was built from.
              * @default []
              */
             answers: components["schemas"]["SpannedAnswer"][];
+            /** @default null */
+            reason: string | null;
+            /** @default null */
+            engineError: unknown;
+            /** @default null */
+            went_out: unknown;
+            /** @default null */
+            reply: unknown;
+            /** @default null */
+            failure: unknown;
+            /** @default [] */
+            spans: unknown[];
+            /** @default false */
+            compacted: boolean;
             /**
-             * @description The program's own session the turn answered on, where its road reads one; a later start names it as
-             *     `continues`.
+             * @description The session a send put back to its caller would continue, none for a fresh one.
              * @default null
              */
-            harnessSession: string | null;
-            /**
-             * @description A send's ended turn whole, as `turn.ended` carries it plus the command's `prefix`; null while the turn runs
-             *     and on a progress read or an interrupt.
-             * @default null
-             */
-            end: unknown;
-            text: unknown[];
-            /**
-             * @description What the running turn waits for before its program is put to work; none while nothing holds it back
-             *     and once it has ended.
-             * @default null
-             */
-            waiting: components["schemas"]["TurnWaiting"] | null;
+            continues: string | null;
+            /** @description The fault's code where a send was refused after it began, none otherwise. */
+            refused?: string | null;
         };
-        /**
-         * @description One of the values the API accepts.
-         * @enum {string}
-         */
-        TurnState: "running" | "ended" | "interrupted";
-        /** @description SpannedAnswer: one turn's answer among those a round spanned. */
+        /** @description SpannedAnswer: one send's answer among those a round spanned. */
         SpannedAnswer: {
-            /** @description That turn's last response. */
+            /** @description That send's last response. */
             text: string;
-            /** @description What opened that turn. */
+            /** @description What opened that send. */
             opened: components["schemas"]["SpannedAnswerOpened"];
         };
         /**
-         * @description What opened a turn of a round: `handed` for words handed over, the round's own prompt or words pushed
-         *     into it; `program` for a turn the program opened on its own, a background task's notice.
+         * @description What opened a send of a round: `handed` for words handed over, the round's own prompt or words pushed
+         *     into it; `program` for a send the program opened on its own, a background task's notice.
          * @enum {string}
          */
         SpannedAnswerOpened: "handed" | "program";
-        /** @description TurnWaiting: what a running turn waits for, typed. */
-        TurnWaiting: {
-            /**
-             * @description What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on
-             *     a node that has stood past its notice without taking the turn, or `node-link`, a person's node whose link is
-             *     not heard.
-             */
-            for: components["schemas"]["TurnWaitKind"];
-            /** @description The service whose grant it waits on, or the node whose program it waits on. */
-            service: string;
-            /** @description Why it waits, as it stands now. */
-            reason: string;
-            /**
-             * Format: int64
-             * @description epoch milliseconds: when the wait began
-             */
-            since: number;
-        };
         /**
-         * @description One of the values the API accepts.
-         * @enum {string}
-         */
-        TurnWaitKind: "card" | "node-program" | "node-link";
-        /**
-         * @description The body that sends a turn: its prompt, the context around it, and what a role's session's turn names of its
+         * @description The body that asks for a send: its prompt, the context around it, and what a role's session's send names of its
          *     own.
          */
-        TurnSend: {
+        SendAsk: {
             prompt: string;
             /**
-             * @description The caller's key for the turn: a repeat of the send with it attaches to the turn standing under it, or
+             * @description The caller's key for the send: a repeat of the send with it attaches to the send standing under it, or
              *     is answered with its end once it has ended.
              */
             key?: string | null;
-            /** @description The context as the answer echoes it; the parts below are what the turn reads. */
-            context?: unknown;
             room?: components["schemas"]["RoomBlockAsk"] | null;
             via?: string | null;
             basePersona?: string | null;
             answers?: number[] | null;
             /** Format: int64 */
             began?: number | null;
-            /** @description The round of the room the turn belongs to, which the turn's run keeps. */
+            /** @description The round of the room the send belongs to, which the send's run keeps. */
             round?: string | null;
             /**
              * @description The room files the prompt names, each a path on agency's machine, laid on the node the session's program
@@ -4086,31 +4036,71 @@ export interface components {
             /** @description The supervisor the run works for, whose own variables its program holds; the control token's holder alone. */
             orderer?: string | null;
         };
-        /** @description A room's block as a turn's body names it. */
+        /** @description A room's block as a send's body names it. */
         RoomBlockAsk: {
             /** Format: int64 */
             chatId: number;
             text: string | null;
             mark: string | null;
         };
-        /** @description The body that interrupts a turn. */
-        TurnInterrupt: {
-            state?: string | null;
+        /** @description RunOutput: what a session's current or last run has written so far. */
+        RunOutput: {
+            run: string;
+            running: boolean;
+            text: string;
+            /**
+             * @description What the run waits for before its program is put to work; none while nothing holds it back and once it
+             *     has ended.
+             * @default null
+             */
+            waiting: components["schemas"]["RunWaiting"] | null;
         };
-        /** @description TurnInput: */
-        TurnInput: {
-            words: string;
-            said: components["schemas"]["TurnInputSaid"];
+        /** @description RunWaiting: what a running send waits for, typed. */
+        RunWaiting: {
+            /**
+             * @description What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on
+             *     a node that has stood past its notice without taking the send, or `node-link`, a person's node whose link is
+             *     not heard.
+             */
+            for: components["schemas"]["RunWaitKind"];
+            /** @description The service whose grant it waits on, or the node whose program it waits on. */
+            service: string;
+            /** @description Why it waits, as it stands now. */
+            reason: string;
+            /**
+             * Format: int64
+             * @description epoch milliseconds: when the wait began
+             */
+            since: number;
         };
         /**
          * @description One of the values the API accepts.
          * @enum {string}
          */
-        TurnInputSaid: "delivered" | "waiting" | "refused";
-        /** @description The body that pushes words into a working turn. */
-        TurnWords: {
+        RunWaitKind: "card" | "node-program" | "node-link";
+        /** @description RunInterrupted: the answer to interrupting a session's run. */
+        RunInterrupted: {
+            run: string;
+            sessionId: string;
+            state: string;
+            waiting: components["schemas"]["RunWaiting"] | null;
+            outcome: string | null;
+            ending: string | null;
+        };
+        /** @description WordsTaken: words pushed into a session's run, and what became of them. */
+        WordsTaken: {
             words: string;
-            /** @description The room files the words name, laid as a turn's are. */
+            said: components["schemas"]["WordsSaid"];
+        };
+        /**
+         * @description One of the values the API accepts.
+         * @enum {string}
+         */
+        WordsSaid: "delivered" | "waiting" | "kept" | "refused" | "started";
+        /** @description The body that pushes words into a working run. */
+        SendWords: {
+            words: string;
+            /** @description The room files the words name, laid as a send's are. */
             files?: string[] | null;
         };
         /** @description What became of words said to a run or a worker. */
@@ -4119,16 +4109,9 @@ export interface components {
             sessionId?: string | null;
             run?: string | null;
             /** Format: int64 */
-            turnId?: number | null;
-            /** Format: int64 */
             jobId?: number | null;
             reason?: string | null;
         };
-        /**
-         * @description One of the values the API accepts.
-         * @enum {string}
-         */
-        WordsSaid: "delivered" | "waiting" | "kept" | "refused" | "started";
         /** @description The body that says words to a run's session, or to a repository's worker. */
         WordsAsk: {
             /** @default  */
@@ -4150,7 +4133,7 @@ export interface components {
             questionId: string;
             answer: unknown;
         };
-        /** @description The body that answers a question a turn stands on. */
+        /** @description The body that answers a question a send stands on. */
         AnswerAsk: {
             questionId?: string | null;
             question?: string | null;
@@ -4167,12 +4150,12 @@ export interface components {
         };
         /** @description The body a fold takes, which reads nothing. */
         FoldAsk: Record<string, never>;
-        /** @description TurnContext: */
-        TurnContext: {
+        /** @description TypedLineContext: */
+        TypedLineContext: {
             context: string | null;
         };
-        /** @description TurnContextAsk: */
-        TurnContextAsk: {
+        /** @description TypedLineContextAsk: */
+        TypedLineContextAsk: {
             sessionId: string;
             text: string;
         };
@@ -4201,7 +4184,7 @@ export interface components {
              */
             ownerUnit: number | null;
             /**
-             * @description What the run was asked to do: a role session's turn's title, or the title the body opening it named.
+             * @description What the run was asked to do: a role session's send's title, or the title the body opening it named.
              * @default null
              */
             title: string | null;
@@ -4234,12 +4217,12 @@ export interface components {
             contextTokens: number | null;
             /**
              * Format: int64
-             * @description What the run's turn spent, the kinds `usage` reports, together; none on an open run or where its
+             * @description What the run's send spent, the kinds `usage` reports, together; none on an open run or where its
              *     road reported no figures.
              */
             spentTokens: number | null;
             /**
-             * @description What the run's turn spent, apart.
+             * @description What the run's send spent, apart.
              * @default null
              */
             usage: components["schemas"]["RunUsage"] | null;
@@ -4251,20 +4234,20 @@ export interface components {
              */
             roomId: number | null;
             /**
-             * @description The round of the room the run belongs to, as the turn named it.
+             * @description The round of the room the run belongs to, as the send named it.
              * @default null
              */
             round: string | null;
             /**
              * Format: int64
-             * @description The message the run's answer went out as once attached, the message the turn answered until then.
+             * @description The message the run's answer went out as once attached, the message the send answered until then.
              * @default null
              */
             messageId: number | null;
             /**
              * Format: int64
-             * @description The 1-upward stage of the item's work order a job turn's run works; null on every run that works no
-             *     stage, and on a job's turn opened before the stage stood kept.
+             * @description The 1-upward stage of the item's work order a job send's run works; null on every run that works no
+             *     stage, and on a job's send opened before the stage stood kept.
              * @default null
              */
             stage: number | null;
@@ -4275,7 +4258,7 @@ export interface components {
          */
         RunState: "open" | "launched" | "stopping" | "closed";
         /**
-         * @description RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered and
+         * @description RunUsage: what a chat send or a job's send spent, each figure summed over the models that answered and
          *     null where none of them reported that kind.
          */
         RunUsage: {
@@ -4455,7 +4438,7 @@ export interface components {
         ExecutionChange: {
             cancelled?: boolean | null;
         };
-        /** @description Whether the job pipeline carries a turn of a job now. */
+        /** @description Whether the job pipeline carries a send of a job now. */
         JobCarried: {
             carried: boolean;
         };
@@ -4469,15 +4452,15 @@ export interface components {
             ask: unknown;
         };
         /** @description The runs something waits for, as agency's process reads them now. */
-        TurnWaitList: {
-            items: components["schemas"]["TurnWait"][];
+        RunWaitList: {
+            items: components["schemas"]["RunWait"][];
         };
-        /** @description What one run's turn waits on, as agency's watches read it. */
-        TurnWait: {
+        /** @description What one run's send waits on, as agency's watches read it. */
+        RunWait: {
             run: string;
             /**
              * @description Which part holds the run: `work` where its program rests on its own background work, `command` where its
-             *     turn waits on shell commands alone, none where neither does.
+             *     send waits on shell commands alone, none where neither does.
              */
             holding: string | null;
             parked: boolean;
@@ -4487,26 +4470,26 @@ export interface components {
              * @description When the present rest began.
              */
             restingSince: number | null;
-            /** @description The question of its own the turn was last seen waiting on. */
-            answer: components["schemas"]["TurnWaitAnswer"] | null;
+            /** @description The question of its own the send was last seen waiting on. */
+            answer: components["schemas"]["RunWaitAnswer"] | null;
             /** @description What the rest's watch last read of each background command's log, by the command's task. */
             logs: {
-                [key: string]: components["schemas"]["TurnWaitLog"];
+                [key: string]: components["schemas"]["RunWaitLog"];
             };
             /** @description The shell commands the run rests on, oldest first. */
-            rests: components["schemas"]["TurnWaitRest"][];
-            /** @description The shell commands the run's turn stands in. */
-            commandTurn: components["schemas"]["TurnWaitCommands"] | null;
+            rests: components["schemas"]["RunWaitRest"][];
+            /** @description The shell commands the run's send stands in. */
+            commandRun: components["schemas"]["RunWaitCommands"] | null;
         };
-        /** @description The question a turn waits on, and when its call was first seen waiting. */
-        TurnWaitAnswer: {
+        /** @description The question a send waits on, and when its call was first seen waiting. */
+        RunWaitAnswer: {
             /** Format: int64 */
             question: number;
             /** Format: int64 */
             since: number;
         };
         /** @description What a background command's log said: when it last grew, and what its runner counted where it prints counts. */
-        TurnWaitLog: {
+        RunWaitLog: {
             /** Format: int64 */
             wroteAt: number;
             /** Format: int64 */
@@ -4515,21 +4498,21 @@ export interface components {
             failed: number | null;
         };
         /** @description One shell command a resting round waits on, moved into the background at `at`. */
-        TurnWaitRest: {
+        RunWaitRest: {
             task: string;
             command: string;
             description: string | null;
             /** Format: int64 */
             at: number;
         };
-        /** @description The shell commands a turn holds open, and when the oldest of them was made. */
-        TurnWaitCommands: {
+        /** @description The shell commands a send holds open, and when the oldest of them was made. */
+        RunWaitCommands: {
             /** Format: int64 */
             since: number;
-            commands: components["schemas"]["TurnWaitCommand"][];
+            commands: components["schemas"]["RunWaitCommand"][];
         };
-        /** @description One shell command a turn holds open. */
-        TurnWaitCommand: {
+        /** @description One shell command a send holds open. */
+        RunWaitCommand: {
             command: string;
             description: string | null;
             /** Format: int64 */
@@ -4572,17 +4555,17 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @description The answer of words offered to a working turn. */
+        /** @description The answer of words offered to a working send. */
         AsideTaken: {
             said: components["schemas"]["AsideSaid"];
         };
         /**
-         * @description What became of words offered to a working turn: it has them, it stands on a person's answer, or they did
+         * @description What became of words offered to a working send: it has them, it stands on a person's answer, or they did
          *     not go in.
          * @enum {string}
          */
         AsideSaid: "delivered" | "waiting" | "refused";
-        /** @description The body that offers words to a run's working turn. */
+        /** @description The body that offers words to a run's working send. */
         AsideAsk: {
             run: string;
             words: string;
@@ -4634,7 +4617,7 @@ export interface components {
             items: components["schemas"]["BackgroundWork"][];
             more: boolean;
         };
-        /** @description BackgroundWork: one task a supervisor's program still runs in its own background after the turn that launched it. */
+        /** @description BackgroundWork: one task a supervisor's program still runs in its own background after the send that launched it. */
         BackgroundWork: {
             task: string;
             kind: string;
@@ -5776,7 +5759,7 @@ export interface components {
              */
             stages: number | null;
             /**
-             * @description What a review under way waits on: `close` where the examination reached the close and the close's turn is
+             * @description What a review under way waits on: `close` where the examination reached the close and the close's send is
              *     owed, `live` where the stage worked on the live system waits for the deployment.
              */
             reviewWaits: string | null;
@@ -5863,8 +5846,8 @@ export interface components {
          *     `road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job
          *     that is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no
          *     other: `seat` for the agent or role behind a seat, beside `place`, the queue whose seat of a role is waited for, `checkout` for the repository, `service` for the card
-         *     service, `check` and `orderer` for a report before its orderer and `owes` for the turn a review owes of its
-         *     own (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a turn holding its commands
+         *     service, `check` and `orderer` for a report before its orderer and `owes` for the send a review owes of its
+         *     own (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a send holding its commands
          *     open (`false`), and `waits` names each thing it stands on.
          */
         JobWaiting: {
@@ -5919,8 +5902,8 @@ export interface components {
             failed: number | null;
         };
         /**
-         * @description JobStalled: a job whose turn has made no progress for the stall span while it still works. `since` is the epoch
-         *     milliseconds the progress stopped; the mark clears once the turn moves or ends (docs/api.md, 「assignments and
+         * @description JobStalled: a job whose send has made no progress for the stall span while it still works. `since` is the epoch
+         *     milliseconds the progress stopped; the mark clears once the send moves or ends (docs/api.md, 「assignments and
          *     jobs」).
          */
         JobStalled: {
@@ -5931,12 +5914,12 @@ export interface components {
             since: number;
         };
         /**
-         * @description JobLooping: a job whose turn holds its seat over one check failing again while no checkout it holds changed
+         * @description JobLooping: a job whose send holds its seat over one check failing again while no checkout it holds changed
          *     (docs/agent-control.md, 「A check run again over a checkout that did not change」). `command` is the check's
          *     command line before its first pipe, `runs` how many failed runs of it stand together, `failed` the cases the
          *     last of them counted failed (null where its runner counts none), `since` when the first of them began and
          *     `changed_at` when a checkout last changed, both in epoch milliseconds. The mark clears once a checkout changes,
-         *     the check passes or the turn ends.
+         *     the check passes or the send ends.
          */
         JobLooping: {
             command: string;
@@ -5992,12 +5975,12 @@ export interface components {
             report: string | null;
             /**
              * Format: int64
-             * @description What the job's turns spent, the kinds `usage` reports, together; 0 until one ends or where its
+             * @description What the job's sends spent, the kinds `usage` reports, together; 0 until one ends or where its
              *     road reported no figures.
              */
             tokenCount: number;
             /**
-             * @description What the job's turn spent, apart; none until it ends or where its road reported no figures.
+             * @description What the job's send spent, apart; none until it ends or where its road reported no figures.
              * @default null
              */
             usage: components["schemas"]["RunUsage"] | null;
@@ -6007,12 +5990,12 @@ export interface components {
              */
             instruction: components["schemas"]["JobInstruction"] | null;
             /**
-             * @description Every road the job's turns went out on, in order, each with why the road before it was left.
+             * @description Every road the job's sends went out on, in order, each with why the road before it was left.
              * @default []
              */
             roads: components["schemas"]["JobRoad"][];
             /**
-             * @description Why the job waits, where no provider of its order can answer now; none whenever a turn is out. Its words are
+             * @description Why the job waits, where no provider of its order can answer now; none whenever a send is out. Its words are
              *     the job's own sentence, for its log and its notices: what a consumer words a wait from is `jobWaiting`.
              * @default null
              */
@@ -6024,7 +6007,7 @@ export interface components {
              */
             jobWaiting: components["schemas"]["JobWaiting"] | null;
             /**
-             * @description Since when its turn has made no progress, where it has made none for the stall span while it still works
+             * @description Since when its send has made no progress, where it has made none for the stall span while it still works
              *     (docs/api.md, 「assignments and jobs」).
              * @default null
              */
@@ -6035,8 +6018,8 @@ export interface components {
              */
             jobLooping: components["schemas"]["JobLooping"] | null;
             /**
-             * @description Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or
-             *     `loop` for a job stopped for its loop; none where its turns ended as they should.
+             * @description Why its send last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or
+             *     `loop` for a job stopped for its loop; none where its sends ended as they should.
              * @default null
              */
             endCause: string | null;
@@ -6065,7 +6048,7 @@ export interface components {
             endedAt: number | null;
         };
         /**
-         * @description Where a job stands: launched, its work's turn going, its report under review, finished, or cut short.
+         * @description Where a job stands: launched, its work's send going, its report under review, finished, or cut short.
          * @enum {string}
          */
         JobState: "starting" | "running" | "reviewing" | "ended" | "stopped";
@@ -6080,7 +6063,7 @@ export interface components {
             sentences: string[];
             checks: string[];
         };
-        /** @description JobRoad: one road a job's turn went out on. */
+        /** @description JobRoad: one road a job's send went out on. */
         JobRoad: {
             provider: string;
             model: string;
@@ -6105,7 +6088,7 @@ export interface components {
             /** @description The steps the job runs in order, empty for a job of one stage. */
             stages: string[];
             /**
-             * @description Every stage of the plan in its order, each with the role it runs as and the seat its turn took; empty for
+             * @description Every stage of the plan in its order, each with the role it runs as and the seat its send took; empty for
              *     a job of one stage, which runs no plan of stages (docs/job-review.md, 「Stages」).
              * @default []
              */
@@ -6117,7 +6100,7 @@ export interface components {
             stage: number | null;
             /** Format: int64 */
             round: number;
-            /** @description The check due now, kept while a question of it is out; none while a work turn runs. */
+            /** @description The check due now, kept while a question of it is out; none while a work send runs. */
             check: string | null;
             /** Format: int64 */
             rejections: number;
@@ -6130,21 +6113,21 @@ export interface components {
             parked: boolean;
         };
         /**
-         * @description JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its turn runs as, and what it
-         *     took as its seat once its turn opened (docs/job-review.md, 「Stages」).
+         * @description JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its send runs as, and what it
+         *     took as its seat once its send opened (docs/job-review.md, 「Stages」).
          */
         JobStageSeat: {
             /** @description The kind of stage it is: `investigation`, `implementation` or `verification`. */
             key: string;
             /** @description The role it runs as: the one its seat names, else the one the plan's stage names. */
             role: string | null;
-            /** @description The agent its turn went out on; none until its turn settled a seat. */
+            /** @description The agent its send went out on; none until its send settled a seat. */
             agent: string | null;
-            /** @description The provider of the road its turns went out on; none until its turn settled a seat. */
+            /** @description The provider of the road its sends went out on; none until its send settled a seat. */
             provider: string | null;
-            /** @description The model its turns went out on; none until its turn settled a seat. */
+            /** @description The model its sends went out on; none until its send settled a seat. */
             model: string | null;
-            /** @description Whether its turn has settled a seat. False for a stage the job has not reached. */
+            /** @description Whether its send has settled a seat. False for a stage the job has not reached. */
             taken: boolean;
             /** @description The part it works, where the investigation divided the work; none otherwise. */
             part: string | null;
@@ -6214,12 +6197,12 @@ export interface components {
             name: string;
             kind: components["schemas"]["PipelineNodeKind"];
             /**
-             * @description The role the node's run holds; empty for a node that takes the seat of the node before it or runs no turn.
+             * @description The role the node's run holds; empty for a node that takes the seat of the node before it or runs no send.
              * @default
              */
             agent: string;
             /**
-             * @description The words the node's turn works by; empty for a `tool` node.
+             * @description The words the node's send works by; empty for a `tool` node.
              * @default
              */
             instruction: string;
@@ -6346,13 +6329,13 @@ export interface components {
             /** @description The model the stage named before; none where it named an agent or nothing. */
             previousModel: string | null;
             /**
-             * @description Whether the stage is the one under way, whose turn at work is cut at once so the stage goes on at the new
+             * @description Whether the stage is the one under way, whose send at work is cut at once so the stage goes on at the new
              *     seat.
              */
             underWay: boolean;
             /**
-             * @description What the turn at work does: `graceful-resume` where a turn was cut at once and the stage goes on at the new
-             *     seat from the words the turn went out with; left out where no turn carries the job, whose next turn goes out
+             * @description What the send at work does: `graceful-resume` where a send was cut at once and the stage goes on at the new
+             *     seat from the words the send went out with; left out where no send carries the job, whose next send goes out
              *     on the new seat.
              */
             runningWork?: string | null;
@@ -6401,7 +6384,7 @@ export interface components {
             stages: number;
             /** Format: int64 */
             round: number;
-            /** @description The check due now, kept while a question of it is out; none while a work turn runs. */
+            /** @description The check due now, kept while a question of it is out; none while a work send runs. */
             check: string | null;
             /** Format: int64 */
             rejections: number;
@@ -7044,7 +7027,7 @@ export interface components {
             before: number;
         };
         /**
-         * @description UsageGroup: what the jobs, or a round's turns, under one key of a usage query spent (docs/api.md,
+         * @description UsageGroup: what the jobs, or a round's sends, under one key of a usage query spent (docs/api.md,
          *     「accounts, rest and usage」).
          */
         UsageGroup: {
@@ -7062,9 +7045,9 @@ export interface components {
             jobs: number;
             /**
              * Format: int64
-             * @description How many turns a round holds; absent outside `round`.
+             * @description How many sends a round holds; absent outside `round`.
              */
-            turns?: number | null;
+            sends?: number | null;
             /**
              * Format: int64
              * @description epoch milliseconds
@@ -7077,22 +7060,22 @@ export interface components {
             lastAt: number;
             /**
              * Format: int64
-             * @description The input tokens summed over the jobs whose turns reported all four kinds; null where none did.
+             * @description The input tokens summed over the jobs whose sends reported all four kinds; null where none did.
              */
             inputTokens: number | null;
             /**
              * Format: int64
-             * @description The output tokens summed over the jobs whose turns reported all four kinds; null where none did.
+             * @description The output tokens summed over the jobs whose sends reported all four kinds; null where none did.
              */
             outputTokens: number | null;
             /**
              * Format: int64
-             * @description The cache-read tokens summed over the jobs whose turns reported all four kinds; null where none did.
+             * @description The cache-read tokens summed over the jobs whose sends reported all four kinds; null where none did.
              */
             cacheReadTokens: number | null;
             /**
              * Format: int64
-             * @description The cache-write tokens summed over the jobs whose turns reported all four kinds; null where none did.
+             * @description The cache-write tokens summed over the jobs whose sends reported all four kinds; null where none did.
              */
             cacheWriteTokens: number | null;
             /**
@@ -7338,7 +7321,7 @@ export interface components {
             blocked?: string | null;
         };
         /**
-         * @description The body that says, from a running job, that the step its turn works is done: the job named by the run it works
+         * @description The body that says, from a running job, that the step its send works is done: the job named by the run it works
          *     in, the checks owed once the change is live, and the parts an investigation divided its work into.
          */
         WorkDoneAsk: {
@@ -7442,8 +7425,8 @@ export interface components {
             more: boolean;
         };
         /**
-         * @description One gate kind as the gate declares it: its key, the part of a turn it stands in, its step there and
-         *     the condition it runs under where it runs in some turns only.
+         * @description One gate kind as the gate declares it: its key, the part of a send it stands in, its step there and
+         *     the condition it runs under where it runs in some sends only.
          */
         GateKind: {
             key: string;
@@ -7529,7 +7512,7 @@ export interface components {
             accounts: components["schemas"]["SupervisorAccount"][];
             icon: string | null;
             sessionScope: string;
-            turnShape: string;
+            promptShape: string;
             brainFolder: string | null;
             /** @description the repository its TODO items go to */
             repository: string | null;
@@ -7580,7 +7563,7 @@ export interface components {
             roads: components["schemas"]["AgentRoad"][];
             /**
              * Format: int64
-             * @description the position in `roads` of the road in use, which a turn tries first before the others from the top
+             * @description the position in `roads` of the road in use, which a send tries first before the others from the top
              * @default 0
              */
             roadInUse: number;
@@ -7622,7 +7605,7 @@ export interface components {
             servesPlatform: boolean;
             /**
              * Format: int64
-             * @description The moment in epoch milliseconds its last reset cut its turns off at, none where it was never reset.
+             * @description The moment in epoch milliseconds its last reset cut its sends off at, none where it was never reset.
              * @default null
              */
             resetPoint: number | null;
@@ -7712,12 +7695,12 @@ export interface components {
             /** Format: double */
             foldRatio?: number | null;
         };
-        /** @description SupervisorRoomList: the rooms a supervisor's turns went into, the latest first. */
+        /** @description SupervisorRoomList: the rooms a supervisor's sends went into, the latest first. */
         SupervisorRoomList: {
             items: components["schemas"]["SupervisorRoom"][];
             more: boolean;
         };
-        /** @description SupervisorRoom: one room a supervisor's turns went into, with its latest run there. */
+        /** @description SupervisorRoom: one room a supervisor's sends went into, with its latest run there. */
         SupervisorRoom: {
             /** Format: int64 */
             roomId: number;
@@ -7749,11 +7732,11 @@ export interface components {
              */
             resetPoint: number | null;
         };
-        /** @description SupervisorRoad: a supervisor's one road, and whether a turn would go out on it now. */
+        /** @description SupervisorRoad: a supervisor's one road, and whether a send would go out on it now. */
         SupervisorRoad: {
             supervisor: string;
             /**
-             * @description the provider of the road its next turn goes out on — the first of its list that can answer, else its first —
+             * @description the provider of the road its next send goes out on — the first of its list that can answer, else its first —
              *     null where its row names no road
              * @default null
              */
@@ -7784,10 +7767,10 @@ export interface components {
              * @default []
              */
             roads: components["schemas"]["AgentRoad"][];
-            /** @description whether a turn would go out on one of its roads now */
+            /** @description whether a send would go out on one of its roads now */
             answers: boolean;
             /**
-             * @description the sentence a turn would fail with where its road cannot take it, null where it can
+             * @description the sentence a send would fail with where its road cannot take it, null where it can
              * @default null
              */
             reason: string | null;
@@ -7898,7 +7881,7 @@ export interface components {
             icon: string | null;
             /** @description Whether the deployment seeds it. */
             builtin: boolean;
-            turnShape: string;
+            promptShape: string;
             /** @description What its order names first. */
             provider: string | null;
             model: string | null;
@@ -7921,7 +7904,7 @@ export interface components {
             personaFile: string;
             basePrompt: string | null;
             basePrompts: unknown[];
-            /** @description The system prompt its next turn sends, `characters`, `hash` and `text`, where its turn shape is `pieces`. */
+            /** @description The system prompt its next send carries, `characters`, `hash` and `text`, where its prompt shape is `pieces`. */
             system: unknown;
             /** @description Its room sessions. */
             sessions: unknown[];
@@ -7930,9 +7913,9 @@ export interface components {
         SupervisorSettingsChange: {
             by?: string | null;
             referenceOn?: boolean | null;
-            /** @description Whether the supervisor's brain reaches its turns. */
+            /** @description Whether the supervisor's brain reaches its sends. */
             brainOn?: boolean | null;
-            /** @description Whether the supervisor's brain is asked again after each step of its turns. */
+            /** @description Whether the supervisor's brain is asked again after each step of its sends. */
             loopRecallOn?: boolean | null;
             /** @description The capabilities its sessions keep, a list, or null for everything they are given. */
             toolsAllowed?: unknown;
@@ -7969,15 +7952,15 @@ export interface components {
             /** Format: int64 */
             triedAt: number | null;
         };
-        /** @description The turn a person typed into a supervisor's program that the program is on now, or none. */
-        SupervisorTypedTurn: {
-            turn: components["schemas"]["TypedTurn"] | null;
+        /** @description The line a person typed into a supervisor's program that the program is on now, or none. */
+        SupervisorTypedLine: {
+            line: components["schemas"]["TypedLine"] | null;
         };
         /**
-         * @description A person's typed turn: when it began, and the account that alone reaches the pane it was typed into, or
+         * @description A person's typed line: when it began, and the account that alone reaches the pane it was typed into, or
          *     null where no one account does.
          */
-        TypedTurn: {
+        TypedLine: {
             /** Format: int64 */
             startedAt: number;
             /** Format: int64 */
@@ -8434,7 +8417,7 @@ export interface components {
             context: components["schemas"]["RoleSessionContext"];
             valid: boolean;
         };
-        /** @description RoleSessionContext: what a session's last answered turn carried. */
+        /** @description RoleSessionContext: what a session's last answered send carried. */
         RoleSessionContext: {
             /**
              * Format: int64
@@ -9812,7 +9795,7 @@ export interface components {
             place: string | null;
             /**
              * @description the run a binding named since the slot's last start; else, for a slot bound to a role session, the run
-             *     name of that session's running turn, null while none runs; else the child it is bound to, null until bound
+             *     name of that session's running send, null while none runs; else the child it is bound to, null until bound
              */
             runName: string | null;
             /** @description the role session it is bound to, or null */
@@ -10826,6 +10809,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description no-run */
+        NoRun: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description no-runner */
         NoRunner: {
             headers: {
@@ -10927,15 +10919,6 @@ export interface components {
         };
         /** @description not-a-hub-node */
         NotAHubNode: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description not-a-run */
-        NotARun: {
             headers: {
                 [name: string]: unknown;
             };
@@ -11177,6 +11160,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description run-ended */
+        RunEnded: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description run-working */
+        RunWorking: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description runner-unreached */
         RunnerUnreached: {
             headers: {
@@ -11242,6 +11243,15 @@ export interface components {
         };
         /** @description service-unavailable */
         ServiceUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description session-busy */
+        SessionBusy: {
             headers: {
                 [name: string]: unknown;
             };
@@ -11323,15 +11333,6 @@ export interface components {
         };
         /** @description tool-host-unreached */
         ToolHostUnreached: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description turn-working */
-        TurnWorking: {
             headers: {
                 [name: string]: unknown;
             };
@@ -12060,7 +12061,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
-    createSessionsTurns: {
+    createSessionsMessages: {
         parameters: {
             query?: never;
             header?: never;
@@ -12071,7 +12072,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TurnSend"];
+                "application/json": components["schemas"]["SendAsk"];
             };
         };
         responses: {
@@ -12081,22 +12082,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Turn"];
+                    "application/json": components["schemas"]["SendEnd"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["SessionBusy"];
             503: components["responses"]["Stopping"];
         };
     };
-    getSessionsTurn: {
+    getSessionsOutput: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 sessionId: string;
-                turnId: number;
             };
             cookie?: never;
         };
@@ -12108,28 +12109,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Turn"];
+                    "application/json": components["schemas"]["RunOutput"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
-    changeSessionsTurn: {
+    createSessionsInterrupt: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 sessionId: string;
-                turnId: number;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TurnInterrupt"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Answered. */
             200: {
@@ -12137,7 +12133,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Turn"];
+                    "application/json": components["schemas"]["RunInterrupted"];
                 };
             };
             /** @description Answered. */
@@ -12146,40 +12142,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Turn"];
+                    "application/json": components["schemas"]["RunInterrupted"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    createSessionsTurnsInputs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-                turnId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TurnWords"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TurnInput"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoRun"];
+            410: components["responses"]["RunEnded"];
         };
     };
     createSessionsWords: {
@@ -12193,7 +12162,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WordsAsk"];
+                "application/json": components["schemas"]["SendWords"];
             };
         };
         responses: {
@@ -12203,17 +12172,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WordsSent"];
+                    "application/json": components["schemas"]["WordsTaken"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            410: components["responses"]["Gone"];
-            413: components["responses"]["TooLarge"];
-            422: components["responses"]["NotARun"];
+            409: components["responses"]["NoRun"];
+            410: components["responses"]["RunEnded"];
         };
     };
     createJobWords: {
@@ -12337,7 +12303,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    makeTurnContexts: {
+    makeTypedLineContexts: {
         parameters: {
             query?: never;
             header?: never;
@@ -12346,7 +12312,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TurnContextAsk"];
+                "application/json": components["schemas"]["TypedLineContextAsk"];
             };
         };
         responses: {
@@ -12356,7 +12322,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TurnContext"];
+                    "application/json": components["schemas"]["TypedLineContext"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -12712,7 +12678,7 @@ export interface operations {
             422: components["responses"]["ServiceUnavailable"];
         };
     };
-    listTurnWaits: {
+    listRunWaits: {
         parameters: {
             query?: never;
             header?: never;
@@ -12727,7 +12693,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TurnWaitList"];
+                    "application/json": components["schemas"]["RunWaitList"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -12865,7 +12831,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["TurnWorking"];
+            409: components["responses"]["RunWorking"];
         };
     };
     readBackgroundWorkOutput: {
@@ -16600,7 +16566,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getSupervisorTypedTurn: {
+    getSupervisorTypedLine: {
         parameters: {
             query?: never;
             header?: never;
@@ -16617,7 +16583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SupervisorTypedTurn"];
+                    "application/json": components["schemas"]["SupervisorTypedLine"];
                 };
             };
             401: components["responses"]["Unauthorized"];

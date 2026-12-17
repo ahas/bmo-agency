@@ -240,21 +240,6 @@ pub struct DevServersWords {
   pub pane: DevServersPaneWords,
 }
 
-/// A supervisor's session in a room followed as its standing pane prints it: an {agent} not in the agents
-/// table, a {room} it holds no session in with the {rooms} it does, each turn's heading and each
-/// generation's.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SupervisorFollowWords {
-  pub usage: String,
-  pub unknown_agent: String,
-  pub no_session: String,
-  pub turn: String,
-  pub room: String,
-  pub generation: String,
-  pub generation_opened: String,
-}
-
 /// How much memory each program on this machine holds, as `bmo-agency machine memory` prints it
 /// (docs/agent-control.md, 「What each program holds」): the machine's figures, the processes counted, the
 /// table of each runtime's programs and of each unit's, and an empty one.
@@ -345,7 +330,6 @@ pub struct VerbWords {
   pub worker_fold: WorkerFoldWords,
   pub agents: AgentsWords,
   pub dev_servers: DevServersWords,
-  pub supervisor_follow: SupervisorFollowWords,
   pub supervisor_reset: SupervisorResetWords,
   pub machine_memory: MachineMemoryWords,
   pub run_list: RunListWords,

@@ -14,7 +14,7 @@ absolute_rules = "absolute-rules.md"
 # receiver cannot be asked.
 owner = "OWNER: the owner of this deployment is one person, who writes under these user numbers, each a messenger account of his: {owner}. A message whose `[user:…]` is any of them is the owner's own word, in every room; no other user's word carries his authority."
 # The rulebooks under prompts/rules/ the chat reads, in the order it reads them: the three every answer
-# satisfies, the one for a stored document the session files or rewrites, the one for a turn another
+# satisfies, the one for a stored document the session files or rewrites, the one for a send another
 # agent's words woke, and the rule against destroying the system.
 rulebooks = ["answer-content", "answer-shape", "plain-writing", "document-writing", "agent-words",
   "self-preservation"]
@@ -39,7 +39,7 @@ listed = "Claude Code's own, every one it lists to you"
 # (docs/agent-documents.md, 「The supervisor」): {program} is the program's own tools, {servers} the servers
 # the line's MCP configuration hands the session, and {shown} the tool host's entries the line shows by name,
 # each as the program calls it.
-paragraph = "TOOLS: Your program's own tools are {program}. Your MCP servers are {servers}, and of the tool host's tools they show you {shown} by name. A tool shown to you by name is called as that tool, never through your shell or `bmo use`; only a hosted tool not shown to you is reached with `bmo use`, as the opening says. What the turn does not already hold of a person, a room or a thing is looked up, never guessed: mcp__bmo__brain_list with its subject and type (a person: type person, key any of their ids, all one person), or mcp__bmo__brain_similar with the question's own words; a document or a rule with mcp__gate__reference_search, then mcp__gate__reference_piece for the piece it names."
+paragraph = "TOOLS: Your program's own tools are {program}. Your MCP servers are {servers}, and of the tool host's tools they show you {shown} by name. A tool shown to you by name is called as that tool, never through your shell or `bmo use`; only a hosted tool not shown to you is reached with `bmo use`, as the opening says. What the send does not already hold of a person, a room or a thing is looked up, never guessed: mcp__bmo__brain_list with its subject and type (a person: type person, key any of their ids, all one person), or mcp__bmo__brain_similar with the question's own words; a document or a rule with mcp__gate__reference_search, then mcp__gate__reference_piece for the piece it names."
 # The fact a chat session is told of a server its program did not attach (docs/agent-control.md, 「dsh's
 # providers: OpenRouter and DeepSeek」): {server} is the server and {why} what kept it out. The fact carries
 # no instruction; the tools paragraph above says how a hosted tool is reached, and the session's own rules
@@ -48,7 +48,7 @@ absent = "tool server {server} absent: {why}"
 absent_summary = "The {server} server is absent from the session"
 # What kept a tool host namespace out where nothing but the host's own account says so.
 unreached = "the tool host saw no client of this session reach it"
-# The fact a session is told as a turn begins where the apps its person reaches changed since the last turn
+# The fact a session is told as a send begins where the apps its person reaches changed since the last send
 # (docs/tools.md, 「The apps a person reaches」): {off} names the apps turned off, {on} those turned on, each
 # `none` where there are none. It carries no instruction.
 apps_changed = "apps changed: off {off}; on {on}"

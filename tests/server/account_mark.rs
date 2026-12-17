@@ -9,7 +9,7 @@ use agency_server::supervisors::{ACCOUNT_VARIABLE, account_led, account_mark, ow
 async fn supervisor(scratch: &Scratch, name: &str, account: Option<i64>) {
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "owner_account", "created_at", "updated_at")
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "owner_account", "created_at", "updated_at")
          VALUES ($1, 'room', 'pieces', $2, 0, 0)"#,
       vec![name.into(), account.into()],
     )

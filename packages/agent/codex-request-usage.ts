@@ -6,17 +6,17 @@ import type { AgentReply } from "./agent-reply";
 type RequestUsage = NonNullable<AgentReply["lastRequestUsage"]>;
 
 const chunkBytes = 1 << 20;
-// How far back a turn's start is looked for. A turn longer than this is reported by its last
-// request alone rather than by a partial run of requests that would read as a turn of its own.
-const turnScanBytes = 64 << 20;
+// How far back a send's start is looked for. A send longer than this is reported by its last
+// request alone rather than by a partial run of requests that would read as a send of its own.
+const sendScanBytes = 64 << 20;
 
 /**
- * Every request of the thread's latest turn, oldest first, as the rollout recorded them: each
- * `token_count` after the turn's `task_started`. The CLI compacts its own thread in the middle of a
- * turn and records a zero-token count at that point, which is no request and is left out. Null where
+ * Every request of the thread's latest send, oldest first, as the rollout recorded them: each
+ * `token_count` after the send's `task_started`. The CLI compacts its own thread in the middle of a
+ * send and records a zero-token count at that point, which is no request and is left out. Null where
  * the thread's rollout cannot be read or carries a count that is not a count.
  */
-export function codexTurnRequestUsages(sessionId: string | null, root = join(homeDir(), ".codex", "sessions")): RequestUsage[] | null {
+export function codexSendRequestUsages(sessionId: string | null, root = join(homeDir(), ".codex", "sessions")): RequestUsage[] | null {
   if (!sessionId || !/^[a-zA-Z0-9-]+$/.test(sessionId)) return null;
   try {
     const paths = [...new Bun.Glob(`**/*${sessionId}.jsonl`).scanSync({ cwd: root, absolute: true })];
@@ -53,7 +53,7 @@ export function codexTurnRequestUsages(sessionId: string | null, root = join(hom
           const write = typeof u.cache_write_input_tokens === "number" ? u.cache_write_input_tokens : 0;
           newestFirst.push({ inputTokens: Math.max(0, u.input_tokens - u.cached_input_tokens - write), cacheReadTokens: u.cached_input_tokens, cacheWriteTokens: write, outputTokens: u.output_tokens });
         }
-        if (end - position >= turnScanBytes) return newestFirst.slice(0, 1);
+        if (end - position >= sendScanBytes) return newestFirst.slice(0, 1);
       }
     } finally { closeSync(fd); }
     return newestFirst.reverse();

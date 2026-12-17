@@ -21,7 +21,7 @@ struct Asked {
   slot: Option<Value>,
   admissions: usize,
   started: Option<Value>,
-  turned: Option<(String, Value)>,
+  sent: Option<(String, Value)>,
   finished: Vec<Value>,
   translated: Option<Value>,
 }
@@ -91,10 +91,10 @@ async fn start(State(stub): State<Stub>, Json(body): Json<Value>) -> (StatusCode
   (StatusCode::CREATED, Json(json!({ "id": "worker@run:1" })))
 }
 
-async fn turn(Path(id): Path<String>, State(stub): State<Stub>, Json(body): Json<Value>) -> Json<Value> {
-  stub.asked.lock().unwrap().turned = Some((id.clone(), body));
+async fn send(Path(id): Path<String>, State(stub): State<Stub>, Json(body): Json<Value>) -> Json<Value> {
+  stub.asked.lock().unwrap().sent = Some((id.clone(), body));
 
-  Json(json!({ "answer": format!("Done in {} via {id}.", stub.folder), "state": "ended" }))
+  Json(json!({ "answer": format!("Done in {} via {id}.", stub.folder), "outcome": "answered" }))
 }
 
 async fn lines(State(stub): State<Stub>) -> Json<Value> {
@@ -118,7 +118,7 @@ async fn server(stub: Stub) -> Api {
     .route("/slot-requests", post(ask_slot))
     .route("/slot-requests/{token}", patch(move_slot).get(read_slot))
     .route("/sessions", post(start))
-    .route("/sessions/{id}/turns", post(turn))
+    .route("/sessions/{id}/messages", post(send))
     .route("/log/agents/{name}/lines", get(lines))
     .route("/translations", post(translations))
     .with_state(stub);
@@ -146,7 +146,7 @@ fn session(root: &std::path::Path) -> Session {
   Session {
     variables: BTreeMap::from([
       ("BMO_DATA_DIR".to_owned(), root.to_string_lossy().into_owned()),
-      ("BMO_TURN_AGENT".to_owned(), "bmo".to_owned()),
+      ("BMO_RUN_AGENT".to_owned(), "bmo".to_owned()),
     ]),
     ..Session::default()
   }
@@ -195,12 +195,12 @@ async fn a_slot_waits_in_line_and_the_worker_run_answers_with_its_words_and_the_
     "the road is the slot's"
   );
 
-  let (session, body) = held.turned.clone().unwrap();
+  let (session, body) = held.sent.clone().unwrap();
 
   assert_eq!(session, "worker@run:1");
   assert!(
     body.get("model").is_none() && body.get("mapping").is_none(),
-    "the turn's road is the session's"
+    "the send's road is the session's"
   );
   assert_eq!(held.finished, [json!({ "state": "finished", "outcome": "answered", "cancel": false })]);
 }
@@ -267,7 +267,7 @@ async fn an_app_s_run_works_in_its_folder_of_my_apps_led_by_the_guide() {
   assert_eq!(held.slot.clone().unwrap()["path"], folder.display().to_string());
   assert_eq!(held.started.clone().unwrap()["cwd"], folder.display().to_string());
 
-  let prompt = held.turned.clone().unwrap().1["prompt"].as_str().unwrap().to_owned();
+  let prompt = held.sent.clone().unwrap().1["prompt"].as_str().unwrap().to_owned();
 
   assert!(prompt.contains("the personal app weekly_summary"), "{prompt}");
   assert!(prompt.contains("sum up the week's notes"), "{prompt}");
@@ -363,12 +363,12 @@ async fn korean_words_reach_the_run_in_english_through_the_gate_the_record_names
 
   let held = held.lock().unwrap();
   let translated = held.translated.clone().unwrap();
-  let (_, turn) = held.turned.clone().unwrap();
+  let (_, send) = held.sent.clone().unwrap();
 
   assert_eq!(translated["language"], "en");
   assert_eq!(translated["originals"][0], korean.as_str());
-  assert!(turn["prompt"].as_str().unwrap().ends_with("\n\nAdd a file named notes.md."), "{turn}");
-  assert!(!turn["prompt"].as_str().unwrap().contains(&korean), "{turn}");
+  assert!(send["prompt"].as_str().unwrap().ends_with("\n\nAdd a file named notes.md."), "{send}");
+  assert!(!send["prompt"].as_str().unwrap().contains(&korean), "{send}");
 }
 
 /// A receiver of the test's own, answering one acting-account body, and the two variables a call reads it

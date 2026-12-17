@@ -47,7 +47,7 @@ export interface OpenedPane {
 export interface AgentHome {
   agent: string;
   label: string;
-  // The label to go back to once a turn standing under `label` has ended, for an agent whose label
+  // The label to go back to once a send standing under `label` has ended, for an agent whose label
   // says what runs in it rather than what it is.
   resting?: string;
   data?: string;
@@ -208,7 +208,7 @@ export async function openPane(
   return await named(run.name, { workspaceId, paneId }, options);
 }
 
-// A run in a standing agent's workspace, in a tab of its own. An agent's turns go into the program
+// A run in a standing agent's workspace, in a tab of its own. An agent's sends go into the program
 // standing in its head, so what still opens here is a run apart from that program, and it is never
 // split into the head's tab: the head is the agent's one pane (docs/agent-control.md, 「One standing
 // pane per agent」). Laying the head's tab out would also start every pane in it afresh.

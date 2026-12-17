@@ -1,9 +1,9 @@
-import { codexTurnRequestUsages } from "./codex-request-usage";
+import { codexSendRequestUsages } from "./codex-request-usage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { codexResidentHome, codexRolloutWindows } from "./codex-local";
 import { commandDigest } from "./resident";
-import { PLACE_VARIABLE, withoutTurnVariables } from "./agent-place";
+import { PLACE_VARIABLE, withoutRunVariables } from "./agent-place";
 import { levelReasoning, levelsIn } from "./reasoning";
 import { memberProvider } from "./member-provider";
 import { TOOL_HOST_WAIT_SECONDS, bearerVariable, httpServerEntry } from "./tool-host";
@@ -13,7 +13,7 @@ import declaredCodex from "@agency/policy/providers/codex.toml";
 
 import type { AgentReply } from "./agent-reply";
 import { allowsWhatItShows, handedRules } from "./harness";
-import type { AgentAdapter, HarnessCommand, HarnessOutput, HarnessRun, NativeChildReader, AgentProvider, ResidentSurface, ResidentTurnInput, ResidentTurnReading } from "./harness";
+import type { AgentAdapter, HarnessCommand, HarnessOutput, HarnessRun, NativeChildReader, AgentProvider, ResidentSurface, ResidentSendInput, ResidentSendReading } from "./harness";
 
 // What the installed Codex CLI offers to a chooser. The CLI owns this catalogue: agency keeps only
 // the few fields a screen needs and never carries a second list that can age beside it, and the
@@ -314,9 +314,9 @@ function configRows(run: HarnessRun, shape: CodexShape): string[] {
 // own configuration. It is spawned as the program itself rather than through a shell, so no shell
 // function of the same name stands in front of it.
 // The program stands across many runs, so it is built from none of a run's own variables: what it
-// runs reads those from its place, and its command is the same from one room's turn to the next.
+// runs reads those from its place, and its command is the same from one room's send to the next.
 async function residentCommandFor(given: HarnessRun): Promise<HarnessCommand> {
-  const run: HarnessRun = { ...given, env: withoutTurnVariables(given.env) };
+  const run: HarnessRun = { ...given, env: withoutRunVariables(given.env) };
   const shape = shapeOf(run);
   const args = [binary];
 
@@ -361,25 +361,25 @@ interface RolloutLine {
   };
 }
 
-// A turn out of the rollout lines the program wrote since it went in: the task it started and
+// A send out of the rollout lines the program wrote since it went in: the task it started and
 // completed or aborted, the agent's last words, the token count of each request and the windows the
 // last count carried. The same tokens split the way `exec`'s reader splits them.
-export function readCodexRollout(input: ResidentTurnInput, run: HarnessRun): ResidentTurnReading {
+export function readCodexRollout(input: ResidentSendInput, run: HarnessRun): ResidentSendReading {
   const lines = input.lines as RolloutLine[];
   const events = lines.filter((line) => line.type === "event_msg").map((line) => line.payload ?? {});
   const lastStart = events.findLastIndex((event) => event.type === "task_started");
-  const turn = lastStart === -1 ? events : events.slice(lastStart);
-  const completed = turn.findLast((event) => event.type === "task_complete");
-  const aborted = turn.some((event) => event.type === "turn_aborted");
-  const said = turn
+  const send = lastStart === -1 ? events : events.slice(lastStart);
+  const completed = send.findLast((event) => event.type === "task_complete");
+  const aborted = send.some((event) => event.type === "turn_aborted");
+  const said = send
     .filter((event) => event.type === "agent_message" && typeof event.message === "string")
     .map((event) => event.message as string)
     .at(-1);
   const text = typeof completed?.last_agent_message === "string" ? completed.last_agent_message : (said ?? "");
   const failed = completed?.error === undefined || completed.error === null ? null : codexErrorText(completed.error);
-  // This turn's own counts: a failed request writes one with no figures, and a compaction inside the
-  // turn one with none of input, and neither is a request.
-  const counts = turn.filter((event) => event.type === "token_count");
+  // This send's own counts: a failed request writes one with no figures, and a compaction inside the
+  // send one with none of input, and neither is a request.
+  const counts = send.filter((event) => event.type === "token_count");
   let inputTokens = 0;
   let cacheRead = 0;
   let cacheWrite = 0;
@@ -441,7 +441,7 @@ export function readCodexRollout(input: ResidentTurnInput, run: HarnessRun): Res
   };
 }
 
-// What a failed turn's error says, in the words the fallback road reads for a limit or an outage:
+// What a failed send's error says, in the words the fallback road reads for a limit or an outage:
 // the program's own code for it where it wrote one, and its message beside it.
 function codexErrorText(error: unknown): string {
   if (typeof error === "string") return error;
@@ -454,19 +454,19 @@ function codexErrorText(error: unknown): string {
 }
 
 // Codex's interactive program as the program an agent keeps standing in its pane. Words put in while
-// a turn works are taken inside that task, and Escape interrupts it with the program left standing
+// a send works are taken inside that task, and Escape interrupts it with the program left standing
 // on its thread (measured); a fresh session is a new thread, opened on the summary.
 export const codexResident: ResidentSurface = {
   command: residentCommandFor,
   door: "agent-prompt",
-  takesWordsMidTurn: declaredCodex.resident.words_mid_turn as boolean,
-  readTurn: readCodexRollout,
+  takesWordsMidSend: declaredCodex.resident.words_mid_send as boolean,
+  readSend: readCodexRollout,
   interrupt: { keys: declaredCodex.resident.interrupt as string[] },
   fold: null,
   clear: null,
   identity: commandDigest,
-  // Its turns are read out of the thread's rollout, which is what this surface's own runner does.
-  turn: (request) => import("./codex-resident").then(({ residentCodexTurn }) => residentCodexTurn({ ...request, surface: codexResident })),
+  // Its sends are read out of the thread's rollout, which is what this surface's own runner does.
+  send: (request) => import("./codex-resident").then(({ residentCodexSend }) => residentCodexSend({ ...request, surface: codexResident })),
 };
 
 export function codexFailure(output: HarnessOutput): string {
@@ -525,7 +525,7 @@ function count(value: unknown): number {
 export const codex: AgentAdapter = {
   name: "codex",
   streamFormat: "codex",
-  // A judgement, a job and a room's turn. The runner owns a chat's and a worker's resumable thread; a
+  // A judgement, a job and a room's send. The runner owns a chat's and a worker's resumable thread; a
   // gate keeps none. A run shown file tools alone is shown them as the shell inside a workspace-write
   // sandbox rooted at the run's directory, and keeps Codex's own base prompt with the checkout's
   // AGENTS.md where it has no system prompt file of its own.
@@ -579,7 +579,7 @@ export const codex: AgentAdapter = {
     const inputTokens = Math.max(0, input - cacheRead - cacheWrite);
     const model = run?.model ?? null;
     const tokens = inputTokens + outputTokens + cacheRead + cacheWrite;
-    const requestUsages = codexTurnRequestUsages(sessionId);
+    const requestUsages = codexSendRequestUsages(sessionId);
 
     return {
       mode: "codex",

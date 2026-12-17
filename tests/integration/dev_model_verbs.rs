@@ -419,7 +419,7 @@ impl Drop for DevVerb {
 }
 
 // "Refuses ... a checkout no job is at work in"; a job counts through every stage and every review round, the
-// pauses between their turns included, and stops counting once it gives its checkout up or ends
+// pauses between their sends included, and stops counting once it gives its checkout up or ends
 // (docs/worker-bench.md, 「It stands only while a job runs」).
 #[tokio::test]
 async fn a_job_starts_its_dev_server_in_a_later_stage_and_between_its_rounds() {
@@ -446,7 +446,7 @@ async fn a_job_starts_its_dev_server_in_a_later_stage_and_between_its_rounds() {
     &[("label", "Shop".into()), ("dev_command", "nuxi dev".into())],
   )
   .await;
-  // The second of three stages under way, in a turn of its own after the first stage's review.
+  // The second of three stages under way, in a send of its own after the first stage's review.
   scratch
     .run(
       r#"INSERT INTO "jobs" ("item_id", "lease_id", "holder_name", "assignment_id", "worker_name", "state",

@@ -1,7 +1,7 @@
 //! The sessions agents keep (docs/sessions.md, 「A role's session」): one row a session an agent's run opened,
 //! kept by the agent and the path, with the role, the provider, the model and the command's key beside them, taken by
 //! a run as it starts so no two runs share it, and written again with the session that answered once the run
-//! has answered. A session past its cache lifetime, or whose last turn filled the model's window, is dropped
+//! has answered. A session past its cache lifetime, or whose last send filled the model's window, is dropped
 //! as it is taken, and so is every session at a folder whose checkout a reset waits for; the run opens a new one.
 
 use std::path::Path;
@@ -157,7 +157,7 @@ impl Kept {
 }
 
 /// Whether the next run of a kept session's key would resume it at `now`: not dropped, held by no run, its
-/// last turn under the model's window, and its cache still warm — or its provider declaring no cache lifetime,
+/// last send under the model's window, and its cache still warm — or its provider declaring no cache lifetime,
 /// which leaves the session nothing to outlive, so a local road's session is resumed however long the wait
 /// before it (docs/sessions.md, 「The warm/cold criterion」).
 pub fn valid(kept: &Kept, now: i64) -> bool {
@@ -171,27 +171,27 @@ pub fn valid(kept: &Kept, now: i64) -> bool {
       .is_some_and(|answered| lifetime.is_none_or(|lifetime| warm(answered, now, lifetime)))
 }
 
-/// What the turn goes on, as its own word about its session judges the session its start named, the words
+/// What the send goes on, as its own word about its session judges the session its start named, the words
 /// that stand where that named session cannot be resumed, and how the start opened.
 pub struct Goes {
-  /// The session to go on, where the caller named one: the turn's own word where it names one, else what
+  /// The session to go on, where the caller named one: the send's own word where it names one, else what
   /// its start named.
   pub named: Option<String>,
   /// The words a run goes out with in place of a named session whose record is gone. They answer for the
-  /// session the start named, never for one a turn named in its place.
+  /// session the start named, never for one a send named in its place.
   pub instead: Option<String>,
   /// Whether the run takes the session kept for its key where it goes on no session of its naming.
   pub takes_kept: bool,
-  /// Whether what the run answers on is kept for later runs of its key. A run its turn asked `fresh` leaves
+  /// Whether what the run answers on is kept for later runs of its key. A run its send asked `fresh` leaves
   /// no session a later run of that key resumes.
   pub keeps_after: bool,
 }
 
-/// Judge a turn's word: where it names something it wins over the start's naming and the agent's setting.
+/// Judge a send's word: where it names something it wins over the start's naming and the agent's setting.
 /// `fresh` takes no kept session and keeps nothing of what it answers on; `session` goes on the one it
-/// names alone, with none of the key's keeps standing where that record is gone; `auto`, the word a turn
+/// names alone, with none of the key's keeps standing where that record is gone; `auto`, the word a send
 /// that names none takes, is no word: the start's named session, a new one where the start opened fresh — a
-/// job's first turn, which the job's later turns continue — else the session kept for the key, as before
+/// job's first send, which the job's later sends continue — else the session kept for the key, as before
 /// (docs/sessions.md, 「A role's session」).
 pub fn goes(
   asked: &agent_session::Resume,
@@ -279,13 +279,13 @@ pub async fn drop_session<C: ConnectionTrait>(db: &C, id: i64) -> Result<(), Fau
   Ok(())
 }
 
-/// Whether a run's session is due a fold as the run ends: its last turn left it at or past its role's
-/// compaction threshold (docs/sessions.md, 「Session compaction」). A turn that reports no share is not due.
+/// Whether a run's session is due a fold as the run ends: its last send left it at or past its role's
+/// compaction threshold (docs/sessions.md, 「Session compaction」). A send that reports no share is not due.
 pub fn fold_due(context_share: Option<f64>, fold_ratio: f64) -> bool {
   context_share.is_some_and(|share| share >= fold_ratio)
 }
 
-/// The session a run just kept, taken again for its fold where its last turn left it at or past its role's
+/// The session a run just kept, taken again for its fold where its last send left it at or past its role's
 /// threshold, read afresh from the role's row: the session, held so no other run resumes it while it folds;
 /// none where no fold is due, the role is gone or another run took it first.
 pub async fn take_for_fold<C: ConnectionTrait>(
@@ -364,7 +364,7 @@ pub async fn hand_over<C: ConnectionTrait>(db: &C, session: &str) -> Result<u64,
   .await
 }
 
-/// What a run that answered leaves of its session: the context its last turn carried, where it is read.
+/// What a run that answered leaves of its session: the context its last send carried, where it is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Answered {
   pub at: i64,

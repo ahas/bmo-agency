@@ -1,9 +1,9 @@
-//! What an agent's place holds of the turns put into its resident program (docs/agent-control.md,
-//! 「What a resident turn reads」, 「Runs and sessions in one pane」). The program writes into it through
+//! What an agent's place holds of the sends put into its resident program (docs/agent-control.md,
+//! 「What a resident send reads」, 「Runs and sessions in one pane」). The program writes into it through
 //! the status-line command and the hooks its settings name — one line per call in `status.jsonl` and
 //! `hooks.jsonl` — and the door writes one thing, the run it is putting in, in `run.json`, with a mark
 //! beside it while it is handing that run a word (`handed`), so the line at the foot of the program's
-//! screen can say what is going on and a hook can tell the bot's turn from a person's.
+//! screen can say what is going on and a hook can tell the bot's send from a person's.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::door::record_secrets::{Readings, Tally};
-use crate::lines::place::{FAILURE_KIND, PLACE_VARIABLE, Place, is_turn_variable};
+use crate::lines::place::{FAILURE_KIND, PLACE_VARIABLE, Place, is_run_variable};
 
 pub fn run_file(place: &Path) -> PathBuf {
   place.join("run.json")
@@ -23,7 +23,7 @@ pub fn handed_file(place: &Path) -> PathBuf {
   place.join("handed")
 }
 
-/// The run standing in the place: the one the bot put in last, or a person's turn, which has no name of
+/// The run standing in the place: the one the bot put in last, or a person's send, which has no name of
 /// the bot's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,7 +79,7 @@ pub fn begin_run(
   )
 }
 
-/// The bot closes its run once it has read the turn's end — the only close an interrupted turn gets,
+/// The bot closes its run once it has read the send's end — the only close an interrupted send gets,
 /// since an Escape fires no hook.
 pub fn end_run(place: &Path, at: i64) -> std::io::Result<()> {
   match read_run(place) {
@@ -95,8 +95,8 @@ pub fn end_run(place: &Path, at: i64) -> std::io::Result<()> {
 }
 
 /// The bot marks its run as handed a word just before typing it into the program, and takes the mark
-/// back where it does not type it after all: the word can land after the turn's end has closed the
-/// run, and its submit is the bot's all the same. The next submit takes the mark away; a person's turn
+/// back where it does not type it after all: the word can land after the send's end has closed the
+/// run, and its submit is the bot's all the same. The next submit takes the mark away; a person's send
 /// is never marked. The mark is a file of its own, so the bot never writes the run while a hook may be
 /// writing its end.
 pub fn hand_run(place: &Path, handing: bool) {
@@ -170,9 +170,9 @@ pub struct StatusRecord {
   pub login: Option<ProgramLogin>,
 }
 
-/// One call of the program's hooks: a turn's `stop`, the `failure` a failed request ended a turn with, a
+/// One call of the program's hooks: a send's `stop`, the `failure` a failed request ended a send with, a
 /// prompt's `submit`, a session's `start`, and a `held` stop the hook answered with a block, on which the
-/// program went on in the same turn.
+/// program went on in the same send.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct HookRecord {
   pub at: i64,
@@ -181,8 +181,8 @@ pub struct HookRecord {
   pub payload: Value,
 }
 
-/// Whether a hook call of this kind ends a turn.
-pub fn ends_turn(kind: &str) -> bool {
+/// Whether a hook call of this kind ends a send.
+pub fn ends_send(kind: &str) -> bool {
   kind == "stop" || kind == FAILURE_KIND
 }
 
@@ -434,21 +434,21 @@ pub fn transcript_since(transcript: &Path, since: i64) -> Option<Vec<Value>> {
   Some(kept)
 }
 
-/// The failure the program's latest turn since `since` ended with: none where that turn ended with a stop,
+/// The failure the program's latest send since `since` ended with: none where that send ended with a stop,
 /// or a prompt came after its end. A background task's notice the program handed itself is no prompt: it
-/// bounds nothing, and the failure its turn ended on stands under it.
+/// bounds nothing, and the failure its send ended on stands under it.
 pub fn latest_failure(place: &Path, since: i64) -> Option<HookRecord> {
   read_hooks(place, since)
     .into_iter()
     .rev()
-    .find(|hook| hook.ends_turn() || (hook.kind == "submit" && !notice_submitted(&hook.payload)))
+    .find(|hook| hook.ends_send() || (hook.kind == "submit" && !notice_submitted(&hook.payload)))
     .filter(|hook| hook.kind == FAILURE_KIND)
 }
 
 impl HookRecord {
-  /// Whether the call ended a turn: a stop, or the failure a failed request ended it with.
-  pub fn ends_turn(&self) -> bool {
-    ends_turn(&self.kind)
+  /// Whether the call ended a send: a stop, or the failure a failed request ended it with.
+  pub fn ends_send(&self) -> bool {
+    ends_send(&self.kind)
   }
 
   /// What a failure says went wrong: the error the program wrote in the answer's place, else its details,
@@ -473,9 +473,9 @@ impl HookRecord {
   }
 }
 
-/// Whether a submit opens a person's turn: no run of the bot's is going in the place, and the bot has
+/// Whether a submit opens a person's send: no run of the bot's is going in the place, and the bot has
 /// handed it no word still to arrive. Asked before the submit is recorded, since recording it opens that
-/// turn.
+/// send.
 pub fn person_submits(place: &Path) -> bool {
   match read_run(place) {
     None => true,
@@ -499,12 +499,12 @@ pub fn typed_submission(payload: &Value) -> Option<(String, String)> {
   Some((prompt.to_owned(), session.to_owned()))
 }
 
-/// When the person's turn the place's record holds open began, where that turn opened on a line a person
-/// typed (docs/agent-control.md, 「A person's typed turn, read」): the place names a person's turn with no end,
+/// When the person's send the place's record holds open began, where that send opened on a line a person
+/// typed (docs/agent-control.md, 「A person's typed send, read」): the place names a person's send with no end,
 /// and the submit that opened it is a line the submit hook hands over, never a slash command nor a background
-/// task's notice. A turn the bot put in, a word of the bot's taken after its turn ended and a person's turn
+/// task's notice. A send the bot put in, a word of the bot's taken after its send ended and a person's send
 /// already ended answer none. The record alone says nothing of the program still working on it.
-pub fn typed_turn(place: &Path) -> Option<i64> {
+pub fn typed_line(place: &Path) -> Option<i64> {
   let run = read_run(place).filter(|run| run.person && run.ended_at.is_none())?;
 
   read_hooks(place, run.started_at)
@@ -516,9 +516,9 @@ pub fn typed_turn(place: &Path) -> Option<i64> {
 
 /// One call of the program's, as its hook or status-line command receives it, kept whole beside the moment
 /// it arrived. A prompt submitted while no run of the bot's is going, and no word of the bot's is still to
-/// arrive, is a person's turn; a submit the bot marked for opens its run again where a turn's end had
-/// closed it, and takes the mark away. A turn's end, a stop or a failure, closes whatever run is going,
-/// except a bot's run whose round still owes a turn (`keeps_run`). A status reading carries the login of
+/// arrive, is a person's send; a submit the bot marked for opens its run again where a send's end had
+/// closed it, and takes the mark away. A send's end, a stop or a failure, closes whatever run is going,
+/// except a bot's run whose round still owes a send (`keeps_run`). A status reading carries the login of
 /// the program that made it.
 pub fn record_call(
   place: &Path,
@@ -543,7 +543,7 @@ pub fn record_call(
   append(&hooks_file(place), &serde_json::json!({ "at": at, "kind": kind, "payload": payload }))?;
 
   // A background task's notice the program handed itself is its own bookkeeping, not a word said to the
-  // turn: the call is kept and nothing else moves. It opens no person's turn, reopens no run of the bot's
+  // send: the call is kept and nothing else moves. It opens no person's send, reopens no run of the bot's
   // whose end had closed it, and takes back no mark for a word of the bot's still to arrive.
   if kind == "submit" && notice_submitted(payload) {
     return Ok(());
@@ -573,7 +573,7 @@ pub fn record_call(
         ..run
       },
     )?;
-  } else if ends_turn(kind)
+  } else if ends_send(kind)
     && let Some(run) = run.filter(|run| run.ended_at.is_none() && !(keeps_run && !run.person))
   {
     write_run(
@@ -600,18 +600,18 @@ pub fn notice_submitted(payload: &Value) -> bool {
     .is_some_and(crate::door::record::is_notice)
 }
 
-/// The place's last call that bounds a turn — a stop, a failure or a submit — read back from the record's
+/// The place's last call that bounds a send — a stop, a failure or a submit — read back from the record's
 /// end no further than it.
 pub fn last_bound(place: &Path) -> Option<HookRecord> {
-  records_back::<HookRecord>(&hooks_file(place)).find(|hook| hook.ends_turn() || hook.kind == "submit")
+  records_back::<HookRecord>(&hooks_file(place)).find(|hook| hook.ends_send() || hook.kind == "submit")
 }
 
 /// Whether the program's foreground is at rest on a line that carries its background apart, whatever its
 /// screen reads (docs/agent-control.md, 「Background work on a line that carries it apart」): the place's last
-/// call bounding a turn is a turn's end stamped at or after `since`, and the session record's own end says
+/// call bounding a send is a send's end stamped at or after `since`, and the session record's own end says
 /// the same, no word handed over still queued.
 pub fn foreground_rests(place: &Path, records: &[Value], since: i64) -> bool {
-  last_bound(place).is_some_and(|hook| hook.ends_turn() && hook.at >= since)
+  last_bound(place).is_some_and(|hook| hook.ends_send() && hook.at >= since)
     && crate::door::record::rests_apart(records)
 }
 
@@ -633,7 +633,7 @@ pub enum BackgroundLine {
     #[serde(flatten)]
     notice: crate::door::record::TaskNotice,
   },
-  /// A task a stop ended — a stop of the supervisor's turn, or a stop of the task itself — written before the
+  /// A task a stop ended — a stop of the supervisor's send, or a stop of the task itself — written before the
   /// stop ends it.
   Stopped { at: i64, task: String },
 }
@@ -709,7 +709,7 @@ pub struct Launch {
   pub description: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub command: Option<String>,
-  /// The room the run that launched it was in, and its agent; none for a person's turn or a run naming no
+  /// The room the run that launched it was in, and its agent; none for a person's send or a run naming no
   /// room.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub room: Option<String>,
@@ -755,7 +755,7 @@ pub fn write_launches(place: &Path, payload: &Value, at: i64) -> std::io::Result
     .collect();
   let run = read_run(place).filter(|run| !run.person);
   let variable = |name: &str| run.as_ref().and_then(|run| run.env.as_ref()?.get(name).cloned());
-  let room = variable("BMO_TURN_CHAT").filter(|room| !room.is_empty());
+  let room = variable("BMO_RUN_CHAT").filter(|room| !room.is_empty());
 
   for task in running {
     let Some(id) = text(task, "id").filter(|id| !known.contains(id)) else { continue };
@@ -765,7 +765,7 @@ pub fn write_launches(place: &Path, payload: &Value, at: i64) -> std::io::Result
       kind: text(task, "type").unwrap_or_default(),
       description: text(task, "description").unwrap_or_default(),
       command: text(task, "command"),
-      agent: room.as_ref().and(variable("BMO_TURN_AGENT")),
+      agent: room.as_ref().and(variable("BMO_RUN_AGENT")),
       room: room.clone(),
       run: room.as_ref().and(run.as_ref().and_then(|run| run.name.clone())),
       session: text(payload, "session_id"),
@@ -782,8 +782,8 @@ pub fn write_launches(place: &Path, payload: &Value, at: i64) -> std::io::Result
 }
 
 /// A submit of a background task's notice on a line that carries its background apart, kept as the program's
-/// own turn: the call written into the hooks record as any submit is, and the notice into the background
-/// record, while the place's run is left as it stands — the notice opens no person's turn, reopens no run of
+/// own send: the call written into the hooks record as any submit is, and the notice into the background
+/// record, while the place's run is left as it stands — the notice opens no person's send, reopens no run of
 /// the bot's and leaves the bot's mark for a word still to arrive.
 pub fn record_notice(place: &Path, payload: &Value, at: i64) -> std::io::Result<()> {
   std::fs::create_dir_all(place)?;
@@ -805,7 +805,7 @@ pub fn record_notice(place: &Path, payload: &Value, at: i64) -> std::io::Result<
 }
 
 /// How many stops in a row a running background task holds: one, the reminder to stop what is no longer needed,
-/// after which the turn ends and the round waits for the work left running (docs/agent-control.md, 「Background
+/// after which the send ends and the round waits for the work left running (docs/agent-control.md, 「Background
 /// work」).
 pub const TASK_HOLDS: usize = 1;
 
@@ -823,13 +823,13 @@ pub struct OpenHold {
 
 /// Whether this stop may still be held: a bot's run going in the place and fewer than `limit` holds since
 /// the last stop or prompt. Every hold of a stop counts against the one limit, whatever it was held for, so
-/// a turn is never held without end.
+/// a send is never held without end.
 pub fn open_hold(place: &Path, limit: usize) -> Option<OpenHold> {
   let run = read_run(place).filter(|run| !run.person && run.ended_at.is_none())?;
   let hooks = read_hooks(place, run.started_at);
   let since = hooks
     .iter()
-    .rposition(|hook| hook.ends_turn() || hook.kind == "submit")
+    .rposition(|hook| hook.ends_send() || hook.kind == "submit")
     .map_or(0, |at| at + 1);
   let held = hooks[since..].iter().filter(|hook| hook.kind == "held").count();
 
@@ -855,9 +855,9 @@ pub fn running_tasks(payload: &Value) -> Vec<(String, String)> {
     .collect()
 }
 
-/// Why this stop is held rather than taken as the turn's end, or nothing: a bot's run going in the place, a
+/// Why this stop is held rather than taken as the send's end, or nothing: a bot's run going in the place, a
 /// task of the session still running, and fewer than `limit` holds since the last stop or prompt
-/// (docs/agent-control.md, 「What a resident turn reads」).
+/// (docs/agent-control.md, 「What a resident send reads」).
 pub fn stop_hold(place: &Path, payload: &Value, limit: usize) -> Option<String> {
   let tasks = running_tasks(payload);
   let open = open_hold(place, limit)?;
@@ -880,7 +880,7 @@ pub fn stop_hold(place: &Path, payload: &Value, limit: usize) -> Option<String> 
   let mut said = vec![
     format!("Background work this session started is still running — {named}."),
     "Stop with TaskStop each one that is a helper you no longer need, a dev server or a stand-in.".to_owned(),
-    "A run whose result you still need is left going: end your turn without waiting on it, and its notice wakes you in this same job to read what it gave. Never wait on it in the foreground.".to_owned(),
+    "A run whose result you still need is left going: end your send without waiting on it, and its notice wakes you in this same job to read what it gave. Never wait on it in the foreground.".to_owned(),
   ];
 
   if open.held + 1 >= limit {
@@ -925,10 +925,10 @@ pub fn status_line(run: Option<&PlaceRun>) -> String {
   }
 }
 
-/// The two status readings either side of a turn: the last one made before it went in, and the first
+/// The two status readings either side of a send: the last one made before it went in, and the first
 /// one stamped after it ended, with the login of the program that made that one. A reading stamped in
-/// the millisecond the turn ended may have been made before the end — the call as the program came up,
-/// or one inside the turn — so it is never the one after. Named a session, only that session's
+/// the millisecond the send ended may have been made before the end — the call as the program came up,
+/// or one inside the send — so it is never the one after. Named a session, only that session's
 /// readings count: the place is the agent's, not the session's.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct StatusAround {
@@ -937,8 +937,8 @@ pub struct StatusAround {
   pub login: Option<ProgramLogin>,
 }
 
-/// The readings around a turn out of the records given newest first, taking them only until the reading
-/// before the turn: the first after the turn in the record's order is the last of them met going back.
+/// The readings around a send out of the records given newest first, taking them only until the reading
+/// before the send: the first after the send in the record's order is the last of them met going back.
 pub fn status_around(
   newest_first: impl IntoIterator<Item = StatusRecord>,
   started_at: i64,
@@ -982,15 +982,15 @@ impl StatusRecord {
   }
 }
 
-/// The readings either side of a turn, waiting for the one after it until it comes, `alive` says the program
+/// The readings either side of a send, waiting for the one after it until it comes, `alive` says the program
 /// is gone, `bound` has passed or `stopped` says a stop stands over the run: the program makes that call about a
-/// second after the turn's end, the reader goes without where the program ended before it or the call never
+/// second after the send's end, the reader goes without where the program ended before it or the call never
 /// arrives — one made through a node's home bridge while its link was down is lost — and none is answered where
-/// the run was stopped meanwhile, which ends the turn stopped.
+/// the run was stopped meanwhile, which ends the send stopped.
 /// The reading before is read once; each later look reads back no further than a crossing's while
-/// before the turn's end.
+/// before the send's end.
 #[allow(clippy::too_many_arguments)]
-pub async fn status_after_turn<Stopped>(
+pub async fn status_after_send<Stopped>(
   place: &Path,
   started_at: i64,
   ended_at: i64,
@@ -1047,7 +1047,7 @@ pub fn program_drawn(place: &Place) -> bool {
 pub fn resident_environment(env: &BTreeMap<String, String>, place: &Path) -> BTreeMap<String, String> {
   let mut own: BTreeMap<String, String> = env
     .iter()
-    .filter(|(name, _)| !is_turn_variable(name))
+    .filter(|(name, _)| !is_run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
 
@@ -1059,21 +1059,21 @@ pub fn resident_environment(env: &BTreeMap<String, String>, place: &Path) -> BTr
 pub fn run_variables(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
   env
     .iter()
-    .filter(|(name, _)| is_turn_variable(name))
+    .filter(|(name, _)| is_run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect()
 }
 
 /// The environment a process works under: its own, or, where it stands in an agent's place, its own
 /// without the variables of whatever run started the pane and with those of the run standing in the
-/// place now — none for a person's turn.
-pub fn turn_environment(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+/// place now — none for a person's send.
+pub fn run_environment(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
   let Some(place) = env.get(PLACE_VARIABLE).filter(|place| !place.is_empty()) else {
     return env.clone();
   };
   let mut own: BTreeMap<String, String> = env
     .iter()
-    .filter(|(name, _)| !is_turn_variable(name))
+    .filter(|(name, _)| !is_run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
 

@@ -1,11 +1,11 @@
 //! A run's tool calls held to a clock (docs/agent-control.md, 「A run's tool calls are held to a clock」). A
-//! call is read off the turn's record: its `tool_use` block until the `tool_result` that answers it. The
-//! process tree of the turn's program is read as the kernel names it, and what the call owns is the part of
+//! call is read off the send's record: its `tool_use` block until the `tool_result` that answers it. The
+//! process tree of the send's program is read as the kernel names it, and what the call owns is the part of
 //! that tree that began with the call.
 //!
 //! A call that has burned no processor time, begun no process and written no output for its stall is
 //! stopped: its process tree is signalled, the program's tool comes back to the model as a failed result,
-//! and the turn goes on. A call that keeps burning processor time — a build, a test, a search — or whose
+//! and the send goes on. A call that keeps burning processor time — a build, a test, a search — or whose
 //! output keeps growing is never touched, however long it runs. On a stop,
 //! a call with no processor time behind it is stopped the same way, so the stop's words can be read at the
 //! next boundary instead of waiting behind a blocked read.
@@ -22,12 +22,12 @@
 //!
 //! A call that holds no process of its own waits inside the program — on a socket, on a pipe — and leaves
 //! nothing in the tree to read. Past a bound of its own it is cut too, but not by a signal: words are put
-//! into the working turn saying the call did not complete, and the program ends the waiting call and hands
-//! the model a failed result. A program that does not take the words ends the turn at the grace.
+//! into the working send saying the call did not complete, and the program ends the waiting call and hands
+//! the model a failed result. A program that does not take the words ends the send at the grace.
 //!
-//! The same reads keep the turn's progress as one moment (`super::stall`): the record's new lines, each call's
+//! The same reads keep the send's progress as one moment (`super::stall`): the record's new lines, each call's
 //! output grown with a new last line, and the processor time each call's tree, and the job's own work a call
-//! waits on, burned. A turn that stands still past the stall span is handed to the caller once a stall.
+//! waits on, burned. A send that stands still past the stall span is handed to the caller once a stall.
 //!
 //! The same reads hold a command the round rests on, read while its program waits on a shell its own record
 //! left running: `rest` keeps them, with the clock's cut of a stalled call standing aside and a command holding a
@@ -100,7 +100,7 @@ pub struct SilentClock {
   pub idle_cpu_percent: u64,
   /// How many characters of its command and of its output's last line an ask carries.
   pub ask_chars: usize,
-  /// The words put into the turn when the supervisor cuts it: `{tool}`, `{seconds}` and `{why}` filled.
+  /// The words put into the send when the supervisor cuts it: `{tool}`, `{seconds}` and `{why}` filled.
   pub cut: String,
   /// The words put into a program resting on the background command its round waits on, where the supervisor
   /// cuts that command: the same marks.
@@ -135,7 +135,7 @@ impl From<&CallClock> for ToolClock {
 }
 
 impl ToolClock {
-  /// The clock a chat's turn is held to: the same bounds, and the words put into the turn where a call is cut as the
+  /// The clock a chat's send is held to: the same bounds, and the words put into the send where a call is cut as the
   /// one lines the chat page reads (`policy/tool-clock.toml`, `[chat]`).
   pub fn chat() -> Self {
     let words = &policy::tool_clock::TOOL_CLOCK.chat;
@@ -251,8 +251,8 @@ struct Call {
   started_said: bool,
   still_said_at: i64,
   cut: bool,
-  // A call cut while it held no process of its own: its words are put into the turn, and a program that
-  // does not take them ends the turn at the grace.
+  // A call cut while it held no process of its own: its words are put into the send, and a program that
+  // does not take them ends the send at the grace.
   in_process: bool,
   // The files its processes write their output to, by the path the kernel names, with the size each
   // stood at and the descriptor it was last read through; and when any of them last changed.
@@ -276,7 +276,7 @@ struct Call {
   // Until when the supervisor kept it.
   kept_until: i64,
   // A command the program left running in its own background, read while its round rests on it rather than
-  // while the turn works it: an ask on it is named as one, and its cut's words are the resting program's.
+  // while the send works it: an ask on it is named as one, and its cut's words are the resting program's.
   background: bool,
   // Its processes hold a socket listened on: a server or a stand-in the job keeps up, which no one is asked
   // about however silent and idle it stands.
@@ -306,7 +306,7 @@ impl Call {
   }
 
   // What a notice is told of a command a round rests on: how long it has run, and what its own log holds. None
-  // for a call the turn works, which has no log of its own beyond what was read of it beside the record.
+  // for a call the send works, which has no log of its own beyond what was read of it beside the record.
   fn resting(&self, now: i64) -> Option<super::stall::RestingWait> {
     self.background.then(|| super::stall::RestingWait {
       minutes: (now - self.started_at).max(0) / 60_000,
@@ -323,7 +323,7 @@ impl Call {
   }
 }
 
-/// A call cut while it had no process of its own: the words to put into the working turn, and what the
+/// A call cut while it had no process of its own: the words to put into the working send, and what the
 /// call was. A program that takes the words ends the waiting call and hands the model a failed result;
 /// one that does not is ended at the grace.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -389,7 +389,7 @@ pub enum CallVerdict {
   Failed(String),
 }
 
-/// What an answer on a silent call came to: the notes to keep, and the words to put into the working turn
+/// What an answer on a silent call came to: the notes to keep, and the words to put into the working send
 /// where it was cut.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answered {
@@ -413,8 +413,8 @@ impl QuestionWait for NoQuestion {
   }
 }
 
-/// One shell command of a job's turn that came to its end, as the record or the rest's log says how: what it
-/// ran, when it ended and what it came to. A run read in the turn says whether its program counted it an error
+/// One shell command of a job's send that came to its end, as the record or the rest's log says how: what it
+/// ran, when it ended and what it came to. A run read in the send says whether its program counted it an error
 /// (a nonzero exit) and what the runner counted in the output; a command the round rested on says only what its
 /// log counted, since the program's own notice of it holds no status the clock reads.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -441,7 +441,7 @@ impl FinishedRun {
   }
 }
 
-/// A turn's tool calls watched over a turn.
+/// A send's tool calls watched over a send.
 #[derive(Debug)]
 pub struct Watch {
   clock: ToolClock,
@@ -456,17 +456,17 @@ pub struct Watch {
 }
 
 impl Watch {
-  /// A watch over a turn just put in, its stall judged by the policy's numbers.
+  /// A watch over a send just put in, its stall judged by the policy's numbers.
   pub fn new(clock: ToolClock) -> Self {
     Self::stalling(clock, Progress::new(StallClock::policy()))
   }
 
-  /// A watch over a turn already going, taken up as after a restart: a stall told before it began may stand.
+  /// A watch over a send already going, taken up as after a restart: a stall told before it began may stand.
   pub fn taken_up(clock: ToolClock) -> Self {
     Self::stalling(clock, Progress::taken_up(StallClock::policy()))
   }
 
-  /// A watch whose turn's progress is kept by `progress`.
+  /// A watch whose send's progress is kept by `progress`.
   pub fn stalling(clock: ToolClock, progress: Progress) -> Self {
     Self {
       clock,
@@ -481,28 +481,28 @@ impl Watch {
     }
   }
 
-  /// What became of the turn's progress since this was last asked: a stall, or a move after one.
+  /// What became of the send's progress since this was last asked: a stall, or a move after one.
   pub fn take_stall(&mut self) -> Option<StallChange> {
     self.progress.take()
   }
 
-  /// The next shell command of the turn that came to its end, oldest first.
+  /// The next shell command of the send that came to its end, oldest first.
   pub fn take_finished(&mut self) -> Option<FinishedRun> {
     self.finished.pop_front()
   }
 
-  /// The next run of alike tool calls to tell in the turn, by how many it holds.
+  /// The next run of alike tool calls to tell in the send, by how many it holds.
   pub fn take_repeated(&mut self) -> Option<usize> {
     self.progress.take_repeated()
   }
 
   /// The alike-call run, where a pair has changed it since this was last asked: for the caller to keep for
-  /// the job's next turn.
+  /// the job's next send.
   pub fn take_call_run(&mut self) -> Option<super::stall::CallRun> {
     self.progress.take_call_run()
   }
 
-  /// The subagents' own records beside the turn's `record` read, at most once a look: one grown is progress.
+  /// The subagents' own records beside the send's `record` read, at most once a look: one grown is progress.
   pub fn subagent_records(&mut self, record: &Path, now: i64) {
     if now - self.subagents_read_at < self.clock.look_ms {
       return;
@@ -538,7 +538,7 @@ impl Watch {
   }
 
   /// The caller's answer on a silent call carried out: a keep holds it, a cut stops its processes and
-  /// gives the words for the turn, and an ask with no verdict is looked at again on the next read.
+  /// gives the words for the send, and an ask with no verdict is looked at again on the next read.
   pub async fn answer(&mut self, name: &str, id: &str, verdict: CallVerdict, now: i64) -> Answered {
     let window_ms = self.clock.silent.window_ms;
     let cut_words = self.clock.silent.cut.clone();
@@ -602,7 +602,7 @@ impl Watch {
     answered
   }
 
-  /// A call just cut because it held no process of its own, whose words are yet to go into the turn.
+  /// A call just cut because it held no process of its own, whose words are yet to go into the send.
   pub fn take_in_process_cut(&mut self) -> Option<InProcessCut> {
     self.in_process.pop_front()
   }
@@ -613,7 +613,7 @@ impl Watch {
   }
 
   /// Watch the record once: what began, what ended, what is still going, and what has stopped making
-  /// progress. `program` is the pid of the turn's program, whose tree the call's processes are part of;
+  /// progress. `program` is the pid of the send's program, whose tree the call's processes are part of;
   /// `question` is asked, of a call due for its stall alone, whether it waits on the job's own question.
   pub async fn look(
     &mut self,
@@ -671,7 +671,7 @@ impl Watch {
       let outcome = match results.get(id) {
         Some(true) => Outcome::Failed,
         Some(false) => Outcome::Completed,
-        None => Outcome::EndedWithTurn,
+        None => Outcome::EndedWithSend,
       };
 
       lines.push(call.note(name, id, Some(now - call.started_at), ClockEvent::Ended(outcome)));
@@ -829,7 +829,7 @@ impl Watch {
     lines
   }
 
-  // The turn's stall judged: told unless a call of it stands under an ask, a keep or a wait on the job's own
+  // The send's stall judged: told unless a call of it stands under an ask, a keep or a wait on the job's own
   // question, which the supervisor already holds; what it waits on is each call still running.
   fn judge_stall(&mut self, uses: &[ToolUse], now: i64) {
     let running: Vec<&Call> = uses
@@ -1117,7 +1117,7 @@ fn read_activity(call: &mut Call, owned: &[Proc], now: i64, window_ms: i64) {
   }
 }
 
-// What a call's own reads came to for the turn's progress: each output file at its size, its last line read
+// What a call's own reads came to for the send's progress: each output file at its size, its last line read
 // only where it grew, and the processor time its tree burned since the read before.
 fn made_progress(progress: &mut Progress, call: &mut Call, now: i64) {
   for (path, (size, through)) in &call.outputs {
@@ -1131,7 +1131,7 @@ fn made_progress(progress: &mut Progress, call: &mut Call, now: i64) {
   call.burned_read = Some((now, call.burned));
 }
 
-// What the job's own work a call waits on came to for the turn's progress: the file it writes at its size, its
+// What the job's own work a call waits on came to for the send's progress: the file it writes at its size, its
 // last line read only where it grew, and the processor time the writer's tree burned since the read before.
 fn work_progress(
   progress: &mut Progress,
@@ -1437,7 +1437,7 @@ pub enum Owns {
   /// A background shell, by the file the program writes the task's output to, named after the task: every
   /// process of the tree standing on that file, and every process each of them began.
   Output(String),
-  /// A call still in flight, by its command and when it began, as a turn's call is found.
+  /// A call still in flight, by its command and when it began, as a send's call is found.
   Command { command: String, started_at: i64 },
 }
 
@@ -1462,7 +1462,7 @@ pub struct BackgroundCut {
 }
 
 /// The call clock over a program's background work (docs/agent-control.md, 「Background work on a line that
-/// carries it apart」): each call read as a turn's call is, and cut, its processes signalled, where it is past
+/// carries it apart」): each call read as a send's call is, and cut, its processes signalled, where it is past
 /// the clock's minimum and for the stall its processes burned no processor time, began no process and wrote
 /// no output, or where it wrote no output and stood idle across the silent window. Nobody is asked first. A
 /// call with no process of its own leaves nothing to read or cut.

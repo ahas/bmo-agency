@@ -77,7 +77,7 @@ entry is the file behind it, where the file is the system's own to serve.
 - **Every file once served stays on the head,** so choosing one served before is the placement
   pointed back at it and the head's install, with nothing fetched.
 - **Every run on the registration then answers on the new file:** a job in a repository that pins it,
-  and every supervisor's turn and role's run whose order's entry names it.
+  and every supervisor's send and role's run whose order's entry names it.
 - **The machine's part is the harness-machine crate's** (`docs/harness-machine.md`, 「A model's use on
   its engine」): the engine's health, the unit, the installer with its log and the end of the log a
   screen is shown, for agency's server and the TypeScript that asks alike. The rows are each side's own.

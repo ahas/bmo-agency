@@ -229,7 +229,7 @@ pub struct ListRunsQuery {
   pub agent_name: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub room_id: Option<i64>,
-  /// the round a chat turn's context named
+  /// the round a chat send's context named
   #[serde(skip_serializing_if = "Option::is_none")]
   pub round: Option<String>,
   /// a run's id: the runs after it, nearest to it
@@ -570,54 +570,36 @@ impl AgencyClient {
     self.nothing(self.request(Method::DELETE, &["sessions", session_id])).await
   }
 
-  /// `POST /sessions/{sessionId}/turns`: Send a turn into a session; words to a worker are a turn into its session.
-  pub async fn create_sessions_turns(&self, session_id: &str, body: &TurnSend) -> Answer<Turn> {
+  /// `POST /sessions/{sessionId}/messages`: Send into a session and be answered with its end.
+  pub async fn create_sessions_messages(&self, session_id: &str, body: &SendAsk) -> Answer<SendEnd> {
     self
-      .answered(self.request(Method::POST, &["sessions", session_id, "turns"]).json(body))
+      .answered(self.request(Method::POST, &["sessions", session_id, "messages"]).json(body))
       .await
   }
 
-  /// `GET /sessions/{sessionId}/turns/{turnId}`: A turn and what it has written so far.
-  pub async fn get_sessions_turn(&self, session_id: &str, turn_id: i64) -> Answer<Turn> {
+  /// `GET /sessions/{sessionId}/output`: What the session's current or last run has written so far.
+  pub async fn get_sessions_output(&self, session_id: &str) -> Answer<RunOutput> {
+    self.answered(self.request(Method::GET, &["sessions", session_id, "output"])).await
+  }
+
+  /// `POST /sessions/{sessionId}/interrupt`: Interrupt the run a session is carrying.
+  pub async fn create_sessions_interrupt(&self, session_id: &str) -> Answer<RunInterrupted> {
+    self.answered(self.request(Method::POST, &["sessions", session_id, "interrupt"])).await
+  }
+
+  /// `POST /sessions/{sessionId}/words`: Push words into a working run.
+  pub async fn create_sessions_words(&self, session_id: &str, body: &SendWords) -> Answer<WordsTaken> {
     self
-      .answered(self.request(Method::GET, &["sessions", session_id, "turns", &turn_id.to_string()]))
+      .answered(self.request(Method::POST, &["sessions", session_id, "words"]).json(body))
       .await
   }
 
-  /// `PATCH /sessions/{sessionId}/turns/{turnId}`: Interrupt a turn.
-  pub async fn change_sessions_turn(
+  /// `POST /sessions/{sessionId}/answers`: Answer a question a run asked.
+  pub async fn create_sessions_answers(
     &self,
     session_id: &str,
-    turn_id: i64,
-    body: &TurnInterrupt,
-  ) -> Answer<Turn> {
-    self
-      .answered(
-        self
-          .request(Method::PATCH, &["sessions", session_id, "turns", &turn_id.to_string()])
-          .json(body),
-      )
-      .await
-  }
-
-  /// `POST /sessions/{sessionId}/turns/{turnId}/inputs`: Push words into a working turn.
-  pub async fn create_sessions_turns_inputs(
-    &self,
-    session_id: &str,
-    turn_id: i64,
-    body: &TurnWords,
-  ) -> Answer<TurnInput> {
-    self
-      .answered(
-        self
-          .request(Method::POST, &["sessions", session_id, "turns", &turn_id.to_string(), "inputs"])
-          .json(body),
-      )
-      .await
-  }
-
-  /// `POST /sessions/{sessionId}/answers`: Answer a question a turn asked.
-  pub async fn create_sessions_answers(&self, session_id: &str, body: &AnswerAsk) -> Answer<TurnAnswer> {
+    body: &AnswerAsk,
+  ) -> Answer<QuestionAnswer> {
     self
       .answered(self.request(Method::POST, &["sessions", session_id, "answers"]).json(body))
       .await
@@ -630,9 +612,9 @@ impl AgencyClient {
       .await
   }
 
-  /// `POST /turn-contexts`: The context the submit hook would add to a typed line.
-  pub async fn make_turn_contexts(&self, body: &TurnContextAsk) -> Answer<TurnContext> {
-    self.answered(self.request(Method::POST, &["turn-contexts"]).json(body)).await
+  /// `POST /typed-line-contexts`: The context the submit hook would add to a typed line.
+  pub async fn make_typed_line_contexts(&self, body: &TypedLineContextAsk) -> Answer<TypedLineContext> {
+    self.answered(self.request(Method::POST, &["typed-line-contexts"]).json(body)).await
   }
 
   /// `GET /runs`: Runs by search: live, recent, by agent, room, model, job, worker, names; with the tokens spent so far.
@@ -662,7 +644,7 @@ impl AgencyClient {
     self.answered(self.request(Method::GET, &["log-lines"]).query(query)).await
   }
 
-  /// `POST /log-lines`: Add a line to a run's log: a note, a turn record, a program's output.
+  /// `POST /log-lines`: Add a line to a run's log: a note, a send record, a program's output.
   pub async fn create_log_lines(&self, body: &LogLineAsk) -> Answer<LogLine> {
     self.answered(self.request(Method::POST, &["log-lines"]).json(body)).await
   }
@@ -695,7 +677,7 @@ impl AgencyClient {
       .await
   }
 
-  /// `GET /jobs/{jobId}/carried`: Whether the job pipeline carries a turn of the job now.
+  /// `GET /jobs/{jobId}/carried`: Whether the job pipeline carries a send of the job now.
   pub async fn get_job_carried(&self, job_id: i64) -> Answer<JobCarried> {
     self
       .answered(self.request(Method::GET, &["jobs", &job_id.to_string(), "carried"]))
@@ -707,12 +689,12 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["job-hooks"]).json(body)).await
   }
 
-  /// `GET /turn-waits`: What each run's turn waits on.
-  pub async fn list_turn_waits(&self) -> Answer<TurnWaitList> {
-    self.answered(self.request(Method::GET, &["turn-waits"])).await
+  /// `GET /run-waits`: What each run waits on.
+  pub async fn list_run_waits(&self) -> Answer<RunWaitList> {
+    self.answered(self.request(Method::GET, &["run-waits"])).await
   }
 
-  /// `POST /asides`: Offer words to a run's working turn.
+  /// `POST /asides`: Offer words to a run's working send.
   pub async fn create_asides(&self, body: &AsideAsk) -> Answer<AsideTaken> {
     self.answered(self.request(Method::POST, &["asides"]).json(body)).await
   }
@@ -923,13 +905,13 @@ impl AgencyClient {
     self.answered(self.request(Method::PATCH, &["fallback"]).json(body)).await
   }
 
-  /// `POST /item-filings`: File an item in the job service for the turn an agent is carrying now.
+  /// `POST /item-filings`: File an item in the job service for the send an agent is carrying now.
   pub async fn create_item_filings(&self, body: &ItemFilingAsk) -> Answer<ItemFiled> {
     self.answered(self.request(Method::POST, &["item-filings"]).json(body)).await
   }
 
-  /// `POST /item-rewrites`: Put a further instruction on an item filed already, for the turn an agent is carrying
-  /// now: its own words rewritten and this turn's messages added to its conversation, in one save.
+  /// `POST /item-rewrites`: Put a further instruction on an item filed already, for the send an agent is carrying
+  /// now: its own words rewritten and this send's messages added to its conversation, in one save.
   pub async fn create_item_rewrites(&self, body: &ItemRewriteAsk) -> Answer<ItemRewritten> {
     self.answered(self.request(Method::POST, &["item-rewrites"]).json(body)).await
   }
@@ -940,12 +922,12 @@ impl AgencyClient {
     self.answered(self.request(Method::GET, &["item-states"]).query(query)).await
   }
 
-  /// `POST /job-stops`: Stop a job, by its id or by its item, for the turn an agent is carrying now.
+  /// `POST /job-stops`: Stop a job, by its id or by its item, for the send an agent is carrying now.
   pub async fn create_job_stops(&self, body: &JobStopAsk) -> Answer<Job> {
     self.answered(self.request(Method::POST, &["job-stops"]).json(body)).await
   }
 
-  /// `POST /job-moves`: Change the seat one stage of a running job runs on, for the turn an agent is carrying now.
+  /// `POST /job-moves`: Change the seat one stage of a running job runs on, for the send an agent is carrying now.
   pub async fn create_job_moves(&self, body: &JobMoveAsk) -> Answer<JobMoved> {
     self.answered(self.request(Method::POST, &["job-moves"]).json(body)).await
   }
@@ -988,7 +970,7 @@ impl AgencyClient {
     self.answered(self.request(Method::PUT, &["pipeline-default"]).json(body)).await
   }
 
-  /// `POST /job-reviews`: Examine a job's report under review, for the turn an agent is carrying now.
+  /// `POST /job-reviews`: Examine a job's report under review, for the send an agent is carrying now.
   pub async fn create_job_reviews(&self, body: &JobReviewAsk) -> Answer<JobReviewed> {
     self.answered(self.request(Method::POST, &["job-reviews"]).json(body)).await
   }
@@ -1338,7 +1320,7 @@ impl AgencyClient {
     self.answered(self.request(Method::POST, &["borrowings"]).json(body)).await
   }
 
-  /// `POST /work-done`: Say, from a running job, that the step its turn works is done.
+  /// `POST /work-done`: Say, from a running job, that the step its send works is done.
   pub async fn create_work_done(&self, body: &WorkDoneAsk) -> Answer<WorkDone> {
     self.answered(self.request(Method::POST, &["work-done"]).json(body)).await
   }
@@ -1608,7 +1590,7 @@ impl AgencyClient {
     self.answered(self.request(Method::DELETE, &["slot-requests"]).query(query)).await
   }
 
-  /// `GET /supervisors/{supervisorName}/rooms`: The rooms a supervisor's turns went into, each with its last run
+  /// `GET /supervisors/{supervisorName}/rooms`: The rooms a supervisor's sends went into, each with its last run
   /// there.
   pub async fn list_supervisor_rooms(&self, supervisor_name: &str) -> Answer<SupervisorRoomList> {
     self
@@ -1623,7 +1605,7 @@ impl AgencyClient {
       .await
   }
 
-  /// `GET /supervisors/{supervisorName}/road`: A supervisor's one road, and whether it can take a turn now.
+  /// `GET /supervisors/{supervisorName}/road`: A supervisor's one road, and whether it can take a send now.
   pub async fn get_supervisor_road(&self, supervisor_name: &str) -> Answer<SupervisorRoad> {
     self
       .answered(self.request(Method::GET, &["supervisors", supervisor_name, "road"]))
@@ -1777,11 +1759,11 @@ impl AgencyClient {
       .await
   }
 
-  /// `GET /supervisors/{supervisorName}/typed-turn`: The turn a person typed into a supervisor's program that
+  /// `GET /supervisors/{supervisorName}/typed-line`: The line a person typed into a supervisor's program that
   /// it is on now.
-  pub async fn get_supervisor_typed_turn(&self, supervisor_name: &str) -> Answer<SupervisorTypedTurn> {
+  pub async fn get_supervisor_typed_line(&self, supervisor_name: &str) -> Answer<SupervisorTypedLine> {
     self
-      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "typed-turn"]))
+      .answered(self.request(Method::GET, &["supervisors", supervisor_name, "typed-line"]))
       .await
   }
 

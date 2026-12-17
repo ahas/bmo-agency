@@ -3,8 +3,8 @@
 A supervisor's system prompt is made of layers, each whole and in a fixed order, so an agent of any
 organisation is composed out of the same documents and told only what is its own. This document is the
 canonical statement of the layers, who each one reaches and where the settings that shape them are read.
-What each turn shape composes inside its role is `docs/agent-documents.md` (the window shape) and
-`docs/supervisors.md`, 「What a turn is given」 (the pieces shape).
+What each prompt shape composes inside its role is `docs/agent-documents.md` (the window shape) and
+`docs/supervisors.md`, 「What a send is given」 (the pieces shape).
 
 ## The order
 
@@ -16,7 +16,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
      serving the platform alone (「The platform's rules」 below);
   3. **the organisation's instructions** — what the organisations of the person the supervisor serves require
      of it, read off the delegation chain (「The organisation's instructions」 below);
-  4. **the role** — the turn shape's role: on the window shape the chat's documents, rulebooks and disciplines,
+  4. **the role** — the prompt shape's role: on the window shape the chat's documents, rulebooks and disciplines,
      after the role prompt of an agent that holds a role; on the pieces shape the pieces role. Every role
      opens its rulebooks or its pieces with, or carries among them, the rule against destroying the system,
      `prompts/rules/self-preservation.md`, which binds every agent;
@@ -60,10 +60,10 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   The window shape names it in `policy/chat-line.toml` (`[system] account`), the pieces shape in
   `policy/supervisors.toml` (`pieces_account`), and the worker line carries it on a run seated on an agent of any
   account or of a unit.
-- **Each turn shape names the rulebooks it carries,** in its own policy and in its own order: the window
+- **Each prompt shape names the rulebooks it carries,** in its own policy and in its own order: the window
   shape in `policy/chat-line.toml` (`[system] platform`) and the pieces shape in `policy/supervisors.toml`
   (`pieces_platform`), both `environment.md` and `preservation.md`. How the platform's own work is done (putting a
-  repository live, a node's command, a secret, a turn past its clock) is no rulebook: it comes as a notice's next
+  repository live, a node's command, a secret, a send past its clock) is no rulebook: it comes as a notice's next
   step and as a tool's manual handed with its first call (`docs/agent-control.md`, 「The tool brief」).
 - **The worker line carries `environment.md` and `preservation.md` on every run of the platform's own,** after
   the rule against destroying the system, since its standing rules are the platform's own work
@@ -96,7 +96,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   that person's chain, the outermost first — the platform's, their company's, each unit's down to their home
   unit.
 - **Composed as one layer:** the header and end line the policy holds (`policy/prompt-layers.toml`), and
-  between them every link's text that says any, in the chain's order. The header says they bind every turn,
+  between them every link's text that says any, in the chain's order. The header says they bind every send,
   whoever asks, and that the role and the persona work within them.
 - **A link below never takes away what one above says:** every link above it is read whatever it holds. A
   lock at a link cuts the chain there, so no link below it adds any instruction of its own while the lock
@@ -140,7 +140,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   a unit. A head writes a unit's and a person's; the person writes their own as well.
 - **`none` leaves the persona out:** the supervisor keeps its name, which its frame or its own documents tell
   it, and its picture, its mark on a screen, and is given no tone or character instruction at all. `own`
-  keeps the supervisor's own persona as its turn shape reads it.
+  keeps the supervisor's own persona as its prompt shape reads it.
 - **A company holds `none` for everyone under it** by setting it at its link with a lock; nobody below
   changes it then.
 - **Resolved for the person the supervisor serves,** as the organisation's instructions are; a supervisor of
@@ -154,7 +154,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   so their pieces stand in each of their own layers.
 - **Nothing of a person's own writing is changed by it.** The text they set for themselves is composed as it stands,
   and the pieces follow it; taking the copy away takes its piece with it, and the layer reads as it did before.
-- **The pieces are read with the layer,** afresh each turn, so a copy installed or dropped reaches the next turn
+- **The pieces are read with the layer,** afresh each send, so a copy installed or dropped reaches the next send
   without a session being made again. Where the chain's answer is not read at all, the last read stands, pieces
   included.
 
@@ -178,7 +178,7 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   them — and a person's supply reads say so
   of it, naming the link, rather than leaving the provider out of the reads altogether
   (`docs/supply.md`, 「A closed provider is read as closed, not as absent」). A `json` kind's value agency judges on its own route, and the console writes it on its chain.
-- **Every value is read afresh** as a supervisor's prompt is composed — each turn, and each read of its prompt
+- **Every value is read afresh** as a supervisor's prompt is composed — each send, and each read of its prompt
   on the console — and as a run of an account's role agent starts, with `GET /chain/kinds/{key}/resolve?person=`,
   every kind side by side. A changed answer
   changes the prompt, which reaches the session as any moved prompt does (`docs/sessions.md`, 「Session
@@ -187,14 +187,14 @@ What each turn shape composes inside its role is `docs/agent-documents.md` (the 
   undeclared after declaring it again — leaves no instructions and the persona kept.
 - **Where no account service is named,** there is no chain: no instructions, and the persona kept.
 - **Where the account service is named and does not answer,** the layers this process last read for that
-  account stand. With none read yet, the turn is refused with the sentence of why, so no turn of a person's
+  account stand. With none read yet, the send is refused with the sentence of why, so no send of a person's
   supervisor goes out without its organisation's instructions; the console's read of the prompt shows none
   then.
 
 ## Tests
 
 - **The proof is composed prompts:** a supervisor of no account carries the platform's rulebooks and one of an
-  account serving no platform, a platform administrator's among them, does not, on either turn shape; the organisation's
+  account serving no platform, a platform administrator's among them, does not, on either prompt shape; the organisation's
   instructions stand between the platform's rules and the role in the chain's order, and a lock above leaves
   a unit's below out; the person's instructions stand after the role, before the persona on the pieces shape and
   last on the window shape, whose persona opens it, the text for every agent before the agent's own, and none stands where the chain withholds them; a persona chosen `none` leaves no

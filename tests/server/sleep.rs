@@ -264,7 +264,7 @@ async fn a_claim_puts_the_sleep_off_and_nothing_to_sleep_on_or_no_brain_runs_not
 async fn supervisor(scratch: &Scratch, name: &str) {
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at")
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "created_at", "updated_at")
          VALUES ($1, 'room', 'pieces', 0, 0)"#,
       vec![name.into()],
     )

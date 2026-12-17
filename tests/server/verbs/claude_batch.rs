@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use agency_server::door::record::{ModelSpend, Reply};
-use agency_server::door::turn::Ending;
+use agency_server::door::resident::Ending;
 use agency_server::verbs::claude_batch::*;
 use harness_providers::claude_code::ClaudeCode;
 use serde_json::{Value, json};

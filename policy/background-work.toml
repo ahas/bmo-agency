@@ -1,12 +1,12 @@
 # A supervisor's background work (docs/supervisors.md, 「A supervisor's long work」; docs/agent-control.md,
 # 「Background work on a line that carries it apart」): a shell command or a subagent its program put in its own
-# background, followed after the turn that launched it has ended. Read by agency's server, which watches every
+# background, followed after the send that launched it has ended. Read by agency's server, which watches every
 # supervisor's place, and by the door, which ends that work on a stop.
 
 # How often every supervisor's place is read for background work that ended, was lost or stands to be cut.
 look_seconds = 5
 
-# On a stop of a supervisor's turn, or of one task of its work: how long the background work it ends is given to
+# On a stop of a supervisor's send, or of one task of its work: how long the background work it ends is given to
 # go after the polite end before what still stands is killed, and how long the whole ending may take before the
 # stop goes on and says what it could not end.
 stop_grace_ms = 2000
@@ -36,7 +36,7 @@ ended = "background {id} {status}: \"{description}\"; output {output}{cuts}"
 # The same once the work was lost before it ended: `{id}`, `{kind}`, `{description}`, `{why}` and `{cuts}`.
 lost = "background lost: {kind} \"{description}\": {why}{cuts}"
 
-# Why it was lost: the program it ran in ended or was stood afresh, or a stop of the supervisor's turn ended it.
+# Why it was lost: the program it ran in ended or was stood afresh, or a stop of the supervisor's send ended it.
 program_gone = "its program ended or was stood afresh"
 stopped = "a stop ended it"
 

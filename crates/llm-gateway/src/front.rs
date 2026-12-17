@@ -663,7 +663,7 @@ impl Front {
           tokio::pin!(entered);
 
           // A request that does not get its place at once is marked waiting under its session while it waits,
-          // so the turn behind it can say it waits on the server's concurrency.
+          // so the send behind it can say it waits on the server's concurrency.
           match futures_util::FutureExt::now_or_never(&mut entered) {
             Some(pass) => pass,
             None => {

@@ -99,8 +99,8 @@ root = "~/.local/share/bmo-agency"
 link = "deploy"
 data_root = "~/.local/share/bmo/data"
 units = ["deploy/*.service"]
-# Answers 0 where agency's server holds no work its restart would cut: a turn it carries that no program has
-# taken yet, which the next server could not pick up (the testbed's docs/deploy.md). A turn a program carries
+# Answers 0 where agency's server holds no work its restart would cut: a send it carries that no program has
+# taken yet, which the next server could not pick up (the testbed's docs/deploy.md). A send a program carries
 # is not counted, since the next server picks it up and its caller re-attaches by its key, nor is a running
 # job, whose lease pass takes its item again (docs/sessions.md, 「A restart hands the session over」).
 quiet = "sh deploy/quiet"

@@ -115,7 +115,7 @@ export function memberProvider(options: {
     reasoning: options.reasoning,
     capsAnswerTokens: declared.capsAnswerTokens,
     logins: null,
-    resident: claudeResidentAt(endpoint, { interrupt: ["escape"], words_mid_turn: true }),
+    resident: claudeResidentAt(endpoint, { interrupt: ["escape"], words_mid_send: true }),
     serviceOf: async (model: string): Promise<OwnLlmService | null> => {
       const member = memberNamed(options.name, model);
 

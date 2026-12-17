@@ -1,6 +1,6 @@
 //! The facts of a person's supply (docs/supply.md, 「The facts told」): `supply.changed` published once as a run
 //! moves to another source or finds none left, and the fact told, through the outbox, to the supervisor in the
-//! room the run answers as a row that opens no turn; no source left told once while it stays so. The owner is not
+//! room the run answers as a row that opens no send; no source left told once while it stays so. The owner is not
 //! told.
 
 use policy::fill_marks;
@@ -65,7 +65,7 @@ pub struct Told {
 }
 
 // The fact told to the person's own supervisor in the run's room, owed in the outbox under its key. It rides that
-// room's rounds for good: a turn it opened could fail for want of supply, and a fact told of that failure would
+// room's rounds for good: a send it opened could fail for want of supply, and a fact told of that failure would
 // wake the next. A fixed line the room hears at once as the receiver's own goes with it where one is given.
 async fn order(ground: &Ground, told: &Told, key: String, said: String, keep: Keep, line: Option<Value>) {
   let mark = if line.is_some() { WITH_LINE } else { "" };
@@ -184,7 +184,7 @@ pub async fn closed(
 
 /// The fixed line the room hears at once where no source is left (the receiver's `docs/codes.md`, 「Fixed lines」):
 /// why, and the moment it reopens in epoch seconds where the hook named one. The room's own screen says it in the
-/// reader's language; no turn has to go out for the person to hear it.
+/// reader's language; no send has to go out for the person to hear it.
 pub fn line(closed: &Closed) -> Value {
   json!({
     "code": "supply-closed",

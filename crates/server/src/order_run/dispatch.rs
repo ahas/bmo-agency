@@ -613,7 +613,7 @@ pub async fn judged_road(
   // A person's request walks the logins their supply reaches, their organisation's where their own carry none.
   let carrying = match Carrying::of_account(held.account.as_deref()) {
     Carrying::Own(account) => {
-      crate::supply::judged_logins(ground, account, &held.role, crate::supply::Kind::Turn, held.sequence)
+      crate::supply::judged_logins(ground, account, &held.role, crate::supply::Kind::Send, held.sequence)
         .await
         .unwrap_or(Carrying::Own(account))
     }
@@ -1054,7 +1054,7 @@ async fn answers_now(
 }
 
 /// Why a road on the registry cannot take one more run now, where its registration's most runs at once stand let
-/// in on it at work, each a turn on the model: a clear reason, which the request waits out in its line or passes to another road, and which ends no
+/// in on it at work, each a send on the model: a clear reason, which the request waits out in its line or passes to another road, and which ends no
 /// run already let in (docs/own-llm.md, 「What a registration holds」).
 async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Option<String>, Fault> {
   if road.provider != crate::control::registry::PROVIDER {
@@ -1082,14 +1082,14 @@ async fn most_runs_met<C: ConnectionTrait>(db: &C, road: &Entry) -> Result<Optio
 }
 
 /// How many runs stand let in on a registration now, by its name or pinned to one of its nodes, a job waiting
-/// between its turns among them.
+/// between its sends among them.
 pub async fn runs_let_in_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
   count_on(db, registration, "TRUE").await
 }
 
-/// How many runs let in on a registration are at work now, each a turn on the model: a job standing in the
-/// machine's turn or under review counts for none, and one whose item's close merged its commit counts while its
-/// turn is on the model (docs/own-llm.md, 「What a registration holds」).
+/// How many runs let in on a registration are at work now, each a send on the model: a job standing resting or
+/// under review counts for none, and one whose item's close merged its commit counts while its
+/// send is on the model (docs/own-llm.md, 「What a registration holds」).
 pub async fn runs_at_work_on<C: ConnectionTrait>(db: &C, registration: &str) -> Result<i64, Fault> {
   count_on(db, registration, crate::job_facts::ON_MODEL).await
 }
@@ -1117,7 +1117,7 @@ async fn count_on<C: ConnectionTrait>(db: &C, registration: &str, condition: &st
   )
 }
 
-/// The request let in where its turn has come, or none where it waits on: its owner asking for it, let in once
+/// The request let in where its send has come, or none where it waits on: its owner asking for it, let in once
 /// no request whose owner is asking stands ahead of it in its role's line, the role's cap has room and its road
 /// has quota. A request whose road has none keeps its place and says why; one let in carries the provider,
 /// model and effort it goes out on (docs/role-slots.md, 「The line」).
@@ -1264,7 +1264,7 @@ async fn admission<C: ConnectionTrait>(
   }
 
   if let Some(first) = inherits
-    && let Some(ended) = end_seat(db, &first, "cancelled", &format!("turn given to {token}"), now).await?
+    && let Some(ended) = end_seat(db, &first, "cancelled", &format!("send given to {token}"), now).await?
   {
     changed.push(ended);
   }
@@ -1695,8 +1695,8 @@ pub(crate) async fn in_the_way<C: ConnectionTrait>(
   Ok(None)
 }
 
-/// How many slots of a role are taken: its runs let in at work and its reserved slots together, a job standing in
-/// the machine's turn counted against no cap (docs/role-slots.md, 「The cap」).
+/// How many slots of a role are taken: its runs let in at work and its reserved slots together, a job standing
+/// resting counted against no cap (docs/role-slots.md, 「The cap」).
 pub async fn used<C: ConnectionTrait>(db: &C, role: &str, account: Option<&str>) -> Result<i64, Fault> {
   let row = one(
     db,
@@ -2399,13 +2399,13 @@ pub async fn reclaim_bound(
   release_ended(db, events, &leases, &standing).await
 }
 
-// The children that are a turn kept in flight under their name: a turn this process carries, or one the
+// The children that are a send kept in flight under their name: a send this process carries, or one the
 // process before left open that this one adopted, stands while it is kept.
 async fn kept_among(db: &DatabaseConnection, children: &[String]) -> Vec<String> {
   let mut kept = vec![];
 
   for child in children {
-    if crate::turn_pickup::kept(db, child).await {
+    if crate::run_pickup::kept(db, child).await {
       kept.push(child.clone());
     }
   }
@@ -2413,7 +2413,7 @@ async fn kept_among(db: &DatabaseConnection, children: &[String]) -> Vec<String>
   kept
 }
 
-/// The leases bound to a run, by its name, marked seen standing: a turn the process before left open and this
+/// The leases bound to a run, by its name, marked seen standing: a send the process before left open and this
 /// one adopts stands as seen the moment it is adopted, so its end, or its program found gone, gives its lease
 /// back (docs/role-slots.md, 「The line」). How many were marked.
 pub async fn seen_standing(db: &DatabaseConnection, child: &str) -> Result<u64, Fault> {
@@ -2621,7 +2621,7 @@ pub fn job_end_reason(why: &str) -> String {
 /// request asked under the job's owner given back as that owner's release gives it back, kept with the reason
 /// the end carries, whatever its lease is bound to. Every write of a job's end calls it, so no ended job keeps
 /// a slot of its role; a request its holder already gave back is left as it stands, and a store that would
-/// not take it is said and never fails the end. The job's own session is started for each turn and ended with
+/// not take it is said and never fails the end. The job's own session is started for each send and ended with
 /// it, so no role session is left for this release to end.
 pub async fn slot_given_back(db: &DatabaseConnection, events: &Bus, id: i64, why: &str) {
   let owner = format!("{}{id}", JOB_OWNER);

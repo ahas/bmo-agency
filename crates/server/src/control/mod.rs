@@ -63,18 +63,18 @@ mod run_log;
 pub mod session_ops;
 pub mod sessions;
 
+mod run_waits;
 pub mod supervisor_accounts;
 mod supervisor_removal;
 pub mod supervisor_reset;
 mod supervisor_routes;
 pub mod supervisor_settings;
 pub mod supervisor_sleep;
-pub mod supervisor_typed_turn;
+pub mod supervisor_typed_line;
 mod supply_choices;
 pub mod supply_test;
 pub mod tool_calls;
 pub mod translation_runs;
-mod turn_waits;
 pub mod typed_line;
 mod unit_ground_routes;
 pub(crate) mod walk_reads;
@@ -108,7 +108,7 @@ use crate::events::Bus;
 use crate::peers::PeerFault;
 use crate::places::{Ground, Places};
 use crate::queue::settings;
-use crate::supervisor_turn::going::GoingRuns;
+use crate::supervisor_run::going::GoingRuns;
 pub use inventory;
 
 /// One route the front answers, written beside its answer: `crate::moved!(BasePrompts);`
@@ -352,7 +352,7 @@ pub(crate) async fn set_setting<C: ConnectionTrait>(db: &C, key: &str, value: &s
 }
 
 /// The agent a name stands for: a room's own conversational agent, named `chat:<room>`, is the supervisor of
-/// one session across its rooms whose turn went into that room last, as the run ledger records it.
+/// one session across its rooms whose send went into that room last, as the run ledger records it.
 pub(crate) async fn canonical_agent<C: ConnectionTrait>(db: &C, name: &str) -> Result<String, Refused> {
   let room = name.strip_prefix("chat:").map(|room| room.strip_prefix('-').unwrap_or(room));
   let names_room =
@@ -1094,8 +1094,8 @@ pub async fn bind(port: u16) -> io::Result<TcpListener> {
 }
 
 /// Serves the front on a listener until the drain the ground carries ends it (docs/sessions.md, 「A restart
-/// hands the session over」): from the drain on no connection is taken, the event streams and the turns'
-/// sends are answered at once, and the calls in hand are given the drain's span; whatever still runs then is
+/// hands the session over」): from the drain on no connection is taken, the event streams and send
+/// requests are answered at once, and the calls in hand are given the drain's span; whatever still runs then is
 /// let go of with the process. Every event published by then is written to the store, given the span again,
 /// so a reader resuming on the next server misses none.
 pub async fn serve(listener: TcpListener, front: Arc<Front>) -> io::Result<()> {

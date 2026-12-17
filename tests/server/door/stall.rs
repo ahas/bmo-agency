@@ -1,5 +1,5 @@
-//! A turn's progress kept as one moment (docs/agent-control.md, 「A run's tool calls are held to a clock」, a job's
-//! turn that makes no progress): a turn that stands still past the stall span is told once, and again only after
+//! A send's progress kept as one moment (docs/agent-control.md, 「A run's tool calls are held to a clock」, a job's
+//! send that makes no progress): a send that stands still past the stall span is told once, and again only after
 //! it moved and stood still again; a line alike the last few, digits aside, is no progress; nothing is told while
 //! the supervisor already holds the wait. Every moment is the test's own.
 
@@ -63,7 +63,7 @@ fn stalled_since(changes: &[StallChange]) -> Vec<i64> {
 }
 
 #[test]
-fn a_turn_that_stands_still_is_told_once_and_again_only_after_it_moved_and_stood_still_again() {
+fn a_send_that_stands_still_is_told_once_and_again_only_after_it_moved_and_stood_still_again() {
   let mut progress = Progress::new(clock());
   let mut records = vec![called("cargo build", 0)];
 
@@ -104,7 +104,7 @@ fn a_turn_that_stands_still_is_told_once_and_again_only_after_it_moved_and_stood
 }
 
 #[test]
-fn a_turn_whose_model_keeps_writing_new_lines_is_never_told() {
+fn a_send_whose_model_keeps_writing_new_lines_is_never_told() {
   let mut progress = Progress::new(clock());
   let mut records = vec![];
 
@@ -116,7 +116,7 @@ fn a_turn_whose_model_keeps_writing_new_lines_is_never_told() {
     records.push(answered(&format!("test result for {name}: ok"), now));
     progress.records(&records, 0, now);
     progress.judge(now, false, waits);
-    assert!(changes(&mut progress).is_empty(), "a working turn is not told, at {now}");
+    assert!(changes(&mut progress).is_empty(), "a working send is not told, at {now}");
   }
 }
 
@@ -169,7 +169,7 @@ fn output_grown_with_a_new_last_line_is_progress_and_a_repeated_line_is_not() {
   progress.records(&[], 0, 0);
   progress.output("run.txt", 77, || Some("asking again every minute (1)".to_owned()), 0);
 
-  // The same line with a new count, every minute: the turn stands still.
+  // The same line with a new count, every minute: the send stands still.
   for (pass, now) in (60_000..=SPAN).step_by(60_000).enumerate() {
     let line = format!("asking again every minute ({})", pass + 2);
 
@@ -221,7 +221,7 @@ fn nothing_is_told_while_the_supervisor_holds_the_wait_and_it_is_told_once_he_no
 }
 
 #[test]
-fn a_turn_taken_up_says_its_first_move_so_a_stall_told_before_it_is_let_go() {
+fn a_send_taken_up_says_its_first_move_so_a_stall_told_before_it_is_let_go() {
   let mut progress = Progress::taken_up(clock());
 
   progress.records(&[called("bmo check", 0)], 0, 5_000);
@@ -260,7 +260,7 @@ fn a_run_of_alike_calls_is_told_once_at_the_policy_s_count() {
 
   assert_eq!(told, [count], "told once, as the run reaches the count");
 
-  // Going on to the stop count it is told once more, which ends the job's turn.
+  // Going on to the stop count it is told once more, which ends the job's send.
   let stop = policy::tool_clock::TOOL_CLOCK.stall.repeat_stop;
 
   for at in (count as i64 + 4)..=(stop as i64 + 2) {
@@ -282,12 +282,12 @@ fn a_run_of_alike_calls_is_told_once_at_the_policy_s_count() {
 }
 
 #[test]
-fn the_alike_call_run_carries_from_one_turn_to_the_next_and_across_a_restart() {
+fn the_alike_call_run_carries_from_one_send_to_the_next_and_across_a_restart() {
   let count = policy::tool_clock::TOOL_CLOCK.stall.repeat_say;
   let mut records = vec![];
   let mut told = vec![];
 
-  // One turn counts part of the run and leaves it. The first read only learns, so the record begins empty
+  // One send counts part of the run and leaves it. The first read only learns, so the record begins empty
   // and the pairs are read as they come.
   let mut first = Progress::new(clock());
 
@@ -302,12 +302,12 @@ fn the_alike_call_run_carries_from_one_turn_to_the_next_and_across_a_restart() {
 
   assert!(told.is_empty(), "short of the count nothing is told");
 
-  let left = first.take_call_run().expect("the run the turn leaves for its job");
+  let left = first.take_call_run().expect("the run the send leaves for its job");
 
   assert_eq!(left.repeats, count - 2);
   assert!(first.take_call_run().is_none(), "asked again, nothing moved");
 
-  // The next turn carries it, and the run reaching the count there is told.
+  // The next send carries it, and the run reaching the count there is told.
   let mut next = Progress::carried(clock(), Some(left.clone()));
 
   for step in (count as i64 - 2)..(count as i64 + 1) {
@@ -319,11 +319,11 @@ fn the_alike_call_run_carries_from_one_turn_to_the_next_and_across_a_restart() {
     told.extend(std::iter::from_fn(|| next.take_repeated()));
   }
 
-  assert_eq!(told, [count], "the run counted on from the turn before");
+  assert_eq!(told, [count], "the run counted on from the send before");
 
-  // A restart takes the turn up on the run its job left. The first read only learns the record, and what
+  // A restart takes the send up on the run its job left. The first read only learns the record, and what
   // the run had reached before is told no second time; it is the stop count the carried run goes on to.
-  let left = next.take_call_run().expect("the run the turn left");
+  let left = next.take_call_run().expect("the run the send left");
   let mut taken = Progress::taken_up_carried(clock(), Some(left));
   let stop = policy::tool_clock::TOOL_CLOCK.stall.repeat_stop;
 

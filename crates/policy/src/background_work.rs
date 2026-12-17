@@ -37,7 +37,7 @@ pub struct BackgroundWords {
   pub lost: String,
   /// Why it was lost where its program ended or was stood afresh.
   pub program_gone: String,
-  /// Why it was lost where a stop ended it: a stop of the turn, or of the task alone.
+  /// Why it was lost where a stop ended it: a stop of the send, or of the task alone.
   pub stopped: String,
   /// What a background shell command is called.
   pub shell: String,

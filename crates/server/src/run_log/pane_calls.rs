@@ -2,9 +2,9 @@
 //! `progress` line naming the tool and the state dsh gave it, and that it settled by one naming the state it
 //! settled in. Each call is filed as a `tool` line under the tool's name, carrying the summary of its
 //! arguments the record keeps, and a `tool-result` line saying how it ended, how long it took and how large
-//! its result was, as a stream's calls are, so a turn on that road reads back with its calls. A line that
+//! its result was, as a stream's calls are, so a send on that road reads back with its calls. A line that
 //! names its call by `toolCallId` is matched to that call; a record that names none, an older one, is matched
-//! first in, first out, under a reference made of the turn's id and the call's place in it.
+//! first in, first out, under a reference made of the send's id and the call's place in it.
 
 use std::collections::VecDeque;
 
@@ -112,8 +112,8 @@ impl PaneCalls {
 
     self.made += 1;
 
-    let turn = event.get("id").and_then(Json::as_str).unwrap_or_default();
-    let reference = format!("{turn}:{}", self.made);
+    let send = event.get("id").and_then(Json::as_str).unwrap_or_default();
+    let reference = format!("{}:{}", send, self.made);
 
     self.open.push_back(Open {
       id: None,

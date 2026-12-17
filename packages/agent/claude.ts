@@ -313,7 +313,7 @@ export function windowsOf(rateLimit: ClaudeRateLimitInfo | null): UsageWindowRea
     }));
 }
 
-// What the turn's last request carried: everything the model was sent, whether it came out of
+// What the send's last request carried: everything the model was sent, whether it came out of
 // the cache or was written into it. That whole sum is what a resume writes again once the
 // prefix behind it has been invalidated.
 export function contextTokensOf(parsed: ClaudeJsonResult): number | null {
@@ -332,7 +332,7 @@ export function contextTokensOf(parsed: ClaudeJsonResult): number | null {
   return tokens > 0 ? tokens : null;
 }
 
-// How full the context is: what the turn carried against the window of the model it was launched
+// How full the context is: what the send carried against the window of the model it was launched
 // on. A run reports a window for every model it spent on, the CLI's own small housekeeping model
 // among them, so the launched model's own window is the one asked for and the widest reported is
 // what answers where the caller did not say which model it launched.

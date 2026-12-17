@@ -1,6 +1,6 @@
 //! The run log (docs/run-records.md): one line for everything an agent did, written to the store as it
 //! happens, so a run killed from outside leaves everything up to the kill. This writer is the one a job's
-//! turns read out of a Claude Code program's record are logged by: the job's lines keep their detail
+//! sends read out of a Claude Code program's record are logged by: the job's lines keep their detail
 //! whole, are numbered in the job's own order, and leave out every credential they would carry.
 
 pub mod codex;
@@ -32,7 +32,7 @@ use crate::{Refusal, now_ms};
 crate::room_stays!(Stays {
   table: "agent_log",
   stays: r#""job_id" IS NOT NULL"#,
-  why: "a job's turns are logged under its room but belong to the job, which outlives the room",
+  why: "a job's sends are logged under its room but belong to the job, which outlives the room",
 });
 
 crate::room_unmoved!(Unmoved {
@@ -165,7 +165,7 @@ impl RunLog {
     }
   }
 
-  /// The same log keeping what each run was launched with whole: a supervisor's turn, whose screen reads every
+  /// The same log keeping what each run was launched with whole: a supervisor's send, whose screen reads every
   /// prompt it was handed.
   pub fn keeping_launch(mut self) -> Self {
     self.keeps_launch = true;
@@ -209,7 +209,7 @@ impl RunLog {
 
     // A job's lines stand under the agent its item names, the one doing the work, not the checkout it runs in
     // (docs/run-records.md, 「Agent log」); a job that names none keeps the name it was opened under.
-    // Each also carries the stage of the item's plan this writer's turn works, by the run ledger's rule.
+    // Each also carries the stage of the item's plan this writer's send works, by the run ledger's rule.
     if let (Some(job), false) = (job_id, self.job_read) {
       let named = crate::job_facts::agent_of(db, job).await?.filter(|agent| !agent.trim().is_empty());
 
@@ -323,7 +323,7 @@ impl RunLog {
     }
   }
 
-  /// The record lines a turn wrote, each read as the stream event it is — or, out of a Codex rollout, as the
+  /// The record lines a send wrote, each read as the stream event it is — or, out of a Codex rollout, as the
   /// response item it is — and filed under the road it went out on; a line that is not JSON is no event. The
   /// lines written, for whoever watches the run go.
   pub async fn feed(&mut self, db: &DatabaseConnection, records: &[String], source: &str) -> Vec<Line> {
@@ -339,7 +339,7 @@ impl RunLog {
       let Some(event) = Json::parse(trimmed) else { continue };
 
       // Only what the run said and did is a stream's event; the program's own bookkeeping is not. A pane
-      // program's record is its own shape: its turn's progress and the answer it ended on are filed as the
+      // program's record is its own shape: its send's progress and the answer it ended on are filed as the
       // lines they are, for the room that reads the run as it goes, and a call it says began or settled as
       // the call's own line beside them.
       let lines = match event.get("type").and_then(Json::as_str) {

@@ -1,4 +1,4 @@
-//! A job keeps when its present review wait began with no turn running, when its orderer was last told of it,
+//! A job keeps when its present review wait began with no send running, when its orderer was last told of it,
 //! and when it was raised to the owner's room (docs/job-review.md, 「The checks」).
 
 use sea_orm_migration::prelude::*;

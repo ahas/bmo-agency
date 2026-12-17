@@ -1,6 +1,6 @@
-//! A chat turn's run in the ledger (docs/run-records.md, 「The run ledger」): a turn into a room's session
-//! opens a run under the turn's run name with the room it runs for, the round its context names and the
-//! latest message it answers, closes it however the turn ends, and the runs and log-lines routes answer it
+//! A chat send's run in the ledger (docs/run-records.md, 「The run ledger」): a send into a room's session
+//! opens a run under the send's run name with the room it runs for, the round its context names and the
+//! latest message it answers, closes it however the send ends, and the runs and log-lines routes answer it
 //! by its room, its round and its id; the message its answer went out as is attached apart from its closing.
 
 use std::collections::HashMap;
@@ -12,7 +12,7 @@ use agency_server::herdr_backend::HerdrSessions;
 use agency_server::places::{Ground, Places};
 use agency_server::run_ledger;
 use agency_server::seeds::deployment;
-use agent_session::{RoomBlock, Scope, Sessions, Start, Turn, TurnContext};
+use agent_session::{RoomBlock, Scope, Send, SendContext, Sessions, Start};
 use serde_json::{Value, json};
 
 use crate::support::rows::supervisor;
@@ -40,7 +40,7 @@ fn ground(scratch: &Scratch, machine: &harness_providers::Machine) -> Ground {
 }
 
 #[tokio::test]
-async fn a_chat_turn_s_run_carries_its_room_its_round_and_the_message_it_answers() {
+async fn a_chat_send_s_run_carries_its_room_its_round_and_the_message_it_answers() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let machine = machine(home.path());
@@ -57,12 +57,12 @@ async fn a_chat_turn_s_run_carries_its_room_its_round_and_the_message_it_answers
     .await
     .unwrap();
 
-  // The turn goes nowhere on a machine with no herdr, and its run still stands and closes.
+  // The send goes nowhere on a machine with no herdr, and its run still stands and closes.
   let _ = sessions
-    .send_turn(Turn {
+    .send(Send {
       session: session.id.clone(),
       prompt: "hello".into(),
-      context: TurnContext {
+      context: SendContext {
         room: Some(RoomBlock {
           chat_id: -5,
           text: "the room's block".into(),
@@ -70,7 +70,7 @@ async fn a_chat_turn_s_run_carries_its_room_its_round_and_the_message_it_answers
         }),
         round: Some("round:-5:1000:1".into()),
         answers: vec![7, 9, 8],
-        ..TurnContext::default()
+        ..SendContext::default()
       },
     })
     .await;
@@ -95,8 +95,8 @@ async fn a_chat_turn_s_run_carries_its_room_its_round_and_the_message_it_answers
   assert!(run.work_unit.starts_with("chat:-5:"), "{}", run.work_unit);
   assert_eq!(run.chat_id, Some(-5));
   assert_eq!(run.round.as_deref(), Some("round:-5:1000:1"));
-  assert_eq!(run.message_id, Some(9), "the latest message the turn answers");
-  assert!(run.finished_at.is_some(), "the run closes as its turn ends");
+  assert_eq!(run.message_id, Some(9), "the latest message the send answers");
+  assert!(run.finished_at.is_some(), "the run closes as its send ends");
   assert!(run.outcome.is_some());
 }
 
@@ -206,7 +206,7 @@ async fn the_routes_answer_a_chat_run_by_its_room_and_round_and_its_lines_by_its
   assert_eq!(by_names["items"][0]["id"], id, "a run's names are its unit and its round");
 
   // The run's own line; a note the server's sweep may have added by now, where the test ran long enough for the
-  // sweep to find the run with no turn going, is the server's and is read past.
+  // sweep to find the run with no send going, is the server's and is read past.
   let lines_path = format!("/log-lines?runId={id}&agentName=chat-agent&kinds=tool");
   let (_, lines) = ask(port, token, reqwest::Method::GET, &lines_path, None).await;
 
@@ -239,8 +239,8 @@ async fn the_routes_answer_a_chat_run_by_its_room_and_round_and_its_lines_by_its
   );
 }
 
-// A run of a round opened at a second and closed with what its turn spent, where it reported anything.
-async fn spent_turn(
+// A run of a round opened at a second and closed with what its send spent, where it reported anything.
+async fn spent_send(
   scratch: &Scratch,
   unit: &str,
   round: &str,
@@ -296,7 +296,7 @@ fn spent(input_tokens: i64, output_tokens: i64) -> Option<run_ledger::Spent> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_round() {
+async fn every_send_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_round() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -305,19 +305,19 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
 
   std::fs::create_dir_all(&data).unwrap();
 
-  // The round's own turn and two questions of its draft process, one of them on a road that reported nothing,
-  // and another round's turn.
-  let first = spent_turn(&scratch, "chat:-5:1", "round:-5:1", now - 30_000, spent(1000, 50)).await;
-  spent_turn(&scratch, "chat:-5:2", "round:-5:1", now - 20_000, spent(200, 20)).await;
-  let silent = spent_turn(&scratch, "chat:-5:3", "round:-5:1", now - 10_000, None).await;
-  spent_turn(&scratch, "chat:-5:4", "round:-5:2", now - 5_000, spent(10, 1)).await;
+  // The round's own send and two questions of its draft process, one of them on a road that reported nothing,
+  // and another round's send.
+  let first = spent_send(&scratch, "chat:-5:1", "round:-5:1", now - 30_000, spent(1000, 50)).await;
+  spent_send(&scratch, "chat:-5:2", "round:-5:1", now - 20_000, spent(200, 20)).await;
+  let silent = spent_send(&scratch, "chat:-5:3", "round:-5:1", now - 10_000, None).await;
+  spent_send(&scratch, "chat:-5:4", "round:-5:2", now - 5_000, spent(10, 1)).await;
   // A road that reports no cache: its round still counts, the cache kinds none.
   let uncached = run_ledger::Spent {
     input_tokens: Some(5),
     output_tokens: Some(1),
     ..run_ledger::Spent::default()
   };
-  spent_turn(&scratch, "chat:-5:5", "round:-5:3", now - 4_000, Some(uncached)).await;
+  spent_send(&scratch, "chat:-5:5", "round:-5:3", now - 4_000, Some(uncached)).await;
 
   let read = run_ledger::read(scratch.db(), first).await.unwrap().unwrap();
 
@@ -328,9 +328,9 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
 
   assert_eq!(rounds.len(), 3, "{rounds:?}");
   assert_eq!(
-    (rounds[0].round.as_str(), rounds[0].turns),
+    (rounds[0].round.as_str(), rounds[0].sends),
     ("round:-5:1", 2),
-    "a silent turn is no part"
+    "a silent send is no part"
   );
   assert_eq!(rounds[0].spent.input_tokens, Some(1200));
   assert_eq!(rounds[0].spent.total(), 1200 + 70 + 200 + 20);
@@ -359,7 +359,7 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
 
   assert_eq!(status, 200, "{usage}");
   assert_eq!(groups.len(), 3, "{usage}");
-  assert_eq!((&groups[0]["key"], &groups[0]["turns"]), (&json!("round:-5:1"), &json!(2)));
+  assert_eq!((&groups[0]["key"], &groups[0]["sends"]), (&json!("round:-5:1"), &json!(2)));
   assert_eq!(groups[0]["tokens"], 1200 + 70 + 200 + 20);
   assert_eq!(groups[0]["outputTokens"], 70);
   assert_eq!((&groups[0]["unsplitJobs"], &groups[0]["unsplitTokens"]), (&json!(0), &json!(0)));
@@ -371,8 +371,8 @@ async fn every_turn_of_a_round_keeps_what_it_spent_and_the_usage_groups_it_by_ro
   );
 }
 
-// A supervisor's session whose program stands but never comes to rest: the turn waits for it before its words
-// go in, the state the program of a turn that never started was left in.
+// A supervisor's session whose program stands but never comes to rest: the send waits for it before its words
+// go in, the state the program of a send that never started was left in.
 struct Waiting {
   scratch: crate::support::common::Scratch,
   sessions: Arc<HerdrSessions>,
@@ -514,39 +514,39 @@ impl Waiting {
     }
   }
 
-  fn turn(&self) -> Turn {
-    Turn {
+  fn send(&self) -> Send {
+    Send {
       session: self.session.clone(),
       prompt: "hello".into(),
-      context: TurnContext {
+      context: SendContext {
         room: Some(RoomBlock {
           chat_id: -5,
           text: "the room's block".into(),
           mark: "[a]".into(),
         }),
         round: Some("round:-5:1000:1".into()),
-        ..TurnContext::default()
+        ..SendContext::default()
       },
     }
   }
 
-  // The turn sent and its run's name, once the turn stands.
+  // The send started and its run's name, once the send stands.
   async fn going(
     &self,
-  ) -> (tokio::task::JoinHandle<Result<agent_session::TurnEnd, agent_session::Fault>>, String) {
+  ) -> (tokio::task::JoinHandle<Result<agent_session::SendEnd, agent_session::Fault>>, String) {
     let sessions = self.sessions.clone();
-    let turn = self.turn();
-    let sent = tokio::spawn(async move { sessions.send_turn(turn).await });
+    let send = self.send();
+    let sent = tokio::spawn(async move { sessions.send(send).await });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
 
     loop {
-      if let Some(run) = self.sessions.turn_run(&self.session) {
+      if let Some(run) = self.sessions.session_run(&self.session) {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
 
         return (sent, run);
       }
 
-      assert!(std::time::Instant::now() < deadline, "the turn stands");
+      assert!(std::time::Instant::now() < deadline, "the send stands");
       tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
   }
@@ -580,7 +580,7 @@ async fn stopped_by_its_run_name(scope: Scope) {
 
   let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
     .await
-    .expect("the stop ends the turn")
+    .expect("the stop ends the send")
     .unwrap()
     .unwrap();
 
@@ -590,13 +590,13 @@ async fn stopped_by_its_run_name(scope: Scope) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_turn_of_a_room_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
+async fn a_chat_send_of_a_room_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
  {
   stopped_by_its_run_name(Scope::Room("-5".into())).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_turn_of_an_agent_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
+async fn a_chat_send_of_an_agent_session_stopped_by_its_run_name_before_its_program_comes_to_rest_ends_stopped()
  {
   stopped_by_its_run_name(Scope::Agent).await;
 }
@@ -630,7 +630,7 @@ async fn arbiter(taken: Arc<std::sync::atomic::AtomicBool>) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_turn_whose_card_was_taken_ends_failed_and_the_ledger_does_not_close_it_stopped() {
+async fn a_chat_send_whose_card_was_taken_ends_failed_and_the_ledger_does_not_close_it_stopped() {
   let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
   let waiting = Waiting::up(Scope::Room("-5".into()), Some(&arbiter(taken.clone()).await)).await;
   let (sent, run) = waiting.going().await;
@@ -643,13 +643,13 @@ async fn a_chat_turn_whose_card_was_taken_ends_failed_and_the_ledger_does_not_cl
     lent: false,
     context_tokens: None,
   };
-  let watching = agency_server::cards::watch_turn(&waiting.ground, &held, &run);
+  let watching = agency_server::cards::watch_run(&waiting.ground, &held, &run);
 
   taken.store(true, std::sync::atomic::Ordering::Release);
 
   let ended = tokio::time::timeout(std::time::Duration::from_secs(30), sent)
     .await
-    .expect("the taken card ends the turn")
+    .expect("the taken card ends the send")
     .unwrap()
     .unwrap();
 

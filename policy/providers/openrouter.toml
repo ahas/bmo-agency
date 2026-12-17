@@ -49,7 +49,7 @@ api = "https://openrouter.ai/api/v1"
 api_env = "BMO_OPENROUTER_API_URL"
 
 [cache]
-# The cache belongs to the upstream that actually took a turn, so its lifetime is read by that upstream's
+# The cache belongs to the upstream that actually took a send, so its lifetime is read by that upstream's
 # name as the gateway reports it, then by the longest model name an entry of it begins. Only lifetimes the
 # upstream itself publishes are written; an upstream missing here keeps nothing warm (docs/cache-fallback.md).
 upstreams = [
@@ -65,18 +65,18 @@ url = "https://openrouter.ai/api/v1/models"
 url_env = "BMO_OPENROUTER_LISTING_URL"
 
 [resident]
-# The keys typed into the pane of its standing program, Claude Code, that cut a working turn short
+# The keys typed into the pane of its standing program, Claude Code, that cut a working send short
 # (docs/agent-control.md, 「Stopping」).
 interrupt = ["escape"]
-# Its surface carries its own turns: put into Claude Code's transcript door and read back out of its record.
-turns = "endpoint"
-# Words put in while a turn works are taken into that turn.
-words_mid_turn = true
-# A conversation grown to its mark is handed over by a turn asking it for its note, which a new session
+# Its surface carries its own sends: put into Claude Code's transcript door and read back out of its record.
+sends = "endpoint"
+# Words put in while a send works are taken into that send.
+words_mid_send = true
+# A conversation grown to its mark is handed over by a send asking it for its note, which a new session
 # opens with.
 handover = "handoff"
-# A conversation's turn is watched for going nowhere and cut at the conversation limits.
-turn_limits = true
+# A conversation's send is watched for going nowhere and cut at the conversation limits.
+send_limits = true
 # No engine of its own holds a slot; every request goes to OpenRouter's API.
 waits_for_engine = false
 

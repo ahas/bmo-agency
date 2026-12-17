@@ -1,5 +1,5 @@
 //! What one line of a Claude Code program's record leaves in the run log (docs/run-records.md). A record's
-//! assistant and user lines are the stream's assistant and user events, so a turn read out of its record
+//! assistant and user lines are the stream's assistant and user events, so a send read out of its record
 //! is logged as a stream would be: what the run said and thought, each tool it called, and what each call
 //! handed back.
 

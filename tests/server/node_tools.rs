@@ -72,7 +72,7 @@ async fn issuing_ground(scratch: &Scratch, home: &Path) -> (Ground, Arc<Mutex<Ve
 
 // The record a chat run of `agent` is issued, as the standing-in tool host kept it.
 async fn issued_for(ground: &Ground, issued: &Arc<Mutex<Vec<Value>>>, agent: &'static str) -> Value {
-  let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+  let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);
 
   agency_server::lines::token::issue_for_run(ground, "chat", agent, "/tmp", &env, None, u64::MAX)
     .await

@@ -1297,8 +1297,8 @@ async fn through_litellm_a_runs_long_tools_reach_the_backend_and_each_requests_c
   let world = World::new(&echo).await.on_litellm().start().await;
   world.serving_within(None, wait_bound()).await;
 
-  // A turn that called the shell and carries its result back, as Claude Code sends one.
-  let turn = json!({
+  // A send that called the shell and carries its result back, as Claude Code sends one.
+  let send = json!({
     "model": "echo",
     "max_tokens": 64,
     "tools": [{ "name": "Bash", "description": "Runs a command.", "input_schema": { "type": "object", "properties": { "command": { "type": "string" } } } }],
@@ -1318,9 +1318,9 @@ async fn through_litellm_a_runs_long_tools_reach_the_backend_and_each_requests_c
 
   let mut named = asked(Some("Bash,Agent,Task,WebFetch,WebSearch"));
   named.extend([("x-bmo-run", "run-a"), ("x-claude-code-session-id", "session-a")]);
-  let (status, _, body) = world.ask("POST", "/v1/messages", &named, &turn).await;
+  let (status, _, body) = world.ask("POST", "/v1/messages", &named, &send).await;
   assert_eq!(status, 200, "{body}\n{}", world.said());
-  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(None), &turn).await;
+  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(None), &send).await;
   assert_eq!(status, 200, "{body}");
 
   let seen = seen.lock().unwrap().clone();
@@ -1363,7 +1363,7 @@ async fn through_litellm_a_runs_thinking_budget_reaches_the_backend() {
   let world = World::new(&echo).await.on_litellm().start().await;
   world.serving_within(None, wait_bound()).await;
 
-  let turn = json!({
+  let send = json!({
     "model": "echo",
     "max_tokens": 64,
     "thinking": { "type": "adaptive" },
@@ -1377,9 +1377,9 @@ async fn through_litellm_a_runs_thinking_budget_reaches_the_backend() {
     headers
   };
 
-  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(Some("32000")), &turn).await;
+  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(Some("32000")), &send).await;
   assert_eq!(status, 200, "{body}\n{}", world.said());
-  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(None), &turn).await;
+  let (status, _, body) = world.ask("POST", "/v1/messages", &asked(None), &send).await;
   assert_eq!(status, 200, "{body}");
 
   let seen = seen.lock().unwrap().clone();

@@ -1,5 +1,5 @@
-//! The shell commands a turn runs alongside itself (docs/agent-control.md, 「A command runs alongside the
-//! turn」; docs/live-claude-guard.md, 「The same hook sends the commands that run alongside into the
+//! The shell commands a send runs alongside itself (docs/agent-control.md, 「A command runs alongside the
+//! send」; docs/live-claude-guard.md, 「The same hook sends the commands that run alongside into the
 //! background」): whether the command an agent is about to run is one the hook sends into the background as it
 //! is written, by the words the owner's list in `policy/alongside-commands.toml` holds.
 
@@ -10,7 +10,7 @@ use super::shell::{program_of, shell_script, split, unquoted};
 /// How deep into a command's own scripts and substitutions the reading goes, as the shell habits read it.
 const DEEPEST: usize = 3;
 
-/// Whether this shell line names a command that runs alongside the turn that started it: one command of it, or
+/// Whether this shell line names a command that runs alongside the send that started it: one command of it, or
 /// of a script or a substitution it starts, holds the words of one of the list's entries, and holds none of the
 /// entries that answer at once.
 pub fn runs_alongside(line: &str) -> bool {

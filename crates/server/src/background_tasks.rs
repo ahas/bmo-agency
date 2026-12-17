@@ -1,6 +1,6 @@
 //! One task of a supervisor's background work, stopped or read on its own (docs/api.md, 「background-work」;
 //! docs/agent-control.md, 「Background work on a line that carries it apart」): a stop goes through the ending a
-//! turn's stop uses, and what a task wrote is read back from the end of its own file.
+//! send's stop uses, and what a task wrote is read back from the end of its own file.
 
 use std::path::{Path, PathBuf};
 
@@ -20,8 +20,8 @@ use crate::watches::background_work::{
 pub enum StopRefused {
   /// No place's program runs a task of the id.
   NotFound,
-  /// The stop would end the program while agency carries a turn of the agent in it.
-  TurnWorking(String),
+  /// The stop would end the program while agency carries a send of the agent in it.
+  RunWorking(String),
 }
 
 /// What a stop of `target` takes, of the tasks its place's program still runs, and whether it ends the program
@@ -46,9 +46,9 @@ pub fn stop_takes(target: &Task, on_node: bool, mut running: Vec<Task>) -> (Vec<
   (running, true)
 }
 
-/// Whether agency carries a turn in the program standing in `place` now: a run of its own the place names still
-/// open, the room's turn among them, which the door writes into the place's run record as it begins it.
-pub fn carries_turn(place: &Place) -> bool {
+/// Whether agency carries a send in the program standing in `place` now: a run of its own the place names still
+/// open, the room's send among them, which the door writes into the place's run record as it begins it.
+pub fn carries_send(place: &Place) -> bool {
   read_run(&place.path).is_some_and(|run| !run.person && run.ended_at.is_none())
 }
 
@@ -65,8 +65,8 @@ pub async fn stop_task(
   let (taken, whole_program) =
     stop_takes(&found.task, found.place.node().is_some(), running_tasks(&found.place));
 
-  if whole_program && carries_turn(&found.place) {
-    return Err(StopRefused::TurnWorking(found.agent));
+  if whole_program && carries_send(&found.place) {
+    return Err(StopRefused::RunWorking(found.agent));
   }
 
   let ids: Vec<String> = taken.iter().map(|task| task.launch.task.clone()).collect();

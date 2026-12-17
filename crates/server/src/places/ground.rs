@@ -212,7 +212,7 @@ impl AgentRow {
     Ok(rows)
   }
 
-  /// Every supervisor: the only rows whose program stands between turns.
+  /// Every supervisor: the only rows whose program stands between sends.
   pub async fn standing(db: &DatabaseConnection) -> Result<Vec<Self>, Refusal> {
     let rows = all(db, &format!(r#"{SUPERVISOR_SELECT} ORDER BY s."name""#), vec![]).await?;
     let mut placed = Vec::new();
@@ -284,18 +284,18 @@ pub struct Ground {
   pub herdr: Option<Herdr>,
   pub source: PathBuf,
   /// The thrown-away sessions a pickup carries across this process's start, by their id: each stands until
-  /// its turn's end is handed back, and its state answers by id meanwhile (docs/sessions.md, 「A restart
+  /// its send's end is handed back, and its state answers by id meanwhile (docs/sessions.md, 「A restart
   /// hands the session over」).
   pub carried: Arc<Mutex<BTreeMap<SessionId, (String, Apart)>>>,
-  /// What every session's turns have written, the turns this process sent and those it picked up at its
-  /// start alike, read by the progress read (docs/api.md, 「sessions」).
+  /// What every session's sends have written, the sends this process sent and those it picked up at its
+  /// start alike, read by the output read (docs/api.md, 「sessions」).
   pub outputs: Arc<crate::session_output::Outputs>,
-  /// The turns standing under their callers' keys, and the keyed turns' ends kept (docs/api.md,
+  /// The sends standing under their callers' keys, and the keyed sends' ends kept (docs/api.md,
   /// 「sessions」).
-  pub turn_keys: Arc<crate::turn_keys::TurnKeys>,
+  pub send_keys: Arc<crate::send_keys::SendKeys>,
   /// Whether the server drains on its stop (docs/sessions.md, 「A restart hands the session over」).
   pub drain: crate::drain::Drain,
-  /// The session contract the server carries over these places, once it stands: a job whose picked-up turn
+  /// The session contract the server carries over these places, once it stands: a job whose picked-up send
   /// ended on its road unable to serve goes on through it (docs/sessions.md, 「A restart hands the session
   /// over」).
   pub sessions: crate::herdr_backend::SessionsStand,
@@ -358,7 +358,7 @@ impl Ground {
       source: trees.source_root(),
       carried: Arc::default(),
       outputs: Arc::default(),
-      turn_keys: Arc::default(),
+      send_keys: Arc::default(),
       drain: crate::drain::Drain::default(),
       sessions: crate::herdr_backend::SessionsStand::default(),
       road_wait: None,
@@ -533,7 +533,7 @@ impl Ground {
   /// A head pane's command: `pane-head` under a loop that starts it again wherever it ends but on the one
   /// exit it obeys, under the agent's mark. The loop keeps no count of its own: a program the bot ends to
   /// stand another, or a view giving way, ends the head as a crash does, and a loop that stopped on a count
-  /// would take the pane, and the workspace whose one pane it is, from a session still taking turns. How
+  /// would take the pane, and the workspace whose one pane it is, from a session still taking sends. How
   /// often a program starts again is the agent host's bound (docs/agent-control.md, 「One standing pane per
   /// agent」). The pause between tries is a second, or the seconds `BMO_HEAD_PAUSE` names. A death is reported to
   /// the server under agency's key, and once more under the control token where the server refuses the key 401 or
@@ -671,5 +671,5 @@ impl Ground {
 /// How long a call to a node's herdr is waited on before it is answered as herdr silent (docs/work-nodes.md,
 /// 「When a node drops」).
 pub fn node_herdr_ceiling() -> std::time::Duration {
-  std::time::Duration::from_millis(policy::resident_turn::RESIDENT_TURN.node_herdr_ceiling_ms)
+  std::time::Duration::from_millis(policy::resident_run::RESIDENT_RUN.node_herdr_ceiling_ms)
 }

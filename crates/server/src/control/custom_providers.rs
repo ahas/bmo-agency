@@ -475,7 +475,7 @@ impl<C: ConnectionTrait> Change<'_, C> {
   // address at the same address as one of the provider's is taken in by it, so one engine is never two addresses
   // of one model; a model's own address under the joined label is refused.
   async fn lay(&mut self, custom: &Custom) -> Result<(), Fault> {
-    // Where sessions were placed on the addresses laid before, so laying them again moves no session's turn.
+    // Where sessions were placed on the addresses laid before, so laying them again moves no session's send.
     let placed: Vec<(String, String, Option<i64>, i64)> = all(
       self.db,
       "SELECT registration, node, placed_at, placed_weight FROM registered_model_addresses WHERE provider = $1",

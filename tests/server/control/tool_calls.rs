@@ -143,8 +143,8 @@ async fn a_tool_is_called_under_a_worker_session_issued_for_the_run_and_taken_ba
   assert_eq!(record["labels"]["role"], json!("coder"));
   assert_eq!(record["labels"]["checkout"], json!("/tmp/checkout"));
   assert_eq!(record["variables"]["BMO_RUN_NAME"], json!("job-77"));
-  assert_eq!(record["variables"]["BMO_TURN_AGENT"], json!("pipeline-worker"));
-  assert_eq!(record["variables"]["BMO_TURN_ROLE"], json!("coder"));
+  assert_eq!(record["variables"]["BMO_RUN_AGENT"], json!("pipeline-worker"));
+  assert_eq!(record["variables"]["BMO_RUN_ROLE"], json!("coder"));
   assert_eq!(
     kept.called,
     vec![(

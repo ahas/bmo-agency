@@ -7,7 +7,7 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct ToolClock {
   pub call: CallClock,
-  pub turn: TurnClock,
+  pub send: SendClock,
   pub round: RoundClock,
   pub stall: StallClock,
   pub chat: ChatClock,
@@ -25,11 +25,11 @@ pub struct CallClock {
   pub look_seconds: u64,
   /// How long a call with no process of its own may run before it is cut.
   pub in_process_seconds: u64,
-  /// After such a call is cut, how long it may still stand unanswered before the turn is ended.
+  /// After such a call is cut, how long it may still stand unanswered before the send is ended.
   pub in_process_grace_seconds: u64,
-  /// The words put into the working turn when such a call is cut.
+  /// The words put into the working send when such a call is cut.
   pub in_process_cut: String,
-  /// Why a job's turn was cut at the grace after a cut call did not take the words.
+  /// Why a job's send was cut at the grace after a cut call did not take the words.
   pub in_process_grace_cut: String,
   /// When the first still-running line is written for a call.
   pub log_after_seconds: u64,
@@ -72,7 +72,7 @@ pub struct SilentCallClock {
   /// What such an ask says where the command's silence counts from the job's own work it waited on; the marks
   /// of `what`, `{awaited}` and `{log}`.
   pub what_background_awaited: String,
-  /// The words put into the working turn when the supervisor cuts such a call; `{tool}`, `{seconds}` and
+  /// The words put into the working send when the supervisor cuts such a call; `{tool}`, `{seconds}` and
   /// `{why}` are filled.
   pub cut: String,
   /// The words put into a program resting on the background command its round waits on when the supervisor
@@ -87,20 +87,20 @@ pub struct SilentCallClock {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TurnClock {
-  /// A job turn past this clock is cut and its item released.
+pub struct SendClock {
+  /// A job send past this clock is cut and its item released.
   pub bound_minutes: u64,
-  /// Why a job's turn was cut at its bound; `{minutes}` is the bound in minutes.
+  /// Why a job's send was cut at its bound; `{minutes}` is the bound in minutes.
   pub cut: String,
 }
 
-/// A round that waits on a background task's notice that never opens a turn wakes its own program with
+/// A round that waits on a background task's notice that never opens a send wakes its own program with
 /// agency's words and then ends it, so a session that will not take its notice up cannot keep a job open
 /// (docs/agent-control.md, 「What a round owes, read off the record」).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoundClock {
-  /// How long the program may rest on a record that writes nothing new with a turn still coming before it is
+  /// How long the program may rest on a record that writes nothing new with a send still coming before it is
   /// woken with agency's own words.
   pub wake_after_seconds: u64,
   /// How long a woken session may write nothing before it is ended.
@@ -116,30 +116,30 @@ pub struct RoundClock {
   pub failing_words: String,
 }
 
-/// A job's turn that has made no progress for its span is told to its item's orderer, never cut
+/// A job's send that has made no progress for its span is told to its item's orderer, never cut
 /// (docs/agent-control.md, 「A run's tool calls are held to a clock」).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StallClock {
-  /// How long a job's turn may make no progress before it is told.
+  /// How long a job's send may make no progress before it is told.
   pub after_seconds: u64,
-  /// How many of the turn's own last lines, and of a call's last output lines, a new one is compared with.
+  /// How many of the send's own last lines, and of a call's last output lines, a new one is compared with.
   pub recent: usize,
   /// How many last lines of what a call waits on the notice carries.
   pub lines: usize,
   /// How many characters of a call's command and of each of its lines the notice carries.
   pub chars: usize,
-  /// How many tool calls in a row, each the same call answered the same, before words are put into the turn.
+  /// How many tool calls in a row, each the same call answered the same, before words are put into the send.
   pub repeat_say: usize,
-  /// The words put into the turn then: `{count}`.
+  /// The words put into the send then: `{count}`.
   pub repeat_words: String,
-  /// How many such calls in a row end a job's turn and stop the job.
+  /// How many such calls in a row end a job's send and stop the job.
   pub repeat_stop: usize,
   /// Why the job stopped then, its end's reason told to its orderer: `{count}`.
   pub repeat_stop_why: String,
 }
 
-/// The words put into a chat's working turn where the clock acts on its calls, each as the one line the chat page
+/// The words put into a chat's working send where the clock acts on its calls, each as the one line the chat page
 /// reads under the session tag.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -152,7 +152,7 @@ pub struct ChatClock {
   pub cut_background: String,
   /// A call was made again and again; `{count}` is filled.
   pub repeat_words: String,
-  /// The notice of the turn's background work never went into a turn of the session.
+  /// The notice of the send's background work never went into a send of the session.
   pub wake_words: String,
   /// A background command's own log keeps reporting failures; `{command}`, `{minutes}`, `{failed}`, `{passed}` and
   /// `{log}` are filled.

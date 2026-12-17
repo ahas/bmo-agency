@@ -7,7 +7,7 @@ switch warms or stops everything at once. The general rule is the schedule libra
 nothing outside themselves, which agency and any other repository that keeps prefixes warm build on
 (`docs/api.md`, 「Calls agency makes」). Agency's own schedule stands in the server's keepalive module and
 calls it; the ping itself goes into the supervisor's program (`docs/agent-control.md`, 「The keepalive ping
-goes into the same program as the turns」).
+goes into the same program as the sends」).
 
 ## The general rule
 
@@ -77,7 +77,7 @@ its own. Every moment and span is in epoch milliseconds.
   pinged.
 - **Its record:** the session's last answer as its last use — a run's or a ping's, since a ping that answers
   is written as the session's last answer.
-- **A ping is one turn of the keepalive's word into the kept session** (`policy/keepalive.toml`), holding no
+- **A ping is one send of the keepalive's word into the kept session** (`policy/keepalive.toml`), holding no
   slot of the role. A role's session is pinged on the command its run went out on, in a pane of its own,
   the session held while the ping goes so no run resumes it meanwhile. A ping that answers leaves the
   session valid from that moment; one that does not leaves the session as it stood.
@@ -95,16 +95,16 @@ The keepalive judges each supervisor by the general rule with clocks and a recor
 - **Its clocks:** the provider's idle stretch, the lifetime the provider publishes for the model the
   supervisor stands on, the margin taken off a lifetime wherever agency counts one (`policy/pool-warm.toml`),
   failures that do not touch, and no idle override. A provider whose lifetime leaves nothing after the margin is treated as one that publishes none.
-- **Its record:** the supervisor's last turn as its last use, and its last answered ping as its last warmed
+- **Its record:** the supervisor's last send as its last use, and its last answered ping as its last warmed
   answer, so a restart never pings a supervisor twice inside its stretch.
-- **A ping that finds a turn working is skipped:** that turn is keeping the prefix warm itself.
+- **A ping that finds a send working is skipped:** that send is keeping the prefix warm itself.
 
 ## Whether a ping goes
 
 - **The supervisor's switch for the provider it stands on is read again before each ping,** so one thrown during
   a long pass holds from the next ping on.
 - **A provider that cannot answer now is not warmed** — off, its credential gone, its balance spent, every login
-  it holds closed — since no turn goes out on it until it can.
+  it holds closed — since no send goes out on it until it can.
 - **Claude Code's accounts:** a ping goes out on the login the supervisor's session was opened under; an account
   that is off or resting is not pinged and its prefixes are left to cool, and an endpoint account is never
   pinged, since its endpoint keeps its own cache and a ping would only be a paid request

@@ -13,7 +13,7 @@ run = ["relay-tool"]
 namespace = "bmo"
 name = "relay"
 title = "Relay to another person's BMO"
-description = "Hand a line to another person's BMO, in the room you name or the turn's own, recorded for both sides."
+description = "Hand a line to another person's BMO, in the room you name or the send's own, recorded for both sides."
 input = "relay.json"
 manual = "manual.md"
 hints = { open_world = true }

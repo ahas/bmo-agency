@@ -8,7 +8,7 @@ roads, as registered models.
   agency's, the registry's, offers on every line. A registration is the whole declaration
   of such a model: one is added, changed and removed with no commit and no deployment, and no model,
   address, window or answer size of one is written in the code.
-  - A run with tools — a supervisor's turn, a role's run — is Claude Code pointed at agency's gateway
+  - A run with tools — a supervisor's send, a role's run — is Claude Code pointed at agency's gateway
     under the registration's name (「How requests go」 below).
   - A request with no tools — a translation's part — is one request to the gateway's chat completions
     path under the same name, asked in the agent's host (「A request with no tools」 below).
@@ -64,16 +64,15 @@ never the model's name.
   confirming and reporting, and the context management stay, since the program needs them to run; so
   does the program's own opening line, which the identity layer the rules carry answers. Another prompt
   chosen in its place — one written for another harness — is handed the same way.
-- **On the chat line it is the supervisor whose turn it is.** A round of the window shape on a registered
+- **On the chat line it is the supervisor whose send it is.** A round of the window shape on a registered
   model is handed that supervisor's system prompt exactly as it is, with nothing of a worker's in it.
-- **A turn of the pieces shape,** on the chat line, is given its own system prompt: its base prompt, then
+- **A send of the pieces shape,** on the chat line, is given its own system prompt: its base prompt, then
   the layers after it (`docs/prompt-layers.md`) — the platform's rules where the supervisor is of no account
   or serves the platform, its organisation's instructions, the pieces role whole and its persona — in place of a
-  harness's own prompt (`docs/supervisors.md`, 「What a
-  turn is given」). Nothing of the window shape's documents or of the worker's rules is among them.
+  harness's own prompt (`docs/supervisors.md`, 「What a send is given」). Nothing of the window shape's documents or of the worker's rules is among them.
 - **The rule against destroying the system is on every line that acts,** since every agent that acts is
   given the self-preservation rule (`prompts/rules/self-preservation.md`): the worker and chat lines,
-  a pieces-shaped turn's prompt after its base prompt. The platform's own parts it protects are named in the
+  a pieces-shaped send's prompt after its base prompt. The platform's own parts it protects are named in the
   platform's `prompts/platform/preservation.md`, which the worker line's runs of the platform's own and the
   supervisors of no account or serving the platform carry beside it.
 - **A repository's rules follow the path, not the model:** a run in a repository's support worktree is
@@ -90,8 +89,8 @@ never the model's name.
   registration, and the entry's thinking overrides it where it names one (`docs/provider-order.md`,
   「Effort and thinking」). A registered model takes no effort level.
 - **Each run samples by its own settings:** a job on a repository's pinned registration by the
-  repository's sampling (「A repository pinned to a registration」 below), a supervisor's pieces-shaped turn by its
-  generation settings (`docs/supervisors.md`, 「Its generation settings」); a run that names none — a turn of
+  repository's sampling (「A repository pinned to a registration」 below), a supervisor's pieces-shaped send by its
+  generation settings (`docs/supervisors.md`, 「Its generation settings」); a run that names none — a send of
   the window shape among them — leaves the engine's defaults to hold.
 - **The model behind a registration is the engine's, and the engine's model is a catalogue entry.** The
   deployment's own engine serves the file its placement names — an entry of the model catalogue
@@ -161,10 +160,10 @@ never the model's name.
 - **Whether it is a reranker:** `reranker`, on or off, off unless named. A registration marked as one is served
   on the gateway's rerank route (「A reranker」 below).
 - **Its most runs at once:** `mostRuns`, a whole number from 1, or none, which means no number of its own. It is
-  how many turns its engine serves at once, and it holds work back in three places, none of which ends a run.
-  Each counts turns going out on the model, never jobs that merely stand: a job under review, resting on its
-  own background work or in a shell command of its turn counts for none, and a job whose item's close merged its
-  commit counts while its turn is on the model, though it holds no seat of its agent (`docs/role-agents.md`, 「When an agent
+  how many sends its engine serves at once, and it holds work back in three places, none of which ends a run.
+  Each counts sends going out on the model, never jobs that merely stand: a job under review, resting on its
+  own background work or in a shell command of its send counts for none, and a job whose item's close merged its
+  commit counts while its send is on the model, though it holds no seat of its agent (`docs/role-agents.md`, 「When an agent
   is busy」).
   Where it names none and every address names a most, the addresses' mosts added up stand as its most here,
   and where both stand, the fewer (`docs/providers.md`, 「One model at several addresses」).
@@ -185,7 +184,7 @@ never the model's name.
   cap still counts. A registration of two seats or fewer carries no subagent of its own: its main lane and
   one delegated request fill it, so a run seated on it is denied every subagent type the program's own
   launcher names, at the line's making (「What a line carries」 in `docs/launch-lines.md`) — the queue seats
-  the job for its work, not for a crowd of delegated requests that would leave its own turn waiting. One
+  the job for its work, not for a crowd of delegated requests that would leave its own send waiting. One
   naming no number of seats carries whatever its line allows.
 - **Its languages:** the languages a run on it writes a result for a person in, each by its English name,
   or none, which means every language. The owner names them for a model whose supported languages lack
@@ -373,15 +372,14 @@ never the model's name.
   ones the master reports standing, each with the address callers reach it at and the file its key is
   read from, and the context window the engine opened its model with, as the engine's own deployment
   reports them; whether they keep role files is the registration's.
-- **Every run on it asks a demand first:** a supervisor's turn, a role's run — a translation's request among
+- **Every run on it asks a demand first:** a supervisor's send, a role's run — a translation's request among
   them — alike ask the master for one card of the card service, with the
   session's key as the work it continues and agency's holder as the demand's shown reference. A run that
-  opens a new session chooses the session's id before it asks and asks under it, so the session's first
-  turn is granted under the key its later turns ask with. A request at
+  opens a new session chooses the session's id before it asks and asks under it, so the session's first send is granted under the key its later sends ask with. A request at
   the gateway's door on a registration with no instance standing asks one too (「The gateway」 below). A
   caller that holds a granted demand of its own hands its id in with its slot or session request, and no
   other is asked for that run. A session started on a slot whose lease holds a demand stands on that demand
-  the same way, so a run holds one card however many turns it takes. A translation shares one with those out
+  the same way, so a run holds one card however many sends it takes. A translation shares one with those out
   beside it (below).
 - **The run goes where the demand is granted,** sized to the window the instance on the granted card opened
   (「The context window」 above). A new session is placed on the card granted; a resumed
@@ -390,35 +388,34 @@ never the model's name.
   failed to start there (the arbiter's `docs/placement.md`, 「Demands」); on another card it is computed
   from its first token. The run names the card's entry,
   `<name>@<node>`, once the gateway serves it, an engine the grant started being taken into the gateway's
-  table on the launcher's next beat. A program standing with nothing put in, a supervisor's between its
-  turns, names the registration alone.
+  table on the launcher's next beat. A program standing with nothing put in, a supervisor's between its sends, names the registration alone.
 - **A run waits for its grant however long it takes,** the master's answer saying why — the engine
   starting, every card in use, a bench or a claim. Each reason is written into the run's log as it changes,
-  and the turn the run goes out for carries the wait as its typed state: its `waiting`, a card wait of the
-  card service with the master's reason, on the turn's read and in `turn.changed` as it begins, changes and
+  and the send the run goes out for carries the wait as its typed state: its `waiting`, a card wait of the
+  card service with the master's reason, on the send's read and in `session.changed` as it begins, changes and
   clears on the grant (`docs/api.md`, 「sessions」), so the receiver shows it on the room's working line. A
-  supervisor's turn waits so as it waits for an engine a job holds (`docs/supervisors.md`, 「The engine it
-  shares」); a job's turn waits so as its job's `heldFor`, told to the item's orderer once
+  supervisor's run waits so as it waits for an engine a job holds (`docs/supervisors.md`, 「The engine it
+  shares」); a job's run waits so as its job's `heldFor`, told to the item's orderer once
   (`docs/api.md`, 「assignments and jobs」); a role's run waits for its grant as it waits for its slot
   (`docs/role-slots.md`, 「On a registration the arbiter stands」). Agency adds no clock to that wait. A stop ends it: a run whose cancellation stands over its
-  name — the interrupt of the turn it goes out for — gives back the demand it asked and goes out on nothing.
+  name — the interrupt of the send it goes out for — gives back the demand it asked and goes out on nothing.
 - **A demand's rank and pool are the caller's settings, handed on as they are** (the arbiter's
   `docs/placement.md`, 「A demand's rank」, 「A pool」). A caller names them on its slot or session ask
   (`docs/api.md`, 「sessions」); where it names no rank, the demand is asked at the rank of the supervisor the
-  run is for: the supervisor whose turn it is, the one that asked the run's slot (its `askedBy`) or that a session
+  run is for: the supervisor whose send it is, the one that asked the run's slot (its `askedBy`) or that a session
   started with no slot names as `askedBy`, or the one that ordered the job. Work asked within a run takes the run's rank and pool from the master.
 - **The supervisor that ordered a job** is found from the job's item by the one resolver of its orderer
   (`docs/agent-control.md`, 「An item's change is told to its orderer」), which answers a room: the run ledger then
-  names the supervisors whose turns went into that room. Exactly one names that supervisor. None, or more than
+  names the supervisors whose sends went into that room. Exactly one names that supervisor. None, or more than
   one, or a job service that cannot be read, is no answer: the job asks at the default rank, and the server's
   log says why. Agency does not guess between supervisors of one room.
-- **The demand is held for the run's turn and given back at its end.** The card can be taken from it by a
-  bench or a claim, which stops the engine as the arbiter's lower tiers always have: the turn's request in hand is
+- **The demand is held for the run's send and given back at its end.** The card can be taken from it by a
+  bench or a claim, which stops the engine as the arbiter's lower tiers always have: the send's request in hand is
   then cut, and its next request waits for its demand to be granted again. A demand of a better rank can take it
-  too, stopping the engine only where it wants the other one, so nothing else would cut the turn: agency watches the
-  demand of every turn in flight, its answer held open with the master's `watch`, and once a better rank has taken
-  the card the turn is stopped as an interrupt stops it and ends `card-taken` (`docs/api.md`, 「sessions」). Its
-  session's next turn waits for its demand to be granted again; asking the turn again is its caller's. A demand whose run
+  too, stopping the engine only where it wants the other one, so nothing else would cut the send: agency watches the
+  demand of every send in flight, its answer held open with the master's `watch`, and once a better rank has taken
+  the card the send is stopped as an interrupt stops it and ends `card-taken` (`docs/api.md`, 「sessions」). Its
+  session's next run waits for its demand to be granted again; asking the send again is its caller's. A demand whose run
   has ended without giving it back is given back by agency at its start and with its lease: every demand
   agency asks is kept in the store's `card_demands` with its holder, the slot's lease where one holds it
   and the demand it was asked within, until it is given back; the server gives back every demand kept
@@ -683,7 +680,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   any registration ends, or for the seconds the engine's `retry-after` names, held to the policy's most
   (`policy/gateway.toml`, `busy_most_seconds`), or the policy's own span where it names none
   (`busy_again_seconds`), then stands at the end of its line again and is sent once more, as often as the
-  engine answers busy and for as long as its caller waits. So a run's turn never ends on its engine being busy.
+  engine answers busy and for as long as its caller waits. So a run's send never ends on its engine being busy.
   A 429 to any other request, one naming a member of a provider's road among them, is handed back as it
   came, since that is the provider's own limit, which the road judgement reads.
 - **Where its callers find it:** every caller — a run with tools and a request with none alike — reads
@@ -817,7 +814,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   stopped counts as broken, and this is the one judgement of time the platform makes on a request. It
   judges whether the peer is alive, not how long the work may take: a stream that has stopped sending will
   never answer, and a backend that answered `200` and then sent nothing, its connection kept alive, would
-  otherwise hold the turn with no event to end on.
+  otherwise hold the send with no event to end on.
   - What is watched: an answer the child streams, told by its content type `text/event-stream`, from its
     headers on — the wait for its first byte and every gap between two bytes. The wait for the headers is
     not watched, since a node sends none until it has read the whole prompt. A non-streamed answer has no
@@ -848,7 +845,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   as it serves, is held for the session its request names, with the registration and the moment it began
   to wait, until it is let in or its caller goes.
   - `GET /gateway/waits/{session}` behind the gateway's key answers that wait as `model` and `since`, or 404
-    where the session's request waits on nothing. A supervisor's turn reads it to say it waits for
+    where the session's request waits on nothing. A supervisor's send reads it to say it waits for
     `server-concurrency` (`docs/api.md`, 「sessions」).
 - **What holds for every entry:**
   - An OpenAI-compatible backend is asked at its chat completions path; left to itself the gateway asks
@@ -857,7 +854,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     that asked reads the failure.
   - Thinking off where a request names nothing, and a request that names `enable_thinking` in
     `chat_template_kwargs` — a request with no tools', as its run says — is asked as it named it. Left to
-    the template's own default a model may think for minutes even on a turn that asked for none, so the
+    the template's own default a model may think for minutes even on a send that asked for none, so the
     default is never the template's.
   - **The caller decides thinking on the Messages path, and the gateway carries it.** LiteLLM translates
     a Messages request's `thinking` into an OpenAI reasoning effort the template does not read, so a hook
@@ -869,7 +866,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   - **The system prompt passes as it stands.** What a run is told is composed before the program starts
     — its line's prompt, or the agent's base prompt with its rules (`docs/base-prompts.md`) — and no hook
     reads or rewrites it.
-  - **A system turn inside the conversation is folded into the person's turn beside it.** Claude Code
+  - **A system message inside the conversation is folded into the person's turn beside it.** Claude Code
     sends some of what it tells a run as system-role messages among the conversation's own, and LiteLLM
     turns each into a user message, since a backend's chat template takes a system message only at the
     head; standing after the person's words, such a message is the last thing the model reads, and a
@@ -880,7 +877,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     own turning. The hook reads nothing but the request's own order, so the conversation sent again on
     the next request is folded the same way and the engine finds the state it saved. A prompt-cache breakpoint
     Claude Code set on a folded message's text stays on the block it becomes, since the program marks the
-    conversation's last message, often a system turn, and a backend that caches by breakpoints, the
+    conversation's last message, often a system message, and a backend that caches by breakpoints, the
     Anthropic API among them, caches nothing past the system prompt without it.
   - **A run's sampling settings are carried from a header into the request.** Claude Code has no word for
     most of what the backend samples with, so a run that names sampling settings sends them on every
@@ -1070,8 +1067,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   provider or model is tried (`docs/provider-order.md`, 「A road that fails」, `docs/cache-fallback.md`,
   「A run goes out on one road's account」).
 - **A registration that answers it cannot serve now holds the job.** A 5xx from its gateway, a service bench's
-  503 among them, or a refused connection is the registration's answer for the turn, whether the turn's own
-  request met it or the gateway's model list agency reads before the turn goes out did, as while the gateway
+  503 among them, or a refused connection is the registration's answer for the send, whether the send's own
+  request met it or the gateway's model list agency reads before the send goes out did, as while the gateway
   restarts: the job waits on its road, its `heldFor` naming the answer, until the block that answer wrote
   opens, and goes out again keeping the session it had; nothing moves to another registration or provider. An answer that names when it can
   serve again, the arbiter's refusal with its `retry_after_s` among them, closes the registration until then for
@@ -1082,7 +1079,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   fails.
 - **A provider the owner switched off** answers on no road, and a job on a pin to one of its registrations
   waits.
-- **A job's turn goes out on one road** and is never moved to another.
+- **A job's send goes out on one road** and is never moved to another.
 
 ### The registry on a road
 
@@ -1108,7 +1105,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   message the caller's input. Nothing of a conversation goes with it — no persona, no room context, no
   supervisor's settings — and it joins no conversation on the same registration.
 - **An engine with one slot answers one request at a time,** shared by everything on it — supervisors'
-  turns, roles' runs and every request with no tools. A request waits behind whatever holds the slot, a
+  sends, roles' runs and every request with no tools. A request waits behind whatever holds the slot, a
   long answer being written holds it for minutes, and a request that takes the slot from a conversation
   leaves the front to save that conversation's state and load it back on its next request. The engine
   stays up between requests; one that finds it stopped waits for its start.
@@ -1128,9 +1125,9 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   tools and wherever the session reported none). The room screen's context chip reads it.
 - **What a registration reports:** the chat completions path answers with its token usage, and that is
   kept.
-- **A supervisor's turn is a line,** under its supervisor, with the room and the last message the turn
-  read, so a turn's figures are read from one record. A second asking the round makes of itself is a line
-  the same way, under the name of the kind of second asking it is. A turn whose call failed still writes
+- **A supervisor's send is a line,** under its supervisor, with the room and the last message the send
+  read, so a send's figures are read from one record. A second asking the round makes of itself is a line
+  the same way, under the name of the kind of second asking it is. A send whose call failed still writes
   its line, with the outcome error and no tokens.
 - **The round and the run:** a line written inside a round of a room's session names that round, so
   everything one answer cost is read by that name, and names the run its log lines are kept under; a line
@@ -1162,7 +1159,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
 - **Estimating input tokens from characters:** a non-ASCII character counts as 0.8 tokens, an ASCII
   character as 0.3, which comes out slightly above what the service actually counts, so nothing overruns
   from an underestimate.
-- **Which answer size:** for a request with no tools, the size its run names; for a supervisor's turn or a
+- **Which answer size:** for a request with no tools, the size its run names; for a supervisor's send or a
   role's run, the answer ceiling its order's entry names on the registry's provider; and if nobody chose,
   a floor for a request with no tools and a larger floor for the rest.
 - **Fitting the context:** if the slot is larger than what remains of the context it shrinks to what
@@ -1179,8 +1176,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
 
 ### What does not split
 
-- **Runs with tools** (a supervisor's turn, a role's run): the whole conversation is one request, so they
-  cannot split; a turn that meets the limit ends as 「A turn at the input limit」 below says.
+- **Runs with tools** (a supervisor's send, a role's run): the whole conversation is one request, so they
+  cannot split; a send that meets the limit ends as 「A send at the input limit」 below says.
 - **A run that fell over onto the registry** carries the prompt its run assembled, not a request with no
   tools, so it does not split either.
 - **Answer slots** are sized as above. A supervisor's or a role's answer ceiling is its order's entry's on
@@ -1262,14 +1259,14 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     Claude Code sizes a model it does not know at a large default window and answer, which a backend
     refuses.
   - **The fold point leaves the whole answer:** the auto-compact override is the share of the window the
-    answer ceiling leaves (「A turn at the input limit」 below), or the run's seat's compaction threshold where
+    answer ceiling leaves (「A send at the input limit」 below), or the run's seat's compaction threshold where
     that comes first (`docs/sessions.md`, 「Session compaction」).
   - **No wait cuts a request:** the program gives a request up after a wait of its own, and its runtime
     drops a connection silent for minutes, and a node reading a long prompt keeps it silent far longer.
     So both are told the longest wait their timers hold, about twenty-four days, which no request
     reaches: a request ends when its answer comes or its connection is refused or broken.
   - **Its retries are Claude Code's own, and few:** after a refused or dropped connection, a 408, 429 or 5xx
-    it tries again only as often as the gateway's policy names, so a road that stopped answering ends the turn
+    it tries again only as often as the gateway's policy names, so a road that stopped answering ends the send
     on that error within minutes rather than after an hour of tries. A retry reads the prompt again from its
     start. The gateway retries nothing. A new session its node refuses before any answer
     is placed on the next node (「Nodes and sessions」 above).
@@ -1286,7 +1283,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     names no thinking at all. The gateway carries either to the backend. Whether a run thinks is its
     order's entry's thinking where that names one, and the registration's thinking default otherwise. A
     road's `thinkingBudget` rides beside the word, in the `x-bmo-thinking-budget` header above.
-  - **Sampling is the run's own:** a run that names sampling settings — a supervisor's pieces-shaped turn, from
+  - **Sampling is the run's own:** a run that names sampling settings — a supervisor's pieces-shaped send, from
     its generation settings, and a job on a repository's pinned registration, from the repository's
     sampling — sends them in the Anthropic custom
     headers, as the header the gateway writes into each request; a run that names none
@@ -1297,10 +1294,10 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     give up its cards at once once an answer calls one of them, and to keep them while a short tool runs.
     A program whose adapter names none sends no such header.
 - **What comes back** is Claude Code's own record — its transcript in a pane, a supervisor's standing one
-  or a role's run's own — read as a Claude run's is. An apart session's turn has each line of its record
+  or a role's run's own — read as a Claude run's is. An apart session's send has each line of its record
   written into its run log as it is written; a request with no tools in the host prints one object at its
-  end, whose answer text is all its log is given; a job's turn in the pane has its transcript written
-  into the job's run log as the program writes it, so a long turn on a slow engine is never a job
+  end, whose answer text is all its log is given; a job's send in the pane has its transcript written
+  into the job's run log as the program writes it, so a long send on a slow engine is never a job
   standing silent. Each is filed under the registry's provider with the registration's name as its
   model, and the money Claude Code works out for a model it does not know is not kept: a registered model
   costs none.
@@ -1308,13 +1305,12 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     the session's running total restored as the session is resumed, while its usage beside it is the
     run's own, so a resumed run on a registration is filed under the latter, under the one model it
     names.
-  - **What a kept session holds is read off its transcript.** The run's own usage sums every request of a
-    turn that called tools, and the stream carries no request's count of its own on this road, so the
+  - **What a kept session holds is read off its transcript.** The run's own usage sums every request of a send that called tools, and the stream carries no request's count of its own on this road, so the
     context a session ends a run holding is its last request's, as the transcript under the
     registration's home records it, against the registration's window.
 - **A request the backend refuses or cannot answer** ends the run failed with Claude Code's own line
   about it, whether for size (a 400) or anything else, and work that could not be done is never treated
-  as success. A refused request is the run's own failure, never the road's (「A turn at the input limit」
+  as success. A refused request is the run's own failure, never the road's (「A send at the input limit」
   below).
 - **A run naming a registration the registry no longer holds** is refused before it starts, with a line
   naming the registration; nothing stands in for it.
@@ -1330,7 +1326,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
 
 - **The registry's provider declares Claude Code's interactive program over the gateway as its
   interactive surface,** and nothing outside the provider names a registration for that. A request with
-  no tools stands no program; every supervisor's turn goes into its own program.
+  no tools stands no program; every supervisor's send goes into its own program.
 - **The top of its screen names the registration by its label:** the program's settings carry a model
   picker row for the model it is started on, the node placement included, labelled with the
   registration's label, so Claude Code shows that label where it would show the gateway's name and its
@@ -1339,22 +1335,21 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   records home is that registration's, and the Claude road's own only where it is pointed at no endpoint
   of another's. So a supervisor's move between Claude Code and a registration, or from one registration
   to another, is a different program in the pane.
-- **Who stands it:** a supervisor stands it in its head pane for as long as its turns go out on a
+- **Who stands it:** a supervisor stands it in its head pane for as long as its sends go out on a
   registered model, and a role's run stands it in a pane of its own for the run (`docs/agents.md`, 「A run
-  in a pane of its own」). A supervisor's turn and a role's run are each one turn the bot puts into it,
+  in a pane of its own」). A supervisor's send and a role's run are each one send the bot puts into it,
   and a person attached to the console types into it as into any Claude Code program.
-- **A supervisor's turn goes on in its scope's session,** whatever its scope, on the
-  node that session stands on: the supervisor's one session, or the room's where its scope is the room, a
-  turn for another room then starting the program again on that room's session in the same pane
+- **A supervisor's send goes on in its scope's session,** whatever its scope, on the
+  node that session stands on: the supervisor's one session, or the room's where its scope is the room, a send for another room then starting the program again on that room's session in the same pane
   (`docs/supervisors.md`, 「The session's scope」). A full session is handed over by the handoff this
   provider declares rather than folded (`docs/supervisors.md`, 「Its limit」).
 - **A role's run goes on in its role's kept session:** where the role holds a valid session on the
   registration at the run's path — on its model, effort and login, on a node the registration still has
   — the run resumes it on its node (`docs/sessions.md`, 「A role's session」); otherwise it opens a
   session of its own, placed on a node as a new session is (「Nodes and sessions」 above). Claude Code folds
-  the session as it nears the registration's window (「A turn at the input limit」 below). A person's lines
-  typed after a turn go on in its session, on its node, while the run's pane stands.
-- **Words mid-turn are taken:** words for the agent that arrive while a turn works go into that turn, as
+  the session as it nears the registration's window (「A send at the input limit」 below). A person's lines
+  typed after a send go on in its session, on its node, while the run's pane stands.
+- **Words mid-send are taken:** words for the agent that arrive while a send works go into that send, as
   Claude Code's pane takes them on the claude-code provider; a registration's window carries them.
 - **A line a person types into the supervisor's program is composed by the program, not the gateway:**
   the chat's submit hook hands it what a round of the owner's chat would carry, on this road as on
@@ -1386,7 +1381,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   (`docs/worker-language.md`, 「A model that writes only some languages」). A registration naming none
   carries no piece. A run whose road is chosen before its model is known, a pinned repository's standing
   program among them, is composed on the model its pin or its role's order names, so the piece is there
-  from its first turn.
+  from its first send.
 - **Its subagents are its own registration's:** a subagent the run's program opens asks the gateway under
   the run's own gateway name, so it runs on the run's registration (「How requests go」 above).
 - **Its first request** is the whole line — the tool definitions, the MCP server among them, the system
@@ -1397,12 +1392,12 @@ A reranker is an engine that scores documents against a query, such as a cross-e
 - **A window smaller than the line is not refused:** the run is started as on any registration. Claude
   Code sends its first request whatever its window says, and a model that holds it answers. Past the
   first step the conversation is already over the point Claude Code compacts at, so it compacts and goes
-  on. Only a request past the model's own window is refused (「A turn at the input limit」 below).
+  on. Only a request past the model's own window is refused (「A send at the input limit」 below).
 
-### A turn at the input limit
+### A send at the input limit
 
-- **Within a turn every request carries the whole conversation** — the prompt, every tool call and every
-  result so far — and the tool definitions, so a turn that reads much grows towards the registration's
+- **Within a send every request carries the whole conversation** — the prompt, every tool call and every
+  result so far — and the tool definitions, so a send that reads much grows towards the registration's
   window.
 - **A request holds the conversation and the whole answer ceiling.** Every request names the answer
   ceiling as its `max_tokens`, and an engine refuses one whose prompt and ceiling together pass its
@@ -1410,7 +1405,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   context.
 - **Claude Code folds before the limit:** it takes the window from the context-tokens variable and
   compacts its conversation as it nears it, as it does on the Claude road. A supervisor's session on a registration is
-  handed over earlier, in a turn of its own that writes its state for the next session (`docs/supervisors.md`,
+  handed over earlier, in a send of its own that writes its state for the next session (`docs/supervisors.md`,
   「Its limit」).
 - **Its own fold point keeps room for a bounded answer,** which falls short where the answer ceiling is
   larger, so a request carrying the whole ceiling could still pass the window.
@@ -1418,15 +1413,15 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   compaction threshold where that is lower (「How requests go」 above). Claude Code folds at that share of the room it counts, or at its own point where that comes
   first, so a conversation is folded before it holds the window less the whole ceiling, and the room it
   keeps for its summary stands as the margin for its estimate.
-- **At the limit the turn ends, failed, on the request's own refusal.** A request the backend refuses for
-  size comes back as a 400 naming the size, Claude Code ends the turn on that error, and the turn is
+- **At the limit the send ends, failed, on the request's own refusal.** A request the backend refuses for
+  size comes back as a 400 naming the size, Claude Code ends the send on that error, and the send is
   recorded as failed with it. A role's run on it is a run that did not answer, never a success.
 - **A refused request is the work's failure, never the road's.** A 400, a 413 or a 422 is the backend
-  answering, so a job whose turn ended on one ends failed with that line as its reason: its registration's
+  answering, so a job whose send ended on one ends failed with that line as its reason: its registration's
   road is not closed for an outage, and the run does not move on to the next provider of its order, where
   the same conversation would be refused again (`docs/cache-fallback.md`, 「Automatic walks only on
   providers, in order」).
-- **The next turn is a new session:** a turn on the held session that ended without an answer lets that
+- **The next send is a new session:** a send on the held session that ended without an answer lets that
   session go, so the words said next do not go on in it either.
 
 ## Settings of an order's registry entry

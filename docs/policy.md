@@ -30,7 +30,7 @@ scratch folder under a worker's workbench, the account of a dead run and the not
 how a Chrome agency starts stands apart). Agency owns those keys:
 a caller that needs one has it from agency rather than keeping a copy of its own, and every other key of
 those settings is the caller's. The gates are not among them: a gate's run is the gate service's own, not
-agency's, and agency's file holds only the supervisor's own part of a turn.
+agency's, and agency's file holds only the supervisor's own part of a send.
 
 ## The deployment's names
 

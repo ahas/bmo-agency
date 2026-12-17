@@ -1,5 +1,5 @@
 //! A folder trusted in a login's configuration, the plugin recommendation declined beside it
-//! (docs/agent-control.md, 「A turn's end stops at a plugin recommendation」), by the module and as a work
+//! (docs/agent-control.md, 「A send's end stops at a plugin recommendation」), by the module and as a work
 //! node's setup runs it as `agent-host trust` (docs/work-nodes.md, 「The workplace on a node」).
 
 use std::os::unix::fs::PermissionsExt;

@@ -2,7 +2,7 @@
 //! 「The program on an ended session」): a repository's jobs stand on the registration its pin names, a pin
 //! moved to another registration is that one, a supervisor's program standing on another model than its
 //! order's registration is stale, and a road the owner moved on a supervisor's row replaces what its
-//! sessions held and ends the program standing on them, so the next turn stands the road the row names now. A
+//! sessions held and ends the program standing on them, so the next send stands the road the row names now. A
 //! room's supervisor's road moved hands each room's session over (`setting_handovers`).
 
 use crate::support::rows::{repository, supervisor};
@@ -110,8 +110,8 @@ async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_h
   use agency_server::herdr_backend::{HerdrSessions, agent_session};
   use agency_server::lines::place::{Place, Program};
   use agency_server::places::{Ground, Places};
-  use agency_server::supervisor_turn::own_rooms::Lane;
-  use agency_server::supervisor_turn::replacement::owed;
+  use agency_server::supervisor_run::own_rooms::Lane;
+  use agency_server::supervisor_run::replacement::owed;
   use agent_host::place::ResidentCommand;
   use harness_providers::Machine;
 
@@ -211,7 +211,7 @@ async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_h
 
   std::fs::create_dir_all(&room_place.path).unwrap();
   std::fs::write(room_place.path.join("program.json"), serde_json::to_vec(&on_session).unwrap()).unwrap();
-  agency_server::supervisor_turn::replacement::owe(
+  agency_server::supervisor_run::replacement::owe(
     scratch.db(),
     &room.session(),
     &policy::handoff::HANDOFF.reasons.road,
@@ -227,15 +227,15 @@ async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_h
   );
   assert!(room.held(scratch.db()).await.unwrap().is_none(), "the room's session is let go");
   assert!(
-    agency_server::supervisor_turn::replacement::owed(scratch.db(), &room.session())
+    agency_server::supervisor_run::replacement::owed(scratch.db(), &room.session())
       .await
       .unwrap()
       .is_none(),
     "the replacement its room owed is settled"
   );
 
-  // A first turn that failed before its answer saved no session id: the lane holds none, yet its program still
-  // stands on the old session. The replacement takes it down all the same, so the next turn stands the road the
+  // A first send that failed before its answer saved no session id: the lane holds none, yet its program still
+  // stands on the old session. The replacement takes it down all the same, so the next send stands the road the
   // row names now instead of resuming a session nothing recorded.
   let silent = Lane::Own {
     agent: "chat-agent",
@@ -245,7 +245,7 @@ async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_h
 
   std::fs::create_dir_all(&silent_place.path).unwrap();
   std::fs::write(silent_place.path.join("program.json"), serde_json::to_vec(&on_session).unwrap()).unwrap();
-  agency_server::supervisor_turn::replacement::owe(
+  agency_server::supervisor_run::replacement::owe(
     scratch.db(),
     &silent.session(),
     &policy::handoff::HANDOFF.reasons.road,
@@ -260,7 +260,7 @@ async fn a_road_moved_on_the_row_takes_the_program_standing_on_the_sessions_it_h
     "the program of a lane that holds no session id is taken down too"
   );
   assert!(
-    agency_server::supervisor_turn::replacement::owed(scratch.db(), &silent.session())
+    agency_server::supervisor_run::replacement::owed(scratch.db(), &silent.session())
       .await
       .unwrap()
       .is_none(),

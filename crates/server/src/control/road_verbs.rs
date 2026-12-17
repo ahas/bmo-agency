@@ -9,7 +9,7 @@ use serde_json::json;
 use super::{Call, Refused, Route, answer};
 use crate::hooks::HookPoint;
 
-/// The room a turn answers, and the road it answers it on where the turn names one.
+/// The room a send answers, and the road it answers it on where the send names one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Road {
   pub chat: i64,

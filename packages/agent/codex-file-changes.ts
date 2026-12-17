@@ -133,7 +133,7 @@ export class CodexFileChanges {
 
   constructor(private readonly root: string = join(homeDir(), ".codex", "sessions")) {}
 
-  // The thread the run is on. A resumed thread's record already holds its past turns, so reading
+  // The thread the run is on. A resumed thread's record already holds its past sends, so reading
   // starts at its present end; a new thread's record may not exist yet and is read from its start
   // once it does.
   started(threadId: string): void {

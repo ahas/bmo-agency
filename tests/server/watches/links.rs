@@ -600,7 +600,7 @@ async fn an_account_with_no_pc_is_stood_up_on_its_isolation_node_and_linked_with
   assert!(spec.folders[1].ends_with("supervisor-homes/u8-bmo/sleep"), "{:?}", spec.folders);
 
   // The sleep's records are kept apart from the supervisor's sessions' in that folder, so the link pulls
-  // that folder's project records beside the supervisor's own: its turn reads the record's end off them
+  // that folder's project records beside the supervisor's own: its send reads the record's end off them
   // (docs/sleep.md, 「The run」).
   let projects = login.join("projects").display().to_string();
   let pulled = spec

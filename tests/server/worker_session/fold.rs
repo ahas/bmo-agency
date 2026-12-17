@@ -1,4 +1,4 @@
-//! When a worker's session is full: past the fold ratio of its model's window, and never on a turn that
+//! When a worker's session is full: past the fold ratio of its model's window, and never on a send that
 //! reports no share.
 
 use agency_server::worker_session::fold::worker_session_full;

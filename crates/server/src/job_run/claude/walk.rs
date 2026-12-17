@@ -1,8 +1,8 @@
-//! The logins a Claude turn is carried by (docs/cache-fallback.md, 「The accounts are registered; a road's
-//! logins carry a turn」): the logins the run is offered, in order, for the user it is made for, each carrying the
-//! turn on its own session; a login that cannot answer is never offered, and a run none of whose logins
-//! answers goes out on none. Where a turn fails on the login rather than on the work, the next login
-//! carries it, and the turn hears of every login passed over with the words the run came back with: a limit
+//! The logins a Claude send is carried by (docs/cache-fallback.md, 「The accounts are registered; a road's
+//! logins carry a send」): the logins the run is offered, in order, for the user it is made for, each carrying the
+//! send on its own session; a login that cannot answer is never offered, and a run none of whose logins
+//! answers goes out on none. Where a send fails on the login rather than on the work, the next login
+//! carries it, and the send hears of every login passed over with the words the run came back with: a limit
 //! rests what the answer and the login's windows say reached it — the run's model on that login, or the
 //! login's own ceiling — as it is passed over; a login gone or refusing the run — a request for `/login`, a
 //! 403 — is marked and published once as waiting for a person, and, where its credential would lift that
@@ -13,10 +13,10 @@
 //! the token gone (docs/cache-fallback.md, 「A directory account carries on by its token」). A run every login
 //! of which refused it ends on the login failure naming each with its words, which a person settles by
 //! signing in again. A login near its
-//! credential's end is renewed before the turn goes out on it, in a step of its own (`super::renewal`): one
+//! credential's end is renewed before the send goes out on it, in a step of its own (`super::renewal`): one
 //! short run of the CLI by one run at a time under the account's own lock, which no run holds across its
-//! turn; a renewal that fails on the login, or that the run waited on and saw fail so, is that login's
-//! failure like a turn's, and the walk carries the run on to the next login.
+//! send; a renewal that fails on the login, or that the run waited on and saw fail so, is that login's
+//! failure like a send's, and the walk carries the run on to the next login.
 
 use std::future::Future;
 
@@ -37,7 +37,7 @@ use policy::providers::claude_code::CLAUDE_CODE;
 pub struct Walking<'a> {
   pub ground: &'a Ground,
   pub model: &'a str,
-  /// The accounts the turn's road names, in the order it walks them; empty where its supply orders them
+  /// The accounts the send's road names, in the order it walks them; empty where its supply orders them
   /// (docs/provider-order.md, 「A row's roads, in their order」).
   pub accounts: &'a [String],
 }
@@ -52,8 +52,8 @@ fn refused(why: crate::control::Refused) -> Failure {
   Failure::error(why.error)
 }
 
-/// One login the walk passed over for its own failure, as the turn hears of it: the login, what its failure
-/// is, the words the run came back with, and the login the turn goes out on next, none where none is left.
+/// One login the walk passed over for its own failure, as the send hears of it: the login, what its failure
+/// is, the words the run came back with, and the login the send goes out on next, none where none is left.
 pub struct PassedOver<'w> {
   pub account: &'w Account,
   pub failure: AccountFailure,
@@ -61,29 +61,29 @@ pub struct PassedOver<'w> {
   pub next: Option<&'w Account>,
 }
 
-/// What a turn does on one login of the walk, the login renewed first where it is near its end.
+/// What a send does on one login of the walk, the login renewed first where it is near its end.
 pub trait Attempt<T>: Renewing {
-  /// The turn on this login, or on the run as it stands where none is named.
+  /// The send on this login, or on the run as it stands where none is named.
   fn attempt(&mut self, account: Option<Account>) -> impl Future<Output = Result<T, Failure>>;
 
-  /// Whether this turn may go out on a login at all: one it may not is passed over without a run and
-  /// without anything written under it. Every login, unless the turn says otherwise.
+  /// Whether this send may go out on a login at all: one it may not is passed over without a run and
+  /// without anything written under it. Every login, unless the send says otherwise.
   fn takes(&self, _account: &Account) -> bool {
     true
   }
 
-  /// What the turn makes of a login passed over for its own failure, before the next login carries it:
-  /// nothing, unless the turn says otherwise.
+  /// What the send makes of a login passed over for its own failure, before the next login carries it:
+  /// nothing, unless the send says otherwise.
   fn passed_over(&mut self, _passed: &PassedOver<'_>) -> impl Future<Output = ()> {
     async {}
   }
 }
 
-/// One turn carried by the logins its key is offered. The attempt is handed the login it goes out on; a run
+/// One send carried by the logins its key is offered. The attempt is handed the login it goes out on; a run
 /// no login carries is refused, never made on the machine's own login. A
 /// run whose every login is closed goes out on none of them: it ends as the limit the first of them
-/// reopens from, or as the login a person has to sign in again. A login the turn does not take is no
-/// login of this walk; where the turn takes none of the logins carrying it, it goes out on none. A run
+/// reopens from, or as the login a person has to sign in again. A login the send does not take is no
+/// login of this walk; where the send takes none of the logins carrying it, it goes out on none. A run
 /// every login carried and failed ends on the last failure that was no refusal — a full window, a token
 /// for the work nodes gone — or, where every one of them refused it, on the login failure naming each.
 pub async fn on_accounts<T, A: Attempt<T>>(
@@ -136,7 +136,7 @@ pub async fn on_accounts<T, A: Attempt<T>>(
 
       return Err(Failure::Account {
         failure: AccountFailure::Login,
-        detail: format!("claude {key}: no login that carries this run can carry this turn ({names})"),
+        detail: format!("claude {key}: no login that carries this run can carry this send ({names})"),
       });
     }
 
@@ -195,7 +195,7 @@ pub async fn on_accounts<T, A: Attempt<T>>(
             && !retried
           {
             let words = format!(
-              "Claude account {} refused the turn on its login here; the turn goes out again on its token for \
+              "Claude account {} refused the send on its login here; the send goes out again on its token for \
                the work nodes",
               account.words()
             );

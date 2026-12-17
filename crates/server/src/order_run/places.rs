@@ -74,7 +74,7 @@ pub struct Agent {
 /// How long a place's prefix is worth counting on for a provider and model: the lifetime the provider
 /// publishes less the pool's margin, as the keepalive schedule takes it off (docs/keepalive-schedule.md);
 /// none where it publishes none or nothing is left of it after the margin. A routed model's cache belongs to
-/// the upstream that took the turn.
+/// the upstream that took the send.
 pub fn ttl_ms(mode: &str, model: &str, upstream: Option<&str>) -> Option<i64> {
   let upstream = upstream.filter(|_| mode == ROUTED);
 

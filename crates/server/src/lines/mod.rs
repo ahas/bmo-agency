@@ -140,7 +140,7 @@ pub fn publish_text(path: &Path, text: &str) -> Result<(), Refusal> {
 
   std::fs::create_dir_all(dir).map_err(|why| fault(format!("{}: {why}", dir.display())))?;
 
-  // Each write stages under a name of its own, so two turns publishing one file at once never take each
+  // Each write stages under a name of its own, so two sends publishing one file at once never take each
   // other's.
   let staged = dir.join(format!(
     ".{}.{}",

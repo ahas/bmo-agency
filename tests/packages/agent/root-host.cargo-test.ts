@@ -99,7 +99,7 @@ describe("a structured run on a line standing on the hosts", () => {
   test("is issued a token, runs under the data root's agent host, shows in its agent's view and gives the token back", async () => {
     const cwd = scratchDir("bmo-root-host-checkout-");
     const proc = await spawnAgentProcess(
-      { args: [process.execPath, "-e", `process.stdout.write(process.env.${MCP_TOKEN_VARIABLE} ?? "none")`], cwd, env: { BMO_TURN_CHAT: "-100" }, stdin: null },
+      { args: [process.execPath, "-e", `process.stdout.write(process.env.${MCP_TOKEN_VARIABLE} ?? "none")`], cwd, env: { BMO_RUN_CHAT: "-100" }, stdin: null },
       "worker",
       "claude-code",
       { agent: "worker" },
@@ -113,7 +113,7 @@ describe("a structured run on a line standing on the hosts", () => {
       holderName: "worker",
       namespaces: ["web", "worker", "bmo", "review"],
       capabilities: ["review.code", "queue.read", "web.read", "brain.lessons"],
-      variables: { BMO_DATA_DIR: data, BMO_TURN_CHAT: "-100" },
+      variables: { BMO_DATA_DIR: data, BMO_RUN_CHAT: "-100" },
       labels: { line: "worker", checkout: cwd },
     });
 

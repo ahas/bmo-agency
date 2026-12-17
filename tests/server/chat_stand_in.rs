@@ -1,8 +1,8 @@
-//! A turn on a road other than Claude Code's own session (docs/cache-fallback.md, 「A supervisor's turn on a road
-//! other than Claude Code」): the turn composed for Codex on the kept thread and for OpenRouter's loop through a
-//! tap, the turn's variables handed to the run and kept out of the program's own, none of Claude Code's launch
+//! A send on a road other than Claude Code's own session (docs/cache-fallback.md, 「A supervisor's send on a road
+//! other than Claude Code」): the send composed for Codex on the kept thread and for OpenRouter's loop through a
+//! tap, the send's variables handed to the run and kept out of the program's own, none of Claude Code's launch
 //! variables; a role's run in a place of its own on Claude Code, on its login and its catalogue's model; and the
-//! chat's turn across rooms on the supervisor's one road — failed with why where the road cannot answer,
+//! chat's send across rooms on the supervisor's one road — failed with why where the road cannot answer,
 //! nothing standing in, left to Claude Code's own session where the road is Claude Code's, and not sent out
 //! once stopped from outside.
 
@@ -12,11 +12,11 @@ use std::os::unix::fs::PermissionsExt;
 use crate::support::grounds::{OrderEntry, set_provider_order};
 use crate::support::rows::supervisor;
 use agency_server::Service;
-use agency_server::chat_stand_in::road_turn;
+use agency_server::chat_stand_in::road_send;
 use agency_server::config::Config;
 use agency_server::control::claude_accounts::{Account, Credential};
 use agency_server::door::guard::prompt_refusal;
-use agency_server::door::place_run::{begin_run, read_run, run_variables, turn_environment};
+use agency_server::door::place_run::{begin_run, read_run, run_environment, run_variables};
 use agency_server::lines::chat::{ChatRun, Door, RoomContext, claude_folder, compose_stand_in};
 use agency_server::lines::place::resident_of;
 use agency_server::lines::standing::GatewayModel;
@@ -24,7 +24,7 @@ use agency_server::lines::worker::Reasoning;
 use agency_server::places::Ground;
 use agency_server::run_log::{RunLog, Target};
 use agency_server::stand_in::{Step, held_thinking};
-use agency_server::supervisor_turn::run::NoAnswer;
+use agency_server::supervisor_run::run::NoAnswer;
 use harness_providers::Machine;
 use policy::providers::claude_code::CLAUDE_CODE;
 use sea_orm::DatabaseConnection;
@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 
 use crate::support::scratch::Scratch;
 
-// The mark the job runner sets on a job's turn.
+// The mark the job runner sets on a job's send.
 const JOB_MARK: &str = "BMO_TASK_LOCKED";
 
 fn ground_on(db: DatabaseConnection, home: &std::path::Path, set: &[(&str, &str)]) -> Ground {
@@ -48,7 +48,7 @@ fn ground_on(db: DatabaseConnection, home: &std::path::Path, set: &[(&str, &str)
   Ground::new(&service, &Machine::with_env(env, home.join("data")), None)
 }
 
-// The chat's run as the chat line composed it for a turn, with one of Claude Code's launch variables and
+// The chat's run as the chat line composed it for a send, with one of Claude Code's launch variables and
 // its thinking switch among its variables.
 fn chat_run(home: &std::path::Path) -> ChatRun {
   let launch = CLAUDE_CODE.launch.variables.keys().next().cloned().unwrap_or_default();
@@ -100,7 +100,7 @@ fn chat_run(home: &std::path::Path) -> ChatRun {
     cwd: home.to_string_lossy().into_owned(),
     env: BTreeMap::from([
       ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
-      ("BMO_TURN_CHAT".to_owned(), "-5".to_owned()),
+      ("BMO_RUN_CHAT".to_owned(), "-5".to_owned()),
       (launch, "1".to_owned()),
       ("MAX_THINKING_TOKENS".to_owned(), "0".to_owned()),
     ]),
@@ -121,7 +121,7 @@ fn step(provider: &str, model: &str) -> Step {
 }
 
 #[tokio::test]
-async fn a_codex_step_goes_out_on_the_kept_thread_with_the_turns_variables_beside_the_command() {
+async fn a_codex_step_goes_out_on_the_kept_thread_with_the_sends_variables_beside_the_command() {
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(DatabaseConnection::Disconnected, home.path(), &[]);
   let run = chat_run(home.path());
@@ -141,13 +141,13 @@ async fn a_codex_step_goes_out_on_the_kept_thread_with_the_turns_variables_besid
   assert!(args.windows(2).any(|pair| pair == ["--model", "gpt-x"]), "{args:?}");
   assert_eq!(composed.session, "thread-1");
   assert_eq!((composed.model.as_str(), composed.effort.as_deref()), ("gpt-x", Some("medium")));
-  assert_eq!(handed.get("BMO_TURN_CHAT").map(String::as_str), Some("-5"));
-  assert_eq!(handed.get("BMO_TURN_MESSAGES").map(String::as_str), Some("7,8"));
-  assert_eq!(handed.get("BMO_TURN_BEGAN").map(String::as_str), Some("1000"));
+  assert_eq!(handed.get("BMO_RUN_CHAT").map(String::as_str), Some("-5"));
+  assert_eq!(handed.get("BMO_RUN_MESSAGES").map(String::as_str), Some("7,8"));
+  assert_eq!(handed.get("BMO_RUN_BEGAN").map(String::as_str), Some("1000"));
   assert!(!handed.contains_key(launch) && !handed.contains_key("MAX_THINKING_TOKENS"));
   assert!(
-    !composed.command.env.contains_key("BMO_TURN_CHAT"),
-    "the program's identity holds no turn"
+    !composed.command.env.contains_key("BMO_RUN_CHAT"),
+    "the program's identity holds no send"
   );
 
   let given = composed.given.unwrap();
@@ -342,12 +342,12 @@ async fn an_anthropic_member_step_keeps_claude_code_s_attribution_block() {
   );
 }
 
-// A job's turn on the gateway road: the road composes the program's environment of its own and hands it the
+// A job's send on the gateway road: the road composes the program's environment of its own and hands it the
 // run's own variables, the job's mark among them, which stay out of the program's identity, stand in the run
 // record the place keeps, and so close a pane's session to the words of the job's own process
 // (docs/live-claude-guard.md, 「Second layer: the guard in agency's code」).
 #[tokio::test]
-async fn a_job_s_turn_on_the_gateway_carries_its_mark_into_the_place_s_run_and_not_into_the_program() {
+async fn a_job_s_send_on_the_gateway_carries_its_mark_into_the_place_s_run_and_not_into_the_program() {
   let home = tempfile::tempdir().unwrap();
   crate::support::grounds::standalone(&home.path().join("data"));
   let scratch = Scratch::new().await;
@@ -394,7 +394,7 @@ async fn a_job_s_turn_on_the_gateway_carries_its_mark_into_the_place_s_run_and_n
 
   assert_eq!(job.command.env.get(JOB_MARK).map(String::as_str), Some("1"));
 
-  let program = |composed: &agency_server::lines::pieces::ComposedTurn| {
+  let program = |composed: &agency_server::lines::pieces::ComposedSend| {
     let command = &composed.command;
 
     resident_of(
@@ -410,11 +410,11 @@ async fn a_job_s_turn_on_the_gateway_carries_its_mark_into_the_place_s_run_and_n
 
   assert_eq!(program(&job), program(&plain), "the job's mark leaves the program's identity as it was");
 
-  // The run record the place keeps while the turn goes on, as the door begins it from the run's variables.
-  let pane = |composed: &agency_server::lines::pieces::ComposedTurn| {
+  // The run record the place keeps while the send goes on, as the door begins it from the run's variables.
+  let pane = |composed: &agency_server::lines::pieces::ComposedSend| {
     begin_run(&place, "bmo-job-1", "the job", 1, run_variables(&composed.command.env)).unwrap();
 
-    let process = turn_environment(&BTreeMap::from([
+    let process = run_environment(&BTreeMap::from([
       ("CLAUDECODE".to_owned(), "1".to_owned()),
       ("BMO_AGENT_PLACE".to_owned(), place.to_string_lossy().into_owned()),
     ]));
@@ -427,7 +427,7 @@ async fn a_job_s_turn_on_the_gateway_carries_its_mark_into_the_place_s_run_and_n
     read_run(&place).and_then(|run| run.env).and_then(|env| env.get(JOB_MARK).cloned()),
     Some("1".to_owned())
   );
-  assert_eq!(pane(&plain), None, "a turn of no job leaves the pane's session open");
+  assert_eq!(pane(&plain), None, "a send of no job leaves the pane's session open");
 }
 
 // A role's run in a place of its own on Claude Code (docs/person-nodes.md, 「Which node is a person's」): Claude
@@ -482,7 +482,7 @@ async fn a_claude_code_step_stands_claude_code_on_its_login_and_not_on_the_gatew
     env.get("CLAUDE_CONFIG_DIR").map(String::as_str),
     Some(login_home.to_string_lossy().as_ref())
   );
-  assert_eq!(env.get("BMO_TURN_MESSAGES").map(String::as_str), Some("4"));
+  assert_eq!(env.get("BMO_RUN_MESSAGES").map(String::as_str), Some("4"));
   assert_eq!(composed.account.as_deref(), Some("main"));
   // The session the run names stands nowhere under the login's records, so a new one is opened.
   assert_ne!(composed.session, "claude-session");
@@ -534,17 +534,17 @@ fn log() -> RunLog {
 }
 
 // A store whose supervisor stands on the road of `provider`, each provider named switched as the test says.
-// A job's turn that could not answer on a road through agency's gateway while the gateway cannot serve it — its
+// A job's send that could not answer on a road through agency's gateway while the gateway cannot serve it — its
 // connection refused, as while it restarts — ends on the gateway's answer that it cannot serve now, which the job's
 // walk reads as its road stopping and holds the job on (docs/own-llm.md, 「When a registered model does not
-// answer」); on a road off the gateway, or while the gateway serves, the turn's failure stands as its own.
+// answer」); on a road off the gateway, or while the gateway serves, the send's failure stands as its own.
 #[tokio::test]
-async fn a_job_s_turn_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_road() {
-  use agency_server::chat_stand_in::job_turn_failed;
+async fn a_job_s_send_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_road() {
+  use agency_server::chat_stand_in::job_send_failed;
   use agency_server::herdr_backend::failure_of;
   use agency_server::queue::routes::JOB_WORK_KEY;
   use agency_server::road::{BlockKind, Road, stopped_answering};
-  use agent_session::TurnEnd;
+  use agent_session::SendEnd;
 
   let home = tempfile::tempdir().unwrap();
   let scratch = Scratch::new().await;
@@ -562,7 +562,7 @@ async fn a_job_s_turn_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_
   let ended = |no: NoAnswer| {
     let (reason, engine) = failure_of(no);
 
-    TurnEnd::failed("job-7", reason, engine)
+    SendEnd::failed("job-7", reason, engine)
   };
   // A gateway nothing listens on, as while it restarts.
   let closed = {
@@ -574,7 +574,7 @@ async fn a_job_s_turn_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_
   };
   let down = ground_on(scratch.db().clone(), home.path(), &[("BMO_LLM_GATEWAY_URL", &closed)]);
 
-  let no = job_turn_failed(&down, &registered, why.to_owned()).await;
+  let no = job_send_failed(&down, &registered, why.to_owned()).await;
 
   assert!(
     matches!(&no, NoAnswer::Errored { kind: Some(kind), .. } if kind == "server_error"),
@@ -587,11 +587,11 @@ async fn a_job_s_turn_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_
   );
   assert_eq!(BlockKind::of_words(why), Some(BlockKind::Outage), "and blocks it for an outage");
 
-  let no = job_turn_failed(&down, &off_gateway, why.to_owned()).await;
+  let no = job_send_failed(&down, &off_gateway, why.to_owned()).await;
 
   assert!(matches!(&no, NoAnswer::Failed(said) if said == why), "a road off the gateway: {no:?}");
 
-  // A gateway whose model list answers: the turn's failure is its own.
+  // A gateway whose model list answers: the send's failure is its own.
   let serving = {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -601,7 +601,7 @@ async fn a_job_s_turn_its_gateway_cannot_serve_ends_on_an_answer_that_holds_its_
     address
   };
   let up = ground_on(scratch.db().clone(), home.path(), &[("BMO_LLM_GATEWAY_URL", &serving)]);
-  let no = job_turn_failed(&up, &registered, why.to_owned()).await;
+  let no = job_send_failed(&up, &registered, why.to_owned()).await;
 
   assert!(matches!(&no, NoAnswer::Failed(said) if said == why), "{no:?}");
   assert_eq!(stopped_answering(&ended(no), JOB_WORK_KEY), None, "and ends the job as before");
@@ -628,40 +628,38 @@ async fn store_on(provider: &str, switches: &[(&str, bool)]) -> Scratch {
   scratch
 }
 
-// The supervisor's road is Codex, switched off, while Claude Code and every other provider is on: the turn fails
+// The supervisor's road is Codex, switched off, while Claude Code and every other provider is on: the send fails
 // saying why, and no other provider stands in for the road.
 #[tokio::test]
-async fn a_road_that_cannot_answer_fails_the_turn_and_nothing_stands_in() {
+async fn a_road_that_cannot_answer_fails_the_send_and_nothing_stands_in() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("codex", &[("claude-code", true), ("codex", false), ("openrouter", true)]).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
-  let turned =
-    road_turn(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
+  let sent = road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
 
   assert!(
-    matches!(&turned, Err(NoAnswer::Failed(said)) if said.contains("codex") || said.contains("Codex")),
-    "{turned:?}"
+    matches!(&sent, Err(NoAnswer::Failed(said)) if said.contains("codex") || said.contains("Codex")),
+    "{sent:?}"
   );
 }
 
 #[tokio::test]
-async fn a_road_on_claude_code_leaves_the_turn_to_claude_s_own_session() {
+async fn a_road_on_claude_code_leaves_the_send_to_claude_s_own_session() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("claude-code", &[("claude-code", true), ("codex", true)]).await;
   // The supervisor's owner's login is the machine's own.
   crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
-  let turned =
-    road_turn(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
+  let sent = road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
 
-  assert!(matches!(turned, Ok(None)), "{turned:?}");
+  assert!(matches!(sent, Ok(None)), "{sent:?}");
 }
 
-// A turn of the receiver's handoff goes out on the road the session last answered on, not the road the row now
+// A send of the receiver's handoff goes out on the road the session last answered on, not the road the row now
 // names (docs/sessions.md, 「A restart hands the session over」): the row names Claude Code, whose own session would
-// carry the turn, but the turn named onto Codex goes there.
+// carry the send, but the send named onto Codex goes there.
 #[tokio::test]
-async fn a_handoff_turn_goes_out_on_the_road_it_is_named_onto() {
+async fn a_handoff_send_goes_out_on_the_road_it_is_named_onto() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("claude-code", &[("claude-code", true), ("codex", false)]).await;
   let ground = ground_on(scratch.db().clone(), home.path(), &[]);
@@ -670,16 +668,16 @@ async fn a_handoff_turn_goes_out_on_the_road_it_is_named_onto() {
     model: "gpt-5".to_owned(),
     account: None,
   };
-  let turned =
-    road_turn(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, Some(&last)).await;
+  let sent =
+    road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, Some(&last)).await;
 
-  assert!(!matches!(turned, Ok(None)), "the turn did not stay on Claude Code: {turned:?}");
+  assert!(!matches!(sent, Ok(None)), "the send did not stay on Claude Code: {sent:?}");
 }
 
-// A turn interrupted before it goes out does not go out (docs/cache-fallback.md, 「Automatic walks only on
+// A send interrupted before it goes out does not go out (docs/cache-fallback.md, 「Automatic walks only on
 // providers, in order」).
 #[tokio::test]
-async fn a_turn_stopped_from_outside_does_not_go_out() {
+async fn a_send_stopped_from_outside_does_not_go_out() {
   let home = tempfile::tempdir().unwrap();
   let scratch = store_on("claude-code", &[("claude-code", true)]).await;
   crate::support::grounds::owned_machine_login(scratch.db(), home.path()).await;
@@ -693,12 +691,11 @@ async fn a_turn_stopped_from_outside_does_not_go_out() {
   .await
   .unwrap();
 
-  let turned =
-    road_turn(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
+  let sent = road_send(&ground, &mut log(), &chat_run(home.path()), "chat-agent", &[], 1, None, None).await;
 
   assert!(
-    matches!(&turned, Err(NoAnswer::Failed(said)) if said.contains("stopped from outside")),
-    "{turned:?}"
+    matches!(&sent, Err(NoAnswer::Failed(said)) if said.contains("stopped from outside")),
+    "{sent:?}"
   );
 }
 
@@ -729,7 +726,7 @@ fn the_chat_s_own_launch_stands_on_claude_code_in_its_agent_s_home_and_a_named_f
 // A room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」): every road
 // composes the run standing in the room's own place, never in its supervisor's main one. The place's settings,
 // the status line and the hooks each name that place, so what the program writes lands where the door reads it;
-// the main place is left untouched, and no other room's turn shows in this room's record.
+// the main place is left untouched, and no other room's send shows in this room's record.
 #[tokio::test]
 async fn a_rooms_own_program_is_composed_in_its_own_place_on_every_road() {
   let home = tempfile::tempdir().unwrap();

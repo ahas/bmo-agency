@@ -14,7 +14,7 @@ A personal app is a tool of the person you serve, built and run on their own PC.
 - **Have a worker run write it:** call `bmo/worker_ask` with `app` set to the name and `words` saying, in English,
   what the tool must do, the arguments it takes and what it answers, as the person put it. Ask for a change the
   same way, its words saying what to change. Read its answer: it names the files and the commit, or why it stopped.
-- **Put it:** call `bmo/app_put` with the name. From your next turn the tool is among your tools as `my/<name>`;
+- **Put it:** call `bmo/app_put` with the name. From your next send the tool is among your tools as `my/<name>`;
   call it as any tool. Tell the person it is ready and what it does.
 - **Going back and removing are the person's word alone.** The person can do both themselves in the console's
   settings, under their personal apps.
@@ -53,7 +53,7 @@ bmo use bmo/app_put --json '{"name": "weekly_summary", "action": "remove"}'
 
 Answer, as text:
 
-- `put`: `The app <name> is put as version <version>. From the next turn its sessions reach my/<name>.`, then the
+- `put`: `The app <name> is put as version <version>. From the next send its sessions reach my/<name>.`, then the
   lines the tool host and the build said.
 - `back`: `The app <name> is back on version <version>.`
 - `remove`: `The app <name> is removed: no session reaches it from its next call.`

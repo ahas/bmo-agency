@@ -84,8 +84,7 @@ side of a remote agent, the rotation, and what a dropped node does.
      under the root, trusted by its own path, since Claude Code keeps a folder's trust by that folder alone and
      never by one above it (measured: a supervisor there stood at the trust question with the root trusted); then each node checkout of a repository placed
      there, cloned from its base checkout's remote at its path, the
-     repository's own setup run in it, trusted in every account's directory on the node so no first
-     turn stops at the folder check, and its push to the remote tried. The trust is written by the
+     repository's own setup run in it, trusted in every account's directory on the node so no first send stops at the folder check, and its push to the remote tried. The trust is written by the
      node's own host binary, built in step 4, since the node's deploy tree holds no `bmo-agency` and
      the node runs nothing out of its scripts (`docs/agent-control.md`, 「A first interactive run stops
      at the trust-this-folder check」). A login a road makes after the setup — a gateway road's
@@ -325,7 +324,7 @@ side of a remote agent, the rotation, and what a dropped node does.
 ## The bot's side of a remote agent
 
 - **Every herdr call for an agent on a node goes to that node's socket:** an agent's home names the
-  herdr it stands in, and standing its pane, a turn, a stop, a confirmation and the leftovers sweep
+  herdr it stands in, and standing its pane, a send, a stop, a confirmation and the leftovers sweep
   take it from there. Pane and agent ids are the node's, so they are always read and used together
   with the node. A silent herdr of a node is the node's link, and is told as no want of room here.
 - **Only a resident program stands on a node.** A structured execution — a gate, a runner,
@@ -346,12 +345,12 @@ side of a remote agent, the rotation, and what a dropped node does.
   — the branch prepared, what is open, what the job committed, parking — runs there over one shared
   connection, main is the remote's, brought up before the job's branch is made from it. The job unit reads the nodes and how SSH reaches one through agency, which hands on the node service's reads
   (`docs/api.md`, 「repositories, prefix-checks and room-holdings」).
-- **The records read here as they always did,** off the mirrored files: the turn's answer and
+- **The records read here as they always did,** off the mirrored files: the send's answer and
   activity, the session collection, the run log, the token usage, a job's quiet and stalled watch.
   The link pulls them from every account's records directory and, for a place whose program keeps its
-  records under a home of its own — a gateway road's — from that home as well, so a turn on a registered or
+  records under a home of its own — a gateway road's — from that home as well, so a send on a registered or
   member model is read off a node as one on a Claude account is. A supervisor's sleep works in a folder of
-  its own beneath the supervisor's, so the link pulls that folder's records too, and the sleep's turn reads
+  its own beneath the supervisor's, so the link pulls that folder's records too, and the sleep's send reads
   its end off them (`docs/sleep.md`, 「The run」).
 
 ## The rotation
@@ -371,45 +370,43 @@ side of a remote agent, the rotation, and what a dropped node does.
 ## When a node drops
 
 - **The program keeps working:** it stands in the node's herdr session, which no connection holds.
-- **A turn waits for the link** however long the node's herdr does not answer, as a turn here waits
-  for a silent herdr; the mirror catches the transcript up when the link is back, and the turn reads on
+- **A send waits for the link** however long the node's herdr does not answer, as a send here waits
+  for a silent herdr; the mirror catches the transcript up when the link is back, and the send reads on
   from where it stood. It ends on the link's answer — its own end, its pane gone — or on a stop.
 - **What the program says through the home bridge while the link is down is lost.** Its hooks and its status
-  line are calls the bridge runs here, not files the mirror carries, and nothing sends a lost call again. So the
-  turn's end is read from its transcript, which the mirror catches up, never from a hook alone, and the status
-  line's reading after the turn is waited for within its bound only (`docs/agent-control.md`, 「What a resident
-  turn reads」): a turn whose program ended it while its node's link was being made again ends answered, with
+  line are calls the bridge runs here, not files the mirror carries, and nothing sends a lost call again. So the send's end is read from its transcript, which the mirror catches up, never from a hook alone, and the status
+  line's reading after the send is waited for within its bound only (`docs/agent-control.md`, 「What a resident send reads」): a send whose program ended it while its node's link was being made again ends answered, with
   no price.
-- **A program on a node that does not take its turn is not waited on for ever.** A program can stand on a
+- **A program on a node that does not take its send is not waited on for ever.** A program can stand on a
   node and never come to take its words — one with no road to its model, one stuck on a screen it cannot
-  pass — while the link answers for it as standing. So the time a turn waits for its program to come up,
+  pass — while the link answers for it as standing. So the time a send waits for its program to come up,
   come to rest and take its words is counted while the node's link is heard, and counted afresh after any
   while it is not:
-  - past a minute, the turn's `waiting` names it, `node-program` with the node and the reason (`docs/api.md`,
+  - past a minute, the send's `waiting` names it, `node-program` with the node and the reason (`docs/api.md`,
     「sessions」), and its run log and agency's log say so;
-  - past five minutes, the program is ended, so the next turn stands a new one, and the turn ends
-    `unsubmitted` with the reason, which its caller reads as the turn's failure; a program that never came up
-    at all fails the turn's launch with the same reason;
+  - past five minutes, the program is ended, so the next send stands a new one, and the send ends
+    `unsubmitted` with the reason, which its caller reads as the send's failure; a program that never came up
+    at all fails the send's launch with the same reason;
   - a program so ended on a person's own login signed in on their node marks that login as waiting for its
     person, since agency reads no login there and the program's screen is the only sign it stands
     (`docs/supply.md`, 「Signing a person's login in」).
-  Once the words are taken the turn is the program's, and no clock of this kind reads it again. The two
-  bounds are the resident turn's policy.
+  Once the words are taken the send is the program's, and no clock of this kind reads it again. The two
+  bounds are the resident send's policy.
 - **A program on this machine is held to a bound too.** A program that stands here and never comes to rest to
-  take its words would otherwise keep its turn open for ever. The time it goes while not at rest and with its
+  take its words would otherwise keep its send open for ever. The time it goes while not at rest and with its
   record gaining no line is counted, and each new line of the record, which is a program at work, counts afresh.
-  Past five minutes the program is ended and the turn ends `unsubmitted` with the reason, which its caller reads
-  as the turn's failure. The bound is the resident turn's policy, and the same words end the turn at each of the
+  Past five minutes the program is ended and the send ends `unsubmitted` with the reason, which its caller reads
+  as the send's failure. The bound is the resident send's policy, and the same words end the send at each of the
   three places it waits before its words go in.
 - **A program on a node whose far end could not listen on a port it reaches home through is not waited on
   either.** Such a program can never reach the tool host, the gateway or the bridge, so while the link's state
-  names a port its far end could not listen on (`docs/person-nodes.md`, 「The link over jake」), the turn's
+  names a port its far end could not listen on (`docs/person-nodes.md`, 「The link over jake」), the send's
   `waiting` names it at once, `node-program` with the node and the port, and once that has held for half a minute
-  the program is ended and the turn ends `unsubmitted` with the same reason, as it ends past the bound above. The
-  half minute is the resident turn's policy.
+  the program is ended and the send ends `unsubmitted` with the same reason, as it ends past the bound above. The
+  half minute is the resident send's policy.
 - **A call to a node's herdr is answered within half a minute:** one unanswered that long is answered as herdr
   silent, so the waits above go on reading their bounds rather than standing on a socket nothing answers through,
-  and a turn goes on waiting for the link as it waits for a silent herdr. The ceiling is the resident turn's
+  and a send goes on waiting for the link as it waits for a silent herdr. The ceiling is the resident send's
   policy.
 - **Nothing new goes to a node whose link is down:** neither a launch nor a heavy run.
 

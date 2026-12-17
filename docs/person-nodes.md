@@ -103,7 +103,7 @@ desktop coding agent whose models and tools are served from elsewhere.
   scope」); a run of a unit's agent that no home or worker places on a node of its own is refused before it starts,
   `foreign-machine` (`docs/role-agents.md`, 「What an agent is」):
   - its supervisors' sessions: a supervisor of the account stands on the node as a worker of a node does, its
-    head, its room panes and every turn of it in the node's herdr session;
+    head and every send of it in the node's herdr session;
   - its role agents' runs: a run whose slot belongs to the account goes the place-based road whatever its
     provider, its place opened on the node, its folder read as the node reads this machine's roots. On Claude
     Code the program in that place is Claude Code on the run's line, on the login its supply source takes
@@ -121,31 +121,31 @@ desktop coding agent whose models and tools are served from elsewhere.
     `node-link home bin/bmo agent-status` in place of this machine's verbs binary, which hands the call to the home
     bridge to run with the CLI's `bmo` here, so the readings the door waits on before it puts a prompt — the status
     line drawn, the hooks called — are written into the place here.
-- **While the node is not attached, its runs wait:** a turn of the account asks again every few seconds whether the
-  node's link has been heard from, and starts once it has; a head or a room pane of a supervisor of the account is
-  not stood until then. Nothing of it runs as this machine's user or on another account's node. A run of no
+- **While the node is not attached, its runs wait:** a send of the account asks again every few seconds whether the
+  node's link has been heard from, and starts once it has; a head of a supervisor of the account is not stood
+  until then. Nothing of it runs as this machine's user or on another account's node. A run of no
   account is the deployment's own and waits on no node's link.
-- **A waiting turn says so, can be stopped and does not wait for ever:**
+- **A waiting send says so, can be stopped and does not wait for ever:**
   - its `waiting` names the wait, `node-link` with the node and the reason (`docs/api.md`, 「sessions」), published
-    as `turn.changed` as it begins and as it clears, and its run log says so;
+    as `session.changed` as it begins and as it clears, and its run log says so;
   - a stop standing over its run — the interrupt (`docs/api.md`, 「sessions」) or `bmo-agency run stop`
-    (`docs/agent-control.md`, 「Stopping one from a shell」) — is read at each ask, and the turn ends `stopped`;
+    (`docs/agent-control.md`, 「Stopping one from a shell」) — is read at each ask, and the send ends `stopped`;
   - one that has waited past the bound the policy names (`policy/person-nodes.toml`) ends failed, its reason
-    naming the node and how long its link went unheard, so a turn its caller has left behind ends too;
+    naming the node and how long its link went unheard, so a send its caller has left behind ends too;
   - while it waits the node is kept beside its kept record, so a restart neither waits on it nor loses it silently: the
     deployment's quiet does not count it, and the next server ends it failed with why (`docs/sessions.md`, 「A
     restart hands the session over」).
 - **An account whose record moves leaves nothing standing where it was.** When a supervisor's place is marked for
   another node, or for this machine, its program is let go first while the old mark still sends the end through
-  the old node's link, and the next turn writes it again where the place now stands; a turn going
+  the old node's link, and the next send writes it again where the place now stands; a send going
   in the place keeps its program. The old node's far end, as its link next names its places, lets go of every place
   no link names any more (`docs/work-nodes.md`, 「The link」), so a node whose link was down at the move, or whose
   agent went away for good on a PC another node's link holds, stands nothing of the account once a link speaks to
   its far end again.
-- **A waiting turn is placed by the record standing now:** before each ask it reads its placement again, so a
+- **A waiting send is placed by the record standing now:** before each ask it reads its placement again, so a
   record taken away or set to another node while it waits places it on the node the account's present record
   gives, the isolation node where none stands, and it waits on that node instead, or starts at once where that
-  node is heard. A role run's place is marked again with that node. A turn whose supervisor was removed while it
+  node is heard. A role run's place is marked again with that node. A send whose supervisor was removed while it
   waits waits no more and ends with it (`docs/supervisors.md`, 「Adding and removing a supervisor」).
 
 ## Working an account's records
@@ -341,7 +341,7 @@ A personal tool asks for the network and secrets in its manifest's `[permissions
 「`[permissions]`」): the host names it may reach, and the names of the secrets of its owner's it is handed. It is given
 them for one call at a time, where the delegation chain allows them for the person, and nothing else past its folders.
 
-- **The chain decides per person, at every turn:** agency resolves `personal-apps.network` and `personal-apps.secrets`
+- **The chain decides per person, at every send:** agency resolves `personal-apps.network` and `personal-apps.secrets`
   for the person a record acts for and writes them into the record's withheld-apps file as `personal` (`docs/tools.md`,
   「The apps a person reaches」); the tool host refuses a call of a tool asking for what the file does not allow,
   saying the organisation does not allow it. A flag that does not resolve allows nothing. The administrator's account
@@ -384,7 +384,7 @@ them for one call at a time, where the delegation chain allows them for the pers
 
 A personal app is a personal tool a person's BMO makes for them on their PC: its source written there by a run of
 the worker role, built there by the runner, kept there in versions, and its description put at home, so the person's
-sessions reach it as `my/<entry>` from their next turn.
+sessions reach it as `my/<entry>` from their next send.
 
 - **Its source is one folder of the person's 'my apps',** `<node root>/data/my-apps/<name>/`, beside the
   personal tools' folder, one local git repository an app: the manifest `tool.toml`, its schemas, its code, its
@@ -436,7 +436,7 @@ sessions reach it as `my/<entry>` from their next turn.
   flags narrowing down the chain and off until the platform turns them on for a company by a rule at its link, are
   the ceiling of what an app may ask for in its manifest's `[permissions]`. A put asking for what its ceiling leaves
   off is refused saying the organisation does not allow it; a call is held to the ceiling as it stands at the
-  session's turn (「The network and secrets of a call」). Agency declares the three with its other kinds
+  session's send (「The network and secrets of a call」). Agency declares the three with its other kinds
   (`docs/prompt-layers.md`, 「The settings agency declares」); the administrator's account is held to them as
   every person is.
 
@@ -547,7 +547,7 @@ reaches another company.
   as the platform's administrator, the platform link's one writer, so nobody of another company is offered it. The
   review is asked once it is kept.
 - **The review report** is written as a supervisor, the maker's own or else the research supervisor in force for them
-  (`docs/launch-lines.md`, 「The app review」), a run apart of one turn on that supervisor's road, the way a translation goes out (`docs/launch-lines.md`, 「Translate runner」): its
+  (`docs/launch-lines.md`, 「The app review」), a run apart of one send on that supervisor's road, the way a translation goes out (`docs/launch-lines.md`, 「Translate runner」): its
   input's first line names the item's kind, then the permissions the version asks for, then every file of the source
   under a line naming its path — for a skill its `SKILL.md` and its reference files, for an MCP server its
   `mcp.toml` and its code. It answers what the item does and what it reaches for: for an app, anything beyond its
@@ -586,7 +586,7 @@ reaches another company.
   for them; one whose PC is off has it installed as their PC is next heard (「Keeping the copies」). Turning it off
   there leaves the copies, which the chain withholds.
 - **A recall** — a head's at a unit they head, the administrator's at the platform — turns the app's `offered` off
-  at that link and locks it; the administrator's takes the platform's rule offering it to the company away too. Every session under it is withheld the app from its next turn (`docs/tools.md`, 「The
+  at that link and locks it; the administrator's takes the platform's rule offering it to the company away too. Every session under it is withheld the app from its next send (`docs/tools.md`, 「The
   apps a person reaches」), and each copy under it is taken off its PC as the PC is reached.
 - **A withdrawal** is the owner's or the maker's: no new install from then, every copy going on.
 - **When the maker leaves,** their shared apps stay, and each passes to a head of the maker's home unit, the nearest
@@ -795,7 +795,7 @@ A person's skill, and a person's MCP server, reach the agents it is attached to 
     run goes on without any;
   - where agency's own record cannot be read, the file is written with `apps` null, which the tool host does not read
     and so takes as every app withheld (the tool host's `docs/api.md`, 「`withheldAppsFile` withholds whole apps」);
-    the file keeps its account, holder and line, so a later turn resolves it again;
+    the file keeps its account, holder and line, so a later send resolves it again;
   - either way the file's `attached` says so, `{"withheld": true, "why"}`, and agency's log says it once, as the
     file comes to say it.
 - **Attached skills are placed whole or not at all:** where a holder's attachments cannot be read from the store, or
@@ -1023,7 +1023,7 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
   far end's mirror port, as the mirror and the herdr socket go. Nothing is bound on the Windows side. An agent on
   Windows listening at its own loopback stands where WSL's mirrored networking keeps ports for its Linux side that
   no Windows tool shows as held, the whole range Linux takes for its own connections among them, so such a listen
-  can fail with no holder anyone can find and no turn of the PC's ever taken; the far end listens where the
+  can fail with no holder anyone can find and no send of the PC's ever taken; the far end listens where the
   programs connect, on the Linux side, which its own check reads. It needs no listen port of the agent's and no
   target of the hub's.
 - **The road home, connection by connection:**
@@ -1048,7 +1048,7 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
   far end, since mirrored networking shares one set of loopback ports between the two sides, and nothing of the link
   asks for one.
 - **A port the far end could not listen on is the link's state,** with why, written with the rest of the state, and
-  said once in the link's log, which is agency's, each time what it could not listen on changes; a turn of a program
+  said once in the link's log, which is agency's, each time what it could not listen on changes; a send of a program
   on the node says it waits on that port, and ends on it (`docs/work-nodes.md`, 「When a node drops」).
 - **The spec writer writes a jake spec for a node with no SSH login and a hub reach:** the agent the node service
   names, the hub's connect program run as the hub's executable the deployment names in `AGENCY_JAKE_HUB` with its
@@ -1087,5 +1087,5 @@ The link of a person's node carries what the SSH link carries (`docs/work-nodes.
 | personal tools on a PC | the runner, `node-link runner`, running an owner's placed version confined by bubblewrap to its version and data folders with a clean environment and no network but the call's own proxy to the addresses its manifest lists, the secrets it names handed in the confinement's memory for the call alone, refusing without bubblewrap; each call asked on the link's runner socket carried over a stream of its own to a runner on the PC, refused for any account but the one the spec names, a co-owned PC naming none; the caller gone ending the runner's group and the tool; records naming their account and its PC's runner, the administrator's naming this machine's runner until its PC's link names it; the setup looking for bubblewrap, installing it where `sudo` asks no password, trying it, and saying and keeping what it found | a call-back into the host, an isolation node's runner, and personal tools on a co-owned PC |
 | a local AI on a PC | the spec naming each local AI that is on of the PC's own account with its port here and its host and port there; the near end listening on each port and carrying each connection over a stream of its own, named `reach`, to the far end, which connects from the PC and says whether it reached it; a test asking once on the runner socket | — |
 | personal apps | an app's source in the PC's 'my apps', one folder each, written by a worker ask naming the app; the runner placing it confined into a new version, describing, pointing, listing and taking versions, three older ones kept; a put, a going back, a removal and a listing through agency's server, the description put at home under the PC's version; the chain's `personal-apps.make` deciding who may put one and `personal-apps.network` and `personal-apps.secrets` the ceiling of what it may ask for; a screen of an app's own built with the workplace's screen kit, its index written as it is placed, its files read for the tool host, and a short-lived session issued for a console to read and call it under | — |
-| a check on a real PC | a PC attached as a jake agent with its stream ports set; its workplace ready, set up through the hub by the links pass as soon as the hub holds the node, set up again past the policy's while where it is left missing, and its copy kept on the deployed commit by the links pass's sync; the server writing its jake spec and holding its link, the mirror, the herdr session, the tool host and the bridge each answering through it; an account bound to it whose supervisor's folder is made on the PC, whose program starts there past its first-run screens, and whose turn is put in once its status line, answered through the bridge, is drawn, so its BMO answers from the PC | — |
+| a check on a real PC | a PC attached as a jake agent with its stream ports set; its workplace ready, set up through the hub by the links pass as soon as the hub holds the node, set up again past the policy's while where it is left missing, and its copy kept on the deployed commit by the links pass's sync; the server writing its jake spec and holding its link, the mirror, the herdr session, the tool host and the bridge each answering through it; an account bound to it whose supervisor's folder is made on the PC, whose program starts there past its first-run screens, and whose send is put in once its status line, answered through the bridge, is drawn, so its BMO answers from the PC | — |
 

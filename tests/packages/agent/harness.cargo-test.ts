@@ -67,7 +67,7 @@ symlinkSync(workspaceBinary("harness-providers"), join(deployRoot(), "bin", "har
 // so a line that moved has cost every warm session standing on it its whole context.
 describe("the commands are the commands they were", () => {
   // A supervisor with a worker's hands names what it keeps back before its mode, and with no allow
-  // list every call goes ahead unasked, as a job's does (docs/supervisors.md, 「What a turn is given」).
+  // list every call goes ahead unasked, as a job's does (docs/supervisors.md, 「What a send is given」).
 
   test("the chat line, and the one it runs with the thinking off", async () => {
     const command = await claudeCode.command(chatRunFor(true));
@@ -155,7 +155,7 @@ describe("the providers there are, and the programs that carry them", () => {
   });
 
   // What each program says it can carry. Claude Code was written for every line; Codex and dsh
-  // carry a judgement, a room's turn and a job, and neither carries a
+  // carry a judgement, a room's send and a job, and neither carries a
   // runner, whose tools are agency's own MCP wiring and co-worker gate.
   test("each carries the lines its program offers what they need", () => {
     const carried = (harness: typeof claudeCode) => runLines.filter((line) => carriesRunLine(harness, line)).toSorted();

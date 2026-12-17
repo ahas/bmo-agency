@@ -1,4 +1,4 @@
-//! The road a turn goes out on (docs/agent-control.md, 「The registered models through Claude Code on the
+//! The road a send goes out on (docs/agent-control.md, 「The registered models through Claude Code on the
 //! gateway」): a program under a registration's home or at the gateway is that road's and needs no Claude Code
 //! on, where a DeepSeek account's own endpoint is Claude Code's road and is refused while Claude Code is off.
 
@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::support::grounds::{OrderEntry, set_provider_order};
-use agency_server::door::guard::{launch_refusal, prompt_refusal, socket_refusal, turn_refusal};
+use agency_server::door::guard::{launch_refusal, prompt_refusal, send_refusal, socket_refusal};
 use harness_providers::Machine;
 use harness_providers::registered::Registered;
 use policy::door_words::DOOR_WORDS;
@@ -15,7 +15,7 @@ use crate::support::scratch::Scratch;
 
 const WORK_KEY: &str = "job-worker";
 
-// What a turn on a Claude Code program is refused with while Claude Code is off.
+// What a send on a Claude Code program is refused with while Claude Code is off.
 fn refused(work_key: &str) -> String {
   format!("{work_key}: selected claude-code route did not answer: {}", DOOR_WORDS.provider_off)
 }
@@ -66,15 +66,15 @@ async fn a_deepseek_program_is_claude_codes_and_is_refused_while_it_is_off_where
 
   order(&scratch, false).await;
 
-  assert_eq!(turn_refusal(scratch.db(), &machine, WORK_KEY, &deepseek).await, Some(refused(WORK_KEY)));
+  assert_eq!(send_refusal(scratch.db(), &machine, WORK_KEY, &deepseek).await, Some(refused(WORK_KEY)));
   assert_ne!(
-    turn_refusal(scratch.db(), &machine, WORK_KEY, &registration).await,
+    send_refusal(scratch.db(), &machine, WORK_KEY, &registration).await,
     Some(refused(WORK_KEY))
   );
 
   order(&scratch, true).await;
 
-  assert_ne!(turn_refusal(scratch.db(), &machine, WORK_KEY, &deepseek).await, Some(refused(WORK_KEY)));
+  assert_ne!(send_refusal(scratch.db(), &machine, WORK_KEY, &deepseek).await, Some(refused(WORK_KEY)));
 }
 
 fn machine_of(vars: &[(&str, &str)]) -> Machine {

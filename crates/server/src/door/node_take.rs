@@ -1,14 +1,14 @@
-//! The bound a program on a node is held to before it takes its turn (docs/work-nodes.md, 「When a node drops」): a
+//! The bound a program on a node is held to before it takes its send (docs/work-nodes.md, 「When a node drops」): a
 //! program can stand on a node and never come to take its words while the link answers for it as standing, so the
-//! time it stands there with the node's link heard is counted, the turn's waiting named as the notice passes and
-//! the turn ended as the bound does. A while the link is not heard is the link's, and counting starts afresh after it.
+//! time it stands there with the node's link heard is counted, the send's waiting named as the notice passes and
+//! the send ended as the bound does. A while the link is not heard is the link's, and counting starts afresh after it.
 //! A program on a person's PC whose far end could not listen on a port it reaches home through is named at once and
-//! held to a bound of its own, since it can never take its turn.
+//! held to a bound of its own, since it can never take its send.
 
 use std::time::Duration;
 
 use policy::fill_marks;
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use tokio::time::Instant;
 
 /// What one look at the bound comes to.
@@ -16,17 +16,17 @@ use tokio::time::Instant;
 pub enum Take {
   /// The program is still within its bound, or was already said to stand past its notice.
   Within,
-  /// The program has just stood past its notice: why the turn waits, and how long ago the count began.
+  /// The program has just stood past its notice: why the send waits, and how long ago the count began.
   Notice { reason: String, stood: Duration },
-  /// The program has stood past its bound without taking the turn, and why the turn ends.
+  /// The program has stood past its bound without taking the send, and why the send ends.
   Overdue(String),
-  /// The far end has not listened on a port the program reaches home through for its bound, and why the turn ends.
+  /// The far end has not listened on a port the program reaches home through for its bound, and why the send ends.
   Unlistened(String),
   /// The far end listens again on the port it was said not to, so the waiting told of it is cleared.
   Cleared,
 }
 
-/// One turn's count of how long its program has stood on a node without taking the turn.
+/// One send's count of how long its program has stood on a node without taking the send.
 #[derive(Clone, Debug)]
 pub struct NodeTake {
   node: String,
@@ -55,13 +55,13 @@ impl NodeTake {
     }
   }
 
-  /// The count for a program on the node named, held to the resident turn's policy.
+  /// The count for a program on the node named, held to the resident send's policy.
   pub fn of_policy(node: &str) -> Self {
     Self::new(
       node,
-      Duration::from_millis(RESIDENT_TURN.node_take_notice_ms),
-      Duration::from_millis(RESIDENT_TURN.node_take_bound_ms),
-      Duration::from_millis(RESIDENT_TURN.node_listen_bound_ms),
+      Duration::from_millis(RESIDENT_RUN.node_take_notice_ms),
+      Duration::from_millis(RESIDENT_RUN.node_take_bound_ms),
+      Duration::from_millis(RESIDENT_RUN.node_listen_bound_ms),
     )
   }
 
@@ -92,14 +92,14 @@ impl NodeTake {
         };
 
         if stood >= self.listen_bound {
-          return Take::Unlistened(said(&RESIDENT_TURN.node_listen_cut));
+          return Take::Unlistened(said(&RESIDENT_RUN.node_listen_cut));
         }
 
         if !self.refused_told {
           self.refused_told = true;
 
           return Take::Notice {
-            reason: said(&RESIDENT_TURN.node_listen_waiting),
+            reason: said(&RESIDENT_RUN.node_listen_waiting),
             stood,
           };
         }
@@ -119,14 +119,14 @@ impl NodeTake {
     };
 
     if stood >= self.bound {
-      return Take::Overdue(said(&RESIDENT_TURN.node_take_cut));
+      return Take::Overdue(said(&RESIDENT_RUN.node_take_cut));
     }
 
     if stood >= self.notice && !self.noticed {
       self.noticed = true;
 
       return Take::Notice {
-        reason: said(&RESIDENT_TURN.node_take_waiting),
+        reason: said(&RESIDENT_RUN.node_take_waiting),
         stood,
       };
     }

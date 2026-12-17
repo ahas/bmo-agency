@@ -81,7 +81,7 @@ pub struct Declared {
   pub owners_engine: bool,
   /// The share of a model's window a session on it may fill before it is folded, where the fold-ratio
   /// table holds none for the session's tier (docs/sessions.md, 「Session compaction」); none leaves the
-  /// general share `resident-turn.toml` names.
+  /// general share `resident-run.toml` names.
   #[serde(default)]
   pub fold_ratio: Option<f64>,
   pub effort: Effort,
@@ -100,7 +100,7 @@ pub struct Declared {
   pub claude_entrypoint: Option<String>,
   /// Its standing program, where it stands one in an agent's pane.
   pub resident: Option<Resident>,
-  /// The route its turns take through dsh, where it has one.
+  /// The route its sends take through dsh, where it has one.
   #[serde(default)]
   pub dsh: Option<Dsh>,
   /// The media its models read natively, one rule to a model start
@@ -184,13 +184,13 @@ impl Dsh {
   }
 }
 
-/// What a provider's standing program takes from outside its turns. The two program names below stand
-/// only on the road whose turns go through the pane program's own inbox; no provider of this build
+/// What a provider's standing program takes from outside its sends. The two program names below stand
+/// only on the road whose sends go through the pane program's own inbox; no provider of this build
 /// names either, since every session of it runs on Claude Code (docs/sessions.md).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Resident {
-  /// The keys typed into the program's pane that cut a working turn short.
+  /// The keys typed into the program's pane that cut a working send short.
   pub interrupt: Vec<String>,
   /// The program that stands in the agent's pane, by the name this machine's PATH resolves or a path of
   /// its own, where its surface stands one.
@@ -200,18 +200,18 @@ pub struct Resident {
   /// Protocol; a name on the machine's PATH or a path of its own.
   #[serde(default)]
   pub dsh: Option<String>,
-  /// The door one turn of its standing program goes through.
-  pub turns: Turns,
-  /// Whether words put in while a turn works are taken into that turn.
-  pub words_mid_turn: bool,
+  /// The door one send of its standing program goes through.
+  pub sends: Sends,
+  /// Whether words put in while a send works are taken into that send.
+  pub words_mid_send: bool,
   /// How a conversation's session grown to its mark is handed over (docs/agents.md, 「What a provider
   /// declares for a conversation」).
   #[serde(default)]
   pub handover: Handover,
-  /// Whether a conversation's turn on it is watched for going nowhere and cut at the conversation limits.
+  /// Whether a conversation's send on it is watched for going nowhere and cut at the conversation limits.
   #[serde(default)]
-  pub turn_limits: bool,
-  /// Whether a conversation's turn on it waits while an open job runs on the engine it asks.
+  pub send_limits: bool,
+  /// Whether a conversation's send on it waits while an open job runs on the engine it asks.
   #[serde(default)]
   pub waits_for_engine: bool,
   /// The question its screen shows before its input box where it asks whether to trust a folder, for
@@ -220,8 +220,8 @@ pub struct Resident {
   pub trust_question: Option<String>,
 }
 
-/// How a conversation's full session is handed over: the program's own fold put into it as a turn, or the
-/// session asked in one more turn for a note a new session opens with.
+/// How a conversation's full session is handed over: the program's own fold put into it as a send, or the
+/// session asked in one more send for a note a new session opens with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Handover {
@@ -230,12 +230,12 @@ pub enum Handover {
   Handoff,
 }
 
-/// How a turn of a standing program goes in and is read back: by its line's own turn through Claude
-/// Code's transcript, which the surface carries none of; or by the surface's own turn — Claude Code's
+/// How a send of a standing program goes in and is read back: by its line's own send through Claude
+/// Code's transcript, which the surface carries none of; or by the surface's own send — Claude Code's
 /// transcript door on another's endpoint, Codex's rollout, or the pane program's inbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Turns {
+pub enum Sends {
   Transcript,
   Endpoint,
   Rollout,

@@ -1,5 +1,5 @@
 //! An agent's place as the launcher writes it (docs/agent-control.md, 「One standing pane per agent」,
-//! 「What a resident turn reads」): the settings its resident program is started with, the program the
+//! 「What a resident send reads」): the settings its resident program is started with, the program the
 //! head stands, and the session a worker's standing program opened while nothing was said in it. The
 //! head reads the program back as the agent host's place module reads it.
 
@@ -31,7 +31,7 @@ pub const STATUS_BINARY: &str = "bin/bmo-agency";
 pub const STATUS_VERB: &str = "agent-status";
 /// The kind of call the verb is told it answers where it guards a shell command.
 pub const SHELL_KIND: &str = "shell";
-/// The kind of call the verb is told it answers where a failed request ended the turn.
+/// The kind of call the verb is told it answers where a failed request ended the send.
 pub const FAILURE_KIND: &str = "failure";
 
 /// The hook kind that briefs a tool's first call in a session (docs/agent-control.md, 「The tool brief」).
@@ -46,7 +46,7 @@ pub const RECALL_KIND: &str = "recall";
 // The calls the step recall follows: every one.
 const EVERY_CALL: &str = "*";
 
-// The words the stop hook is started with where its line holds a turn's end while its background work
+// The words the stop hook is started with where its line holds a send's end while its background work
 // runs, and while its final answer uses a banned word; the word the submit hook is started with where
 // its line composes a person's typed line, and how long the program gives that hook.
 const HOLD_TASKS: &str = "--hold-tasks";
@@ -78,8 +78,8 @@ const RELEASE_WAIT_MS: u64 = 50;
 
 /// The variables that belong to one run rather than to the program, and the prefix every other one of
 /// a run's own stands under.
-const TURN_VARIABLES: [&str; 3] = ["BMO_RUN_NAME", "BMO_TASK_LOCKED", "BMO_WORK_ORDER_STEP"];
-const TURN_PREFIX: &str = "BMO_TURN_";
+const RUN_VARIABLES: [&str; 3] = ["BMO_RUN_NAME", "BMO_TASK_LOCKED", "BMO_WORK_ORDER_STEP"];
+const RUN_PREFIX: &str = "BMO_RUN_";
 
 /// The variable a resident program's command opts into the shell's carried variables with
 /// (docs/agent-control.md, 「dsh's providers: OpenRouter and DeepSeek」): a program whose own harness starts
@@ -292,7 +292,7 @@ pub fn write_place_settings(
       "Stop",
       json!({ "hooks": [{ "type": "command", "command": call("stop", &stop_flags) }] }),
     ),
-    // A turn a failed request ended fires this in place of the stop, and the program reads nothing it
+    // A send a failed request ended fires this in place of the stop, and the program reads nothing it
     // answers.
     (
       "StopFailure",
@@ -412,8 +412,8 @@ pub fn carries_background(place: &Path) -> bool {
 }
 
 /// Whether a variable belongs to one run rather than to the program.
-pub fn is_turn_variable(name: &str) -> bool {
-  TURN_VARIABLES.contains(&name) || name.starts_with(TURN_PREFIX)
+pub fn is_run_variable(name: &str) -> bool {
+  RUN_VARIABLES.contains(&name) || name.starts_with(RUN_PREFIX)
 }
 
 /// The identity of a command a program was started on: its words, where it stands, what it is handed,
@@ -524,7 +524,7 @@ pub fn resident_of(
 ) -> Program {
   let mut env: BTreeMap<String, String> = env
     .iter()
-    .filter(|(name, _)| !is_turn_variable(name))
+    .filter(|(name, _)| !is_run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
 

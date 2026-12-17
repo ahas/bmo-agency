@@ -37,7 +37,7 @@ async fn order_of(ground: &Ground, person: i64) -> Order {
     account: person,
     provider: String::new(),
     model: String::new(),
-    kind: supply::Kind::Turn,
+    kind: supply::Kind::Send,
     job: None,
     supervisor: None,
     room: None,

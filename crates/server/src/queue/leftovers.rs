@@ -27,7 +27,7 @@ use crate::events::Event;
 use crate::places::Ground;
 use crate::places::branch::place_agent;
 use crate::places::claims::PaneClaims;
-use crate::places::home::{AGENT_TOKEN, DATA_TOKEN, DEV_VERB, HEAD_MARK, STANDING_MARK};
+use crate::places::home::{AGENT_TOKEN, DATA_TOKEN, DEV_VERB, HEAD_MARK};
 
 // The token a node's workspace is reported under, and the mark its pane's loop runs under.
 const NODE_TOKEN: &str = "node";
@@ -92,12 +92,9 @@ pub struct Plan {
 
 /// Whether a pane runs a standing process, told by its command alone.
 pub fn carries_standing(command: &[String]) -> bool {
-  command.iter().any(|part| {
-    part.starts_with(HEAD_MARK)
-      || part == DEV_VERB
-      || part.starts_with(NODE_MARK)
-      || part.starts_with(STANDING_MARK)
-  })
+  command
+    .iter()
+    .any(|part| part.starts_with(HEAD_MARK) || part == DEV_VERB || part.starts_with(NODE_MARK))
 }
 
 // The agent a head in the workspace names in its mark, which counts for a workspace whose token herdr lost.

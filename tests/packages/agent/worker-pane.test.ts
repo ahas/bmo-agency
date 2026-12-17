@@ -11,8 +11,8 @@ import { dirname, join } from "node:path";
 import { transcriptPath } from "@agency/agent/freshstart";
 import { scratchDir } from "@agency/test-support/scratch";
 
-import { chatLine, folderTrustKeys, lastActivityOf, lineTime, pluginOfferKeys, newLines, pastedLead, personTurnDone, promptedSince, readTurn, residentOf, roundLead, runTurnInPane, spendSince } from "@agency/agent/worker-pane";
-import type { TurnOverdue } from "@agency/agent/overtime-clock";
+import { chatLine, folderTrustKeys, lastActivityOf, lineTime, pluginOfferKeys, newLines, pastedLead, personSendDone, promptedSince, readSend, residentOf, roundLead, runSendInPane, spendSince } from "@agency/agent/worker-pane";
+import type { SendOverdue } from "@agency/agent/overtime-clock";
 import type { RunLog } from "@agency/agent/runlog";
 import { recordCall } from "@agency/agent/agent-place";
 import type { PaneConfirmation } from "@agency/agent/pane-confirm";
@@ -20,7 +20,7 @@ import { recordStarted } from "@agency/agent/resident-pane";
 import { scratchArchive, scratchDatabase } from "@agency/test-support/store";
 
 // A record is not a stream, and what is held here is every place the two differ in a way that
-// would be wrong in silence: a turn spanning several lines, a co-worker's lines mixed into the
+// would be wrong in silence: a send spanning several lines, a co-worker's lines mixed into the
 // same file, and the two figures a record simply does not have.
 
 const assistant = (options: {
@@ -92,7 +92,7 @@ describe("the folder-trust question", () => {
   });
 });
 
-// The offer as a worker's pane drew it before its turn could be put in.
+// The offer as a worker's pane drew it before its send could be put in.
 const offerScreen = [
   " LSP plugin recommendation",
   "   Plugin: rust-analyzer-lsp",
@@ -115,7 +115,7 @@ describe("the plugin offer", () => {
   });
 });
 
-describe("reading a turn out of the record", () => {
+describe("reading a send out of the record", () => {
   // Measured on a real ping: one response written as a thinking line and a text line, both carrying
   // the same message id and the whole response's usage. Adding the lines up counts the request twice.
   test("a response split into several lines is counted once and answers with all of its text", () => {
@@ -124,12 +124,12 @@ describe("reading a turn out of the record", () => {
 
       return { ...line, message: { ...line.message, id: "msg_one", content: [block] } };
     };
-    const turn = readTurn(
+    const send = readSend(
       [split({ type: "thinking", thinking: "…" }), split({ type: "text", text: "Kept " }), split({ type: "text", text: "warm." })],
       0,
     );
 
-    expect(turn.spend).toEqual([
+    expect(send.spend).toEqual([
       {
         mode: "claude-code",
         model: "claude-opus-5",
@@ -141,19 +141,19 @@ describe("reading a turn out of the record", () => {
         cost: 0,
       },
     ]);
-    expect(turn.text).toBe("Kept warm.");
+    expect(send.text).toBe("Kept warm.");
   });
 
   test("the answer is the last thing the run said", () => {
-    const turn = readTurn([assistant({ text: "thinking about it" }), assistant({ text: "the answer" })], 0);
+    const send = readSend([assistant({ text: "thinking about it" }), assistant({ text: "the answer" })], 0);
 
-    expect(turn.text).toBe("the answer");
+    expect(send.text).toBe("the answer");
   });
 
-  // A turn that uses a tool writes two assistant lines, and the cost of the turn is both of them.
-  // Reading only the last one would report a turn that used ten tools as though it used none.
-  test("the cost is every line the turn added", () => {
-    const turn = readTurn(
+  // A send that uses a tool writes two assistant lines, and the cost of the send is both of them.
+  // Reading only the last one would report a send that used ten tools as though it used none.
+  test("the cost is every line the send added", () => {
+    const send = readSend(
       [
         assistant({ tool: { id: "t1", name: "Bash" }, read: 33330, made: 31080, in: 2, out: 122 }),
         answered("t1"),
@@ -162,7 +162,7 @@ describe("reading a turn out of the record", () => {
       0,
     );
 
-    expect(turn.spend).toEqual([
+    expect(send.spend).toEqual([
       {
         mode: "claude-code",
         model: "claude-opus-5",
@@ -176,18 +176,18 @@ describe("reading a turn out of the record", () => {
     ]);
   });
 
-  test("what came before this turn is not this turn's", () => {
-    const records = [assistant({ text: "an earlier turn", out: 500 }), assistant({ text: "this one", out: 7 })];
-    const turn = readTurn(records, 1);
+  test("what came before this send is not this send's", () => {
+    const records = [assistant({ text: "an earlier send", out: 500 }), assistant({ text: "this one", out: 7 })];
+    const send = readSend(records, 1);
 
-    expect(turn.text).toBe("this one");
-    expect(turn.spend[0]?.outputTokens).toBe(7);
+    expect(send.text).toBe("this one");
+    expect(send.spend[0]?.outputTokens).toBe(7);
   });
 
   // A co-worker writes into the same file. Its tokens were spent by this run and count; its answer
   // was to the agent that asked, not to whoever is reading the run.
   test("a co-worker's lines are paid for but not read as the answer", () => {
-    const turn = readTurn(
+    const send = readSend(
       [
         assistant({ text: "the answer", out: 10 }),
         assistant({ text: "a co-worker's report", sidechain: true, out: 4_000, model: "claude-opus-5" }),
@@ -195,12 +195,12 @@ describe("reading a turn out of the record", () => {
       0,
     );
 
-    expect(turn.text).toBe("the answer");
-    expect(turn.spend[0]?.outputTokens).toBe(4_010);
+    expect(send.text).toBe("the answer");
+    expect(send.spend[0]?.outputTokens).toBe(4_010);
   });
 
-  test("two models in one turn are two rows", () => {
-    const turn = readTurn(
+  test("two models in one send are two rows", () => {
+    const send = readSend(
       [
         assistant({ text: "the answer", out: 10 }),
         assistant({ sidechain: true, model: "claude-haiku-4-5", out: 30 }),
@@ -208,38 +208,38 @@ describe("reading a turn out of the record", () => {
       0,
     );
 
-    expect(turn.spend.map((one) => [one.model, one.outputTokens])).toEqual([
+    expect(send.spend.map((one) => [one.model, one.outputTokens])).toEqual([
       ["claude-opus-5", 10],
       ["claude-haiku-4-5", 30],
     ]);
   });
 
   test("the model and the effort come off the line that answered", () => {
-    const turn = readTurn([assistant({ text: "ok", model: "claude-opus-5", effort: "high" })], 0);
+    const send = readSend([assistant({ text: "ok", model: "claude-opus-5", effort: "high" })], 0);
 
-    expect(turn.model).toBe("claude-opus-5");
-    expect(turn.effort).toBe("high");
+    expect(send.model).toBe("claude-opus-5");
+    expect(send.effort).toBe("high");
   });
 
   // What the model was holding is stated per request rather than as a share of a window, so it is
   // the last request's own three figures and never a ratio worked out from them.
   test("the context is what the last request carried", () => {
-    const turn = readTurn([assistant({ text: "ok", read: 64_410, made: 161, in: 2 })], 0);
+    const send = readSend([assistant({ text: "ok", read: 64_410, made: 161, in: 2 })], 0);
 
-    expect(turn.contextTokens).toBe(64_573);
+    expect(send.contextTokens).toBe(64_573);
   });
 
-  test("a turn that added nothing says so rather than guessing", () => {
-    const turn = readTurn([assistant({ text: "an earlier turn" })], 1);
+  test("a send that added nothing says so rather than guessing", () => {
+    const send = readSend([assistant({ text: "an earlier send" })], 1);
 
-    expect(turn.text).toBe("");
-    expect(turn.model).toBeNull();
-    expect(turn.contextTokens).toBeNull();
-    expect(turn.spend).toEqual([]);
+    expect(send.text).toBe("");
+    expect(send.model).toBeNull();
+    expect(send.contextTokens).toBeNull();
+    expect(send.spend).toEqual([]);
   });
 
   test("several text blocks in one line are one answer", () => {
-    const turn = readTurn(
+    const send = readSend(
       [
         {
           type: "assistant",
@@ -258,7 +258,7 @@ describe("reading a turn out of the record", () => {
       0,
     );
 
-    expect(turn.text).toBe("first line\nsecond line");
+    expect(send.text).toBe("first line\nsecond line");
   });
 });
 
@@ -277,10 +277,10 @@ const endedAs = (id: string, status: string) => ({
 const workflowLaunch = "Workflow launched in background. Task ID: wqdscirps\nSummary: two answers";
 
 describe("whether a prompt was submitted", () => {
-  // A program started again for the turn writes lines of its own as it comes up, and a pane that has only
+  // A program started again for the send writes lines of its own as it comes up, and a pane that has only
   // just come up can read at rest from the program before it: neither is the prompt having gone in.
   test("only a person's prompt after the point counts, never a line the program wrote coming up or a tool's answer", () => {
-    const before = [{ type: "user", message: { role: "user", content: "an earlier turn" } }];
+    const before = [{ type: "user", message: { role: "user", content: "an earlier send" } }];
     const coming = [
       { type: "system", subtype: "local_command" },
       { type: "attachment" },
@@ -300,42 +300,42 @@ describe("the work a run walked away from", () => {
     assistant({ tool: { id: "w1", name: "Workflow", input: { script: `export const meta = { name: '${name}', description: 'x' }` } } });
 
   test("a Claude Workflow launched and never heard from again is one it left behind", () => {
-    const turn = readTurn([workflow("review-changes"), launchedAs("w1", workflowLaunch), assistant({ text: "going" })], 0);
+    const send = readSend([workflow("review-changes"), launchedAs("w1", workflowLaunch), assistant({ text: "going" })], 0);
 
-    expect(turn.workflows).toEqual([{ call: "w1", name: "review-changes", status: null }]);
+    expect(send.workflows).toEqual([{ call: "w1", name: "review-changes", status: null }]);
   });
 
   test("a Claude Workflow whose ending was reported carries that ending", () => {
-    const stopped = readTurn([workflow("stopped-one"), launchedAs("w1", workflowLaunch), endedAs("w1", "stopped")], 0);
+    const stopped = readSend([workflow("stopped-one"), launchedAs("w1", workflowLaunch), endedAs("w1", "stopped")], 0);
     const takenUp = { type: "attachment", attachment: { type: "queued_command", prompt: endedAs("w1", "completed").content } };
-    const finished = readTurn([workflow("done-one"), launchedAs("w1", workflowLaunch), takenUp], 0);
+    const finished = readSend([workflow("done-one"), launchedAs("w1", workflowLaunch), takenUp], 0);
 
     expect(stopped.workflows).toEqual([{ call: "w1", name: "stopped-one", status: "stopped" }]);
     expect(finished.workflows).toEqual([{ call: "w1", name: "done-one", status: "completed" }]);
   });
 
   test("a Claude Workflow the CLI refused to launch is no Claude Workflow at all", () => {
-    const turn = readTurn([workflow("broken"), launchedAs("w1", "<tool_use_error>Invalid workflow script</tool_use_error>")], 0);
+    const send = readSend([workflow("broken"), launchedAs("w1", "<tool_use_error>Invalid workflow script</tool_use_error>")], 0);
 
-    expect(turn.workflows).toEqual([]);
+    expect(send.workflows).toEqual([]);
   });
 
   test("a branch cut off before it answered is a task still going", () => {
-    const turn = readTurn(
+    const send = readSend(
       [assistant({ tool: { id: "b1", name: "Task", input: { subagent_type: "scout", description: "find the caller" } } })],
       0,
     );
 
-    expect(turn.liveTasks).toEqual([{ id: "b1", description: "find the caller" }]);
+    expect(send.liveTasks).toEqual([{ id: "b1", description: "find the caller" }]);
   });
 
   test("a branch that answered is not", () => {
-    const turn = readTurn(
+    const send = readSend(
       [assistant({ tool: { id: "b1", name: "Task", input: { subagent_type: "scout" } } }), answered("b1")],
       0,
     );
 
-    expect(turn.liveTasks).toEqual([]);
+    expect(send.liveTasks).toEqual([]);
   });
 
   test("a command sent to the background is going until its ending is reported", () => {
@@ -344,12 +344,12 @@ describe("the work a run walked away from", () => {
       launchedAs("c1", "Command running in background with ID: bz1925uj5. Output is being written to: /tmp/x.output."),
     ];
 
-    expect(readTurn(launch, 0).liveTasks).toEqual([{ id: "c1", description: "seed the repository" }]);
-    expect(readTurn([...launch, endedAs("c1", "completed")], 0).liveTasks).toEqual([]);
+    expect(readSend(launch, 0).liveTasks).toEqual([{ id: "c1", description: "seed the repository" }]);
+    expect(readSend([...launch, endedAs("c1", "completed")], 0).liveTasks).toEqual([]);
   });
 
   test("a launch line a printed transcript holds launches nothing", () => {
-    const turn = readTurn(
+    const send = readSend(
       [
         assistant({ tool: { id: "c1", name: "Bash", input: { command: "cat session.log" } } }),
         launchedAs("c1", "[15:23:29] TOOL: bmo check\nCommand running in background with ID: bs3ft7hh8.\n[15:25:02] done"),
@@ -359,11 +359,11 @@ describe("the work a run walked away from", () => {
       0,
     );
 
-    expect(turn.liveTasks).toEqual([]);
+    expect(send.liveTasks).toEqual([]);
   });
 
   test("a shell pushed back after its timeout is going after the output it wrote", () => {
-    const turn = readTurn(
+    const send = readSend(
       [
         assistant({ tool: { id: "c1", name: "Bash", input: { command: "bmo check", description: "check" } } }),
         launchedAs("c1", "142\nCommand was moved to the background (ID: bq1).\nSession cwd remains $HOME/repo"),
@@ -371,27 +371,27 @@ describe("the work a run walked away from", () => {
       0,
     );
 
-    expect(turn.liveTasks).toEqual([{ id: "c1", description: "check" }]);
+    expect(send.liveTasks).toEqual([{ id: "c1", description: "check" }]);
   });
 
-  // A session carries every turn it ever had, and a launch some earlier run abandoned was that
+  // A session carries every send it ever had, and a launch some earlier run abandoned was that
   // run's to be judged by.
-  test("a launch an earlier turn left open is not this turn's", () => {
+  test("a launch an earlier send left open is not this send's", () => {
     const records = [workflow("left-behind"), launchedAs("w1", workflowLaunch), assistant({ text: "done" })];
 
-    expect(readTurn(records, 2).workflows).toEqual([]);
+    expect(readSend(records, 2).workflows).toEqual([]);
   });
 
   test("an ordinary tool call is neither a branch nor a Claude Workflow", () => {
-    const turn = readTurn([assistant({ tool: { id: "t1", name: "Bash", input: { command: "ls" } } }), answered("t1")], 0);
+    const send = readSend([assistant({ tool: { id: "t1", name: "Bash", input: { command: "ls" } } }), answered("t1")], 0);
 
-    expect(turn.liveTasks).toEqual([]);
-    expect(turn.workflows).toEqual([]);
+    expect(send.liveTasks).toEqual([]);
+    expect(send.workflows).toEqual([]);
   });
 });
 
 // What a run cost is the CLI's own account, written as its process ends and stating the whole
-// session's total — measured: absent after two turns in a live pane, present once the pane closed.
+// session's total — measured: absent after two sends in a live pane, present once the pane closed.
 describe("what a run cost", () => {
   const account = (usage: Record<string, Record<string, number>>) => ({ type: "cost-state", modelUsage: usage });
 
@@ -420,12 +420,12 @@ describe("what a run cost", () => {
 });
 
 // The CLI writes a failed request into the record as a line of its own, in the answer's place.
-describe("a turn that ended on the CLI's own error", () => {
+describe("a send that ended on the CLI's own error", () => {
   test("carries the error's wording and is not an answer", () => {
     const limit = { ...assistant({ text: "You've hit your session limit · resets 8pm (Asia/Seoul)", model: "<synthetic>" }), isApiErrorMessage: true };
 
-    expect(readTurn([limit], 0).error).toBe("You've hit your session limit · resets 8pm (Asia/Seoul)");
-    expect(readTurn([assistant({ text: "the answer" })], 0).error).toBeNull();
+    expect(readSend([limit], 0).error).toBe("You've hit your session limit · resets 8pm (Asia/Seoul)");
+    expect(readSend([assistant({ text: "the answer" })], 0).error).toBeNull();
   });
 });
 
@@ -481,13 +481,13 @@ describe("what the log is fed while the run is going", () => {
   });
 });
 
-// The turn itself, against a stand-in herdr. What is held here is the one property the whole
+// The send itself, against a stand-in herdr. What is held here is the one property the whole
 // channel exists for — that a word can reach the run while it works — and the sequencing that
-// decides whether it reaches the right turn.
-// The settings archive the turns read their providers from, made once for the file.
+// decides whether it reaches the right send.
+// The settings archive the sends read their providers from, made once for the file.
 const providerArchive = await scratchArchive();
 
-describe("a turn driven over a socket", () => {
+describe("a send driven over a socket", () => {
   beforeEach(() => installProviderSettings(providerArchive));
   afterEach(() => installProviderSettings(null));
   const servers: { stop: () => void }[] = [];
@@ -527,7 +527,7 @@ describe("a turn driven over a socket", () => {
       // The account the CLI writes as its process ends, model by model. None names no model.
       account?: Record<string, Record<string, number>>;
       // Lines of the answer that reach the record only this long after the pane is back at rest,
-      // ahead of the line that closes the turn.
+      // ahead of the line that closes the send.
       late?: { lines: unknown[]; afterMs: number };
       // Whether herdr answers this list call — agent.list and pane.list counted together from one —
       // or fails it, as herdr does when it is stalled.
@@ -545,7 +545,7 @@ describe("a turn driven over a socket", () => {
     let worked = false;
     let closed = false;
     let listCalls = 0;
-    // Words typed into the program at rest after its turn closed, which the next look finds taken.
+    // Words typed into the program at rest after its send closed, which the next look finds taken.
     let prompted: string | null = null;
     // The status the last agent.list answered with. `gone` is a pane herdr no longer lists at all.
     let standing = "";
@@ -568,7 +568,7 @@ describe("a turn driven over a socket", () => {
           prompted = null;
         }
 
-        // The record appears once the turn is under way, which is what the CLI does.
+        // The record appears once the send is under way, which is what the CLI does.
         if (kept.statuses[at] === "working") {
           const file = transcriptPath(options.cwd, options.sessionId);
 
@@ -578,7 +578,7 @@ describe("a turn driven over a socket", () => {
           worked = true;
         }
 
-        // Back at rest after the work, the turn is closed with the line the CLI ends one with.
+        // Back at rest after the work, the send is closed with the line the CLI ends one with.
         if (worked && !closed && (kept.statuses[at] === "idle" || kept.statuses[at] === "done")) {
           const file = transcriptPath(options.cwd, options.sessionId);
           const close = () => appendFileSync(file, `\n${[...(options.late?.lines ?? []), { type: "system", subtype: "turn_duration" }].map((one) => JSON.stringify(one)).join("\n")}`);
@@ -623,13 +623,13 @@ describe("a turn driven over a socket", () => {
         looks = 0;
       }
 
-      // Words typed into a program at rest after its turn closed are a prompt of their own, which it
-      // takes and closes as a turn by the next look.
+      // Words typed into a program at rest after its send closed are a prompt of their own, which it
+      // takes and closes as a send by the next look.
       if (method === "agent.prompt" && closed && (standing === "idle" || standing === "done")) {
         prompted = String(params.text ?? "");
       }
 
-      // A word put into a working turn is queued at once and taken at the next tool result.
+      // A word put into a working send is queued at once and taken at the next tool result.
       if (method === "agent.prompt" && standing === "working") {
         const file = transcriptPath(options.cwd, options.sessionId);
 
@@ -672,7 +672,7 @@ describe("a turn driven over a socket", () => {
     return kept;
   }
 
-  const cwd = "/tmp/bmo-worker-pane-turn";
+  const cwd = "/tmp/bmo-worker-pane-send";
   const sessionId = "11111111-2222-3333-4444-555555555555";
 
   for (const refusal of ["disabled", "cancelled", "missing-archive"] as const) {
@@ -689,7 +689,7 @@ describe("a turn driven over a socket", () => {
           }
         },
       });
-      await expect(runTurnInPane({name: "test-start", title: "test", cwd, command: ["claude"], env: {}, prompt: "must not send", sessionId, from: 0, socket: herdr.path, pollMs: 1})).rejects.toThrow();
+      await expect(runSendInPane({name: "test-start", title: "test", cwd, command: ["claude"], env: {}, prompt: "must not send", sessionId, from: 0, socket: herdr.path, pollMs: 1})).rejects.toThrow();
       expect(herdr.asked.some(call => call.method === "agent.prompt")).toBe(false);
       if (refusal === "missing-archive") expect(herdr.asked).toEqual([]);
       else {
@@ -700,7 +700,7 @@ describe("a turn driven over a socket", () => {
     });
   }
 
-  test("the turn is told its work, watched until it stops, and read out of the record", async () => {
+  test("the send is told its work, watched until it stops, and read out of the record", async () => {
     const archive = await scratchArchive();
     installProviderSettings(archive);
     const herdr = herdrLike("plain", {
@@ -709,7 +709,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -725,11 +725,11 @@ describe("a turn driven over a socket", () => {
     installProviderSettings(null);
     expect((await archive.executions().executions()).find(row => row.line === "native-child")).toMatchObject({ sharedPane: true, state: "unknown", nativeState: "unresolved" });
     expect((await archive.executions().executions()).find(row => row.line === "worker")).toMatchObject({ parent: "bmo-run-9-build-0-1", state: "exited" });
-    expect(turn.outcome).toBe("answered");
-    expect(turn.outcome === "answered" ? turn.reply.text : "").toBe("the answer");
-    expect(turn.outcome === "answered" ? turn.reply.sessionId : "").toBe(sessionId);
+    expect(send.outcome).toBe("answered");
+    expect(send.outcome === "answered" ? send.reply.text : "").toBe("the answer");
+    expect(send.outcome === "answered" ? send.reply.sessionId : "").toBe(sessionId);
     // Told after it was ready, and never with a wait attached — a wait would hold this call for
-    // the whole length of the turn.
+    // the whole length of the send.
     const told = herdr.asked.filter((one) => one.method === "agent.prompt");
 
     expect(told).toHaveLength(1);
@@ -740,11 +740,11 @@ describe("a turn driven over a socket", () => {
     expect(herdr.asked.some((one) => one.method === "workspace.close")).toBe(false);
   });
 
-  // Herdr stalls for seconds under a burst of calls, and every turn on the machine asks it at once:
+  // Herdr stalls for seconds under a burst of calls, and every send on the machine asks it at once:
   // a look it does not answer is no word on the pane (docs/agent-control.md, 「A pane is gone only on
   // herdr's own word」).
   describe("a herdr that does not answer", () => {
-    const turnOn = (herdr: Driven, extra: Partial<Parameters<typeof runTurnInPane>[0]> = {}) => runTurnInPane({
+    const sendFor = (herdr: Driven, extra: Partial<Parameters<typeof runSendInPane>[0]> = {}) => runSendInPane({
       name: "bmo-run-9-build-0-1", title: "#9 a build", cwd, command: ["claude", "--session-id", sessionId],
       env: {}, prompt: "the work", sessionId, from: 0, pollMs: 5, socket: herdr.path, goneConfirm: { gapMs: 1 }, ...extra,
     });
@@ -756,7 +756,7 @@ describe("a turn driven over a socket", () => {
     };
 
     // A look whose call herdr fails is a silent look, so four silent calls are four silent looks.
-    test("for a look or two does not end the turn, which notes herdr back and answers once it is", async () => {
+    test("for a look or two does not end the send, which notes herdr back and answers once it is", async () => {
       installProviderSettings(await scratchArchive());
       const herdr = herdrLike("stalled", {
         statuses: ["idle", "working", "working", "working", "idle"],
@@ -766,12 +766,12 @@ describe("a turn driven over a socket", () => {
         silent: (call) => call >= 4 && call <= 7,
       });
       const { notes, log } = noted();
-      const turn = await turnOn(herdr, { log });
+      const send = await sendFor(herdr, { log });
 
       installProviderSettings(null);
-      expect(turn.outcome).toBe("answered");
+      expect(send.outcome).toBe("answered");
 
-      const began = notes.findIndex((note) => note.startsWith("herdr is not answering the question about the pane, so the turn waits reading the record"));
+      const began = notes.findIndex((note) => note.startsWith("herdr is not answering the question about the pane, so the send waits reading the record"));
       const ended = notes.findIndex((note) => /^herdr answered again after \d+ seconds; the pane is working$/.test(note));
 
       expect(began).toBeGreaterThanOrEqual(0);
@@ -786,23 +786,23 @@ describe("a turn driven over a socket", () => {
         cwd,
         sessionId,
       });
-      const turn = await turnOn(herdr);
+      const send = await sendFor(herdr);
 
       installProviderSettings(null);
-      expect(turn.outcome).toBe("answered");
+      expect(send.outcome).toBe("answered");
     });
 
-    test("a pane herdr answers is gone, look after look, ends the turn as gone", async () => {
+    test("a pane herdr answers is gone, look after look, ends the send as gone", async () => {
       installProviderSettings(await scratchArchive());
       const herdr = herdrLike("closed", { statuses: ["idle", "working", "gone"], transcript: [assistant({ text: "half" })], cwd, sessionId });
-      const turn = await turnOn(herdr);
+      const send = await sendFor(herdr);
 
       installProviderSettings(null);
-      expect(turn.outcome).toBe("vanished");
+      expect(send.outcome).toBe("vanished");
       expect(herdr.asked.filter((one) => one.method === "pane.list").length).toBeGreaterThanOrEqual(3);
     });
 
-    test("however long it lasts ends nothing: the turn waits it out and answers once herdr does", async () => {
+    test("however long it lasts ends nothing: the send waits it out and answers once herdr does", async () => {
       installProviderSettings(await scratchArchive());
       const herdr = herdrLike("down", {
         statuses: ["idle", "working", "working", "idle"],
@@ -811,10 +811,10 @@ describe("a turn driven over a socket", () => {
         sessionId,
         silent: (call) => call >= 4 && call <= 200,
       });
-      const turn = await turnOn(herdr);
+      const send = await sendFor(herdr);
 
       installProviderSettings(null);
-      expect(turn.outcome).toBe("answered");
+      expect(send.outcome).toBe("answered");
     });
   });
 
@@ -826,7 +826,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -839,14 +839,14 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome === "answered" ? turn.reply.spend : []).toEqual([
+    expect(send.outcome === "answered" ? send.reply.spend : []).toEqual([
       { mode: "claude-code", model: "claude-opus-5", tokens: 117, inputTokens: 2, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 10, cost: 0.25 },
     ]);
   });
 
   // A long answer's words are written after its thinking, once their stream is over, and the pane
-  // can read as at rest before they land (docs/agent-control.md 「The order for putting in one turn and waiting for it to end」).
-  test("a turn back at rest is read only once its record says the turn is over, however late the answer's words land", async () => {
+  // can read as at rest before they land (docs/agent-control.md 「The order for putting in one send and waiting for it to end」).
+  test("a send back at rest is read only once its record says the send is over, however late the answer's words land", async () => {
     const response = (content: unknown[]) => ({ type: "assistant", isSidechain: false, message: { id: "msg-plan", role: "assistant", model: "claude-opus-5", content, usage: {} } });
     const herdr = herdrLike("late", {
       statuses: ["idle", "working", "idle"],
@@ -855,7 +855,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-plan-1",
       title: "#9 a plan",
       cwd,
@@ -868,15 +868,15 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome).toBe("answered");
-    expect(turn.outcome === "answered" ? turn.reply.text : "").toBe("the plan");
+    expect(send.outcome).toBe("answered");
+    expect(send.outcome === "answered" ? send.reply.text : "").toBe("the plan");
   });
 
   // The property the item was raised for.
-  test("a word is pushed into the turn while it works, and never before or after", async () => {
+  test("a word is pushed into the send while it works, and never before or after", async () => {
     // Two idles before the work starts: the first is eaten waiting for the pane to be ready, and
     // the second falls while the prompt is being seen submitted — which is where a word must not go,
-    // because the turn's own prompt has not been taken up yet. The first look at work is the one
+    // because the send's own prompt has not been taken up yet. The first look at work is the one
     // that sees it submitted, and the next falls inside the loop.
     const herdr = herdrLike("aside", {
       statuses: ["idle", "idle", "working", "working", "idle"],
@@ -886,7 +886,7 @@ describe("a turn driven over a socket", () => {
     });
     const asked: string[] = [];
 
-    await runTurnInPane({
+    await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -914,10 +914,10 @@ describe("a turn driven over a socket", () => {
     expect(words.slice(1)).toEqual(Array.from({ length: asked.length }, () => "a word appended while it works"));
   });
 
-  test("a turn whose last word was a usage limit is not answered, and carries the limit's wording", async () => {
+  test("a send whose last word was a usage limit is not answered, and carries the limit's wording", async () => {
     const limit = { ...assistant({ text: "You've hit your session limit · resets 8pm (Asia/Seoul)", model: "<synthetic>" }), isApiErrorMessage: true };
     const herdr = herdrLike("limit", { statuses: ["idle", "working", "idle"], transcript: [limit], cwd, sessionId });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -930,13 +930,13 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn).toEqual({ outcome: "errored", error: "You've hit your session limit · resets 8pm (Asia/Seoul)" });
+    expect(send).toEqual({ outcome: "errored", error: "You've hit your session limit · resets 8pm (Asia/Seoul)" });
   });
 
-  // A marker by itself only refuses the next launch. A turn already under way would go on
+  // A marker by itself only refuses the next launch. A send already under way would go on
   // working, and every step of its own that needs a launch would be refused while it did: alive,
-  // and unable to move. The turn ends itself on meeting it instead, and its row says so.
-  test("a turn cancelled while it works ends itself, closes its pane and says it was stopped", async () => {
+  // and unable to move. The send ends itself on meeting it instead, and its row says so.
+  test("a send cancelled while it works ends itself, closes its pane and says it was stopped", async () => {
     const archive = await scratchArchive();
     installProviderSettings(archive);
     const herdr = herdrLike("stopped", {
@@ -950,7 +950,7 @@ describe("a turn driven over a socket", () => {
     });
 
     try {
-      const turn = await runTurnInPane({
+      const send = await runSendInPane({
         name: "bmo-task-609",
         title: "#609 a job",
         cwd,
@@ -963,8 +963,8 @@ describe("a turn driven over a socket", () => {
         socket: herdr.path,
       });
 
-      expect(turn.outcome).toBe("stopped");
-      // The pane goes with the turn, so the CLI it held is not left running with nobody collecting
+      expect(send.outcome).toBe("stopped");
+      // The pane goes with the send, so the CLI it held is not left running with nobody collecting
       // it. The row is closed as cancelled by whichever side first hears that the pane is gone,
       // which this herdr goes on saying it is not.
       expect(herdr.asked.some((call) => call.method === "pane.close")).toBe(true);
@@ -974,7 +974,7 @@ describe("a turn driven over a socket", () => {
 
   test("a prompt that was taken and closed with nothing to say comes back silent", async () => {
     // Taken is the record gaining the prompt's own line; nothing after it ever starts, and the program
-    // closes the turn.
+    // closes the send.
     const file = transcriptPath(cwd, sessionId);
     const herdr = herdrLike("unstarted", {
       statuses: ["idle"],
@@ -987,7 +987,7 @@ describe("a turn driven over a socket", () => {
         writeFileSync(file, `${[{ type: "user", message: { role: "user", content: "the work" } }, { type: "system", subtype: "turn_duration" }].map((one) => JSON.stringify(one)).join("\n")}\n`);
       },
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1000,13 +1000,13 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome).toBe("silent");
+    expect(send.outcome).toBe("silent");
     rmSync(file, { force: true });
   });
 
   test("a pane that never comes ready is waiting on a person, and says what is on its screen", async () => {
     const herdr = herdrLike("blocked", { statuses: ["blocked"], transcript: [], cwd, sessionId });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1019,8 +1019,8 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome).toBe("blocked");
-    expect(turn.outcome === "blocked" ? turn.screen : "").toBe("a screen");
+    expect(send.outcome).toBe("blocked");
+    expect(send.outcome === "blocked" ? send.screen : "").toBe("a screen");
     // Nothing was said to it: a blocked agent refuses the words anyway.
     expect(herdr.asked.some((one) => one.method === "agent.prompt")).toBe(false);
   });
@@ -1035,7 +1035,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1051,7 +1051,7 @@ describe("a turn driven over a socket", () => {
     const methods = herdr.asked.map((one) => one.method);
     const keys = herdr.asked.filter((one) => one.method === "pane.send_keys");
 
-    expect(turn.outcome).toBe("answered");
+    expect(send.outcome).toBe("answered");
     // Answered once, with the keys counted off the screen, and before the prompt went in.
     expect(keys.map((one) => one.params.keys)).toEqual([["down", "enter"]]);
     expect(methods.indexOf("pane.send_keys")).toBeLessThan(methods.indexOf("agent.prompt"));
@@ -1059,7 +1059,7 @@ describe("a turn driven over a socket", () => {
 
   test("a run that was not told it trusts its folder leaves the question to a person", async () => {
     const herdr = herdrLike("untrusted", { statuses: ["blocked"], screen: trustScreen, transcript: [], cwd, sessionId });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1072,7 +1072,7 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome).toBe("blocked");
+    expect(send.outcome).toBe("blocked");
     expect(herdr.asked.some((one) => one.method === "pane.send_keys")).toBe(false);
   });
 
@@ -1085,7 +1085,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1099,7 +1099,7 @@ describe("a turn driven over a socket", () => {
     });
     const methods = herdr.asked.map((one) => one.method);
 
-    expect(turn.outcome).toBe("answered");
+    expect(send.outcome).toBe("answered");
     expect(herdr.asked.filter((one) => one.method === "pane.send_keys").map((one) => one.params.keys)).toEqual([["down", "down", "down", "enter"]]);
     expect(methods.indexOf("pane.send_keys")).toBeLessThan(methods.indexOf("agent.prompt"));
   });
@@ -1116,12 +1116,12 @@ describe("a turn driven over a socket", () => {
     " Esc to cancel · Tab to amend",
   ].join("\n");
 
-  const midTurn = (
+  const midSend = (
     name: string,
     screen: string | ((read: number) => string),
-    confirm: Parameters<typeof runTurnInPane>[0]["confirm"],
+    confirm: Parameters<typeof runSendInPane>[0]["confirm"],
     afterKeys: string[] | ((sent: number) => string[]) = ["working", "idle"],
-    turned: Partial<Parameters<typeof runTurnInPane>[0]> = {},
+    overrides: Partial<Parameters<typeof runSendInPane>[0]> = {},
   ) => {
     const herdr = herdrLike(name, {
       statuses: ["idle", "working", "blocked"],
@@ -1131,7 +1131,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = runTurnInPane({
+    const send = runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1144,10 +1144,10 @@ describe("a turn driven over a socket", () => {
       redrawMs: 30,
       confirm,
       socket: herdr.path,
-      ...turned,
+      ...overrides,
     });
 
-    return { herdr, turn };
+    return { herdr, send };
   };
   const keysSent = (herdr: Driven) => herdr.asked.filter((one) => one.method === "pane.send_keys").map((one) => one.params.keys);
   // The same question as the CLI draws it under its countdown, a second gone every read.
@@ -1163,24 +1163,24 @@ describe("a turn driven over a socket", () => {
     return { allow: true } as const;
   };
 
-  test("a plugin offer in the middle of a turn is declined from the screen and never put to the caller", async () => {
+  test("a plugin offer in the middle of a send is declined from the screen and never put to the caller", async () => {
     const asked: string[] = [];
-    const { herdr, turn } = midTurn("offer-mid", offerScreen, allowLater(asked), ["idle"]);
+    const { herdr, send } = midSend("offer-mid", offerScreen, allowLater(asked), ["idle"]);
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(keysSent(herdr)).toEqual([["down", "down", "down", "enter"]]);
     expect(asked).toEqual([]);
   });
 
-  test("a confirmation in the middle of a turn is asked once, and a refusal is typed into the pane with its reason", async () => {
+  test("a confirmation in the middle of a send is asked once, and a refusal is typed into the pane with its reason", async () => {
     const asked: string[] = [];
-    const { herdr, turn } = midTurn("refuse", removalScreen, async (question) => {
+    const { herdr, send } = midSend("refuse", removalScreen, async (question) => {
       asked.push(question.kind === "permission" ? question.text : question.screen);
 
       return { allow: false, reason: "Refused.\nGuard the variable." };
     });
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain("$S/*.md");
 
@@ -1192,16 +1192,16 @@ describe("a turn driven over a socket", () => {
     expect(herdr.asked.filter((one) => one.method === "agent.prompt")).toHaveLength(1);
   });
 
-  // The refusal the screen could not carry (the question closed with the escape key) is owed to the turn and put
+  // The refusal the screen could not carry (the question closed with the escape key) is owed to the send and put
   // in once the program rests: a job's as it was given, a chat's as the one line the chat's page reads.
   const refusedWords = "Refused.\nGuard the variable.";
-  const refusing = (name: string, turned: Partial<Parameters<typeof runTurnInPane>[0]>) =>
-    midTurn(
+  const refusing = (name: string, overrides: Partial<Parameters<typeof runSendInPane>[0]>) =>
+    midSend(
       name,
       removalScreen.replace(" · Tab to amend", ""),
       async () => ({ allow: false, reason: refusedWords }),
       ["working", "idle"],
-      turned,
+      overrides,
     );
   const promptsOf = (herdr: Driven) => herdr.asked.filter((one) => one.method === "agent.prompt").map((one) => String(one.params.text));
 
@@ -1214,10 +1214,10 @@ describe("a turn driven over a socket", () => {
     expect(chatLine("refused: a\n  b \r\n\nc", at)).toBe("[session][whisper][time:12-11 16:09]: refused: a b c");
   });
 
-  test("a chat's turn is told its refusal as one tagged line with no lead", async () => {
+  test("a chat's send is told its refusal as one tagged line with no lead", async () => {
     const chat = refusing("owed-chat", { line: "chat", lead: roundLead });
 
-    expect((await chat.turn).outcome).toBe("answered");
+    expect((await chat.send).outcome).toBe("answered");
 
     const told = promptsOf(chat.herdr);
 
@@ -1229,16 +1229,16 @@ describe("a turn driven over a socket", () => {
     expect(chat.herdr.asked.filter((one) => one.method === "pane.send_text").map((one) => String(one.params.text))).toEqual([]);
   });
 
-  test("a job's turn is told its refusal as it was given, behind the typed lead", async () => {
+  test("a job's send is told its refusal as it was given, behind the typed lead", async () => {
     const job = refusing("owed-job", {});
 
-    expect((await job.turn).outcome).toBe("answered");
+    expect((await job.send).outcome).toBe("answered");
     expect(promptsOf(job.herdr)).toEqual(["the work", refusedWords]);
     expect(job.herdr.asked.filter((one) => one.method === "pane.send_text").map((one) => one.params.text)).toContain(`${pastedLead} `);
   });
 
-  // A turn working past a short clock, with its last line a timestamped tool call.
-  const overrunning = (name: string, overtime: Parameters<typeof runTurnInPane>[0]["overtime"]) => {
+  // A send working past a short clock, with its last line a timestamped tool call.
+  const overrunning = (name: string, overtime: Parameters<typeof runSendInPane>[0]["overtime"]) => {
     const herdr = herdrLike(name, {
       statuses: ["idle", ...Array.from({ length: 40 }, () => "working"), "idle"],
       transcript: [
@@ -1248,7 +1248,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = runTurnInPane({
+    const send = runSendInPane({
       name: "bmo-word-worker",
       title: "a word",
       cwd,
@@ -1258,47 +1258,47 @@ describe("a turn driven over a socket", () => {
       sessionId,
       from: 0,
       pollMs: 5,
-      turnMs: 30,
+      sendMs: 30,
       overtime,
       socket: herdr.path,
     });
 
-    return { herdr, turn };
+    return { herdr, send };
   };
 
-  test("a turn past its clock asks its caller's policy, and runs on to its answer while the policy keeps it", async () => {
-    const asked: TurnOverdue[] = [];
-    const { turn } = overrunning("held", async (overdue) => {
+  test("a send past its clock asks its caller's policy, and runs on to its answer while the policy keeps it", async () => {
+    const asked: SendOverdue[] = [];
+    const { send } = overrunning("held", async (overdue) => {
       asked.push(overdue);
 
       return { cut: false, askAgainAt: Date.now() + 5 };
     });
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(asked.length).toBeGreaterThan(0);
     expect(asked[0]).toMatchObject({ boundMs: 30, lastActivityAt: null, lastActivity: "wrote words" });
   });
 
-  test("a turn past its clock is cut when its caller's policy says cut", async () => {
-    const asked: TurnOverdue[] = [];
-    const { turn } = overrunning("cut", async (overdue) => {
+  test("a send past its clock is cut when its caller's policy says cut", async () => {
+    const asked: SendOverdue[] = [];
+    const { send } = overrunning("cut", async (overdue) => {
       asked.push(overdue);
 
       return { cut: true };
     });
 
-    expect((await turn).outcome).toBe("overran");
+    expect((await send).outcome).toBe("overran");
     expect(asked).toHaveLength(1);
   });
 
-  test("a turn past its clock whose policy cannot answer runs on to its answer, asked again after the clock", async () => {
+  test("a send past its clock whose policy cannot answer runs on to its answer, asked again after the clock", async () => {
     let asks = 0;
-    const { turn } = overrunning("unanswerable", async () => {
+    const { send } = overrunning("unanswerable", async () => {
       asks += 1;
       throw new Error("the archive is gone");
     });
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(asks).toBeGreaterThan(0);
   });
 
@@ -1314,9 +1314,9 @@ describe("a turn driven over a socket", () => {
   });
 
   test("an allowed confirmation is answered on its Yes row", async () => {
-    const { herdr, turn } = midTurn("allow", removalScreen, async () => ({ allow: true }));
+    const { herdr, send } = midSend("allow", removalScreen, async () => ({ allow: true }));
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(herdr.asked.filter((one) => one.method === "pane.send_keys").map((one) => one.params.keys)).toEqual([["enter"]]);
   });
 
@@ -1324,18 +1324,18 @@ describe("a turn driven over a socket", () => {
   // never typed, and the same question went to the owner again every minute.
   test("a question ticking down while it is asked is asked once and answered", async () => {
     const asked: string[] = [];
-    const { herdr, turn } = midTurn("ticking", ticking, allowLater(asked));
+    const { herdr, send } = midSend("ticking", ticking, allowLater(asked));
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(asked).toHaveLength(1);
     expect(keysSent(herdr)).toEqual([["enter"]]);
   });
 
   test("a question still standing after its answer is answered again, not asked again", async () => {
     const asked: string[] = [];
-    const { herdr, turn } = midTurn("stands", ticking, allowLater(asked), (sent) => (sent === 1 ? ["blocked"] : ["working", "idle"]));
+    const { herdr, send } = midSend("stands", ticking, allowLater(asked), (sent) => (sent === 1 ? ["blocked"] : ["working", "idle"]));
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(asked).toHaveLength(1);
     expect(keysSent(herdr)).toEqual([["enter"], ["enter"]]);
   });
@@ -1343,26 +1343,26 @@ describe("a turn driven over a socket", () => {
   test("a question that outlasts every answer is left for a person after three", async () => {
     const asked: string[] = [];
     // The question stands on past its third answer, until a person deals with it and the run goes on.
-    const { herdr, turn } = midTurn("outlasts", ticking, allowLater(asked), (sent) => (sent < 3 ? ["blocked"] : [...Array<string>(60).fill("blocked"), "idle"]));
+    const { herdr, send } = midSend("outlasts", ticking, allowLater(asked), (sent) => (sent < 3 ? ["blocked"] : [...Array<string>(60).fill("blocked"), "idle"]));
 
-    await turn;
+    await send;
     expect(asked).toHaveLength(1);
     expect(keysSent(herdr)).toEqual([["enter"], ["enter"], ["enter"]]);
   });
 
-  test("the same question raised again in the turn is answered as it was the first time", async () => {
+  test("the same question raised again in the send is answered as it was the first time", async () => {
     const asked: string[] = [];
-    const { herdr, turn } = midTurn("again", ticking, allowLater(asked), (sent) => (sent === 1 ? ["working", "blocked"] : ["working", "idle"]));
+    const { herdr, send } = midSend("again", ticking, allowLater(asked), (sent) => (sent === 1 ? ["working", "blocked"] : ["working", "idle"]));
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(asked).toHaveLength(1);
     expect(keysSent(herdr)).toEqual([["enter"], ["enter"]]);
   });
 
   test("a closed unknown question is escaped and its reason prompted once the run is at rest", async () => {
-    const { herdr, turn } = midTurn("close", "Pick a colour\n❯ 1. Red\n  2. Blue", async () => ({ allow: false, reason: "carry on" }));
+    const { herdr, send } = midSend("close", "Pick a colour\n❯ 1. Red\n  2. Blue", async () => ({ allow: false, reason: "carry on" }));
 
-    expect((await turn).outcome).toBe("answered");
+    expect((await send).outcome).toBe("answered");
     expect(herdr.asked.filter((one) => one.method === "pane.send_keys").map((one) => one.params.keys)).toEqual([["esc"]]);
     expect(herdr.asked.filter((one) => one.method === "agent.prompt").map((one) => one.params.text)).toEqual(["the work", "carry on"]);
   });
@@ -1376,7 +1376,7 @@ describe("a turn driven over a socket", () => {
       cwd,
       sessionId,
     });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1396,14 +1396,14 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome).toBe("answered");
+    expect(send.outcome).toBe("answered");
     expect(stopped).toBe(true);
     expect(herdr.asked.some((one) => one.method === "pane.send_keys")).toBe(false);
   });
 
   test("any other question is a person's, even for a run that trusts its folder", async () => {
     const herdr = herdrLike("other", { statuses: ["blocked"], screen: "Allow this MCP server?\n❯ Yes\n  No", transcript: [], cwd, sessionId });
-    const turn = await runTurnInPane({
+    const send = await runSendInPane({
       name: "bmo-run-9-build-0-1",
       title: "#9 a build",
       cwd,
@@ -1417,36 +1417,36 @@ describe("a turn driven over a socket", () => {
       socket: herdr.path,
     });
 
-    expect(turn.outcome).toBe("blocked");
+    expect(send.outcome).toBe("blocked");
     expect(herdr.asked.some((one) => one.method === "pane.send_keys")).toBe(false);
   });
 });
 
-describe("the program a resident turn stands on", () => {
+describe("the program a resident send stands on", () => {
   const home = { agent: "opens", label: "opens", head: { command: [], cwd: tmpdir(), env: {} } };
-  const turnOn = (flag: string) => ({ cwd: "/work/tree", command: ["claude", "--model", "m", flag, "s-1"], env: { PATH: "/usr/bin", CLAUDE_CONFIG_DIR: "/logins/a" }, sessionId: "s-1" });
+  const sendFor = (flag: string) => ({ cwd: "/work/tree", command: ["claude", "--model", "m", flag, "s-1"], env: { PATH: "/usr/bin", CLAUDE_CONFIG_DIR: "/logins/a" }, sessionId: "s-1" });
 
   test("names the record of the session its command opens, and none for one it resumes", () => {
-    expect(residentOf(home, turnOn("--session-id")).program.opened).toBe(transcriptPath("/work/tree", "s-1", "/logins/a/projects"));
-    expect(residentOf(home, turnOn("--resume")).program.opened).toBeNull();
+    expect(residentOf(home, sendFor("--session-id")).program.opened).toBe(transcriptPath("/work/tree", "s-1", "/logins/a/projects"));
+    expect(residentOf(home, sendFor("--resume")).program.opened).toBeNull();
   });
 
-  test("is the same program whichever room or run the turn is about", () => {
+  test("is the same program whichever room or run the send is about", () => {
     const about = (room: string, run: string) => {
-      const turn = turnOn("--resume");
+      const send = sendFor("--resume");
 
-      return residentOf(home, { ...turn, env: { ...turn.env, BMO_RUN_NAME: run, BMO_TURN_CHAT: room, BMO_TURN_VIA: "console" } }).program;
+      return residentOf(home, { ...send, env: { ...send.env, BMO_RUN_NAME: run, BMO_RUN_CHAT: room, BMO_RUN_VIA: "console" } }).program;
     };
     const one = about("-1", "chat:-1:1:1");
     const other = about("42", "chat:42:2:2");
 
     expect(one.identity).toBe(other.identity);
-    expect(Object.keys(one.command.env).some((name) => name.startsWith("BMO_TURN_") || name === "BMO_RUN_NAME")).toBe(false);
+    expect(Object.keys(one.command.env).some((name) => name.startsWith("BMO_RUN_") || name === "BMO_RUN_NAME")).toBe(false);
   });
 });
 
-describe("a person's turn in the resident program", () => {
-  const scratch = scratchDir("bmo-person-turn-");
+describe("a person's send in the resident program", () => {
+  const scratch = scratchDir("bmo-person-send-");
   let sockets = 0;
 
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -1497,7 +1497,7 @@ describe("a person's turn in the resident program", () => {
     try {
       const started = Date.now();
 
-      expect(await personTurnDone(place, { socket: herdr.path, everyMs: 10, alive, onWait: async () => told++ })).toBe(true);
+      expect(await personSendDone(place, { socket: herdr.path, everyMs: 10, alive, onWait: async () => told++ })).toBe(true);
       expect(Date.now() - started).toBeGreaterThanOrEqual(140);
       expect(told).toBe(1);
     } finally {
@@ -1512,13 +1512,13 @@ describe("a person's turn in the resident program", () => {
     recordCall(place, "submit", { prompt: "hello" });
 
     try {
-      expect(await personTurnDone(place, { socket: herdr.path, everyMs: 10, alive })).toBe(false);
+      expect(await personSendDone(place, { socket: herdr.path, everyMs: 10, alive })).toBe(false);
     } finally {
       herdr.stop();
     }
   });
 
-  test("is waited out however long it works, ends only when it does, and a turn of the bot's is never waited for", async () => {
+  test("is waited out however long it works, ends only when it does, and a send of the bot's is never waited for", async () => {
     let looks = 0;
     // Working for many looks with no end recorded — cut short by an Escape — and then at rest.
     const herdr = herdrWithStatus(() => (++looks < 40 ? "working" : "idle"));
@@ -1527,13 +1527,13 @@ describe("a person's turn in the resident program", () => {
     recordCall(place, "submit", { prompt: "hello" });
 
     try {
-      expect(await personTurnDone(place, { socket: herdr.path, everyMs: 10, alive })).toBe(true);
+      expect(await personSendDone(place, { socket: herdr.path, everyMs: 10, alive })).toBe(true);
       expect(looks).toBeGreaterThanOrEqual(40);
 
       const bots = standing("bots");
 
       await Bun.write(join(bots, "run.json"), JSON.stringify({ name: "bmo-job-1", title: "#1", person: false, startedAt: 0, endedAt: null }));
-      expect(await personTurnDone(bots, { socket: herdr.path, everyMs: 10, alive })).toBe(false);
+      expect(await personSendDone(bots, { socket: herdr.path, everyMs: 10, alive })).toBe(false);
     } finally {
       herdr.stop();
     }

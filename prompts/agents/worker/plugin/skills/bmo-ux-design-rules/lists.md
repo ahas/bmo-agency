@@ -271,14 +271,14 @@ every screen answers to and the sweep.
      the last bubble. It never stands behind the input bar.
   2. It never leaves its run: scrolled past the run's head, it goes up with it.
 - Everything a message says of itself stands inside its bubble, on one meta line at its foot.
-  1. What the message's turn did and spent stands at the leading end; how long it took, a verdict
+  1. What the message's run did and spent stands at the leading end; how long it took, a verdict
      mark, the time and any state mark of the message at the trailing end, the bubble's inner room
      from its edge.
   2. Every part of the line is one size, one line height and one colour on one middle line, and its
      figures are tabular.
   3. A line carrying only its verdict mark, time and state mark stands at the end of the words' last
      line wherever that line leaves it room, and on its own line under the words only where it does
-     not, so a short message is one line tall. Chips at its leading end, how long the turn took,
+     not, so a short message is one line tall. Chips at its leading end, how long the run took,
      anything standing between the words and the line, and words ending in a block no line runs
      through put it on its own line, its trailing end at the bubble's trailing edge.
   4. The line breaks between its two ends before it breaks inside its leading part: where they do

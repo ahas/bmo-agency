@@ -95,9 +95,9 @@ pub async fn pass(ground: &Ground, remote: Remote) -> Result<Pass, String> {
   Ok(pass)
 }
 
-/// A pass from what git already knows, started on its own once a job's turn has ended, so a close that turn ran
+/// A pass from what git already knows, started on its own once a job's send has ended, so a close that send ran
 /// reaches the base at once. Only on agency's own data root: a copy moves no checkout.
-pub fn after_turn(ground: &Arc<Ground>) {
+pub fn after_send(ground: &Arc<Ground>) {
   if !ground.roots.own_data_root() {
     return;
   }

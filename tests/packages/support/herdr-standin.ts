@@ -12,7 +12,7 @@ import { processBirth } from "@agency/agent/agent-host";
 import { headAgentOf } from "@agency/agent/herdr-run";
 import { readProgram, readRunning, recordStarted } from "@agency/agent/resident-pane";
 
-// A herdr of a test's own, answering the calls one turn in a pane is made of.
+// A herdr of a test's own, answering the calls one send in a pane is made of.
 //
 // A run in a pane prints nothing: it is told its work over the socket and read afterwards out of
 // the record the CLI writes for itself. So a stand-in for one is not a fake program printing a
@@ -26,8 +26,8 @@ import { readProgram, readRunning, recordStarted } from "@agency/agent/resident-
 // Which CLI herdr says it recognised in the pane. It is herdr's own word for the program, not the
 // name of any agent of agency's.
 const detectedCli = "claude";
-// The line the CLI writes into a session's record once a turn is over.
-const turnEnded = { type: "system", subtype: "turn_duration" };
+// The line the CLI writes into a session's record once a send is over.
+const endRecord = { type: "system", subtype: "turn_duration" };
 const interruptedRecord = { type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } };
 
 // The session a program's command opens or resumes: Claude Code's named one, or the thread a Codex
@@ -60,16 +60,16 @@ export function standInHerdr(
     // run that came back to rest with no answer.
     answer: (told: { text: string; sessionId: string; cwd: string }) => unknown[] | null | Promise<unknown[] | null>;
     // What the agent reports once it has been told, look by look; the last repeats. By default it works
-    // and then is done, as herdr reports a finished turn. A function is asked with the words told, for a
-    // test whose turn goes on working until more words are pushed into it.
+    // and then is done, as herdr reports a finished send. A function is asked with the words told, for a
+    // test whose send goes on working until more words are pushed into it.
     after?: string[] | ((text: string) => string[]);
     // What it reports before it has been told anything. A function is asked on every look, for a
     // test that stages a program whose state changes under it — one wedged until it is reset.
     before?: string | (() => string);
-    // What each turn of a resident program adds to the running total its status line hands over.
+    // What each send of a resident program adds to the running total its status line hands over.
     cost?: number;
     // Where the program writes what it was told, for a program whose record is not Claude Code's
-    // transcript; null writes nothing. The lines a turn ends with, where they are not Claude Code's.
+    // transcript; null writes nothing. The lines a send ends with, where they are not Claude Code's.
     record?: (session: { id: string; cwd: string }) => string | null;
     ending?: unknown[];
     // Where Claude Code's transcripts go, for a program whose configuration home is not the machine's.
@@ -83,17 +83,17 @@ export function standInHerdr(
     comesUpMs?: number;
     // What the pane shows when it is read.
     screen?: string;
-    // The account windows a resident program's status line hands over after each turn, as the CLI
+    // The account windows a resident program's status line hands over after each send, as the CLI
     // shapes them; none by default.
     limits?: unknown;
     // The login the resident program's status line says it runs under. By default it is the one the
     // program's own environment names, as the real recorder reads it.
     login?: ProgramLogin;
-    // The context window a resident program's status line hands over after each turn, as the CLI shapes
+    // The context window a resident program's status line hands over after each send, as the CLI shapes
     // it; none by default.
     context?: unknown;
-    // Whether the turn a prompt opens ends as it is told, its Stop hook run at once; false for a turn
-    // that goes on working, which the words pushed into it later end. Every turn ends at once by default.
+    // Whether the send a prompt opens ends as it is told, its Stop hook run at once; false for a send
+    // that goes on working, which the words pushed into it later end. Every send ends at once by default.
     stops?: (text: string) => boolean;
     // The error a call is refused with, or null where it is answered; nothing of a refused call reaches
     // the pane, as with herdr's own refusals.
@@ -146,7 +146,7 @@ export function standInHerdr(
   let spent = 0;
   let residentPlace: string | null = null;
   let login: ProgramLogin | null = null;
-  // One status reading as the recorder writes it: the running total, the windows where the turn
+  // One status reading as the recorder writes it: the running total, the windows where the send
   // came with some, and the login of the program that made it.
   const statusOf = (at?: number): void => {
     if (residentPlace === null) return;
@@ -292,23 +292,23 @@ export function standInHerdr(
 
       if (records !== null && file !== null) {
         mkdirSync(dirname(file), { recursive: true });
-        // A turn's lines end the way the program ends one, with the line that says the turn is over.
-        // The prompt it was given opens the turn, as the CLI writes it.
-        appendFileSync(file, `${[{ type: "user", message: { role: "user", content: String(params.text ?? "") } }, ...records, ...(options.ending ?? [turnEnded])].map((one) => JSON.stringify(one)).join("\n")}\n`);
+        // A send's lines end the way the program ends one, with the line that says the send is over.
+        // The prompt it was given opens the send, as the CLI writes it.
+        appendFileSync(file, `${[{ type: "user", message: { role: "user", content: String(params.text ?? "") } }, ...records, ...(options.ending ?? [endRecord])].map((one) => JSON.stringify(one)).join("\n")}\n`);
 
         if (!kept.written.includes(file)) {
           kept.written.push(file);
         }
       }
 
-      // A program that has finished a turn reads as done, not idle, which is how herdr reports one
-      // between its turns (measured).
+      // A program that has finished a send reads as done, not idle, which is how herdr reports one
+      // between its sends (measured).
       const after = typeof options.after === "function" ? options.after(String(params.text ?? "")) : options.after;
 
       statuses = [...(after ?? ["working", "done"])];
 
-      // A resident program hands its status line a running total after each turn, which is where a
-      // turn's money is read from.
+      // A resident program hands its status line a running total after each send, which is where a
+      // send's money is read from.
       if (residentPlace !== null && runPane === params.target && (options.stops?.(String(params.text ?? "")) ?? true)) {
         const at = Date.now();
 
@@ -320,8 +320,8 @@ export function standInHerdr(
       return { type: "agent_prompted" };
     }
 
-    // Escape into a working program stops its turn: it writes the interrupted marker and comes back
-    // to rest, with no end line and no Stop hook (measured, 「What a resident turn reads」).
+    // Escape into a working program stops its send: it writes the interrupted marker and comes back
+    // to rest, with no end line and no Stop hook (measured, 「What a resident send reads」).
     if (method === "pane.send_keys" && params.pane_id === runPane && Array.isArray(params.keys) && params.keys.includes("escape")) {
       if (session.id !== "") {
         const file = transcriptOf(session);
@@ -352,7 +352,7 @@ export function standInHerdr(
     }
 
     if ((method === "pane.close" && params.pane_id === runPane) || method === "workspace.close") {
-      // The CLI writes its account as its process ends. This one names no model, so what a turn
+      // The CLI writes its account as its process ends. This one names no model, so what a send
       // spent is read from its own lines, which is what a test here writes.
       if (open() && session.id !== "") {
         const file = transcriptOf(session);
@@ -399,7 +399,7 @@ export function standInHerdr(
 }
 
 // One line of a run's record, in the shape the CLI writes it: an answer, what it cost and on which
-// model. A test composes a turn out of these.
+// model. A test composes a send out of these.
 export function answerRecord(options: {
   text?: string;
   model?: string;

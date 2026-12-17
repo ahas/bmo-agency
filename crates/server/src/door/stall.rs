@@ -1,6 +1,6 @@
-//! A turn's progress kept as one moment (docs/agent-control.md, 「A run's tool calls are held to a clock」, a job's
-//! turn that makes no progress). The call clock judges one call at a time; this keeps, across every call and the
-//! record between them, the last moment the turn moved, and says once when it has stood still for the stall span
+//! A send's progress kept as one moment (docs/agent-control.md, 「A run's tool calls are held to a clock」, a job's
+//! send that makes no progress). The call clock judges one call at a time; this keeps, across every call and the
+//! record between them, the last moment the send moved, and says once when it has stood still for the stall span
 //! and again when it moves after that.
 //!
 //! Each read hands it what the clock saw: the record's new lines, a call's output grown with its last line, the
@@ -15,17 +15,17 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use policy::tool_clock::TOOL_CLOCK;
 use serde_json::Value;
 
-/// How many calls begun and unanswered the clock keeps its answers against at most: a turn's parallel
-/// calls, with room; beyond it the oldest wait for the next turn's reads.
+/// How many calls begun and unanswered the clock keeps its answers against at most: a send's parallel
+/// calls, with room; beyond it the oldest wait for the next send's reads.
 const PENDING_CALLS: usize = 64;
 // How many of a job's latest call-and-answer pairs the alike count reads: a loop cycling through several calls
 // repeats each of them within it, while a call a long job makes now and then, answered alike, does not.
 const RECENT_PAIRS: usize = 60;
 
-/// The numbers a turn's stall is judged by.
+/// The numbers a send's stall is judged by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StallClock {
-  /// How long the turn may make no progress before it is told.
+  /// How long the send may make no progress before it is told.
   pub after_ms: i64,
   /// The share of one processor, in percent, above which a tree's processor time is progress.
   pub idle_cpu_percent: u64,
@@ -52,13 +52,13 @@ impl StallClock {
   }
 }
 
-/// One running call a stalled turn waits on: its tool and command, and the last lines of what it waits on.
+/// One running call a stalled send waits on: its tool and command, and the last lines of what it waits on.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Waits {
   pub tool: String,
   pub lines: Vec<String>,
-  /// What the resting round's watch knows of a command the round waits on, none for a call the turn works.
+  /// What the resting round's watch knows of a command the round waits on, none for a call the send works.
   pub resting: Option<RestingWait>,
 }
 
@@ -71,8 +71,8 @@ pub struct RestingWait {
   pub log: Option<super::tool_clock::runlog::LogRead>,
 }
 
-/// A turn that has made no progress since `since`, told at `at`, and the calls it waits on, none where the
-/// model's own turn is what stands.
+/// A send that has made no progress since `since`, told at `at`, and the calls it waits on, none where the
+/// model's own send is what stands.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stalled {
@@ -81,7 +81,7 @@ pub struct Stalled {
   pub waits: Vec<Waits>,
 }
 
-/// What became of a turn's progress: it stalled, or it moved again after a stall was told.
+/// What became of a send's progress: it stalled, or it moved again after a stall was told.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StallChange {
@@ -135,9 +135,9 @@ impl Recent {
   }
 }
 
-/// Where a job's alike-call run stood when a turn of it last ended, kept by its caller so the count goes on
-/// across the job's turns and restarts (docs/agent-control.md, 「A call made again and again is told in the
-/// turn」). Its two keys are the clock's own hashes, held as text between turns of a job.
+/// Where a job's alike-call run stood when a send of it last ended, kept by its caller so the count goes on
+/// across the job's sends and restarts (docs/agent-control.md, 「A call made again and again is told in the
+/// send」). Its two keys are the clock's own hashes, held as text between sends of a job.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CallRun {
   /// The key of the last call of the run, as text; none before the first pair.
@@ -159,7 +159,7 @@ pub struct CallRun {
 }
 
 impl CallRun {
-  /// The run's words, as its caller keeps them between turns: JSON, or none where nothing has been read.
+  /// The run's words, as its caller keeps them between sends: JSON, or none where nothing has been read.
   pub fn words(&self) -> Option<String> {
     (self.repeats > 0 || self.call.is_some()).then(|| serde_json::to_string(self).unwrap_or_default())
   }
@@ -170,7 +170,7 @@ impl CallRun {
   }
 }
 
-// The key's text form: a hash as the caller may hold it across turns.
+// The key's text form: a hash as the caller may hold it across sends.
 fn keyed(key: u64) -> String {
   key.to_string()
 }
@@ -180,11 +180,11 @@ fn unkeyed(text: Option<&String>) -> Option<u64> {
   text.and_then(|text| text.parse().ok())
 }
 
-/// A turn's progress over its reads.
+/// A send's progress over its reads.
 #[derive(Debug)]
 pub struct Progress {
   clock: StallClock,
-  // The last moment the turn moved; none before the first read of its record.
+  // The last moment the send moved; none before the first read of its record.
   moved_at: Option<i64>,
   // How many lines of the record have been read.
   read: usize,
@@ -238,8 +238,8 @@ impl Progress {
     }
   }
 
-  /// A watch that carries on the alike-call run an earlier turn of the same job left, so a loop of alike
-  /// calls spread over the job's turns still reaches its counts. The run it starts on is its caller's own,
+  /// A watch that carries on the alike-call run an earlier send of the same job left, so a loop of alike
+  /// calls spread over the job's sends still reaches its counts. The run it starts on is its caller's own,
   /// so it is offered back only once a pair has moved it.
   pub fn carried(clock: StallClock, run: Option<CallRun>) -> Self {
     match run {
@@ -261,8 +261,8 @@ impl Progress {
     }
   }
 
-  /// A watch that takes up a turn already going, as after a restart: a stall told before it began may stand, so
-  /// the turn's first progress is said as a move after one.
+  /// A watch that takes up a send already going, as after a restart: a stall told before it began may stand, so
+  /// the send's first progress is said as a move after one.
   pub fn taken_up(clock: StallClock) -> Self {
     Self {
       maybe_told: true,
@@ -279,7 +279,7 @@ impl Progress {
     progress
   }
 
-  /// The alike-call run as it stands, for its caller to keep between the job's turns.
+  /// The alike-call run as it stands, for its caller to keep between the job's sends.
   pub fn call_run(&self) -> CallRun {
     CallRun {
       call: self.last_call.map(keyed),
@@ -307,7 +307,7 @@ impl Progress {
     &self.clock
   }
 
-  /// The last moment the turn moved, none before its record was first read.
+  /// The last moment the send moved, none before its record was first read.
   pub fn moved_at(&self) -> Option<i64> {
     self.moved_at
   }
@@ -324,8 +324,8 @@ impl Progress {
   }
 
   /// The record read: its lines from `from`, past those already read. A text, a tool call or a tool's result the
-  /// model's turn wrote is progress where it is unlike the last few. The first read only learns them, and counts
-  /// the turn's last progress from the time of the last such line, else from now.
+  /// model's send wrote is progress where it is unlike the last few. The first read only learns them, and counts
+  /// the send's last progress from the time of the last such line, else from now.
   pub fn records(&mut self, records: &[Value], from: usize, now: i64) {
     let first = self.moved_at.is_none();
     // The last line read may have been read while it was still being written, so it is read again.
@@ -416,7 +416,7 @@ impl Progress {
     }
   }
 
-  /// The next run of alike calls to tell in the turn, by how many it holds.
+  /// The next run of alike calls to tell in the send, by how many it holds.
   pub fn take_repeated(&mut self) -> Option<usize> {
     self.repeated.pop_front()
   }
@@ -459,7 +459,7 @@ impl Progress {
     }
   }
 
-  /// The turn judged at `now`: told once it has made no progress for the stall span, unless `known`, the
+  /// The send judged at `now`: told once it has made no progress for the stall span, unless `known`, the
   /// supervisor already holding what it waits on. `waits` is read only where it is told.
   pub fn judge(&mut self, now: i64, known: bool, waits: impl FnOnce() -> Vec<Waits>) {
     let Some(since) = self.moved_at else { return };
@@ -482,9 +482,9 @@ impl Progress {
   }
 }
 
-// The keys of what a record line holds of the model's turn: each text, each tool call by its tool and input,
+// The keys of what a record line holds of the model's send: each text, each tool call by its tool and input,
 // and each tool's result by what it answered. A thinking block, a line of the program's own and words put into
-// the turn hold none.
+// the send hold none.
 fn said_keys(record: &Value) -> Vec<u64> {
   let kind = record.get("type").and_then(Value::as_str);
   let Some(blocks) = record.pointer("/message/content").and_then(Value::as_array) else {

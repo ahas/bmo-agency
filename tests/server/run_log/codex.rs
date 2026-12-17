@@ -9,7 +9,7 @@ fn json(text: &str) -> Json {
 }
 
 #[test]
-fn a_rollouts_response_items_are_the_turns_words_calls_and_answers_and_the_rest_is_none() {
+fn a_rollouts_response_items_are_the_sends_words_calls_and_answers_and_the_rest_is_none() {
   let records = [
     r#"{"type":"session_meta","payload":{"id":"thread-1","cwd":"/w"}}"#,
     r#"{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"rules"}]}}"#,

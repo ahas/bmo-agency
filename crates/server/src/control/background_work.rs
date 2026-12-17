@@ -1,6 +1,6 @@
 //! A supervisor's background work as room state (docs/api.md, 「background-work」): what every supervisor's
-//! program still runs after the turn that launched it, read from the background records as they stand; one task
-//! of it stopped outside any turn, and what one task has written.
+//! program still runs after the send that launched it, read from the background records as they stand; one task
+//! of it stopped outside any send, and what one task has written.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
@@ -63,17 +63,20 @@ impl Route for BackgroundWorkStop {
     match stop_task(&call.data_root(), &task, ask.reason.as_deref()).await {
       Ok(stopped) => Ok(answer(StatusCode::OK, json!(stopped))),
       Err(StopRefused::NotFound) => Err(
-        Refused::new(StatusCode::NOT_FOUND, format!("no supervisor's program runs a background task {task}"))
-          .with_code("not-found"),
+        Refused::new(
+          StatusCode::NOT_FOUND,
+          format!("no supervisor's program runs a background task {task}"),
+        )
+        .with_code("not-found"),
       ),
-      Err(StopRefused::TurnWorking(agent)) => Err(
+      Err(StopRefused::RunWorking(agent)) => Err(
         Refused::new(
           StatusCode::CONFLICT,
           format!(
-            "{agent} is in a turn, and task {task} is reached only by ending its program, which would cut it"
+            "{agent} is in a run, and task {task} is reached only by ending its program, which would cut it"
           ),
         )
-        .with_code("turn-working"),
+        .with_code("run-working"),
       ),
     }
   }

@@ -100,8 +100,7 @@ flowchart TD
 - **A demand's card** is the first card it is granted while its state is `granted` and nothing has taken
   it; what it waits on is the master's reason, else the occupant that took its card.
 - **A service in the picture** is its standing instances that name an address, each with its node and key
-  file, and whether it is open: placed on a node whose link stands and whose every card has no claim and no
-  turn or queued ticket of a service of a lower tier than its own.
+  file, and whether it is open: placed on a node whose link stands and whose every card has no claim and no turn or queued ticket of a service of a lower tier than its own.
 
 ## A model's use on its engine
 
@@ -123,17 +122,17 @@ flowchart TD
 
 ## A supervisor's system prompt
 
-- **Composed exactly as a turn of the pieces shape sends it** (`docs/supervisors.md`, 「What a turn is
+- **Composed exactly as a send of the pieces shape sends it** (`docs/supervisors.md`, 「What a send is
   given」; `docs/prompt-layers.md`): its harness at the head — the platform's harness opening where its program
   takes one — then the platform's rulebooks where its layers attach them, its organisation's instructions
   where it has any, the pieces role whole in its fixed order, then its persona unless its layers leave it out,
   joined by a blank line.
 - **Read out of the asset root for every call:** the platform's harness opening `prompts/harness.md`, the
-  rulebooks under `prompts/rules/` and the platform's under `prompts/platform/`, the frame, turn and tools under `prompts/agents/pieces/`, and the
+  rulebooks under `prompts/rules/` and the platform's under `prompts/platform/`, the frame, handoff, handoff-clean and tools under `prompts/agents/pieces/`, and the
   `persona.md` of the supervisor's own prompt folder.
 - **What the caller hands it:** the supervisor's name; its label and its call names, which the frame tells it
-  it is called by (`docs/supervisors.md`, 「What a turn is given」); the prompt folder its supervisor row names
-  under `prompts/agents/` or none, the persona its settings hold or none, the model its turn goes out on,
+  it is called by (`docs/supervisors.md`, 「What a send is given」); the prompt folder its supervisor row names
+  under `prompts/agents/` or none, the persona its settings hold or none, the model its send goes out on,
   whether its program takes the platform's harness opening — every program on Claude Code does, and one that
   is a harness of its own does not — and its layers as the caller resolved them: whether the platform's rules
   are attached, the organisation's instructions as composed, and whether the persona is left out. The crate
@@ -145,7 +144,7 @@ flowchart TD
   kernel's name and release, the shell's name and the model. A value the policy names that the
   prompt does not carry changes nothing, and any other `{{word}}` stays as written.
 - **The folder:** each supervisor's own under the data root's `supervisor-homes/`. The crate names the
-  folder; the runner that starts a turn makes it. The frame names its path only where the layers attach the
+  folder; the runner that starts a send makes it. The frame names its path only where the layers attach the
   platform's rules, and the prompt layers' words for it otherwise.
 - **The persona:** its settings' text, the `persona.md` of its prompt folder, or none where it holds
   neither, as a supervisor added on the console starts with no folder.

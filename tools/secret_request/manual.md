@@ -6,7 +6,7 @@ the data root's `env/`. The call answers whether it is saved, and it never opens
 - **Saved:** a file of that name already exists in the folder this session's secrets are saved into. The answer is
   its name and path. Go on with the work using it by that name: hand the path to the program or setting that
   reads it. Nobody is asked to type, paste or sign in for it.
-- **Not saved:** the answer is the console's link for the room this turn answers, through which the person types
+- **Not saved:** the answer is the console's link for the room this send answers, through which the person types
   the value. Send the link where that person reads it: the room the work was asked in where they are in it, else
   their own chat. Only that person can save through it: the session's own person where the session acts for one,
   else the owner.
@@ -58,7 +58,7 @@ An answer with `isError: true` is a refusal; its text says why.
 | `"<name>" is no secret's name: ...` | Name the file exactly as the unit or setting that reads it spells it. |
 | `name either a registered kind or the field keys the reader expects, not both` | Call again with exactly one of `kind` and `fields`, neither empty. |
 | `say in a few words what the secret is for` | Call again with `for` filled. |
-| `this call answers no room's turn, and a link names the room it is saved from` | Call it in the turn of the room the person reads. |
+| `this call answers no room's send, and a link names the room it is saved from` | Call it in the send of the room the person reads. |
 | `invalid arguments: secret_request: ...` | Fix the argument the text names and call again. |
 
 ## Waiting and using it

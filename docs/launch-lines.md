@@ -6,7 +6,7 @@
   permission mode and the tools it is denied or allowed, what of this machine's configuration it reads,
   how its system prompt is delivered, and its environment.
 - **Where the lines are:** agency's server's `lines` module — the chat line every supervisor stands on,
-  a pieces-shaped supervisor's turn, and the lines a role names: the worker line, the search, browse, plain and
+  a pieces-shaped supervisor's send, and the lines a role names: the worker line, the search, browse, plain and
   translate lines. The interactive program a supervisor keeps standing in its pane, and the one each run of a role
   stands in a pane of its own, are built from those same lines by the Claude Code surface in
   `packages/agent/claude-code.ts` (`docs/agent-control.md`, 「The interactive surface a provider
@@ -15,7 +15,7 @@
   in the supervisor's pane: the same flags without print mode and without a prompt, the session named by
   `--session-id` for the first start and by `--resume` for every start after it, and `--settings` naming
   the place's settings file — the status line and the hooks — placed after the denied tools so that list
-  flag never swallows it. Every turn is words put into that program. A role's line runs each run apart:
+  flag never swallows it. Every send is words put into that program. A role's line runs each run apart:
   the same interactive program in a pane of its own, opened for the run on the session its role gives it
   — a new one, or the one the role keeps at that path while it is valid — and closed with it
   (`docs/agents.md`, 「A run in a pane of its own」). No line has a print-mode
@@ -31,12 +31,12 @@
   console, and the program that runs the work follows from the road's provider (`docs/provider-order.md`).
   Every provider stands on every line: no provider declares lines of its own, and none is refused as a road
   for the line its work runs on.
-- **The model, the effort and the thinking are the road's.** A supervisor's turn and a role's run go out with
+- **The model, the effort and the thinking are the road's.** A supervisor's send and a role's run go out with
   the model, the effort level and the thinking its road names (`docs/provider-order.md`, 「Effort and
   thinking」). On Claude Code the level is the
   `--effort` word and thinking off is `MAX_THINKING_TOKENS=0` in the environment, handed to the pane the
   program stands in beside the line's own variables, so no flag moves that is not already the line's. Where the entry names nothing, each line below is as written: a road naming no
-  effort hands the program no `--effort` word at all, and it stands at its own level. A pieces-shaped turn reads
+  effort hands the program no `--effort` word at all, and it stands at its own level. A pieces-shaped send reads
   its road the same way as a window-shaped one, its effort and its thinking taken from the road it goes out on.
 - **A road's thinking budget is the environment's on Claude Code's own road.** A road naming one hands the
   program `MAX_THINKING_TOKENS=<budget>` where the run thinks; a road naming none leaves the process
@@ -133,7 +133,7 @@
   machine right now and why not, where its models come from, which effort words an entry of it may hold and
   whether one of its runs may go out with an effort or without, whether an entry of it carries a ceiling on
   the answer's tokens, whether agency chooses the login it goes out under, and how its own reply reports what
-  one turn cost — so whoever wants one of those facts asks the provider, and no file outside those programs
+  one send cost — so whoever wants one of those facts asks the provider, and no file outside those programs
   writes the providers' names out to answer it.
 - `packages/agent/harnesses.ts` is the one file that names the providers this build carries: it composes them
   into the agent base's provider registry (`packages/agent/agent-providers.ts`), and every other file reaches
@@ -148,8 +148,8 @@
   (`docs/provider-order.md`, 「Whether a road can answer」), so a program is picked in exactly one place.
 - **A runner line's apart session goes out on any road.** A consumer
   that composes a runner's instructions itself starts an apart session on the line with them
-  (`docs/api.md`, 「sessions」) and names the provider and model: on Claude Code each turn is a run apart in a
-  pane of its own; on a road whose program carries its own turns — a member road's, the registry's — each turn
+  (`docs/api.md`, 「sessions」) and names the provider and model: on Claude Code each send is a run apart in a
+  pane of its own; on a road whose program carries its own sends — a member road's, the registry's — each send
   goes into a place of the session's own, composed as a worker's job on that road is (the member's or the
   registration's home, window, answer ceiling and wait), with the line's instructions as its system prompt,
   the line's MCP servers as its tools and nothing of the program's own, and the session token its place
@@ -164,7 +164,7 @@
 
 - **Every line on Claude Code is handed one whole system prompt** with `--system-prompt-file`, in the
   CLI's own place; none appends to the CLI's prompt. A supervisor's chat session, a run of the worker
-  line, a pieces-shaped turn, and every turn on the search and browse runner lines each open theirs on the
+  line, a pieces-shaped send, and every send on the search and browse runner lines each open theirs on the
   platform's harness opening, `prompts/harness.md` read out of the deploy tree, but a run of the worker
   line on an account that names a base prompt, which opens on that base (`docs/base-prompts.md`); the
   translator's is its role's and purpose's, whole.
@@ -181,7 +181,7 @@
   stored document, the rulebook for another agent's words and the one against destroying the system,
   `prompts/rules/self-preservation.md`), the brain's discipline and the tool host's paragraph on finding
   and using tools (`docs/api.md`, 「Calls agency makes」); then the persona — the base layer of the agent's
-  brain, or the one the turn hands in where the brain gives none (`docs/sessions.md`, 「Document reload」),
+  brain, or the one the send hands in where the brain gives none (`docs/sessions.md`, 「Document reload」),
   unless the chain chose none. On Claude Code the layers are handed over as one file, the whole system prompt
   in the CLI's own place (`--system-prompt-file`); on dsh, whose own prompt is its harness, every layer after
   the harness goes as the persona suffix of its system prompt and the platform's opening is not sent. No settings sources, no
@@ -217,16 +217,16 @@
   no explorer server of their own. The permission mode is bypass-permissions, the same words a role's run is
   started with, and the chat line's denied list is its only restriction (`policy/run-lines.toml`, the chat
   line's `tools_denied`): the CLI's web search and fetch, its Artifact tools, the claude.ai Docs connector,
-  the tools that bring a session back after its turn has ended — `Monitor`, `ScheduleWakeup` and the
-  session cron tools, since a supervisor's turns are the ones its runner puts into its program — and the
+  the tools that bring a session back after its send has ended — `Monitor`, `ScheduleWakeup` and the
+  session cron tools, since a supervisor's sends are the ones its runner puts into its program — and the
   job plugin's own item creation — and the program's own tools no supervisor is asked to use: its design
   sync, plan mode, phone notifications, remote triggers, findings report, feedback and the sends to its own
-  projects. The CLI's own subagent tool stands, for reading and searching inside the supervisor's turn
+  projects. The CLI's own subagent tool stands, for reading and searching inside the supervisor's send
   (`docs/supervisors.md`, 「A supervisor's long work」), with the subagent types the line's carries keep and
   no other (「What a line carries」 below). The program is
   shown every other tool of its own, no `--tools` list
   narrows it and no allow list is written, and every call of every tool it holds goes ahead unasked, every
-  server of its configuration among them, in every run of every supervisor, whoever wrote the turn's
+  server of its configuration among them, in every run of every supervisor, whoever wrote the send's
   messages. The place's settings pass over the CLI's warning on the bypass mode, as every place's do, so
   the program comes up with no person to answer it. A line that names fewer servers than these leaves the
   supervisor with no tool of its own: a configuration that drops the tool host drops sending and memory
@@ -234,11 +234,11 @@
   room — is held by the unit that owns the act and by what the session judges under its rules (「What a room's
   words may make a supervisor do」 below), not by a permission list. The chat stands as the
   supervisor's resident program, whose line keeps its slash commands — `/compact` is one, typed into the program to fold the
-  session in place, on the same prefix its turns stand on. There is no separate fold line for the chat. It
+  session in place, on the same prefix its sends stand on. There is no separate fold line for the chat. It
   works in a folder whose name a release does not change — the deploy tree's link on dsh, the agent's own
   home `supervisor-homes/<agent>` on Claude Code, which names its records after the folder's real path — so
   the program's own record of its session is taken up again after a restart or a deploy (docs/sessions.md,
-  「A restart hands the session over」). A turn that finds no pane to stand the program in, herdr down, fails
+  「A restart hands the session over」). A send that finds no pane to stand the program in, herdr down, fails
   as a transport failure and is run in no other shape.
 - **Worker line**: the line the `worker` role names and every role that names it — the coder and the
   producer (`docs/agent-roles.md`, 「The roles
@@ -248,14 +248,14 @@
   bypass-permissions mode with WebSearch and WebFetch disallowed, and with them every tool that
   publishes a page outside the system's own archive — the CLI's Artifact tools and the claude.ai
   Docs connector — since a document a job shows the owner goes into that archive (`archive.md`, 「A
-  document a job shows the owner」). The tools that bring a session back after its turn has ended are
+  document a job shows the owner」). The tools that bring a session back after its send has ended are
   disallowed too — `Monitor`, `ScheduleWakeup` and the session cron tools `CronCreate`, `CronDelete`
-  and `CronList` — because a job has no later: its turn's end is its answer, and a run those tools
+  and `CronList` — because a job has no later: its send's end is its answer, and a run those tools
   keep re-invoking never reaches its own ending, so nothing it wrote is recorded and the unit burns a
   model run on every re-invocation until somebody stops it. The CLI's own question tool,
   `AskUserQuestion`, is disallowed as well: it stops the pane on a choice among options, a job's pane
   has nobody to pick one, and the session contract's question has no shape for that answer
-  (`docs/agent-control.md`, 「A confirmation in the middle of a turn」). So are the program's own tools no job
+  (`docs/agent-control.md`, 「A confirmation in the middle of a send」). So are the program's own tools no job
   is asked to use, the same the chat line denies beside its own, and every subagent type the line's carries
   do not keep (「What a line carries」 below). Beside those, every subagent type is denied a run seated on a
   model of two seats or fewer, whose seats its main lane and one delegated request already fill
@@ -362,12 +362,12 @@
   it works, and the owner can watch it in herdr or type into it while its pane stands. Nothing of the
   line stands between runs and nothing warms a kept session; the resume adds nothing to the cached
   prefix, so the line itself is the same line. A session whose context has passed its role's compaction
-  threshold is folded by `/compact` typed into a run's program between turns, so the fold stands on the
-  prefix the runs stand on (`docs/sessions.md`, 「Session compaction」). Each run's turn goes into the
-  program under the run name its runner gives it, carried as `BMO_RUN_NAME` beside `BMO_TURN_AGENT` and
-  `BMO_TASK_LOCKED=1` where the turn has a job, so the verbs the job runs find their job; the variables
-  the turn names stand beside them, and the turn's title is what the pane shows over it (`docs/api.md`,
-  「sessions」, a work turn's parts). A run of an account with a node stands the same program, on the same
+  threshold is folded by `/compact` typed into a run's program between sends, so the fold stands on the
+  prefix the runs stand on (`docs/sessions.md`, 「Session compaction」). Each run's send goes into the
+  program under the run name its runner gives it, carried as `BMO_RUN_NAME` beside `BMO_RUN_AGENT` and
+  `BMO_TASK_LOCKED=1` where the send has a job, so the verbs the job runs find their job; the variables
+  the send names stand beside them, and the send's title is what the pane shows over it (`docs/api.md`,
+  「sessions」, a work send's parts). A run of an account with a node stands the same program, on the same
   line and session, in a place of its own on that node rather than in a pane here (`docs/person-nodes.md`,
   「Which node is a person's」). A co-work branch is a run in the standing checkout it works in
   (`docs/role-slots.md`, 「Standing branch checkouts and their list」), on an apart session of its own
@@ -393,22 +393,22 @@
   (`docs/own-llm.md`, 「A run on the worker line is composed as on Claude」).
 - **A run of the worker line on a DeepSeek, OpenRouter or Codex model**: Claude Code on the gateway under
   the member the role's order entry or the repository's pin names, exactly as a run on a registration
-  stands (`docs/own-llm.md`) — a turn into a standing checkout's program and a role session's turn in a
+  stands (`docs/own-llm.md`) — a send into a standing checkout's program and a role session's send in a
   place of its own alike: the worker line whole — the platform's harness opening with the role's
   prompt and its rules after it, its plugin, the worker MCP server, its settings and
   hooks — with the member's home, window, answer ceiling and request wait, and the gateway's key read
   from its file by the settings' key helper. The member's effort word goes out in the effort header; no
   login of the Claude road goes with it.
-- **A turn of the pieces shape** (agency's server's pieces turn): a turn of the supervisor's resident
+- **A send of the pieces shape** (agency's server's pieces send): a send of the supervisor's resident
   program, which stands on the chat line above as every supervisor's does (`docs/supervisors.md`, 「One
   runner」) — the same permission mode and denied tools, the same configuration with agency's own
   plugin among it, so it files items and launches jobs as every supervisor does, the same mode and the
   same shell guard — with the system prompt its own
-  settings compose (`docs/supervisors.md`, 「What a turn is given」) in place of the window shape's — one
+  settings compose (`docs/supervisors.md`, 「What a send is given」) in place of the window shape's — one
   whole prompt given with `--system-prompt-file`, opening on the platform's harness opening — its own
-  home, the session of the room the turn is for, resumed or opened under the id the turn names, and its
+  home, the session of the room the send is for, resumed or opened under the id the send names, and its
   program's own commands reachable. The room, the supervisor, the run,
-  the messages the turn answers and whether each is the owner's stand in the place's run as its own
+  the messages the send answers and whether each is the owner's stand in the place's run as its own
   variables. On a registered model it goes out as every run on one does, the thinking its order's entry
   names or else the registration's, with its generation settings as the run's sampling.
 - **Search runner**: the line a search goes out on, carried by agency and composed by whoever starts a apart
@@ -421,7 +421,7 @@
   unless the session names a folder. It is handed the standing `search.mcp.json`, and the run's session
   record carries the labels and keeps the capabilities the session's caller named, so the web tools read
   what that caller told them; the record also names the supervisor — the agent whose row answers every room
-  that names nobody — as the turn its brain tools run for and as `BMO_BRAIN_AGENT`, so a fact the run
+  that names nobody — as the send its brain tools run for and as `BMO_BRAIN_AGENT`, so a fact the run
   establishes is written into the supervisor's brain while the run itself stays the runner's. The voyager role's bundles show it
   bmo-explorer's `research` tool, which opens a branch through the research unit, and the research unit's
   `rulebook` reader where the record holds `web.rulebooks`; the line's `eye` namespace shows it `eye/see`,
@@ -488,7 +488,7 @@
   - an MCP server: what it reaches — a remote server's address, the auth it asks and what its secret grants; a local
     server's command, what its code does, the network and secrets it asks, and anything beyond its permissions;
   - any kind's memory pack, `memory.toml`, whose lessons stand in the brain of every agent a receiver owns and are
-    read whenever a turn meets their situation: what each tells the agents to do and when, and the same dangers as a
+    read whenever a send meets their situation: what each tells the agents to do and when, and the same dangers as a
     skill's, a lesson reaching past the item's own work among them.
   The run holds no role and no seat: it goes out under the name `app-review`, which no store holds, so it opens a
   fresh session, and it stands under no account.
@@ -517,7 +517,7 @@
   - **What the program adds of itself stays,** since no word of its command drops it: its one-line identity
     ahead of that file, the environment block it puts beside the first prompt (the folder, the platform, the
     model and the date), the login's mail address on a subscription login, and the typed line a run apart's
-    words are pasted behind (`policy/resident-turn.toml`, `apart_lead`).
+    words are pasted behind (`policy/resident-run.toml`, `apart_lead`).
 - **The web**: no agent of the system's is shown the CLI's WebSearch or WebFetch. Those hand back a
   model's rendering of a page, and a page can steer that model. The web reaches every agent
   through the tool host's `web` namespace (`mcp-host.md`):
@@ -530,7 +530,7 @@
 - **`bmo use`**: a hosted tool a line holds and its namespaces do not list is reached with the `bmo use`
   command, under the run's own tool session token, as the tool host's paragraph in the session's prompt says
   (`toolbook.md`). No line's MCP configuration names the tool host's toolbook. The site tools are the
-  voyager's and the seeker's alone; a run of the worker line and a supervisor's turn keep web search
+  voyager's and the seeker's alone; a run of the worker line and a supervisor's send keep web search
   and page fetch.
 - **Environment**: every one of these processes is started with the repository's git status
   left out of its prompt; every Claude line also carries the configuration directory of the
@@ -541,7 +541,7 @@
   share of its model's window a session compacts at, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, only where it is a
   role's run whose seat names its compaction threshold, at that share (`docs/sessions.md`, 「Session
   compaction」), or a run on a registered model's road, at the share its registration leaves for the
-  answer or the seat's threshold where that comes first (`docs/own-llm.md`, 「A turn at the input limit」);
+  answer or the seat's threshold where that comes first (`docs/own-llm.md`, 「A send at the input limit」);
   every other program compacts at its own default; nothing else is added beyond the
   switches below, and the store's address is never carried: it names agency's own store, not the
   archive a program reads from the data root's setting (`docs/store.md`, 「Connecting」).
@@ -555,9 +555,9 @@
   agent of the system's reads, each one a fork of the session reading its whole context out of the cache and
   never written into the session's record, so the record and the status line's running cost part:
   - `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=0` — the next-prompt suggestion drawn in the input box. It
-    runs after every turn whose last call wrote under ten thousand tokens, while the account is
+    runs after every send whose last call wrote under ten thousand tokens, while the account is
     under its usage warning; on a chat carrying hundreds of thousands of tokens it is a
-    whole-context read after most turns, and it is the whole of the gap between the chat's
+    whole-context read after most sends, and it is the whole of the gap between the chat's
     status-line cost and its session record (measured).
   - `CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0` — the recap drawn when a person comes back to the pane after
     five minutes away: the same whole-context read, spent on a pane the owner only watches.
@@ -569,7 +569,7 @@
   - `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` is among the variables every line sets, so none of the skills the
     CLI bundles (a chart guide, a code review, an API reference, the Artifact guides, the CLI's own
     configuration helpers, a scheduler and the like) is listed to any run or supervisor: no role declares
-    them, and each listing is prefix every turn pays for.
+    them, and each listing is prefix every send pays for.
   - The plugins the CLI builds in that bring a run what no role declares — guides and tips, a chart server, a
     diagram and a diff renderer, the reading of a checkout's `AGENTS.md` beside its CLAUDE.md, the program's
     own platform helpers — which Claude Code's policy names (`policy/providers/claude-code.toml`,
@@ -590,14 +590,14 @@
   To turn it back on, remove the variable and let the commit go live;
   it moves the worker's prefix like any change to the line. A variable adds nothing to a cached prefix,
     but it is part of the command a pane's program was started with, so the change starts each
-    supervisor's resident program again on `--resume` of its own session at its next turn, and a run
+    supervisor's resident program again on `--resume` of its own session at its next send, and a run
     of a role started after it is another command and opens its own session.
 
 - **A shell command still running after two minutes is moved to the background.**
   `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS=120000` is among the variables every line sets: it is the window after
   which the program moves a shell command of a session's main agent into that program's own background, where the
   command runs to its end and its notice wakes the program in the same job or round (docs/agent-control.md, 「A
-  command runs alongside the turn」). A command that ends within the window answers in the call that ran it, which
+  command runs alongside the send」). A command that ends within the window answers in the call that ran it, which
   costs no wake and no second call to read it, and the commands known to wait on another or to run far longer are
   sent there before they start (`policy/alongside-commands.toml`;
   docs/live-claude-guard.md, 「The same hook sends the commands that run alongside into the background」). The
@@ -665,11 +665,11 @@
 
   | Line | Its runs | Permission mode | Built-in tools shown | Allowed | MCP configuration |
   |---|---|---|---|---|---|
-  | chat | a supervisor's resident program — every supervisor's turns | bypass-permissions | every built-in tool but the chat line's denied list | everything shown and every server of its configuration — `bmo`, `gate`, `eye`, `ear`, `testbed`, `voice`, `research`, `job`, `agency`, `artifact` and `explorer` | the supervisor's chat configuration, strict |
+  | chat | a supervisor's resident program — every supervisor's sends | bypass-permissions | every built-in tool but the chat line's denied list | everything shown and every server of its configuration — `bmo`, `gate`, `eye`, `ear`, `testbed`, `voice`, `research`, `job`, `agency`, `artifact` and `explorer` | the supervisor's chat configuration, strict |
   | worker | every role naming the line — a job, a worker ask, a co-work stage or branch | bypass-permissions | every built-in tool but the line's denied list | everything shown and every server of its configuration | `worker.mcp.json`, the tool host's `web` and `worker`, strict |
-  | search | a voyager's turn | don't-ask | none | `bmo`, `web`, `eye` and `research` by their prefixes | `search.mcp.json`, those four namespaces, strict |
-  | browse | a seeker's turn | don't-ask | none | `bmo`, `chrome-devtools`, `web`, `eye` and `research` by their prefixes | the browse configuration, strict |
-  | plain | a note assistant's turn | don't-ask | none | none | an empty configuration, strict |
+  | search | a voyager's send | don't-ask | none | `bmo`, `web`, `eye` and `research` by their prefixes | `search.mcp.json`, those four namespaces, strict |
+  | browse | a seeker's send | don't-ask | none | `bmo`, `chrome-devtools`, `web`, `eye` and `research` by their prefixes | the browse configuration, strict |
+  | plain | a note assistant's send | don't-ask | none | none | an empty configuration, strict |
   | translate, gate | a translation, a gate's judgement | don't-ask | none | none | none |
 
 - **Every line's MCP configuration is strict.** A run carries the servers its line's configuration names and
@@ -690,7 +690,7 @@
   the tools under each capability the limit names, and no other, so a built-in tool no capability declares,
   or one a later version of the program adds, is not there. A supervisor whose settings hold no limit is
   started exactly as above, with no such list. A program that is a harness of its own cannot narrow its tools
-  by name, so a limited supervisor's turn is refused on it.
+  by name, so a limited supervisor's send is refused on it.
 - **What stands beside the tools goes with them.** A run of the worker line takes its whole line on every road:
   the worker settings and their hooks — the guard on every shell command a job runs among them — the plugin
   and its skills, and the project and local setting sources. A gateway road writes the place's settings over the
@@ -708,12 +708,11 @@
 ## What a room's words may make a supervisor do
 
 - **The tools a supervisor acts with carry no room check.** `bmo/worker_ask`, `bmo/app_put`, `bmo/skill_put` and
-  `run_job` on the supervisor's own `agency` server do what they are asked whoever sent the words the turn
+  `run_job` on the supervisor's own `agency` server do what they are asked whoever sent the words the send
   answers; agency asks no other unit who may ask them.
-- **Whose words reach the session at all is settled before the turn,** by the room's place on the listen list
+- **Whose words reach the session at all is settled before the send,** by the room's place on the listen list
   and each member's do-not-wake setting (the receiver's `docs/wake.md`), and no member of a room holds his
-  authority (`docs/agent-documents.md`, 「How the documents are composed」). An item the supervisor files on a
-  turn not the owner's stands a draft that an approver's approval opens (`docs/api.md`, 「assignments and
+  authority (`docs/agent-documents.md`, 「How the documents are composed」). An item the supervisor files on a send not the owner's stands a draft that an approver's approval opens (`docs/api.md`, 「assignments and
   jobs」), and an act another unit owns is judged there.
 - **What stands outside agency.** A deploy, `testbed/deploy`, is the testbed's hosted tool and a capability `bmo
   use` reaches is the tool host's; each is judged in the unit that serves it.

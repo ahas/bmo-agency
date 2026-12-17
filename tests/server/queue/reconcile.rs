@@ -1,5 +1,5 @@
 //! Execution rows closed on evidence: an outcome its host published, an ending its collector published, a
-//! parent whose pane it shared ending, a supervisor and its group gone, a resident turn's hooks or program,
+//! parent whose pane it shared ending, a supervisor and its group gone, a resident send's hooks or program,
 //! or nothing placed a day after it began — and never on an absence a launch still under way could explain.
 
 use std::path::Path;
@@ -91,15 +91,15 @@ fn a_native_child_ends_with_the_parent_whose_pane_it_shared() {
   assert_eq!(ending(&row, true, dir.path(), NOW), None);
   assert_eq!(
     ending(&row, false, dir.path(), NOW),
-    Some(Ending::new("unknown", None, "ended with the parent turn whose pane it shared"))
+    Some(Ending::new("unknown", None, "ended with the parent send whose pane it shared"))
   );
 }
 
 #[test]
-fn a_pane_turn_closes_on_its_collector_s_ending_or_its_collector_dying_before_its_pane() {
+fn a_pane_send_closes_on_its_collector_s_ending_or_its_collector_dying_before_its_pane() {
   let dir = tempfile::tempdir().unwrap();
-  let placed = body(json!({ "id": "turn-a", "paneId": "w1:p1" }));
-  let unplaced = body(json!({ "id": "turn-a", "paneId": null }));
+  let placed = body(json!({ "id": "send-a", "paneId": "w1:p1" }));
+  let unplaced = body(json!({ "id": "send-a", "paneId": null }));
 
   write(dir.path(), ENVELOPE, &json!({ "owner": { "pid": NO_PID, "birth": "1" } }));
   assert_eq!(ending(&placed, false, dir.path(), NOW), None);
@@ -108,24 +108,24 @@ fn a_pane_turn_closes_on_its_collector_s_ending_or_its_collector_dying_before_it
     Some(Ending::new(
       "cancelled",
       Some(1),
-      "interrupted: the collector died before its turn had a pane"
+      "interrupted: the collector died before its send had a pane"
     ))
   );
 
   write(dir.path(), ENVELOPE, &json!({ "owner": ProcessIdentity::own(), "cause": "exited" }));
   assert_eq!(
     ending(&placed, false, dir.path(), NOW),
-    Some(Ending::new("exited", None, "the turn's own collector published how it ended"))
+    Some(Ending::new("exited", None, "the send's own collector published how it ended"))
   );
 }
 
 #[test]
-fn a_pane_turn_s_collector_says_it_is_over_once_it_published_its_end_or_is_gone() {
+fn a_pane_send_s_collector_says_it_is_over_once_it_published_its_end_or_is_gone() {
   let dir = tempfile::tempdir().unwrap();
 
   assert!(!collector_ended(dir.path()), "no collector says nothing");
   write(dir.path(), ENVELOPE, &json!({ "owner": ProcessIdentity::own() }));
-  assert!(!collector_ended(dir.path()), "a collector standing carries its turn");
+  assert!(!collector_ended(dir.path()), "a collector standing carries its send");
   write(dir.path(), ENVELOPE, &json!({ "owner": { "pid": NO_PID, "birth": "1" } }));
   assert!(collector_ended(dir.path()));
   write(dir.path(), ENVELOPE, &json!({ "owner": ProcessIdentity::own(), "cause": "exited" }));
@@ -133,14 +133,14 @@ fn a_pane_turn_s_collector_says_it_is_over_once_it_published_its_end_or_is_gone(
 }
 
 #[test]
-fn a_resident_turn_whose_collector_died_closes_on_its_program_s_hooks_or_its_program_gone() {
+fn a_resident_run_whose_collector_died_closes_on_its_program_s_hooks_or_its_program_gone() {
   let dir = tempfile::tempdir().unwrap();
   let place = dir.path().join("place");
   let resident = |program: Value| {
     let mut resident = program;
 
     resident["place"] = json!(place);
-    body(json!({ "id": "turn-r", "paneId": "w1:p1", "startedAt": NOW, "resident": resident }))
+    body(json!({ "id": "send-r", "paneId": "w1:p1", "startedAt": NOW, "resident": resident }))
   };
   let standing = resident(serde_json::to_value(ProcessIdentity::own()).unwrap());
   let gone_program = resident(json!({ "pid": NO_PID, "birth": "1" }));
@@ -160,7 +160,7 @@ fn a_resident_turn_whose_collector_died_closes_on_its_program_s_hooks_or_its_pro
     Some(Ending::new("cancelled", Some(1), PROGRAM_GONE))
   );
 
-  // A stop written before the turn began is the turn before's; one since ends it.
+  // A stop written before the send began is the send before's; one since ends it.
   hooks(&[json!({ "at": NOW - 1, "kind": "stop" }), json!({ "at": NOW + 1, "kind": "submit" })]);
   assert_eq!(ending(&standing, false, dir.path(), NOW), None);
 
@@ -170,7 +170,7 @@ fn a_resident_turn_whose_collector_died_closes_on_its_program_s_hooks_or_its_pro
     Some(Ending::new("exited", None, ENDED_BY_ITS_HOOKS))
   );
 
-  // While its collector lives the turn is the collector's to close.
+  // While its collector lives the send is the collector's to close.
   write(dir.path(), ENVELOPE, &json!({ "owner": ProcessIdentity::own() }));
   assert_eq!(ending(&gone_program, false, dir.path(), NOW), None);
 }

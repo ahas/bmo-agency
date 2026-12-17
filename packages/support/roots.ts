@@ -52,9 +52,9 @@ export const TEST_HOME_VARIABLE = "BMO_TEST_HOME";
 export const rootVariables = { source: "BMO_SOURCE_DIR", deploy: "BMO_DEPLOY_DIR", data: "BMO_DATA_DIR" } as const;
 
 // The variable a resident program is started with to say which place it answers to. Its environment
-// is fixed when it starts, so the run a turn belongs to is not in it: whatever the program runs
+// is fixed when it starts, so the run a send belongs to is not in it: whatever the program runs
 // reads that run out of the place (docs/agent-control.md, 「The keepalive ping goes into the same
-// program as the turns」).
+// program as the sends」).
 export const PLACE_VARIABLE = "BMO_AGENT_PLACE";
 
 /** The variable a deployment's unit is started with, naming it; every process in the unit inherits it. */

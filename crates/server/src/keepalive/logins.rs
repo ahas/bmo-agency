@@ -17,7 +17,7 @@ use crate::control::claude_accounts::{
   Account, Judging, NODE_TOKEN_GONE_KEY, account_open, accounts, login_end, login_standing,
 };
 use crate::door::place_run::read_run;
-use crate::door::turn::{account_of_login, program_login};
+use crate::door::resident::{account_of_login, program_login};
 use crate::events::{Bus, Event};
 use crate::lines::fault;
 use crate::lines::place::{Place, places_dir};
@@ -97,8 +97,8 @@ pub async fn watch(judging: Judging<'_>, events: &Bus, roots: &Roots, now: i64) 
 }
 
 /// Every standing program whose login cannot answer now — off, its window full, waiting for a person —
-/// taken down where no turn is in it, so the loop in its pane does not start it again on that login and
-/// resume its session there: the place is handed back to the host, and the next turn of that agent stands
+/// taken down where no send is in it, so the loop in its pane does not start it again on that login and
+/// resume its session there: the place is handed back to the host, and the next send of that agent stands
 /// its program again on the login the walk offers then, a fresh session where the login moved. A program
 /// that names no login of its own is the machine's and is left alone.
 pub async fn retire_closed(judging: Judging<'_>, data_root: &Path, now: i64) -> Result<(), Refusal> {
@@ -290,11 +290,11 @@ pub async fn mark_node_token_gone(
   Ok(())
 }
 
-/// A program's turn that failed on its login where the program was handed a directory account's token for
+/// A program's send that failed on its login where the program was handed a directory account's token for
 /// the work nodes, on this machine or on a node: that token is found gone, marked and told once, as a job's
 /// run finds it (docs/cache-fallback.md, 「A directory account carries on by its token」). Anything else the
-/// turn failed on, and a program on any other login, leaves every mark as it stands. A mark that cannot be
-/// written is said, never the turn's own failure.
+/// send failed on, and a program on any other login, leaves every mark as it stands. A mark that cannot be
+/// written is said, never the send's own failure.
 pub async fn node_token_refused(
   ground: &crate::places::Ground,
   env: &BTreeMap<String, String>,
@@ -326,7 +326,7 @@ pub async fn node_token_refused(
   };
 
   if let Err(why) = marked.await {
-    eprintln!("a turn refused on a token for the work nodes: its mark was not written: {}", why.detail);
+    eprintln!("a send refused on a token for the work nodes: its mark was not written: {}", why.detail);
   }
 }
 
@@ -341,7 +341,7 @@ pub fn asks_for_login(screen: &str) -> bool {
     .any(|words| shown.contains(&words.to_lowercase()))
 }
 
-/// A program ended for standing on a node past its bound without taking its turn: where it stood on a person's
+/// A program ended for standing on a node past its bound without taking its send: where it stood on a person's
 /// own login signed in on their node, which agency reads no login of, that login is marked waiting for its
 /// person (docs/supply.md, 「Signing a person's login in」).
 pub async fn node_program_stood(ground: &crate::places::Ground, env: &BTreeMap<String, String>) {

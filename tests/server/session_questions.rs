@@ -1,8 +1,8 @@
-//! A question a job's turn stops on, put to the turn's caller (docs/api.md, 「Sessions」, a question in the
-//! middle of a turn): shown while it waits and published as `turn-question`; an allow, a leave and a refusal
+//! A question a job's send stops on, put to the send's caller (docs/api.md, 「Sessions」, a question in the
+//! middle of a send): shown while it waits and published as `question.created`; an allow, a leave and a refusal
 //! — with the caller's words, or the fixed paragraph where it gave none — handed to the door as they were
 //! given; gone once answered, withdrawn or cleared, a later answer to it refused as naming nothing; a session
-//! of a scope that puts no question to its caller taking no answer; and a turn that hears no words refusing
+//! of a scope that puts no question to its caller taking no answer; and a send that hears no words refusing
 //! them.
 
 use std::collections::{BTreeMap, HashMap};
@@ -14,7 +14,7 @@ use agency_server::door::confirm::{ConfirmAnswer, Confirmation, refusal_words};
 use agency_server::herdr_backend::{HerdrSessions, hears_words};
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
-use agency_server::session_questions::{Questions, TurnQuestion};
+use agency_server::session_questions::{Questions, SendQuestion};
 use agent_session::{
   Answer, Apart, Asks, Conversation, FaultKind, Mapping, Question, Resume, Scope, SessionId, Sessions,
   Start, WorkParts,
@@ -113,7 +113,7 @@ fn a_leave_and_a_refusal_reach_the_door_as_the_caller_gave_them() {
 }
 
 #[test]
-fn a_question_the_screen_moved_on_from_or_the_turn_let_go_takes_no_answer() {
+fn a_question_the_screen_moved_on_from_or_the_send_let_go_takes_no_answer() {
   let questions = Questions::default();
   let (first, asking) = questions.put(&session(), &permission());
 
@@ -151,8 +151,8 @@ fn a_question_the_screen_moved_on_from_or_the_turn_let_go_takes_no_answer() {
 }
 
 #[test]
-fn a_turn_question_names_its_session_its_run_and_the_question_as_the_caller_reads_it() {
-  let published = TurnQuestion {
+fn a_send_question_names_its_session_its_run_and_the_question_as_the_caller_reads_it() {
+  let published = SendQuestion {
     session: "worker-a@worker".into(),
     run: "bmo-job-41".into(),
     question: Question {
@@ -190,7 +190,7 @@ fn work(hears: bool) -> WorkParts {
     resume: Resume::Fresh,
     cwd: "/tmp/run".into(),
     name: "bmo-job-41".into(),
-    title: "a turn".into(),
+    title: "a send".into(),
     chat: -5,
     unit: None,
     user: None,
@@ -201,14 +201,14 @@ fn work(hears: bool) -> WorkParts {
 }
 
 #[test]
-fn a_job_turn_that_hears_no_words_takes_none_and_every_other_turn_hears_them() {
+fn a_job_send_that_hears_no_words_takes_none_and_every_other_send_hears_them() {
   assert!(!hears_words(Some(&work(false))));
   assert!(hears_words(Some(&work(true))));
-  assert!(hears_words(None), "a turn with no work parts hears the words pushed into it");
+  assert!(hears_words(None), "a send with no work parts hears the words pushed into it");
 }
 
 #[tokio::test]
-async fn a_session_whose_turns_put_no_question_to_their_caller_takes_no_answer() {
+async fn a_session_whose_sends_put_no_question_to_their_caller_takes_no_answer() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let at = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
@@ -229,7 +229,7 @@ async fn a_session_whose_turns_put_no_question_to_their_caller_takes_no_answer()
   supervisor(
     scratch.db(),
     "supervisor",
-    &[("session_scope", "room".into()), ("turn_shape", "pieces".into())],
+    &[("session_scope", "room".into()), ("prompt_shape", "pieces".into())],
   )
   .await;
 
@@ -269,7 +269,7 @@ async fn a_session_whose_turns_put_no_question_to_their_caller_takes_no_answer()
   assert_eq!(
     sessions.answer(&apart.id, "q-1", Answer::Allow).await.unwrap_err().kind,
     FaultKind::Unknown,
-    "a thrown-away session's turn that stands on no question takes no answer"
+    "a thrown-away session's send that stands on no question takes no answer"
   );
   assert_eq!(sessions.read_state(&apart.id, None).await.unwrap().question, None);
 }

@@ -44,10 +44,10 @@ pub async fn waiting_seat(machine: &Machine, program_session: &str) -> Option<(S
   Some((waiting.get("model")?.as_str()?.to_owned(), waiting.get("since")?.as_i64()?))
 }
 
-/// A turn's wait for a seat on the model server, watched while the turn goes: each look at the gateway that
-/// finds its request held in its registration's line shows the turn waiting for `server-concurrency` and
-/// publishes it, and the look that finds it let in shows the turn waiting no longer (docs/api.md, 「sessions」).
-/// It never ends by itself; the turn it watches drops it as it ends.
+/// A send's wait for a seat on the model server, watched while the send goes: each look at the gateway that
+/// finds its request held in its registration's line shows the send waiting for `server-concurrency` and
+/// publishes it, and the look that finds it let in shows the send waiting no longer (docs/api.md, 「sessions」).
+/// It never ends by itself; the send it watches drops it as it ends.
 pub async fn concurrency_watch(
   ground: &crate::places::Ground,
   program_session: &str,
@@ -71,7 +71,7 @@ pub async fn concurrency_watch(
           kind: agent_session::WaitKind::ServerConcurrency,
           service: model.clone(),
           reason: format!(
-            "{model} serves as many requests at once as it can; the turn waits for one to end"
+            "{model} serves as many requests at once as it can; the send waits for one to end"
           ),
           since,
         });
@@ -82,11 +82,12 @@ pub async fn concurrency_watch(
 
     showing = waiting.is_some();
     shown.waiting(waiting.clone());
-    ground.events.publish(crate::herdr_backend::TurnChanged {
+    ground.events.publish(crate::herdr_backend::SessionChanged {
       session: shown.session.0.clone(),
-      turn_id: shown.turn,
       run: run.to_owned(),
+      at: crate::now_ms(),
       waiting,
+      end: None,
     });
   }
 }

@@ -1,5 +1,5 @@
 //! A run in a pane of its own (docs/agents.md, 「A run in a pane of its own」): one run of a role — a job's
-//! turn, a worker ask, a search, a translation, a probe, a login's renewal — as the interactive program in
+//! send, a worker ask, a search, a translation, a probe, a login's renewal — as the interactive program in
 //! a pane of its own, opened for the run and closed with it, on the session its role's setting gives it: a
 //! new one, or the valid one the role's last run at the same path on the same provider and model left
 //! (docs/sessions.md, 「A role's session」). The run's command is its line's; what it
@@ -13,15 +13,15 @@ use std::time::Duration;
 use harness_providers::claude_code::ClaudeCode;
 use herdr::Herdr;
 use policy::door_words::DOOR_WORDS;
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use policy::run_lines::RUN_LINES;
 
 use super::execution::{Identity, execution_root, own_unit};
 use super::guard::launch_refusal;
 use super::place_run::{begin_run, run_variables};
 use super::record::{Reply, Tail, compacted_since};
+use super::resident::{Ending, Quiet, ResidentRun, Seat, Timings, Watch, put};
 use super::surface::interrupt_of;
-use super::turn::{Ending, Quiet, Seat, Timings, Turn, Watch, put};
 use crate::apart_sessions;
 use crate::job_run::claude::failure::{Failure, RunEnding, of_errored};
 use crate::lines::claude::{Command, line_environment};
@@ -57,8 +57,8 @@ pub struct Apart<'a> {
   pub account: Option<String>,
   pub parent: Option<String>,
   pub root: Option<String>,
-  /// The run the pane's turn is, where the caller's turn is one of its own — a job's or another role's
-  /// work turn kept in flight under its run (docs/sessions.md, 「A restart hands the session over」); the
+  /// The run the pane's send is, where the caller's send is one of its own — a job's or another role's
+  /// work send kept in flight under its run (docs/sessions.md, 「A restart hands the session over」); the
   /// line and the session name it otherwise.
   pub run: Option<String>,
   /// The harness session the caller names for the run to continue, resumed while its record stands in place of
@@ -68,8 +68,8 @@ pub struct Apart<'a> {
   pub resume_else: Option<String>,
   /// Whether a run naming no session opens a new one rather than resuming the session its agent kept.
   pub fresh: bool,
-  /// The turn's own word about the session it goes on, `auto` where the turn names none or its caller is no
-  /// role session's turn. Where it names a session or asks a fresh one, it wins over `resume` and `fresh`
+  /// The send's own word about the session it goes on, `auto` where the send names none or its caller is no
+  /// role session's send. Where it names a session or asks a fresh one, it wins over `resume` and `fresh`
   /// (docs/sessions.md, 「A role's session」).
   pub asked: agent_session::Resume,
 }
@@ -119,8 +119,8 @@ pub fn pane_environment(
 
 /// One run apart, to its ending: refused before anything stands where the job guard refuses its command,
 /// its tool token issued for it and taken back once it ends, its session the one `opens` settles for it, and
-/// the turn put into a pane of its own on this machine's herdr, its record handed to `watch` as it is
-/// written. A run whose role keeps sessions keeps the session it answered on, save one its turn asked fresh,
+/// the send put into a pane of its own on this machine's herdr, its record handed to `watch` as it is
+/// written. A run whose role keeps sessions keeps the session it answered on, save one its send asked fresh,
 /// which leaves no session a later run of that key resumes.
 pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W) -> Result<Ending, String> {
   let herdr = ground
@@ -177,10 +177,10 @@ pub async fn run<W: Watch>(ground: &Ground, mut apart: Apart<'_>, watch: &mut W)
 }
 
 /// Settle the session a run goes on, written into its command and its `session`, and give back the key its
-/// answer would be kept under, where its role keeps sessions at its folder: a session the turn named, or the
-/// start named where the turn asks nothing of its own, while its record stands; the words that answer for a
+/// answer would be kept under, where its role keeps sessions at its folder: a session the send named, or the
+/// start named where the send asks nothing of its own, while its record stands; the words that answer for a
 /// session the start named and whose record is gone; the valid session kept for the key where no session is
-/// named and none is refused; and where the turn asked fresh, none of these and no key at all, so the run
+/// named and none is refused; and where the send asked fresh, none of these and no key at all, so the run
 /// takes no kept session and leaves no session a later run of that key resumes (docs/sessions.md, 「A role's
 /// session」).
 pub async fn opens(ground: &Ground, apart: &mut Apart<'_>) -> Option<apart_sessions::SessionKey> {
@@ -255,7 +255,7 @@ async fn remember_warm(ground: &Ground, warm: crate::keepalive::agents::Warm, cw
 }
 
 /// One warm ping of an agent's kept session (docs/keepalive-schedule.md, 「An agent's kept session」): one
-/// more turn into the session on the command its run went out on, the keepalive's word, the session held
+/// more send into the session on the command its run went out on, the keepalive's word, the session held
 /// while it goes. A ping that answered leaves the session valid from that moment; one that did not, or that
 /// found the session held, leaves it as it stood. Whether it answered.
 pub async fn ping(ground: &Ground, warm: &crate::keepalive::agents::Warm) -> bool {
@@ -355,8 +355,8 @@ impl Folding<'_> {
     }
   }
 
-  /// The session a run kept folded, where its turn left it at or past its role's compaction threshold
-  /// (docs/sessions.md, 「Session compaction」): one more turn into the same session on the same command, the
+  /// The session a run kept folded, where its send left it at or past its role's compaction threshold
+  /// (docs/sessions.md, 「Session compaction」): one more send into the same session on the same command, the
   /// fold word, before the run gives its slot back. A fold that compacted leaves the session kept and valid
   /// with its context unread; one that did not leaves it as it stood. Nothing here fails the run.
   async fn fold(self, ground: &Ground, herdr: Herdr, session: &str, share: Option<f64>) {
@@ -419,8 +419,8 @@ impl Folding<'_> {
   }
 }
 
-/// The place of a run's own its hooks write into, where its line holds a turn's end (docs/agent-control.md,
-/// 「What a resident turn reads」): a pane of its own stands in no agent's place, so the stop hook would have no
+/// The place of a run's own its hooks write into, where its line holds a send's end (docs/agent-control.md,
+/// 「What a resident send reads」): a pane of its own stands in no agent's place, so the stop hook would have no
 /// run to hold. Named after the run's agent and session and marked as a thrown-away place, so the sweep as a
 /// server starts takes down one its process left behind. The place's settings are the command's own with the
 /// status line and hooks over them; the command handed back names them in place of its own. None for a line
@@ -431,7 +431,7 @@ pub fn hooks_place(ground: &Ground, apart: &Apart<'_>) -> Result<Option<(String,
 
 /// The place a run apart of `line` on `agent`'s `session` goes into, made ready as [`hooks_place`] makes it: its
 /// folder and record, and its settings written from `command`'s own; the place's name and the command naming them.
-/// A run put in again makes it ready afresh, since a turn of the same session ending before it may have taken the
+/// A run put in again makes it ready afresh, since a send of the same session ending before it may have taken the
 /// place down as it came up (docs/sessions.md, 「A program gone before it stands is put in again」).
 pub fn place_ready(
   ground: &Ground,
@@ -540,10 +540,10 @@ async fn run_on<W: Watch>(
   }
 
   let own = own_unit(ground.env());
-  // The place the program's hooks write into travels on the seat, so the door reads the failure a turn
+  // The place the program's hooks write into travels on the seat, so the door reads the failure a send
   // ended on from it as it does from a standing program's place.
   let seat = Seat::Own(herdr, hooks.as_ref().map(|(name, _)| Place::of(&ground.roots.data, name).path));
-  let turn = Turn {
+  let send = ResidentRun {
     name,
     title: apart.title,
     seat,
@@ -562,7 +562,7 @@ async fn run_on<W: Watch>(
     },
     line: apart.line.to_owned(),
     provider: apart.provider.to_owned(),
-    lead: RESIDENT_TURN.apart_lead.clone(),
+    lead: RESIDENT_RUN.apart_lead.clone(),
     // A run apart works in a folder of its line's own or one made for it, and a line told to ask no
     // permission there trusts the folder by the same decision.
     trusts_folder: true,
@@ -576,19 +576,19 @@ async fn run_on<W: Watch>(
   if let Some((place, _)) = &hooks
     && let Err(why) = begin_run(
       &Place::of(&ground.roots.data, place).path,
-      &turn.name,
-      &turn.title,
+      &send.name,
+      &send.title,
       now_ms(),
-      run_variables(&turn.env),
+      run_variables(&send.env),
     )
   {
-    eprintln!("{}: the place its hooks write into: {why}", turn.name);
+    eprintln!("{}: the place its hooks write into: {why}", send.name);
   }
 
-  let mut ended = put(ground, &turn, watch).await;
+  let mut ended = put(ground, &send, watch).await;
   let mut tries = 0;
 
-  // A program whose pane went away before it stood ready took no word of the turn, so the turn is put in again
+  // A program whose pane went away before it stood ready took no word of the send, so the send is put in again
   // after a wait, unless its caller stops it meanwhile.
   while let Some(after) = put_again(&ended, tries) {
     if watch.stopping() {
@@ -608,27 +608,27 @@ async fn run_on<W: Watch>(
       break;
     }
 
-    // A turn of the same session ending as this one came up may have taken its place down, the settings the
+    // A send of the same session ending as this one came up may have taken its place down, the settings the
     // command names with it: the place is made ready again before the run goes out once more.
     if hooks.is_some()
       && let Err(why) = place_ready(ground, line, agent, &session, &command)
     {
-      eprintln!("{}: its place was not made ready again: {why}", turn.name);
+      eprintln!("{}: its place was not made ready again: {why}", send.name);
     }
 
     if let Some((place, _)) = &hooks
       && let Err(why) = begin_run(
         &Place::of(&ground.roots.data, place).path,
-        &turn.name,
-        &turn.title,
+        &send.name,
+        &send.title,
         now_ms(),
-        run_variables(&turn.env),
+        run_variables(&send.env),
       )
     {
-      eprintln!("{}: the place its hooks write into: {why}", turn.name);
+      eprintln!("{}: the place its hooks write into: {why}", send.name);
     }
 
-    ended = put(ground, &turn, watch).await;
+    ended = put(ground, &send, watch).await;
   }
 
   if let Some(token) = &token {
@@ -643,20 +643,20 @@ async fn run_on<W: Watch>(
 }
 
 /// How long a run is waited on before it is put in again, where its pane went away before its program stood
-/// ready: it took no word of the turn, so putting it in again repeats nothing, and the program its session last
-/// ran in may still be ending, as one let go after a restart picked its turn up (docs/sessions.md, 「A program
+/// ready: it took no word of the send, so putting it in again repeats nothing, and the program its session last
+/// ran in may still be ending, as one let go after a restart picked its send up (docs/sessions.md, 「A program
 /// gone before it stands is put in again」). None for any other ending, and once the policy's waits are spent.
 pub fn put_again(ended: &Result<Ending, String>, tries: usize) -> Option<Duration> {
   match ended {
     Ok(Ending::Vanished { unready: true, .. }) => {
-      RESIDENT_TURN.unready_again_ms.get(tries).map(|ms| Duration::from_millis(*ms))
+      RESIDENT_RUN.unready_again_ms.get(tries).map(|ms| Duration::from_millis(*ms))
     }
     _ => None,
   }
 }
 
 /// How a run ended, as its run log's end says it: its answer where it gave one, why its words never became
-/// a turn where they did not, and otherwise the word its ending goes by or why it never got under way.
+/// a send where they did not, and otherwise the word its ending goes by or why it never got under way.
 pub fn said(ended: &Result<Ending, String>) -> Result<&str, &str> {
   match ended {
     Ok(Ending::Answered { reply, .. }) => Ok(&reply.text),

@@ -5,7 +5,7 @@
 //! person's personal tools may reach, the chain's `personal-apps.network` and `personal-apps.secrets` for the person
 //! (docs/person-nodes.md, 「The network and secrets of a call」); and with them the keys of the account's MCP servers
 //! not attached to the record's holder (docs/person-nodes.md, 「Attaching skills and MCP servers」), for a
-//! supervisor serving the platform the account it is filed under alone. Resolved as a record is issued and again as each turn of a
+//! supervisor serving the platform the account it is filed under alone. Resolved as a record is issued and again as each send of a
 //! resident program begins.
 
 use std::collections::BTreeSet;
@@ -32,7 +32,7 @@ const OFFERED_TAIL: &str = ".offered";
 
 /// What a withheld-apps file holds: the keys of the apps that do not reach the person, none where they cannot be
 /// known, written null, which the tool host does not read and so takes as every app withheld; the account they were
-/// resolved for, which a turn resolves them again for; and what the person's personal tools may reach.
+/// resolved for, which a send resolves them again for; and what the person's personal tools may reach.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Withheld {
   pub apps: Option<BTreeSet<String>>,
@@ -127,7 +127,7 @@ pub async fn personal(service: &AccountService, person: &str) -> Personal {
   Personal { network, secrets }
 }
 
-/// What a turn's resolution changed: the apps turned off and those turned on since the file last said.
+/// What a send's resolution changed: the apps turned off and those turned on since the file last said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Changed {
   pub off: Vec<String>,
@@ -402,7 +402,7 @@ async fn withheld_mcp(
   crate::attachments::withheld_mcp(ground, account, issued.holder.as_ref(), issued.line.as_deref()).await
 }
 
-/// As a resident program's turn begins: the place's file, where it stands, resolved again for the account it
+/// As a resident program's send begins: the place's file, where it stands, resolved again for the account it
 /// names, and how its apps changed, none where they did not; what the person's personal tools reach is written
 /// again with them. Nothing changes where the account service cannot be asked.
 pub async fn refresh(ground: &Ground, place: &Path) -> Option<Changed> {
@@ -487,9 +487,9 @@ pub fn changed_instruction(agent: &str, room: i64, changed: &Changed) -> Value {
   }))
 }
 
-/// As a chat program's turn in a room begins: its apps resolved again, and a change owed to its session in agency's
+/// As a chat program's send in a room begins: its apps resolved again, and a change owed to its session in agency's
 /// outbox, keyed by the agent, the room and the change.
-pub async fn turn_begins(ground: &Ground, place: &Path, agent: &str, room: Option<i64>) {
+pub async fn send_begins(ground: &Ground, place: &Path, agent: &str, room: Option<i64>) {
   let Some(changed) = refresh(ground, place).await else {
     return;
   };

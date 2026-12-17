@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 
 import { REFUSED_LOG, TEST_HOME_VARIABLE } from "@agency/support/roots";
-import { runNameOf, turnEnvironment } from "./agent-place";
+import { runNameOf, runProcessEnvironment } from "./agent-place";
 
 // Where a Claude Code session is opened, and who may open one (`docs/live-claude-guard.md`).
 //
@@ -49,7 +49,7 @@ export function testHome(env: Env = process.env): string | null {
 // the runner's BMO_ variables. A room's session carries the first and not the second, and the bot's
 // services carry neither.
 export function insideJob(env: Env = process.env): boolean {
-  return nonEmpty(env.CLAUDECODE) && nonEmpty(turnEnvironment(env)[JOB_RUNNER_MARKER]);
+  return nonEmpty(env.CLAUDECODE) && nonEmpty(runProcessEnvironment(env)[JOB_RUNNER_MARKER]);
 }
 
 // The job runner's own marker, set by the runner once it holds its checkout's lock.

@@ -11,7 +11,7 @@ use store::{Fault, all};
 use crate::job_facts::AT_WORK;
 use crate::order_run::dispatch::JOB_OWNER;
 
-/// How many runs at work an agent carries at once: a job is one from its start until it ends, whether its turn is on
+/// How many runs at work an agent carries at once: a job is one from its start until it ends, whether its send is on
 /// the model, it rests, it waits for the machine or it stands under review.
 pub const RUNS_AT_WORK: usize = 1;
 
@@ -50,7 +50,7 @@ pub fn rule() -> String {
 }
 
 /// What every agent carries at work now, or `agent` alone where one is named: each job naming it that is at work —
-/// starting, running in any turn or wait, or under a review that is not parked — with no merged close; and each
+/// starting, running in any send or wait, or under a review that is not parked — with no merged close; and each
 /// slot request let in on it that is at work and that no such job owns, so a job and its own request count once.
 pub async fn carried<C: ConnectionTrait>(db: &C, agent: Option<&str>) -> Result<Carried, Fault> {
   let named = agent.map(str::to_owned);

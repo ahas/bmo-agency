@@ -1,4 +1,4 @@
-//! A standing branch checkout as the agent a co-work branch's turn goes into (docs/coworker-pool.md,
+//! A standing branch checkout as the agent a co-work branch's send goes into (docs/coworker-pool.md,
 //! 「Standing branch checkouts and their list」): one per place, named after its pool and its number, in a
 //! workspace of its own, shown under the co-work task running there and resting on the place's own label.
 
@@ -10,7 +10,7 @@ use policy::place_words::PLACE_WORDS;
 use super::Ground;
 use super::home::Home;
 
-/// The co-work task a turn of the place runs: its item and its role.
+/// The co-work task a send of the place runs: its item and its role.
 pub struct BranchRun {
   pub todo: i64,
   pub role: String,

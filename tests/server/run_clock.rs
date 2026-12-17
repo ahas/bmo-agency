@@ -10,8 +10,8 @@ use std::time::Duration;
 use chrono::TimeZone as _;
 use serde_json::json;
 
+use agency_server::door::resident::{Overrun, Overtime, Quiet, Watch};
 use agency_server::door::tool_clock::{CallVerdict, Counts, LogRead, SilentCall, WaitedWork};
-use agency_server::door::turn::{Overrun, Overtime, Quiet, Watch};
 use agency_server::events::Bus;
 use agency_server::now_ms;
 use agency_server::queue::orderer::JobService;
@@ -189,14 +189,14 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
   assert_eq!(ask.last_activity.as_deref(), Some("waiting for the other job to close"));
   assert!(
     clock_of(db, "job-run-7").await.unwrap().cap_ends.is_some(),
-    "the turn's run reads its clock"
+    "the send's run reads its clock"
   );
 
   // With no verdict the ask stands, and no second one is opened.
   assert_eq!(asks.hear(db, &bus, &call).await, CallVerdict::Waiting);
   assert!(asked_events.ready().is_none());
 
-  // A keep holds the call until it runs out, read on the turn's run as well.
+  // A keep holds the call until it runs out, read on the send's run as well.
   let kept = settle(db, &bus, ask.ask, &Verdict::Keep(Some(30)), "a testbed line it waits on")
     .await
     .unwrap();
@@ -219,7 +219,7 @@ async fn a_silent_call_is_asked_about_with_its_facts_and_kept_or_cut_on_the_verd
     CallVerdict::Cut("it waits on another job's close".to_owned())
   );
 
-  // A call that has written nothing says so, and the turn's end closes every ask on its calls.
+  // A call that has written nothing says so, and the send's end closes every ask on its calls.
   let quiet = SilentCall {
     id: "toolu_2".to_owned(),
     last_line: None,
@@ -400,7 +400,7 @@ async fn a_call_due_for_its_stall_is_found_waiting_on_the_job_s_question_and_hel
 
 /// A command the program left running in its own background is asked about in words that say so: the supervisor
 /// judging it is deciding whether to stop a run the resting job waits on, not a call the model is holding its
-/// turn for (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
+/// send for (docs/agent-control.md, 「A command the round rests on is held to the same clock」).
 #[tokio::test]
 async fn an_ask_on_a_resting_background_command_names_it_as_one() {
   let scratch = Scratch::new().await;
@@ -463,7 +463,7 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
     );
   }
 
-  // A call the turn works is still named as one.
+  // A call the send works is still named as one.
   let working = SilentCall {
     id: "toolu_working".to_owned(),
     background: false,
@@ -481,7 +481,7 @@ async fn an_ask_on_a_resting_background_command_names_it_as_one() {
   );
   assert!(
     !second.what.contains("/tmp/runs/cargo-suite.log"),
-    "a call the turn works is told by no log: {}",
+    "a call the send works is told by no log: {}",
     second.what
   );
 }

@@ -310,7 +310,7 @@ async fn a_person_adds_a_local_ai_tried_from_their_pc_under_their_chain() {
   assert_eq!(supply::personal_source(&stood, 8, "registered", "u8-ollama").await.unwrap(), None);
 
   let mut chosen = supply::Chosen {
-    run: "turn-1-1".to_owned(),
+    run: "send-1-1".to_owned(),
     account: Some(8),
     provider: "registered".to_owned(),
     model: "u8-ollama".to_owned(),

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import declaredCodex from "@agency/policy/providers/codex.toml";
-import declaredTurn from "@agency/policy/resident-turn.toml";
+import declaredRun from "@agency/policy/resident-run.toml";
 
 import { processBirth } from "./agent-host";
 import { agentPlace, beginPlaceRun, endPlaceRun, residentEnvironment, runVariables } from "./agent-place";
@@ -13,19 +13,19 @@ import { guardPanePrompt } from "./live-claude-guard";
 import { PaneTransportError } from "./pane-process";
 import { providerSettingsArchive } from "./provider-order";
 import { adoptSession, interruptProgram, programAlive, readRunning, residentCommand, standResident, type ResidentProgram } from "./resident-pane";
-import { herdrSilent, publishEnvelope, runHeader, screenOf, statusOf, type PaneTurnEnd } from "./worker-pane";
+import { herdrSilent, publishEnvelope, runHeader, screenOf, statusOf, type PaneSendEnd } from "./worker-pane";
 
-import type { ResidentSurface, ResidentTurnRequest, ResidentTurnResult } from "./harness";
+import type { ResidentSurface, ResidentSendRequest, ResidentSendResult } from "./harness";
 
-// One turn of Codex's interactive program standing in its agent's pane (docs/agent-control.md, 「One
-// standing pane per agent」). The program is stood up on the command the turn needs, the turn goes in
+// One send of Codex's interactive program standing in its agent's pane (docs/agent-control.md, 「One
+// standing pane per agent」). The program is stood up on the command the send needs, the send goes in
 // as a person would type it, and it is read back out of the thread's rollout until the task it started
 // has completed or been aborted (「The interactive surface a provider declares」).
 
-// How often the program is looked at, the pace every resident turn keeps. Nothing about the turn is
+// How often the program is looked at, the pace every resident send keeps. Nothing about the send is
 // bounded by a clock: it waits for the program to come up and for its task to end, however long each
 // takes.
-const pollMs: number = declaredTurn.poll_ms;
+const pollMs: number = declaredRun.poll_ms;
 // The folder trust question, which herdr reads as idle (measured): only the screen says it stands.
 const trustQuestion = declaredCodex.resident.trust_question as string;
 
@@ -108,14 +108,14 @@ function openedRollout(root: string, before: ReadonlySet<string>, cwd: string, s
   return null;
 }
 
-export async function residentCodexTurn(options: ResidentTurnRequest & {
-  // The surface this turn runs on, handed in by that surface's own `turn`.
+export async function residentCodexSend(options: ResidentSendRequest & {
+  // The surface this send runs on, handed in by that surface's own `send`.
   surface: ResidentSurface;
   pollMs?: number;
   // The two Codex homes, where they are not the machine's own.
   codexHome?: string;
   userHome?: string;
-}): Promise<ResidentTurnResult> {
+}): Promise<ResidentSendResult> {
   const archive = providerSettingsArchive();
 
   if (!archive) throw new Error("execution archive unavailable");
@@ -148,17 +148,17 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
   });
   const owner = { pid: process.pid, birth: processBirth(process.pid) };
   const cancelled = () => executionCancelled(archive.settings(), [options.name, execution.id, execution.root, execution.parent]);
-  let ending: PaneTurnEnd | "launch-error" = "launch-error";
+  let ending: PaneSendEnd | "launch-error" = "launch-error";
 
   publishEnvelope(execution.id, { owner });
   await archive.executions().saveExecution(execution);
 
   try {
-    // A turn stopped while its program comes up ends there, before anything goes in.
-    const stoppedBefore = (): ResidentTurnResult => {
+    // A send stopped while its program comes up ends there, before anything goes in.
+    const stoppedBefore = (): ResidentSendResult => {
       ending = "cancelled";
 
-      return { error: "the turn was stopped before it went in" };
+      return { error: "the send was stopped before it went in" };
     };
     const stopping = new Error("stopped before the prompt");
     const stood = await standResident({
@@ -179,7 +179,7 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
 
     execution.paneId = pane;
 
-    // Ready once herdr reads its input box — idle, or done after a turn that ended, failed or was
+    // Ready once herdr reads its input box — idle, or done after a send that ended, failed or was
     // interrupted — and the screen is not the trust question herdr reads the same way. It is waited for
     // until then, until it stands on a question, or until its pane is gone.
     for (;;) {
@@ -187,7 +187,7 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
 
       const now = await statusOf(pane, where);
 
-      if (now === null) throw new PaneTransportError("codex's pane went away before its turn");
+      if (now === null) throw new PaneTransportError("codex's pane went away before its send");
 
       // Herdr answering none of the looks says nothing of the program, and never that a person is
       // asked something: the wait goes on until herdr answers.
@@ -227,7 +227,7 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
     if (await cancelled()) {
       ending = "cancelled";
 
-      return { error: "the turn was stopped before it went in" };
+      return { error: "the send was stopped before it went in" };
     }
 
     setResident();
@@ -245,25 +245,25 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
     execution.state = "running";
     await archive.executions().saveExecution(execution);
 
-    let reading = surface.readTurn({ lines: [] }, run);
+    let reading = surface.readSend({ lines: [] }, run);
 
     for (;;) {
       if (await cancelled()) {
         await interruptProgram(place, pane, surface.interrupt, where);
         ending = "cancelled";
 
-        return { error: "the turn was stopped" };
+        return { error: "the send was stopped" };
       }
 
       const now = await statusOf(pane, where);
 
-      if (now === null) throw new PaneTransportError("codex's pane went away during the turn");
+      if (now === null) throw new PaneTransportError("codex's pane went away during the send");
 
       // A herdr that does not answer is waited out while the rollout is read on, until it answers; a
       // silence ends nothing.
       const alive = programAlive(place);
 
-      if (alive === null || (started !== null && alive.pid !== started.pid)) throw new PaneTransportError("codex's program went away during the turn");
+      if (alive === null || (started !== null && alive.pid !== started.pid)) throw new PaneTransportError("codex's program went away during the send");
 
       if (path === null) {
         path = openedRollout(root, before, run.cwd, promptedAt);
@@ -276,7 +276,7 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
       }
 
       if (path !== null) {
-        reading = surface.readTurn({ lines: rolloutLines(path).slice(from) }, run);
+        reading = surface.readSend({ lines: rolloutLines(path).slice(from) }, run);
 
         if (reading.state !== "working") break;
       }
@@ -287,7 +287,7 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
     ending = reading.state === "interrupted" ? "cancelled" : "exited";
 
     // A thread the program opened for itself is its thread from now on: the program standing is
-    // relabelled as the one on it, so the next turn resuming it finds it rather than restarting it.
+    // relabelled as the one on it, so the next send resuming it finds it rather than restarting it.
     const thread = reading.reply.sessionId;
 
     if (run.resumeSessionId === null && thread !== null && thread !== undefined) {
@@ -296,7 +296,7 @@ export async function residentCodexTurn(options: ResidentTurnRequest & {
       adoptSession(place, program.identity, { identity: surface.identity({ ...resumed, stdin: null }), command: resumed, restart: resumed });
     }
 
-    if (reading.state === "interrupted") return { error: "the turn was interrupted" };
+    if (reading.state === "interrupted") return { error: "the send was interrupted" };
     if (reading.error !== null) return { error: reading.error };
     if (reading.reply.text === "") return { error: "codex wrote no answer" };
 

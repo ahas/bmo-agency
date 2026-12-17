@@ -1,5 +1,5 @@
 //! The gate kinds the gate declares (docs/api.md, 「Gate kinds」): the order kept in the store, an empty one
-//! the gate answers kept as one, the switches an agent's turn reads from it, and the reasoning a gate's name
+//! the gate answers kept as one, the switches an agent's send reads from it, and the reasoning a gate's name
 //! does not own.
 
 use agency_server::gate_kinds;
@@ -92,20 +92,20 @@ async fn an_empty_order_the_gate_answers_is_kept_and_a_gate_not_deployed_leaves_
 }
 
 #[tokio::test]
-async fn a_chat_turn_reads_the_declared_pre_and_post_parts_once_each_in_their_steps() {
+async fn a_chat_send_reads_the_declared_pre_and_post_parts_once_each_in_their_steps() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
   gate_kinds::store(db, &declared()).await.unwrap();
 
-  let turn = gate_kinds::turn(&gate_kinds::declared(db).await.unwrap());
-  let gates = turn.gates();
+  let send = gate_kinds::send(&gate_kinds::declared(db).await.unwrap());
+  let gates = send.gates();
 
   assert_eq!(
     gates,
     vec![("pre", "references"), ("pre", "screen"), ("post", "format"),],
-    "a gate in both parts keeps the first part it stands in, and no off-turn gate is a turn's"
+    "a gate in both parts keeps the first part it stands in, and no off-send gate is a send's"
   );
-  assert_eq!(turn.pre.len(), 2, "the two pre-gates stand on two steps");
-  assert_eq!(turn.post.len(), 1, "the post-gates start together");
+  assert_eq!(send.pre.len(), 2, "the two pre-gates stand on two steps");
+  assert_eq!(send.post.len(), 1, "the post-gates start together");
 }

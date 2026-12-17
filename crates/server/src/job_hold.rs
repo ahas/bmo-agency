@@ -2,12 +2,12 @@
 
 /// Its round rests on background work its own program left running: a test run, a subagent, a workflow, a wait.
 pub const BACKGROUND_WORK: &str = "background-work";
-/// Its turn holds nothing open but shell commands, and the oldest of them has stood past the span this reading
-/// waits out before it calls a command a wait (`policy/machine-turn.toml`).
+/// Its send holds nothing open but shell commands, and the oldest of them has stood past the span this reading
+/// waits out before it calls a command a wait (`policy/resting.toml`).
 pub const COMMAND: &str = "command";
 /// Its own question still waits for an answer, or the owner's word holds its review.
 pub const ANSWER: &str = "answer";
-/// The line has not let its turn in at a seat yet.
+/// The line has not let its send in at a seat yet.
 pub const SEAT: &str = "seat";
 /// No road of its walk answers, or the one it runs on answered that it cannot serve it now.
 pub const ROAD: &str = "road";
@@ -17,7 +17,7 @@ pub const CARD: &str = "card";
 pub const SUPPLY: &str = "supply";
 /// A checkout of a repository the item lends has none to give yet.
 pub const CHECKOUT: &str = "checkout";
-/// Its report stands before its orderer for a check, or the review owes it a turn of its own: the close's, or the
+/// Its report stands before its orderer for a check, or the review owes it a send of its own: the close's, or the
 /// stage on the live system's.
 pub const REVIEW: &str = "review";
 /// Every kind the answer gives out, each named by the reader that opens the wait it stands for.

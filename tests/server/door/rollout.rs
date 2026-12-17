@@ -15,8 +15,8 @@ fn run(resume: Option<&str>) -> Run {
   .unwrap()
 }
 
-// The lines one turn writes to its thread's rollout, in the shape a recorded rollout carries them.
-fn turn_lines(text: &str) -> Vec<Value> {
+// The lines one send writes to its thread's rollout, in the shape a recorded rollout carries them.
+fn send_lines(text: &str) -> Vec<Value> {
   vec![
     json!({ "type": "turn_context", "payload": { "model": "gpt-5.6-luna" } }),
     json!({ "type": "event_msg", "payload": { "type": "task_started" } }),
@@ -42,7 +42,7 @@ fn turn_lines(text: &str) -> Vec<Value> {
 fn a_completed_task_is_its_last_message_with_its_requests_and_the_newest_windows() {
   let mut lines = vec![json!({ "type": "session_meta", "payload": { "id": "thread-1", "cwd": "/w" } })];
 
-  lines.extend(turn_lines(" first answer "));
+  lines.extend(send_lines(" first answer "));
 
   let read = read_rollout(&lines, &run(None), "codex");
 
@@ -72,7 +72,7 @@ fn a_completed_task_is_its_last_message_with_its_requests_and_the_newest_windows
 
 #[test]
 fn only_the_last_task_is_read_and_one_still_going_works() {
-  let mut lines = turn_lines("old");
+  let mut lines = send_lines("old");
 
   lines.push(json!({ "type": "event_msg", "payload": { "type": "task_started" } }));
   lines.push(json!({ "type": "event_msg", "payload": { "type": "agent_message", "message": "half" } }));

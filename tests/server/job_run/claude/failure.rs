@@ -1,4 +1,4 @@
-//! What a failed Claude turn was: a full window, a login gone, a run that died, and how each travels.
+//! What a failed Claude send was: a full window, a login gone, a run that died, and how each travels.
 
 use agency_server::job_run::claude::failure::*;
 
@@ -272,11 +272,11 @@ fn a_rate_limit_is_the_login_s_window_whatever_words_it_wore() {
 }
 
 // The door's own reading of a run apart hands a rate_limit ending to the same classification, so a job's
-// turn that ended at the limit menu is a limit failure and its road moves on.
+// send that ended at the limit menu is a limit failure and its road moves on.
 #[test]
 fn the_errored_kind_a_run_apart_ends_on_is_the_same_limit() {
   use agency_server::door::apart::answered;
-  use agency_server::door::turn::Ending;
+  use agency_server::door::resident::Ending;
 
   let failed = answered(
     Ending::Errored {

@@ -1,5 +1,5 @@
 //! A job's run log asked of a running server in the shapes the job unit reads and writes it: its lines read
-//! by the job across its runs, a note written into a run's log becoming the job's last line, and a turn
+//! by the job across its runs, a note written into a run's log becoming the job's last line, and a send
 //! record kept and read back under its run.
 
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ async fn post(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_running_server_reads_a_job_s_lines_and_keeps_its_notes_and_turn_records() {
+async fn a_running_server_reads_a_job_s_lines_and_keeps_its_notes_and_send_records() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -447,7 +447,7 @@ async fn a_clock_note_reads_with_its_fields_and_one_filed_before_them_reads_them
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_s_lines_carry_the_stage_their_writer_s_turn_works_and_are_read_by_it() {
+async fn a_job_s_lines_carry_the_stage_their_writer_s_send_works_and_are_read_by_it() {
   use agency_server::run_log::lines::Line;
 
   let scratch = Scratch::new().await;
@@ -469,16 +469,16 @@ async fn a_job_s_lines_carry_the_stage_their_writer_s_turn_works_and_are_read_by
     )
     .await;
 
-  // Each turn has a writer of its own; the first stage is sent back once the second has run, and the final
-  // report's turn stands past every stage.
-  let turns = [
+  // Each send has a writer of its own; the first stage is sent back once the second has run, and the final
+  // report's send stands past every stage.
+  let sends = [
     (r#""review_stage" = 1"#, "investigated"),
     (r#""review_stage" = 2"#, "implemented"),
     (r#""review_stage" = 1"#, "investigated again"),
-    (r#""review_stage" = NULL, "review_turn" = 'final'"#, "reported"),
+    (r#""review_stage" = NULL, "review_step" = 'final'"#, "reported"),
   ];
 
-  for (standing_at, words) in turns {
+  for (standing_at, words) in sends {
     scratch
       .run(&format!(r#"UPDATE "jobs" SET {standing_at} WHERE "id" = 42"#), vec![])
       .await;

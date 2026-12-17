@@ -18,7 +18,7 @@ use crate::Refusal;
 use crate::control::supervisor_settings::Settings;
 use crate::lines::fault;
 
-/// The line a supervisor's turns go out on, whose `held` names what a limit closes outside the tool host.
+/// The line a supervisor's sends go out on, whose `held` names what a limit closes outside the tool host.
 const CHAT_LINE: &str = "chat";
 
 /// A supervisor's brain switch, reference switch and tool limit, as its settings hold them, and whether its program

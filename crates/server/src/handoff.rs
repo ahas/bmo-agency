@@ -1,7 +1,7 @@
 //! The handoff a supervisor's session going away is asked for before a fresh session replaces it
 //! (docs/sessions.md, 「A restart hands the session over」): the receiver's `POST /handoffs/{agentName}`,
 //! asked while the old program still stands in its pane and waited on up to the policy's ceiling; a handoff
-//! already under way waited on and asked again; anything else let go, the turn going on.
+//! already under way waited on and asked again; anything else let go, the send going on.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -21,12 +21,12 @@ pub enum Handed {
   Nothing,
   /// The deployment names no receiver, so nothing was asked.
   NoReceiver,
-  /// The ask failed, was refused or ran past its bound; the turn goes on.
+  /// The ask failed, was refused or ran past its bound; the send goes on.
   Failed(String),
 }
 
 impl Handed {
-  /// The line the turn's run log says it in.
+  /// The line the send's run log says it in.
   pub fn said(&self) -> String {
     match self {
       Self::Written { path, size } => {
@@ -41,7 +41,7 @@ impl Handed {
   }
 }
 
-/// Whether a turn's session replaces one the agent had: it opens fresh — it resumes nothing — where the
+/// Whether a send's session replaces one the agent had: it opens fresh — it resumes nothing — where the
 /// agent kept a session, or its program still stands in its pane on one.
 pub fn replaces(kept: bool, resuming: bool, standing: bool) -> bool {
   !resuming && (kept || standing)
@@ -184,7 +184,7 @@ pub async fn ask(
 }
 
 /// The handoff asked as the policy paces and bounds it: an ask the receiver has not answered within the
-/// policy's ceiling was not had, so a handoff that waits on something that will not come never holds the turn.
+/// policy's ceiling was not had, so a handoff that waits on something that will not come never holds the send.
 pub async fn asked(vars: &BTreeMap<String, String>, agent: &str, asking: Asking<'_>) -> Handed {
   let ceiling = Duration::from_secs(HANDOFF.wait_seconds);
   let asking = ask(vars, agent, asking, Duration::from_secs(HANDOFF.retry_seconds));

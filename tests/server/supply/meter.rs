@@ -1,4 +1,4 @@
-//! The meter on a person's reserved run (docs/supply.md, 「Reservations」 and 「Running out mid-turn」), one look
+//! The meter on a person's reserved run (docs/supply.md, 「Reservations」 and 「Running out mid-send」), one look
 //! at a time over the gateway's request records of the run: the cost written on the reservation, an extension
 //! asked at the policy's share of the amount, and an extension refused handing the run to no other source but one
 //! more unit of grace before the meter says the run ran out.
@@ -157,7 +157,7 @@ async fn a_job_s_running_cost_is_read_off_the_status_line_in_its_session_s_own_p
   status(&ground.roots.place("u7-work"), 1.25);
   assert_eq!(reading.cost(&ground).await.unwrap(), 250_000);
 
-  // Once the session's own place stands, its status line is the turn's.
+  // Once the session's own place stands, its status line is the send's.
   let apart = ground.roots.place(&agency_server::apart_places::place_name(&agent_session::SessionId(
     "u7-work@abc-1".to_owned(),
   )));

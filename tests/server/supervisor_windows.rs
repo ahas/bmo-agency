@@ -1,7 +1,7 @@
-//! A supervisor's answered turn keeps the windows its status reading named (docs/usage-windows.md, 「Where readings
-//! come from」): the reading after the turn names the login the program ran on, and the windows it carries are kept
-//! under that login, as a job's turn keeps them. A person's own login, read off its turns' answers alone, has its
-//! windows this way. The program is played here as Claude Code writes a turn and its status line's call after it.
+//! A supervisor's answered send keeps the windows its status reading named (docs/usage-windows.md, 「Where readings
+//! come from」): the reading after the send names the login the program ran on, and the windows it carries are kept
+//! under that login, as a job's send keeps them. A person's own login, read off its sends' answers alone, has its
+//! windows this way. The program is played here as Claude Code writes a send and its status line's call after it.
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::{Ground, Places};
 use agent_host::identity::ProcessIdentity;
-use agent_session::{Outcome, RoomBlock, Scope, SessionId, Sessions, Start, Turn, TurnContext};
+use agent_session::{Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ use crate::support::rows::supervisor;
 
 const AGENT: &str = "windows-agent";
 const TOOL_TOKEN: &str = "a tool token";
-// The weekly window the reading after the turn carries, in percent, and when it starts over.
+// The weekly window the reading after the send carries, in percent, and when it starts over.
 const WEEKLY_USED: f64 = 42.0;
 const WEEKLY_RESETS: i64 = 1_900_000_000;
 
@@ -56,7 +56,7 @@ fn written(path: &std::path::Path, lines: &[Value]) {
 }
 
 // The program as its place and its record see it: stood on whatever the place holds, a process of its own, and
-// each prompt answered, its turn closed with its `Stop` hook and its status line called after it, naming the login
+// each prompt answered, its send closed with its `Stop` hook and its status line called after it, naming the login
 // it runs on and the windows that login has used.
 struct Played {
   herdr: HerdrModel,
@@ -118,7 +118,7 @@ impl Played {
       &[json!({ "at": now_ms(), "kind": "stop", "payload": { "session_id": session } })],
     );
     tokio::time::sleep(Duration::from_millis(20)).await;
-    // The status line's call after the turn, as the home writes it for the program: the reading and the login.
+    // The status line's call after the send, as the home writes it for the program: the reading and the login.
     written(
       &self.place.path.join("status.jsonl"),
       &[json!({
@@ -172,7 +172,7 @@ fn tool_host(socket: &std::path::Path) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_supervisors_answered_turn_keeps_the_windows_its_reading_named_under_its_login() {
+async fn a_supervisors_answered_send_keeps_the_windows_its_reading_named_under_its_login() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
@@ -200,7 +200,7 @@ async fn a_supervisors_answered_turn_keeps_the_windows_its_reading_named_under_i
       .await;
   }
 
-  // A supervisor serving the platform, whose turns run here, on Claude Code's road naming the first login.
+  // A supervisor serving the platform, whose sends run here, on Claude Code's road naming the first login.
   supervisor(scratch.db(), AGENT, &[("serves_platform", 1i64.into()), ("account", "main".into())]).await;
 
   let config = home.path().join("config");
@@ -251,21 +251,21 @@ async fn a_supervisors_answered_turn_keeps_the_windows_its_reading_named_under_i
     .await
     .unwrap()
     .id;
-  let turn = Turn {
+  let send = Send {
     session,
     prompt: "hello".into(),
-    context: TurnContext {
+    context: SendContext {
       room: Some(RoomBlock {
         chat_id: -5,
         text: "the room's block".into(),
         mark: "[a]".into(),
       }),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   };
-  let ended = tokio::time::timeout(Duration::from_secs(90), sessions.send_turn(turn))
+  let ended = tokio::time::timeout(Duration::from_secs(90), sessions.send(send))
     .await
-    .expect("the turn ends")
+    .expect("the send ends")
     .unwrap();
 
   assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");

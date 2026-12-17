@@ -59,7 +59,7 @@ async fn a_running_server_answers_what_the_brain_reads() {
     &[
       ("brain_folder", "agents/supervisor".into()),
       ("session_scope", "room".into()),
-      ("turn_shape", "pieces".into()),
+      ("prompt_shape", "pieces".into()),
     ],
   )
   .await;

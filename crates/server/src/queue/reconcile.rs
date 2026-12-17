@@ -3,7 +3,7 @@
 //! and a collector killed before it wrote its end leaves its row open, so the row would read as running for
 //! ever and every wait on its name would wait with it. A row closes here only on what was written for it — an
 //! outcome its host published, an ending its collector published, a parent whose pane it shared ending, a
-//! supervisor and its child's group both gone, a resident turn's collector gone with its program ended or gone,
+//! supervisor and its child's group both gone, a resident send's collector gone with its program ended or gone,
 //! or nothing at all placed a day after it began, past any launch window — and never on an absence a launch
 //! still under way could explain; a row that says none of these stays open.
 
@@ -76,9 +76,9 @@ pub const NEVER_PLACED_MS: i64 = 24 * 60 * 60 * 1000;
 /// The evidence a row never placed closes on.
 pub const NEVER_PLACED: &str = "interrupted: no start acknowledged and no pane a day after it began";
 
-/// What a resident turn whose collector died holding its row closes on: its program's hooks ending the turn,
+/// What a resident send whose collector died holding its row closes on: its program's hooks ending the send,
 /// or its program gone with its collector.
-pub const ENDED_BY_ITS_HOOKS: &str = "its collector gone, the program's own hooks ended its turn";
+pub const ENDED_BY_ITS_HOOKS: &str = "its collector gone, the program's own hooks ended its send";
 pub const PROGRAM_GONE: &str = "interrupted: its collector and its program are both gone";
 
 /// Whether a row's resident program is gone, by the pid and birth it recorded.
@@ -86,16 +86,16 @@ pub fn resident_gone(body: &Map<String, Value>) -> bool {
   body.get("resident").is_some_and(|resident| gone(Some(resident)))
 }
 
-// A resident turn whose collector is gone — agency's server restarting under it, among others — on what its program
-// says of it, since the program outlives the turn: ended where the program's hooks wrote a turn's end in its place
-// since the turn began, interrupted where the program the row names is gone. A program still standing that wrote
-// no end may still be in the turn.
+// A resident send whose collector is gone — agency's server restarting under it, among others — on what its program
+// says of it, since the program outlives the send: ended where the program's hooks wrote a send's end in its place
+// since the send began, interrupted where the program the row names is gone. A program still standing that wrote
+// no end may still be in the send.
 fn resident_ending(body: &Map<String, Value>) -> Option<Ending> {
   let resident = body.get("resident")?;
   let began = body.get("startedAt").and_then(Value::as_i64).unwrap_or(0);
   let place = resident.get("place").and_then(Value::as_str);
 
-  if place.is_some_and(|place| read_hooks(Path::new(place), began).iter().any(HookRecord::ends_turn)) {
+  if place.is_some_and(|place| read_hooks(Path::new(place), began).iter().any(HookRecord::ends_send)) {
     return Some(Ending::new("exited", None, ENDED_BY_ITS_HOOKS));
   }
 
@@ -112,7 +112,7 @@ pub fn ending(body: &Map<String, Value>, parent_open: bool, directory: &Path, no
   // A native child runs inside its parent's program and cannot outlive it; how it went was never observed.
   if body.get("sharedPane") == Some(&Value::Bool(true)) {
     return (text("parent").is_some() && !parent_open)
-      .then(|| Ending::new("unknown", None, "ended with the parent turn whose pane it shared"));
+      .then(|| Ending::new("unknown", None, "ended with the parent send whose pane it shared"));
   }
 
   if !text("id").is_some_and(plain) {
@@ -129,10 +129,10 @@ pub fn ending(body: &Map<String, Value>, parent_open: bool, directory: &Path, no
     ));
   }
 
-  // A turn in a pane, or a resident turn, keeps its collector's envelope.
+  // A send in a pane, or a resident send, keeps its collector's envelope.
   if let Some(collector) = read_json(&directory.join(ENVELOPE)) {
     if let Some(cause) = collector.get("cause").and_then(Value::as_str) {
-      return Some(Ending::new(cause, None, "the turn's own collector published how it ended"));
+      return Some(Ending::new(cause, None, "the send's own collector published how it ended"));
     }
 
     if !gone(collector.get("owner")) {
@@ -144,7 +144,7 @@ pub fn ending(body: &Map<String, Value>, parent_open: bool, directory: &Path, no
     }
 
     return (!in_pane).then(|| {
-      Ending::new("cancelled", Some(1), "interrupted: the collector died before its turn had a pane")
+      Ending::new("cancelled", Some(1), "interrupted: the collector died before its send had a pane")
     });
   }
 
@@ -165,22 +165,22 @@ pub fn ending(body: &Map<String, Value>, parent_open: bool, directory: &Path, no
   })
 }
 
-/// What a turn in a pane of its own closes on once the leftover sweep closed its pane, the collector that
+/// What a send in a pane of its own closes on once the leftover sweep closed its pane, the collector that
 /// watched it gone.
 pub const PANE_SWEPT: &str = "interrupted: its collector gone, its pane closed by the leftover sweep";
 
-/// What a turn in a pane of its own closes on once the leftover sweep finds its pane gone from herdr, the
+/// What a send in a pane of its own closes on once the leftover sweep finds its pane gone from herdr, the
 /// collector that watched it gone.
 pub const PANE_GONE: &str = "interrupted: its collector gone, its pane gone from herdr";
 
-/// Whether what collected a turn in a pane says it is over: its collector published how it ended, or the
+/// Whether what collected a send in a pane says it is over: its collector published how it ended, or the
 /// process that collected it is gone. A directory with no collector's envelope says nothing, and is not.
 pub fn collector_ended(directory: &Path) -> bool {
   read_json(&directory.join(ENVELOPE))
     .is_some_and(|collector| collector.get("cause").is_some() || gone(collector.get("owner")))
 }
 
-/// The open row of a turn in a pane of its own whose collector is gone closed as interrupted, on the evidence
+/// The open row of a send in a pane of its own whose collector is gone closed as interrupted, on the evidence
 /// the leftover sweep found; whether it was open. A row its own writer closed meanwhile keeps that end.
 pub async fn close_swept(
   db: &DatabaseConnection,
@@ -210,9 +210,9 @@ pub async fn close_swept(
   row.save_while_open(db).await
 }
 
-/// The open rows of turns in a pane of its own whose pane is none of those herdr holds and whose collector is
+/// The open rows of sends in a pane of its own whose pane is none of those herdr holds and whose collector is
 /// gone, by their ids: what a server's restart left of a run whose pane went before anything closed its row.
-/// A resident turn's row and a native child's are another pass's.
+/// A resident send's row and a native child's are another pass's.
 pub async fn paneless(
   db: &DatabaseConnection,
   data_root: &Path,

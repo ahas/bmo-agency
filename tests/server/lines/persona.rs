@@ -1,5 +1,5 @@
 //! The base persona a chat launch ends its system prompt with: the base layer the agent's brain renders, asked
-//! of a stand-in brain over HTTP, its placeholders filled from the values file, and the persona the turn
+//! of a stand-in brain over HTTP, its placeholders filled from the values file, and the persona the send
 //! handed in wherever the brain's cannot be used, with one sentence saying why.
 
 use std::path::Path;
@@ -124,14 +124,14 @@ async fn the_handed_persona_stands_where_the_brain_gives_none() {
 
     let why = persona.unused.unwrap();
 
-    assert!(why.starts_with("The base persona is the one the turn handed in, since "), "{why}");
+    assert!(why.starts_with("The base persona is the one the send handed in, since "), "{why}");
     assert!(why.ends_with('.') && why.matches(". ").count() == 0, "one sentence: {why}");
   }
 
   let none = base_persona(peers.brain.as_ref(), "nobody", None, Some("   ")).await;
 
   assert_eq!(none.text, None);
-  assert!(none.unused.unwrap().contains("the agent has no brain and the turn handed in none"));
+  assert!(none.unused.unwrap().contains("the agent has no brain and the send handed in none"));
 
   let undeployed =
     base_persona(Peers::of(&Default::default()).brain.as_ref(), "held", None, Some("handed")).await;

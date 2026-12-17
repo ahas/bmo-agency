@@ -18,7 +18,7 @@ const LIMIT_PREFIX: &str = "machine_limit:";
 const LAUNCH_HELD: &str = "machine_launch_held";
 const WORKER_JOB: &str = "worker_job:";
 
-/// A worker at work on this machine, which is also the name of its place, with the job its turn named.
+/// A worker at work on this machine, which is also the name of its place, with the job its send named.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AtWork {
   pub worker: String,
@@ -61,8 +61,8 @@ struct JobKept {
   item: Option<i64>,
 }
 
-/// The job a worker's turn named kept beside the worker while the turn goes, or let go where none is
-/// named. A store that cannot keep it is said on the error stream; the turn goes on all the same.
+/// The job a worker's send named kept beside the worker while the send goes, or let go where none is
+/// named. A store that cannot keep it is said on the error stream; the send goes on all the same.
 pub async fn keep_worker_job(db: &DatabaseConnection, worker: &str, job: Option<JobMark>) {
   let key = format!("{WORKER_JOB}{worker}");
   let kept = match job {
@@ -78,12 +78,12 @@ pub async fn keep_worker_job(db: &DatabaseConnection, worker: &str, job: Option<
   };
 
   if let Err(refusal) = kept {
-    eprintln!("agency: the job of {worker}'s turn could not be kept: {}", refusal.detail);
+    eprintln!("agency: the job of {worker}'s send could not be kept: {}", refusal.detail);
   }
 }
 
 /// Every worker standing on this machine, its row naming no work node, with a run open in the executions naming
-/// it or a job at work in it, by name, each with the job its turn named or the job at work there.
+/// it or a job at work in it, by name, each with the job its send named or the job at work there.
 pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
   let rows = all(
     db,
@@ -103,7 +103,7 @@ pub async fn at_work(db: &DatabaseConnection) -> Result<Vec<AtWork>, Refusal> {
     .map(|worker| worker.name.clone())
     .collect();
   // Only a run naming a checkout of this machine says a job is at work: a run that names its own place — a
-  // job's thrown-away turn and its native child, a room's daemon, a role's agent — is no worker here, and the
+  // job's thrown-away send and its native child, a room's daemon, a role's agent — is no worker here, and the
   // job's own row below counts its checkout once.
   let here: Vec<String> = workers
     .iter()

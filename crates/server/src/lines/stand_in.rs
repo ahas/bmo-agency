@@ -1,6 +1,6 @@
 //! The worker's run laid on a stand-in road a job's walk sends it to (docs/cache-fallback.md): the worker's
 //! line on the model and effort the walk chose, described in the fields and the order the TypeScript
-//! harness (`agents/agent`) describes a run in, so that what is kept of a turn — a Codex thread, an
+//! harness (`agents/agent`) describes a run in, so that what is kept of a send — a Codex thread, an
 //! OpenRouter run to warm — is resumed and warmed from one description, and so that the deployment's loop
 //! is handed the run it goes out on. A kept run reads back as the worker's line it was laid from, which a
 //! ping goes out on again.
@@ -42,7 +42,7 @@ pub struct Taking {
 }
 
 /// The worker's run on a stand-in road, less the prompt, the variables and the session it resumes, which
-/// each turn supplies afresh.
+/// each send supplies afresh.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StandInRun {
@@ -122,7 +122,7 @@ impl StandInRun {
     }
   }
 
-  /// The run as it is kept beside what its turn left, which a later turn and a ping go out by.
+  /// The run as it is kept beside what its send left, which a later send and a ping go out by.
   pub fn stored(&self) -> String {
     serde_json::to_string(self).unwrap_or_default()
   }

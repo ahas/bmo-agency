@@ -1,5 +1,5 @@
-//! Words offered to a run's working turn from another process (docs/api.md, 「asides」): the offers
-//! stand in this server's memory, where the door carrying the turn takes them.
+//! Words offered to a run's working send from another process (docs/api.md, 「asides」): the offers
+//! stand in this server's memory, where the door carrying the send takes them.
 
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
@@ -8,9 +8,9 @@ use serde_json::json;
 
 use super::{Call, Refused, Route, answer};
 use crate::door::aside;
-use crate::door::turn::AsideOutcome;
+use crate::door::resident::AsideOutcome;
 
-/// The words offered to the run, answered once a look of its turn says what became of them.
+/// The words offered to the run, answered once a look of its send says what became of them.
 pub struct OfferAside;
 
 impl Route for OfferAside {

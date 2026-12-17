@@ -1,8 +1,8 @@
 //! A worker's full session folded inside its own resident program (docs/agent-control.md, 「Folding
-//! travels with the resident program」): one more turn of it, told the fold word, on the prefix every
-//! other turn stands on and on the login and model the session was opened on. The record says whether
+//! travels with the resident program」): one more send of it, told the fold word, on the prefix every
+//! other send stands on and on the login and model the session was opened on. The record says whether
 //! it folded: the program writes its compacted marker after the fold word and keeps the session's id.
-//! Nothing here fails the caller: the fold is upkeep after the turn it follows is done, and a fold that
+//! Nothing here fails the caller: the fold is upkeep after the send it follows is done, and a fold that
 //! fails is a line in the log and a record left as it stands.
 
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ use crate::Refusal;
 use crate::control::claude_accounts::SEED_ACCOUNT;
 use crate::control::harness::provider_enabled;
 use crate::door::record::{Tail, command_words, compacted_since};
-use crate::door::turn::{Ending, Quiet, put};
+use crate::door::resident::{Ending, Quiet, put};
 use crate::lines::standing::worker_prefix_digest;
 use crate::lines::worker::{configured, worker_run};
 use crate::lines::{Trees, fault};
@@ -29,8 +29,8 @@ use crate::places::{AgentRow, Ground};
 /// The fold word Claude Code takes.
 pub const FOLD_WORD: &str = "/compact";
 
-/// Whether a worker session is full once its turn is over: at or past its fold ratio of its model's window
-/// (docs/sessions.md, 「Session compaction」). A turn that reports no share is not full.
+/// Whether a worker session is full once its send is over: at or past its fold ratio of its model's window
+/// (docs/sessions.md, 「Session compaction」). A send that reports no share is not full.
 pub fn worker_session_full(context_ratio: Option<f64>, fold_ratio: f64) -> bool {
   context_ratio.is_some_and(|ratio| ratio >= fold_ratio)
 }
@@ -96,7 +96,7 @@ fn forget_loaded(ground: &Ground, session: &str) {
   });
 }
 
-// The record a session's turns are read out of, under the login its program goes out on.
+// The record a session's sends are read out of, under the login its program goes out on.
 fn record_of(
   ground: &Ground,
   env: &std::collections::BTreeMap<String, String>,
@@ -191,7 +191,7 @@ async fn folded(
     line = configured(ground, &ground.machine(), line, MODE).await?;
   }
 
-  let turn = compose(
+  let composed = compose(
     ground,
     row,
     &line,
@@ -205,9 +205,9 @@ async fn folded(
     },
   )
   .await?;
-  let mut tail = Tail::at_end(record_of(ground, &turn.env, &turn.cwd, session));
+  let mut tail = Tail::at_end(record_of(ground, &composed.env, &composed.cwd, session));
   let from = tail.count();
-  let ending = put(ground, &turn, &mut Quiet).await.map_err(fault)?;
+  let ending = put(ground, &composed, &mut Quiet).await.map_err(fault)?;
   let written = tail.look();
   let compacted = compacted_since(written, from);
   let thin = command_words(written, from).is_some_and(|said| TOO_SHORT.is_match(&said.text));
@@ -223,7 +223,7 @@ async fn folded(
   } else if thin {
     (Folded::TooShort, String::new())
   } else {
-    let detail = format!("the fold turn ended {}: {}", ending.word(), ending.detail());
+    let detail = format!("the fold send ended {}: {}", ending.word(), ending.detail());
 
     (
       if matches!(ending, Ending::Blocked { .. } | Ending::Stopped { .. }) {

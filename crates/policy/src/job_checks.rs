@@ -28,7 +28,7 @@ pub struct JobChecks {
   pub looping_unread: String,
   /// What `{failed}` reads where the run's runner counted nothing.
   pub looping_no_count: String,
-  /// The words put into the working turn: `{command}`, `{runs}`, `{since}` and `{changed}`.
+  /// The words put into the working send: `{command}`, `{runs}`, `{since}` and `{changed}`.
   pub looping_words: String,
   /// The line the job's log keeps: `{command}`, `{runs}` and `{since}`.
   pub looping_note: String,

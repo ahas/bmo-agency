@@ -1,34 +1,34 @@
 //! The herdr backend of the session contract (docs/api.md, 「Sessions」): the ten operations answered over
 //! the door, the places and the lines. A worker's session is its own, one per worker, carried by the
-//! worker's session turn on the line a job runs on; a supervisor's session is one per room, carried by its
+//! worker's session send on the line a job runs on; a supervisor's session is one per room, carried by its
 //! resident program on the chat line with the system prompt its settings compose; a session across rooms is
 //! the one its agent's row keeps, carried by its resident program on the chat line around the room block,
-//! the road and the base persona, its brain's or else the one the turn's caller hands in, or by a stand-in
+//! the road and the base persona, its brain's or else the one the send's caller hands in, or by a stand-in
 //! where the agent's key walks onto one; a thrown-away session, held in memory from its start to its end,
-//! carries a co-work branch's turns or a runner line's, each on a fresh harness session; and a conversation
-//! the caller opened, held there too, carries ordinary turns on the provider and model it names, resuming the
+//! carries a co-work branch's sends or a runner line's, each on a fresh harness session; and a conversation
+//! the caller opened, held there too, carries ordinary sends on the provider and model it names, resuming the
 //! session its road keeps. A session is known by its agent and its scope — `<agent>@worker`,
 //! `<agent>@<room>`, `<agent>`, `<agent>@run:<n>`, `<agent>@conversation:<n>` — and stands across the
 //! generations its harness opens. A node checkout's name holds an `@` of its own (`<repository>@<node>`), so
 //! the scope marker is read after the id's LAST `@`: the agent runs up to it, and only the agent may hold one,
 //! since a room is a number and a marker names none.
 //!
-//! A turn is carried whole before *send a turn* answers with its end: whether the program took the words,
-//! or refused them while it waits on a person, and how it ended. Its end is published as `turn-ended`, and
-//! its start as
-//! `turn-started`; a conversational turn's road as `road-walked`. Words pushed into a session are offered to
-//! the run its turn carries, which its door takes at its next look at the working program.
+//! A send is carried whole before it answers with its end: whether the program took the words,
+//! or refused them while it waits on a person, and how it ended. Its end is published as `session.changed`
+//! with its start
+//! and waits; a conversational send's road as `road-walked`. Words pushed into a session are offered to
+//! the run its send carries, which its door takes at its next look at the working program.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub use agent_session::EngineError;
 use agent_session::{
   Answer, Apart, Aside, Context, Conversation, Fault, FaultKind, GateAsk, Outcome, Output, RoomBlock,
-  Scope, Session, SessionId, Sessions, Start, State, Turn, TurnAnswer, TurnContext, TurnEnd, WentOut,
+  Scope, Send, SendContext, SendEnd, Session, SessionId, Sessions, SpannedAnswer, Start, State, WentOut,
   WorkParts,
 };
 use indexmap::IndexMap;
@@ -42,31 +42,31 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use store::{all, one, run as written};
 
-use crate::chat_stand_in::road_turn;
+use crate::chat_stand_in::road_send;
 use crate::control::supervisor_settings::Settings;
 use crate::door::aside;
 use crate::door::record::{ModelSpend, UsageSpent};
-use crate::door::turn::AsideOutcome;
+use crate::door::resident::AsideOutcome;
 use crate::events::Event;
 use crate::handoff::{Asking, Cause};
-use crate::job_run::claude::turn::{Shows, TASK_LOCKED, TURN_AGENT, WorkAsked, carry, continues};
+use crate::job_run::claude::send::{RUN_AGENT, Shows, TASK_LOCKED, WorkAsked, carry, continues};
 use crate::lines::Trees;
-use crate::lines::chat::{ChatLaunch, RoomContext, compose_prepared, compose_turn, gate_run};
-use crate::lines::pieces::{ComposedTurn, SupervisorTurn, compose, lost_session, registration_named};
+use crate::lines::chat::{ChatLaunch, RoomContext, compose_prepared, compose_send, gate_run};
+use crate::lines::pieces::{ComposedSend, SupervisorSend, compose, lost_session, registration_named};
 use crate::places::gate_places;
 use crate::places::{AgentRow, Ground, Places};
 use crate::run_ledger;
 use crate::run_log::lines::Line;
 use crate::run_log::{AgentKind, RunLog, Target};
+use crate::send_keys::KeptEnd;
 use crate::session_output::{OutputWatch, Outputs};
 use crate::session_questions::Questions;
-use crate::supervisor_turn::guard::{Spent, spent_out, turn_bound};
-use crate::supervisor_turn::handoff::{Due, Speaker, Why, hand_over};
-use crate::supervisor_turn::overtaken;
-use crate::supervisor_turn::own_rooms::Lane;
-use crate::supervisor_turn::run::{NoAnswer, Reply, Tally, let_go, run_turn};
-use crate::supervisor_turn::sessions::{self, Harness, Kept, RoomSession, harness_road};
-use crate::turn_keys::KeptEnd;
+use crate::supervisor_run::guard::{Spent, send_bound, spent_out};
+use crate::supervisor_run::handoff::{Due, Speaker, Why, hand_over};
+use crate::supervisor_run::overtaken;
+use crate::supervisor_run::own_rooms::Lane;
+use crate::supervisor_run::run::{NoAnswer, Reply, Tally, let_go, run_send};
+use crate::supervisor_run::sessions::{self, Harness, RoomSession, harness_road};
 use crate::watches::machine::keep_worker_job;
 use crate::worker_session;
 use crate::worker_session::fold::{Folded, fold};
@@ -82,8 +82,8 @@ const APART: &str = "run";
 // What a conversation the caller opened is told apart by in its id, after its agent.
 const CONVERSATION: &str = "conversation";
 
-/// Remembers a thrown-away session a picked-up turn still runs on, with the scope its execution row names, so
-/// its state answers by id until that turn's end is handed back.
+/// Remembers a thrown-away session a picked-up send still runs on, with the scope its execution row names, so
+/// its state answers by id until that send's end is handed back.
 pub fn remember_carried(ground: &Ground, session: SessionId, agent: String, scope: Apart) {
   ground
     .carried
@@ -92,12 +92,12 @@ pub fn remember_carried(ground: &Ground, session: SessionId, agent: String, scop
     .insert(session, (agent, scope));
 }
 
-/// Lets go of a carried thrown-away session as its turn ends.
+/// Lets go of a carried thrown-away session as its send ends.
 pub fn forget_carried(ground: &Ground, session: &SessionId) {
   ground.carried.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(session);
 }
 
-// The scope a carried thrown-away session stands on, where the pickup adopted its turn.
+// The scope a carried thrown-away session stands on, where the pickup adopted its send.
 fn carried_scope_of(ground: &Ground, id: &SessionId) -> Option<(String, Apart)> {
   ground
     .carried
@@ -105,20 +105,6 @@ fn carried_scope_of(ground: &Ground, id: &SessionId) -> Option<(String, Apart)> 
     .unwrap_or_else(std::sync::PoisonError::into_inner)
     .get(id)
     .cloned()
-}
-
-/// A turn put into a session began: the session, its id, and the run it goes out as.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TurnStarted {
-  pub session: String,
-  pub run: String,
-  pub turn_id: i64,
-  pub at: i64,
-}
-
-impl Event for TurnStarted {
-  const NAME: &'static str = "turn.created";
 }
 
 /// An open role session that stands on a seat of its role and holds no slot (docs/role-agents.md, 「When an agent
@@ -132,42 +118,30 @@ pub struct SeatedRun {
   pub model: String,
   pub line: Option<String>,
   pub path: String,
-  /// The run of the turn going in it, none between turns.
+  /// The run going in it, none between runs.
   pub run: Option<String>,
 }
 
-/// What a running turn waits for, as it begins, changes and clears (docs/api.md, 「sessions」): the session,
-/// the turn, the run it goes out as, and the wait, none once it has cleared.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TurnChanged {
-  pub session: String,
-  pub turn_id: i64,
-  pub run: String,
-  pub waiting: Option<agent_session::Waiting>,
-}
-
-impl Event for TurnChanged {
-  const NAME: &'static str = "turn.changed";
-}
-
-/// What a turn came to, as its send answers it (docs/api.md, 「Sessions」, a turn's end), and the session
-/// it went on.
+/// A session changed: a send began, the run's wait began, changed or cleared, or the run ended
+/// (docs/api.md, 「sessions」): the session, the run, when it happened, the wait where one stands, and the
+/// end where the run ended.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct TurnEnded {
+#[serde(rename_all = "camelCase")]
+pub struct SessionChanged {
   pub session: String,
-  /// The key its caller sent it under, where it named one (docs/api.md, 「sessions」).
+  pub run: String,
+  pub at: i64,
   #[serde(skip_serializing_if = "Option::is_none")]
-  pub key: Option<String>,
-  #[serde(flatten)]
-  pub end: TurnEnd,
+  pub waiting: Option<agent_session::Waiting>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub end: Option<SendEnd>,
 }
 
-impl Event for TurnEnded {
-  const NAME: &'static str = "turn.ended";
+impl Event for SessionChanged {
+  const NAME: &'static str = "session.changed";
 }
 
-/// A session's system prompt changed, as the turn that sent the changed prompt records it.
+/// A session's system prompt changed, as the send that sent the changed prompt records it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemPromptChanged {
@@ -179,7 +153,7 @@ impl Event for SystemPromptChanged {
   const NAME: &'static str = "system-prompt-changed";
 }
 
-/// The road a conversational turn walked (docs/run-records.md, 「The roads a turn walked」): its stage, the
+/// The road a conversational send walked (docs/run-records.md, 「The roads a send walked」): its stage, the
 /// room and the run, the provider and model it went out on, how it ended, how long it held the run, its
 /// tokens summed over the models that answered — none where it reported none — and how full the session's
 /// window stood after it.
@@ -205,7 +179,7 @@ impl Event for RoadWalked {
 }
 
 impl RoadWalked {
-  /// The road a turn walked from `started`, its tokens added over what each model reported.
+  /// The road a send walked from `started`, its tokens added over what each model reported.
   #[allow(clippy::too_many_arguments)]
   pub fn of(
     chat_id: i64,
@@ -220,7 +194,7 @@ impl RoadWalked {
     let sum = |pick: fn(&ModelSpend) -> Option<i64>| spend.iter().map(pick).fold(None, run_ledger::added);
 
     Self {
-      stage: SUPERVISOR_RUNNER.turn_stage.clone(),
+      stage: "chat".to_owned(),
       chat_id,
       run: run.to_owned(),
       provider: provider.to_owned(),
@@ -236,7 +210,7 @@ impl RoadWalked {
   }
 }
 
-// The provider a turn across rooms goes out on: the chat line is mapped on Claude Code alone.
+// The provider a send across rooms goes out on: the chat line is mapped on Claude Code alone.
 const CHAT_PROVIDER: &str = "claude-code";
 
 /// The model a repository's pin names now, or none where the repository pins none. A job there stands on
@@ -280,7 +254,7 @@ pub async fn agent_last_mode(
   )
 }
 
-/// The harness session a supervisor keeps across rooms written on its row, with the room its last turn
+/// The harness session a supervisor keeps across rooms written on its row, with the room its last send
 /// answered; none lets it go.
 pub async fn keep_agent_session(
   db: &sea_orm::DatabaseConnection,
@@ -312,7 +286,7 @@ pub async fn keep_agent_session(
 }
 
 /// The session contract over herdr, on the places the server stands.
-/// The room a supervisor's room turn is for, and whether its session names it as keeping a program of its own.
+/// The room a supervisor's room send is for, and whether its session names it as keeping a program of its own.
 #[derive(Clone, Copy)]
 struct InRoom {
   chat_id: i64,
@@ -321,16 +295,16 @@ struct InRoom {
 
 pub struct HerdrSessions {
   places: Places,
-  // The turn each session carries while it goes, with the run it goes out as, which the interrupt stops:
-  // one a session, a second turn refused while it goes.
+  // The runs each session carries while they go, which the interrupt stops: one a session, a second send
+  // refused while one goes.
   going: Mutex<HashMap<SessionId, Vec<Running>>>,
-  // The sessions whose turn waits on the receiver's handoff turn. The session is lent to that turn, which
-  // would otherwise be refused as a second turn of it (docs/sessions.md, 「A restart hands the session
+  // The sessions whose send waits on the receiver's handoff send. The session is lent to that send, which
+  // would otherwise be refused as a second send of it (docs/sessions.md, 「A restart hands the session
   // over」).
   handing: Mutex<HashSet<SessionId>>,
-  // The turns a handoff turn displaced, put back when it ends.
+  // The sends a handoff send displaced, put back when it ends.
   parked: Mutex<HashMap<SessionId, Vec<Running>>>,
-  // What each session's turn going now shows of itself to a reading of its state: what it went out on,
+  // What each session's send going now shows of itself to a reading of its state: what it went out on,
   // once its line is settled.
   showing: Mutex<HashMap<SessionId, WentOut>>,
   // The thrown-away sessions started and not ended, each with its agent and its scope, and the number the
@@ -340,18 +314,16 @@ pub struct HerdrSessions {
   // and the number the next one is given.
   conversations: Mutex<BTreeMap<SessionId, (String, HeldConversation)>>,
   numbered: AtomicU64,
-  // The id the next turn begun is given, past every id given before.
-  turns: AtomicI64,
-  // The questions the sessions' turns stand on, put to their callers.
+  // The questions the sessions' runs stand on, put to their callers.
   questions: Questions,
-  // The sessions whose turn going now hears no words pushed into it.
+  // The sessions whose send going now hears no words pushed into it.
   deaf: Mutex<HashSet<SessionId>>,
-  // What each session's turns wrote of their answers, shared with the pickup of the turns a process before
+  // What each session's sends wrote of their answers, shared with the pickup of the sends a process before
   // this one left in flight.
   outputs: Arc<Outputs>,
-  // When each room's own program last carried a turn, by its place's key, so one that stood idle is let go.
+  // When each room's own program last carried a send, by its place's key, so one that stood idle is let go.
   own_used: Mutex<HashMap<String, Instant>>,
-  // The context each room's and agent's session was left with by its last turn that read one.
+  // The context each room's and agent's session was left with by its last send that read one.
   left: Mutex<HashMap<SessionId, Context>>,
   // The runs cut because the slot their session was bound to was given back, each with the reason its end
   // carries.
@@ -359,35 +331,34 @@ pub struct HerdrSessions {
   // The runs this backend put a stop to, whose cancellation it takes back once their end is handed back
   // (docs/agent-control.md, 「What a cancellation reaches, and how long it stands」).
   interrupted: Mutex<HashSet<String>>,
-  // The agents whose one session across rooms is being replaced now, outside any turn, and the word that
-  // wakes a turn waiting for one of them (docs/sessions.md, 「Session replacement」).
+  // The agents whose one session across rooms is being replaced now, outside any send, and the word that
+  // wakes a send waiting for one of them (docs/sessions.md, 「Session replacement」).
   replacing: Mutex<HashSet<String>>,
   replaced: tokio::sync::Notify,
   // The room sessions whose owed handover is being made now, by the agent and the room, so two passes never
   // make one twice. What is owed is written down (docs/sessions.md, 「Session replacement」).
   settling_rooms: Mutex<HashSet<(String, i64)>>,
-  // The rooms being moved to another number now: no turn begins in one and no session of one is handed over.
+  // The rooms being moved to another number now: no send begins in one and no session of one is handed over.
   // Locked after `going` and before `settling_rooms`, wherever it is held with either.
   moving_rooms: Mutex<HashSet<i64>>,
   // The least time between two asks for the same session's handoff, in milliseconds: the policy's, unless a
   // caller paces the asks otherwise (docs/sessions.md, 「A restart hands the session over」).
   handoff_pace: AtomicU64,
-  // The key of the command each role session's turn going now went out under, read into its end.
+  // The key of the command each role session's send going now went out under, read into its end.
   prefixes: Mutex<HashMap<SessionId, String>>,
-  // This backend as the server shares it, for the work a turn's end leaves to run apart from the answer.
+  // This backend as the server shares it, for the work a send's end leaves to run apart from the answer.
   me: std::sync::OnceLock<std::sync::Weak<HerdrSessions>>,
 }
 
-/// One turn a session carries while it goes: its id, and the run it goes out as.
+/// One run a session carries while it goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Running {
-  turn: i64,
   run: String,
-  // The room the turn is of, where it is of one.
+  // The room the run is of, where it is of one.
   room: Option<i64>,
 }
 
-/// Two rooms no turn begins in while this is held, as what names one is moved to the other.
+/// Two rooms no send begins in while this is held, as what names one is moved to the other.
 pub struct RoomsHeld<'s> {
   sessions: &'s HerdrSessions,
   rooms: [i64; 2],
@@ -403,8 +374,8 @@ impl Drop for RoomsHeld<'_> {
   }
 }
 
-/// A conversation the caller opened: what its turns go out on, and the session its last answered turn on
-/// a road that keeps one left for the next turn to resume.
+/// A conversation the caller opened: what its sends go out on, and the session its last answered send on
+/// a road that keeps one left for the next send to resume.
 #[derive(Clone, Debug)]
 struct HeldConversation {
   conversation: Conversation,
@@ -425,7 +396,7 @@ pub fn id_of(agent: &str, scope: &Scope) -> Option<SessionId> {
   let id = match scope {
     Scope::Agent => agent.to_owned(),
     Scope::Room(room) => format!("{agent}@{room}"),
-    Scope::OwnRoom(room) => crate::supervisor_turn::own_rooms::session_id(agent, room),
+    Scope::OwnRoom(room) => crate::supervisor_run::own_rooms::session_id(agent, room),
     Scope::Worker => format!("{agent}@{WORKER}"),
     Scope::Apart(_) | Scope::Conversation(_) => return None,
   };
@@ -438,11 +409,11 @@ fn listed(agent: String, scope: Scope) -> Option<Session> {
   id_of(&agent, &scope).map(|id| Session { id, agent, scope })
 }
 
-/// The key of the place a supervisor's turn of `scope` goes on in: a room's own place for a room with a program
+/// The key of the place a supervisor's send of `scope` goes on in: a room's own place for a room with a program
 /// of its own, the supervisor's main place for every other.
 pub fn program_place(agent: &str, scope: &Scope) -> String {
   match scope {
-    Scope::OwnRoom(room) => crate::supervisor_turn::own_rooms::place_key(agent, room),
+    Scope::OwnRoom(room) => crate::supervisor_run::own_rooms::place_key(agent, room),
     _ => agent.to_owned(),
   }
 }
@@ -453,14 +424,14 @@ pub fn scope_of(id: &SessionId) -> (String, Scope) {
   match id.0.rsplit_once('@') {
     None => (id.0.clone(), Scope::Agent),
     Some((agent, WORKER)) => (agent.to_owned(), Scope::Worker),
-    Some((agent, marker)) => match crate::supervisor_turn::own_rooms::room_marked(marker) {
+    Some((agent, marker)) => match crate::supervisor_run::own_rooms::room_marked(marker) {
       Some(room) => (agent.to_owned(), Scope::OwnRoom(room.to_owned())),
       None => (agent.to_owned(), Scope::Room(marker.to_owned())),
     },
   }
 }
 
-/// The context a worker's session record kept of its last answered turn: the tokens it carried, against
+/// The context a worker's session record kept of its last answered send: the tokens it carried, against
 /// the window they filled at the share they filled it; none where its record keeps neither, or its share
 /// reads as nothing.
 pub fn carried_of(tokens: Option<i64>, ratio: Option<f64>) -> Option<Context> {
@@ -473,26 +444,25 @@ pub fn carried_of(tokens: Option<i64>, ratio: Option<f64>) -> Option<Context> {
   })
 }
 
-// What a session's job turn shows of itself to a reading of the session while it goes.
+// What a session's job send shows of itself to a reading of the session while it goes.
 struct Showing<'s> {
   sessions: &'s HerdrSessions,
   session: &'s SessionId,
-  turn: i64,
 }
 
 impl Shows for Showing<'_> {
   fn went_out(&self, went_out: &WentOut) {
     self.sessions.showing().insert(self.session.clone(), went_out.clone());
-    self.sessions.outputs.attempted(self.session, self.turn);
+    self.sessions.outputs.attempted(self.session);
   }
 
   fn wrote(&self, texts: &[String]) {
-    self.sessions.outputs.wrote(self.session, self.turn, texts);
+    self.sessions.outputs.wrote(self.session, texts);
   }
 }
 
-/// Whether words pushed into a session reach the turn it carries: a job's turn says so in its work parts,
-/// and every other turn hears them.
+/// Whether words pushed into a session reach the send it carries: a job's send says so in its work parts,
+/// and every other send hears them.
 pub fn hears_words(work: Option<&WorkParts>) -> bool {
   work.is_none_or(|work| work.hears_words)
 }
@@ -538,7 +508,7 @@ fn numbered_scope(id: &SessionId, word: &str) -> bool {
     .is_some_and(|rest| rest.strip_prefix(':').is_some_and(|number| number.parse::<u64>().is_ok()))
 }
 
-// Whether a role's session's turns go into a place of its own: every road but Claude Code's own, whose runs
+// Whether a role's session's sends go into a place of its own: every road but Claude Code's own, whose runs
 // each stand in a pane of their own (docs/api.md, 「sessions」).
 fn in_places(apart: &Apart) -> bool {
   apart.provider != worker_session::PROVIDER
@@ -549,26 +519,26 @@ fn apart_refused(agent: &str) -> Fault {
   fault(FaultKind::Refused, format!("{agent}: a thrown-away session keeps no agent's row"))
 }
 
-/// Where a role's run in a place of its own goes, as `apart_opens` settles it for one turn.
+/// Where a role's run in a place of its own goes, as `apart_opens` settles it for one send.
 pub struct ApartOpens {
-  /// The session the turn goes on, where a caller named one or the key's kept one stands; none goes on a
+  /// The session the send goes on, where a caller named one or the key's kept one stands; none goes on a
   /// session of its own.
   pub resume: Option<String>,
-  /// The words the turn goes out with where the session `resume` names stands on no record its road can
-  /// read. They answer for the session the start named, never for one a turn named in its place.
+  /// The words the send goes out with where the session `resume` names stands on no record its road can
+  /// read. They answer for the session the start named, never for one a send named in its place.
   pub instead: Option<String>,
-  /// The key the run's answer is kept under, where its role keeps sessions and its turn's word lets a
+  /// The key the run's answer is kept under, where its role keeps sessions and its send's word lets a
   /// session be kept.
   pub key: Option<crate::apart_sessions::SessionKey>,
 }
 
-/// Settle one turn of a role's run in a place of its own: the session it goes on and the key its answer is
-/// kept under (docs/sessions.md, 「A role's session」). The turn's own word about its session wins over the
-/// start's naming: a turn asked `fresh` takes no kept session and is given no key, so it leaves no session a
-/// later run of that key resumes; a turn naming a session goes on that one alone, taking none of the keeps;
+/// Settle one send of a role's run in a place of its own: the session it goes on and the key its answer is
+/// kept under (docs/sessions.md, 「A role's session」). The send's own word about its session wins over the
+/// start's naming: a send asked `fresh` takes no kept session and is given no key, so it leaves no session a
+/// later run of that key resumes; a send naming a session goes on that one alone, taking none of the keeps;
 /// `auto`, or none, goes on the session the start named, else the valid one kept for the role at its folder
-/// on this provider and model, unless the start opened fresh — a job's first turn, which the job's later
-/// turns continue.
+/// on this provider and model, unless the start opened fresh — a job's first send, which the job's later
+/// sends continue.
 pub async fn apart_opens(
   ground: &Ground,
   session: &SessionId,
@@ -626,7 +596,7 @@ fn room_number(room: &str) -> Result<i64, Fault> {
     .map_err(|_| fault(FaultKind::Refused, format!("{room} is not a room's id")))
 }
 
-// What a supervisor's row holds that its turn reads: who it is, its order, its prompts and its threshold.
+// What a supervisor's row holds that its send reads: who it is, its order, its prompts and its threshold.
 struct Pinned {
   speaker: Speaker,
   supervisor: crate::supervisors::Supervisor,
@@ -650,17 +620,17 @@ async fn pinned(ground: &Ground, agent: &str) -> Result<Option<Pinned>, Fault> {
   }))
 }
 
-// A supervisor's turn carried on the supply its road takes (docs/supply.md): a person's supervisor asks its
-// source first and fails with the one sentence where none is left; a reserved source is metered while the turn
-// goes, the turn cancelled once it ran out, and settled as it ends. The deployment's own supervisors go out as
+// A supervisor's send carried on the supply its road takes (docs/supply.md): a person's supervisor asks its
+// source first and fails with the one sentence where none is left; a reserved source is metered while the send
+// goes, the send cancelled once it ran out, and settled as it ends. The deployment's own supervisors go out as
 // they always went, their source kept on the ledger's run.
-async fn supplied_turn<F>(
+async fn supplied_send<F>(
   ground: &Ground,
   agent: &str,
   room: Option<i64>,
   run: &str,
   ledger: Option<i64>,
-  turn: F,
+  send: F,
 ) -> Result<Came, Fault>
 where
   F: std::future::Future<Output = Result<Came, Fault>> + Unpin,
@@ -671,10 +641,10 @@ where
   let Some((supervisor, road)) =
     supervisor.and_then(|supervisor| supervisor.road().map(|road| (supervisor, road)))
   else {
-    return turn.await;
+    return send.await;
   };
   let asked = crate::supply::Asked {
-    kind: crate::supply::Kind::Turn,
+    kind: crate::supply::Kind::Send,
     id: ledger.unwrap_or_else(now_ms),
     agent,
     account: crate::supply::payer_of_supervisor(&supervisor),
@@ -716,17 +686,17 @@ where
           since,
         },
       },
-      turn,
+      send,
     )
     .await
 }
 
-// A role session's turn that stands on a person's seat, carried on the supply its road takes as a supervisor's
-// turn is (docs/supply.md, 「Choosing a source as a run starts」): the choice is kept under the seat's name, so two
-// people's runs of one role never read each other's. A turn no person's seat stands behind, and a job's turn,
+// A role session's send that stands on a person's seat, carried on the supply its road takes as a supervisor's
+// send is (docs/supply.md, 「Choosing a source as a run starts」): the choice is kept under the seat's name, so two
+// people's runs of one role never read each other's. A send no person's seat stands behind, and a job's send,
 // which chose its own as it began, go as they went.
 #[allow(clippy::too_many_arguments)]
-async fn seat_turn<F>(
+async fn seat_send<F>(
   ground: &Ground,
   seat: &crate::role_agents::RoleAgent,
   apart: &Apart,
@@ -734,7 +704,7 @@ async fn seat_turn<F>(
   session: &SessionId,
   run: &str,
   ledger: Option<i64>,
-  turn: F,
+  send: F,
 ) -> Result<Came, Fault>
 where
   F: std::future::Future<Output = Result<Came, Fault>> + Unpin,
@@ -742,10 +712,10 @@ where
   use crate::supply::meter::Reading;
 
   let Some(owner) = seat.owner_account.filter(|_| seat.owner_unit.is_none()) else {
-    return turn.await;
+    return send.await;
   };
   let asked = crate::supply::Asked {
-    kind: crate::supply::Kind::Turn,
+    kind: crate::supply::Kind::Send,
     id: ledger.unwrap_or_else(now_ms),
     agent: &seat.name,
     account: Some(owner),
@@ -787,14 +757,14 @@ where
           since,
         },
       },
-      turn,
+      send,
     )
     .await
 }
 
-// Whom a turn's supply is chosen for and what it is kept and told under.
+// Whom a send's supply is chosen for and what it is kept and told under.
 struct Supplying<'a> {
-  // The name the choice is kept under, which the turn's own program reads it by.
+  // The name the choice is kept under, which the send's own program reads it by.
   kept_as: &'a str,
   owner: Option<i64>,
   told: crate::supply::told::Told,
@@ -803,7 +773,7 @@ struct Supplying<'a> {
 }
 
 impl Supplying<'_> {
-  // The source the turn goes out on, or the one sentence that says why none is left, told once.
+  // The source the send goes out on, or the one sentence that says why none is left, told once.
   async fn choose(
     &self,
     ground: &Ground,
@@ -829,15 +799,15 @@ impl Supplying<'_> {
     }
   }
 
-  // The turn carried on the source chosen for it: the choice kept, a reserved source metered while the turn goes
-  // and the turn cancelled once it ran out, settled as it ends.
+  // The send carried on the source chosen for it: the choice kept, a reserved source metered while the send goes
+  // and the send cancelled once it ran out, settled as it ends.
   async fn carry<F>(
     &self,
     ground: &Ground,
     chosen: crate::supply::Chosen,
     asked: &crate::supply::Asked<'_>,
     reading: impl FnOnce(i64) -> crate::supply::meter::Reading,
-    turn: F,
+    send: F,
   ) -> Result<Came, Fault>
   where
     F: std::future::Future<Output = Result<Came, Fault>> + Unpin,
@@ -855,20 +825,20 @@ impl Supplying<'_> {
     }
 
     let Some(shared) = meter::metered(&chosen, reading(now_ms()), self.kept_as, None, room) else {
-      return turn.await;
+      return send.await;
     };
     let watch = meter::watch(ground, shared.clone());
 
-    let mut turn = turn;
+    let mut send = send;
     let watch = Box::pin(watch);
 
     tokio::pin!(watch);
 
     let came = tokio::select! {
-      came = &mut turn => came,
+      came = &mut send => came,
       closed = &mut watch => {
         let _ = crate::queue::stops::Stops::of(ground, None).cancel(run).await;
-        let came = turn.await;
+        let came = send.await;
 
         crate::supply::told::closed(
           ground,
@@ -893,9 +863,9 @@ impl Supplying<'_> {
   }
 }
 
-// The seat a role's turn goes out as: that of the slot its session was started on, or the one its start named
+// The seat a role's send goes out as: that of the slot its session was started on, or the one its start named
 // outright.
-async fn turn_seat<C: sea_orm::ConnectionTrait>(
+async fn send_seat<C: sea_orm::ConnectionTrait>(
   db: &C,
   session: &SessionId,
   apart: &Apart,
@@ -906,11 +876,11 @@ async fn turn_seat<C: sea_orm::ConnectionTrait>(
   }
 }
 
-/// A role session's turn that its provider would not answer leaves its road blocked for the span the
+/// A role session's send that its provider would not answer leaves its road blocked for the span the
 /// failure's kind holds, so the next run asked of that road is carried elsewhere while the provider cannot
-/// answer (`docs/provider-order.md`, 「A road that fails」). Where the turn went out on a person's own source,
+/// answer (`docs/provider-order.md`, 「A road that fails」). Where the send went out on a person's own source,
 /// a refused credential or a limit met is that source's to wait for: the run takes its next source, and the
-/// road stands open for every other run (`docs/supply.md`, 「Running out mid-turn」). A turn that failed for
+/// road stands open for every other run (`docs/supply.md`, 「Running out mid-send」). A send that failed for
 /// anything else, its own request refused for its shape or the work having nothing to say, blocks nothing.
 pub async fn left_blocked(
   ground: &Ground,
@@ -918,7 +888,7 @@ pub async fn left_blocked(
   session: &SessionId,
   apart: &Apart,
   run: &str,
-  end: &TurnEnd,
+  end: &SendEnd,
 ) {
   use crate::road::{BlockKind, Road};
 
@@ -930,7 +900,7 @@ pub async fn left_blocked(
     model: apart.model.clone(),
     account: None,
   };
-  let seat = turn_seat(&ground.db, session, apart).await.ok().flatten();
+  let seat = send_seat(&ground.db, session, apart).await.ok().flatten();
   let holder = seat.unwrap_or_else(|| {
     crate::apart_places::session_agent(&ground.roots.data, agent).unwrap_or_else(|| agent.to_owned())
   });
@@ -947,9 +917,9 @@ pub async fn left_blocked(
   }
 }
 
-// The provider and model a supervisor's turn goes out on: its one road, where the road's provider has quota
-// left and can answer now (docs/supervisors.md, 「Where a supervisor's turn runs」). A road that cannot
-// take the turn fails it with the sentence that says why: nothing stands in and nothing waits.
+// The provider and model a supervisor's send goes out on: its one road, where the road's provider has quota
+// left and can answer now (docs/supervisors.md, 「Where a supervisor's send runs」). A road that cannot
+// take the send fails it with the sentence that says why: nothing stands in and nothing waits.
 async fn choice_of(
   ground: &Ground,
   pinned: &Pinned,
@@ -1066,24 +1036,24 @@ fn generation_of(settings: &Settings) -> IndexMap<String, Value> {
     .collect()
 }
 
-// What a turn on a session came to, before it is published: a failure carries why, and the engine's error
-// where its engine ended the turn with one.
+// What a send on a session came to, before it is published: a failure carries why, and the engine's error
+// where its engine ended the send with one.
 enum Came {
-  /// The answer, with what the turn spent where its road reported it, the context it left where it read,
-  /// each turn's answer it was built from where its road read them, and whether the program compacted the
+  /// The answer, with what the send spent where its road reported it, the context it left where it read,
+  /// each send's answer it was built from where its road read them, and whether the program compacted the
   /// session while it went.
-  Answered(String, Option<run_ledger::Spent>, Option<Context>, Vec<TurnAnswer>, bool),
+  Answered(String, Option<run_ledger::Spent>, Option<Context>, Vec<SpannedAnswer>, bool),
   Stopped,
   Failed(String, Option<EngineError>),
-  /// A job's turn, whose end is read whole where it is carried.
-  Ended(Box<TurnEnd>),
-  /// A turn put back to its caller before anything went in: the session it names was opened under another
-  /// command than the turn's.
+  /// A job's send, whose end is read whole where it is carried.
+  Ended(Box<SendEnd>),
+  /// A send put back to its caller before anything went in: the session it names was opened under another
+  /// command than the send's.
   Back,
 }
 
 impl Came {
-  // A run's answer as a turn on a session came to it.
+  // A run's answer as a send on a session came to it.
   fn answered(reply: &Reply) -> Self {
     Self::Answered(
       reply.text.clone(),
@@ -1094,31 +1064,31 @@ impl Came {
     )
   }
 
-  // The turn's end under the run it went out as. A turn whose program compacted its session says so, so its
+  // The send's end under the run it went out as. A send whose program compacted its session says so, so its
   // caller lets go of what it recorded the session as holding (docs/sessions.md, 「Session compaction」).
-  fn end(self, run: &str) -> TurnEnd {
+  fn end(self, run: &str) -> SendEnd {
     match self {
-      Self::Answered(text, _, _, answers, compacted) => TurnEnd {
+      Self::Answered(text, _, _, answers, compacted) => SendEnd {
         compacted,
-        ..TurnEnd::answered_of(run, text, answers)
+        ..SendEnd::answered_of(run, text, answers)
       },
-      Self::Stopped => TurnEnd::of(run, Outcome::Stopped),
-      Self::Failed(why, engine) => TurnEnd::failed(run, why, engine),
+      Self::Stopped => SendEnd::of(run, Outcome::Stopped),
+      Self::Failed(why, engine) => SendEnd::failed(run, why, engine),
       Self::Ended(end) => *end,
-      Self::Back => TurnEnd::of(run, Outcome::Reprepared),
+      Self::Back => SendEnd::of(run, Outcome::Reprepared),
     }
   }
 
-  // What the turn spent, read off the answer where it carried it and off a job's end where that did.
+  // What the send spent, read off the answer where it carried it and off a job's end where that did.
   fn spent(&self) -> Option<run_ledger::Spent> {
     match self {
       Self::Answered(_, spent, _, _, _) => *spent,
-      Self::Ended(end) => turn_spent(end),
+      Self::Ended(end) => send_spent(end),
       _ => None,
     }
   }
 
-  // The context the turn left, where its answer read it.
+  // The context the send left, where its answer read it.
   fn context(&self) -> Option<Context> {
     match self {
       Self::Answered(_, _, context, _, _) => *context,
@@ -1136,7 +1106,7 @@ fn left(reply: &Reply) -> Option<Context> {
   carried_of(reply.context_tokens, reply.context_ratio)
 }
 
-/// What a turn's models spent, each figure summed over them and none where none of them reported that kind;
+/// What a send's models spent, each figure summed over them and none where none of them reported that kind;
 /// none at all where they reported nothing.
 pub fn spent_of(spend: &[ModelSpend]) -> Option<run_ledger::Spent> {
   (!spend.is_empty()).then(|| {
@@ -1150,10 +1120,10 @@ pub fn spent_of(spend: &[ModelSpend]) -> Option<run_ledger::Spent> {
   })
 }
 
-/// The word a turn's end goes by: an answer and a turn put back go by their outcome; any other by the
-/// ending the door's last turn under its send came to, where one went through it and did not answer, else
+/// The word a send's end goes by: an answer and a send put back go by their outcome; any other by the
+/// ending the door's last send under its send came to, where one went through it and did not answer, else
 /// by its outcome.
-pub fn ending_of(end: &TurnEnd) -> &'static str {
+pub fn ending_of(end: &SendEnd) -> &'static str {
   let outcome = match end.outcome {
     Outcome::Answered => "answered",
     Outcome::Blocked => "blocked",
@@ -1178,7 +1148,7 @@ pub fn failure_of(no: NoAnswer) -> (String, Option<EngineError>) {
     NoAnswer::Cut(why) | NoAnswer::Stopped(why) | NoAnswer::Failed(why) | NoAnswer::Unsubmitted(why) => {
       (why, None)
     }
-    NoAnswer::Overtaken => ("the supervisor's reset overtook the turn".to_owned(), None),
+    NoAnswer::Overtaken => ("the supervisor's reset overtook the send".to_owned(), None),
   }
 }
 
@@ -1202,7 +1172,6 @@ impl HerdrSessions {
       apart: Mutex::default(),
       conversations: Mutex::default(),
       numbered: AtomicU64::new(1),
-      turns: AtomicI64::new(0),
       questions: Questions::default(),
       deaf: Mutex::default(),
       outputs,
@@ -1220,7 +1189,7 @@ impl HerdrSessions {
     }
   }
 
-  /// The backend behind the shared handle the server holds it by, for what its turns leave to run apart.
+  /// The backend behind the shared handle the server holds it by, for what its sends leave to run apart.
   pub fn shared_as(self: Arc<Self>) -> Arc<Self> {
     let _ = self.me.set(Arc::downgrade(&self));
     self.places.ground.sessions.stand(&self);
@@ -1246,7 +1215,7 @@ impl HerdrSessions {
 
   // --- An owed replacement of an agent's one session across rooms (docs/sessions.md, 「Session replacement」)
 
-  // Held while a turn of `agent` must wait: a replacement of its session being made outside any turn.
+  // Held while a send of `agent` must wait: a replacement of its session being made outside any send.
   async fn wait_replaced(&self, agent: &str) {
     loop {
       let notified = self.replaced.notified();
@@ -1260,30 +1229,30 @@ impl HerdrSessions {
   }
 
   /// The replacement an agent's one session owes made now, where it owes one, holds a session and carries no
-  /// turn: the session is asked for its handoff, let go, and the next turn opens fresh. Answers whether it was
-  /// made. One already being made is not made twice, and an agent in a turn keeps its session until the
-  /// turn ends, when its end makes the replacement.
+  /// send: the session is asked for its handoff, let go, and the next send opens fresh. Answers whether it was
+  /// made. One already being made is not made twice, and an agent in a send keeps its session until the
+  /// send ends, when its end makes the replacement.
   pub async fn settle_owed(&self, agent: &str) -> bool {
     self.settle_owed_on(Lane::Main(agent), None).await
   }
 
   /// The replacement a lane's session owes made as `settle_owed` makes it: the one session across rooms, or the
   /// session of a room with a program of its own (docs/supervisors.md, 「A room with a program of its own」).
-  /// `except_run` names the run of the turn asking for the replacement: that turn stands in the session it asks
-  /// the replacement of, so its own standing holds nothing back, and the replacement is made before the turn
-  /// goes out — which is how a turn that finds its lane on a road its owner moved on goes out on the road the
+  /// `except_run` names the run of the send asking for the replacement: that send stands in the session it asks
+  /// the replacement of, so its own standing holds nothing back, and the replacement is made before the send
+  /// goes out — which is how a send that finds its lane on a road its owner moved on goes out on the road the
   /// row names now rather than the one it is still held on.
   pub async fn settle_owed_on(&self, lane: Lane<'_>, except_run: Option<&str>) -> bool {
     let ground = self.ground();
     let db = &ground.db;
     let agent = lane.agent();
     let key = lane.session();
-    let Some(why) = crate::supervisor_turn::replacement::owed(db, &key).await.ok().flatten() else {
+    let Some(why) = crate::supervisor_run::replacement::owed(db, &key).await.ok().flatten() else {
       return false;
     };
     let session = SessionId(key.clone());
 
-    if self.turn_run_apart_from(&session, except_run).is_some() || self.handing().contains(&session) {
+    if self.run_apart_from(&session, except_run).is_some() || self.handing().contains(&session) {
       return false;
     }
 
@@ -1320,8 +1289,8 @@ impl HerdrSessions {
         self.handed_off(&mut log, lane, false, true, asking).await;
         lane.keep(db, None).await.map_err(store_fault)?;
         // The program stood on the session that just went, so it ends with it rather than waiting for the
-        // next turn to stand it again: the pane stops showing the road it went out on, the session token it
-        // carried goes back to the tool host, and the next turn stands the road the row names now
+        // next send to stand it again: the pane stops showing the road it went out on, the session token it
+        // carried goes back to the tool host, and the next send stands the road the row names now
         // (docs/supervisors.md, 「The program on an ended session」).
         let_go(ground, agent, &[held_session]).await;
         // The line the run log carries names what made the session go.
@@ -1338,21 +1307,21 @@ impl HerdrSessions {
           run: log.run().to_owned(),
         });
       } else {
-        // The lane holds no session to end, but a program may still stand on the old one: a first turn that
+        // The lane holds no session to end, but a program may still stand on the old one: a first send that
         // failed before its answer saved no session id, and its program is left standing there, resuming a
         // session the lane no longer names. It goes with the replacement all the same, under the place's lock,
-        // so the next turn stands the road the row names now on a session of its own.
-        crate::supervisor_turn::run::take_down_in(
+        // so the next send stands the road the row names now on a session of its own.
+        crate::supervisor_run::run::take_down_in(
           ground,
           &lane.place(),
-          &crate::supervisor_turn::run::Release::Asked,
+          &crate::supervisor_run::run::Release::Asked,
           |_| true,
         )
         .await;
       }
 
-      crate::supervisor_turn::replacement::settle(db, &key).await.map_err(store_fault)?;
-      println!("{key}: its session was replaced outside any turn ({why})");
+      crate::supervisor_run::replacement::settle(db, &key).await.map_err(store_fault)?;
+      println!("{key}: its session was replaced outside any send ({why})");
 
       Ok::<bool, Fault>(kept_session)
     }
@@ -1372,13 +1341,13 @@ impl HerdrSessions {
   }
 
   /// The one session across rooms replaced because the owner moved the supervisor's road: the debt is
-  /// written first, so a supervisor carrying a turn keeps its session and its end makes the replacement,
+  /// written first, so a supervisor carrying a send keeps its session and its end makes the replacement,
   /// and it is made at once where the agent is quiet.
   pub async fn replaced_road(&self, agent: &str) {
     let ground = self.ground();
 
     if let Err(why) =
-      crate::supervisor_turn::replacement::owe(&ground.db, agent, &HANDOFF.reasons.road).await
+      crate::supervisor_run::replacement::owe(&ground.db, agent, &HANDOFF.reasons.road).await
     {
       eprintln!("{agent}: the replacement its moved road owes was not written down: {why}");
     }
@@ -1386,11 +1355,11 @@ impl HerdrSessions {
     self.settle_owed(agent).await;
 
     // Each room with a program of its own holds a session of that shape, which owes the same.
-    for chat_id in crate::supervisor_turn::own_rooms::held_rooms(&ground.db, agent).await {
+    for chat_id in crate::supervisor_run::own_rooms::held_rooms(&ground.db, agent).await {
       let lane = Lane::Own { agent, chat_id };
 
       if let Err(why) =
-        crate::supervisor_turn::replacement::owe(&ground.db, &lane.session(), &HANDOFF.reasons.road).await
+        crate::supervisor_run::replacement::owe(&ground.db, &lane.session(), &HANDOFF.reasons.road).await
       {
         eprintln!("{}: the replacement its moved road owes was not written down: {why}", lane.session());
       }
@@ -1402,7 +1371,7 @@ impl HerdrSessions {
   /// What a supervisor's sessions held replaced because its road moved — its provider, model, effort, thinking or
   /// answer ceiling, a registration pinned anew, or a registration that lost the address its program stood on —
   /// each through its handoff while the agent is quiet: the one session across rooms owes its replacement, and
-  /// every room's own session owes its handover (docs/supervisors.md, 「Where a supervisor's turn runs」).
+  /// every room's own session owes its handover (docs/supervisors.md, 「Where a supervisor's send runs」).
   pub async fn road_moved(&self, agent: &str) {
     let scope = crate::supervisors::named(&self.ground().db, agent)
       .await
@@ -1418,7 +1387,7 @@ impl HerdrSessions {
   }
 
   /// Every room session of `agent` that holds a harness session owes its handover for `why`, each made at once
-  /// in a room that carries no turn and otherwise as that room's turn ends (docs/supervisors.md, 「A session in
+  /// in a room that carries no send and otherwise as that room's send ends (docs/supervisors.md, 「A session in
   /// each room」).
   pub async fn replace_rooms(&self, agent: &str, why: Why) {
     let held = match sessions::sessions_of(&self.ground().db, agent).await {
@@ -1470,7 +1439,7 @@ impl HerdrSessions {
   }
 
   // The handovers the rooms owe made apart from the caller where the server shares this backend, since each is
-  // a turn of its own; inline otherwise.
+  // a send of its own; inline otherwise.
   async fn settled_apart(&self) {
     match self.shared() {
       Some(backend) => {
@@ -1481,7 +1450,7 @@ impl HerdrSessions {
   }
 
   // The handover a room's session owes for `why` written down, composed for the road the session was opened on,
-  // so its handoff turn goes out on that road and the prompt composed for it. One owed already on the same
+  // so its handoff send goes out on that road and the prompt composed for it. One owed already on the same
   // session stands as it was written. Answers whether one is owed.
   async fn owe_room_handover(&self, session: &RoomSession, why: Why) -> bool {
     let ground = self.ground();
@@ -1493,7 +1462,7 @@ impl HerdrSessions {
       false
     };
 
-    match crate::supervisor_turn::replacement::room_owed(db, agent, chat_id).await {
+    match crate::supervisor_run::replacement::room_owed(db, agent, chat_id).await {
       Ok(Some(owed)) if owed.session == harness.id => return true,
       Ok(_) => {}
       Err(why) => return said(why.detail),
@@ -1528,16 +1497,16 @@ impl HerdrSessions {
       ratio: 1.0,
       why,
     };
-    let owed = crate::supervisor_turn::replacement::RoomOwed::of(&pinned.speaker, &due);
+    let owed = crate::supervisor_run::replacement::RoomOwed::of(&pinned.speaker, &due);
 
-    match crate::supervisor_turn::replacement::owe_room(db, agent, chat_id, &owed).await {
+    match crate::supervisor_run::replacement::owe_room(db, agent, chat_id, &owed).await {
       Ok(()) => true,
       Err(why) => said(why.detail),
     }
   }
 
-  // Ahead of a room's turn: a handover its session still owes, or one a waiting reset or a road moved under the
-  // session calls for, made before the turn opens anything, so the turn opens on its note (docs/supervisors.md,
+  // Ahead of a room's send: a handover its session still owes, or one a waiting reset or a road moved under the
+  // session calls for, made before the send opens anything, so the send opens on its note (docs/supervisors.md,
   // 「A session in each room」). One under way is waited for.
   async fn room_replaced_ahead(
     &self,
@@ -1550,7 +1519,7 @@ impl HerdrSessions {
     let db = &ground.db;
     let Ok(Some(held)) = sessions::session(db, agent, chat_id).await else { return };
     let Some(harness) = held.harness.clone() else { return };
-    let owed = crate::supervisor_turn::replacement::room_owed(db, agent, chat_id)
+    let owed = crate::supervisor_run::replacement::room_owed(db, agent, chat_id)
       .await
       .ok()
       .flatten()
@@ -1594,9 +1563,9 @@ impl HerdrSessions {
     }
   }
 
-  /// Every room's own program that has carried no turn for its idle span let go: taken down under its own lock,
-  /// taken without waiting, so no turn is cut, and its workspace closed; the session it stood on is kept for the
-  /// room's next turn (docs/supervisors.md, 「A room with a program of its own」). One this process has seen no turn
+  /// Every room's own program that has carried no send for its idle span let go: taken down under its own lock,
+  /// taken without waiting, so no send is cut, and its workspace closed; the session it stood on is kept for the
+  /// room's next send (docs/supervisors.md, 「A room with a program of its own」). One this process has seen no send
   /// of is counted idle from the first pass that finds it standing.
   pub async fn release_idle_own(&self) {
     let ground = self.ground();
@@ -1606,7 +1575,7 @@ impl HerdrSessions {
       .flatten()
       .flatten()
       .map(|entry| entry.file_name().to_string_lossy().into_owned())
-      .filter(|name| crate::supervisor_turn::own_rooms::place_named(name).is_some());
+      .filter(|name| crate::supervisor_run::own_rooms::place_named(name).is_some());
 
     for key in names {
       if crate::lines::place::Place::of(&ground.roots.data, &key).program_alive().is_none() {
@@ -1624,9 +1593,9 @@ impl HerdrSessions {
         continue;
       }
 
-      let release = crate::supervisor_turn::run::Release::Asked;
+      let release = crate::supervisor_run::run::Release::Asked;
 
-      if crate::supervisor_turn::run::take_down_in(ground, &key, &release, |_| true).await {
+      if crate::supervisor_run::run::take_down_in(ground, &key, &release, |_| true).await {
         self.own_used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&key);
 
         if let Some(home) = ground.home_of(&key, &key)
@@ -1640,7 +1609,7 @@ impl HerdrSessions {
 
   /// A pass over every conversational agent: one whose session owes a replacement, or holds a prompt that has
   /// moved under it, is replaced while it is quiet, and every room whose own session owes a handover is handed
-  /// over while it carries no turn. Run at the server's start, when documents are reloaded, and on the
+  /// over while it carries no send. Run at the server's start, when documents are reloaded, and on the
   /// keepalive clock, so a moved document is settled before anyone asks.
   pub async fn settle_pass(&self) {
     self.release_idle_own().await;
@@ -1663,7 +1632,7 @@ impl HerdrSessions {
     };
 
     for agent in agents {
-      let owed = crate::supervisor_turn::replacement::owed(db, &agent).await.ok().flatten().is_some();
+      let owed = crate::supervisor_run::replacement::owed(db, &agent).await.ok().flatten().is_some();
 
       if !owed {
         let held = match agent_session(db, &agent).await {
@@ -1671,7 +1640,7 @@ impl HerdrSessions {
           Err(_) => continue,
         };
 
-        if held.is_none() || self.turn_run(&SessionId(agent.clone())).is_some() {
+        if held.is_none() || self.session_run(&SessionId(agent.clone())).is_some() {
           continue;
         }
 
@@ -1692,33 +1661,33 @@ impl HerdrSessions {
           continue;
         }
 
-        let _ = crate::supervisor_turn::replacement::owe(db, &agent, &HANDOFF.reasons.moved).await;
+        let _ = crate::supervisor_run::replacement::owe(db, &agent, &HANDOFF.reasons.moved).await;
       }
 
       self.settle_owed(&agent).await;
     }
   }
 
-  /// Every room whose own session owes a handover made while the room carries no turn, one picked up across
+  /// Every room whose own session owes a handover made while the room carries no send, one picked up across
   /// agency's restart included: at the server's start and on the keepalive clock, so a handover a restart cut
-  /// off between the turn that found it and its making is made all the same.
+  /// off between the send that found it and its making is made all the same.
   async fn settle_rooms(&self) {
     let db = self.ground().db.clone();
-    let owing = match crate::supervisor_turn::replacement::rooms_owing(&db).await {
+    let owing = match crate::supervisor_run::replacement::rooms_owing(&db).await {
       Ok(owing) => owing,
       Err(why) => {
         return eprintln!("agency: the rooms whose sessions owe a handover were not read: {}", why.detail);
       }
     };
-    let kept = crate::turn_pickup::in_flight(&db).await.unwrap_or_default();
+    let kept = crate::run_pickup::in_flight(&db).await.unwrap_or_default();
 
     for (agent, chat_id) in owing {
       let room = chat_id.to_string();
       let busy = [Scope::Room(room.clone()), Scope::OwnRoom(room)]
         .iter()
         .filter_map(|scope| id_of(&agent, scope))
-        .any(|session| self.turn_run(&session).is_some())
-        || kept.iter().any(|turn| turn.agent == agent && turn.chat_id == Some(chat_id));
+        .any(|session| self.session_run(&session).is_some())
+        || kept.iter().any(|send| send.agent == agent && send.chat_id == Some(chat_id));
 
       if !busy {
         self.settle_room(&agent, chat_id).await;
@@ -1727,7 +1696,7 @@ impl HerdrSessions {
   }
 
   /// A room session's owed handover made, read from where it was written down: the session writes its note in
-  /// one more turn and the next generation opens on it; one that writes no note opens the next generation all the
+  /// one more send and the next generation opens on it; one that writes no note opens the next generation all the
   /// same, so it reads what moved, and is marked as having lost its handoff. The program stood on the session
   /// that went is taken down, and a reset waiting for the room is settled by it. One owed on a session the room
   /// no longer holds is let go, that session replaced already. The debt is let go once the handover is made, so a
@@ -1735,7 +1704,7 @@ impl HerdrSessions {
   async fn settle_room(&self, agent: &str, chat_id: i64) {
     let ground = self.places.ground.clone();
     let db = ground.db.clone();
-    let owed = match crate::supervisor_turn::replacement::room_owed(&db, agent, chat_id).await {
+    let owed = match crate::supervisor_run::replacement::room_owed(&db, agent, chat_id).await {
       Ok(Some(owed)) => owed,
       Ok(None) => return,
       Err(why) => {
@@ -1767,7 +1736,7 @@ impl HerdrSessions {
     &self,
     agent: &str,
     chat_id: i64,
-    owed: crate::supervisor_turn::replacement::RoomOwed,
+    owed: crate::supervisor_run::replacement::RoomOwed,
   ) {
     let ground = self.places.ground.clone();
     let hold = self.places.kept.reset.clone();
@@ -1778,7 +1747,7 @@ impl HerdrSessions {
       .flatten()
       .and_then(|session| session.harness.map(|harness| harness.id));
     let settled = async {
-      if let Err(why) = crate::supervisor_turn::replacement::settle_room(&db, agent, chat_id).await {
+      if let Err(why) = crate::supervisor_run::replacement::settle_room(&db, agent, chat_id).await {
         eprintln!("supervisor {agent} in chat {chat_id}: the handover owed was not let go: {}", why.detail);
       }
     };
@@ -1813,12 +1782,12 @@ impl HerdrSessions {
         );
       }
 
-      // The generation opened without the note it was owed: the receiver opens its first turn on what it
+      // The generation opened without the note it was owed: the receiver opens its first send on what it
       // keeps of the room's answers (docs/sessions.md, 「A restart hands the session over」), unless the reset
       // it carries out is clean, whose generation opens on nothing.
       if why != Why::CleanReset
         && let Err(lost) =
-          crate::supervisor_turn::replacement::lose(&db, &sessions::room_session_id(agent, chat_id)).await
+          crate::supervisor_run::replacement::lose(&db, &sessions::room_session_id(agent, chat_id)).await
       {
         eprintln!(
           "supervisor {agent} in chat {chat_id}: the handoff it lost was not written down: {}",
@@ -1826,7 +1795,7 @@ impl HerdrSessions {
         );
       }
 
-      crate::supervisor_turn::handoff::told(&ground, agent, chat_id, why).await;
+      crate::supervisor_run::handoff::told(&ground, agent, chat_id, why).await;
     }
 
     // The program stood on the session that went, so it ends with it (docs/supervisors.md, 「The program on an
@@ -1845,7 +1814,7 @@ impl HerdrSessions {
     settled.await;
   }
 
-  // The context an agent's resident program stands at where it carries its own turns, as its record says of its
+  // The context an agent's resident program stands at where it carries its own sends, as its record says of its
   // last answer (docs/sessions.md, 「Session compaction」); none on any other provider.
   fn resident_context(&self, agent: &str, provider: &str) -> Option<Context> {
     if !crate::chat_stand_in::inbox_declared(provider) {
@@ -1858,12 +1827,12 @@ impl HerdrSessions {
     Some(Context { carried, window })
   }
 
-  // The context a session's last turn left it with, where one read it.
+  // The context a session's last send left it with, where one read it.
   fn left_of(&self, session: &SessionId) -> Option<Context> {
     self.left.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(session).copied()
   }
 
-  // What a session's last turn left, no longer what it carries once it has folded or ended.
+  // What a session's last send left, no longer what it carries once it has folded or ended.
   fn forget_left(&self, session: &SessionId) {
     self.left.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(session);
   }
@@ -1873,7 +1842,7 @@ impl HerdrSessions {
   }
 
   /// Two rooms held quiet for a move of one to the other (docs/api.md, 「repositories, prefix-checks and
-  /// room-holdings」); refused as busy while either carries a turn, one picked up across agency's restart
+  /// room-holdings」); refused as busy while either carries a send, one picked up across agency's restart
   /// included, has a session being handed over, or is being moved already.
   pub async fn hold_rooms(&self, from: i64, to: i64) -> Result<RoomsHeld<'_>, Fault> {
     let rooms = [from, to];
@@ -1885,8 +1854,8 @@ impl HerdrSessions {
       let settling = self.settling_rooms.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
       for room in rooms {
-        if going.values().chain(parked.values()).flatten().any(|turn| turn.room == Some(room)) {
-          return busy(room, "carries a turn");
+        if going.values().chain(parked.values()).flatten().any(|send| send.room == Some(room)) {
+          return busy(room, "carries a send");
         }
 
         if settling.iter().any(|(_, chat_id)| *chat_id == room) {
@@ -1906,13 +1875,13 @@ impl HerdrSessions {
       }
     };
 
-    // A turn ended in this process stands in flight until its end is written, and one a process before this one
+    // A send ended in this process stands in flight until its end is written, and one a process before this one
     // sent stands nowhere else.
-    let kept = crate::turn_pickup::in_flight(&self.ground().db).await.map_err(store_fault)?;
+    let kept = crate::run_pickup::in_flight(&self.ground().db).await.map_err(store_fault)?;
 
     for room in rooms {
-      if kept.iter().any(|turn| turn.chat_id == Some(room)) {
-        return busy(room, "carries a turn");
+      if kept.iter().any(|send| send.chat_id == Some(room)) {
+        return busy(room, "carries a send");
       }
     }
 
@@ -1963,8 +1932,8 @@ impl HerdrSessions {
       }
     };
 
-    for turn in crate::turn_pickup::in_flight(db).await.unwrap_or_default() {
-      if let Some(number) = session_number(&turn.session) {
+    for send in crate::run_pickup::in_flight(db).await.unwrap_or_default() {
+      if let Some(number) = session_number(&send.session) {
         past = past.max(number);
       }
     }
@@ -2008,8 +1977,8 @@ impl HerdrSessions {
     self.scope_held(session)
   }
 
-  /// The scope a thrown-away session the pickup carries stands on, where this process adopted its turn: its
-  /// state is read by id until that turn's end is handed back (docs/sessions.md, 「A restart hands the session
+  /// The scope a thrown-away session the pickup carries stands on, where this process adopted its send: its
+  /// state is read by id until that send's end is handed back (docs/sessions.md, 「A restart hands the session
   /// over」).
   pub fn carried_scope(&self, session: &SessionId) -> Option<(String, Apart)> {
     carried_scope_of(self.ground(), session)
@@ -2032,7 +2001,7 @@ impl HerdrSessions {
       .into_iter()
       .filter_map(|(session, apart)| {
         Some(SeatedRun {
-          run: self.turn_run(&session),
+          run: self.session_run(&session),
           session,
           role: apart.role?,
           seat: apart.seat?,
@@ -2053,12 +2022,12 @@ impl HerdrSessions {
     self.going.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
-  // The sessions lent to the receiver's handoff turn while this process waits on it.
+  // The sessions lent to the receiver's handoff send while this process waits on it.
   fn handing(&self) -> std::sync::MutexGuard<'_, HashSet<SessionId>> {
     self.handing.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
-  // A session lent to the receiver's handoff no longer: the turns its handoff turns displaced take it back.
+  // A session lent to the receiver's handoff no longer: the sends its handoff sends displaced take it back.
   fn lent_back(&self, session: &SessionId) {
     self.handing().remove(session);
 
@@ -2073,29 +2042,18 @@ impl HerdrSessions {
     }
   }
 
-  // The turns a handoff turn displaced, put back once the session is lent no longer.
+  // The sends a handoff send displaced, put back once the session is lent no longer.
   fn parked(&self) -> std::sync::MutexGuard<'_, HashMap<SessionId, Vec<Running>>> {
     self.parked.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
-  // The id the next turn begun is given: the time it began, past every id given before it.
-  fn next_turn(&self) -> i64 {
-    let at = now_ms();
-    let last = self
-      .turns
-      .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |last| Some(at.max(last + 1)))
-      .unwrap_or(0);
-
-    at.max(last + 1)
-  }
-
-  // Whether a session carries a turn now.
-  fn in_turn(&self, session: &SessionId) -> bool {
+  // Whether a session carries a run now.
+  fn in_send(&self, session: &SessionId) -> bool {
     self.going().get(session).is_some_and(|runs| !runs.is_empty())
   }
 
-  /// The run the turn a session carries now goes out as, none while it carries no turn.
-  pub fn turn_run(&self, session: &SessionId) -> Option<String> {
+  /// The run a session carries now, none while it carries none.
+  pub fn session_run(&self, session: &SessionId) -> Option<String> {
     self
       .going()
       .get(session)
@@ -2103,9 +2061,9 @@ impl HerdrSessions {
       .map(|running| running.run.clone())
   }
 
-  // The run of a turn the session carries besides the one `except_run` names, none while it carries no other
-  // turn: what a replacement asked by the turn going in the session itself is judged against.
-  fn turn_run_apart_from(&self, session: &SessionId, except_run: Option<&str>) -> Option<String> {
+  // The run a session carries besides the one `except_run` names, none while it carries no other
+  // run: what a replacement asked by the run going in the session itself is judged against.
+  fn run_apart_from(&self, session: &SessionId, except_run: Option<&str>) -> Option<String> {
     self
       .going()
       .get(session)
@@ -2116,30 +2074,30 @@ impl HerdrSessions {
       .map(str::to_owned)
   }
 
-  /// The turn a session carries now: its id and the run it goes out as, none while it carries no turn.
-  pub fn turn_going(&self, session: &SessionId) -> Option<(i64, String)> {
+  /// The run a session carries now, none while it carries no run.
+  pub fn run_going(&self, session: &SessionId) -> Option<String> {
     self
       .going()
       .get(session)
       .and_then(|runs| runs.first())
-      .map(|running| (running.turn, running.run.clone()))
+      .map(|running| running.run.clone())
   }
 
-  // The turn of this id going in the session; a turn that lent its session to the receiver's handoff stands
+  // The run of this name going in the session; a run that lent its session to the receiver's handoff stands
   // parked while it waits, and is found there too.
-  fn running_turn(&self, session: &SessionId, turn: i64) -> Result<Running, Fault> {
+  fn running_run(&self, session: &SessionId, run: &str) -> Result<Running, Fault> {
     let mut runs = self.going().get(session).cloned().unwrap_or_default();
 
     runs.extend(self.parked().get(session).cloned().unwrap_or_default());
 
     runs
       .into_iter()
-      .find(|running| running.turn == turn)
-      .ok_or_else(|| fault(FaultKind::UnknownTurn, format!("no turn {turn} is going in {session}")))
+      .find(|running| running.run == run)
+      .ok_or_else(|| fault(FaultKind::NoRun, format!("no run {run} is going in {session}")))
   }
 
   // Whether a stop stands over the run's own name that no other cause explains: not one this backend put to it, nor
-  // one a card taken put there. A turn that ended with no answer on such a stop was stopped, and is not a failure its
+  // one a card taken put there. A run that ended with no answer on such a stop was stopped, and is not a failure its
   // caller would send again (docs/agent-control.md, 「Stopping one from a shell」).
   async fn stopped_by_name(&self, run: &str) -> bool {
     let interrupted =
@@ -2150,11 +2108,11 @@ impl HerdrSessions {
       && crate::door::execution::cancelled(&self.ground().db, &[run]).await.unwrap_or(false)
   }
 
-  // A stop stood over a turn's run, which the turn reads wherever it stands.
-  async fn stop_turn(&self, running: &Running) -> Result<(), Fault> {
+  // A stop stood over a run, which it reads wherever it stands.
+  async fn stop_send(&self, running: &Running) -> Result<(), Fault> {
     let stops = crate::queue::stops::Stops::of(self.ground(), None);
 
-    // Named before the stop is written, so a turn that ends while it is written still takes it back.
+    // Named before the stop is written, so a run that ends while it is written still takes it back.
     self
       .interrupted
       .lock()
@@ -2164,11 +2122,33 @@ impl HerdrSessions {
     Ok(())
   }
 
-  /// A role session ended under whatever turn it carries, as giving back the slot it is bound to ends it
-  /// (docs/role-slots.md, 「The line」): each turn running in it cut, ending `stopped` with the reason given,
+  // The current run, or why nothing can act on the session: unknown session, ended run, or no run going.
+  // A run that lent its session to the receiver's handoff stands parked while it waits, and is found there too.
+  async fn current_run(&self, session: &SessionId) -> Result<Running, Fault> {
+    if let Some(running) = self.going().get(session).and_then(|runs| runs.first()).cloned() {
+      return Ok(running);
+    }
+
+    if let Some(running) = self.parked().get(session).and_then(|runs| runs.first()).cloned() {
+      return Ok(running);
+    }
+
+    if self.outputs.read(session).is_some_and(|output| !output.running) {
+      return Err(fault(FaultKind::RunEnded, format!("{session} has ended its run")));
+    }
+
+    let (agent, scope) = self.scope_held(session)?;
+
+    let _ = self.admitted(&agent, &scope).await?;
+
+    Err(fault(FaultKind::NoRun, format!("no run is going in {session}")))
+  }
+
+  /// A role session ended under whatever run it carries, as giving back the slot it is bound to ends it
+  /// (docs/role-slots.md, 「The line」): each run in it cut, ending `stopped` with the reason given,
   /// waited for until it has ended — on its end, never on a span — and the session then ended.
-  pub async fn end_under_turns(&self, session: &SessionId, reason: &str) -> Result<(), Fault> {
-    let mut ended = self.ground().events.subscribe::<TurnEnded>();
+  pub async fn end_under_runs(&self, session: &SessionId, reason: &str) -> Result<(), Fault> {
+    let mut ended = self.ground().events.subscribe::<SessionChanged>();
 
     loop {
       let runs = self.going().get(session).cloned().unwrap_or_default();
@@ -2184,19 +2164,23 @@ impl HerdrSessions {
           .unwrap_or_else(|poisoned| poisoned.into_inner())
           .insert(running.run.clone(), reason.to_owned());
 
-        // The slot given back is the session's end, so its turns are stopped, never only cut; no job's
+        // The slot given back is the session's end, so its runs are stopped, never only cut; no job's
         // session is bound to a slot this way (job_end.rs).
-        match self.running_turn(session, running.turn) {
-          Ok(running) => self.stop_turn(&running).await?,
-          // A turn that ended between the read and the cut is no longer there to cut.
-          Err(fault) if fault.kind == FaultKind::UnknownTurn => {}
+        match self.running_run(session, &running.run) {
+          Ok(running) => self.stop_send(&running).await?,
+          // A run that ended between the read and the cut is no longer there to cut.
+          Err(fault) if fault.kind == FaultKind::NoRun => {}
           Err(fault) => return Err(fault),
         }
       }
 
-      while self.in_turn(session) {
-        if ended.next().await.is_none() {
-          return Err(fault(FaultKind::Busy, format!("{session} is in a turn whose end cannot be heard")));
+      while self.in_send(session) {
+        match ended.next().await {
+          Some(change) if change.session == session.0 && change.end.is_some() => {}
+          Some(_) => continue,
+          None => {
+            return Err(fault(FaultKind::Busy, format!("{session} is in a run whose end cannot be heard")));
+          }
         }
       }
     }
@@ -2204,7 +2188,7 @@ impl HerdrSessions {
     self.end(session).await
   }
 
-  // A run let go of its session's turns as it ends, and the words pushed into it with it.
+  // A run let go of its session's runs as it ends, and the words pushed into it with it.
   fn ended(&self, session: &SessionId, run: &str) {
     aside::forget(run);
     self.showing().remove(session);
@@ -2217,23 +2201,23 @@ impl HerdrSessions {
     if let Some(runs) = going.get_mut(session)
       && let Some(at) = runs.iter().position(|going| going.run == run)
     {
-      let ended = runs.remove(at);
+      runs.remove(at);
 
-      self.outputs.ended(session, ended.turn);
+      self.outputs.ended(session);
     }
 
-    // A turn that lent its session ended while a turn of the receiver's handoff still goes: it leaves the parked
-    // turns too, so the handoff turn's end hands back nothing of it to hold the session busy.
+    // A run that lent its session ended while a run of the receiver's handoff still goes: it leaves the parked
+    // runs too, so the handoff run's end hands back nothing of it to hold the session busy.
     if let Some(parked) = self.parked().get_mut(session)
       && let Some(at) = parked.iter().position(|going| going.run == run)
     {
-      let ended = parked.remove(at);
+      parked.remove(at);
 
-      self.outputs.ended(session, ended.turn);
+      self.outputs.ended(session);
     }
 
-    // A turn of the receiver's handoff ended while the session is still lent: the turn that lent it waits on,
-    // since the receiver may send another. Lent no longer, the waiting turn takes the session back.
+    // A run of the receiver's handoff ended while the session is still lent: the run that lent it waits on,
+    // since the receiver may send another. Lent no longer, the waiting run takes the session back.
     if !lending && let Some(parked) = self.parked().remove(session) {
       going.entry(session.clone()).or_default().extend(parked);
     }
@@ -2291,7 +2275,7 @@ impl HerdrSessions {
   }
 
   // The agent a session's scope stands on, where it stands on one; a thrown-away session stands on the
-  // name its turns run under, which is no agent's row.
+  // name its sends run under, which is no agent's row.
   async fn admitted(&self, agent: &str, scope: &Scope) -> Result<Option<AgentRow>, Fault> {
     match scope {
       // A role's run goes out on whichever provider its slot or its caller names, each a provider this build
@@ -2346,9 +2330,9 @@ impl HerdrSessions {
     Ok(())
   }
 
-  // The supervisor's session in the room its turn goes on in: the one it holds, or a new generation where it
+  // The supervisor's session in the room its send goes on in: the one it holds, or a new generation where it
   // holds none, where the harness session it holds was opened on another provider or model or stands on a
-  // place its registration no longer has, or where a generation that kept turns holds no harness session.
+  // place its registration no longer has.
   async fn room_session(
     &self,
     agent: &str,
@@ -2365,19 +2349,12 @@ impl HerdrSessions {
       None => false,
       Some(harness) => harness_moved(ground, harness, provider, model).await,
     };
-    let unresumable =
-      held.harness.is_none() && sessions::keeps_turns(db, agent, chat_id, held.generation).await?;
-
-    if moved || unresumable {
-      sessions::open_generation(db, agent, chat_id).await
-    } else {
-      Ok(held)
-    }
+    if moved { sessions::open_generation(db, agent, chat_id).await } else { Ok(held) }
   }
 
-  // The handoff asked for where a chat-line turn is about to open a fresh session in place of one the agent
-  // had, and what came of it said in the turn's run log (docs/sessions.md, 「A restart hands the session
-  // over」); a turn that resumes its session asks nothing. One whose ask was not had leaves its session marked
+  // The handoff asked for where a chat-line send is about to open a fresh session in place of one the agent
+  // had, and what came of it said in the send's run log (docs/sessions.md, 「A restart hands the session
+  // over」); a send that resumes its session asks nothing. One whose ask was not had leaves its session marked
   // so, for the receiver to open the fresh one on its transcript, unless the reset it carries out is clean. A
   // session gone with no program left to ask is told to the receiver all the same, so its room shows the line.
   async fn handed_off(
@@ -2407,8 +2384,8 @@ impl HerdrSessions {
 
     let session = SessionId(key.clone());
 
-    // A turn the receiver's handoff sends on the session lent to it is that handoff's own: it asks for none,
-    // since the receiver lines an ask up behind the one under way, which waits on this very turn.
+    // A send the receiver's handoff sends on the session lent to it is that handoff's own: it asks for none,
+    // since the receiver lines an ask up behind the one under way, which waits on this very send.
     if self.handing().contains(&session) {
       log.write(&ground.db, Line::note(SUPERVISOR_RUNNER.log.handoff_inside.clone())).await;
       return;
@@ -2427,9 +2404,9 @@ impl HerdrSessions {
     }
 
     // Asks for the same session are paced, never skipped: one sooner than the pace after the last waits out the
-    // rest of it and is then made, so a turn that keeps failing does not leave the room in a handoff loop and no
+    // rest of it and is then made, so a send that keeps failing does not leave the room in a handoff loop and no
     // replacement lets a session go without asking (docs/sessions.md, 「A restart hands the session over」).
-    let key = format!("{}{agent}:0", crate::supervisor_turn::replacement::ASKED_PREFIX);
+    let key = format!("{}{agent}:0", crate::supervisor_run::replacement::ASKED_PREFIX);
     let pace = i64::try_from(self.handoff_pace.load(Ordering::Relaxed)).unwrap_or(i64::MAX);
     let asked_at = crate::queue::settings::get(&ground.db, &key)
       .await
@@ -2452,12 +2429,12 @@ impl HerdrSessions {
 
     let _ = crate::queue::settings::set(&ground.db, &key, &now_ms().to_string()).await;
 
-    // The handoff a supervisor's one session across rooms is asked for is one more turn of that same session,
-    // so the session is lent to it while this turn waits: the receiver finds the session by the state agency
-    // answers for it, and that turn would otherwise be refused as a second turn of the session.
+    // The handoff a supervisor's one session across rooms is asked for is one more send of that same session,
+    // so the session is lent to it while this send waits: the receiver finds the session by the state agency
+    // answers for it, and that send would otherwise be refused as a second send of the session.
     self.handing().insert(session.clone());
 
-    // A stop asked of the waiting turn ends the wait; the turn then ends stopped, as its run reads the stop.
+    // A stop asked of the waiting send ends the wait; the send then ends stopped, as its run reads the stop.
     let handed = tokio::select! {
       handed = crate::handoff::asked(ground.vars(), agent, asking) => handed,
       () = stop_asked(ground, log.run()) => {
@@ -2471,21 +2448,21 @@ impl HerdrSessions {
 
     if matches!(handed, crate::handoff::Handed::Failed(_))
       && !asking.clean
-      && let Err(why) = crate::supervisor_turn::replacement::lose(&ground.db, agent).await
+      && let Err(why) = crate::supervisor_run::replacement::lose(&ground.db, agent).await
     {
       eprintln!("{agent}: the handoff it lost was not written down: {}", why.detail);
     }
   }
 
-  // One turn of a supervisor in a room, carried by its resident program on its room's session; `room` says which
-  // room and whether the turn's session names it as one keeping a program of its own.
-  async fn room_turn(
+  // One send of a supervisor in a room, carried by its resident program on its room's session; `room` says which
+  // room and whether the send's session names it as one keeping a program of its own.
+  async fn room_send(
     &self,
     agent: &str,
     room: InRoom,
     run: &str,
     prompt: &str,
-    context: &TurnContext,
+    context: &SendContext,
     shown: OutputWatch<'_>,
   ) -> Result<Came, Fault> {
     let InRoom { chat_id, own } = room;
@@ -2503,13 +2480,13 @@ impl HerdrSessions {
     let began = context.began.unwrap_or_else(now_ms);
 
     // A handover the room's session owes, or one a reset or a road moved under it calls for, is made before
-    // anything is opened, so the turn opens on its note (docs/supervisors.md, 「A session in each room」).
+    // anything is opened, so the send opens on its note (docs/supervisors.md, 「A session in each room」).
     self.room_replaced_ahead(agent, chat_id, provider, &model).await;
 
-    // The place the room's turns stand in: the supervisor's main place, or the room's own where it keeps a program
+    // The place the room's sends stand in: the supervisor's main place, or the room's own where it keeps a program
     // of its own; a room that moved between the two takes its session along (docs/supervisors.md, 「A room with
     // a program of its own」).
-    let place = crate::supervisor_turn::own_rooms::moved_to(ground, agent, chat_id, own).await;
+    let place = crate::supervisor_run::own_rooms::moved_to(ground, agent, chat_id, own).await;
     let scope = if own { Scope::OwnRoom(chat_id.to_string()) } else { Scope::Room(chat_id.to_string()) };
 
     let hold = &self.places.kept.reset;
@@ -2547,14 +2524,14 @@ impl HerdrSessions {
       .room_session(agent, chat_id, provider, &model)
       .await
       .map_err(|why| fault(FaultKind::Refused, detail(why)))?;
-    crate::supervisor_turn::own_rooms::mark(&db, agent, chat_id, own)
+    crate::supervisor_run::own_rooms::mark(&db, agent, chat_id, own)
       .await
       .map_err(store_fault)?;
     let limits = &SUPERVISOR_RUNNER.limits;
-    let guarded = provider.declared().resident.as_ref().is_some_and(|resident| resident.turn_limits);
+    let guarded = provider.declared().resident.as_ref().is_some_and(|resident| resident.send_limits);
 
-    // A room session carried over its net by a turn that never ended opens a fresh generation rather
-    // than judging every new turn over the net at once.
+    // A room session carried over its net by a send that never ended opens a fresh generation rather
+    // than judging every new send over the net at once.
     if guarded && session.spent.calls >= limits.calls {
       session = sessions::open_generation(&db, agent, chat_id).await.map_err(store_fault)?;
       log.write(&db, Line::note(SUPERVISOR_RUNNER.log.cleared.clone())).await;
@@ -2566,8 +2543,8 @@ impl HerdrSessions {
     drop(keeping);
 
     if moved {
-      // The documents the session's prompt is composed from moved: this turn goes on in the session as it
-      // stands, sent the prompt as it now is, and the handover is owed, made once the turn has ended
+      // The documents the session's prompt is composed from moved: this send goes on in the session as it
+      // stands, sent the prompt as it now is, and the handover is owed, made once the send has ended
       // (docs/supervisors.md, 「A session in each room」; docs/sessions.md, 「Session replacement」).
       let due = Due {
         provider,
@@ -2580,9 +2557,9 @@ impl HerdrSessions {
         why: Why::Documents,
       };
 
-      let owed = crate::supervisor_turn::replacement::RoomOwed::of(&pinned.speaker, &due);
+      let owed = crate::supervisor_run::replacement::RoomOwed::of(&pinned.speaker, &due);
 
-      if let Err(why) = crate::supervisor_turn::replacement::owe_room(&db, agent, chat_id, &owed).await {
+      if let Err(why) = crate::supervisor_run::replacement::owe_room(&db, agent, chat_id, &owed).await {
         eprintln!(
           "supervisor {agent} in chat {chat_id}: the handover owed was not written down: {}",
           why.detail
@@ -2610,7 +2587,7 @@ impl HerdrSessions {
       }
     }
 
-    // A session opened by a handoff begins with the note its last generation wrote, ahead of the turn's
+    // A session opened by a handoff begins with the note its last generation wrote, ahead of the send's
     // words.
     let prompt = match (&session.harness, &session.handoff) {
       (None, Some(note)) => format!("{note}\n\n{prompt}"),
@@ -2658,7 +2635,7 @@ impl HerdrSessions {
       )
       .await;
 
-    // A session its harness no longer holds or cannot continue is let go, and the turn is asked again once
+    // A session its harness no longer holds or cannot continue is let go, and the send is asked again once
     // on a fresh one.
     if let Err(NoAnswer::Failed(said)) = &asked
       && session.harness.is_some()
@@ -2744,19 +2721,9 @@ impl HerdrSessions {
       reply.context_ratio,
     ));
     self.record_usage(agent, &reply, run).await;
-    sessions::record_turn(
+    sessions::record_answer(
       &db,
       &session,
-      &[
-        Kept {
-          role: "user",
-          text: &prompt,
-        },
-        Kept {
-          role: "assistant",
-          text: &reply.text,
-        },
-      ],
       Some(&Harness {
         id: reply.session_id.clone(),
         road: harness_road(provider.name(), &model),
@@ -2778,7 +2745,7 @@ impl HerdrSessions {
       )
       .await;
 
-    // A turn whose context reached its fold ratio hands its session over before the next one, where its
+    // A send whose context reached its fold ratio hands its session over before the next one, where its
     // provider declares the handoff (docs/supervisors.md, 「Its limit」).
     let hands_off = provider
       .declared()
@@ -2820,7 +2787,7 @@ impl HerdrSessions {
     generation: &IndexMap<String, Value>,
     guarded: bool,
     began: i64,
-    context: &TurnContext,
+    context: &SendContext,
     shown: OutputWatch<'_>,
   ) -> Result<(Reply, Option<String>), NoAnswer> {
     let ground = self.ground();
@@ -2834,10 +2801,10 @@ impl HerdrSessions {
       .as_ref()
       .map(|harness| (harness.id.as_str(), harness.placement.as_deref()));
     let run = log.run().to_owned();
-    // A turn that resumes no session opens one under an id chosen here, so its card is asked under the work
-    // key the session's later turns ask under and they go back to the node that holds its prefix.
+    // A send that resumes no session opens one under an id chosen here, so its card is asked under the work
+    // key the session's later sends ask under and they go back to the node that holds its prefix.
     let opens = uuid::Uuid::new_v4().to_string();
-    // A registration whose engine the arbiter stands is asked a card first, held for the turn and given
+    // A registration whose engine the arbiter stands is asked a card first, held for the send and given
     // back at its end (docs/own-llm.md, 「An engine the arbiter stands」).
     let card = crate::cards::hold_for_model(
       ground,
@@ -2850,12 +2817,12 @@ impl HerdrSessions {
     )
     .await
     .map_err(|refused| NoAnswer::Failed(refused.detail))?;
-    let watching = card.as_ref().map(|card| crate::cards::watch_turn(ground, card, &run));
+    let watching = card.as_ref().map(|card| crate::cards::watch_run(ground, card, &run));
     let turned = async {
       let composed = compose(
         ground,
         &ground.machine(),
-        &SupervisorTurn {
+        &SupervisorSend {
           agent: &speaker.name,
           place,
           chat_id: session.chat_id,
@@ -2882,7 +2849,7 @@ impl HerdrSessions {
         chat_id: session.chat_id,
         carried: session.spent,
       };
-      let reply = run_turn(
+      let reply = run_send(
         ground,
         place,
         crate::lines::chat::LINE,
@@ -2892,7 +2859,7 @@ impl HerdrSessions {
         log,
         guarded,
         Some(&tally),
-        Some(turn_bound(&SUPERVISOR_RUNNER.limits)),
+        Some(send_bound(&SUPERVISOR_RUNNER.limits)),
         Some(shown),
       )
       .await?;
@@ -2912,15 +2879,15 @@ impl HerdrSessions {
     turned
   }
 
-  // One turn of an agent across rooms, carried by its resident program on the chat line around the room
+  // One send of an agent across rooms, carried by its resident program on the chat line around the room
   // block, the road and the base persona, on the one session its row keeps; a session
-  // its harness no longer holds is let go, and the turn asked again once on a fresh one.
-  async fn agent_turn(
+  // its harness no longer holds is let go, and the send asked again once on a fresh one.
+  async fn agent_send(
     &self,
     lane: Lane<'_>,
     run: &str,
     prompt: &str,
-    context: &TurnContext,
+    context: &SendContext,
     shown: OutputWatch<'_>,
     handoff: bool,
   ) -> Result<Came, Fault> {
@@ -2931,7 +2898,7 @@ impl HerdrSessions {
     let Some(room) = &context.room else {
       return Err(fault(
         FaultKind::Refused,
-        format!("{agent}: a turn across rooms names the room it answers"),
+        format!("{agent}: a send across rooms names the room it answers"),
       ));
     };
     let began = context.began.unwrap_or_else(now_ms);
@@ -2942,17 +2909,17 @@ impl HerdrSessions {
       chat_id: Some(room.chat_id),
       job_id: None,
     });
-    // A replacement of the session being made outside any turn is waited for, and the turn opens on what it
+    // A replacement of the session being made outside any send is waited for, and the send opens on what it
     // leaves (docs/sessions.md, 「Session replacement」).
     if !handoff {
       self.wait_replaced(&lane.session()).await;
 
-      // A replacement the lane owes that no other turn holds — its road moved while this turn was still to
-      // come — is made before the turn goes out, so the turn stands its program on the road the row names now
-      // and what the receiver queued behind it is consumed rather than sent back pending. The turn's own
+      // A replacement the lane owes that no other send holds — its road moved while this send was still to
+      // come — is made before the send goes out, so the send stands its program on the road the row names now
+      // and what the receiver queued behind it is consumed rather than sent back pending. The send's own
       // standing in the session holds nothing back: the handoff the replacement asks is lined up ahead of it
-      // by the same `handing` and `parked` device that orders a receiver's handoff turn against a waiting one.
-      if crate::supervisor_turn::replacement::owed(&db, &lane.session())
+      // by the same `handing` and `parked` device that orders a receiver's handoff send against a waiting one.
+      if crate::supervisor_run::replacement::owed(&db, &lane.session())
         .await
         .ok()
         .flatten()
@@ -2974,13 +2941,13 @@ impl HerdrSessions {
     } else {
       None
     };
-    // A turn of the receiver's handoff goes out on the road the session last answered on where the row now names
+    // A send of the receiver's handoff goes out on the road the session last answered on where the row now names
     // another, so the program holding the session writes the note (docs/sessions.md, 「A restart hands the session
     // over」).
     let handoff_road = if handoff { answered_road(&db, lane).await } else { None };
     let handoff_model = handoff_road.as_ref().map(|road| road.model.as_str());
 
-    // A reset the owner asked of the supervisor's one session closes it before this turn opens a new one,
+    // A reset the owner asked of the supervisor's one session closes it before this send opens a new one,
     // and the session is asked for its handoff while agency still names it, as before any fresh session
     // replaces one the agent had (docs/session-resets.md, 「Who holds a session」).
     let waiting = if handoff {
@@ -2990,7 +2957,7 @@ impl HerdrSessions {
     };
 
     if let Some(reset) = waiting {
-      // The room the turn answers is the round under way the receiver tells the reset in, so the ask names none:
+      // The room the send answers is the round under way the receiver tells the reset in, so the ask names none:
       // a room named here is a room's own session, which is not asked.
       let asking = Asking {
         reason: &HANDOFF.reasons.reset,
@@ -3014,9 +2981,9 @@ impl HerdrSessions {
     }
 
     let started = Instant::now();
-    // The turn goes out on the supervisor's one road: on a provider other than Claude Code its program carries
-    // the turn, and Claude Code's session stays as it stands; on Claude Code its own session carries it. The run
-    // is the chat line's (docs/cache-fallback.md, 「A supervisor's turn on a road other than Claude Code」).
+    // The send goes out on the supervisor's one road: on a provider other than Claude Code its program carries
+    // the send, and Claude Code's session stays as it stands; on Claude Code its own session carries it. The run
+    // is the chat line's (docs/cache-fallback.md, 「A supervisor's send on a road other than Claude Code」).
     let line_run = match crate::lines::chat::chat_run(
       ground,
       &ground.machine(),
@@ -3031,15 +2998,15 @@ impl HerdrSessions {
     };
     let hash = line_run.system_hash.clone();
     let recorded = lane.system_hash(&db).await.map_err(store_fault)?;
-    // The receiver's handoff turn is one more turn of the session whose prompt moved: it reads the prompt the
+    // The receiver's handoff send is one more send of the session whose prompt moved: it reads the prompt the
     // session holds, so it is no second move.
     let moved = !handoff && sessions::prompt_moved(held.is_some(), recorded.as_deref(), &hash);
 
     if moved {
-      // The documents the prompt is composed from moved under a session the agent already had: this turn goes
-      // on in that session, sent the prompt as it now is, and the replacement is owed, made once the turn has
+      // The documents the prompt is composed from moved under a session the agent already had: this send goes
+      // on in that session, sent the prompt as it now is, and the replacement is owed, made once the send has
       // ended and the agent is quiet (docs/sessions.md, 「Session replacement」).
-      crate::supervisor_turn::replacement::owe(&db, &lane.session(), &HANDOFF.reasons.moved)
+      crate::supervisor_run::replacement::owe(&db, &lane.session(), &HANDOFF.reasons.moved)
         .await
         .map_err(store_fault)?;
       log.write(&db, Line::note(SUPERVISOR_RUNNER.log.system_moved_owed.clone())).await;
@@ -3048,7 +3015,7 @@ impl HerdrSessions {
     lane.mark_system(&db, &hash).await.map_err(store_fault)?;
 
     let asked = match crate::on_heap(|| {
-      road_turn(
+      road_send(
         ground,
         &mut log,
         &line_run,
@@ -3103,7 +3070,7 @@ impl HerdrSessions {
           && claude_held.is_some()
           && lost_session(said)
         {
-          // The session the turn could not resume is asked for its handoff while agency still names it,
+          // The session the send could not resume is asked for its handoff while agency still names it,
           // then let go.
           crate::on_heap(|| {
             self.handed_off(
@@ -3202,48 +3169,48 @@ impl HerdrSessions {
     Ok(Came::answered(&reply))
   }
 
-  // One turn of a supervisor of the agent scope in a room that keeps a program of its own: the shape of its one
+  // One send of a supervisor of the agent scope in a room that keeps a program of its own: the shape of its one
   // session across rooms, on a session of that room alone (docs/supervisors.md, 「A room with a program of its
   // own」).
-  async fn own_room_turn(
+  async fn own_room_send(
     &self,
     agent: &str,
     chat_id: i64,
     run: &str,
     prompt: &str,
-    context: &TurnContext,
+    context: &SendContext,
     shown: OutputWatch<'_>,
   ) -> Result<Came, Fault> {
     let lent = self.handing().contains(&SessionId(Lane::Own { agent, chat_id }.session()));
 
-    self.agent_turn(Lane::Own { agent, chat_id }, run, prompt, context, shown, lent).await
+    self.agent_send(Lane::Own { agent, chat_id }, run, prompt, context, shown, lent).await
   }
 
-  // One turn of a conversation the caller opened, on the provider and model its scope names: the chat
+  // One send of a conversation the caller opened, on the provider and model its scope names: the chat
   // line on Claude Code, with the agent's own documents and thinking, or the stand-in road the provider
-  // declares. The session the last answered turn left is resumed where the road keeps one, and one the
-  // program no longer holds is let go and the turn asked again on a fresh one.
-  async fn conversation_turn(
+  // declares. The session the last answered send left is resumed where the road keeps one, and one the
+  // program no longer holds is let go and the send asked again on a fresh one.
+  async fn conversation_send(
     &self,
-    turn: &Turn,
+    send: &Send,
     agent: &str,
     conversation: &Conversation,
     run: &str,
     shown: OutputWatch<'_>,
   ) -> Result<Came, Fault> {
     let ground = self.ground();
-    let began = turn.context.began.unwrap_or_else(now_ms);
-    let room = turn.context.room.clone().unwrap_or(RoomBlock {
+    let began = send.context.began.unwrap_or_else(now_ms);
+    let room = send.context.room.clone().unwrap_or(RoomBlock {
       chat_id: 0,
       text: String::new(),
       mark: String::new(),
     });
-    let held = self.held_harness(&turn.session);
+    let held = self.held_harness(&send.session);
     let launch = launch_on(
       agent,
       agent,
       &room,
-      &turn.context,
+      &send.context,
       held.clone(),
       Some(&conversation.model),
       Some(&conversation.cwd),
@@ -3257,7 +3224,7 @@ impl HerdrSessions {
     });
     let started = Instant::now();
     let mut asked = self
-      .conversation_asked(&mut log, agent, &launch, conversation, turn, began, shown)
+      .conversation_asked(&mut log, agent, &launch, conversation, send, began, shown)
       .await;
 
     if let Err(NoAnswer::Failed(said)) = &asked
@@ -3268,12 +3235,12 @@ impl HerdrSessions {
         agent,
         agent,
         &room,
-        &turn.context,
+        &send.context,
         None,
         Some(&conversation.model),
         Some(&conversation.cwd),
       );
-      asked = self.conversation_asked(&mut log, agent, &fresh, conversation, turn, began, shown).await;
+      asked = self.conversation_asked(&mut log, agent, &fresh, conversation, send, began, shown).await;
     }
 
     let reply = match asked {
@@ -3319,7 +3286,7 @@ impl HerdrSessions {
       reply.context_ratio,
     ));
     self.record_usage(agent, &reply, run).await;
-    self.keep_conversation_harness(&turn.session, &conversation.provider, &reply);
+    self.keep_conversation_harness(&send.session, &conversation.provider, &reply);
     log
       .write(
         &ground.db,
@@ -3335,12 +3302,12 @@ impl HerdrSessions {
     Ok(Came::answered(&reply))
   }
 
-  // One gate's turn of a conversation: the gate's instructions as the program's whole system prompt, on the
+  // One gate's send of a conversation: the gate's instructions as the program's whole system prompt, on the
   // model and effort its mapping names, with no tools, no MCP server and the thinking the gate asks for.
   #[allow(clippy::too_many_arguments)]
-  async fn gate_turn(
+  async fn gate_send(
     &self,
-    turn: &Turn,
+    send: &Send,
     agent: &str,
     provider: &str,
     cwd: &str,
@@ -3350,18 +3317,18 @@ impl HerdrSessions {
   ) -> Result<Came, Fault> {
     let ground = self.ground();
     let machine = ground.machine();
-    let began = turn.context.began.unwrap_or_else(now_ms);
-    let chat_id = turn.context.room.as_ref().map_or(0, |room| room.chat_id);
+    let began = send.context.began.unwrap_or_else(now_ms);
+    let chat_id = send.context.room.as_ref().map_or(0, |room| room.chat_id);
     let mut log = RunLog::new(Target {
       agent: agent.to_owned(),
       kind: AgentKind::Unnamed,
       run: run.to_owned(),
-      chat_id: turn.context.room.as_ref().map(|room| room.chat_id),
+      chat_id: send.context.room.as_ref().map(|room| room.chat_id),
       job_id: None,
     });
-    let mut prepared = gate_run(ground, agent, gate, &turn.prompt, cwd)
+    let mut prepared = gate_run(ground, agent, gate, &send.prompt, cwd)
       .map_err(|refused| fault(FaultKind::Refused, refused.detail))?;
-    // On a road whose program carries its own turns the turn stands in a place kept for its program
+    // On a road whose program carries its own sends the send stands in a place kept for its program
     // (docs/agent-control.md, 「A gate's places」), its run's records staying the agent's.
     let seat = if provider != CHAT_PROVIDER && crate::chat_stand_in::inbox_declared(provider) {
       let program = gate_places::Asked {
@@ -3384,14 +3351,14 @@ impl HerdrSessions {
     let started = Instant::now();
     let asked = if provider == CHAT_PROVIDER {
       let composed =
-        compose_prepared(ground, &machine, &prepared, &turn.prompt, run, &turn.context.answers, began)
+        compose_prepared(ground, &machine, &prepared, &send.prompt, run, &send.context.answers, began)
           .await;
 
       match composed {
         Ok(composed) => {
-          log.launched(&ground.db, Some(&composed.system_path), &turn.prompt, &[]).await;
+          log.launched(&ground.db, Some(&composed.system_path), &send.prompt, &[]).await;
 
-          run_turn(
+          run_send(
             ground,
             agent,
             crate::lines::chat::LINE,
@@ -3409,12 +3376,12 @@ impl HerdrSessions {
         Err(refused) => Err(NoAnswer::Failed(refused.detail)),
       }
     } else {
-      crate::chat_stand_in::gate_turn_on(
+      crate::chat_stand_in::gate_send_on(
         ground,
         &mut log,
         &prepared,
         provider,
-        &turn.context.answers,
+        &send.context.answers,
         began,
         gate,
         Some(shown),
@@ -3498,7 +3465,7 @@ impl HerdrSessions {
     Ok(Came::answered(&reply))
   }
 
-  // One turn of a conversation on the road its launch names: Claude Code's chat line on the deployment's
+  // One send of a conversation on the road its launch names: Claude Code's chat line on the deployment's
   // own program, or the stand-in road the provider declares.
   #[allow(clippy::too_many_arguments)]
   async fn conversation_asked(
@@ -3507,41 +3474,41 @@ impl HerdrSessions {
     agent: &str,
     launch: &ChatLaunch<'_>,
     conversation: &Conversation,
-    turn: &Turn,
+    send: &Send,
     began: i64,
     shown: OutputWatch<'_>,
   ) -> Result<Reply, NoAnswer> {
     if conversation.provider == CHAT_PROVIDER {
       return self
-        .agent_run_launched(log, agent, launch, &turn.prompt, &turn.context.answers, began, shown)
+        .agent_run_launched(log, agent, launch, &send.prompt, &send.context.answers, began, shown)
         .await;
     }
 
-    crate::chat_stand_in::turn_on(
+    crate::chat_stand_in::send_on(
       self.ground(),
       log,
       launch,
       &conversation.provider,
       &conversation.model,
-      &turn.prompt,
-      &turn.context.answers,
+      &send.prompt,
+      &send.context.answers,
       began,
       Some(shown),
     )
     .await
   }
 
-  // The session a conversation's next turn on the provider named would resume, none where its road keeps
+  // The session a conversation's next send on the provider named would resume, none where its road keeps
   // none.
   fn held_harness(&self, session: &SessionId) -> Option<String> {
     self.conversations().get(session).and_then(|(_, held)| held.harness.clone())
   }
 
-  // The session a conversation's answered turn left, kept for its next turn where its road keeps one.
+  // The session a conversation's answered send left, kept for its next send where its road keeps one.
   fn keep_conversation_harness(&self, session: &SessionId, provider: &str, reply: &Reply) {
     let keeps = harness_providers::provider(provider)
       .and_then(|declared| declared.declared().resident.as_ref())
-      .is_some_and(|resident| resident.turns != policy::providers::Turns::Inbox);
+      .is_some_and(|resident| resident.sends != policy::providers::Sends::Inbox);
 
     if !keeps {
       return;
@@ -3558,7 +3525,7 @@ impl HerdrSessions {
     log: &mut RunLog,
     lane: Lane<'_>,
     room: &RoomBlock,
-    context: &TurnContext,
+    context: &SendContext,
     prompt: &str,
     resume: Option<String>,
     model: Option<&str>,
@@ -3572,7 +3539,7 @@ impl HerdrSessions {
       .await
   }
 
-  // One chat-line turn on the launch as it stands, which names the road its run goes out on.
+  // One chat-line send on the launch as it stands, which names the road its run goes out on.
   #[allow(clippy::too_many_arguments)]
   async fn agent_run_launched(
     &self,
@@ -3585,13 +3552,13 @@ impl HerdrSessions {
     shown: OutputWatch<'_>,
   ) -> Result<Reply, NoAnswer> {
     let ground = self.ground();
-    let composed = compose_turn(ground, &ground.machine(), launch, prompt, log, answers, began)
+    let composed = compose_send(ground, &ground.machine(), launch, prompt, log, answers, began)
       .await
       .map_err(|refused| NoAnswer::Failed(refused.detail))?;
 
     log.launched(&ground.db, Some(&composed.system_path), prompt, &[]).await;
 
-    run_turn(
+    run_send(
       ground,
       agent,
       crate::lines::chat::LINE,
@@ -3601,7 +3568,7 @@ impl HerdrSessions {
       log,
       false,
       None,
-      Some(turn_bound(&SUPERVISOR_RUNNER.limits)),
+      Some(send_bound(&SUPERVISOR_RUNNER.limits)),
       Some(shown),
     )
     .await
@@ -3643,75 +3610,74 @@ impl HerdrSessions {
     }
 
     let ground = self.ground();
-    let node = match crate::supervisor_turn::run::placed(ground, agent).await {
+    let node = match crate::supervisor_run::run::placed(ground, agent).await {
       Ok(placed) => placed.and_then(|(_, node)| node),
       Err(why) => {
-        eprintln!("{agent}: a turn's files were not laid, since its node does not read: {why:?}");
+        eprintln!("{agent}: a send's files were not laid, since its node does not read: {why:?}");
         None
       }
     };
 
-    crate::turn_files::laid(&ground.roots.data, node.as_deref(), words, files).await
+    crate::word_files::laid(&ground.roots.data, node.as_deref(), words, files).await
   }
 
-  // A turn's end published as `turn-ended`, before its send is answered with it.
-  // One turn sent into a session and carried to its end.
-  async fn sent(&self, mut turn: Turn) -> Result<TurnEnd, Fault> {
-    let (agent, scope) = self.scope_held(&turn.session)?;
+  // A send's end published as `session.changed`, before its send is answered with it.
+  // One send put into a session and carried to its end.
+  async fn sent(&self, mut send: Send) -> Result<SendEnd, Fault> {
+    let (agent, scope) = self.scope_held(&send.session)?;
 
     // There is no worker scope: a run in a repository is a role's session on its slot (docs/api.md,
     // 「sessions」).
     if matches!(scope, Scope::Worker) {
-      return Err(no_worker_scope(&turn.session));
+      return Err(no_worker_scope(&send.session));
     }
 
     let row = self.admitted(&agent, &scope).await?;
 
-    turn.prompt = self.files_laid(&agent, &scope, &turn.prompt, &turn.context.files).await;
+    send.prompt = self.files_laid(&agent, &scope, &send.prompt, &send.context.files).await;
 
     let at = now_ms();
     let room = match &scope {
       Scope::Room(room) | Scope::OwnRoom(room) => Some(room.clone()),
-      Scope::Agent => turn.context.room.as_ref().map(|room| room.chat_id.to_string()),
+      Scope::Agent => send.context.room.as_ref().map(|room| room.chat_id.to_string()),
       Scope::Worker | Scope::Apart(_) | Scope::Conversation(_) => None,
     };
 
-    // A job's turn goes out under the run name its runner gives it, on Claude Code alone; a thrown-away
+    // A job's send goes out under the run name its runner gives it, on Claude Code alone; a thrown-away
     // session carries nothing else.
     let work = match scope {
-      Scope::Worker | Scope::Apart(_) => turn.context.work.as_ref(),
+      Scope::Worker | Scope::Apart(_) => send.context.work.as_ref(),
       _ => None,
     };
 
-    // A gate's turn carries the gate's ask instead of work, and goes out on the gate road.
-    if matches!(scope, Scope::Apart(_)) && work.is_none() && turn.context.gate.is_none() {
+    // A gate's send carries the gate's ask instead of work, and goes out on the gate road.
+    if matches!(scope, Scope::Apart(_)) && work.is_none() && send.context.gate.is_none() {
       return Err(fault(
         FaultKind::Refused,
-        format!("{}: a thrown-away session's turn names its work parts", turn.session),
+        format!("{}: a thrown-away session's send names its work parts", send.session),
       ));
     }
 
-    if matches!(scope, Scope::Conversation(_)) && turn.context.work.is_some() {
+    if matches!(scope, Scope::Conversation(_)) && send.context.work.is_some() {
       return Err(fault(
         FaultKind::Refused,
-        format!("{}: a conversation's turn carries no work parts", turn.session),
+        format!("{}: a conversation's send carries no work parts", send.session),
       ));
     }
 
     let run = match (&room, work) {
       (_, Some(work)) => work.name.clone(),
       (Some(room), None) => {
-        fill_marks(&SUPERVISOR_RUNNER.runs.turn, &[("chat", room.as_str()), ("at", &at.to_string())])
+        format!("chat:{room}:{at}")
       }
-      (None, None) => format!("turn:{agent}:{at}"),
+      (None, None) => format!("send:{agent}:{at}"),
     };
 
     let room_id: Option<i64> = room.as_deref().and_then(|room| room.parse().ok());
-    let turn_id;
-    // A session its turn lent the receiver's handoff takes each turn the receiver sends for it, one at a
-    // time, for as long as the ask stands; the turn that lent it stands waiting and takes the session back
+    // A session its send lent the receiver's handoff takes each send the receiver sends for it, one at a
+    // time, for as long as the ask stands; the send that lent it stands waiting and takes the session back
     // once the ask is answered.
-    let lent = self.handing().contains(&turn.session);
+    let lent = self.handing().contains(&send.session);
 
     {
       let mut going = self.going();
@@ -3721,31 +3687,29 @@ impl HerdrSessions {
         return Err(fault(FaultKind::Busy, format!("the room {room} is being moved to another number")));
       }
 
-      let runs = going.entry(turn.session.clone()).or_default();
+      let runs = going.entry(send.session.clone()).or_default();
 
-      // Busy: a second turn of a session not lent, or of a lent one while a handoff turn of it still goes.
-      if !runs.is_empty() && (!lent || parked.contains_key(&turn.session)) {
-        return Err(fault(FaultKind::Busy, format!("{} is in a turn", turn.session)));
+      // Busy: a second send of a session not lent, or of a lent one while a handoff send of it still goes.
+      if !runs.is_empty() && (!lent || parked.contains_key(&send.session)) {
+        return Err(fault(FaultKind::Busy, format!("{} is in a run", send.session)));
       }
 
       if lent {
-        parked.entry(turn.session.clone()).or_default().extend(std::mem::take(runs));
+        parked.entry(send.session.clone()).or_default().extend(std::mem::take(runs));
       }
 
-      turn_id = self.next_turn();
       runs.push(Running {
-        turn: turn_id,
         run: run.clone(),
         room: room_id,
       });
     }
 
-    self.outputs.begun(&turn.session, turn_id, &run);
+    self.outputs.begun(&send.session, &run);
 
-    // A turn agency carries stands in the ledger from its start, wherever it is no job's and no gate's: a chat
-    // turn into a room, and a role session's turn under its title, in the room it names, under the name its log
+    // A send agency carries stands in the ledger from its start, wherever it is no job's and no gate's: a chat
+    // send into a room, and a role session's send under its title, in the room it names, under the name its log
     // lines are written under (docs/run-records.md, 「The run ledger」).
-    let carried = match (&room, work, &turn.context.gate, &turn.context.job) {
+    let carried = match (&room, work, &send.context.gate, &send.context.job) {
       (Some(room), None, None, _) => Some(CarriedRun {
         kind: AgentKind::Supervisor,
         unit: run.clone(),
@@ -3761,27 +3725,26 @@ impl HerdrSessions {
       _ => None,
     };
     let ledger = match carried {
-      Some(carried) => carried.open(self.ground(), &agent, &turn.context, at).await,
+      Some(carried) => carried.open(self.ground(), &agent, &send.context, at).await,
       None => None,
     };
 
     if !hears_words(work) {
-      self.deaf().insert(turn.session.clone());
+      self.deaf().insert(send.session.clone());
     }
 
-    // The turn is kept while it goes, so a server started after this one goes down hands its end back to
+    // The send is kept while it goes, so a server started after this one goes down hands its end back to
     // the caller (docs/sessions.md, 「A restart hands the session over」).
-    crate::turn_pickup::keep(
+    crate::run_pickup::keep(
       &self.ground().db,
-      &crate::turn_pickup::InFlight {
-        session: turn.session.0.clone(),
-        turn: turn_id,
+      &crate::run_pickup::InFlight {
+        session: send.session.0.clone(),
         run: run.clone(),
         agent: agent.clone(),
-        key: turn.context.key.clone(),
+        key: send.context.key.clone(),
         chat_id: room_id,
         ledger,
-        job: turn.context.job.as_ref().map(|job| job.job),
+        job: send.context.job.as_ref().map(|job| job.job),
         seat: match &scope {
           Scope::Apart(apart) => apart.seat.clone(),
           _ => None,
@@ -3792,31 +3755,31 @@ impl HerdrSessions {
     .await;
 
     // Carried by this process until its end, which closes it; the queue's pass leaves it to that end.
-    let _carrying = crate::turn_pickup::Carrying::of(&run);
+    let _carrying = crate::run_pickup::Carrying::of(&run);
 
-    self.ground().events.publish(TurnStarted {
-      session: turn.session.0.clone(),
+    self.ground().events.publish(SessionChanged {
+      session: send.session.0.clone(),
       run: run.clone(),
-      turn_id,
       at,
+      waiting: None,
+      end: None,
     });
 
     let shown = OutputWatch {
       outputs: &self.outputs,
-      session: &turn.session,
-      turn: turn_id,
+      session: &send.session,
     };
     let came = match (&scope, &row) {
-      (Scope::Apart(apart), _) => match (&turn.context.gate, work) {
+      (Scope::Apart(apart), _) => match (&send.context.gate, work) {
         (Some(gate), _) => {
-          crate::on_heap(|| self.gate_turn(&turn, &agent, &apart.provider, &apart.cwd, gate, &run, shown))
+          crate::on_heap(|| self.gate_send(&send, &agent, &apart.provider, &apart.cwd, gate, &run, shown))
             .await
         }
         (None, Some(work)) => {
           let db = &self.ground().db;
 
-          if turn.context.job.is_some() {
-            keep_worker_job(db, &agent, turn.context.job).await;
+          if send.context.job.is_some() {
+            keep_worker_job(db, &agent, send.context.job).await;
           }
 
           // The seat's home node stands over every other claim to where the run goes: the administrator placed
@@ -3824,10 +3787,10 @@ impl HerdrSessions {
           // home of its own goes the place-based road whatever its provider, so the link carries its place to
           // the node (docs/person-nodes.md, 「Which node is a person's」); a JOB without a home stands where its
           // worker does, whose checkout it works (docs/worker-slots.md, 「Names and places」). A node that
-          // cannot be read ends the turn refused, as any other turn refused once it began.
+          // cannot be read ends the send refused, as any other send refused once it began.
           // The seat the run goes out as: that of the slot its session was started on, or the one its start
           // named outright, a run that holds no slot (docs/role-agents.md, 「What a run reads off its agent」).
-          let seat = turn_seat(db, &turn.session, apart).await;
+          let seat = send_seat(db, &send.session, apart).await;
           let seated = match seat.as_ref().ok().cloned().flatten() {
             Some(name) => crate::role_agents::named(db, &name).await.ok().flatten(),
             None => None,
@@ -3864,7 +3827,7 @@ impl HerdrSessions {
 
             if let Some(home) = home.clone() {
               placed.node = Some(home);
-            } else if turn.context.job.is_some() {
+            } else if send.context.job.is_some() {
               placed = match crate::queue::workers::worker_row(db, &agent).await {
                 Ok(worker) => crate::person_nodes::RunPlaced {
                   account: None,
@@ -3884,19 +3847,19 @@ impl HerdrSessions {
             }
 
             match placed.node.is_none() && apart.provider == worker_session::PROVIDER {
-              true => crate::on_heap(|| self.carried(&turn, &agent, apart, work, turn_id)).await,
+              true => crate::on_heap(|| self.carried(&send, &agent, apart, work)).await,
               false => {
-                let began = turn.context.began.unwrap_or(at);
+                let began = send.context.began.unwrap_or(at);
 
                 crate::on_heap(|| {
                   self.apart_in_place(
-                    &turn.session,
+                    &send.session,
                     &agent,
                     apart,
                     work,
-                    &turn.prompt,
+                    &send.prompt,
                     began,
-                    turn.context.job,
+                    send.context.job,
                     placed,
                     shown,
                   )
@@ -3905,13 +3868,13 @@ impl HerdrSessions {
               }
             }
           });
-          // The turn runs as the seat of the slot its session was started on, whatever folder it works in
+          // The send runs as the seat of the slot its session was started on, whatever folder it works in
           // (docs/role-agents.md, 「What a run reads off its agent」), so a slot asked with no path still goes out
           // on its seat's account and node.
           let came = match (seat, &seated) {
-            (Ok(Some(seat)), Some(seated)) if turn.context.job.is_none() => {
+            (Ok(Some(seat)), Some(seated)) if send.context.job.is_none() => {
               let supplied =
-                seat_turn(self.ground(), seated, apart, &agent, &turn.session, &run, ledger, going);
+                seat_send(self.ground(), seated, apart, &agent, &send.session, &run, ledger, going);
 
               crate::role_agents::composed_as(seat, supplied).await
             }
@@ -3920,7 +3883,7 @@ impl HerdrSessions {
             (Err(why), _) => Err(fault(FaultKind::Refused, why.to_string())),
           };
 
-          if turn.context.job.is_some() {
+          if send.context.job.is_some() {
             keep_worker_job(db, &agent, None).await;
           }
 
@@ -3928,23 +3891,23 @@ impl HerdrSessions {
         }
         (None, None) => Err(apart_refused(&agent)),
       },
-      (Scope::Conversation(conversation), _) => match &turn.context.gate {
+      (Scope::Conversation(conversation), _) => match &send.context.gate {
         Some(gate) => {
           crate::on_heap(|| {
-            self.gate_turn(&turn, &agent, &conversation.provider, &conversation.cwd, gate, &run, shown)
+            self.gate_send(&send, &agent, &conversation.provider, &conversation.cwd, gate, &run, shown)
           })
           .await
         }
-        None => crate::on_heap(|| self.conversation_turn(&turn, &agent, conversation, &run, shown)).await,
+        None => crate::on_heap(|| self.conversation_send(&send, &agent, conversation, &run, shown)).await,
       },
-      (Scope::Worker, _) => Err(no_worker_scope(&turn.session)),
+      (Scope::Worker, _) => Err(no_worker_scope(&send.session)),
       (Scope::OwnRoom(room), _) if self.keeps_one(&agent).await => match room_number(room) {
         Ok(chat_id) => {
-          let turn_of = crate::on_heap(|| {
-            self.own_room_turn(&agent, chat_id, &run, &turn.prompt, &turn.context, shown)
+          let send_of = crate::on_heap(|| {
+            self.own_room_send(&agent, chat_id, &run, &send.prompt, &send.context, shown)
           });
 
-          crate::on_heap(|| supplied_turn(self.ground(), &agent, Some(chat_id), &run, ledger, turn_of))
+          crate::on_heap(|| supplied_send(self.ground(), &agent, Some(chat_id), &run, ledger, send_of))
             .await
         }
         Err(refused) => Err(refused),
@@ -3955,43 +3918,43 @@ impl HerdrSessions {
             chat_id,
             own: matches!(scope, Scope::OwnRoom(_)),
           };
-          let turn_of =
-            crate::on_heap(|| self.room_turn(&agent, room, &run, &turn.prompt, &turn.context, shown));
+          let send_of =
+            crate::on_heap(|| self.room_send(&agent, room, &run, &send.prompt, &send.context, shown));
 
-          crate::on_heap(|| supplied_turn(self.ground(), &agent, Some(chat_id), &run, ledger, turn_of))
+          crate::on_heap(|| supplied_send(self.ground(), &agent, Some(chat_id), &run, ledger, send_of))
             .await
         }
         Err(refused) => Err(refused),
       },
       (Scope::Agent, _) => {
-        let turn_of = crate::on_heap(|| {
-          self.agent_turn(Lane::Main(&agent), &run, &turn.prompt, &turn.context, shown, lent)
+        let send_of = crate::on_heap(|| {
+          self.agent_send(Lane::Main(&agent), &run, &send.prompt, &send.context, shown, lent)
         });
 
-        crate::on_heap(|| supplied_turn(self.ground(), &agent, None, &run, ledger, turn_of)).await
+        crate::on_heap(|| supplied_send(self.ground(), &agent, None, &run, ledger, send_of)).await
       }
     };
 
-    self.ended(&turn.session, &run);
+    self.ended(&send.session, &run);
 
     if let Scope::OwnRoom(room) = &scope {
       self
         .own_used
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(crate::supervisor_turn::own_rooms::place_key(&agent, room), Instant::now());
+        .insert(crate::supervisor_run::own_rooms::place_key(&agent, room), Instant::now());
     }
 
-    // A session opened without its handoff is told so until a turn begun after it has answered.
+    // A session opened without its handoff is told so until a send begun after it has answered.
     if matches!(came, Ok(Came::Answered(..)))
       && matches!(scope, Scope::Agent | Scope::Room(_) | Scope::OwnRoom(_))
       && let Err(why) =
-        crate::supervisor_turn::replacement::answered_since(&self.ground().db, &turn.session.0, at).await
+        crate::supervisor_run::replacement::answered_since(&self.ground().db, &send.session.0, at).await
     {
-      eprintln!("{}: the handoff it lost was not let go: {}", turn.session.0, why.detail);
+      eprintln!("{}: the handoff it lost was not let go: {}", send.session.0, why.detail);
     }
 
-    // A replacement this turn found owed is made now that the turn has ended, apart from the answer going
+    // A replacement this send found owed is made now that the send has ended, apart from the answer going
     // back (docs/sessions.md, 「Session replacement」).
     match (&scope, self.shared()) {
       (Scope::Agent, Some(backend)) => {
@@ -4053,10 +4016,10 @@ impl HerdrSessions {
       _ => {}
     }
 
-    // A turn cut because its session's slot was given back says so.
+    // A send cut because its session's slot was given back says so.
     let cut = self.cut.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&run);
 
-    // A turn refused once its start was published still ends, failed with the refusal.
+    // A send refused once its start was published still ends, failed with the refusal.
     match came {
       Ok(came) => {
         let spent = came.spent();
@@ -4067,18 +4030,16 @@ impl HerdrSessions {
             .left
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(turn.session.clone(), context);
+            .insert(send.session.clone(), context);
         }
 
         let mut end = came.end(&run);
-
-        end.turn = turn_id;
 
         let prefix = self
           .prefixes
           .lock()
           .unwrap_or_else(|poisoned| poisoned.into_inner())
-          .remove(&turn.session);
+          .remove(&send.session);
 
         end.prefix = end.prefix.take().or(prefix);
 
@@ -4093,54 +4054,53 @@ impl HerdrSessions {
           end.engine_error = None;
         }
 
-        // A role's session turn that its provider would not answer leaves its road blocked, as a job's turn
-        // leaves the road it left. A job's turn is its own walk's, which knows the source it went out on and
+        // A role's session send that its provider would not answer leaves its road blocked, as a job's send
+        // leaves the road it left. A job's send is its own walk's, which knows the source it went out on and
         // moves the job to the next road, and a supervisor's road never moves
         // (`docs/provider-order.md`, 「A road that fails」).
-        if let (Scope::Apart(apart), None) = (&scope, turn.context.job) {
-          left_blocked(self.ground(), &agent, &turn.session, apart, &run, &end).await;
+        if let (Scope::Apart(apart), None) = (&scope, send.context.job) {
+          left_blocked(self.ground(), &agent, &send.session, apart, &run, &end).await;
         }
 
-        close_turn_run(self.ground(), ledger, &end, spent, context).await;
+        close_session_run(self.ground(), ledger, &end, spent, context).await;
 
-        let end = self.published(&turn.session, turn.context.key.as_deref(), end);
+        let end = self.published(&send.session, end);
 
-        self.handed_back(&turn, &run, &end, None).await;
+        self.handed_back(&send, &run, &end, None).await;
         Ok(end)
       }
       Err(refused) => {
-        let mut end = TurnEnd::failed(&run, refused.message.clone(), None);
+        let end = SendEnd::failed(&run, refused.message.clone(), None);
 
-        end.turn = turn_id;
-        close_turn_run(self.ground(), ledger, &end, None, None).await;
+        close_session_run(self.ground(), ledger, &end, None, None).await;
 
-        let end = self.published(&turn.session, turn.context.key.as_deref(), end);
+        let end = self.published(&send.session, end);
 
-        self.handed_back(&turn, &run, &end, Some(refused.kind)).await;
+        self.handed_back(&send, &run, &end, Some(refused.kind)).await;
         Err(refused)
       }
     }
   }
 
-  // A turn's end handed back: kept under its caller's key, where it named one, for a repeat of its send, and
-  // only then no longer kept in flight, so a process that ends between the two leaves the turn for the next
+  // A send's end handed back: kept under its caller's key, where it named one, for a repeat of its send, and
+  // only then no longer kept in flight, so a process that ends between the two leaves the send for the next
   // one's pickup rather than losing its end (docs/sessions.md, 「A restart hands the session over」).
-  async fn handed_back(&self, turn: &Turn, run: &str, end: &TurnEnd, refused: Option<FaultKind>) {
+  async fn handed_back(&self, send: &Send, run: &str, end: &SendEnd, refused: Option<FaultKind>) {
     let ground = self.ground();
 
-    if let Some(key) = &turn.context.key {
-      let mut kept = KeptEnd::of(&turn.session.0, key, end);
+    if let Some(key) = &send.context.key {
+      let mut kept = KeptEnd::of(&send.session.0, key, end);
 
       if let Some(kind) = refused {
         kept = kept.refused(kind);
       }
 
-      ground.turn_keys.keep(&ground.db, kept).await;
+      ground.send_keys.keep(&ground.db, kept).await;
     }
 
-    crate::turn_pickup::forget(&ground.db, run, "its end reached its caller").await;
+    crate::run_pickup::forget(&ground.db, run, "its end reached its caller").await;
 
-    // A stop this backend put to the turn is taken back now the turn is gone, so it refuses no later turn
+    // A stop this backend put to the send is taken back now the send is gone, so it refuses no later send
     // that goes out under the same name.
     let stopped = self.interrupted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(run);
 
@@ -4148,14 +4108,14 @@ impl HerdrSessions {
       eprintln!("{run}: the stop put to it was not taken back: {}", refusal.detail);
     }
 
-    // A cut no door read before the turn ended is dropped with it, so no later turn under the name is cut.
-    crate::queue::stops::take_turn_cut(&ground.db, &[run]).await;
+    // A cut no door read before the send ended is dropped with it, so no later send under the name is cut.
+    crate::queue::stops::take_run_cut(&ground.db, &[run]).await;
   }
 
-  // A turn's end published, its `ending` the word the door's last turn under the send ended on where the
-  // turn did not answer, else its outcome's own.
-  fn published(&self, session: &SessionId, key: Option<&str>, mut end: TurnEnd) -> TurnEnd {
-    // A turn stopped because its card was taken says so, whatever its program made of the stop.
+  // A send's end published, its `ending` the word the door's last send under the send ended on where the
+  // send did not answer, else its outcome's own.
+  fn published(&self, session: &SessionId, mut end: SendEnd) -> SendEnd {
+    // A send stopped because its card was taken says so, whatever its program made of the stop.
     if let Some(by) = crate::cards::taken_from(&end.run) {
       end.ending = Some(crate::cards::CARD_TAKEN.to_owned());
       end.reason = Some(format!("the card was taken by {by}"));
@@ -4165,16 +4125,18 @@ impl HerdrSessions {
       end.ending = Some(ending_of(&end).to_owned());
     }
 
-    self.ground().events.publish(TurnEnded {
+    self.ground().events.publish(SessionChanged {
       session: session.0.clone(),
-      key: key.map(str::to_owned),
-      end: end.clone(),
+      run: end.run.clone(),
+      at: now_ms(),
+      waiting: None,
+      end: Some(end.clone()),
     });
 
     end
   }
 
-  // A state given the turn its session carries now and what that turn went out on.
+  // A state given the send its session carries now and what that send went out on.
   fn going_shown(&self, session: &SessionId, state: &mut State) {
     state.run = match self.going().get(session).map(Vec::as_slice) {
       Some([run]) => Some(run.run.clone()),
@@ -4184,37 +4146,35 @@ impl HerdrSessions {
     state.question = self.questions.shown(session);
   }
 
-  // A job's turn carried on the thrown-away session given, what it went out on and what it writes shown to
+  // A job's send carried on the thrown-away session given, what it went out on and what it writes shown to
   // a reading of its session while it goes.
   async fn carried(
     &self,
-    turn: &Turn,
+    send: &Send,
     agent: &str,
     apart: &Apart,
     work: &WorkParts,
-    turn_id: i64,
   ) -> Result<Came, Fault> {
     let asked = WorkAsked {
       ground: self.ground(),
       agent,
       apart,
       work,
-      job: turn.context.job,
-      prompt: &turn.prompt,
-      session: &turn.session,
+      job: send.context.job,
+      prompt: &send.prompt,
+      session: &send.session,
       questions: &self.questions,
     };
     let shown = Showing {
       sessions: self,
-      session: &turn.session,
-      turn: turn_id,
+      session: &send.session,
     };
 
     carry(&asked, &shown).await.map(|end| Came::Ended(Box::new(end)))
   }
 
-  // The session a run in a place of its own kept, folded where its turn left it at or past its role's
-  // compaction threshold (docs/sessions.md, 「Session compaction」): one more turn on the run's own road into the
+  // The session a run in a place of its own kept, folded where its send left it at or past its role's
+  // compaction threshold (docs/sessions.md, 「Session compaction」): one more send on the run's own road into the
   // same session, the fold word, before the run gives its slot back. A fold that answered leaves the session
   // kept and valid with its context unread; one that did not leaves it as it stood.
   #[allow(clippy::too_many_arguments)]
@@ -4248,7 +4208,7 @@ impl HerdrSessions {
     };
     // The fold reached the session only where it answered on that same session.
     let folded =
-      crate::chat_stand_in::job_turn_on(ground, log, &fold, role, taken, supervisor, now_ms(), None)
+      crate::chat_stand_in::job_send_on(ground, log, &fold, role, taken, supervisor, now_ms(), None)
         .await
         .is_ok_and(|reply| reply.session_id == held);
 
@@ -4268,7 +4228,7 @@ impl HerdrSessions {
     }
   }
 
-  // One turn of a role's session in the place of its own, on a provider other than Claude Code's own or, for a
+  // One send of a role's session in the place of its own, on a provider other than Claude Code's own or, for a
   // run of an account with a node, on any provider
   // (docs/api.md, 「sessions」): the runner line it names with the instructions its caller handed in, or else
   // the worker line opening on the platform's harness and the role's prompt, with the repository's own where
@@ -4314,13 +4274,13 @@ impl HerdrSessions {
     }
     env.extend(work.variables.iter().map(|(name, value)| (name.clone(), value.clone())));
     env.extend(crate::lines::token::record_variables(apart));
-    env.insert(TURN_AGENT.to_owned(), agent.to_owned());
+    env.insert(RUN_AGENT.to_owned(), agent.to_owned());
 
     if job.is_some() {
       env.insert(TASK_LOCKED.to_owned(), "1".to_owned());
     }
 
-    // The key of the command the turn goes out under: a session its caller names, opened under another, is put
+    // The key of the command the send goes out under: a session its caller names, opened under another, is put
     // back to the caller before anything goes in, its prefix having moved (docs/sessions.md, 「The handoff a job's
     // session leaves」).
     let prefix = crate::apart_sessions::key_of(
@@ -4331,8 +4291,8 @@ impl HerdrSessions {
       &composed.tools_allowed,
     );
 
-    // The handoff guard holds while the turn goes on the session its start named: a turn naming a session of
-    // its own or asking a fresh one goes nowhere near that one, so no prefix moved under it puts the turn back.
+    // The handoff guard holds while the send goes on the session its start named: a send naming a session of
+    // its own or asking a fresh one goes nowhere near that one, so no prefix moved under it puts the send back.
     if matches!(work.resume, agent_session::Resume::Auto)
       && apart.resume.is_some()
       && apart.resume_prefix.as_ref().is_some_and(|held| *held != prefix)
@@ -4346,9 +4306,9 @@ impl HerdrSessions {
       .unwrap_or_else(|poisoned| poisoned.into_inner())
       .insert(session.clone(), prefix);
 
-    // Where the turn goes: its own word about its session, else the start's naming and the role's keeps.
+    // Where the send goes: its own word about its session, else the start's naming and the role's keeps.
     let opens = apart_opens(ground, session, role, apart, work, &composed).await;
-    let chat_run = composed.run(crate::lines::role::Turned {
+    let chat_run = composed.run(crate::lines::role::Sent {
       place: place.clone(),
       model: apart.model.clone(),
       prompt: prompt.to_owned(),
@@ -4376,7 +4336,7 @@ impl HerdrSessions {
     };
     let opened_at = now_ms();
     let supervisor = apart.asked_by.as_deref();
-    let came = crate::chat_stand_in::job_turn_on(
+    let came = crate::chat_stand_in::job_send_on(
       ground,
       &mut log,
       &chat_run,
@@ -4439,14 +4399,14 @@ impl HerdrSessions {
     }
   }
 
-  // A session folded by its scope: the trait's fold, built on the heap there as a turn is.
+  // A session folded by its scope: the trait's fold, built on the heap there as a send is.
   async fn folded(&self, session: &SessionId) -> Result<(), Fault> {
     let (agent, scope) = self.scope_held(session)?;
     let row = self.admitted(&agent, &scope).await?;
     let ground = self.ground();
 
-    if self.in_turn(session) {
-      return Err(fault(FaultKind::Busy, format!("{session} is in a turn")));
+    if self.in_send(session) {
+      return Err(fault(FaultKind::Busy, format!("{session} is in a run")));
     }
 
     match &scope {
@@ -4513,18 +4473,18 @@ impl HerdrSessions {
       }
       Scope::Apart(_) => Err(fault(
         FaultKind::Refused,
-        format!("{session} is an apart session, whose turns each go out as a run of their own"),
+        format!("{session} is an apart session, whose sends each go out as a run of their own"),
       )),
       Scope::Conversation(_) => Err(fault(
         FaultKind::Refused,
-        format!("{session} is a conversation, whose road compacts it inside its own turns"),
+        format!("{session} is a conversation, whose road compacts it inside its own runs"),
       )),
     }
   }
 
   // An agent's session across rooms folded in the program standing on it (docs/sessions.md, 「Session
-  // compaction」): the fold word put in on the command that program stands on, so that nothing of the turn
-  // restarts it or moves the session, under the lock every turn of that program holds. An inbox program takes
+  // compaction」): the fold word put in on the command that program stands on, so that nothing of the send
+  // restarts it or moves the session, under the lock every send of that program holds. An inbox program takes
   // no command and folds itself.
   async fn fold_resident(&self, lane: Lane<'_>, session: &SessionId) -> Result<(), Fault> {
     let ground = self.ground();
@@ -4562,7 +4522,7 @@ impl HerdrSessions {
     // The token its place handed it is the place's own to keep: the program is known by the command without it.
     command.env.remove(crate::lines::token::TOKEN_VARIABLE);
 
-    let composed = ComposedTurn {
+    let composed = ComposedSend {
       system_path: PathBuf::new(),
       command,
       session: held.clone(),
@@ -4584,7 +4544,7 @@ impl HerdrSessions {
       job_id: None,
     });
     let came = crate::on_heap(|| {
-      run_turn(
+      run_send(
         ground,
         &place,
         crate::lines::chat::LINE,
@@ -4636,11 +4596,11 @@ impl HerdrSessions {
 
 impl Sessions for HerdrSessions {
   async fn start(&self, request: Start) -> Result<Session, Fault> {
-    // A turn runs under a name. A role's run may name a node checkout `base@node`, whose thrown-away session
+    // A send runs under a name. A role's run may name a node checkout `base@node`, whose thrown-away session
     // `base@node@run:<n>` reads its scope after the id's last `@`, so an `@` stands in that name.
     if matches!(&request.scope, Scope::Apart(_) | Scope::Conversation(_)) && request.agent.trim().is_empty()
     {
-      return Err(fault(FaultKind::Refused, format!("{} is no name a turn runs under", request.agent)));
+      return Err(fault(FaultKind::Refused, format!("{} is no name a send runs under", request.agent)));
     }
     // A conversation's owner is a conversational agent — a supervisor, never a checkout — so its name holds no
     // `@`; only a thrown-away session's checkout name may.
@@ -4668,7 +4628,7 @@ impl Sessions for HerdrSessions {
           apart.cwd = folder.to_string_lossy().into_owned();
         }
 
-        // A number whose place still stands, kept for a turn the process before left in flight, is passed
+        // A number whose place still stands, kept for a send the process before left in flight, is passed
         // over, so no new session goes into it.
         let data = &self.ground().roots.data;
         let id = loop {
@@ -4726,8 +4686,8 @@ impl Sessions for HerdrSessions {
   ) -> Result<Session, Fault> {
     let (agent, scope) = self.scope_held(session)?;
 
-    if self.in_turn(session) {
-      return Err(fault(FaultKind::Busy, format!("{session} is in a turn")));
+    if self.in_send(session) {
+      return Err(fault(FaultKind::Busy, format!("{session} is in a run")));
     }
 
     match scope {
@@ -4790,34 +4750,18 @@ impl Sessions for HerdrSessions {
     }
   }
 
-  async fn push(
-    &self,
-    session: &SessionId,
-    turn: i64,
-    words: &str,
-    files: &[String],
-  ) -> Result<Aside, Fault> {
+  async fn push(&self, session: &SessionId, words: &str, files: &[String]) -> Result<Aside, Fault> {
+    let running = self.current_run(session).await?;
     let (agent, scope) = self.scope_held(session)?;
 
     self.admitted(&agent, &scope).await?;
 
-    // The turn the words name must be the one the session carries now.
-    let run = match self.going().get(session).map(Vec::as_slice) {
-      Some([run]) if run.turn == turn => run.run.clone(),
-      Some(_) => {
-        return Err(fault(FaultKind::UnknownTurn, format!("no turn {turn} is going in {session}")));
-      }
-      None => {
-        return Err(fault(FaultKind::UnknownTurn, format!("no turn {turn} is going in {session}")));
-      }
-    };
-
-    // A job's turn that hears no words takes none.
+    // A job's run that hears no words takes none.
     if self.deaf().contains(session) {
       return Ok(Aside::Refused);
     }
     let words = self.files_laid(&agent, &scope, words, files).await;
-    let Some(mut offer) = aside::offer(&run, &words) else {
+    let Some(mut offer) = aside::offer(&running.run, &words) else {
       return Ok(Aside::Refused);
     };
     let said = |outcome: AsideOutcome| match outcome {
@@ -4825,19 +4769,19 @@ impl Sessions for HerdrSessions {
       AsideOutcome::Waiting => Aside::Waiting,
       AsideOutcome::Refused => Aside::Refused,
     };
-    // The offer stands until a look takes it or the turn ends, which answers every offer it did not take.
+    // The offer stands until a look takes it or the run ends, which answers every offer it did not take.
     Ok((&mut offer.answer).await.map_or(Aside::Refused, said))
   }
 
-  // The door's ending of every turn the send puts through a program's pane is kept for its end
-  // (docs/api.md, 「sessions」, a turn's `ending`).
-  async fn send_turn(&self, turn: Turn) -> Result<TurnEnd, Fault> {
-    crate::on_heap(|| crate::door::liveness::keeping_endings(self.sent(turn))).await
+  // The door's ending of every run the send puts through a program's pane is kept for its end
+  // (docs/api.md, 「sessions」, a send's `ending`).
+  async fn send(&self, send: Send) -> Result<SendEnd, Fault> {
+    crate::on_heap(|| crate::door::liveness::keeping_endings(self.sent(send))).await
   }
 
   async fn read_state(&self, session: &SessionId, model: Option<&str>) -> Result<State, Fault> {
-    // A thrown-away session does not outlive the process that started it, but one carrying a picked-up turn
-    // stands until that turn ends: its state answers by id meanwhile (docs/sessions.md, 「A restart hands the
+    // A thrown-away session does not outlive the process that started it, but one carrying a picked-up send
+    // stands until that send ends: its state answers by id meanwhile (docs/sessions.md, 「A restart hands the
     // session over」).
     let (agent, scope) = match self.scope_held(session) {
       Ok(held) => held,
@@ -4854,7 +4798,7 @@ impl Sessions for HerdrSessions {
     let place = crate::lines::place::place_of(&ground.roots.data, &key).to_string_lossy().into_owned();
 
     match &scope {
-      // A room's session is readable from its start, before its first turn opens a generation: it stands
+      // A room's session is readable from its start, before its first send opens a generation: it stands
       // then on the provider and model its agent's row names, at generation 0.
       Scope::Room(room) | Scope::OwnRoom(room) => {
         let held = sessions::session(&ground.db, &agent, room_number(room)?).await.map_err(store_fault)?;
@@ -4881,7 +4825,7 @@ impl Sessions for HerdrSessions {
         ))
       }
       Scope::Agent => {
-        // A supervisor whose turns go through its resident's inbox holds no session id of its own: its session
+        // A supervisor whose sends go through its resident's inbox holds no session id of its own: its session
         // stands from its start on its one road, at its resident's context.
         let held = crate::supervisors::named(&ground.db, &agent)
           .await
@@ -4975,7 +4919,7 @@ impl Sessions for HerdrSessions {
     }
   }
 
-  // A worker's and a thrown-away session's turns put their questions to their caller; every other scope's
+  // A worker's and a thrown-away session's sends put their questions to their caller; every other scope's
   // leaves them standing for a person, and takes no answer.
   async fn answer(&self, session: &SessionId, question: &str, answer: Answer) -> Result<(), Fault> {
     let (agent, scope) = self.scope_held(session)?;
@@ -4991,41 +4935,41 @@ impl Sessions for HerdrSessions {
     }
   }
 
-  // Every scope's turns keep what they write while they go, and a turn that has ended keeps its words
-  // until the session's next turn begins.
-  async fn output(&self, session: &SessionId, turn: Option<i64>) -> Result<Output, Fault> {
-    // A thrown-away session carrying a turn picked up at the start stands until that turn ends, and its turn
-    // is read by its id meanwhile (docs/sessions.md, 「A restart hands the session over」).
-    // Once that turn's end is handed back its session is gone, and what it wrote still answers its id.
+  // Every scope's sends keep what they write while they go, and a send that has ended keeps its words
+  // until the session's next send begins.
+  async fn output(&self, session: &SessionId) -> Result<Output, Fault> {
+    // A thrown-away session carrying a run picked up at the start stands until that run ends, and its output
+    // is read meanwhile (docs/sessions.md, 「A restart hands the session over」).
+    // Once that run's end is handed back its session is gone, and what it wrote still answers its id.
     let (agent, scope) = match self.scope_held(session) {
       Ok(held) => held,
       Err(fault) => match carried_scope_of(self.ground(), session) {
         Some((agent, scope)) => (agent, Scope::Apart(scope)),
-        None => return self.outputs.read(session, turn).filter(|_| turn.is_some()).ok_or(fault),
+        None => return self.outputs.read(session).ok_or(fault),
       },
     };
 
     self.admitted(&agent, &scope).await?;
 
-    self.outputs.read(session, turn).ok_or_else(|| match turn {
-      Some(turn) => fault(FaultKind::UnknownTurn, format!("{session} has carried no turn {turn}")),
-      None => fault(FaultKind::Unknown, format!("{session} has carried no turn to read")),
-    })
+    self
+      .outputs
+      .read(session)
+      .ok_or_else(|| fault(FaultKind::Unknown, format!("{session} has carried no run to read")))
   }
 
-  async fn interrupt(&self, session: &SessionId, turn: i64) -> Result<(), Fault> {
-    let running = self.running_turn(session, turn)?;
+  async fn interrupt(&self, session: &SessionId) -> Result<(), Fault> {
+    let running = self.current_run(session).await?;
     let db = &self.ground().db;
 
-    // A job still at work, no stop marked on it, keeps its session: its working turn is cut and a program
+    // A job still at work, no stop marked on it, keeps its session: its working run is cut and a program
     // resting on its round is only told (docs/agent-control.md, 「An interrupt ends no job's session」).
     if crate::queue::stops::interrupt_reach(db, &running.run).await.map_err(store_fault)?
       == crate::queue::stops::InterruptReach::Cut
     {
-      return crate::queue::stops::ask_turn_cut(db, &running.run).await.map_err(store_fault);
+      return crate::queue::stops::ask_run_cut(db, &running.run).await.map_err(store_fault);
     }
 
-    self.stop_turn(&running).await
+    self.stop_send(&running).await
   }
 
   async fn fold(&self, session: &SessionId) -> Result<(), Fault> {
@@ -5037,8 +4981,8 @@ impl Sessions for HerdrSessions {
 
     self.admitted(&agent, &scope).await?;
 
-    if self.in_turn(session) {
-      return Err(fault(FaultKind::Busy, format!("{session} is in a turn")));
+    if self.in_send(session) {
+      return Err(fault(FaultKind::Busy, format!("{session} is in a run")));
     }
 
     self.forget_left(session);
@@ -5112,7 +5056,7 @@ impl Sessions for HerdrSessions {
       }
     }
 
-    // A hold the session took for a turn that never started its job ends with the session (docs/api.md,
+    // A hold the session took for a send that never started its job ends with the session (docs/api.md,
     // 「assignments and jobs」): a hold is never for a clock, so only an observed end lets it go. A room
     // session's harness may have named the agent itself rather than the session's id.
     let mut holders = vec![session.0.as_str()];
@@ -5207,7 +5151,7 @@ pub fn folds_itself(session: &SessionId, inbox: bool) -> Option<Fault> {
   inbox.then(|| {
     fault(
       FaultKind::Refused,
-      format!("{session} is carried past its window by its program inside its own turns"),
+      format!("{session} is carried past its window by its program inside its own runs"),
     )
   })
 }
@@ -5217,7 +5161,7 @@ fn road_of(supervisor: &crate::supervisors::Supervisor) -> Option<(String, Optio
   supervisor.road().map(|road| (road.provider, Some(road.model)))
 }
 
-// A turn across rooms as the chat line launches it: the room's block, the road and the base persona its
+// A send across rooms as the chat line launches it: the room's block, the road and the base persona its
 // caller handed in for where the agent's brain gives none, on the session named.
 // The road the supervisor's session last answered on, where its row now names another: its provider and model as
 // the row keeps its last answer. None where they are one, or the row keeps no last answer.
@@ -5247,13 +5191,13 @@ async fn stop_asked(ground: &Ground, run: &str) {
   }
 }
 
-// A turn as a launch that names the model and folder where the caller chose them rather than the agent's
+// A send as a launch that names the model and folder where the caller chose them rather than the agent's
 // own.
 fn launch_on<'a>(
   agent: &'a str,
   place: &'a str,
   room: &RoomBlock,
-  context: &'a TurnContext,
+  context: &'a SendContext,
   resume: Option<String>,
   model: Option<&'a str>,
   cwd: Option<&'a str>,
@@ -5279,7 +5223,7 @@ fn launch_on<'a>(
 /// The backend shared by the routes that answer the contract.
 pub type Shared = Arc<HerdrSessions>;
 
-/// The shared backend a ground's places carry sessions through, once one stands: work a turn's end leaves to go
+/// The shared backend a ground's places carry sessions through, once one stands: work a send's end leaves to go
 /// on after the caller that sent it is gone reaches it here. Every clone is the one stand; the latest backend
 /// shared on the ground stands in it.
 #[derive(Clone, Default)]
@@ -5302,7 +5246,7 @@ impl SessionsStand {
   }
 }
 
-// What a turn sent to a `<repository>@worker` address is answered: no session stands there.
+// What a send to a `<repository>@worker` address is answered: no session stands there.
 fn no_worker_scope(session: &SessionId) -> Fault {
   fault(
     FaultKind::Unknown,
@@ -5310,8 +5254,8 @@ fn no_worker_scope(session: &SessionId) -> Fault {
   )
 }
 
-// The run of a turn agency carries, as the ledger opens it: the name its log lines are written under, and the
-// room it runs for and its title, each where the turn names one.
+// The run of a send agency carries, as the ledger opens it: the name its log lines are written under, and the
+// room it runs for and its title, each where the send names one.
 struct CarriedRun {
   kind: AgentKind,
   unit: String,
@@ -5321,8 +5265,8 @@ struct CarriedRun {
 
 impl CarriedRun {
   // Opened in the ledger (docs/run-records.md, 「The run ledger」) with the round its context names and the
-  // latest message it answers. A run the ledger would not take is said and never fails the turn.
-  async fn open(self, ground: &Ground, agent: &str, context: &TurnContext, at: i64) -> Option<i64> {
+  // latest message it answers. A run the ledger would not take is said and never fails the send.
+  async fn open(self, ground: &Ground, agent: &str, context: &SendContext, at: i64) -> Option<i64> {
     let opening = run_ledger::Opening {
       agent: agent.to_owned(),
       kind: self.kind,
@@ -5343,39 +5287,39 @@ impl CarriedRun {
     match run_ledger::start(ground, &opening).await {
       Ok(id) => Some(id),
       Err(why) => {
-        eprintln!("{}: the turn's run could not be written to the ledger: {}", self.unit, why.detail);
+        eprintln!("{}: the send's run could not be written to the ledger: {}", self.unit, why.detail);
         None
       }
     }
   }
 }
 
-/// The end of a role session's turn that answered in a place of its own: its answer whole, the record its
+/// The end of a role session's send that answered in a place of its own: its answer whole, the record its
 /// road read with it — the harness session it answered on beside its text — and the road and the effort its
 /// command was composed at, so the caller that keeps a session of its own can name that session on its next
-/// turn and judge it moved by the same words it asks it at (docs/sessions.md, 「A role's session」). The key
+/// send and judge it moved by the same words it asks it at (docs/sessions.md, 「A role's session」). The key
 /// of the command it went out under stands on the end as it is published.
 pub fn apart_ended(
   run: &str,
   taken: &crate::road::Road,
   apart: &agent_session::Apart,
   reply: &Reply,
-) -> TurnEnd {
-  TurnEnd {
-    reply: Some(Box::new(crate::supervisor_turn::run::contract_of(reply))),
+) -> SendEnd {
+  SendEnd {
+    reply: Some(Box::new(crate::supervisor_run::run::contract_of(reply))),
     went_out: Some(WentOut {
       provider: taken.provider.clone(),
       model: taken.model.clone(),
       effort: apart.effort.clone().filter(|effort| !effort.is_empty()),
       tier: None,
     }),
-    ..TurnEnd::answered_of(run, reply.text.clone(), reply.answers.clone())
+    ..SendEnd::answered_of(run, reply.text.clone(), reply.answers.clone())
   }
 }
 
-// What a job's turn spent, each figure summed over the models that answered it and none where none of them
+// What a job's send spent, each figure summed over the models that answered it and none where none of them
 // reported that kind; none at all where it reported none.
-pub fn turn_spent(end: &TurnEnd) -> Option<run_ledger::Spent> {
+pub fn send_spent(end: &SendEnd) -> Option<run_ledger::Spent> {
   let spend = &end.reply.as_ref()?.spend;
 
   (!spend.is_empty()).then(|| {
@@ -5389,12 +5333,12 @@ pub fn turn_spent(end: &TurnEnd) -> Option<run_ledger::Spent> {
   })
 }
 
-/// The run of a turn agency carries closed as its turn ended: how it ended, the tokens its context carried —
-/// its answer's, else the context the turn left — and what it spent.
-pub async fn close_turn_run(
+/// The run of a send agency carries closed as its send ended: how it ended, the tokens its context carried —
+/// its answer's, else the context the send left — and what it spent.
+pub async fn close_session_run(
   ground: &Ground,
   ledger: Option<i64>,
-  end: &TurnEnd,
+  end: &SendEnd,
   spent: Option<run_ledger::Spent>,
   left: Option<Context>,
 ) {
@@ -5416,7 +5360,7 @@ pub async fn close_turn_run(
   };
 
   if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::end(ground, id, &closing).await {
-    eprintln!("{}: the turn's run could not be closed in the ledger: {}", end.run, why.detail);
+    eprintln!("{}: the send's run could not be closed in the ledger: {}", end.run, why.detail);
   }
 }
 

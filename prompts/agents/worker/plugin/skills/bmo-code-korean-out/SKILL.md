@@ -86,7 +86,7 @@ test expectations and the document that quotes it.
 ## Example commits
 
 - A: the running report, the TODO readings and verbs, the word chain, a work order's edits and
-  checkout hold, a job's question, the resident turn's notes, the control routes' refusals and the
+  checkout hold, a job's question, the resident send's notes, the control routes' refusals and the
   Telegram message kinds moved into the pack — the commit titled 「#1479 사람이 읽는 문장을 언어팩으로」.
 - B: `chat/chat/kinds.test.ts` checking by key with neutral input, in the same commit.
 - C: the commit titled 「#1479 예시(주석): 주석의 오너를 the owner로」.

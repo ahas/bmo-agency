@@ -1,6 +1,6 @@
-//! The relay and chat verbs (docs/relays.md): the sender read from the turn, never typed; the line handed
+//! The relay and chat verbs (docs/relays.md): the sender read from the send, never typed; the line handed
 //! to agency with the room and the person; the record's answer returned, a chat's answer with it, and a
-//! failure answered as a failed call. A call standing in no agent's turn reaches nothing.
+//! failure answered as a failed call. A call standing in no agent's send reaches nothing.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -64,11 +64,11 @@ fn session(agent: Option<&str>, room: Option<i64>) -> Session {
   let mut variables = BTreeMap::new();
 
   if let Some(agent) = agent {
-    variables.insert("BMO_TURN_AGENT".to_owned(), agent.to_owned());
+    variables.insert("BMO_RUN_AGENT".to_owned(), agent.to_owned());
   }
 
   if let Some(room) = room {
-    variables.insert("BMO_TURN_CHAT".to_owned(), room.to_string());
+    variables.insert("BMO_RUN_CHAT".to_owned(), room.to_string());
   }
 
   Session {
@@ -95,7 +95,7 @@ fn delivered() -> Value {
 }
 
 #[tokio::test]
-async fn a_relay_carries_the_turns_agent_and_the_room_it_names() {
+async fn a_relay_carries_the_sends_agent_and_the_room_it_names() {
   let asked = stub(StatusCode::CREATED, delivered());
   let seen = asked.asked.clone();
   let api = server(asked).await;
@@ -117,7 +117,7 @@ async fn a_relay_carries_the_turns_agent_and_the_room_it_names() {
 }
 
 #[tokio::test]
-async fn a_relay_with_no_room_is_said_in_the_turns_own() {
+async fn a_relay_with_no_room_is_said_in_the_sends_own() {
   let asked = stub(StatusCode::CREATED, delivered());
   let seen = asked.asked.clone();
   let api = server(asked).await;
@@ -168,7 +168,7 @@ async fn a_chat_names_the_persons_room_or_reaches_nothing() {
 async fn a_failed_relay_is_a_failed_call_naming_the_receiving_bmo() {
   let asked = stub(
     StatusCode::CONFLICT,
-    json!({ "code": "relay-failed", "error": "b did not take the line: its turn was stopped" }),
+    json!({ "code": "relay-failed", "error": "b did not take the line: its send was stopped" }),
   );
   let api = server(asked).await;
   let answer = send_with(&api, &session(Some("a"), None), input("b", "hello", Some(-5)), false)
@@ -180,7 +180,7 @@ async fn a_failed_relay_is_a_failed_call_naming_the_receiving_bmo() {
 }
 
 #[tokio::test]
-async fn a_call_in_no_agents_turn_reaches_nothing() {
+async fn a_call_in_no_agents_send_reaches_nothing() {
   let asked = stub(StatusCode::CREATED, delivered());
   let seen = asked.asked.clone();
   let api = server(asked).await;
@@ -189,7 +189,7 @@ async fn a_call_in_no_agents_turn_reaches_nothing() {
     .unwrap();
 
   assert!(answer.is_error);
-  assert!(answer.plain().contains("no agent's turn"), "{}", answer.plain());
+  assert!(answer.plain().contains("no agent's send"), "{}", answer.plain());
   assert!(seen.lock().unwrap().asked.is_empty());
 }
 

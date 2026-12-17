@@ -92,7 +92,7 @@ export const registeredEndpoint: ClaudeEndpoint = {
     return gatewayUrl();
   },
   keyPath: () => dataPath("env", gatewayKeyFile),
-  // The note the gateway opens a system turn with where it turns one into a user message of its own
+  // The note the gateway opens a system message with where it folds one into a user message of its own
   // (docs/own-llm.md, 「The gateway」).
   ownWords: (declaredRegistered as { gateway: { own_words: string[] } }).gateway.own_words,
   // A run on a registration of several nodes names the one its session stands on, so every request
@@ -240,7 +240,7 @@ export function registeredProvider(): AgentProvider {
     capsAnswerTokens: declared.capsAnswerTokens,
     logins: null,
     // An agent on a registered model stands Claude Code on the gateway in its pane.
-    resident: claudeResidentAt(registeredEndpoint, declaredRegistered.resident as { interrupt: string[]; words_mid_turn: boolean }),
+    resident: claudeResidentAt(registeredEndpoint, declaredRegistered.resident as { interrupt: string[]; words_mid_send: boolean }),
     serviceOf,
     runSettings,
     place: (run, archive, now) => placeRegistered(run, archive, now),

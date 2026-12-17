@@ -42,18 +42,6 @@ pub fn dev_tab_label() -> &'static str {
   &PLACE_WORDS.dev_tab
 }
 
-/// The mark a standing pane carries on its command line, as the name its shell runs under.
-pub const STANDING_MARK: &str = "bmo-standing-";
-
-/// A command line run as a standing pane, under the mark and a name of its owner's choosing.
-pub fn standing_command(name: &str, command: &[String]) -> Vec<String> {
-  let mut line: Vec<String> = ["/bin/sh", "-c", r#"exec "$@""#].map(str::to_owned).into();
-
-  line.push(format!("{STANDING_MARK}{name}"));
-  line.extend(command.iter().cloned());
-  line
-}
-
 /// Whether a pane's command line is an agent's head loop.
 pub fn is_head(command: &[String]) -> bool {
   command.iter().any(|part| part.starts_with(HEAD_MARK))
@@ -76,9 +64,9 @@ pub fn dev_worker(command: &[String]) -> Option<&str> {
   command.get(at + 1).map(String::as_str)
 }
 
-/// Whether a pane's command line is a standing one of any kind: a head, a dev server, a standing pane.
+/// Whether a pane's command line is a standing one of its own: a head or a dev server.
 pub fn keeps_standing(command: &[String]) -> bool {
-  is_head(command) || command.iter().any(|part| part == DEV_VERB || part.starts_with(STANDING_MARK))
+  is_head(command) || command.iter().any(|part| part == DEV_VERB)
 }
 
 /// A title kept to what a sidebar and a pane border can show: its first line, flattened.
@@ -493,69 +481,6 @@ impl Home {
     self.close_panes(&leftovers).await;
 
     Ok(leftovers.len())
-  }
-
-  /// One owner's standing tabs in the home brought to what it wants: a pane the owner claims stays
-  /// where it runs a line wanted and is closed where it does not, and a wanted line no pane runs is
-  /// opened in a tab of its own. Of two panes running one line the first the snapshot lists stays.
-  /// Answers how many were opened and closed. Nothing is focused.
-  pub async fn stand_tabs(
-    &self,
-    wanted: &[(String, Launch)],
-    claims: impl Fn(&[String]) -> bool,
-  ) -> Result<(usize, usize), Fault> {
-    let standing = self.stand().await?;
-    let seen = self.herdr.snapshot().await?;
-    let mut kept = HashSet::new();
-    let mut closing = vec![];
-
-    for pane in seen
-      .panes
-      .iter()
-      .filter(|pane| pane.workspace_id.as_deref() == Some(standing.workspace.as_str()))
-    {
-      let Some(pane_id) = pane.pane_id.as_deref().filter(|_| pane.run().is_none()) else {
-        continue;
-      };
-      let command = self.herdr.command_of(pane_id).await;
-
-      if !claims(&command) {
-        continue;
-      }
-
-      match wanted
-        .iter()
-        .enumerate()
-        .position(|(at, (_, tab))| !kept.contains(&at) && tab.command == command && tab.stands_in(pane))
-      {
-        Some(at) => {
-          kept.insert(at);
-        }
-        None => closing.push(pane_id.to_owned()),
-      }
-    }
-
-    self.close_panes(&closing).await;
-
-    let mut opened = 0;
-
-    for (at, (label, tab)) in wanted.iter().enumerate() {
-      if kept.contains(&at) {
-        continue;
-      }
-
-      let label = short_title(label, 48);
-
-      self
-        .call(
-          "layout.apply",
-          json!({ "workspace_id": standing.workspace, "tab_label": label, "root": tab.node(&label) }),
-        )
-        .await?;
-      opened += 1;
-    }
-
-    Ok((opened, closing.len()))
   }
 
   /// The worker's dev server brought to what is wanted: one pane running the line given, in a tab of

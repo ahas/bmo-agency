@@ -17,8 +17,8 @@ serve_seconds = 600
 busy_again_seconds = 2
 busy_most_seconds = 60
 # How many times Claude Code tries a request on a registration again, after a refused or dropped connection, a 408,
-# a 429 or a 5xx, before it ends the turn on that error (docs/own-llm.md, 「How requests go」): few, so a road that
-# stopped answering ends a turn within minutes rather than after the program's own hour of tries.
+# a 429 or a 5xx, before it ends the send on that error (docs/own-llm.md, 「How requests go」): few, so a road that
+# stopped answering ends a send within minutes rather than after the program's own hour of tries.
 claude_retries = 3
 # How long a child asked to end (SIGTERM) is waited on for it to end before it is killed (SIGKILL), in seconds:
 # LiteLLM's own shutdown can hang on its remaining work, and a child that never ended would hold the launcher's

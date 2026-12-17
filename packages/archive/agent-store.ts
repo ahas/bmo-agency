@@ -64,7 +64,7 @@ export class AgentStore {
     return row === null ? null : conversationOf(row);
   }
 
-  // The name a room's chat runs under: the supervisor of one session across its rooms whose turn went into
+  // The name a room's chat runs under: the supervisor of one session across its rooms whose send went into
   // that room last, as the run ledger records it, the name itself otherwise.
   async canonicalAgent(name: string): Promise<string> {
     if (!/^chat:-?\d+$/.test(name)) return name;
@@ -102,7 +102,7 @@ export class AgentStore {
   }
 
   private async supervisorRow(name: string): Promise<SupervisorRow | null> {
-    return await this.sql.get("SELECT name, label, herdr_label, session_scope, turn_shape FROM supervisors WHERE name = ?", name) as SupervisorRow | null;
+    return await this.sql.get("SELECT name, label, herdr_label, session_scope, prompt_shape FROM supervisors WHERE name = ?", name) as SupervisorRow | null;
   }
 
   private async repository(name: string): Promise<RepositoryRow | null> {

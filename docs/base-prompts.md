@@ -32,7 +32,7 @@
   for which the platform's opening is the wrong one, so the account names the prompt its endpoint's own
   harness runs on. Any account may name one.
 - **An agent may choose one:** a repository's checkout, whose support checkouts run on its choice, and a
-  supervisor whose turns are of the pieces shape. A supervisor's choice is kept under its name and a
+  supervisor whose sends are of the pieces shape. A supervisor's choice is kept under its name and a
   repository's under its checkout's key (`docs/agent-control.md`, 「A place's key」), so neither reaches the
   other's runs where the two share a name. A chosen base stands in the harness opening's place for
   that agent's runs; where neither the agent nor the account a run goes out on names one, the run opens on
@@ -45,8 +45,8 @@
   the standing rules, the rulebook against destroying the system and the repository's own rules
   where it has them — joined by a blank line (`docs/launch-lines.md`). On an account that names none it
   is handed the platform's harness opening in the base's place, with the same layers after it.
-- **A turn of the pieces shape** is sent the base its supervisor chooses, or the platform's harness opening
-  where it chooses none, as its harness, then the pieces role whole, then its persona (`docs/supervisors.md`, 「What a turn is given」).
+- **A send of the pieces shape** is sent the base its supervisor chooses, or the platform's harness opening
+  where it chooses none, as its harness, then the pieces role whole, then its persona (`docs/supervisors.md`, 「What a send is given」).
 - **The other lines read no base prompt:** the supervisor's harness is the platform's opening, which its
   role and persona follow (`docs/agent-documents.md`, 「A supervisor of the window shape」); the search and browse runners
   and a search's branches open on it before their instructions; the translator and batch runs are
@@ -56,7 +56,7 @@
 flowchart TD
   F[The account's base prompt] -- the account names one --> B{The run's line}
   H[prompts/harness.md] -- the account names none --> B
-  H --> D[Pieces turn: + pieces role + persona]
+  H --> D[Pieces send: + pieces role + persona]
   B -- worker line --> C[+ role prompt + line rules]
   C --> E[One file, whole system prompt]
   D --> E
@@ -135,7 +135,7 @@ flowchart TD
   and a marked prompt can be put back to following, which writes the release's text into it at once
   (`docs/store.md`, 「Its seeds」).
 - **A save of a prompt's text reaches the sessions that chose it** as a reset that carries a note, and an
-  account naming the prompt opens a fresh session on its next turn. A prompt put back to the release reaches
+  account naming the prompt opens a fresh session on its next send. A prompt put back to the release reaches
   them the same way, since its text moved. The settling's own write of a followed prompt asks no reset: the
   text changed because a release did, and a run composes its prompt afresh when the next one starts
   (`docs/session-resets.md`).

@@ -127,7 +127,7 @@ pub struct Words {
   pub settings_section: String,
 }
 
-/// The sentence a person is told where no source is left, by why (docs/supply.md, 「Running out mid-turn」).
+/// The sentence a person is told where no source is left, by why (docs/supply.md, 「Running out mid-send」).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClosedWords {

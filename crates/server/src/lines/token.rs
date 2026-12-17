@@ -390,7 +390,7 @@ async fn base_off(ground: &Ground, person: Option<&str>, variables: &mut BTreeMa
 pub const BRAIN_LOOP_RECALL: &str = "BMO_BRAIN_LOOP_RECALL";
 
 // The record's variables told to turn the step recall off where the supervisor whose brain its tools read, the
-// one `BRAIN_AGENT` names or else the turn's agent, has the switch off.
+// one `BRAIN_AGENT` names or else the send's agent, has the switch off.
 async fn loop_recall_off(
   ground: &Ground,
   agent: &str,
@@ -398,7 +398,7 @@ async fn loop_recall_off(
 ) -> Result<(), Refusal> {
   let supervisor = variables
     .get(BRAIN_AGENT)
-    .or_else(|| variables.get("BMO_TURN_AGENT"))
+    .or_else(|| variables.get("BMO_RUN_AGENT"))
     .map_or(agent, String::as_str);
   let settings = Settings::of(&ground.db, supervisor).await.map_err(|refused| {
     Refusal::failed(format!("{supervisor}'s settings could not be read: {}", refused.error))
@@ -647,7 +647,7 @@ pub async fn issue(
     && RUN_LINES.writes_agent_brain(line)
     && let Some(supervisor) = research_supervisor(ground, account).await?
   {
-    variables.insert("BMO_TURN_AGENT".to_owned(), supervisor);
+    variables.insert("BMO_RUN_AGENT".to_owned(), supervisor);
   }
 
   if let Some(supervisor) = brain_supervisor(ground, line, account, None).await? {
@@ -709,10 +709,9 @@ pub fn line_variables(ground: &Ground, line: &str) -> Vec<(String, String)> {
     .collect()
 }
 
-// The variables of a run's own, which its calls read their turn from.
-fn turn_variable(name: &str) -> bool {
-  ["BMO_RUN_NAME", "BMO_TASK_LOCKED", "BMO_WORK_ORDER_STEP"].contains(&name)
-    || name.starts_with("BMO_TURN_")
+// The variables of a run's own, which its calls read their send from.
+fn run_variable(name: &str) -> bool {
+  ["BMO_RUN_NAME", "BMO_TASK_LOCKED", "BMO_WORK_ORDER_STEP"].contains(&name) || name.starts_with("BMO_RUN_")
 }
 
 /// The variable a run carries the labels its thrown-away session's caller named in, a JSON object's text,
@@ -724,11 +723,11 @@ pub const RECORD_LABELS: &str = "BMO_RECORD_LABELS";
 pub const RECORD_TOOLS: &str = "BMO_RECORD_TOOLS";
 
 /// The variable a role's run carries the role it holds in, whose bundles its record is given whatever the
-/// name the run is carried under (docs/agent-roles.md, 「Where the role is read」). It is a turn's variable, so
+/// name the run is carried under (docs/agent-roles.md, 「Where the role is read」). It is a send's variable, so
 /// every road hands it to the program its run stands.
-pub const RUN_ROLE: &str = "BMO_TURN_ROLE";
+pub const RUN_ROLE: &str = "BMO_RUN_ROLE";
 
-/// The variables a role's session's turn carries of its role and of the record its caller named: its labels
+/// The variables a role's session's send carries of its role and of the record its caller named: its labels
 /// and the capabilities it keeps, each where the start named it.
 pub fn record_variables(apart: &agent_session::Apart) -> Vec<(String, String)> {
   let mut variables = Vec::new();
@@ -782,7 +781,7 @@ fn named_tools(env: &BTreeMap<String, String>) -> Option<Vec<String>> {
 /// A token for one run of `line` carried in `agent`'s host, working in `cwd` on `env`, standing until
 /// `deadline` at most; none where the line needs none. Its record carries its line's capabilities with its
 /// agent's role's bundles, narrowed to those the run's caller lets it keep, and the labels that caller
-/// named. The agent is the turn's where the run names one, and the one it is carried for otherwise. `road`
+/// named. The agent is the send's where the run names one, and the one it is carried for otherwise. `road`
 /// names the provider and model the run goes out on, for its record's `reads` label; none leaves that to the
 /// standing supervisor's row and then to nothing.
 pub async fn issue_for_run(
@@ -795,10 +794,10 @@ pub async fn issue_for_run(
   deadline: u64,
 ) -> Result<Option<String>, Refusal> {
   let given = |name: &str| env.get(name).filter(|value| !value.is_empty()).cloned();
-  // The account the carrier's row stands on, read before the turn's agent takes its name (docs/api.md,
+  // The account the carrier's row stands on, read before the send's agent takes its name (docs/api.md,
   // 「settings」).
   let account = agent_account(ground, agent).await;
-  let agent = given("BMO_TURN_AGENT").map_or_else(|| agent.to_owned(), |named| named.trim().to_owned());
+  let agent = given("BMO_RUN_AGENT").map_or_else(|| agent.to_owned(), |named| named.trim().to_owned());
   let run_role = given(RUN_ROLE);
   let mut reach = capabilities(ground, line, &agent, cwd, run_role.as_deref()).await?;
 
@@ -816,7 +815,7 @@ pub async fn issue_for_run(
   let data_root = given("BMO_DATA_DIR").unwrap_or_else(|| ground.roots.data.to_string_lossy().into_owned());
   let mut variables: BTreeMap<String, String> = env
     .iter()
-    .filter(|(name, _)| turn_variable(name))
+    .filter(|(name, _)| run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
 
@@ -824,12 +823,12 @@ pub async fn issue_for_run(
   variables.extend(line_variables(ground, line));
 
   // A runner line's brain tools write the brain of the supervisor agency's research setting names for the
-  // account the run stands on. The record names that supervisor as the turn its tools run for, while the run
+  // account the run stands on. The record names that supervisor as the send its tools run for, while the run
   // itself stays the runner's (docs/agent-roles.md, 「The voyager and the seeker roles」).
   if RUN_LINES.writes_agent_brain(line)
     && let Some(supervisor) = research_supervisor(ground, account).await?
   {
-    variables.insert("BMO_TURN_AGENT".to_owned(), supervisor);
+    variables.insert("BMO_RUN_AGENT".to_owned(), supervisor);
   }
 
   if let Some(supervisor) =
@@ -885,9 +884,9 @@ pub async fn issue_for_run(
 /// The token a standing program is handed, issued as it is written into its place: where the run it stands
 /// for names a record of its own — its role, labels or the capabilities its caller lets it keep — one issued
 /// for that run, and otherwise the place's resident record. The run's variables of `run_env` are laid over
-/// the program's own environment first, since a program's environment holds no turn's variables and the role
+/// the program's own environment first, since a program's environment holds no send's variables and the role
 /// a run holds stands among them: a record issued from the program's environment alone would hold none of
-/// its role's bundles. `road` names the provider and model the program's turns go out on, for the record's
+/// its role's bundles. `road` names the provider and model the program's sends go out on, for the record's
 /// `reads` label.
 #[allow(clippy::too_many_arguments)]
 pub async fn issue_for_program(
@@ -906,7 +905,7 @@ pub async fn issue_for_program(
   env.extend(
     run_env
       .iter()
-      .filter(|(name, _)| turn_variable(name) || RECORD_VARIABLES.contains(&name.as_str()))
+      .filter(|(name, _)| run_variable(name) || RECORD_VARIABLES.contains(&name.as_str()))
       .map(|(name, value)| (name.clone(), value.clone())),
   );
 
@@ -1008,12 +1007,12 @@ pub fn record_checkout(ground: &Ground, place: &Path, cwd: &str) -> PathBuf {
 }
 
 /// The variable a run's record names the supervisor by whose brain its brain tools read and write: the
-/// supervisor that ordered the job the run is a turn of, else the one agency's `research_supervisor` setting
+/// supervisor that ordered the job the run is a send of, else the one agency's `research_supervisor` setting
 /// names, none where neither names one (docs/agent-roles.md, 「The bundles」).
 pub const BRAIN_AGENT: &str = "BMO_BRAIN_AGENT";
 
 /// The supervisor whose brain a run of `line` works for (docs/agent-roles.md, 「The bundles」): the orderer of
-/// the job the run, named `run`, is a turn of, whoever launched that job, where that orderer is a supervisor;
+/// the job the run, named `run`, is a send of, whoever launched that job, where that orderer is a supervisor;
 /// else the one agency's research setting names; none for a line that works for no supervisor's brain.
 pub async fn brain_supervisor(
   ground: &Ground,
@@ -1034,8 +1033,8 @@ pub async fn brain_supervisor(
   research_supervisor(ground, account).await
 }
 
-/// The supervisor that ordered the job a run named `run` is a turn of: the job keeping that run name, else the job
-/// a run of the name `job-<id>` is the first turn of; none for a run of no job. The job's launcher is not its
+/// The supervisor that ordered the job a run named `run` is a send of: the job keeping that run name, else the job
+/// a run of the name `job-<id>` is the first send of; none for a run of no job. The job's launcher is not its
 /// orderer: a launch the ordered take carried out names the seat it ran on (`docs/agent-control.md`, 「A free seat
 /// asks for the top item of its place」). A job whose item names no orderer stands as its holder, which for such a
 /// launch is that seat; a seat keeps no brain, so an orderer the store holds no supervisor of is none here.

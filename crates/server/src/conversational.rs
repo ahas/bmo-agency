@@ -1,5 +1,5 @@
 //! The supervisors as their rows declare them (docs/supervisors.md, 「One runner」): the scope of each one's
-//! session and the shape of its turns. Every reader that needs to know how a supervisor talks asks here, so
+//! session and the shape of its sends. Every reader that needs to know how a supervisor talks asks here, so
 //! nothing chooses a path by a supervisor's name or by a kind of its own.
 
 use sea_orm::{ConnectionTrait, QueryResult};
@@ -10,18 +10,18 @@ use store::{all, one};
 /// Where a conversational agent's session stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
-  /// One session across every room it answers, each turn carrying its room's block.
+  /// One session across every room it answers, each send carrying its room's block.
   Agent,
   /// One session in each room it answers.
   Room,
 }
 
-/// What a conversational agent's turn is made of.
+/// What a conversational agent's send is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
   /// The chat documents as its system prompt, the window's round prompt and the re-asks after an answer.
   Window,
-  /// The pieces role and its persona as its system prompt, its new words as its turn, and no re-ask.
+  /// The pieces role and its persona as its system prompt, its new words as its send, and no re-ask.
   Pieces,
 }
 
@@ -72,7 +72,7 @@ impl Settings {
   /// The settings a row holds, or none where its scope is none the runner carries.
   pub fn of(row: &QueryResult) -> Result<Option<Self>, Refusal> {
     let scope: Option<String> = row.try_get("", "session_scope")?;
-    let shape: Option<String> = row.try_get("", "turn_shape")?;
+    let shape: Option<String> = row.try_get("", "prompt_shape")?;
 
     Ok(Self::read(scope.as_deref(), shape.as_deref()))
   }
@@ -109,7 +109,7 @@ pub async fn role_of(db: &impl ConnectionTrait, agent: &str) -> Result<Option<St
 pub async fn settings(db: &impl ConnectionTrait, agent: &str) -> Result<Option<Settings>, Refusal> {
   match one(
     db,
-    r#"SELECT "session_scope", "turn_shape" FROM "supervisors" WHERE "name" = $1"#,
+    r#"SELECT "session_scope", "prompt_shape" FROM "supervisors" WHERE "name" = $1"#,
     vec![agent.into()],
   )
   .await?
@@ -136,7 +136,7 @@ pub async fn agents_where(
 ) -> Result<Vec<String>, Refusal> {
   let rows = all(
     db,
-    r#"SELECT "name", "session_scope", "turn_shape" FROM "supervisors" ORDER BY "name""#,
+    r#"SELECT "name", "session_scope", "prompt_shape" FROM "supervisors" ORDER BY "name""#,
     vec![],
   )
   .await?;

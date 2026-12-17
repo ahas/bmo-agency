@@ -79,7 +79,7 @@ pub struct WorkerRun {
   /// The model the program may consult, its seat's road's where that names one (docs/provider-order.md, 「The
   /// advisor」).
   pub advisor: Option<String>,
-  /// The share of its window the run's session compacts at inside a turn: the compaction threshold the agent it is
+  /// The share of its window the run's session compacts at inside a send: the compaction threshold the agent it is
   /// seated on names, where it names one (docs/sessions.md, 「Session compaction」).
   pub compact_at: Option<f64>,
 }

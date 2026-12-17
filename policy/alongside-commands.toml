@@ -1,4 +1,4 @@
-# The shell commands a turn runs alongside itself (docs/agent-control.md, 「A command runs alongside the turn」;
+# The shell commands a send runs alongside itself (docs/agent-control.md, 「A command runs alongside the send」;
 # docs/live-claude-guard.md, 「The same hook sends the commands that run alongside into the background」): the
 # shell hook of every Claude Code line puts a Bash call naming one of these into the background as the call is
 # written, without waiting for the cut every other command goes to the background at, so nothing waits on it.

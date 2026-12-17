@@ -126,7 +126,7 @@ async fn an_event_known_by_its_name_reaches_the_streams_reading_its_kind_and_no_
 }
 
 #[tokio::test]
-async fn a_road_a_turn_walked_crosses_the_stream_by_its_kind() {
+async fn a_road_a_send_walked_crosses_the_stream_by_its_kind() {
   use agency_server::herdr_backend::RoadWalked;
 
   let bus = Bus::default();

@@ -158,18 +158,18 @@ async fn a_job_s_line_filed_after_another_writer_s_takes_the_next_number_and_is_
     ..Line::default()
   };
 
-  // The turn's own log has written once, so it holds where it thinks the job's lines left off.
-  let mut turn = RunLog::new(target("worker", "job-42", Some(42)));
+  // The send's own log has written once, so it holds where it thinks the job's lines left off.
+  let mut send = RunLog::new(target("worker", "job-42", Some(42)));
 
-  turn.write(scratch.db(), line("the turn's first line")).await.unwrap();
+  send.write(scratch.db(), line("the send's first line")).await.unwrap();
 
   // A word said to the job meanwhile files its lines through a writer of its own.
   let mut word = RunLog::new(target("worker", "job-42", Some(42)));
 
   word.write(scratch.db(), line("a word said to the job")).await.unwrap();
 
-  // The turn's next line is filed all the same, after the word's.
-  assert!(turn.write(scratch.db(), line("the turn's second line")).await.is_some());
+  // The send's next line is filed all the same, after the word's.
+  assert!(send.write(scratch.db(), line("the send's second line")).await.is_some());
 
   let rows = store::all(
     scratch.db(),
@@ -180,17 +180,17 @@ async fn a_job_s_line_filed_after_another_writer_s_takes_the_next_number_and_is_
   .unwrap();
   let texts: Vec<String> = rows.iter().map(|row| row.try_get("", "text").unwrap()).collect();
 
-  assert_eq!(texts, ["the turn's first line", "a word said to the job", "the turn's second line"]);
+  assert_eq!(texts, ["the send's first line", "a word said to the job", "the send's second line"]);
 }
 
-// Two writers of one job filing at the same moments, as a turn's log and a word said into it do on a loaded
+// Two writers of one job filing at the same moments, as a send's log and a word said into it do on a loaded
 // machine, never take the same number: every line of both stands, numbered one after another.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_writers_of_one_job_filing_at_once_lose_no_line() {
   const LINES: usize = 40;
 
   let scratch = Scratch::new().await;
-  let writers = ["the turn", "a word"].map(|writer| {
+  let writers = ["the send", "a word"].map(|writer| {
     let db = scratch.db().clone();
 
     tokio::spawn(async move {
@@ -229,7 +229,7 @@ async fn two_writers_of_one_job_filing_at_once_lose_no_line() {
   assert_eq!(numbers, (1..=(2 * LINES) as i64).collect::<Vec<_>>());
 }
 
-// A supervisor's line keeps the request its message answers, so a room reading the turn as it goes counts its spend,
+// A supervisor's line keeps the request its message answers, so a room reading the send as it goes counts its spend,
 // and leaves the rest of what its writer filed; a job's line keeps all of it.
 #[tokio::test]
 async fn every_line_keeps_the_request_it_answers_and_a_jobs_line_keeps_the_rest_too() {
@@ -246,7 +246,7 @@ async fn every_line_keeps_the_request_it_answers_and_a_jobs_line_keeps_the_rest_
     ..Line::default()
   };
 
-  RunLog::new(target("supervisor-a", "turn-1", None))
+  RunLog::new(target("supervisor-a", "send-1", None))
     .write(scratch.db(), line())
     .await
     .unwrap();
@@ -267,7 +267,7 @@ async fn every_line_keeps_the_request_it_answers_and_a_jobs_line_keeps_the_rest_
       rows[0].try_get::<Option<String>>("", "metadata").unwrap().unwrap()
     }
   };
-  let supervisor: serde_json::Value = serde_json::from_str(&kept("turn-1").await).unwrap();
+  let supervisor: serde_json::Value = serde_json::from_str(&kept("send-1").await).unwrap();
   let job: serde_json::Value = serde_json::from_str(&kept("job-run-2").await).unwrap();
 
   assert_eq!(

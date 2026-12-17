@@ -66,7 +66,7 @@ export function workerMcpConfigPath(): string {
 // graph's reading verbs and the queue's two — is not folded into the web one because that one is
 // shared with the search and browse runners, and the graph of this repository and the owner's queue
 // are no business of a runner line's run: a tool shown to a line that will never call it is paid for in
-// that line's prompt on every turn.
+// that line's prompt on every send.
 export async function workerMcpConfig(): Promise<string> {
   return mcpFile({ web: hostServer("web"), worker: hostServer("worker") });
 }
@@ -274,7 +274,7 @@ export function carryPrompts(from: string, into: string, now = Date.now()): void
 
 // A program standing in a place reads the files its command names for as long as it stands, and starts again on
 // them whenever it dies, however long ago a launch wrote them: a supervisor's MCP configuration and system prompt
-// are written by its turns, not by this deployment. So every file under the tree that a place's program names —
+// are written by its sends, not by this deployment. So every file under the tree that a place's program names —
 // its commands' words and the files it says it needs — is carried into the rebuilt tree whatever its age, where
 // the deployment wrote no file of that path itself. A tree rebuilt from under a standing program would leave it
 // naming a file that is gone (docs/agent-documents.md, 「How the documents are composed」).
@@ -350,7 +350,7 @@ export function agentFaultLine(fault: AgentFault): string {
 // is written, the way a console release is. A run that refuses the source root outright throws
 // before anything is swung over, and emptying the live root first would leave every runner
 // without the configuration it launches with until somebody noticed.
-// No gate's prompt is written here: a gate hands its own with each turn it sends.
+// No gate's prompt is written here: a gate hands its own with each send it puts in.
 export async function deployAgents(): Promise<AgentDeployment> {
   const root = deployRoot();
   const building = `${root}.building`;

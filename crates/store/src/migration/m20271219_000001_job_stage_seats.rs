@@ -1,4 +1,4 @@
-//! A job keeps what each stage of its plan names for its seat, so the stage's turn resolves the same seat its
+//! A job keeps what each stage of its plan names for its seat, so the stage's send resolves the same seat its
 //! launch read (docs/job-review.md, 「Stages」).
 
 use sea_orm_migration::prelude::*;

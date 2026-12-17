@@ -5,7 +5,7 @@
 // rules appended to the CLI's own prompt, the settings handed over with the launch line, the
 // skills the line's plugin declares, the co-worker definitions the line carries whole, and the MCP
 // servers it names. What arrives in
-// the turn is no part of it — the item's own text and the report trailer are the job's prompt,
+// the send is no part of it — the item's own text and the report trailer are the job's prompt,
 // not its prefix — and neither is anything a run reads for itself once it is going.
 //
 // A prompt cache matches a byte-identical prefix, so one character anywhere in that assembly

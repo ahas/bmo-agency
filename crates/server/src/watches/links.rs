@@ -55,7 +55,7 @@ const NODE_ENV_KEEP: [&str; 28] = [
   "BMO_RUN_NAME",
   "BMO_TASK_LOCKED",
   "BMO_WORK_ORDER_STEP",
-  "BMO_TURN_*",
+  "BMO_RUN_*",
   "CLAUDE_CODE_*",
   "CLAUDE_CONFIG_DIR",
   "ANTHROPIC_BASE_URL",
@@ -707,7 +707,7 @@ pub async fn spec(
 
     let own = program_records(&roots.place(&placed.agent)).filter(|own| !records.contains(own));
     // A supervisor that stands on the node sleeps in a folder beneath its own, apart from its sessions, so
-    // that folder's records are pulled beside the ones its work goes out in: the sleep's turn reads its end
+    // that folder's records are pulled beside the ones its work goes out in: the sleep's send reads its end
     // off them (docs/sleep.md, 「The run」).
     let sleep = sleeping
       .contains(&placed.agent)
@@ -996,15 +996,15 @@ pub fn mark_place_node(place: &Path, node: Option<&str>) -> Result<(), String> {
 
 // A place about to be marked for another node, or for this machine, whose mark names a node now: its program let go
 // first, while the mark still sends the end through that node's link, so nothing of it stands on the node it left.
-// The next turn or standing pass writes the program again where the place now stands; a turn going in the place
+// The next send or standing pass writes the program again where the place now stands; a send going in the place
 // keeps its program, and the node it left takes it away once its link names the place no more (docs/person-nodes.md,
 // 「Which node is a person's」).
 async fn moved_off(roots: &Roots, agent: &str) {
   let place = crate::lines::place::Place::of(&roots.data, agent);
-  let turn_going = crate::door::place_run::read_run(&place.path).is_some_and(|run| run.ended_at.is_none());
+  let send_going = crate::door::place_run::read_run(&place.path).is_some_and(|run| run.ended_at.is_none());
 
   if let Some(left) = place.node()
-    && !turn_going
+    && !send_going
     && place.release().await.is_some()
   {
     println!("{agent}: its place leaves {left}, so its program there is let go");

@@ -6,7 +6,7 @@ import { providerSettingsArchive } from "./provider-order";
 // write its own end, so what the bot wrote down says what a run is and its supervisor says whether
 // it is still going on.
 //
-// New runs require herdr: an agent's host, or for an interactive turn a pane of its own. An
+// New runs require herdr: an agent's host, or for an interactive send a pane of its own. An
 // unavailable herdr refuses launch.
 // Legacy unit liveness and stop operations remain for executions started before migration.
 // This is still the one place that speaks to systemd; what it is no longer is the only place a
@@ -289,7 +289,7 @@ export function lineEnvironment(
 // herdr show it by, or else the name the owner calls it, whose head pane is its host. The rows are asked
 // rather than a list kept here, so one the owner adds stands in herdr with nothing changed in the code,
 // and a name the owner gives it is the name herdr shows. A name no row stands under has no home here; an
-// interactive turn under such a name opens in a workspace of its own.
+// interactive send under such a name opens in a workspace of its own.
 export async function agentHome(archive: Archive | null, agent: string): Promise<AgentHome | null> {
   const record = await archive?.agents().getAgent(agent) ?? null;
 

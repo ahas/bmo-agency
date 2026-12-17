@@ -33,7 +33,7 @@ pub struct Usage {
   /// refusal names no moment of its own.
   pub refused_pause_seconds: u64,
   /// The model and effort of the run of the CLI that renews a directory account's login found expired or
-  /// refused, and the words that are its turn.
+  /// refused, and the words that are its send.
   pub renewal_model: String,
   pub renewal_effort: String,
   pub renewal_words: String,

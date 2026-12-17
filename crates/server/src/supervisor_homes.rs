@@ -1,5 +1,5 @@
 //! The supervisors' homes carried into `supervisor-homes/` as agency's server starts (docs/supervisors.md,
-//! 「Where a supervisor's turn runs」), a migration of the data root: a home standing in the folder the data
+//! 「Where a supervisor's send runs」), a migration of the data root: a home standing in the folder the data
 //! root held them in before is moved, and with it the folder each Claude Code configuration keeps that home's
 //! sessions in, so a program stood on the moved home resumes the session it held. A home the new folder
 //! already holds is left where it stands and named in the log.

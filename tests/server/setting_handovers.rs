@@ -1,7 +1,7 @@
 //! A supervisor's sessions replaced through their handoff whenever its settings move them (docs/supervisors.md,
-//! 「Where a supervisor's turn runs」, 「A session in each room」, 「Clearing it」; docs/sessions.md, 「A restart
+//! 「Where a supervisor's send runs」, 「A session in each room」, 「Clearing it」; docs/sessions.md, 「A restart
 //! hands the session over」): a road moved on a room's supervisor hands each room's session over, a road moved
-//! while a room carries a turn waits for the turn, a reset of a room's session is carried out by its handover, and
+//! while a room carries a send waits for the send, a reset of a room's session is carried out by its handover, and
 //! an ask for the one session across rooms paced by the last one waits rather than being skipped. A clean reset of a
 //! room's session opens its generation on no note and marks no handoff lost, and every room handover is told to the
 //! receiver so the room shows its line (docs/session-resets.md, 「What a reset is」).
@@ -24,11 +24,11 @@ use agency_server::herdr_backend::{HerdrSessions, agent_session};
 use agency_server::lines::place::{Place, Program};
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
-use agency_server::supervisor_turn::handoff::Why;
-use agency_server::supervisor_turn::replacement;
-use agency_server::supervisor_turn::sessions;
+use agency_server::supervisor_run::handoff::Why;
+use agency_server::supervisor_run::replacement;
+use agency_server::supervisor_run::sessions;
 use agent_host::place::ResidentCommand;
-use agent_session::{SessionId, Sessions, Turn, TurnContext};
+use agent_session::{Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
 
 const AGENT: &str = "pal-chat";
@@ -59,7 +59,7 @@ async fn room(vars: &[(&str, String)]) -> Room {
   supervisor(
     scratch.db(),
     AGENT,
-    &[("session_scope", "room".into()), ("turn_shape", "pieces".into())],
+    &[("session_scope", "room".into()), ("prompt_shape", "pieces".into())],
   )
   .await;
   scratch
@@ -130,7 +130,7 @@ async fn a_road_moved_on_a_rooms_supervisor_hands_each_rooms_session_over_before
 
   room.sessions.road_moved(AGENT).await;
 
-  // The session is asked for its note in one more turn on the road it was opened on; with no program here to write
+  // The session is asked for its note in one more send on the road it was opened on; with no program here to write
   // one, the next generation opens all the same, said to have lost its handoff, and the program goes with it.
   let lines = room.handoff_lines().await;
 
@@ -155,13 +155,12 @@ async fn a_road_moved_on_a_rooms_supervisor_hands_each_rooms_session_over_before
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_road_moved_while_the_room_carries_a_turn_signals_nothing_and_hands_over_once_the_turn_has_ended()
+async fn a_road_moved_while_the_room_carries_a_send_signals_nothing_and_hands_over_once_the_send_has_ended()
 {
   let room = room(&[]).await;
   let db = room.scratch.db();
-  let turn = agency_server::turn_pickup::InFlight {
+  let send = agency_server::run_pickup::InFlight {
     session: sessions::room_session_id(AGENT, CHAT),
-    turn: 1,
     run: "chat:-7:1".into(),
     key: None,
     agent: AGENT.into(),
@@ -172,22 +171,22 @@ async fn a_road_moved_while_the_room_carries_a_turn_signals_nothing_and_hands_ov
     started_at: agency_server::now_ms(),
   };
 
-  agency_server::turn_pickup::keep(db, &turn).await;
+  agency_server::run_pickup::keep(db, &send).await;
 
-  // A pin or a model of the catalogue moved while the room's turn runs: the handover is owed, nothing is
-  // signalled and the turn's session stands.
+  // A pin or a model of the catalogue moved while the room's send runs: the handover is owed, nothing is
+  // signalled and the send's session stands.
   room.sessions.road_moved(AGENT).await;
 
   let owed = replacement::room_owed(db, AGENT, CHAT).await.unwrap().expect("the handover is owed");
 
   assert_eq!((owed.session.as_str(), owed.why), ("s-9", Why::Road));
   assert_eq!((owed.provider.as_str(), owed.model.as_str()), ("claude-code", "claude-sonnet-5"));
-  assert!(room.place.program().is_some(), "the program the turn stands on is not signalled");
-  assert_eq!(room.held().await.generation, 1, "the turn's session stands");
-  assert!(room.handoff_lines().await.is_empty(), "no handoff runs under the turn");
+  assert!(room.place.program().is_some(), "the program the send stands on is not signalled");
+  assert_eq!(room.held().await.generation, 1, "the send's session stands");
+  assert!(room.handoff_lines().await.is_empty(), "no handoff runs under the send");
 
-  // The turn ended: the pass its end runs makes the handover.
-  agency_server::turn_pickup::forget(db, &turn.run, "the turn ended").await;
+  // The send ended: the pass its end runs makes the handover.
+  agency_server::run_pickup::forget(db, &send.run, "the send ended").await;
   room.sessions.settle_pass().await;
 
   assert!(
@@ -403,23 +402,23 @@ async fn an_ask_sooner_than_the_pace_after_the_last_waits_out_the_rest_and_is_ma
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_lost_handoff_is_told_until_a_turn_begun_after_it_answers_and_survives_the_turn_it_was_lost_under()
+async fn a_lost_handoff_is_told_until_a_send_begun_after_it_answers_and_survives_the_send_it_was_lost_under()
  {
   let scratch = Scratch::new().await;
   let db = scratch.db();
   let session = sessions::room_session_id(AGENT, CHAT);
   let under = agency_server::now_ms() - 1;
 
-  // A turn that began before the handover at its head lost the note: the receiver composed it without the
-  // transcript, so its answer leaves the word for the next turn.
+  // A send that began before the handover at its head lost the note: the receiver composed it without the
+  // transcript, so its answer leaves the word for the next send.
   replacement::lose(db, &session).await.unwrap();
   replacement::answered_since(db, &session, under).await.unwrap();
   assert!(
     replacement::lost(db, &session).await.unwrap(),
-    "the turn it was lost under keeps it told"
+    "the send it was lost under keeps it told"
   );
 
-  // The next turn, begun after, opened on the transcript: its answer lets the word go.
+  // The next send, begun after, opened on the transcript: its answer lets the word go.
   let after = agency_server::now_ms() + 1;
 
   replacement::answered_since(db, &session, after).await.unwrap();
@@ -427,17 +426,17 @@ async fn a_lost_handoff_is_told_until_a_turn_begun_after_it_answers_and_survives
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_room_being_moved_takes_no_turn_and_hands_nothing_over_until_the_move_is_done() {
+async fn a_room_being_moved_takes_no_send_and_hands_nothing_over_until_the_move_is_done() {
   let room = room(&[]).await;
   let db = room.scratch.db();
   let busy = agent_session::FaultKind::Busy;
   let held = room.sessions.hold_rooms(CHAT, -8).await.unwrap_or_else(|why| panic!("{why:?}"));
   let sent = room
     .sessions
-    .send_turn(Turn {
+    .send(Send {
       session: SessionId(sessions::room_session_id(AGENT, CHAT)),
       prompt: "hello".into(),
-      context: TurnContext::default(),
+      context: SendContext::default(),
     })
     .await;
 

@@ -1,7 +1,7 @@
 //! A thrown-away session over the session contract (docs/api.md, 「Sessions」): started on Claude Code alone
 //! under a number of its own, its state its scope's provider, model and folder at the first generation,
-//! named in the list until it ends, refusing a fold and a turn that names no work parts, and gone once
-//! ended; its turn placed in the standing branch checkout its folder is, under the co-work task's label, or
+//! named in the list until it ends, refusing a fold and a send that names no work parts, and gone once
+//! ended; its send placed in the standing branch checkout its folder is, under the co-work task's label, or
 //! in a pane of its own; the folder a branch's place is taken in, as the take answers it; and a session
 //! handing a runner line its instructions whole, with the labels and the capabilities its record keeps, which
 //! goes out on that line in a pane of its own, on any road whose program carries the line; a start passes
@@ -14,15 +14,15 @@ use std::sync::Arc;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::control::session_ops::scope_asked;
-use agency_server::herdr_backend::{HerdrSessions, TurnEnded, apart_id, is_apart};
-use agency_server::job_run::claude::turn::{ApartSeat, apart_seat, runner_command};
+use agency_server::herdr_backend::{HerdrSessions, SessionChanged, apart_id, is_apart};
+use agency_server::job_run::claude::send::{ApartSeat, apart_seat, runner_command};
 use agency_server::lines::Trees;
 use agency_server::order_run::places::slot_cwd;
 use agency_server::places::branch::{place_agent, pool_of, slot_dir};
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
 use agent_session::{
-  Apart, FaultKind, GateAsk, Mapping, Resume, Scope, SessionId, Sessions, Start, Turn, TurnContext,
+  Apart, FaultKind, GateAsk, Mapping, Resume, Scope, Send, SendContext, SessionId, Sessions, Start,
   WorkParts,
 };
 use harness_providers::Machine;
@@ -86,7 +86,7 @@ async fn a_thrown_away_session_stands_from_its_start_to_its_end_and_keeps_nothin
   store::seed::settle(scratch.db(), &deployment(&machine)).await.unwrap();
 
   let places = Places::new(ground(&scratch, &machine, None), Arc::default());
-  let mut ended = places.ground.events.subscribe::<TurnEnded>();
+  let mut ended = places.ground.events.subscribe::<SessionChanged>();
   let sessions = HerdrSessions::new(places);
   let first = sessions.start(start("branch-a", apart("claude-code", "/tmp/run-a"))).await.unwrap();
   let second = sessions.start(start("branch-a", apart("claude-code", "/tmp/run-b"))).await.unwrap();
@@ -108,31 +108,31 @@ async fn a_thrown_away_session_stands_from_its_start_to_its_end_and_keeps_nothin
   assert_eq!((state.context, state.run, state.went_out), (None, None, None));
   assert_eq!(sessions.fold(&first.id).await.unwrap_err().kind, FaultKind::Refused);
 
-  let bare = Turn {
+  let bare = Send {
     session: first.id.clone(),
     prompt: "look around".into(),
-    context: TurnContext::default(),
+    context: SendContext::default(),
   };
 
-  assert_eq!(sessions.send_turn(bare).await.unwrap_err().kind, FaultKind::Refused);
-  assert!(ended.ready().is_none(), "a turn refused before it starts publishes no end");
+  assert_eq!(sessions.send(bare).await.unwrap_err().kind, FaultKind::Refused);
+  assert!(ended.ready().is_none(), "a send refused before it starts publishes no end");
 
-  // A turn carrying a gate's ask goes out on the gate road even in a session apart: its refusal is the
-  // gate's own, that a gate's turn names its system prompt, not the apart turn's that names no work.
-  let gate = Turn {
+  // A send carrying a gate's ask goes out on the gate road even in a session apart: its refusal is the
+  // gate's own, that a gate's send names its system prompt, not the apart send's that names no work.
+  let gate = Send {
     session: first.id.clone(),
     prompt: "classify".into(),
-    context: TurnContext {
+    context: SendContext {
       gate: Some(GateAsk::default()),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   };
-  let refused = sessions.send_turn(gate).await.unwrap_err();
+  let refused = sessions.send(gate).await.unwrap_err();
 
   assert_eq!(refused.kind, FaultKind::Refused);
   assert!(
-    refused.message.contains("a gate's turn names its system prompt"),
-    "an apart turn carrying a gate's ask takes the gate road: {}",
+    refused.message.contains("a gate's send names its system prompt"),
+    "an apart send carrying a gate's ask takes the gate road: {}",
     refused.message
   );
 
@@ -158,7 +158,7 @@ async fn a_thrown_away_session_stands_from_its_start_to_its_end_and_keeps_nothin
   assert_eq!(
     sessions.start(start("  ", apart("claude-code", "/tmp/run-c"))).await.unwrap_err().kind,
     FaultKind::Refused,
-    "a turn runs under a name"
+    "a send runs under a name"
   );
 }
 
@@ -203,7 +203,7 @@ async fn a_node_checkouts_job_runs_in_a_thrown_away_session_whose_name_holds_an_
 }
 
 #[tokio::test]
-async fn a_thrown_away_turn_goes_into_the_standing_checkout_its_folder_is_or_a_pane_of_its_own() {
+async fn a_thrown_away_send_goes_into_the_standing_checkout_its_folder_is_or_a_pane_of_its_own() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let machine = machine(home.path());
@@ -260,7 +260,7 @@ fn hosted(home: &std::path::Path, socket: &std::path::Path) -> Machine {
   )
 }
 
-// A turn's work parts on a runner line's work key, its variables the run's own.
+// A send's work parts on a runner line's work key, its variables the run's own.
 fn work(variables: &[(&str, &str)]) -> WorkParts {
   WorkParts {
     accounts: Default::default(),
@@ -520,7 +520,7 @@ async fn a_plain_session_is_told_its_caller_s_instructions_alone_and_reaches_not
 }
 
 #[test]
-fn a_start_names_the_program_session_its_turns_continue_and_the_words_that_stand_in_for_it() {
+fn a_start_names_the_program_session_its_sends_continue_and_the_words_that_stand_in_for_it() {
   let read = scope_asked(&json!({
     "agentName": "note-assistant", "scope": "role", "line": "plain", "systemPrompt": "THE INSTRUCTIONS",
     "continues": "the-program-session", "continuesElse": "the whole words",
@@ -659,7 +659,7 @@ async fn a_run_of_a_session_naming_its_record_is_issued_with_its_labels_and_only
 }
 
 #[tokio::test]
-async fn a_session_on_a_road_carrying_its_own_turns_stands_in_a_place_of_its_own() {
+async fn a_session_on_a_road_carrying_its_own_sends_stands_in_a_place_of_its_own() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let machine = machine(home.path());
@@ -699,7 +699,7 @@ async fn a_start_passes_over_a_number_whose_place_still_stands() {
   let ground = ground(&scratch, &machine, None);
   let kept = SessionId("search@run:1".into());
 
-  // The process before left this session's place standing, kept for a turn picked up across the restart.
+  // The process before left this session's place standing, kept for a send picked up across the restart.
   agency_server::apart_places::mark(&ground, &agency_server::apart_places::place_name(&kept), &kept, None)
     .unwrap();
 
@@ -905,7 +905,7 @@ async fn a_registration_takes_the_reads_of_the_engine_its_row_names() {
   assert!(agency_server::road::reads(&ground, "nobody", "anything").await.is_empty());
 }
 
-// A run of the worker line works for the brain of the supervisor agency's research setting names, which its record names apart from the turn's agent, so its other tools act as the run itself
+// A run of the worker line works for the brain of the supervisor agency's research setting names, which its record names apart from the send's agent, so its other tools act as the run itself
 // (docs/agent-roles.md, 「The bundles」).
 #[tokio::test]
 async fn a_worker_line_run_works_for_the_research_supervisor_s_brain_and_stays_its_own() {
@@ -956,7 +956,7 @@ async fn a_worker_line_run_works_for_the_research_supervisor_s_brain_and_stays_i
   assert!(namespaces.contains(&"bmo".to_owned()), "{namespaces:?}");
   assert_eq!(record["variables"]["BMO_BRAIN_AGENT"], json!("agent-a"), "{record}");
   assert_ne!(
-    record["variables"].get("BMO_TURN_AGENT"),
+    record["variables"].get("BMO_RUN_AGENT"),
     Some(&json!("agent-a")),
     "the run stays its own: {record}"
   );
@@ -967,7 +967,7 @@ async fn a_worker_line_run_works_for_the_research_supervisor_s_brain_and_stays_i
 async fn supervisor(scratch: &Scratch, name: &str) {
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at")
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "created_at", "updated_at")
          VALUES ($1, 'agent', 'window', 0, 0)"#,
       vec![name.into()],
     )
@@ -1039,7 +1039,7 @@ async fn a_job_s_run_works_for_the_brain_of_the_supervisor_that_ordered_it() {
   assert_eq!(record["variables"]["BMO_BRAIN_AGENT"], json!("agent-b"), "{record}");
 }
 
-// A standing program's environment holds no turn's variables, the role its run holds among them: the record it
+// A standing program's environment holds no send's variables, the role its run holds among them: the record it
 // is handed is issued with the run's variables laid over the program's own, so a role's session on a road whose
 // program stands in a place holds its role's bundles (docs/agent-roles.md, 「Where the role is read」).
 #[tokio::test]
@@ -1069,7 +1069,7 @@ async fn a_standing_program_of_a_role_s_session_is_issued_its_role_s_bundles() {
 
   assert!(
     !program_env.contains_key(agency_server::lines::token::RUN_ROLE),
-    "the program's own environment holds no turn's variable"
+    "the program's own environment holds no send's variable"
   );
 
   agency_server::lines::token::issue_for_program(
@@ -1123,7 +1123,7 @@ fn on_deepseek(ground: &Ground) -> agency_server::lines::chat::Door {
   }
 }
 
-// A role session's turn on DeepSeek's gateway road, composed as the backend composes it and stood as the road
+// A role session's send on DeepSeek's gateway road, composed as the backend composes it and stood as the road
 // stands its program: the command's words, and the servers of the configuration it names.
 async fn stood_on_deepseek(ground: &Ground, apart: &Apart) -> (Vec<String>, Vec<String>) {
   let args = composed_on(ground, apart, "deepseek", &on_deepseek(ground)).await;
@@ -1134,7 +1134,7 @@ async fn stood_on_deepseek(ground: &Ground, apart: &Apart) -> (Vec<String>, Vec<
   (args, servers)
 }
 
-// The words of a role session's turn that names no variables of its own.
+// The words of a role session's send that names no variables of its own.
 async fn composed_on(
   ground: &Ground,
   apart: &Apart,
@@ -1144,14 +1144,14 @@ async fn composed_on(
   stood_on(ground, apart, provider, door, BTreeMap::new()).await.args
 }
 
-// A role session's turn on the provider and door given, composed as the backend composes it under the turn's
+// A role session's send on the provider and door given, composed as the backend composes it under the send's
 // variables, which stand as its work parts' variables do: the whole command its road stands.
 async fn stood_on(
   ground: &Ground,
   apart: &Apart,
   provider: &str,
   door: &agency_server::lines::chat::Door,
-  turn: BTreeMap<String, String>,
+  send: BTreeMap<String, String>,
 ) -> agent_host::place::ResidentCommand {
   let trees = Trees {
     code: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
@@ -1169,13 +1169,13 @@ async fn stood_on(
   let composed = agency_server::lines::role::compose(ground, &trees, apart, &role, &mapping)
     .await
     .unwrap();
-  let run = composed.run(agency_server::lines::role::Turned {
+  let run = composed.run(agency_server::lines::role::Sent {
     place: "apart-run-1".into(),
     model: apart.model.clone(),
     prompt: "look around".into(),
     resume: None,
     resume_else: None,
-    env: turn,
+    env: send,
     cards: Default::default(),
   });
   let step = agency_server::stand_in::Step {
@@ -1203,7 +1203,7 @@ fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 // configuration with the web and worker namespaces (docs/launch-lines.md, 「What a line's program is allowed, by
 // road」).
 #[tokio::test]
-async fn a_worker_role_s_turn_on_a_gateway_road_holds_the_worker_line_s_tools_and_servers() {
+async fn a_worker_role_s_send_on_a_gateway_road_holds_the_worker_line_s_tools_and_servers() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   crate::support::grounds::standalone(&home.path().join("data"));
@@ -1301,11 +1301,11 @@ async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
   assert!(call_key.is_file(), "the account's call key stands where the helper reads it");
 }
 
-// A job's program holds the own variables of the supervisor that ordered it on every road its turn goes out on:
+// A job's program holds the own variables of the supervisor that ordered it on every road its send goes out on:
 // the account it acts for, with the mark of a deployment's own run beside it, stands in the program's
 // environment, which is where the artifact service reads the owner of what the run files. A gateway road
 // composes that environment of its own and keeps its own names, its model, its address and its key, off the
-// turn's reach (docs/agent-ownership.md, 「What the supervisor's row carries」, docs/own-llm.md, 「The keys」).
+// send's reach (docs/agent-ownership.md, 「What the supervisor's row carries」, docs/own-llm.md, 「The keys」).
 #[tokio::test]
 async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_it() {
   use agency_server::supervisors::{ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE, SUPERVISOR_VARIABLES};
@@ -1322,7 +1322,7 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
 
   std::fs::create_dir_all(&work).unwrap();
 
-  let turned = |names: &[(&str, &str)]| -> BTreeMap<String, String> {
+  let variables = |names: &[(&str, &str)]| -> BTreeMap<String, String> {
     names.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
   };
   let worker = |provider: &str, model: &str| Apart {
@@ -1334,10 +1334,10 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
   };
   // A supervisor of an account, and one serving the platform, each with the variables the store gives that row.
   let ordering = [
-    ("a supervisor of the administrator's account", turned(&[(ACCOUNT_VARIABLE, "1")])),
+    ("a supervisor of the administrator's account", variables(&[(ACCOUNT_VARIABLE, "1")])),
     (
       "a supervisor serving the platform",
-      turned(&[(ACCOUNT_VARIABLE, "1"), (DEPLOYMENT_RUN_VARIABLE, "1")]),
+      variables(&[(ACCOUNT_VARIABLE, "1"), (DEPLOYMENT_RUN_VARIABLE, "1")]),
     ),
   ];
 
@@ -1371,11 +1371,11 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
     &worker("deepseek", "deepseek-flash"),
     "deepseek",
     &on_deepseek(&ground),
-    turned(&[
+    variables(&[
       (ACCOUNT_VARIABLE, "1"),
-      ("ANTHROPIC_MODEL", "a-model-of-the-turn's-own"),
+      ("ANTHROPIC_MODEL", "a-model-of-the-send's-own"),
       ("ANTHROPIC_BASE_URL", "http://elsewhere"),
-      ("ANTHROPIC_AUTH_TOKEN", "a-key-of-the-turn's-own"),
+      ("ANTHROPIC_AUTH_TOKEN", "a-key-of-the-send's-own"),
     ]),
   )
   .await;
@@ -1385,14 +1385,14 @@ async fn a_job_s_program_holds_the_own_variables_of_the_supervisor_that_ordered_
   assert_ne!(command.env.get("ANTHROPIC_BASE_URL").map(String::as_str), Some("http://elsewhere"));
   assert_ne!(
     command.env.get("ANTHROPIC_AUTH_TOKEN").map(String::as_str),
-    Some("a-key-of-the-turn's-own")
+    Some("a-key-of-the-send's-own")
   );
 }
 
 // A voyager's run on DeepSeek holds the search line's servers and nothing of its program's own, as on
 // Claude Code's own road (docs/agent-roles.md, 「The voyager and the seeker roles」).
 #[tokio::test]
-async fn a_voyager_s_turn_on_a_gateway_road_holds_the_web_bundles_and_the_eye_and_research() {
+async fn a_voyager_s_send_on_a_gateway_road_holds_the_web_bundles_and_the_eye_and_research() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   crate::support::grounds::standalone(&home.path().join("data"));
@@ -1489,7 +1489,7 @@ fn block_of(answered: &[String]) -> Value {
 
 // A job's run on a registered model is held where its final answer is a tool call written as text, as a
 // worker's run on Claude Code's own road is: its place's stop hook asks for the hold, and that hook answers
-// the answer with a block asking for a native call (docs/agent-control.md, 「What a resident turn reads」).
+// the answer with a block asking for a native call (docs/agent-control.md, 「What a resident send reads」).
 #[tokio::test]
 async fn a_job_on_a_registered_model_is_held_where_its_final_answer_is_a_tool_call_written_as_text() {
   let scratch = Scratch::new().await;
@@ -1604,8 +1604,8 @@ async fn a_job_in_a_pane_of_its_own_is_given_a_place_whose_stop_hook_holds_a_too
   assert!(hooks_place(&ground, &run("search")).unwrap().is_none());
 }
 
-// A turn of the same session ending as a run comes up may take the run's place down, its settings with it, as the
-// end of a turn a restart picked up does; the run made ready again before it is put in again finds its place and
+// A send of the same session ending as a run comes up may take the run's place down, its settings with it, as the
+// end of a send a restart picked up does; the run made ready again before it is put in again finds its place and
 // its settings where its command names them (docs/sessions.md, 「A program gone before it stands is put in again」).
 #[tokio::test]
 async fn a_run_s_place_taken_down_under_it_is_made_ready_again_where_its_command_names_it() {
@@ -1632,7 +1632,7 @@ async fn a_run_s_place_taken_down_under_it_is_made_ready_again_where_its_command
 
   assert!(std::path::Path::new(&settings).exists());
 
-  // The end of a turn of the same session takes the place down.
+  // The end of a send of the same session takes the place down.
   agency_server::apart_places::end(&ground, &place).await;
 
   assert!(!std::path::Path::new(&settings).exists(), "the place went with its settings");
@@ -1654,9 +1654,9 @@ async fn a_run_s_place_taken_down_under_it_is_made_ready_again_where_its_command
 }
 
 #[tokio::test]
-async fn a_node_s_thrown_away_session_takes_its_second_turn_after_its_workspace_went() {
+async fn a_node_s_thrown_away_session_takes_its_second_send_after_its_workspace_went() {
   use agency_server::apart_places;
-  use agency_server::supervisor_turn::run::placed;
+  use agency_server::supervisor_run::run::placed;
   use agency_server::watches::links;
 
   use crate::support::common::herdr::HerdrModel;
@@ -1680,15 +1680,15 @@ async fn a_node_s_thrown_away_session_takes_its_second_turn_after_its_workspace_
 
   assert_eq!(on.as_deref(), Some("pc"));
 
-  // Each turn stands the place's home in the node's herdr before it puts its words in.
-  let home_of_turn = || async { ground.home_on(&name, &label, on.as_deref()).await.unwrap().unwrap() };
-  let first = home_of_turn().await.stand().await.unwrap();
+  // Each send stands the place's home in the node's herdr before it puts its words in.
+  let home_of_send = || async { ground.home_on(&name, &label, on.as_deref()).await.unwrap().unwrap() };
+  let first = home_of_send().await.stand().await.unwrap();
 
-  // The head pane's loop ends while the second turn stands the home: after it found the workspace and
+  // The head pane's loop ends while the second send stands the home: after it found the workspace and
   // before it looks for the head in it, the workspace going with its one pane.
   node.ends_after_next_snapshot(&first.head_pane);
 
-  let second = home_of_turn().await.stand().await.expect("the second turn finds its workspace");
+  let second = home_of_send().await.stand().await.expect("the second send finds its workspace");
   let workspaces = node.workspaces();
 
   assert_ne!(second.workspace, first.workspace, "the workspace that went is made again");
@@ -1701,7 +1701,7 @@ async fn a_node_s_thrown_away_session_takes_its_second_turn_after_its_workspace_
       .panes()
       .iter()
       .any(|pane| pane.id == second.head_pane && pane.workspace == second.workspace),
-    "the second turn's head pane stands in the workspace made again"
+    "the second send's head pane stands in the workspace made again"
   );
 
   apart_places::end(&ground, &name).await;

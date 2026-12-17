@@ -1,20 +1,20 @@
-//! A slot given back under a running turn (docs/role-slots.md, 「The line」): the owner's release gives back the
-//! lease at once, puts the stop to the turn running in the role session the lease was bound to, and ends that
-//! session only once its turn has ended — never under it — the turn ending `stopped`, never failed, with the reason
-//! `released`, and the stop taken back once it has, so a later turn under the same name is never refused for it.
+//! A slot given back under a running send (docs/role-slots.md, 「The line」): the owner's release gives back the
+//! lease at once, puts the stop to the send running in the role session the lease was bound to, and ends that
+//! session only once its send has ended — never under it — the send ending `stopped`, never failed, with the reason
+//! `released`, and the stop taken back once it has, so a later send under the same name is never refused for it.
 
 use crate::support::common;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use agency_server::herdr_backend::{HerdrSessions, TurnEnded};
+use agency_server::herdr_backend::{HerdrSessions, SessionChanged};
 use agency_server::order_run::dispatch;
 use agency_server::order_run::dispatch::{Asked, Wanted};
 use agency_server::places::{Ground, Places};
 use agency_server::queue::running::EXECUTION_CANCEL_PREFIX;
 use agent_session::{
-  Apart, FaultKind, Mapping, Resume, Scope, Sessions, Start, Turn, TurnContext, WorkParts,
+  Apart, FaultKind, Mapping, Resume, Scope, Send, SendContext, Sessions, Start, WorkParts,
 };
 use common::Scratch;
 use common::herdr::HerdrModel;
@@ -22,7 +22,7 @@ use harness_providers::Machine;
 
 use crate::support::grounds::{deepseek_balance, seeded};
 
-// A tool host that issues every program's token it is asked for, so a turn goes on to stand its program.
+// A tool host that issues every program's token it is asked for, so a send goes on to stand its program.
 fn issuing_host(socket: &std::path::Path) {
   let listener = tokio::net::UnixListener::bind(socket).unwrap();
   let app = axum::Router::new().route(
@@ -39,7 +39,7 @@ fn issuing_host(socket: &std::path::Path) {
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 }
 
-// A role's turn's work parts, under the run name given.
+// A role's send's work parts, under the run name given.
 fn work(cwd: &str, run: &str) -> WorkParts {
   WorkParts {
     accounts: Default::default(),
@@ -67,13 +67,13 @@ fn work(cwd: &str, run: &str) -> WorkParts {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_only_once_it_has_ended() {
+async fn an_owner_s_release_under_a_running_send_cuts_it_and_ends_its_session_only_once_it_has_ended() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let line = seeded(scratch.db(), home.path()).await;
 
   deepseek_balance(&line, 5.0).await;
-  // The worker the session stands for is the test's person's, whose login its turns walk.
+  // The worker the session stands for is the test's person's, whose login its sends walk.
   crate::support::grounds::owned_session_agent(scratch.db(), "worker", "worker").await;
 
   // The slot, let in under its owner.
@@ -114,7 +114,7 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
     home.path().join("data"),
   );
   let service = common::service(&scratch, &[("AGENCY_SOURCE_DIR", at(&home.path().join("source")))]);
-  let mut ends = service.events.subscribe::<TurnEnded>();
+  let mut ends = service.events.subscribe::<SessionChanged>();
   let ground = Ground::new(&service, &machine, Some(herdr::Herdr::there(herdr.socket.clone())));
   let sessions = Arc::new(HerdrSessions::new(Places::new(ground, Arc::default())));
   let started = sessions
@@ -136,19 +136,19 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
     .await
     .unwrap();
 
-  // A round's turn running in it.
-  let turn = Turn {
+  // A round's send running in it.
+  let send = Send {
     session: started.id.clone(),
     prompt: "work".into(),
-    context: TurnContext {
+    context: SendContext {
       work: Some(work(&at(home.path()), "research-9-round")),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   };
   let sending = sessions.clone();
-  let going = tokio::spawn(async move { sending.send_turn(turn).await });
+  let going = tokio::spawn(async move { sending.send(send).await });
 
-  // Its program's pane standing: from here the turn reads a stop put to it.
+  // Its program's pane standing: from here the send reads a stop put to it.
   for _ in 0..250 {
     if !herdr.panes().is_empty() || going.is_finished() {
       break;
@@ -158,13 +158,13 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
   }
 
   if going.is_finished() {
-    panic!("the turn ended before it could be cut: {:?}", going.await);
+    panic!("the send ended before it could be cut: {:?}", going.await);
   }
 
-  assert!(!herdr.panes().is_empty(), "the turn stands its program's pane");
+  assert!(!herdr.panes().is_empty(), "the send stands its program's pane");
 
   assert_eq!(
-    sessions.turn_run(&started.id).as_deref(),
+    sessions.session_run(&started.id).as_deref(),
     Some("research-9-round"),
     "a tile names its run"
   );
@@ -179,10 +179,10 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
     ("released", Some(dispatch::BY_OWNER))
   );
 
-  // The session is ended under its turn only once the turn has ended: the stop is put to the turn first.
+  // The session is ended under its send only once the send has ended: the stop is put to the send first.
   let cutting = sessions.clone();
   let session = started.id.clone();
-  let cut = tokio::spawn(async move { cutting.end_under_turns(&session, "released").await });
+  let cut = tokio::spawn(async move { cutting.end_under_runs(&session, "released").await });
   let marker = format!("{EXECUTION_CANCEL_PREFIX}research-9-round");
 
   for _ in 0..250 {
@@ -193,7 +193,7 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
     tokio::time::sleep(Duration::from_millis(20)).await;
   }
 
-  assert!(going.is_finished(), "the turn reads the stop and ends");
+  assert!(going.is_finished(), "the send reads the stop and ends");
 
   let end = going.await.unwrap().unwrap();
 
@@ -203,11 +203,19 @@ async fn an_owner_s_release_under_a_running_turn_cuts_it_and_ends_its_session_on
     "a stop, never a failure: {end:?}"
   );
   cut.await.unwrap().unwrap();
-  assert_eq!(ends.ready().map(|ended| ended.end.reason), Some(Some("released".to_owned())));
+  let ended = loop {
+    match ends.ready() {
+      Some(change) if change.end.is_some() => break change,
+      Some(_) => continue,
+      None => panic!("the end is published"),
+    }
+  };
+
+  assert_eq!(ended.end.and_then(|end| end.reason), Some("released".to_owned()));
   assert_eq!(sessions.read_state(&started.id, None).await.unwrap_err().kind, FaultKind::Unknown);
   assert_eq!(
     agency_server::queue::settings::get(&line.db, &marker).await.unwrap(),
     None,
-    "the stop is taken back once its turn has ended, refusing no later turn"
+    "the stop is taken back once its send has ended, refusing no later send"
   );
 }

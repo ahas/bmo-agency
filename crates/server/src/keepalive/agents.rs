@@ -1,6 +1,6 @@
 //! The warming of an agent's kept session (docs/keepalive-schedule.md, 「An agent's kept session」): one
 //! session an agent that keeps its cache warm, the one its last answered run kept, pinged before its cache
-//! cools by one more turn into it, on the command that run went out on. What a ping goes out on is held in
+//! cools by one more send into it, on the command that run went out on. What a ping goes out on is held in
 //! memory alone, since a command carries its run's whole environment; a restart lets the warm sessions cool.
 
 use std::collections::BTreeMap;

@@ -14,8 +14,8 @@ The owner's words for the scope are:
 
 ### Ownership and scope
 
-- **Every model invocation runs through herdr, for every provider.** That is every supervisor's turns,
-  its compaction and its keepalive, and every run of a role — a job's turn, a worker ask, a
+- **Every model invocation runs through herdr, for every provider.** That is every supervisor's sends,
+  its compaction and its keepalive, and every run of a role — a job's send, a worker ask, a
   repository-managed co-work branch, a search and a browse — with their fallback attempts and
   their compaction.
 - **There is one launch path, and nothing branches on the line.** No line, provider or caller
@@ -23,7 +23,7 @@ The owner's words for the scope are:
   - The harness adapters stay what they are: a harness is how a program is spoken to, and a
     bridge or a tap that a harness needs runs where the harness asks for it.
 - **Ownership and placement are separate questions.**
-  - A supervisor's turn stays the bot's own run: the bot waits for it, reads its answer, and a bot
+  - A supervisor's send stays the bot's own run: the bot waits for it, reads its answer, and a bot
     that stops has it stopped.
   - Where its process runs is the supervisor's pane, as a role's run stands in a pane of its own.
 - **Not model invocations.** Utility commands, model discovery and service supervision need no
@@ -37,9 +37,9 @@ The owner's words for the scope are:
 
 ### A pane carries the real execution
 
-A resident agent's pane runs its provider's interactive program, and its turns are read from the
+A resident agent's pane runs its provider's interactive program, and its sends are read from the
 records that program writes — transcript, hooks, status line, rollout — never from the screen
-(「What a resident turn reads」). A host agent's pane runs a supervisor which starts the actual
+(「What a resident send reads」). A host agent's pane runs a supervisor which starts the actual
 harness as its owned child, shows the execution on its terminal, and captures exact stdout/stderr
 separately for the harness reader; its headless commands keep their argv, tools, permissions,
 effort, prompt construction and session policy. A pane that only tails an unrelated systemd
@@ -66,23 +66,23 @@ The owner's words:
   workspace (「What goes where」). A room that keeps a program of its own adds a workspace and a head pane of
   its own while that program stands, keyed by that room's place (`docs/supervisors.md`, 「A room with a
   program of its own」). It does not come and go with the work, and the workspace holds
-  nothing else of the supervisor's: no shell tab, no drawn status beside it, no pane opened for one turn.
+  nothing else of the supervisor's: no shell tab, no drawn status beside it, no pane opened for one send.
 - **Every run of a role has a pane of its own,** opened for the run in a workspace of its own and closed
   with it (`docs/agents.md`, 「A run in a pane of its own」). Nothing of a role stands between its runs —
   no head, no program, no place — so the heads, the places and the pass that stands them below are a
   supervisor's alone.
 - **What stands in a supervisor's pane is one of two things.**
   - **A resident supervisor's pane is its program.** The provider's own interactive program — Claude
-    Code's screen, Codex's screen — stands in the pane between turns and during them. A person
+    Code's screen, Codex's screen — stands in the pane between sends and during them. A person
     attached to herdr reads the tool calls and the thinking as the program draws them, and can type
-    into it at any time. Every turn of that supervisor, keepalive and fold included, goes into that one
+    into it at any time. Every send of that supervisor, keepalive and fold included, goes into that one
     program.
   - **A host agent's pane shows its host's view** of the agent: each structured execution the agent
     host runs for it, as it begins, streams and ends (「The host」 below). No process of the agent's
     own stands in the pane.
 - **The launcher says what the program is, the agent host decides, and the head becomes what it is
   told.** Only the line knows the agent's command — its model, its prompt file, its session — so the
-  launcher writes the program into the agent's place before a turn: the command to start it on, the
+  launcher writes the program into the agent's place before a send: the command to start it on, the
   command to start it again on, which resumes the session the first one opened, the record whose
   existence says that session is open, its identity, and the files it needs — every word of either
   command that is the absolute path of a file standing as the program is written.
@@ -110,11 +110,11 @@ The owner's words:
     not brought yet — every head is answered the view, the place does not read as unheld, so no view
     gives way to it, and nothing of the program starts: no loop, and no cost to the machine. Once the
     program has stood written for thirty seconds with a file still gone, the place records a failed start
-    naming the file, which the turn waiting on it reads, once per program and reason. The program starts
-    by itself once the file is back — a turn writing its configuration again, the link bringing it — as
+    naming the file, which the send waiting on it reads, once per program and reason. The program starts
+    by itself once the file is back — a send writing its configuration again, the link bringing it — as
     the view then gives way.
   - **A program could not be started** — the executable is not on the path — and the head tells the
-    agent host why before it ends, which records it in the place as a failed start the turn waiting on
+    agent host why before it ends, which records it in the place as a failed start the send waiting on
     it reads; the try counts as a start, so the restart bound holds a program that cannot come up.
   - **An agent host that does not answer** leaves the head saying so on the pane and ending; the loop
     asks again a second later.
@@ -132,7 +132,7 @@ The owner's words:
     directory per agent, one file per pane: the process, the birth, and whether it holds the program or
     the view.
   - **The prompt goes to the pane holding the program.** The agent host records the pane beside the
-    program it started, and a turn puts its words there rather than into whichever head the workspace
+    program it started, and a send puts its words there rather than into whichever head the workspace
     lists first.
   - **A head record of a process that is gone stands for nothing.** Each record carries the process and
     its birth, which after `exec` are the program's, so a record whose program has ended is read as
@@ -149,10 +149,9 @@ The owner's words:
     ID`, and the same `--session-id` starts again cleanly (measured). So the agent host answers the
     resuming command only once the record the launcher named exists, and the opening command until
     then; a program written with no record named is started again on its resuming command.
-  - **Written by the turn that needs it.** Nothing writes a program into a place ahead of a turn: the
-    turn's launcher writes it as the turn goes out — a round, a keepalive and a fold among them — and the
+  - **Written by the send that needs it.** Nothing writes a program into a place ahead of a send: the send's launcher writes it as the send goes out — a round, a keepalive and a fold among them — and the
     head starts what the place holds, so the program stands on from then and rests at its prompt between
-    the turns. Which program a launcher writes, and with what, is each launcher's own; no role's stands
+    the sends. Which program a launcher writes, and with what, is each launcher's own; no role's stands
     before the run that opens its pane (「Nothing of a role stands between runs」). The heads are agency's
     server's and the launchers the chat receiver's, and a head stood while its place holds no program is
     answered the view, which gives way once one is written (below).
@@ -172,28 +171,27 @@ The owner's words:
   - **The loop keeps no count of its own.** A program the bot ends to stand another and a view giving
     way end the head as a crash does, so the loop stops on nothing but that exit; how soon a program
     starts again is the agent host's bound below. A loop that stopped would take with it the workspace
-    whose one pane it is, under a session still taking turns.
+    whose one pane it is, under a session still taking sends.
   - **Starting again is bounded.** The agent host keeps the times of the recent starts of the program
     the place holds in the place. The first three within a minute start at once; each start after that
     waits twice as long as the one before, from two seconds up to thirty. The start is recorded before
     the wait, with the time it waits until, so the place reads as held meanwhile.
   - **Only the same program starting again counts.** A start on another program than the one that ran
-    last — a command a turn wrote in its place — begins the place's start history
-    afresh, so a place whose program is replaced from one turn to the next is neither held back nor taken
+    last — a command a send wrote in its place — begins the place's start history
+    afresh, so a place whose program is replaced from one send to the next is neither held back nor taken
     for a loop.
   - **A program in a loop rests.** Six starts of its program within five minutes is a program in a
     loop, and the agent host starts it no more: the head that asks for the seventh start is answered the
     view, and the place records that its program rests, with the moment and the program's identity.
     While it rests every head is answered the view, the place does not read as unheld, so no view gives
-    way to it, and nothing starts the program however long no turn comes. A program that can never come
+    way to it, and nothing starts the program however long no send comes. A program that can never come
     up — a file its command names gone, a login refused — so costs six starts and then nothing. Every
     start costs more than the pane: Claude Code inside WSL asks Windows for its managed settings through
     interop as it starts, and a few dozen places starting every few seconds starve the whole Windows
     machine, its screen and every command run there.
   - **A rest ends when the place changes:** a program of another identity written into it, or the
     rebuild below, which clears the rest with the start history.
-  - **A place that keeps dying is stood up anew.** A program in a loop or at rest is not given the next
-    turn's prompt: the place is rebuilt first (「Stopping, falling back and standing up again」).
+  - **A place that keeps dying is stood up anew.** A program in a loop or at rest is not given the next send's prompt: the place is rebuilt first (「Stopping, falling back and standing up again」).
 - **Every supervisor's pane is stood up, not waited for.** The chat receiver stands them all up as it
   attaches to herdr, on every reattachment and every ten minutes (`chat-providers.md`, 「Where the
   receiver runs」), so a supervisor that has not run since the machine came up has its pane and its
@@ -213,14 +211,12 @@ The owner's words:
     head in it, counts under no name.
 - **The leftovers go with it.** A pane of the agent's workspace with no run in it and no command of
   its own — a shell a rebuilt herdr left, a pane whose loop let go — is closed as the panes are
-  stood up. A job's dev server runs its own command and is kept, and so is a standing pane — one
-  whose command line carries the standing mark (`bmo-standing-*`), such as a supervisor's follow pane
-  (`docs/supervisors.md`, 「What a turn shows」).
+  stood up. A job's dev server runs its own command and is kept.
 - **A workspace gone as it is stood is made again.** Standing a home reads herdr's picture once to find
   its workspace and again to find the head in it; a workspace gone between the two readings is looked for
-  again, and made where none stands, once, before a turn goes in. A thrown-away session's workspace is
-  closed with the session, in the herdr of the node its place stands on, and no turn's end closes it.
-- **The whole of herdr is swept of what nothing stands for.** As agency's server starts, once the turns the
+  again, and made where none stands, once, before a send goes in. A thrown-away session's workspace is
+  closed with the session, in the herdr of the node its place stands on, and no send's end closes it.
+- **The whole of herdr is swept of what nothing stands for.** As agency's server starts, once the sends the
   last process left in flight are picked up, when a job ends, and on agency's own clock every ten minutes,
   agency reads every workspace and every pane in it, on this machine and on each ready work node whose
   link the node service reports up, with the folder herdr reads each pane's process standing in.
@@ -231,10 +227,10 @@ The owner's words:
     its head carries in its mark. A standing agent's own workspace and a node's are left to the standing
     passes, whatever else is true of them: only a pane carrying nothing beside a head is closed there.
   - **A pane whose run is over is closed.** A pane carrying a run, a head (`bmo-head-*`, the head
-    script), a node's pane (`bmo-node-*`), a dev server or a standing pane (`bmo-standing-*`) is kept,
-    but for a run that is over: its execution this store holds has ended, or is open while its collector
-    has published how it ended or is gone, the process that carried it ended with a server's restart or a
-    verb's process stopped, and no pickup carried it on. Such a pane is closed, its workspace with it where
+    script), a node's pane (`bmo-node-*`) or a dev server is kept, but for a run that is over: its
+    execution this store holds has ended, or is open while its collector has published how it ended or
+    is gone, the process that carried it ended with a server's restart or a verb's process stopped, and
+    no pickup carried it on. Such a pane is closed, its workspace with it where
     nothing else is in it, whatever the workspace is marked with, and an execution its collector left open
     is closed with it, as interrupted, with what its run started (`docs/run-groups.md`). A run this store
     holds no execution of — another data root's, or a consumer's — is never over here. An open execution
@@ -260,17 +256,17 @@ The owner's words:
 
 ### Where a pane stands
 
-- **Every pane agency stands starts in the data root,** never in the code tree: an agent's head, its room
-  sessions' follow panes, a worker's dev server and a node's pane (`docs/work-nodes.md`, 「In herdr」). On a
-  work node a head starts in the node's own data root. The program a head becomes starts in the folder its
+- **Every pane agency stands starts in the data root,** never in the code tree: an agent's head, a
+  worker's dev server and a node's pane (`docs/work-nodes.md`, 「In herdr」). On a work node a head
+  starts in the node's own data root. The program a head becomes starts in the folder its
   place names, and what a pane's loop starts inherits the loop's folder.
 - **The reason is the deployment's prune.** A process enters a folder by its real path, so a loop started in
   the deploy tree's link stands in the release that was live at its start for as long as it runs, and the
   prune keeps every release a process stands in (the testbed's `docs/deploy.md`, 「Retention」). The data
   root moves with no deployment.
 - **A pane standing elsewhere than its launch names is replaced:** a head as a head of the other kind is,
-  once no open execution names its pane, and a follow pane as one of an older version is. Herdr reads the
-  folder off the pane's process; a pane it reads none of stands where it stands.
+  once no open execution names its pane. Herdr reads the folder off the pane's process; a pane it reads
+  none of stands where it stands.
 
 ### Which agents are resident
 
@@ -278,22 +274,22 @@ The owner's words:
   (`docs/agents.md`, 「No print mode」).
 - **A supervisor is resident when its current provider declares an interactive surface and its line
   keeps a session.** That is every supervisor (`docs/supervisors.md`, 「One runner」) and
-  nothing else. Its turns follow one another on its main program: the rounds of a supervisor of the `agent`
-  scope come off one common queue, and the turns of one of the `room` scope in its rooms take the
+  nothing else. Its sends follow one another on its main program: the rounds of a supervisor of the `agent`
+  scope come off one common queue, and the sends of one of the `room` scope in its rooms take the
   main program's lock in turn. A room that keeps a program of its own stands that program in a place of its
-  own beside the main one, and its turns follow one another there alone (`docs/supervisors.md`, 「A room with a
+  own beside the main one, and its sends follow one another there alone (`docs/supervisors.md`, 「A room with a
   program of its own」).
   - A supervisor of the `room` scope keeps a session in each room it answers, and its main program goes on in the session of
-    the room its turn is for: a turn for another room changes the command, which starts the program
+    the room its send is for: a send for another room changes the command, which starts the program
     again on that room's session in the same pane (「The interactive surface a provider declares」).
-- **Every run of a role stands apart:** a job's turn, a worker ask, a co-work branch, a search, a browse,
+- **Every run of a role stands apart:** a job's send, a worker ask, a co-work branch, a search, a browse,
   a translation and the news page's writer each stand the interactive program in a
   pane of their own, opened for the run and closed with it, so two runs of one role at once are two
   panes; the session each opens on, a new one or the one its role keeps at that path, is its role's
   setting (`docs/agents.md`, 「A run in a pane of its own」; `docs/sessions.md`, 「A role's session」).
 - **The registry's provider stands Claude Code on the gateway.** What stands in the pane of a run or a
   supervisor on a registered model is Claude Code's interactive program pointed at agency's gateway
-  under the registration's name: a supervisor's turn goes on in its scope's session, and a role's run on
+  under the registration's name: a supervisor's send goes on in its scope's session, and a role's run on
   the session its role's setting gives it at its path (`docs/own-llm.md`, 「Claude Code in the pane」).
   The registry's provider declares this, and nothing outside it names a registration.
 - **A provider may declare no surface,** and a supervisor is then a host agent for as long as it runs on
@@ -309,12 +305,12 @@ The owner's words:
   whatever does work there: a job's run, and a worker ask in a repository's checkout. It is held until
   the run is recorded, so one checkout carries one run at a time (`docs/role-slots.md`, 「The line」, a
   place key).
-- **No lock guards a role's program.** Each run stands its program in a pane of its own, so no turn of
+- **No lock guards a role's program.** Each run stands its program in a pane of its own, so no send of
   the bot's waits on another run's pane; two runs that are let into one folder a caller named — a
   scratch folder, which no checkout lock covers — are two programs working there side by side.
-- **A supervisor's program is guarded by its own turn order** (「Which agents are resident」): one turn at
-  a time per program of the supervisor's, its keepalive and its fold skipping a round while a turn is at work in it.
-- **A run reads working while its program carries its turn,** and a repository's checkout reads free only
+- **A supervisor's program is guarded by its own send order** (「Which agents are resident」): one send at
+  a time per program of the supervisor's, its keepalive and its fold skipping a round while a send is at work in it.
+- **A run reads working while its program carries its send,** and a repository's checkout reads free only
   once no run holds its lock. The queue reads that state, so a second launch is never written into a
   checkout a run already holds.
 
@@ -329,7 +325,7 @@ The owner's words:
   argument, its place's folder under the data root, its agent lock, the folder the files said with words are
   written under, and the head's death told back (`docs/api.md`, 「assignments and jobs」). A head
   that dies under a checkout's key ends that checkout's jobs; a supervisor's head ends none.
-- **A lookup takes the kind the work names.** A room's turn, a session of the agent or room scope and a
+- **A lookup takes the kind the work names.** A room's send, a session of the agent or room scope and a
   conversation stand on a supervisor's row; a session of the worker scope, a job and a dev server on a
   checkout's. Neither ever answers for the other, whatever name they share.
 - **A checkout's workspace still carrying its bare name is taken over** where no supervisor holds that
@@ -386,41 +382,40 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   tool, it hands the program that tool's manual, as the tool host's toolbook describes it to the session, its
   server's skill with the first of that server's tools, and the brain's lessons whose situation the tool and its
   arguments meet, beside the call, so how a tool is used and
-  what went wrong with it before reach the run without riding in every turn's prompt (「The tool brief」).
-- **How one turn goes in:** `agent.prompt` for a program herdr recognises as an agent, the pane
+  what went wrong with it before reach the run without riding in every send's prompt (「The tool brief」).
+- **How one send goes in:** `agent.prompt` for a program herdr recognises as an agent, the pane
   program's own inbox for one it does not.
-- **Whether words go into a turn that is working.** A surface that takes them says so; one that
-  does not keeps them until the turn has ended.
-- **How a turn's end, its answer, its tokens, its money and the account's windows are read** while
+- **Whether words go into a send that is working.** A surface that takes them says so; one that
+  does not keeps them until the send has ended.
+- **How a send's end, its answer, its tokens, its money and the account's windows are read** while
   the program keeps running.
-- **How a working turn is interrupted.**
+- **How a working send is interrupted.**
 - **How the session is folded, and how it is cleared.**
 - **Which session a standing program is on,** read off its command where the command names one, so
   a ping that warms a session goes into the program only where the program stands on it.
-- **Whether it carries its own turns.** Codex's surface and the inbox surface's run one of their
-  turns from start to end themselves — the program stood up, the turn put in through the door, the
-  record read until it ends — so whatever hands them a turn, the fallback walk above all, asks the
-  surface for the turn rather than naming the program. Claude Code's lines run their own turns and
+- **Whether it carries its own sends.** Codex's surface and the inbox surface's run one of their sends from start to end themselves — the program stood up, the send put in through the door, the
+  record read until it ends — so whatever hands them a send, the fallback walk above all, asks the
+  surface for the send rather than naming the program. Claude Code's lines run their own sends and
   its surface carries none.
-  - Which door a provider's turns go through, and whether it takes words while a turn works, is its
+  - Which door a provider's sends go through, and whether it takes words while a send works, is its
     own file of agency's policy (`policy/providers/`), which agency's server's resident door and
-    the TypeScript surfaces both read: the server puts a turn through the door the provider
+    the TypeScript surfaces both read: the server puts a send through the door the provider
     names there and never through one chosen by the provider's name.
 - **How its program is stood up.** A surface says how the command its program stands on is made, with
-  whatever the first turn at it needs laid down beside it in the place. The inbox surface's terminal
+  whatever the first send at it needs laid down beside it in the place. The inbox surface's terminal
   client takes a typed line into the same dsh session it keeps, so nothing has to be laid down for the
-  first turn to reach it; Codex's surface is composed only with a turn. What a supervisor's turn composes
+  first send to reach it; Codex's surface is composed only with a send. What a supervisor's send composes
   is read from this declaration; no role's program stands before its run
   (「Nothing of a role stands between runs」).
-- **The command is the program's identity.** Before every turn the launcher compares the command the
+- **The command is the program's identity.** Before every send the launcher compares the command the
   surface would build now with the one the standing program was started on.
   - Any difference — provider, model, effort, login, the system-prompt file, the working directory
-    — means the program is ended between turns and started again in the same pane on the new
+    — means the program is ended between sends and started again in the same pane on the new
     command. The pane stays.
-  - **Between turns is read off the program's own record** where it keeps one, as the terminal client's
-    `loop.jsonl` does: while its last turn — the bot's or one a person typed — has a start and no end,
-    the program is not ended. The turn that found the command changed goes into it as it stands, waiting
-    in its inbox behind the working one, and the next turn's stand, the working turn over, replaces it
+  - **Between sends is read off the program's own record** where it keeps one, as the terminal client's
+    `loop.jsonl` does: while its last send — the bot's or one a person typed — has a start and no end,
+    the program is not ended. The send that found the command changed goes into it as it stands, waiting
+    in its inbox behind the working one, and the next send's stand, the working send over, replaces it
     (`docs/sessions.md`, 「A restart hands the session over」).
   - The settings file the command hands the program counts by the status command it names now and
     every guard the place's own verb stands before a tool call, not by its path alone: a program
@@ -436,70 +431,67 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     user's default for every new session, whatever setting sources the program was started with
     (measured). That is a write outside the agent.
 
-| Provider | Resident program | A turn goes in by | Words mid-turn | Turn end, answer, tokens | Money and windows | Interrupt | Fold and clear |
+| Provider | Resident program | A send goes in by | Words mid-send | Send end, answer, tokens | Money and windows | Interrupt | Fold and clear |
 |---|---|---|---|---|---|---|---|
 | claude-code | Claude Code's interactive screen | `agent.prompt` | Taken, measured | Transcript, and the `Stop` or `StopFailure` hook | Status line | Escape, measured | `/compact` and `/clear`, measured |
-| codex | Claude Code's interactive screen on the gateway under the member's name, its records under `claude-roads/codex/<member>` | `agent.prompt` | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a turn asking for its note |
-| openrouter | Claude Code's interactive screen on the gateway under the member's name, its records under `claude-roads/openrouter/<member>` | `agent.prompt` | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a turn asking for its note |
-| deepseek | Claude Code's interactive screen on the gateway under the member's name, its records under `claude-roads/deepseek/<member>` | `agent.prompt` | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a turn asking for its note |
-| registered | Claude Code's interactive screen on the gateway under the registration's name, its records under a home of the registration's own | `agent.prompt`; a supervisor's turn on its scope's session, a role's run on the session its role's setting gives it | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a turn asking for its note rather than folded, the program folds itself before the registration's window, and a turn at the limit fails |
+| codex | Claude Code's interactive screen on the gateway under the member's name, its records under `claude-roads/codex/<member>` | `agent.prompt` | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a send asking for its note |
+| openrouter | Claude Code's interactive screen on the gateway under the member's name, its records under `claude-roads/openrouter/<member>` | `agent.prompt` | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a send asking for its note |
+| deepseek | Claude Code's interactive screen on the gateway under the member's name, its records under `claude-roads/deepseek/<member>` | `agent.prompt` | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a send asking for its note |
+| registered | Claude Code's interactive screen on the gateway under the registration's name, its records under a home of the registration's own | `agent.prompt`; a supervisor's send on its scope's session, a role's run on the session its role's setting gives it | Taken | Transcript | None | Escape | `/compact` and `/clear`; a conversation is handed over by a send asking for its note rather than folded, the program folds itself before the registration's window, and a send at the limit fails |
 
-### What a resident turn reads
+### What a resident send reads
 
 - **Claude Code.**
-  - **The turn's end and answer** come from the transcript in the order 「The order for putting in
-    one turn and waiting for it to end」 gives. The `Stop` hook fires once per turn with the session
+  - **The send's end and answer** come from the transcript in the order 「The order for putting in
+    one send and waiting for it to end」 gives. The `Stop` hook fires once per send with the session
     id and the last assistant message (measured), and it is the end signal the reader waits on
     beside the transcript's own end line.
-  - **An interrupted turn** writes the interrupted marker, and neither the `Stop` hook nor the end
-    line (measured). The reader ends the turn on that marker.
-  - **A turn a failed request ended** fires `StopFailure` in place of `Stop`. Claude Code hands it the
+  - **An interrupted send** writes the interrupted marker, and neither the `Stop` hook nor the end
+    line (measured). The reader ends the send on that marker.
+  - **A send a failed request ended** fires `StopFailure` in place of `Stop`. Claude Code hands it the
     error's kind (`rate_limit`, `overloaded`, `server_error`, `authentication_failed`,
     `max_output_tokens` and the rest of its own list), the details and the error text it wrote in the
     answer's place, and ignores what the hook answers.
-    - The place writes it as a failed end. It closes the run as a stop does, counts as a turn's end
+    - The place writes it as a failed end. It closes the run as a stop does, counts as a send's end
       wherever the ends are counted, and is never held.
-    - The reader ends the turn as errored on it, or on the error in the answer's place, whichever
+    - The reader ends the send as errored on it, or on the error in the answer's place, whichever
       it reads first, with the error's kind beside the text. The record's own error line carries the
-      same kind, so a program started before the hook was added still ends its turn the same way.
-    - The hook ends the turn the moment it is read, whatever herdr reads the pane as: herdr can go on
-      reading `working` for a look or two after the program gave the turn up, and words pushed into
-      the program then would open a turn of the program's own that hides the failure. Nothing more is
-      pushed into a turn its program reported failed.
-  - **Tokens** are summed once per `message.id` over the turn's lines (「The session record and
+      same kind, so a program started before the hook was added still ends its send the same way.
+    - The hook ends the send the moment it is read, whatever herdr reads the pane as: herdr can go on
+      reading `working` for a look or two after the program gave the send up, and words pushed into
+      the program then would open a send of the program's own that hides the failure. Nothing more is
+      pushed into a send its program reported failed.
+  - **Tokens** are summed once per `message.id` over the send's lines (「The session record and
     usage」).
   - **Money.** The status line's `cost.total_cost_usd` is the session's running total, and `/clear`
     starts it again from zero (measured). The program hands it over after each model response —
-    once per tool step inside a turn — and about a second after the turn ends, and after an
-    interrupted turn too; it does not call it at the moment a prompt is submitted, only with that
-    turn's first response (measured, a four-tool turn: nine calls, the first 2.3 s after the
+    once per tool step inside a send — and about a second after the send ends, and after an
+    interrupted send too; it does not call it at the moment a prompt is submitted, only with that send's first response (measured, a four-tool send: nine calls, the first 2.3 s after the
     submit). The last reading of a session equals the `totalCostUSD` its `cost-state` line settles,
     the title-making Haiku call included (measured).
-    - A turn's money is the reading after its end minus the reading before its start: the whole
-      turn, with no split by model.
-    - The reader waits after the turn's end for the status-line call that follows it, until it
-      comes, the program is no longer alive, a stop stands over the run, or the bound the resident
-      turn's policy names has passed since the wait began (`policy/resident-turn.toml`,
+    - A send's money is the reading after its end minus the reading before its start: the whole send, with no split by model.
+    - The reader waits after the send's end for the status-line call that follows it, until it
+      comes, the program is no longer alive, a stop stands over the run, or the bound the resident send's policy names has passed since the wait began (`policy/resident-run.toml`,
       `status_after_ms`, ten seconds). Following it means stamped later than the end: a
       reading stamped in the same millisecond as the `Stop` hook may be the program's call at
-      startup or one inside the turn, and such a reading, with no windows in it or an earlier
-      total, is never the one after the turn. Where the program is gone before that call comes, where
+      startup or one inside the send, and such a reading, with no windows in it or an earlier
+      total, is never the one after the send. Where the program is gone before that call comes, where
       the bound passes without it, or where it and the `Stop` hook name different sessions, the
-      transcript's tokens stand and the turn's money is left empty rather than guessed.
-    - The bound cuts no turn: the record has already closed the turn and its answer is read from the
+      transcript's tokens stand and the send's money is left empty rather than guessed.
+    - The bound cuts no send: the record has already closed the send and its answer is read from the
       transcript, so only the reading of its price is given up. A call can be made and never reach the
       place: a program on a node answers its status line through the home bridge, over the node's link
       (`docs/person-nodes.md`, 「Which node is a person's」), and a call made while that link is down or
       being made again is lost, since the bridge sends nothing again and the program makes its next call
-      only with its next turn.
+      only with its next send.
     - A stop standing over the run — the interrupt of a run that is no job's at work (`docs/api.md`,
-      「sessions」; 「An interrupt ends no job's session」) or `bmo-agency run stop` — ends this wait: the turn ends `stopped` and its run is closed as cancelled, so the session takes its
-      next turn. It is not read as the end of a round still waiting on background work the round left: there a
-      job's stop cuts the turn at once instead, and the job's handoff is written from its own record
+      「sessions」; 「An interrupt ends no job's session」) or `bmo-agency run stop` — ends this wait: the send ends `stopped` and its run is closed as cancelled, so the session takes its
+      next send. It is not read as the end of a round still waiting on background work the round left: there a
+      job's stop cuts the send at once instead, and the job's handoff is written from its own record
       (「The handoff a job's session leaves」 in `docs/sessions.md`).
     - The split by model is the `cost-state` line, which the program writes when its session
       changes or the program ends — at `/clear`, at `/exit`, on SIGTERM and as a pane closed — and
-      never at `/cost`, at `/compact` or on an Escape that interrupts a turn (measured). It settles
+      never at `/cost`, at `/compact` or on an Escape that interrupts a send (measured). It settles
       everything the session ran.
   - **Account windows.** The status line carries `rate_limits.five_hour` and `rate_limits.seven_day`,
     each a used percentage and a reset time. They are absent from the call at startup and present
@@ -508,38 +500,35 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     - The place is the agent's, not the login's: every program that ever stands in it writes its
       readings into the same file. So the recorder stamps each reading with the login of the program
       that made it — the configuration home its own environment names, or a short fingerprint of the
-      token it was handed, never the token — and the reader takes the reading after a turn only from
-      that turn's own session.
-    - The windows go to the registered account the stamp names, whichever login the turn was meant
+      token it was handed, never the token — and the reader takes the reading after a send only from
+      that send's own session.
+    - The windows go to the registered account the stamp names, whichever login the send was meant
       to go out on; a reading whose stamp names no registered account, or that carries none, gives
-      the turn no windows at all. The login the turn's spend is written under is the stamped one too,
+      the send no windows at all. The login the send's spend is written under is the stamped one too,
       and where there is none, the one the pane's own environment names.
-  - **The model a turn ran on** is `message.model` on the turn's response lines. The downgrade check
+  - **The model a send ran on** is `message.model` on the send's response lines. The downgrade check
     reads it there.
-  - **Background work** is read as 「The session record and usage」 reads it: what a turn put in the
-    background is followed to its finished notice. A `<task-notification>` that arrives after the
-    turn ended starts a turn of its own, and the submit hook is handed the notice as that turn's prompt
-    (measured). On a line that does not carry its background apart, that turn belongs to the round or job
-    turn that launched the work, which waits for it before it ends. A line that carries it apart, the chat
-    line, ends its turn at its stop with the work still running and carries the notice to the room the work
+  - **Background work** is read as 「The session record and usage」 reads it: what a send put in the
+    background is followed to its finished notice. A `<task-notification>` that arrives after the send ended starts a send of its own, and the submit hook is handed the notice as that send's prompt
+    (measured). On a line that does not carry its background apart, that send belongs to the round or job send that launched the work, which waits for it before it ends. A line that carries it apart, the chat
+    line, ends its send at its stop with the work still running and carries the notice to the room the work
     was launched in (「Background work on a line that carries it apart」).
-    - **A line can hold a turn's end while its own background work runs.** The `Stop` hook is handed
+    - **A line can hold a send's end while its own background work runs.** The `Stop` hook is handed
       `background_tasks`, every task of the session with its id, type, status and description, a
       shell command left going reading `running` (measured on the worker's own records). A line whose
       place settings ask for the hold has its stop hook answer the first stop of a bot's run with a block
       while any task reads `running`, naming each task: stop with `TaskStop` what is a helper no longer
-      needed — a dev server, a stand-in — and leave going a run whose result is still needed, ending the
-      turn without waiting on it. The next stop ends the turn, and the round waits for the work left
-      running and takes its notice as a turn of its own (「Words that arrive while a turn is working」), so
+      needed — a dev server, a stand-in — and leave going a run whose result is still needed, ending the send without waiting on it. The next stop ends the send, and the round waits for the work left
+      running and takes its notice as a send of its own (「Words that arrive while a send is working」), so
       a job never has to stay awake in the foreground to wait. A held stop is written into the place as a
-      hold rather than a stop, so it neither closes the run nor counts as a turn's end.
-    - **A line can also hold a turn's end while its final answer uses a banned word.** Where the
+      hold rather than a stop, so it neither closes the run nor counts as a send's end.
+    - **A line can also hold a send's end while its final answer uses a banned word.** Where the
       place settings ask for it, a stop of a bot's run whose answer so far — the program's own
-      `last_assistant_message` where the hook is handed one, the turn's text read off the session
+      `last_assistant_message` where the hook is handed one, the send's text read off the session
       record otherwise — uses a term `WORDING.md` bans outside its quoted spans is answered with a
       block naming each term beside what to write, and the program writes the answer again in the
-      same turn. For a job that answer is its report.
-    - **A line can hold a turn's end while its final answer is a tool call written as text.** Where the
+      same send. For a job that answer is its report.
+    - **A line can hold a send's end while its final answer is a tool call written as text.** Where the
       place settings ask for it, a stop of a bot's run whose answer so far is a tool call written as text
       is answered with a block saying the call was never made and asking for a native tool call, then the
       report as ordinary text. The judgement is broad rather than one shape at a time, since each model
@@ -557,12 +546,12 @@ surface in the pane its run opens. The surface answers, in the provider's own te
         report. An indented block is not read as a quotation, since a call written as text can come
         indented.
 
-      A job whose turn still ends on such text ends failed rather than leaving it as its report
-      (docs/api.md, 「A job ends by itself as its turn ends」).
-    - The hold is bounded: three holds in a row with no turn's end between them, whatever each was
+      A job whose send still ends on such text ends failed rather than leaving it as its report
+      (docs/api.md, 「A job ends by itself as its send ends」).
+    - The hold is bounded: three holds in a row with no send's end between them, whatever each was
       held for, and the next stop
       is let through as it stands, so a program that will not settle its work cannot be kept turning
-      for ever; what it left running is then the runner's to judge, as below. A person's turn is
+      for ever; what it left running is then the runner's to judge, as below. A person's send is
       never held.
     - **Which holds a line asks for is its own declaration's** (`policy/run-lines.toml`, the line's
       `holds_stops`): the worker line asks for all three; the chat line asks for none of them, its answer
@@ -572,12 +561,12 @@ surface in the pane its run opens. The surface answers, in the provider's own te
       held the same on every road. A run in a pane of its own has no standing place, so where its line
       asks for holds its hooks are given a place of the run's own: its settings written there, the run
       begun there before the prompt goes in, and the place taken down with the run. A server that starts
-      keeps such a place while its run is a turn it picks up, so the holds stand for the rest of that turn,
-      and takes it down once that turn's end is handed back; one whose run is no turn in flight is taken
+      keeps such a place while its run is a send it picks up, so the holds stand for the rest of that send,
+      and takes it down once that send's end is handed back; one whose run is no send in flight is taken
       down by the sweep of thrown-away places.
   - **Outage retries.** A request that fails is written as the program's own words in the answer's
     place (「The session record and usage」), and the `StopFailure` hook follows it. That ends a
-    resident turn as failed and starts the fallback walk. The retries the program makes before it gives up are not read while they happen;
+    resident send as failed and starts the fallback walk. The retries the program makes before it gives up are not read while they happen;
     whether they can be is not measured.
   - **Context.** The status line's `context_window` carries the tokens in use and the window's size.
   - **The status-line command is agency's:** the deploy tree's `bmo-agency agent-status`, which the hooks call
@@ -672,26 +661,26 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     status record or its hooks record, and neither is cut while what they hold stands, but for a secret's
     run written as `[redacted]` (「A record holds no secret」), so an agent's records
     grow to hundreds of megabytes. A supervisor's are cut where its conversation is taken: its reset empties both,
-    and a turn the reset overtook takes its session's lines out of them (`docs/supervisors.md`, 「Starting it
-    afresh」). Every reader wants only the lines since a moment — a turn's start, its end,
+    and a send the reset overtook takes its session's lines out of them (`docs/supervisors.md`, 「Starting it
+    afresh」). Every reader wants only the lines since a moment — a send's start, its end,
     the program's own start — and reads back from the end of the file only as far as that moment, one
     line at a time, never the whole file into memory.
     - A line is stamped as its call arrives, so the lines stand in their stamps' order but for two
       calls landing together; a reader goes on a minute past its moment before it stops.
-    - The reading before a turn is the one exception: it is the session's last reading at or before
-      the turn's start, however far back that lies, and a session's first turn has none, so that one
+    - The reading before a send is the one exception: it is the session's last reading at or before
+      the send's start, however far back that lies, and a session's first send has none, so that one
       reading goes back to the file's head, still one line at a time. Waiting for the reading after
-      the turn reads back no further than a minute before the turn's end.
+      the send reads back no further than a minute before the send's end.
 - **Codex.**
   - The rollout file the program writes under its sessions directory carries `task_started`,
-    `task_complete` — with the error, when a turn failed — and `token_count` with the turn's usage
+    `task_complete` — with the error, when a send failed — and `token_count` with the send's usage
     and the `rate_limits` windows, written by the running process (measured on this machine's
     rollouts).
-  - **The rollout is the turn's record as it goes.** Its response items carry the model's messages,
+  - **The rollout is the send's record as it goes.** Its response items carry the model's messages,
     its reasoning, each tool call — `function_call` and `custom_tool_call` — and what each handed
     back, matched to its call by `call_id`, and a `token_count` follows each request with that
     request's input, the cached share of it, output and reasoning (measured). The door hands every
-    whole line the rollout gains after the prompt to whoever follows the turn, and the turn's log
+    whole line the rollout gains after the prompt to whoever follows the send, and the send's log
     and its picture read those lines as they read Claude Code's record.
   - herdr recognises the program as an agent, and the program resumes a thread by its id (measured).
   - The interactive program has no `--ignore-user-config`; it refuses the flag as an unexpected
@@ -708,32 +697,32 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     so the launcher writes that same entry into agency's home for the directory before the program
     starts there, and the screen does not come up, with the sandbox and with the sandbox bypassed
     alike (measured). A prompt put in while a screen stands lands in that screen (measured), so a
-    program still showing one when its turn is due is a turn left for a person, never a prompt
+    program still showing one when its send is due is a send left for a person, never a prompt
     typed into it. herdr reads the trust question as `idle` (measured), so its status does not
-    say the question stands: the turn reads the screen for the question before the prompt goes in.
+    say the question stands: the send reads the screen for the question before the prompt goes in.
   - The program is spawned as itself rather than through a shell, so the shell function this
     machine defines under the same name, which adds sandbox and approval flags of its own, never
     stands in front of it.
   - A thread the program opens for itself has no id until its rollout names one. The program is
-    started with no thread, and once the first turn's rollout names the thread, the program standing
+    started with no thread, and once the first send's rollout names the thread, the program standing
     is relabelled as the program on that thread rather than started again. A program that falls
-    over afterwards comes back resuming it, and the next turn resuming it finds it standing.
-  - The account's windows a turn's last `token_count` carries are the same windows the account
+    over afterwards comes back resuming it, and the next send resuming it finds it standing.
+  - The account's windows a send's last `token_count` carries are the same windows the account
     reading returns, named the same way. The bot's minute-by-minute reading of them takes them from
-    the newest rollout where a turn wrote them within that minute, and asks the account otherwise,
+    the newest rollout where a send wrote them within that minute, and asks the account otherwise,
     since an idle machine's rollouts say what the windows were rather than what they are.
-  - A supervisor's turn that goes out on Codex is a turn of this program in the supervisor's pane, on
+  - A supervisor's send that goes out on Codex is a send of this program in the supervisor's pane, on
     the thread the walk resumes, and a role's run on Codex is this program in the run's own pane. An
-    ephemeral turn's stays in the host.
-  - Words put in with `agent.prompt` while a turn works are held on the screen and taken inside
-    the same task: after the turn's next tool call, or, where the response ends with no tool call,
+    ephemeral send's stays in the host.
+  - Words put in with `agent.prompt` while a send works are held on the screen and taken inside
+    the same task: after the send's next tool call, or, where the response ends with no tool call,
     as the task's next request (measured). Nothing is lost and no task of their own is opened, so
     the rollout carries them as a user message before the one `task_complete`, and that task's last
     message is the answer. The rollout records nothing of a word while it is held, and a task never
     completes with one still held, so an ended task has nothing left queued.
-  - Escape interrupts a working turn (measured). The rollout writes `turn_aborted` with the reason
+  - Escape interrupts a working send (measured). The rollout writes `turn_aborted` with the reason
     `interrupted`, herdr reads the pane as `done`, the program stays up on the same thread, and the
-    next prompt is answered on it. A command the turn started is not stopped: it runs on to its own
+    next prompt is answered on it. A command the send started is not stopped: it runs on to its own
     end in one of the program's background terminals, and adds nothing to the thread when it does.
     Escape pressed while words are held aborts the task and opens a new one on those words at once
     (measured), so an interrupt ends the work only where nothing is held.
@@ -747,11 +736,10 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     another provider's endpoint under that account's own home, included (`docs/cache-fallback.md`,
     「The Claude Code provider's accounts」). An endpoint of its own does not take a program off
     the Claude Code road: it is closed when Claude Code is off, like any of that road's.
-  - It is read the way Claude Code's program is: the turn goes in with `agent.prompt` and its answer
-    is read out of the transcript. A supervisor's turn goes on in its scope's session, and a role's run
+  - It is read the way Claude Code's program is: the send goes in with `agent.prompt` and its answer
+    is read out of the transcript. A supervisor's send goes on in its scope's session, and a role's run
     on the session its role's setting gives it at its path (`docs/sessions.md`, 「A role's session」),
-    under the registration's window as its last answered turn left it. A person's lines typed after a
-    turn go on in its session.
+    under the registration's window as its last answered send left it. A person's lines typed after a send go on in its session.
   - The home's first-run questions — the colour theme a home with no login asks for, and the folder
     trust — are answered in its configuration file before the program comes up, and the warning the
     worker line's bypass mode stands on is passed over by the settings it is handed, as every login's own
@@ -771,7 +759,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     keeps its screen open for the session's life. dsh owns the agent loop, the tools, the model
     calls, compaction and the session; the terminal client sends prompts and shows what comes back, and keeps no
     agent loop of its own.
-  - **One session across turns.** A turn the bot puts in and a line a person types go into the same
+  - **One session across sends.** A send the bot puts in and a line a person types go into the same
     ACP session, so the conversation carries across them. The model and effort are chosen on the
     session as it opens, from the command's model choice `[provider, model]` and its `--effort` where
     the run names one. A program started again on the same place and folder takes up the session it
@@ -789,8 +777,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     rows dsh ships — the shell, the files, the search, jobs, sub-agents, workflows, todo, the editor, the
     working-directory tool, plan mode and the user question — and switches off the web row, since the web
     the model reaches is the deployment's own, handed in through its MCP configuration. A standing session goes without the
-    goal row too: it keeps a session working past the turn that was put in, and a chat's
-    turn ends with its answer. A line shown no tools has every tool row off. A
+    goal row too: it keeps a session working past the send that was put in, and a chat's send ends with its answer. A line shown no tools has every tool row off. A
     worker takes the whole working set but the web, as a job always has.
   - **The MCP servers are agency's.** They are read from the same configuration file the Claude Code
     line is handed and mounted in the overlay as dsh's own MCP clients. The profile holds no row of
@@ -823,18 +810,18 @@ surface in the pane its run opens. The surface answers, in the provider's own te
   - **What dsh says on its error stream is kept.** The program's command names a file in its place,
     `stderr.log`, in the variable the pane head reads, and the head points the program's error stream
     there as it starts it, so neither the terminal client's own last words nor what dsh says of a client that did not
-    activate draws over the screen or is lost. After each turn the lines the file gained since the last
-    look are written into that turn's run log, a few hundred at most (`policy/resident-turn.toml`).
-  - **A chat session hears which of its servers is absent.** After the first turn a chat program stands
+    activate draws over the screen or is lost. After each send the lines the file gained since the last
+    look are written into that send's run log, a few hundred at most (`policy/resident-run.toml`).
+  - **A chat session hears which of its servers is absent.** After the first send a chat program stands
     on, agency reads which of the line's servers did not attach: a tool host namespace of the line
     (`policy/run-lines.toml`) the tool host saw no client of this session's token reach, where it saw some
     other one reach it (the host's `connected` on `GET /tool-sessions/{token}`; a host that saw none since
     it started says nothing), and every server whose client dsh's error stream says did not activate. Each
     absent server is one fact owed in agency's outbox (「An item's change is told to its orderer」), keyed by
-    its kind, the agent and the room, and queued for the session in the turn's room through the receiver's
+    its kind, the agent and the room, and queued for the session in the send's room through the receiver's
     `POST /instructions`, of the kind `session-tools:<server>`, saying the server is absent from this
     session and why, with no instruction; the tools paragraph says how a hosted tool is reached, and the
-    session's own rules say nothing of it is spoken in a room. The fact costs one line of the turn's run
+    session's own rules say nothing of it is spoken in a room. The fact costs one line of the send's run
     log. The session goes on; nothing fails for it. One look is taken per program started.
   - **The overlay is the route.** Before the program is stood, agency composes the same dsh overlay a
     headless run on the road takes: the prompt, the tool rows and sandbox above, and the provider's API
@@ -847,92 +834,88 @@ surface in the pane its run opens. The surface answers, in the provider's own te
     permission service would not stand. It is written under dsh's home — the data
     root's `dsh`, which a deployment lays nothing over — and named by its own text, so the program's
     command — and its identity — stays the same while nothing it reads has changed.
-  - **What the bot puts in.** A turn in the inbox is one file: the turn's id, the run's name and what
-    it is, the turn's own wait, and the run with its prompt and only the variables that belong to that
-    turn. No key, no token and none of the rest of the bot's environment go into it. The program's own
-    command carries none of those turn variables, so its identity is the same from one turn to the
+  - **What the bot puts in.** A send in the inbox is one file: the send's id, the run's name and what
+    it is, the send's own wait, and the run with its prompt and only the variables that belong to that send. No key, no token and none of the rest of the bot's environment go into it. The program's own
+    command carries none of those send variables, so its identity is the same from one send to the
     next and it is started again only when the agent's command really changes.
   - **What a person types.** A line typed at the terminal client's screen and ended with Enter is a prompt into
     the same session. The record marks it as typed, under the name the terminal client gives a typed line.
-  - **The record.** The terminal client appends to `loop.jsonl` in the agent's place as a turn starts and ends:
-    the start with the turn's id, name and title, its moment and whether a person typed it, then the
+  - **The record.** The terminal client appends to `loop.jsonl` in the agent's place as a send starts and ends:
+    the start with the send's id, name and title, its moment and whether a person typed it, then the
     answer with its model, or an interruption, or a failure with its sentence, and the end. The bot
-    reads its turn out of the record by the id it put it in under, from its start line to the next
-    turn's. The record carries no tokens, and nothing on this road reports them into it.
-  - **One turn at a time.** One prompt stands in the session at a time, and a line typed while a turn
-    works is not taken into that turn; the bot's next turn waits in the inbox until the working turn
+    reads its send out of the record by the id it put it in under, from its start line to the next send's. The record carries no tokens, and nothing on this road reports them into it.
+  - **One send at a time.** One prompt stands in the session at a time, and a line typed while a send
+    works is not taken into that send; the bot's next run waits in the inbox until the working send
     ends.
-  - **The interrupt.** Escape at the terminal client's screen cancels the session's working turn; the turn is
+  - **The interrupt.** Escape at the terminal client's screen cancels the session's working send; the send is
     recorded as interrupted. A key's own escape sequence — an arrow, a function key — is no
     interrupt.
-  - **On the screen** a turn opens with a line naming it and when it started, dsh's words and
+  - **On the screen** a send opens with a line naming it and when it started, dsh's words and
     thoughts follow as it streams them, then the answer.
-  - A supervisor's turn that goes out on OpenRouter or DeepSeek is a turn of this program in the
+  - A supervisor's send that goes out on OpenRouter or DeepSeek is a send of this program in the
     supervisor's pane, and a role's run on either is this program in the run's own pane; an ephemeral
-    turn's stays in the host, on dsh's headless profile.
+    send's stays in the host, on dsh's headless profile.
 
 ### Runs and sessions in one pane
 
-- **A run** in a supervisor's resident pane is one turn the bot put in — a round, a keepalive, a
-  fold — and a run of a role is the turn its own pane carries. **A session** is the program's own
+- **A run** in a supervisor's resident pane is one send the bot put in — a round, a keepalive, a
+  fold — and a run of a role is the send its own pane carries. **A session** is the program's own
   conversation, which runs across many of them.
 - **Where a run starts.** The first line of every prompt the bot puts in a resident program for a job, an
-  upkeep turn or a run apart names the run: its run name, what it is — the job and its item, a keepalive — and
-  the time it went in. On a Claude Code program that line is typed with `pane.send_text`, and the turn's words
-  are pasted after it (「The order for putting in one turn and waiting for it to end」). Those words are pasted
+  upkeep send or a run apart names the run: its run name, what it is — the job and its item, a keepalive — and
+  the time it went in. On a Claude Code program that line is typed with `pane.send_text`, and the send's words
+  are pasted after it (「The order for putting in one send and waiting for it to end」). Those words are pasted
   behind a typed lead that vouches for them. A room's round has neither line nor lead: nothing is typed before
   it, and each of its lines opens with its own tag, which the chat's page reads (`prompts/agents/chat/system.md`).
-  The transcript holds the prompt at the head of the turn, and the screen draws the whole prompt rather than a
+  The transcript holds the prompt at the head of the send, and the screen draws the whole prompt rather than a
   paste marker (measured, a 42-line prompt).
-- **Where a run ends** is the program's own end of the turn on its screen, and the status line
-  turning to rest. A run that spans more than one turn of the program — a word handed over after
-  the model's last tool call opens a turn of its own — ends with the last of them: the end of a turn
-  leaves the bot's run open while a word is still queued or a later turn is owed, counted by the ends
+- **Where a run ends** is the program's own end of the send on its screen, and the status line
+  turning to rest. A run that spans more than one send of the program — a word handed over after
+  the model's last tool call opens a send of its own — ends with the last of them: the end of a send
+  leaves the bot's run open while a word is still queued or a later send is owed, counted by the ends
   the program reported, or, read with notices joined, while work it put in the background still goes and
-  its notice is still to open a turn (「What a round owes, read off the record」), so the status line goes on
-  naming the run through the turn that follows.
+  its notice is still to open a send (「What a round owes, read off the record」), so the status line goes on
+  naming the run through the send that follows.
 - **The status line is the state that is always shown.**
   - While a run is going it names the run and the time it started.
   - At rest it says the agent is resting and since when — the end of the last run — with that run
     named.
-  - A person's turn is named as a person's.
-  - The program calls it at startup, after each model response and after each turn, and never while
+  - A person's send is named as a person's.
+  - The program calls it at startup, after each model response and after each send, and never while
     idle or at the moment a prompt is submitted (measured). The line shows what the agent's place
     said at the program's last call, so it names a new run from that run's first response and turns
-    to rest with the call after the turn.
-- **A turn a person types** is a turn of the program like any other, since the pane is the
+    to rest with the call after the send.
+- **A send a person types** is a send of the program like any other, since the pane is the
   program. A prompt submitted while the agent's place names no run of the bot's, and no word the bot
-  handed its last run is still to arrive (「Words that arrive while a turn is working」), is a person's
-  turn:
-  - it is recorded under the agent as a turn of its own — the place's run names it a person's, the
+  handed its last run is still to arrive (「Words that arrive while a send is working」), is a person's send:
+  - it is recorded under the agent as a send of its own — the place's run names it a person's, the
     place's hook records hold its submit and its end, and the session's own record holds its words and
     its answer — and belongs to no round and no job;
   - its answer goes to no room;
   - on a line that declares it — the supervisor's line alone — the submit hook hands the line the composition a
     round of the owner's private chat would carry, as context beside it (`bmo-window.md`, 「A
     line typed into the supervisor's program」);
-  - the bot's own turn does not touch the program while it works: while the place names a person's
-    turn still open and the pane reads working or waiting on a question, the turn that arrives — a
+  - the bot's own send does not touch the program while it works: while the place names a person's send still open and the pane reads working or waiting on a question, the send that arrives — a
     round, a keepalive — neither stands, replaces nor resets the program nor puts words
-    in, and waits for that turn to end. A person's turn whose end was never recorded — an Escape
+    in, and waits for that send to end. A person's send whose end was never recorded — an Escape
     fires no hook — is over once the pane reads neither working nor waiting on a question, so the
     wait ends on what the pane shows as well as on the place's record.
-  - A person typing into a turn the bot put in is a word into that turn, and the program takes it as
-    it takes a pushed word; the round or job turn that is working reads the answer as it stands.
-- **A person's typed turn, read.** `GET /supervisors/{supervisorName}/typed-turn` (`docs/api.md`,
-  「supervisors」) answers the person's turn a supervisor's program is on now, read afresh on every call:
-  - the place names a person's turn with no end, and the submit that opened it hands over a typed line: not a
-    slash command, a background task's notice, nor a word of the bot's taken after its turn ended;
+  - A person typing into a send the bot put in is a word into that send, and the program takes it as
+    it takes a pushed word; the round or job send that is working reads the answer as it stands.
+- **A person's typed send, read.** `GET /supervisors/{supervisorName}/typed-line` (`docs/api.md`,
+  「supervisors」) answers the person's send a supervisor's program is on now, read afresh on every call:
+  - the place names a person's send with no end, and the submit that opened it hands over a typed line: not a
+    slash command, a background task's notice, nor a word of the bot's taken after its send ended;
   - the program the place recorded is alive and still the one recorded;
   - one look at its pane reads it working or waiting on a question.
 
-  A turn ended, interrupted, whose program ended, or whose pane rests, is gone, or does not answer, is none, so
-  nothing the read answers outlasts the turn. Beside the turn it names the account that alone reaches the pane:
+  A send ended, interrupted, whose program ended, or whose pane rests, is gone, or does not answer, is none, so
+  nothing the read answers outlasts the send. Beside the send it names the account that alone reaches the pane:
   the account the supervisor is filed under on this machine, none for one of no account; none on a node.
 - **Where a session starts and ends** is drawn by the program itself: a program's opening screen,
   `/clear`'s empty screen, `/compact`'s compacted marker. A session the fresh-start path replaces
   is opened under a new name the round chose, which is a new command, so the program is started
-  again in the same pane on it and its first turn carries the handover prompt; the program's opening
+  again in the same pane on it and its first send carries the handover prompt; the program's opening
   screen is where the new session begins.
 - **A host pane** follows the agent's view file, which shows each execution's readable progress as it
   streams — the thinking, the tool calls, the answer — headed by the run's name and closed by how it
@@ -954,10 +937,10 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **No role's program stands with nothing put in.** A run's pane is opened when its slot is let in
   (`docs/role-slots.md`, 「Who takes a slot」) and closed when the run ends, so between runs no pane, no
   program and no session of a role stands to be shown or typed into.
-- **A person speaks to a run while its pane stands.** A line typed into a run's program is a person's turn
+- **A person speaks to a run while its pane stands.** A line typed into a run's program is a person's send
   of that program (「Runs and sessions in one pane」), answered in the run's folder under its line and
   tools, recorded in the session's own record, and sent to no room. Between runs a word said to the
-  worker stands a turn of its own on the session the worker role keeps there (`docs/repositories.md`, 「The
+  worker stands a send of its own on the session the worker role keeps there (`docs/repositories.md`, 「The
   words said to a repository」; 「Words said to a worker」).
 - **A run's folder is trusted before its program comes up,** on the login the run goes out on
   (「A first interactive run stops at the trust-this-folder check」).
@@ -967,7 +950,7 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 
 ### A pane nobody uses
 
-- **No automatic close stands.** A pane with no turn or job is left as it stands: no criteria for
+- **No automatic close stands.** A pane with no send or job is left as it stands: no criteria for
   judging a pane idle were ever settled, so the closing pass and its `GET /panes` listing were removed
   rather than corrected. A pane is closed only by a person's own action.
 
@@ -994,14 +977,14 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 
 ### A pane that dies
 
-- **A run whose program dies in its turn ends failed.** The turn ends as a lost transport (「Stopping,
+- **A run whose program dies in its send ends failed.** The send ends as a lost transport (「Stopping,
   falling back and standing up again」): a job's run ends failed with what the pane said as it went in
   its report, its slot is freed and the ordinary end releases the lease and leaves the report on the
   item.
 - **A job is not silently reborn.** Nothing starts a run again in a pane that died; the job it was
   running stays failed and its item stays open.
 - **A supervisor's program that dies is started again by its head pane's loop** (「One standing pane per
-  supervisor」), bounded as that section says, and the turn it was carrying ends as a lost transport.
+  supervisor」), bounded as that section says, and the send it was carrying ends as a lost transport.
 
 ### Asking a worker directly
 
@@ -1021,47 +1004,46 @@ surface in the pane its run opens. The surface answers, in the provider's own te
 - **The exchange is a run of the worker role,** written to its run log like any other, so the console
   shows it. No item, lease or report is written. A task worth keeping and reviewing is filed as an item.
 
-### Words that arrive while a turn is working
+### Words that arrive while a send is working
 
 The owner's words:
 
 > After five seconds, just send it without waiting. It's per provider anyway: if it is Claude Code, doesn't Claude Code take the message at its next tool call and stack it in its own queue?
 
 - **The room queue does not wait for the round.** When `roomQueueMs` fires for the room whose round
-  is working, and the surface takes words mid-turn, the batch goes into the running turn at the
-  turn's next look, a second at most, rather than waiting for the round to end. A quiet instruction
+  is working, and the surface takes words mid-send, the batch goes into the running send at the send's next look, a second at most, rather than waiting for the round to end. A quiet instruction
   for that chat goes the same road.
-- **Words go in while the turn works, and while its round waits on background work the turn itself left
-  going.** A word put into a program whose round is over opens a turn of its own, and herdr's word that the
-  pane is working can trail the turn's real end by a look, while making the push — selecting for it, composing
+- **Words go in while the send works, and while its round waits on background work the send itself left
+  going.** A word put into a program whose round is over opens a send of its own, and herdr's word that the
+  pane is working can trail the send's real end by a look, while making the push — selecting for it, composing
   it — takes seconds more. So the push is decided twice:
   - on the look: while herdr reads the pane working, or while it reads the program at rest on background work
     of the round's own that still goes, which is the round waiting and not ended
     (「Words for a running job」 below);
   - again just before the words are typed, off the place and the record: a run the place says has
-    ended, or a record whose round has nothing queued and every owed turn ended, refuses the push,
+    ended, or a record whose round has nothing queued and every owed send ended, refuses the push,
     and its words go back to the buffer for the next round.
 - **The consumer pushes; agency puts the words in.** The consumer holding the room decides what goes
   and when, and hands the paragraph to the session's push (`docs/api.md`, 「sessions」). Agency offers
-  it to the run the session's turn is carrying; the door takes it at its next look at the working
-  program, or at the program resting on the round's own background work, only where the turn's provider
-  declares that it takes words mid-turn, and answers what became of it.
-  - **A look that cannot put an offer in answers it as it reads the program:** waiting where the turn stands
+  it to the run the session's send is carrying; the door takes it at its next look at the working
+  program, or at the program resting on the round's own background work, only where the send's provider
+  declares that it takes words mid-send, and answers what became of it.
+  - **A look that cannot put an offer in answers it as it reads the program:** waiting where the send stands
     on a person's answer, refused where it does not. What is not taken stays where it belongs — a room's batch
     back in its buffer, a job's word kept on the job — and is offered again to the next look that can take it,
-    so whoever said it is answered at once and never waits on the turn's end for the answer.
-  - An offer no look answered — one the run's watch stopped listening over, or a turn that ended — is answered
-    refused then, since its words belong to the next turn.
+    so whoever said it is answered at once and never waits on the send's end for the answer.
+  - An offer no look answered — one the run's watch stopped listening over, or a send that ended — is answered
+    refused then, since its words belong to the next send.
 - **A word that lands after the end anyway is still the round's.** The end can come between that
   last reading and the keys reaching the program, which then submits the word as a prompt of its
   own. The bot marks the run in the place as handed a word just before typing it, and takes the mark
   back where it does not type it:
   - the submit that follows a mark is the bot's word, never a person's line: the submit hook leaves
-    it uncomposed, and where a turn's end had closed the run it opens the run again, so the turn the
-    word opens carries the run's own variables and its end closes the run as any of the run's turns
+    it uncomposed, and where a send's end had closed the run it opens the run again, so the send the
+    word opens carries the run's own variables and its end closes the run as any of the run's sends
     does;
   - any submit takes the mark away, so the next prompt is judged afresh;
-  - the round reads that turn as one it owes (below), and its answer goes to the round's room as the
+  - the round reads that send as one it owes (below), and its answer goes to the round's room as the
     paragraph pushed with the word says;
   - a push that went in is waited on until the record holds it — queued, or submitted as a prompt —
     or the round reads as no longer working, before the round reads its end again, so the program
@@ -1079,21 +1061,20 @@ The owner's words:
   what the pushed words call for, as for any words in its draft step (`reference-selection.md`, 「Words
   pushed into a working round」).
 - **The round's answer is judged once.** The output gates read the one answer
-  the round sends, at its end; nothing a turn wrote before a push is judged on its own.
+  the round sends, at its end; nothing a send wrote before a push is judged on its own.
 - **A push brings any words the room has.** Whatever the room sends while the round works goes into
-  its working turn. The round's prompt still declares whether tools are enabled in the room, and the
-  turn acts under that declaration from its first step.
+  its working send. The round's prompt still declares whether tools are enabled in the room, and the send acts under that declaration from its first step.
 - **Only the round's own room.** A batch for another room waits for that room's own round. A round's
   prompt carries its room's switch block and its answer goes to that room alone
   (`unified-bmo.md`), so another room's words pushed into it would be answered in the wrong
   room.
-- **What Claude Code does with them, measured.** A word put into a working turn is queued at once and
-  handed to the model at the next tool result, inside the same turn, as a queued command. Two pushes
+- **What Claude Code does with them, measured.** A word put into a working send is queued at once and
+  handed to the model at the next tool result, inside the same send, as a queued command. Two pushes
   a second apart stay two and neither is lost, and the prompt hook fires once for each.
 - **Counted exactly once.**
   - A batch joins the round when the push is accepted, and not before: its messages move from the
     conversation's buffer into the round's carried set and into its seen set. A push that is refused
-    — a program that is blocked, a turn that has ended — leaves them in the buffer, unmarked, for the
+    — a program that is blocked, a send that has ended — leaves them in the buffer, unmarked, for the
     next round.
   - Everything the round decides from its carried set is decided at its end over the grown set: the
     read position and the last consumed message, the output gates' judgement of the answer, and the
@@ -1115,155 +1096,150 @@ The owner's words:
     and the instructions it took are settled however it ended. So a pushed word is counted once
     whichever way the round ends: the next round starts after it, as it starts after the frozen
     ones, and a retry inside the round is what carries it again.
-- **A word that lands after the model's last tool call** is not lost and not taken into that turn:
-  it is queued, and once the turn has ended it is taken off the queue and becomes a user line that
-  opens a turn of its own, with its own `Stop` hook and its own end line (measured). The prompt hook
-  fires when the word is pushed, not when its turn starts.
-- **The round's answer.** Each turn the round spanned is read for its answer, the last response of
-  that turn, and what the turn was opened by decides what its answer does to the round's:
-  - A turn opened by words handed over — the round's own prompt, a push taken after the last tool
+- **A word that lands after the model's last tool call** is not lost and not taken into that send:
+  it is queued, and once the send has ended it is taken off the queue and becomes a user line that
+  opens a send of its own, with its own `Stop` hook and its own end line (measured). The prompt hook
+  fires when the word is pushed, not when its send starts.
+- **The round's answer.** Each send the round spanned is read for its answer, the last response of
+  that send, and what the send was opened by decides what its answer does to the round's:
+  - A send opened by words handed over — the round's own prompt, a push taken after the last tool
     call — replaces it. The model sees its own finished answer followed by the paragraph that says
     this same answer takes the new words in, and writes the reply again whole, so keeping the earlier
     answer beside it would send it twice. The paragraph tells the model that what it writes after
     it replaces the answer before it.
-  - A turn the program opened on its own — a background task's notice — adds to it, joined after a
-    blank line. Such a turn answers the notice, and the answer it came after stands. A round read with
+  - A send the program opened on its own — a background task's notice — adds to it, joined after a
+    blank line. Such a send answers the notice, and the answer it came after stands. A round read with
     notices apart, as a line that carries its background apart reads every round (「Background work on a
-    line that carries it apart」), takes nothing from such a turn: it is no round's.
-  - A turn that wrote no answer leaves it as it was.
-  - Each turn's answer is handed on beside the one built from them, in order and with what opened the turn
-    (`docs/api.md`, a turn's end, `answers`). Agency reads no words of an answer, so whether a later answer
+    line that carries it apart」), takes nothing from such a send: it is no round's.
+  - A send that wrote no answer leaves it as it was.
+  - Each send's answer is handed on beside the one built from them, in order and with what opened the send
+    (`docs/api.md`, a send's end, `answers`). Agency reads no words of an answer, so whether a later answer
     that says nothing a consumer counts as an answer leaves an earlier one standing is the consumer's to
     judge, and it judges from these.
 - **What a round owes, read off the record.** A round ends only when the program is at rest with
-  nothing it was handed still queued, and the transcript holds one end line for every turn the round
+  nothing it was handed still queued, and the transcript holds one end line for every send the round
   owes.
   - The record is read from the round's own prompt: the first words the run's first submit handed over, found
     among the record's lines, else the run's start. What the program took before that prompt, as a notice of
-    background work an earlier life of the session left, handed over as the program came up, belongs to no
-    turn of the round, and the prompt typed into the turn that notice opened joins that turn, so it owes the
+    background work an earlier life of the session left, handed over as the program came up, belongs to no send of the round, and the prompt typed into the send that notice opened joins that send, so it owes the
     round nothing. Read from the run's start, such a notice would leave every end the round writes one short,
-    and the run would stay open after its program had answered, across a restart of agency's as well, since a
-    turn picked up then ends only on the run its hooks closed.
-  - What is still queued is every entry enqueued less every one removed inside a turn and every one
+    and the run would stay open after its program had answered, across a restart of agency's as well, since a send picked up then ends only on the run its hooks closed.
+  - What is still queued is every entry enqueued less every one removed inside a send and every one
     taken off the queue. A person pulling the queued words back into the input empties the queue at
     once, and the record says so in one line. The two kinds of entry go off the queue in two different
     lines: words handed over are taken off, or removed where a person pulled them back, while a background
     task's notice is only ever removed (measured: across the records of this machine's programs, no notice
     line carries a taking off). A notice's own line stands where it went into the record, and the line that
     took it off the queue stands a moment behind it.
-  - The round owes the turn it opened, one more for every taking off of the queue that opened a turn, and one
-    more for every turn whose first words handed over came straight in as a prompt rather than off the queue: a
-    push that landed after the turn had ended. Words that waited together are taken off together, before the
-    end line of the turn they follow, and go into one turn as several user lines (measured: two pushes
-    taken off in one stretch, one end line after them), so a taking off owes a turn and not every entry gone
-    off with it. A taking off owes a turn of its own once the turn the one before it opened has begun, which
-    the record marks with that turn's own first line: the words handed over, or the notice, that went in as its
-    prompt. The program takes the next entries off its queue while the turn before them still works and answers
-    them in the turn after it, so one stretch between two end lines can hold two takings off and owe two turns,
-    the earlier turn's end line covering the earlier one alone (measured: a second notice gone off the queue
-    before the end line of the turn the first notice's taking off opened). Every turn that is not interrupted
+  - The round owes the send it opened, one more for every taking off of the queue that opened a send, and one
+    more for every send whose first words handed over came straight in as a prompt rather than off the queue: a
+    push that landed after the send had ended. Words that waited together are taken off together, before the
+    end line of the send they follow, and go into one send as several user lines (measured: two pushes
+    taken off in one stretch, one end line after them), so a taking off owes a send and not every entry gone
+    off with it. A taking off owes a send of its own once the send the one before it opened has begun, which
+    the record marks with that send's own first line: the words handed over, or the notice, that went in as its
+    prompt. The program takes the next entries off its queue while the send before them still works and answers
+    them in the send after it, so one stretch between two end lines can hold two takings off and owe two sends,
+    the earlier send's end line covering the earlier one alone (measured: a second notice gone off the queue
+    before the end line of the send the first notice's taking off opened). Every send that is not interrupted
     writes its one end line, so the end lines are counted rather than matched to the takings off.
-  - A notice the program took off its queue while it rested opens the turn that notice woke, and the round owes
-    it as it owes a taking off: the notice went in as that turn's first line, its going off written a moment
+  - A notice the program took off its queue while it rested opens the send that notice woke, and the round owes
+    it as it owes a taking off: the notice went in as that send's first line, its going off written a moment
     behind it (measured, over the records of this machine's programs: of 893 removals of a notice, 513 stand
-    after a turn's end line with no taking off of words between them, 278 before any end line, inside the
-    round's own turn, and 102 after an end line a taking off of words followed). The round would be read as
-    over within a second of that turn beginning were the going off counted for nothing. A notice gone off while a
-    turn the round already owes still works is answered inside that turn and opens none, as above.
-  - A removal at rest opens that turn only where the notice's own line went into the main conversation since the
+    after a send's end line with no taking off of words between them, 278 before any end line, inside the
+    round's own send, and 102 after an end line a taking off of words followed). The round would be read as
+    over within a second of that send beginning were the going off counted for nothing. A notice gone off while a send the round already owes still works is answered inside that send and opens none, as above.
+  - A removal at rest opens that send only where the notice's own line went into the main conversation since the
     last end line. A notice of a subagent's own background work goes onto the main queue and off it again with no
-    line there and no turn (measured: every such removal in a sample of this machine's records was followed by
-    no line of its task, the next turn opening on another entry's taking off). Counted, it would leave the round
-    owing a turn that never comes, and a job whose last turn had ended would be woken and ended for silence.
+    line there and no send (measured: every such removal in a sample of this machine's records was followed by
+    no line of its task, the next send opening on another entry's taking off). Counted, it would leave the round
+    owing a send that never comes, and a job whose last send had ended would be woken and ended for silence.
   - A background task's notice queued twice under one task id is kept once: the later notice
     replaces the earlier, and the record has two entries enqueued, one taken off and no removal
     (measured). The queue holds one entry of that notice, so the one take-off leaves nothing standing
     queued; the task's id is what tells two entries apart, and a reader keeps it in the mark it leaves where
     it lets the notice's words go (「A session record is read within a bound」).
-  - Read with notices joined, the round also owes the turn each subagent or workflow it launched in the
-    background opens on its notice, and the turn each shell it put in the background opens on its own: while
+  - Read with notices joined, the round also owes the send each subagent or workflow it launched in the
+    background opens on its notice, and the send each shell it put in the background opens on its own: while
     one such launch has no notice naming it, and a shell no stop of the program's (`TaskStop`) has ended, the
     round is not over, and a program resting over an unchanged record is not read as done, since the work
     writes nothing into the record while it goes. So a job's program that starts a long run in the background
-    ends its turn and is woken by the notice in the same job; it never has to stay awake to wait. The turn it
+    ends its send and is woken by the notice in the same job; it never has to stay awake to wait. The send it
     ended on is no end of the round: nothing is answered to the caller, and the run is neither closed nor taken
-    down, until the round ends on a turn with no background work of its left going. This holds for a program
-    in a pane of its own as for a standing one: handed nothing past its prompt, it owes no turn on words, but
-    its pane is not closed while background work it left still goes, and the notice's turn is read into the
+    down, until the round ends on a send with no background work of its left going. This holds for a program
+    in a pane of its own as for a standing one: handed nothing past its prompt, it owes no send on words, but
+    its pane is not closed while background work it left still goes, and the notice's send is read into the
     round like a standing program's. A notice is matched to its launch by its task, which the launch's answer
     names, and by the call it names where the record holds no launch of that task: a resumed subagent's notice
     names the call that resumed it, and one stopped with work of its own may name no call. A subagent's notice
     saying it waits on its own background work leaves it going until a later notice of its task says it
     finished. A helper it no
-    longer needs — a dev server, a stand-in — is stopped before the turn ends, since the round waits on a shell
+    longer needs — a dev server, a stand-in — is stopped before the send ends, since the round waits on a shell
     for as long as it runs.
-  - **A stop is no end of the turn while a turn the round owes is still coming**, read with notices joined: a
+  - **A stop is no end of the send while a send the round owes is still coming**, read with notices joined: a
     background task's notice stands in the program's queue and has not gone off it, or an entry gone off the
-    queue opened a turn — of a notice, or of words handed over — and none of the end lines the record holds
-    covers the turns opened so far. Entries that waited together are taken off together and answered in one
-    turn, so it is the taking off that owes a turn, not every entry taken off with it; and a taking off that comes after the
-    turn the one before it opened has begun — its own first line written — owes a further turn, though no end
+    queue opened a send — of a notice, or of words handed over — and none of the end lines the record holds
+    covers the sends opened so far. Entries that waited together are taken off together and answered in one send, so it is the taking off that owes a send, not every entry taken off with it; and a taking off that comes after the send the one before it opened has begun — its own first line written — owes a further send, though no end
     line stands between the two takings off.
-    The program takes a queued notice up no sooner than its own turn has ended, and a notice stands queued
-    across that end (measured), so the words the turn wrote before it are no answer to the caller: the door
-    waits this stop out, the notice opens a turn of the program's own, and that turn's answer joins the round's
+    The program takes a queued notice up no sooner than its own send has ended, and a notice stands queued
+    across that end (measured), so the words the send wrote before it are no answer to the caller: the door
+    waits this stop out, the notice opens a send of the program's own, and that send's answer joins the round's
     as above. What is handed over is the words of the first stop with nothing left coming. What the wait turns
-    on is the record's own standing — the queue holds the notice, or a notice has gone off it and the turn it
+    on is the record's own standing — the queue holds the notice, or a notice has gone off it and the send it
     woke has written no end line — with the wake and the bound of the last two bullets under it and nothing
     else.
   - Read with notices apart, a queued notice is no word handed over and one taken off the queue owes the
-    round nothing, so the round is over once every word it handed over is taken and the turn the last of
-    them went into has written its end; the turns the program opens on notices are not counted.
+    round nothing, so the round is over once every word it handed over is taken and the send the last of
+    them went into has written its end; the sends the program opens on notices are not counted.
   - So the wait for the owed end lines has a floor under it: where the program reads at rest on two
     looks in a row, its record unchanged between them and its last line of the conversation the end
-    line of a turn the round is done with — no notice standing queued, and no entry gone off its queue left
+    line of a send the round is done with — no notice standing queued, and no entry gone off its queue left
     uncovered — the round is read as over, and the run log says what the count still expected. A program with
-    words still queued takes them the moment a turn ends, so a record ending on a turn's end beside a program
-    at rest has nothing still to come. A turn a failed request ended writes no
+    words still queued takes them the moment a send ends, so a record ending on a send's end beside a program
+    at rest has nothing still to come. A send a failed request ended writes no
     end line: the failure hook the program reported since the words went in stands in that line's place,
-    both here and where a turn come back to rest is waited on for its end line, so neither wait outlasts
+    both here and where a send come back to rest is waited on for its end line, so neither wait outlasts
     it.
-  - **A notice that never goes into a turn is woken through, and a session that stays silent is ended.** The
-    floor above cannot speak while a turn is still coming, since the record then ends on no turn's end the
+  - **A notice that never goes into a send is woken through, and a session that stays silent is ended.** The
+    floor above cannot speak while a send is still coming, since the record then ends on no send's end the
     round is done with. So a second rule holds where the program reads at rest, its record stands unchanged
-    between looks and a turn is still coming — a notice standing queued, or gone off the queue with the turn it
+    between looks and a send is still coming — a notice standing queued, or gone off the queue with the send it
     woke writing no end line. Once that rest has stood for `wake_after_seconds` of looks, agency puts its own
-    words into the session to take that notice up as a turn of its own, and the item's orderer is told that this
+    words into the session to take that notice up as a send of its own, and the item's orderer is told that this
     happened, under `job-woken` (below, 「An item's change is told to its orderer」). Those words are written into
     the record, so what is counted from them is the silence that follows them: a session that writes nothing for
-    `kill_after_seconds` of looks past its wake is told to its orderer again, its program is ended, and its turn
+    `kill_after_seconds` of looks past its wake is told to its orderer again, its program is ended, and its send
     is handed back as one that did not end (`policy/tool-clock.toml`, `[round]`). Neither moment is one a
     program normally reaches: measured over the rests of this machine's programs, a notice queued while the
     program rests is carried in in milliseconds — nine in ten within 100 ms, of 136 such rests two past a second
     and none past 6.3 s — and a notice's whole life from being queued to being carried in runs past half an hour
-    only across a turn
-    the program is still working, which this rest is not. Where the wait holds no road to the program — a turn
+    only across a send
+    the program is still working, which this rest is not. Where the wait holds no road to the program — a send
     picked up off its place's hooks after a restart — nothing is put into it, and the silence bound alone ends
     the round and the session.
-- **A surface that takes no words mid-turn** keeps the buffer: the batch waits there and the next
+- **A surface that takes no words mid-send** keeps the buffer: the batch waits there and the next
   round carries it.
-- **A run's turn takes them by the same door.** A job's run, a co-work branch and every other role's run
+- **A run's send takes them by the same door.** A job's run, a co-work branch and every other role's run
   stand as a session, and words said to one go through the session push the room's do
   (`POST /sessions/{sessionId}/words`, `docs/api.md`, 「sessions」). The owner, and the supervisor that asked
-  for the run, may say them; nobody else. A role's turn hears them unless its caller said otherwise. A
-  subagent a job's own program opens stands inside that program and is no session of agency's, so no word reaches it: the job's turn it stands in takes one.
+  for the run, may say them; nobody else. A role's send hears them unless its caller said otherwise. A
+  subagent a job's own program opens stands inside that program and is no session of agency's, so no word reaches it: the job's send it stands in takes one.
 - **A job's run is the one run whose words are kept** (「Words for a running job」 below): every other rule here
   is for a run that is no job's.
 - **A run that has ended takes none.** Its session goes with its run, so a word said to it is answered
-  refused as ended and nothing stands to receive it. A run whose session still stands but carries no turn
-  refuses them as no turn: its next turn is its caller's to send, and agency holds nothing for it.
-- **A provider that takes no words mid-turn refuses them.** Agency keeps no buffer of a run's beyond its
-  answer, so the words belong to whoever said them, which may say them again as a turn of the run's own. An
-  offer the turn ends before taking is answered refused the same way.
+  refused as ended and nothing stands to receive it. A run whose session still stands but carries no send
+  refuses them as no send: its next send is its caller's to send, and agency holds nothing for it.
+- **A provider that takes no words mid-send refuses them.** Agency keeps no buffer of a run's beyond its
+  answer, so the words belong to whoever said them, which may say them again as a send of the run's own. An
+  offer the send ends before taking is answered refused the same way.
 - **What was said and what became of it stand in the run's record:** a `prompt` line named `word` under the
-  run holding the words as said, and a `note` line under it saying whether the turn took them, whether it
+  run holding the words as said, and a `note` line under it saying whether the send took them, whether it
   waited on a person, or why they did not go in. A job's report ends with the same, read off its log, so a
   person reading what the job came to also reads what it was told while it ran. Each word is told in the first
   report after it was said and in no later one: the last line a report told is kept on the job, under
   `job_words_told:<job>` among the settings rows, and let go with the job.
 
-### A command runs alongside the turn
+### A command runs alongside the send
 
 - **A shell command that outlives the short wait the line's program gives it is moved into that program's own
   background and runs on.** Claude Code cuts every foreground shell call of a session's main agent at the wait
@@ -1280,38 +1256,37 @@ The owner's words:
   one asked to run in the background, whatever the call named (`docs/live-claude-guard.md`, 「The same hook
   sends the commands that run alongside into the background」). No command stands in the code, and no role picks
   its own list: every line's hook reads the one list.
-- **Then the turn has two ways to go on, and no third.** It does the work that does not hang on the result, or
+- **Then the send has two ways to go on, and no third.** It does the work that does not hang on the result, or
   it ends and rests on the command's notice, which wakes the same program in the same job or round; a job
   resting so still holds its agent (`docs/role-agents.md`, 「When an agent is busy」). Reading a
-  running command's output file again and again, sleeping between looks, and holding a turn open to wait are
+  running command's output file again and again, sleeping between looks, and holding a send open to wait are
   the third ways, and the shell guard refuses a wait built out of sleeps
   (`docs/live-claude-guard.md`, 「The same hook refuses the shell habits that stall a job」).
 - **What depends on a moved command waits for its notice.** A job that moved its check or its tests commits
   nothing until the notice has been read. The resting is a wait the round's watch reads, not an end: a round is
-  not over while a shell it moved is still going (「Words that arrive while a turn is working」), the shell is
-  held to the same clock as a call the turn works (「A command the round rests on is held to the same clock」),
+  not over while a shell it moved is still going (「Words that arrive while a send is working」), the shell is
+  held to the same clock as a call the send works (「A command the round rests on is held to the same clock」),
   and a word for the job goes into the resting program while it runs (「Words for a running job」).
 
 ### Background work on a line that carries it apart
 
 A line declares in `policy/run-lines.toml` whether its program's own background work is carried apart
 (`background_apart`). The chat line does, so a supervisor's background work is read as this section says
-(`docs/supervisors.md`, 「A supervisor's long work」); every other line's turns read it as 「What a resident
-turn reads」 says, the job's turn among them, unchanged.
+(`docs/supervisors.md`, 「A supervisor's long work」); every other line's sends read it as 「What a resident send reads」 says, the job's send among them, unchanged.
 
-- **The turn ends at its stop, the work still running.** A turn's foreground is over once the place's last
-  hook that bounds a turn — a stop, a failure or a submit — is a stop or a failure stamped after the turn's
-  prompt went in, and the record's last line of the conversation is a turn's end, a notice queued or taken up
-  inside a turn passed over, with no word handed over still queued. While Claude Code runs a shell command or
+- **The send ends at its stop, the work still running.** A send's foreground is over once the place's last
+  hook that bounds a send — a stop, a failure or a submit — is a stop or a failure stamped after the send's
+  prompt went in, and the record's last line of the conversation is a send's end, a notice queued or taken up
+  inside a send passed over, with no word handed over still queued. While Claude Code runs a shell command or
   a subagent in its own background, herdr can read its pane as working with nothing in the foreground; where
   the foreground is over, that reading is the background's, and the door reads the pane as at rest. So the
-  round takes the turn's answer as its draft at once, and the receiver's draft process runs on it as on any
+  round takes the send's answer as its draft at once, and the receiver's draft process runs on it as on any
   draft (the receiver's `docs/drafting.md`).
 - **What is read as the answer written** is that stop. The `Stop` hook is handed `background_tasks`, every task
   of the session with its id, type, status and description (measured), and a stop naming tasks still running
-  ends the turn as any stop does: no line that carries its background apart holds a stop on it.
-- **The draft process's later turns go into the same session while the work runs.** Before a turn goes in,
-  the door waits for the foreground to rest as above rather than for the pane's working to clear: a turn the
+  ends the send as any stop does: no line that carries its background apart holds a stop on it.
+- **The draft process's later sends go into the same session while the work runs.** Before a send goes in,
+  the door waits for the foreground to rest as above rather than for the pane's working to clear: a send the
   program opened on a notice is waited out, since its stop comes in moments, and a background task is never
   waited on. With the main conversation selected, Claude Code takes a prompt typed while its background
   subagent works and answers it in the main conversation (measured).
@@ -1319,36 +1294,35 @@ turn reads」 says, the job's turn among them, unchanged.
   agents under its input, and an agent opened from that list takes the input: the box reads
   `Message @<agent>…`, and a prompt typed there goes to the agent as the user's message resuming it, never to
   the conversation (measured, and seen live). An Escape there stops the agent rather than leaving it
-  (measured). So before a turn's prompt and before words pushed into a turn, the door reads the screen; where
+  (measured). So before a send's prompt and before words pushed into a send, the door reads the screen; where
   the input addresses an agent it opens the list and takes its main row, reading the screen after each key —
   `Down` from an agent's view lands the list's cursor on the main row (measured), `Up` moves it there from
-  lower, and `Enter` takes it. Where the screen still addresses an agent after its steps, the turn ends
+  lower, and `Enter` takes it. Where the screen still addresses an agent after its steps, the send ends
   blocked with the screen kept, and nothing is typed. The screen's words and the keys are Claude Code's, kept
   in `policy/door-words.toml`.
-- **A turn of the process and a notice landing in it are kept apart.** A background task's finished notice
-  opens a turn of the program's own once the turn going has ended (measured), or is taken up inside a turn
-  still working. Every round of such a line is read with notices apart (「Words that arrive while a turn is
-  working」): a turn the program opened on a notice is no round's — the round owes it nothing, waits for none
+- **A send of the process and a notice landing in it are kept apart.** A background task's finished notice
+  opens a send of the program's own once the send going has ended (measured), or is taken up inside a send
+  still working. Every round of such a line is read with notices apart (「Words that arrive while a send is
+  working」): a send the program opened on a notice is no round's — the round owes it nothing, waits for none
   and takes no answer from it — and a notice still queued is no word the round handed over. A notice taken up
-  inside a round's turn is read by the model there; the chat manual tells the supervisor to answer in a round
+  inside a round's send is read by the model there; the chat manual tells the supervisor to answer in a round
   only what that round asks, since the notice reaches its own room as below.
 - **A notice's submit is no person's line.** A submit whose prompt opens on `<task-notification>` opens no
-  person's turn in the place, and on a line that composes typed lines it is handed no composition.
-- **A notice's submit is marked as the program's own,** on every line that carries its background in the
-  turn: the submit hook answers it with added context saying it is the harness's word that background work the
+  person's send in the place, and on a line that composes typed lines it is handed no composition.
+- **A notice's submit is marked as the program's own,** on every line that carries its background in the send: the submit hook answers it with added context saying it is the harness's word that background work the
   agent started has ended, not a new instruction nor a person's line, so the agent reads its result and goes on
   with the work already in hand (`policy/background-work.toml`, `notice_mark`). On the chat line, which carries
   its background apart, the hook is recorded and answers nothing: the chat's page says once what a
-  `<task-notification>` is. A notice taken up inside a working turn comes with no submit, so it carries no mark.
+  `<task-notification>` is. A notice taken up inside a working send comes with no submit, so it carries no mark.
 - **The launch is written down with its room.** On a line that carries its background apart, the stop hook
   appends to the place's background record, `background.jsonl`, each task its stop names running that the
   record does not hold yet, under the run standing in the place: the task's id, kind and description, its
-  command where it is a shell, the room and agent of the run (`BMO_TURN_CHAT`, `BMO_TURN_AGENT`), the run, the
-  session and its record, and when. A task first named at the stop of a person's turn, or of a run that names
+  command where it is a shell, the room and agent of the run (`BMO_RUN_CHAT`, `BMO_RUN_AGENT`), the run, the
+  session and its record, and when. A task first named at the stop of a person's send, or of a run that names
   no room, is written with no room. The submit hook appends each notice it is handed beside them: the task,
   the status, the summary, the result and the output file.
 - **A notice the program takes up without a submit is read off its session record.** Claude Code queues a
-  finished task's notice and may take it off the queue into a turn still working, so no submit hands it over
+  finished task's notice and may take it off the queue into a send still working, so no submit hands it over
   and the background record never holds it (measured: the queue's enqueue and remove stand in the session record
   within a moment of each other, and no submit follows). So the watch also reads each running task's session
   record, the one its launch names, as it grows, and a notice there naming the task with the status it ended on
@@ -1357,44 +1331,43 @@ turn reads」 says, the job's turn among them, unchanged.
   with no notice anywhere (measured). Every stop names the session's tasks still running, so a task a later stop
   of its own session leaves out has ended; a notice can still come a moment after that stop, so the task is
   taken as ended only once `gone_seconds` (`policy/background-work.toml`) passed since the first stop that left it
-  out and no notice came. Such work wakes no room: the program ended it itself, and the turn that did so is where
+  out and no notice came. Such work wakes no room: the program ended it itself, and the send that did so is where
   it was said.
 - **The notice is carried to its room as a wake.** Agency's server reads every supervisor's background record
   every `look_seconds` (`policy/background-work.toml`). A task launched under a room whose notice ended it —
   `completed`, `failed`, `killed` or `stopped` — is told once to that room: the receiver's `POST /instructions`
   is handed, through agency's outbox, an order for the supervisor in the room under the sort `background` and
   the kind `background-ended:<task>`, with cause `reply`, carrying the work's kind, description and launch
-  time, the status, the result cut to `result_chars` and the output file. The receiver opens the supervisor's
-  turn in that room on it (the receiver's `docs/api.md`, 「Instructions」), and what the supervisor answers goes
+  time, the status, the result cut to `result_chars` and the output file. The receiver opens the supervisor's send in that room on it (the receiver's `docs/api.md`, 「Instructions」), and what the supervisor answers goes
   out there through the draft process. A notice that ends nothing, such as one saying a task was resumed,
   tells nothing, and a task told is told once whatever later notice comes for it. A task with no room keeps
-  the rule every notice had: it opens a turn no round carries.
+  the rule every notice had: it opens a send no round carries.
 - **While it runs, it is read as room state.** `GET /background-work` answers every task with its room that no
   notice, stop, loss or drop has ended and the watch has not settled, and each look that first reads a task
   running, or finds it over, publishes
   `background-work.created` or `background-work.ended` (`docs/api.md`, 「background-work」), so a screen of the
-  room stands the work from the turn's end until its wake.
+  room stands the work from the send's end until its wake.
 - **Work lost with its program is told once.** The work lives only inside the program. A task with a room
   whose notice never came while its program is gone — the place names no program alive, or one started after
   the task was launched, which is a program ended, stood afresh or stood again on another command — is told
   to its room once as lost, under the kind `background-lost:<task>`, and never told again.
-- **A stop ends it.** A stop of a turn on such a line (「Stopping, falling back and standing up again」) ends
-  the turn as a chat round's stop does, and then, within `stop_bound_seconds`, the background work its
+- **A stop ends it.** A stop of a send on such a line (「Stopping, falling back and standing up again」) ends
+  the send as a chat round's stop does, and then, within `stop_bound_seconds`, the background work its
   program still runs, as the last stop the place recorded names it. Where a subagent is among it, the program
-  itself is ended, which ends its subagents and its shells with it (measured for shells), and the next turn
+  itself is ended, which ends its subagents and its shells with it (measured for shells), and the next send
   stands it again on the same session; where it is shells alone, their processes are ended and the program
   stays. Either way every process of the program's tree that began with a task and still stands is signalled,
   SIGTERM and then SIGKILL past `stop_grace_ms`. The stop's note names each task it ended, and each with a
   room is told to its room once as lost, a stop's reason given. On a place standing on a node, the program's
   end through the node's link is what reaches the work.
-- **One task is stopped from outside a turn, and its output read.** A screen of the room stops one task of the
-  list on its own (`docs/api.md`, 「background-work」) through the same ending a turn's stop uses: the task is
+- **One task is stopped from outside a send, and its output read.** A screen of the room stops one task of the
+  list on its own (`docs/api.md`, 「background-work」) through the same ending a send's stop uses: the task is
   written down as stopped first, so its room is told of the stop once. A shell on a place standing on this
   machine is ended alone, its own processes and those they began, and the program stays. Any other task, and any
   task on a place standing on a node, is reached only by ending the program, which takes every task of the place
   with it: each of them is written down as stopped, the program is ended and the processes of its tree still
   standing after it are ended, and its loop stands it again on the same session. Such a stop is refused while
-  agency carries a turn in the program, so it never cuts a round. What a task wrote is read from the end of its
+  agency carries a send in the program, so it never cuts a round. What a task wrote is read from the end of its
   own file: a shell's output file, under the program's temporary folder and the task's session, or a subagent's
   own record beside the session's, rendered as the text its model wrote and a line for each call.
 - **Its calls are held to the call clock.** A background shell of the program, and a shell call or a
@@ -1408,14 +1381,14 @@ turn reads」 says, the job's turn among them, unchanged.
   burning processor time, a long search among them, or whose output keeps growing, a check that says once a
   minute that a step placed on another machine still runs, is never cut. On a place standing on a node no
   process is read here, and the clock reaches nothing there.
-- **The session is free for the next round.** A round ends at its own turn's stop and a notice's turn is no
+- **The session is free for the next round.** A round ends at its own send's stop and a notice's send is no
   round's, so a supervisor takes its next round as soon as its answer is handed over, whatever its program's
   background still runs.
 
 ### Words for a running job
 
 A job is the owner's work in progress, and what he or its orderer says of it while it runs, by a word or by a
-note on its item, belongs to that work until the job ends. So a job's words are kept until a turn of the job
+note on its item, belongs to that work until the job ends. So a job's words are kept until a send of the job
 takes them, however the job stands when they arrive.
 
 - **Its orderer says them, whoever launched the job.** A job keeps the supervisor that ordered its item on its row
@@ -1425,11 +1398,11 @@ takes them, however the job stands when they arrive.
   (`docs/agent-roles.md`, 「The bundles」), whose reading attaches to its first prompt and whose account its
   program acts as (`docs/agent-ownership.md`, 「What the supervisor's row carries」); the holder is the one whose
   seat, road and supply carry the run. A job whose item names no orderer stands as its holder.
-- **A job is addressed by itself or by any of its turns' sessions.** Its turns each start and end a session of
-  their own, and a turn may be picked up by the next server across agency's restart, so a session id names the
-  job it ran a turn of rather than a session this process must hold: words to it while the job is `starting`,
+- **A job is addressed by itself or by any of its sends' sessions.** Its sends each start and end a session of
+  their own, and a send may be picked up by the next server across agency's restart, so a session id names the
+  job it ran a send of rather than a session this process must hold: words to it while the job is `starting`,
   `running` or `reviewing` take the job's road, and only a job that has ended refuses them as ended
-  (`docs/api.md`, 「assignments and jobs」, 「Words and notes for a running job」). Each session a turn of the job
+  (`docs/api.md`, 「assignments and jobs」, 「Words and notes for a running job」). Each session a send of the job
   starts is recorded against the job as it starts, and a session id names one session across agency's restarts
   (`docs/sessions.md`, 「A restart hands the session over」), so a word reaches the job it was said to; where an
   id was given twice by processes before that, a job that runs is the one it names.
@@ -1437,39 +1410,37 @@ takes them, however the job stands when they arrive.
   events (「An item's change is told to its orderer」 below) reads `note.created` too, and a note on the item of a
   job that runs is handed to that job behind a paragraph naming it a note of the item, with who added it
   (`policy/worker-words.toml`, `[job]`), which says what a note does not do: it widens no step of the plan the job
-  runs in, and the stage under way stands as it is. While the job's turn settles the plan, a stage that is not
+  runs in, and the stage under way stands as it is. While the job's send settles the plan, a stage that is not
   examined, the paragraph says the note is no new instruction and that none of the work it asks is done now: it is
-  named in the plan for the stages after it. A note the job's own turn wrote — its worker's or its agent's
+  named in the plan for the stages after it. A note the job's own send wrote — its worker's or its agent's
   name as the note's actor — and the job service's own record are not handed back to it, nor is a note the item
   held before the job launched: a job is launched on its item's goal, and words written on
   the item earlier are its orderer's record, not a word for that work; and nor is a handoff note,
-  which the turn that goes on opens with already (`docs/sessions.md`, 「The handoff a job's session leaves」). The note is kept before
+  which the send that goes on opens with already (`docs/sessions.md`, 「The handoff a job's session leaves」). The note is kept before
   the pass moves its cursor past the event, so a restart between the two hands it again, and it is kept once.
 - **Kept first, offered after.** Every word for a job, said or noted, is written to the store's `job_words`
-  before anything is tried, and marked handed only once a turn of the job took it; a turn that did not take it
-  leaves it unmarked. So no word is lost to a turn ending, a review between stages, a seat or a road waited
+  before anything is tried, and marked handed only once a send of the job took it; a send that did not take it
+  leaves it unmarked. So no word is lost to a send ending, a review between stages, a seat or a road waited
   for, or a restart.
-- **The turn working now takes them at its next look,** in the order they were kept, by the same door a room's
-  batch goes through (「Words that arrive while a turn is working」 above), where its provider takes words
-  mid-turn. A program at rest while its round waits on background work the turn itself left going takes them
+- **The send working now takes them at its next look,** in the order they were kept, by the same door a room's
+  batch goes through (「Words that arrive while a send is working」 above), where its provider takes words
+  mid-send. A program at rest while its round waits on background work the send itself left going takes them
   then: the word reaches the job while that work still runs, which is the whole point of a word that asks the
-  job to stop it, and the round goes on counting that work as before. A turn picked up across a restart
+  job to stop it, and the round goes on counting that work as before. A send picked up across a restart
   listens the same way: each word offered is typed into it as the live door would type it.
-- **A word a look cannot put in is answered by that look,** and stays kept: waiting where the turn stands on a
+- **A word a look cannot put in is answered by that look,** and stays kept: waiting where the send stands on a
   person's answer, kept where it does not, either way saying when the word will be taken. The minute pass
-  offers what stayed kept to the next look that can take it, so it reaches the turn rather than waiting for
+  offers what stayed kept to the next look that can take it, so it reaches the send rather than waiting for
   the next.
-- **Any later turn of the job carries what is still kept,** behind its own prompt and one paragraph saying these
-  are the job's words that arrived while no turn of it took them: its first turn after a wait, the next stage
-  handed over, a question of its review or a rework (`docs/job-review.md`, 「The turns the review asks for」). A
-  turn that goes out again on another road because its own stopped answering carries them again; a turn that
+- **Any later send of the job carries what is still kept,** behind its own prompt and one paragraph saying these
+  are the job's words that arrived while no send of it took them: its first send after a wait, the next stage
+  handed over, a question of its review or a rework (`docs/job-review.md`, 「The sends the review asks for」). A send that goes out again on another road because its own stopped answering carries them again; a send that
   went out and ended marks them handed.
-- **A word goes into the turn in English.** It is kept as said, and translated into the worker's language
+- **A word goes into the send in English.** It is kept as said, and translated into the worker's language
   each time it is offered or carried, or goes in as said under a mark where no translation came back in time
   (`docs/worker-language.md`, 「What agency translates on the way in」).
 - **The record and the report.** Each word stands in the job's log as said, a `prompt` line named `word`, with a
-  `note` line saying whether a turn took it, it waits on a person's answer or it was kept, and a line as a later
-  turn takes what was kept; the job's report ends with them (「Words that arrive while a turn is working」
+  `note` line saying whether a send took it, it waits on a person's answer or it was kept, and a line as a later send takes what was kept; the job's report ends with them (「Words that arrive while a send is working」
   above).
 - **A word's outcome is written once while it stands.** The minute pass offers what stayed kept again and again,
   so a `note` line is written for a word only where its outcome — taken, waiting or kept — differs from the one
@@ -1481,21 +1452,21 @@ takes them, however the job stands when they arrive.
 - **A word to a worker is said by its repository,** `POST /repositories/{repositoryName}/words`
   (`docs/api.md`, 「repositories, prefix-checks and room-holdings」). It is the owner's alone.
 - **Where a job runs in one of the repository's checkouts,** the word is the job's (「Words for a running
-  job」 above): into its turn at its next look, as a room's batch does, or kept for its next turn, and the
+  job」 above): into its send at its next look, as a room's batch does, or kept for its next send, and the
   job's log and report keep it.
-- **Where no job runs there, the word is carried in a turn of its own** on the session the worker role
+- **Where no job runs there, the word is carried in a send of its own** on the session the worker role
   keeps at the checkout: the worker line's program, on the model the worker role's order names on Claude Code
   (the repository's pin where it pins one), on a session its role keeps there resumed while valid and opened
-  afresh otherwise, one turn at a time with a job's, under the checkout's agent lock. Its clock is
-  `policy/worker-words.toml`'s, and a turn that passes it is cut.
+  afresh otherwise, one send at a time with a job's, under the checkout's agent lock. Its clock is
+  `policy/worker-words.toml`'s, and a send that passes it is cut.
 - **The words are written into the worker's log the moment they are said,** under a run of their own, so they
-  stand on the screen whether or not a turn has reached them yet. The answer, or what ended the turn, stands
+  stand on the screen whether or not a send has reached them yet. The answer, or what ended the send, stands
   under them, and what held them is written once for each reason the policy names. The route answers
-  `started` before that turn ends.
-- **A worker pinned to another provider keeps them unsaid:** no turn on that pin carries words from this
+  `started` before that send ends.
+- **A worker pinned to another provider keeps them unsaid:** no send on that pin carries words from this
   machine, and the line written under them says the pin. A worker whose checkout is on a work node is refused,
-  since no turn of its own stands here.
-- **Words said while the word's own turn works go into it** at its next look, as any working turn's do.
+  since no send of its own stands here.
+- **Words said while the word's own send works go into it** at its next look, as any working send's do.
 - **The command:** `bmo-agency run say <target> --words <text> [--file <path>]…`, its target
   `session:<sessionId>`, `job:<jobId>`, `repository:<name>` or `worker:<checkout>` (`docs/api.md`, the same
   section).
@@ -1504,55 +1475,55 @@ takes them, however the job stands when they arrive.
 
 - **Stop.** The one stop verb (「Stopping」) keeps its targets. A resident run is named by its
   execution id, and the reach is the surface's interrupt.
-  - Claude Code's is Escape: the turn stops within seconds and the session stays usable (measured),
+  - Claude Code's is Escape: the send stops within seconds and the session stays usable (measured),
     and the reader closes the row as a stop.
-  - A job's stop, and its item moved to another coder, cut its turn at once with the surface's interrupt,
-    working or resting: Escape goes into the program and the turn ends stopped, with no stop's words put in;
+  - A job's stop, and its item moved to another coder, cut its send at once with the surface's interrupt,
+    working or resting: Escape goes into the program and the send ends stopped, with no stop's words put in;
     a stopped job's handoff is written from its own record (`docs/sessions.md`, 「The handoff a job's session
-    leaves」). A tool call that has stopped making progress is stopped on the stop; a turn that has not ended
+    leaves」). A tool call that has stopped making progress is stopped on the stop; a send that has not ended
     within its stop bound is likewise cut. A chat round has no work of its own to wind down and is interrupted
     at once.
   - A surface with no measured interrupt ends the program, and the loop starts it again on the same
     session.
   - A stop never closes a supervisor's resident pane; a run's own pane closes once its run has ended.
-- **A turn that ends its program** — the interrupt of a surface with none measured, a reset, words
+- **A send that ends its program** — the interrupt of a surface with none measured, a reset, words
   left unsent in the box — sends its process a SIGTERM, here or through its node's link, and waits
   until the process is gone. Until then the place still names it and reads it
-  alive, so whatever reads the place next — the next turn, a reset watching for the program its loop
+  alive, so whatever reads the place next — the next send, a reset watching for the program its loop
   starts after it — would take the program on its way out for the one standing.
-- **Fallback.** A supervisor's turn that moves to another provider moves the pane's program with it.
-  The command changes, so the program is ended between turns and the next provider's program starts in
+- **Fallback.** A supervisor's send that moves to another provider moves the pane's program with it.
+  The command changes, so the program is ended between sends and the next provider's program starts in
   the same pane, on that provider's session for the supervisor's scope (`docs/supervisors.md`, 「Where a
-  supervisor's turn runs」). While the supervisor runs on a provider with no surface, the pane stands as a
+  supervisor's send runs」). While the supervisor runs on a provider with no surface, the pane stands as a
   host; coming back stands the resident program again. A role's run that moves goes out again on the next
   provider of its order, in a pane of its own (`docs/provider-order.md`, 「A road that fails」).
-- **A supervisor's keepalive** is a turn put into its resident program, and it is skipped while a turn is
+- **A supervisor's keepalive** is a send put into its resident program, and it is skipped while a send is
   working.
 - **Fold** is the surface's fold typed into the program — `/compact` in Claude Code, which keeps the
-  session id (measured), so its fold and its turns stand on one prefix.
+  session id (measured), so its fold and its sends stand on one prefix.
 - **A login change** is a command change: the program is started again on the new login between
-  turns.
+  sends.
 - **Standing up again.**
   - A supervisor's program that ends is started again by its loop in the same pane, resuming its
-    session. A turn it was running ends as a lost transport, never as an answer.
+    session. A send it was running ends as a lost transport, never as an answer.
   - A pane that is gone — closed by a person, or taken by a herdr that died — is stood up again by the
-    bot's heads' pass on attach and every ten minutes, and a turn that finds it missing waits for
+    bot's heads' pass on attach and every ten minutes, and a send that finds it missing waits for
     that rather than opening a pane of its own.
-  - **A place that will not stand is rebuilt, once per turn.** A turn waits for its program to come up
+  - **A place that will not stand is rebuilt, once per send.** A run waits for its program to come up
     however long that takes, and ends early only on what the place says. A program in a start loop or
     at rest has its pane closed and its start history and its rest cleared, and the workspace is stood
     again and waited on once more. A place is rebuilt at most once a minute, a loop met inside that minute waited out until it
-    may be; a turn whose program loops again after the rebuild ends as a transport failure naming why.
+    may be; a send whose program loops again after the rebuild ends as a transport failure naming why.
   - **A program that cannot be started at all is not waited for.** Where the head cannot start the
     program — its executable is not on the `PATH` it was handed, or is not runnable — the agent host
     writes into the place which program failed, when and why, naming the executable and that `PATH`,
-    and counts the try as a start so the loop does not spin. A turn waiting on that program reads the failure as soon
+    and counts the try as a start so the loop does not spin. A send waiting on that program reads the failure as soon
     as it is written for the program it asked for, and ends at once as `program_not_started` with that
     reason, rather than waiting on a program that will not come and a rebuild that would fail the same
     way.
 - **A deployment** does not end a resident program by itself, since the program is not agency's code.
   Where a deployment changed the program's command — a prompt file composed into the chat's system
-  prompt, a flag — the comparison before the next turn finds it.
+  prompt, a flag — the comparison before the next send finds it.
 
 ### A clock asks, it never cuts
 
@@ -1567,9 +1538,9 @@ flowchart TD
 ```
 
 - **No run is cut on a clock.** A run ends when it finishes, when it fails on its own or when somebody
-  stops it. A clock on a run only says when to ask about it. Two turns carry a hard bound of their own
-  instead: a job's turn, below, which holds an item and the queue behind it, and a supervisor's turn, which
-  holds every room it answers (`docs/supervisors.md`, 「A turn's time bound」); a turn the tool clock cannot
+  stops it. A clock on a run only says when to ask about it. Two sends carry a hard bound of their own
+  instead: a job's send, below, which holds an item and the queue behind it, and a supervisor's send, which
+  holds every room it answers (`docs/supervisors.md`, 「A send's time bound」); a send the tool clock cannot
   reach must still not hold them for ever.
 - **Which runs carry a clock.** A role's run, a chat round, a keepalive ping and a fold carry none. A
   voice run carries ten minutes for the speaking of its line, on this machine's card or a node; past it
@@ -1577,7 +1548,7 @@ flowchart TD
   the call clock's silent window (「A run's tool calls are held to a clock」, below). A role's run and a
   chat round carry no clock of their own, but their tool calls are held to the call clock as a job's are, so
   a call that makes no progress is cut and the run goes on.
-- **The mechanism is the run's, the policy its caller's.** A pane turn, and a run that is one
+- **The mechanism is the run's, the policy its caller's.** A pane send, and a run that is one
   process or one call, may each be handed an overtime policy, asked each time the clock passes with
   the facts the run can say of itself — when it started, the clock, and its last sign of work: when
   it was and what it was. The policy answers either cut or the next moment to ask again, and the run
@@ -1614,27 +1585,25 @@ flowchart TD
 
 ### A run's tool calls are held to a clock
 
-A job's turn, a turn of every role's run the door carries on Claude Code's record — a worker ask, a co-work
-branch and every other role session's turn — and a supervisor's turn run a program whose tool calls the
-turn's collector reads off the record. A tool that blocks on a read or a write nothing will answer would
-otherwise hold the turn for ever, and with it the slot and the line behind a role's run, or every room a
-supervisor answers, and no stop reaches a turn held inside a call, so the call is held to a clock of its own
+A job's send, a send of every role's run the door carries on Claude Code's record — a worker ask, a co-work
+branch and every other role session's send — and a supervisor's send run a program whose tool calls the send's collector reads off the record. A tool that blocks on a read or a write nothing will answer would
+otherwise hold the send for ever, and with it the slot and the line behind a role's run, or every room a
+supervisor answers, and no stop reaches a send held inside a call, so the call is held to a clock of its own
 (`policy/tool-clock.toml`). It is one clock for all three: what follows holds for each alike, except where
 it names a job.
 
-- **What a role's run and a supervisor's turn are held to.** The first rule below, the cut of a call with
-  no process of its own and the stop's cut hold for them as they do for a job's turn, and a role's run's
+- **What a role's run and a supervisor's send are held to.** The first rule below, the cut of a call with
+  no process of its own and the stop's cut hold for them as they do for a job's send, and a role's run's
   program is given the same MCP idle window. The second rule's ask is a job's alone: its facts are the
   worker, the job and the item, and the supervisor judges it as a job's call. A role's run and a
-  supervisor's turn hold no job, so no ask is opened on their calls and nobody judges one: a call that
+  supervisor's send hold no job, so no ask is opened on their calls and nobody judges one: a call that
   goes silent and idle while it still begins processes runs on until it ends, or until whoever asked for
-  the run, or the owner, stops it. The hard bound below is a job's; a supervisor's turn is held to a bound of
-  its own, which cuts it and leaves its words waiting for the room's next round (`docs/supervisors.md`, 「A
-  turn's time bound」).
+  the run, or the owner, stops it. The hard bound below is a job's; a supervisor's send is held to a bound of
+  its own, which cuts it and leaves its words waiting for the room's next round (`docs/supervisors.md`, 「A send's time bound」).
 - **Which roads it reads.** The clock reads the record of a Claude Code program the door carries. A run that
   goes out on another provider's road, in a place of its own, carries no call clock.
 
-- **What a call owns.** A call's own processes are the part of the turn program's process tree that began
+- **What a call owns.** A call's own processes are the part of the send program's process tree that began
   with the call, less the processes that stood before it: a shell the program started for the call and
   everything under it. A call's output is what its own processes write to the files their standard output
   and standard error stand on: the file the program hands a shell call, and a log a command sends its own
@@ -1644,7 +1613,7 @@ it names a job.
   1. **A call that has stopped making progress is stopped.** Past the call's minimum, a tree that burns no
      processor time, begins no process and writes no output for its stall is signalled: its processes get
      a polite end and then the kill. The program's tool then answers the model with a failed result, and
-     the turn goes on — the call is cut, not the turn. A call that keeps burning processor time, a build or
+     the send goes on — the call is cut, not the send. A call that keeps burning processor time, a build or
      a test among them, is never touched by this rule however long it runs; neither is a call whose output
      keeps growing, such as a check that waits on a step run on another machine or on a line for a seat and
      says so in a waiting line every so often while its own processes here burn next to nothing; and
@@ -1665,7 +1634,7 @@ it names a job.
   from earlier, so the ask comes as it does for any silent call once that work has itself stood still for
   the window:
   - **Its own work in the background.** On every read of the tree, a call waits on such work where its
-    command names, by its whole path, a regular file that a living process of the turn program's tree, not
+    command names, by its whole path, a regular file that a living process of the send program's tree, not
     one of the call's own, holds open for writing. Such work moves while that process lives, however
     quiet it is: a check whose steps run on another machine writes its log only as each step ends, and
     burns next to no processor time here meanwhile.
@@ -1679,18 +1648,16 @@ it names a job.
   - **The question is read before any stall cut.** A wait on an answer burns nothing from its first
     moment, so its stall can fall due before it has been silent for the window, and a call under a keep is
     not handed over until the keep runs out. So before the first rule stops a call that owns processes,
-    the turn's caller is asked whether the job's item holds such a question; where it does, the call is
+    the send's caller is asked whether the job's item holds such a question; where it does, the call is
     found waiting on it then, as a silent call handed over would be, and is not stopped. The cut would end
     the job's `bmo job ask`, which reads any signal that ends it as the run told to stop and withdraws its
     question unanswered. A question's wait therefore ends only by its answer or by a real stop of the job:
-    a stop, which cuts a blocked call as below, the supervisor's cut on an ask about the call, and the
-    turn's bound.
+    a stop, which cuts a blocked call as below, the supervisor's cut on an ask about the call, and the send's bound.
   - **What it leaves to the ask.** A wait whose command names its log only through a variable built in
     pieces, a relative path or a script file, and a wait on work outside the program's tree, are asked
-    about as any silent call. A process that never ends holds a call that names its file until the turn's
+    about as any silent call. A process that never ends holds a call that names its file until the send's
     hard bound (below).
-- **The ask on a silent call.** It is a clocked run of its own, named for the call and standing under the
-  turn's run, so the turn's run reads the clock and the keep on it; its clock is the silent window. The
+- **The ask on a silent call.** It is a clocked run of its own, named for the call and standing under the send's run, so the send's run reads the clock and the keep on it; its clock is the silent window. The
   facts it carries are those the supervisor judges it by:
   - the worker, the job and the item the job works;
   - the call's tool and its command, flattened and cut to the ask's length, which says what it waits on;
@@ -1706,24 +1673,24 @@ it names a job.
   then only if it is still silent and idle, its window counted from its output's last growth or from the
   last moment the work it waits on was seen moving, whichever is later. A cut
   stops its processes as a stalled call's are, the program hands the model a failed result, and words
-  are put into the working turn saying the supervisor cut the call and why, so the model does not start
-  the same wait again. An ask with no verdict stands while the call goes. A call that ends, and a turn
+  are put into the working send saying the supervisor cut the call and why, so the model does not start
+  the same wait again. An ask with no verdict stands while the call goes. A call that ends, and a send
   that ends, close the asks on its calls as ended. The first rule still holds a kept call: one that then
   burns no processor time and begins no process for its stall is stopped.
 - **How the supervisor judges a silent call.** A wait the work genuinely hangs on — a testbed line, a
   deployment the run must wait on — is kept, with a length that names when to look again. A wait on
   another job's work, such as its close or its commit, or on an outside call that has stopped answering,
-  is cut: what it waits on does not come while the call holds the turn.
+  is cut: what it waits on does not come while the call holds the send.
 - **A call with no process of its own is cut too.** A call that waits inside the program — an HTTP call
   to an MCP server, a read or a write on a pipe — leaves nothing in the program's tree to read, so
-  nothing says whether it works. A job's turn and a role's run give the program the call clock's own bound
+  nothing says whether it works. A job's send and a role's run give the program the call clock's own bound
   as its MCP idle window (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, named by the provider's policy): a call
   that sends no response and no progress notification for it is aborted inside the program, which hands
   the model a failed result and goes on. A call the program's own idle window does not cover is cut by
-  the door past the same bound: words are put into the working turn saying the call did not complete and
+  the door past the same bound: words are put into the working send saying the call did not complete and
   to go on without its result, and the program ends the waiting call and hands the model a failed result.
   A program that does not take the words within the cut's grace is ended at a bound of its own: a job is
-  marked stopped there as it is at its turn's bound, so its item is released for a rerun, and a role's run
+  marked stopped there as it is at its send's bound, so its item is released for a rerun, and a role's run
   ends stopped.
 - **The lines are kept.** Each call's start is written with its pid and a one-line summary, a
   still-running line past its threshold and every interval after it, and its end with its duration and
@@ -1741,29 +1708,29 @@ it names a job.
   - by event: `silentMs`, how long an asked call had been silent and idle, counted as its ask was; `keptMs`, how much longer a
     kept call is kept; `why`, why an ask failed or why the supervisor cut; `cut`, what cut the call —
     `no-progress`, `no-process`, `supervisor` or `stop`; `outcome`, how an ended call ended — `completed`,
-    `failed` or `ended-with-turn`.
+    `failed` or `ended-with-send`.
 - **A clock line written before the fields were kept is read into them.** The sentence is the unit's
   own, so the log's reads hand such a line the same `toolClock` read back out of its words, with no
   `call`, and with `pid` and `elapsedMs` null where its sentence never said them.
 - **A stop cuts a blocked call.** A call that has burned no processor time for the stop's stall is
-  stopped when the stop is read, so the stop reaches the turn without waiting on the call; a turn asked to
-  end reads the stop words — commit, write the handoff, exit — at the next boundary, and a job's turn is cut at
-  once. A turn that has not ended within the stop's bound is likewise ended by the surface's interrupt as a
-  stop, so the item and the queue behind it are not held by a turn that will not end.
-- **A job's turn has a hard bound.** A job's turn past its bound is cut and its item released: the door
-  writes the job's stop mark with the bound's reason and interrupts the turn, the turn ends stopped, and
+  stopped when the stop is read, so the stop reaches the send without waiting on the call; a send asked to
+  end reads the stop words — commit, write the handoff, exit — at the next boundary, and a job's send is cut at
+  once. A send that has not ended within the stop's bound is likewise ended by the surface's interrupt as a
+  stop, so the item and the queue behind it are not held by a send that will not end.
+- **A job's send has a hard bound.** A job's send past its bound is cut and its item released: the door
+  writes the job's stop mark with the bound's reason and interrupts the send, the send ends stopped, and
   the job's end reads the mark — written `stopped` with outcome `stopped`, its lease given back so the
   item is open for a rerun. The bound is generous, since the call clock is what catches a hang; it is a
-  backstop for a turn the call clock cannot see.
-- **A job's turn that makes no progress is told to its orderer.** The call clock's rules judge one call at a
+  backstop for a send the call clock cannot see.
+- **A job's send that makes no progress is told to its orderer.** The call clock's rules judge one call at a
   time, and a call that waits on the job's own work in the background is held for as long as the writing
-  process lives, however still it stands. So the same reads also keep one moment for the whole turn, its last
-  progress, and a job's turn that has stood past it for the stall span (`policy/tool-clock.toml`, `[stall]`)
+  process lives, however still it stands. So the same reads also keep one moment for the whole send, its last
+  progress, and a job's send that has stood past it for the stall span (`policy/tool-clock.toml`, `[stall]`)
   while it still works is told to its item's orderer once, as `job-stalled` (「An item's change is told to its
-  orderer」). It is a notice, never a cut: the turn runs on as it would.
-  - **What counts as progress.** Each read takes the record's new lines and the turn's running calls as the
+  orderer」). It is a notice, never a cut: the send runs on as it would.
+  - **What counts as progress.** Each read takes the record's new lines and the send's running calls as the
     clock reads them. Any of these moves the moment to the read: a line of the record the model wrote, a text,
-    a tool call or a tool's result, unlike every one of the last few the turn wrote; a subagent's own record
+    a tool call or a tool's result, unlike every one of the last few the send wrote; a subagent's own record
     grown; a running call's output grown with a last line unlike every one of the last few it wrote; a running
     call's tree burning more than the idle share of one processor (the silent window's `idle_cpu_percent`)
     since the read before; and, for a call that waits on the job's own work in the background, the file that
@@ -1773,67 +1740,66 @@ it names a job.
     with the same answer, are no progress. A tool call is read by its tool and its input less the words it
     says of itself, its `description`, so the same command made again under new words is no progress. A process that merely lives, and one newly begun, are no progress:
     a poll begins one on every pass.
-  - **A call made again and again is told in the turn.** A job's turn that makes the same tool call several
+  - **A call made again and again is told in the send.** A job's send that makes the same tool call several
     times (`policy/tool-clock.toml`, `repeat_say`, five), each answered alike, in a row or among the job's latest
-    sixty calls, so a loop cycling through several calls counts as one repeating a single call, is told so in the turn
-    itself, once a run, where its provider takes words while a turn works: that the answer will not change, to
+    sixty calls, so a loop cycling through several calls counts as one repeating a single call, is told so in the send
+    itself, once a run, where its provider takes words while a send works: that the answer will not change, to
     read it and do something else or say what blocks it. A call is keyed by its tool and its input less its
     description, an answer as the stall reads lines, and each answer is tied to its own call, so calls made
     side by side count as themselves. A run that goes on to the stop count (`repeat_stop`, twenty) ends the
-    job's turn and stops the job, its reason the loop, so its end tells the orderer why: a loop the words did
-    not break is no work going on. The count is the job's, not the turn's: where its caller keeps one, the run
-    of alike calls is kept between the job's turns and taken up again across a restart, so work spread over
-    turns reaches the counts the same way one long turn does, and it is let go when the job ends. The live
-    turn and a turn picked up across a restart are held to this alike.
-  - **Words put into a working turn are kept in the record.** Every word the platform puts into a turn from
+    job's send and stops the job, its reason the loop, so its end tells the orderer why: a loop the words did
+    not break is no work going on. The count is the job's, not the send's: where its caller keeps one, the run
+    of alike calls is kept between the job's sends and taken up again across a restart, so work spread over
+    sends reaches the counts the same way one long send does, and it is let go when the job ends. The live send and a send picked up across a restart are held to this alike.
+  - **Words put into a working send are kept in the record.** Every word the platform puts into a send from
     outside it — the alike-call telling, a cut call's words, the reading-again words put in when the program
     compacted its session — is written to the run's record beside the fact that it went in, or beside the
     refusal that kept it out, so what a job was told stands in its record beside what it did.
-  - **When nothing is told.** While a call of the turn stands under an overtime ask, a keep, or a wait on the
+  - **When nothing is told.** While a call of the send stands under an overtime ask, a keep, or a wait on the
     job's own question, the supervisor already holds that wait, so no stall is told; one that outlasts them is
-    told at the next read. A turn picked up across a restart counts its last progress from the time of the
+    told at the next read. A send picked up across a restart counts its last progress from the time of the
     record's last such line.
-  - **What it carries.** The job, the item, the worker, how long the turn has made no progress and since
+  - **What it carries.** The job, the item, the worker, how long the send has made no progress and since
     when, and what it waits on: each running call's tool and command, with the last lines (`[stall]`
     `lines`) of the file the job's own work writes where it waits on one, else of its own output; where no
-    call runs, that the model's own turn is what stands.
-  - **Told once a stall.** The notice is kept while the stall lasts and withdrawn once the turn makes progress
-    again or ends; a turn that then stalls again is told again. A notice already owed for the item when a
+    call runs, that the model's own send is what stands.
+  - **Told once a stall.** The notice is kept while the stall lasts and withdrawn once the send makes progress
+    again or ends; a send that then stalls again is told again. A notice already owed for the item when a
     stall begins, as after a restart in the middle of one, is not told twice.
-  - **Where it holds.** The turns the call clock reads, a live one and one picked up across a restart. A job
-    whose turn goes out on another provider's road is not watched for it. Where a program compacts its own
-    session mid-turn, the record's compact boundary is the mark the turn reads the same way: the words to
-    read cited results again go in once a boundary, and a line of the record says so wherever the turn takes
-    no words mid-turn.
+  - **Where it holds.** The sends the call clock reads, a live one and one picked up across a restart. A job
+    whose send goes out on another provider's road is not watched for it. Where a program compacts its own
+    session mid-send, the record's compact boundary is the mark the send reads the same way: the words to
+    read cited results again go in once a boundary, and a line of the record says so wherever the send takes
+    no words mid-send.
 - **A new job of an item ends the item's earlier live jobs.** A launch of an item stops every job of it
   still `starting`, `running` or `reviewing` (docs/api.md, 「assignments and jobs」): one job of an item
   works at a time, so a loop or a stalled job is never left running beside the job launched over it, and
   the stopped one ends told why it was stopped.
-- **A turn picked up across a restart is held to the same clock.** The turn `turn_pickup` attaches to
+- **A send picked up across a restart is held to the same clock.** The send `run_pickup` attaches to
   reads its calls from the record its program writes and holds them to the same call clock, stop and
   bound. A blocked call is cut there as it is in the door, a silent and idle call is asked about and
   its verdict carried out the same way, a call with no process of its own is cut by the same words put
-  into the turn, and a turn past its bound is marked stopped and cut, so its item and
-  assignment are released and the queue behind it moves. A picked-up job's turn is cut at once when its job
+  into the send, and a send past its bound is marked stopped and cut, so its item and
+  assignment are released and the queue behind it moves. A picked-up job's send is cut at once when its job
   is stopped or moved, with the surface's interrupt, and handed back stopped without waiting on what its
-  program writes down, its place and pane ended then; a picked-up turn of no job still waits on the record.
-  A role session's turn and a supervisor's turn picked up are held to the call clock and the stop the same
-  way, with no ask and no bound, as their live turns are. The words put into a room's turn picked up — a cut
-  call's, an alike call's, a resting command's cut or failing — are the chat's one lines (「The order for putting in one turn and waiting for it to end」, a chat's words
+  program writes down, its place and pane ended then; a picked-up send of no job still waits on the record.
+  A role session's send and a supervisor's send picked up are held to the call clock and the stop the same
+  way, with no ask and no bound, as their live sends are. The words put into a room's send picked up — a cut
+  call's, an alike call's, a resting command's cut or failing — are the chat's one lines (「The order for putting in one send and waiting for it to end」, a chat's words
   are lines), a job's and a role's keep their sentences.
 
 ### A command the round rests on is held to the same clock
 
-A turn that ends its answer while a shell of its own still runs leaves its round waiting: the program rests, the
+A send that ends its answer while a shell of its own still runs leaves its round waiting: the program rests, the
 record writes nothing, and the reads above stand idle, since they hold the calls a record leaves open and a
 background command's call was answered the moment it moved. What the round waits on is therefore read on its own
 terms, by the same numbers (`policy/tool-clock.toml`), on both roads that wait out a rest: the live round's watch
-and a turn picked up across a restart.
+and a send picked up across a restart.
 
 - **Which commands are read.** Each shell the round's record left running in its program's background that no
   notice has ended, found in the program's tree by the output file the program writes for the task. A subagent or
   a workflow the round launched is no command of this reading: each writes into a record of its own while it
-  goes, and that record, read beside the turn's on the same looks, is what says the round has moved. A place
+  goes, and that record, read beside the send's on the same looks, is what says the round has moved. A place
   standing on a node runs its commands there, out of this machine's process tree: nothing of them is read here,
   and nothing is asked about.
 - **What a person is told the round rests on.** Each look keeps the commands as the record names them — task,
@@ -1856,14 +1822,14 @@ and a turn picked up across a restart.
 - **A command gone silent and idle is asked about as a call is.** Past the call's minimum, a command whose output
   has not grown for the silent window and whose tree burned under the idle share of one processor across it opens
   the same overtime ask on its orderer, kept, answered and re-asked the same way (「A clock asks, it never
-  cuts」). The ask names it as the background command its resting turn waits on, and carries the same facts: the
+  cuts」). The ask names it as the background command its resting run waits on, and carries the same facts: the
   command, how long it has run, how long it has stood silent and idle, what its last lines say, the share of one
   processor it burned, and the job's own work it waits on where it waits on any. Where the command's output reaches
   a log of its own, the ask names that log, the moment it last grew and what the runner counted: whether the run is
   answering anything is what the supervisor weighs, and silence alone says nothing of it. The ask closes with the
   step to take on it, in the same words as the notices below: read that log, then keep the run, cut it or tell the
   job what is wrong, and never the run's being alive by itself.
-- **A command at rest is never cut by the clock.** A call the turn works is stopped when its tree burns no
+- **A command at rest is never cut by the clock.** A call the send works is stopped when its tree burns no
   processor time, begins no process and writes no output for its stall; nothing at rest is stopped so. Only a cut
   on its ask reaches a resting command: its processes are signalled, and words go into the resting program — which
   takes words while its round waits — saying the supervisor cut the command, that its notice will come or has
@@ -1878,27 +1844,26 @@ and a turn picked up across a restart.
   the orderer is told of such a rest is the stall below. The reading that finds a listened socket is `lsof`'s own
   field output over that command's processes, which this repository already reads the same way for a checkout's
   dev server, and a reading that fails holds nothing: the command is asked about as any silent one.
-- **A round that makes no progress is told as stalled,** the way a working turn is (`[stall]` above): the same
+- **A round that makes no progress is told as stalled,** the way a working send is (`[stall]` above): the same
   reads keep the round's last progress as one moment — a line of the record the model wrote, the command's own
   output grown with a new last line, its tree burning over the idle share, and the file of the job's own work it
   waits on grown or the process writing it burning — and a round standing past the span is told once to its
   item's orderer as `job-stalled`, carrying each command it waits on with how long it has run and what its own log
-  holds, or with its last output lines where none of it could be read. It is a notice, never a cut. A stall the
-  turn's own clock told before the rest began is not told twice: the rest takes up that telling, and the first
+  holds, or with its last output lines where none of it could be read. It is a notice, never a cut. A stall the send's own clock told before the rest began is not told twice: the rest takes up that telling, and the first
   progress after it lets the notice go. Where a command of the round stands under an ask, a keep or
   a wait on the job's own question, the supervisor already holds that wait, so no stall is told.
 - **A run whose own log keeps failing is told before it ends.** A job resting on a run that counts failures is no
   stalled round and never looks one: its log grows, its tree burns processor time, and every reading above calls
   such a round healthy while it prints nothing but failures. So what the log counts is weighed as a fact of its own.
-  Once a command's log reports failures its orderer is told so as `job-run-failing`, kept while that turn stands and
+  Once a command's log reports failures its orderer is told so as `job-run-failing`, kept while that send stands and
   let go as it ends: the job, its item and its worker, the command and how long it has run, which log says so and
   when it last grew, its last lines and how many passed and failed. The resting program is put the same facts with
   the ask to open that log, judge whether the run can still tell it anything, and stop it where it cannot. Neither
   the notice nor the words ends the run: the orderer's word, or the program's own, does. The notice says that step
   too, so its reader is not left to guess what the counts are for. One command is told once
-  over a turn however far its failures go on growing, and two commands of one job are told apart because the
+  over a send however far its failures go on growing, and two commands of one job are told apart because the
   notice's kind carries the task beside its item.
-- **Its ask is closed as ended** once the command's notice comes, once the round is over, or once the turn ends,
+- **Its ask is closed as ended** once the command's notice comes, once the round is over, or once the send ends,
   so no orderer is left holding a question about work that finished.
 - **The lines are kept.** A command first read at rest writes its start line with its pid, its age as the record
   named it and its command, and every ask, keep, cut and verdict line follows as the call clock writes them; the
@@ -1906,11 +1871,11 @@ and a turn picked up across a restart.
 
 ### A check run again over a checkout that did not change
 
-A turn can hold its seat for hours over one check failing the same way: the call clock reads output that grows, a
+A send can hold its seat for hours over one check failing the same way: the call clock reads output that grows, a
 resting run that burns processor time and a record that moves, and none of them asks whether the files the check
 reads have changed. So each finished check of a job is kept (bmo-pipeline, `crates/jobs`).
 
-- **What is kept.** Every shell command of a job's turn that ends — one run in the turn, whose record answers it, or
+- **What is kept.** Every shell command of a job's send that ends — one run in the send, whose record answers it, or
   one the round rested on, whose call retires — and that is a check: its runner counted cases in its output, or its
   command line holds a word `policy/job-checks.toml` names. Kept are its command, what it came to — the runner's
   counts, else whether its program counted it an error — and the state of every checkout the job holds, its own and
@@ -1929,26 +1894,26 @@ reads have changed. So each finished check of a job is kept (bmo-pipeline, `crat
   changed begins every count again. At `looping_runs` failed runs spread over at least `looping_minutes` minutes the
   job is marked once: its item's orderer is told the standing notice `job-looping` with the command, how many runs,
   how many cases the last one failed, when the first began, when a checkout last changed and the checkouts as they
-  stood; the turn is put the same facts where its provider takes words mid-turn; and the job's log keeps a line. The
+  stood; the send is put the same facts where its provider takes words mid-send; and the job's log keeps a line. The
   job is never stopped for it.
-- **What clears it.** A checkout that changed, the marked check passing, or the turn ending. The notice is
+- **What clears it.** A checkout that changed, the marked check passing, or the send ending. The notice is
   withdrawn with the mark. What the job kept of its checks stands in its settings row, so a restart of agency does
-  not lose the count, and goes with the turn.
+  not lose the count, and goes with the send.
 - **Where it is answered.** `jobLooping` (the command, `runs`, `failed`, `since` and `changedAt`) and `jobStalled`
-  (`since`, the moment the turn's progress stopped, which is the `job-stalled` notice's mark) stand beside
+  (`since`, the moment the send's progress stopped, which is the `job-stalled` notice's mark) stand beside
   `jobWaiting` on every read of a live job and on the item's state, each null where none stands.
 
 ### What standing costs
 
 Measured on this machine: two resident programs stood up in throwaway workspaces, a chat line's and a
 worker line's, both on Sonnet 5 at low effort, with the machine read before they stood and while both did.
-A worker line's program stands in a pane only while a turn of its own is being put there; only a
+A worker line's program stands in a pane only while a send of its own is being put there; only a
 supervisor's stands for good (「What stands」 below).
 
 - **What stands.** One resident program per supervisor stands for good; every run of a role adds one
   pane and one workspace while it goes, and takes them away as it ends.
 - **Panes.** One pane and one workspace per resident program, and nothing more: standing the two added
-  two workspaces and two panes to the machine (29 → 31 workspaces, 33 → 35 panes), and the job turns,
+  two workspaces and two panes to the machine (29 → 31 workspaces, 33 → 35 panes), and the job sends,
   the keepalives, the fold and the stop that followed opened no pane and closed none. There is no
   shell tab. Taking the two away brought the machine back to 29 and 33.
 - **Processes.** A supervisor's pane holds two processes: the pane's loop and the program, which
@@ -1956,7 +1921,7 @@ supervisor's stands for good (「What stands」 below).
   decisions made by the one agent host, so neither adds a process per pane.
 - **Memory, per program, measured as each pane's process tree:**
 
-  | Process | Chat (after one round) | Worker line (after five turns) |
+  | Process | Chat (after one round) | Worker line (after five sends) |
   |---|---|---|
   | The pane's loop | 1,896 kB | 1,892 kB |
   | The Claude Code program | 273,620 kB | 343,388 kB |
@@ -1972,14 +1937,14 @@ supervisor's stands for good (「What stands」 below).
     (「Room on the machine」).
 - **Standing up again, measured.**
   - A program killed outright was started again by its pane's loop in 1.5 seconds, in the same pane, on
-    `--resume` of the session it had, and it answered its next turn.
+    `--resume` of the session it had, and it answered its next send.
   - A pane closed from herdr takes its workspace with it when it is the only pane, and the hangup
     ends the program and its loop. The standing workspace was stood up again and the program was
     back in under a second, on `--resume` of the same session. Its next keepalive read 31,675 of its
     35,721 prompt tokens from cache.
 - **Cache.** Moving a line to the interactive program moves its prefix once (「The cache prefix」): the
-  chat's session is written again in full on its first resident turn. After that the turns read it:
-  the second and third turns into the measured worker line's program read 34,476 tokens from cache and
+  chat's session is written again in full on its first resident send. After that the sends read it:
+  the second and third sends into the measured worker line's program read 34,476 tokens from cache and
   wrote 60.
 
 ### The host
@@ -2109,7 +2074,7 @@ flowchart TD
   stop reaches it; asked to stop, it is given whatever time its own salvage of what it has takes, and
   nothing forces it.
 - **Herdr down costs the supervisors' programs and the roles' runs, not the host's executions.** With
-  herdr unreachable no pane can be stood and no resident turn put in, so a supervisor's turn on a
+  herdr unreachable no pane can be stood and no resident send put in, so a supervisor's send on a
   resident program and every role's run fail as transport failures; structured executions go on
   through the agent host. herdr runs as a `Restart=always` unit for
   the rest.
@@ -2148,7 +2113,7 @@ attempt; stopping a root addresses its owned execution tree. Claim the launch id
 concurrent launches cannot create two executions for the same claim.
 
 The row also names the supervisor it is for, among the keys that never change once written: the
-supervisor whose program a resident turn goes into, the supervisor whose host a run is left in, or,
+supervisor whose program a resident send goes into, the supervisor whose host a run is left in, or,
 where a host carries a run on a supervisor's behalf, that supervisor. A native child's row carries its
 parent's. A role's run in a pane of its own names none. This is what a supervisor's removal finds its rows
 by (`docs/supervisors.md`, 「Adding and removing a supervisor」); neither a root nor a place's
@@ -2206,10 +2171,10 @@ been revoked. The detailed transport, refusal, and privacy contract is in
 ### Completion, cancellation and loss
 
 The supervisor publishes exit code, cancellation cause and output locations atomically before it exits. A
-successful transport result still requires successful harness parsing. Collect a resident Claude turn's
+successful transport result still requires successful harness parsing. Collect a resident Claude send's
 money from the status line and the session's `cost-state` when the session changes, a host child's from its
 own output, and deduplicate usage once. Keep business completion and transport completion separate and
-idempotent. An execution record that ended more than seven days ago is removed: every supervisor's turn and
+idempotent. An execution record that ended more than seven days ago is removed: every supervisor's send and
 every role's run leaves one, and the job, run, usage and road rows are the business record that stays.
 Reconciliation reads the open records and the envelopes still on disk, never the whole table. Fallback
 creates a new attempt only after the prior execution has terminated and released its resources. Herdr
@@ -2237,30 +2202,30 @@ execution that name owns. While a row stands, every launch under that name is re
 
 - **A stop belongs to the run it was asked of, never to the place that run stands in.** A root is
   shared by every run of the same place — a work task's retries, which differ only in their closing
-  number, and a task's own turn — so it is never one of the names a
+  number, and a task's own send — so it is never one of the names a
   cancellation covers. Every launch asks under its own execution id, its unit and the execution
   that owns it, which is what a cancellation does cover, and the next run of the same place
   launches as if no stop had been asked.
 
 - **Each kind of run is reached by what can reach it.** A supervised child reads the cancel file
-  its supervisor watches for. A turn that is its own pane's process reads no such file at all, so
+  its supervisor watches for. A send that is its own pane's process reads no such file at all, so
   it is asked over the channel like any run in a pane — by the execution's own id, which is the
   name that pane carries, and never by the unit whoever asked for the stop named.
 - **A run already under way ends itself on meeting the marker.** The marker alone only refuses the
-  next launch, so a turn that kept working would be alive and unable to take any step that needs
+  next launch, so a send that kept working would be alive and unable to take any step that needs
   one. A supervised child is ended by its supervisor, which signals the child's group and publishes
   the ending into the envelope; the collector reads that ending, closes the row as a stop and
   raises the stop to whoever was waiting on the run, while the host the child stood in keeps its
   own pane standing and lists the run among the ones it has finished, said to have been stopped. A
-  resident turn is ended by the surface's interrupt, and the program and its pane stay standing
-  for the next turn (「Stopping, falling back and standing up again」). Either way the ending is a
+  resident send is ended by the surface's interrupt, and the program and its pane stay standing
+  for the next send (「Stopping, falling back and standing up again」). Either way the ending is a
   stop, which is not a failure and is not carried to another provider.
 - **The marker is taken back.** It is the signal that ends one run, never a verdict about a name,
   and a marker left standing refuses its name for ever. Whoever asked for the stop drops every
   marker it wrote once the run it stopped is confirmed gone; every name it covers is its own, so no other
   run's row keeps one of them standing. A session's interrupt is such an asker too where it stands a stop, the one
-  an owner's release of a slot puts to the turn of the role session bound to it among them: the backend
-  takes back the stop it put to a turn once that turn's end has been handed back, so a later turn
+  an owner's release of a slot puts to the send of the role session bound to it among them: the backend
+  takes back the stop it put to a send once that send's end has been handed back, so a later send
   sent under the same name is never refused for it. The queue's reconciliation, each minute, sweeps
   what is left: a marker raised more than an hour before goes whether or not anybody was there to drop
   it.
@@ -2279,14 +2244,14 @@ missing execution after authoritative reconciliation records interruption; it do
 silently resume a model or replay side effects. Existing recovery policy decides subsequent
 work from that terminal record. Running views expose unavailable/unknown status distinctly.
 
-A resident turn is one turn of a program that outlives it, so neither the pane nor the program
-going on says the turn is going on. The turn has ended when the program's own record says so — its
+A resident send is one send of a program that outlives it, so neither the pane nor the program
+going on says the send is going on. The send has ended when the program's own record says so — its
 end line, the `Stop` or `StopFailure` hook, the interrupted marker, the program's error in the answer's place — and
 its collector closes the row on that ending and leaves the pane and the program standing. The
-program going away in the middle of a turn ends the turn as a lost transport: once herdr answers
-that the pane is no longer there, or the program is gone from its place, the turn has ended with no
+program going away in the middle of a send ends the send as a lost transport: once herdr answers
+that the pane is no longer there, or the program is gone from its place, the send has ended with no
 answer. Herdr not answering at all is no evidence of anything, and the row stays open on that. The
-three are kept apart wherever the question is asked: a record that ended the turn, a program that
+three are kept apart wherever the question is asked: a record that ended the send, a program that
 is gone, and a question nobody could answer.
 
 - **A pane is gone only on herdr's own word, said several times.** A look that finds the pane
@@ -2295,29 +2260,29 @@ is gone, and a question nobody could answer.
   still lists it, or one look herdr does not answer, is not gone.
 - **Herdr not answering is waited out.** A call to herdr waits for its answer however long herdr
   takes; its end is the answer, a refused connection or one that closes. Herdr can stall for seconds
-  under a burst of calls — dozens of workspaces moving at once — and every turn on the machine asks it
-  at the same moment, so a stall read as a gone pane would end them all together. A turn whose look
+  under a burst of calls — dozens of workspaces moving at once — and every send on the machine asks it
+  at the same moment, so a stall read as a gone pane would end them all together. A send whose look
   meets a socket that refuses or closes goes on reading its record and looks again.
-- **A silence is written down where it begins and where it ends.** The turn notes in the run's log
+- **A silence is written down where it begins and where it ends.** The send notes in the run's log
   the first look herdr does not answer, with why, and notes again at the first look it answers after
   that, with how long it was silent and what it answered about the pane. The newest line of a job
   therefore never stands on a silence that has already ended: the console's log and the quiet
   job's tell both read the newest line, and a recovered herdr is that line until the job writes
   another.
-- **A silence ends nothing.** However long herdr answers none of a turn's looks, the turn waits:
-  it ends when herdr answers again — the pane gone, the turn's own end — or when it is stopped. A
+- **A silence ends nothing.** However long herdr answers none of a send's looks, the run waits:
+  it ends when herdr answers again — the pane gone, the send's own end — or when it is stopped. A
   silence is never recorded as a pane gone, and the pane is left to the reconciliation's own three
-  answers below. A turn still waiting for its program to come to rest waits the same way, rather
+  answers below. A send still waiting for its program to come to rest waits the same way, rather
   than resetting a program nobody has seen.
-- **Every place that asks whether a pane is there asks it this way**: the turn in a pane, the wait
-  for a program to come to rest, the wait on a person's turn, and the Codex resident turn. The
-  inbox turn asks the process itself rather than herdr, so a stall of herdr never
+- **Every place that asks whether a pane is there asks it this way**: the send in a pane, the wait
+  for a program to come to rest, the wait on a person's send, and the Codex resident send. The
+  inbox send asks the process itself rather than herdr, so a stall of herdr never
   reaches it.
 
 The collector cannot write anything at the moment it is killed, so what a killed collector leaves
-must have been written in advance. A pane-path turn therefore keeps an envelope of its own beside
+must have been written in advance. A pane-path send therefore keeps an envelope of its own beside
 the supervised path's, holding the identity — process id and start time — of the collector that
-owns it, and publishes its outcome into that envelope when the turn ends. This is what makes an
+owns it, and publishes its outcome into that envelope when the send ends. This is what makes an
 abnormal death legible afterwards: an envelope whose owner is gone with no outcome published is a
 collector that died holding the row, and nothing inside that run will ever close it.
 
@@ -2326,11 +2291,11 @@ never on absence alone, and the evidence differs by what kind of run the row bel
 row itself says rather than being guessed from what happens to be on disk. A published outcome
 closes the row whose envelope it was published into, on either of the two paths that keep one. A
 supervised row closes as interrupted when its supervisor and its acknowledged process group are
-both gone. A resident row whose envelope names an owner that is gone — a turn whose collector
+both gone. A resident row whose envelope names an owner that is gone — a send whose collector
 went down with agency's server restarting, among them — closes on the program's own word: as ended
-where the program's hooks wrote a turn's end in its place since the turn began, a stop or the
+where the program's hooks wrote a send's end in its place since the send began, a stop or the
 failure a failed request ended it with, or as interrupted where the program the row names is gone
-and its hooks wrote no end; while the program stands and has written no end, the turn may still be
+and its hooks wrote no end; while the program stands and has written no end, the send may still be
 going and the row stays open. A row whose collector is gone closes as well when it never recorded a
 pane at all: a collector killed in its launch window. A native child shares its parent's pane and has no pane, no
 unit and no envelope of its own — it runs inside its parent's CLI and cannot outlive it — so what
@@ -2348,23 +2313,22 @@ running in its own background, and a session ended there leaves that notice nowh
 nobody. So a session's interrupt (`docs/api.md`, 「sessions」) never ends the session of a job that is still at
 work.
 
-- **Two things end a job's session: the job's stop and its item moved to another coder.** Both cut the job's
-  turn at once with the surface's interrupt, working or resting; a stopped job's handoff is written from its own
+- **Two things end a job's session: the job's stop and its item moved to another coder.** Both cut the job's send at once with the surface's interrupt, working or resting; a stopped job's handoff is written from its own
   record (「The handoff a job's session leaves」 in `docs/sessions.md`). Both write the job's stop mark before its
   run is cancelled.
-- **The interrupt reads the job before it reaches the turn.** The turn of a run that is no job's, of a job that has
-  ended, or of a job whose stop mark stands gets a stop over its run, as before. The turn of a job still at work with
+- **The interrupt reads the job before it reaches the send.** The send of a run that is no job's, of a job that has
+  ended, or of a job whose stop mark stands gets a stop over its run, as before. The send of a job still at work with
   no stop marked gets a cut in its place, and no cancellation is written for it.
-- **A cut ends no session.** The door carrying the turn reads it once and takes it back: a working turn is cut by the
-  surface's interrupt, as a person's escape cuts it, and the door reads the turn on from there with no stop's words
+- **A cut ends no session.** The door carrying the send reads it once and takes it back: a working send is cut by the
+  surface's interrupt, as a person's escape cuts it, and the door reads the send on from there with no stop's words
   put in; a program resting on its round is left resting, the interrupt told to the job's run log, and the round goes
-  on waiting on its notices. A cut no door read is dropped as the turn's end is handed back. A turn picked up after a
-  restart is carried by no session's turn, so no interrupt reaches it.
-- **An owner's release of a slot is the end of the role session bound to it**, so its turns get a stop, never a cut;
+  on waiting on its notices. A cut no door read is dropped as the send's end is handed back. A send picked up after a
+  restart is carried by no session's send, so no interrupt reaches it.
+- **An owner's release of a slot is the end of the role session bound to it**, so its sends get a stop, never a cut;
   no job's session is bound to a slot that way.
 - **The round's own end of a silent session is no interrupt.** A round resting past its bound puts a waking word into
   the program and ends the session only where the program still writes nothing after it (「Words that arrive while
-  a turn is working」, a notice that never goes into a turn); the interrupt leaves that road as it is.
+  a send is working」, a notice that never goes into a send); the interrupt leaves that road as it is.
 
 ### No invisible fallback and compatibility
 
@@ -2391,7 +2355,7 @@ exclusively. Placement in the host precedes the grant. Raw output files and an a
 carry results; an AbortSignal or timeout terminates the child process group. Uncollected attempts
 retain private evidence for reconciliation rather than discarding it.
 
-`packages/agent/agent-process.ts` is the one launch for every harness command — a supervisor's turns, every
+`packages/agent/agent-process.ts` is the one launch for every harness command — a supervisor's sends, every
 role's run, search and browse, including fallback, warming and compaction. Each caller names the agent whose
 host runs it. Incremental raw-file collection feeds the existing stream readers while the command is
 running. The adapter checks eligibility before placement and before granting execution. A request to a
@@ -2400,10 +2364,10 @@ prints the reply; the catalogue check that names the model stays in the bot, sin
 Transport tests start the real agent host binary on a scratch data root; they do not contact a live model
 provider.
 
-Each side of the boundary carries the same run and the same turn, so a check holds the two to one
+Each side of the boundary carries the same run and the same send, so a check holds the two to one
 outcome: the server binary's `bmo-agency host-run <request.json>` carries one run in its agent's host
 and prints how its program ended, what it wrote and its row as it was left, and `bmo-agency
-resident-turn <request.json>` puts one turn into an agent's standing program through the door its
+resident-run <request.json>` puts one send into an agent's standing program through the door its
 provider declares and prints what it came to and what was said into it. Each reads the store and the
 data root as the server does; the TypeScript tests put the same request through `packages/agent/` and
 compare.
@@ -2435,7 +2399,7 @@ four-provider byte test does not establish provider support for an otherwise uns
 
 | Execution family | Claude Code | Codex | OpenRouter | Registry, no tools |
 | --- | --- | --- | --- | --- |
-| Supervisor turns: chat, keepalive, fold | Transcript, hook and status-line fixture | Rollout fixture; words mid-turn and interrupt unmeasured | Terminal client fixture over a dsh ACP session; the session stands, no tokens recorded | Claude Code's transcript on a registered model, on the supervisor's scope's session |
+| Supervisor sends: chat, keepalive, fold | Transcript, hook and status-line fixture | Rollout fixture; words mid-send and interrupt unmeasured | Terminal client fixture over a dsh ACP session; the session stands, no tokens recorded | Claude Code's transcript on a registered model, on the supervisor's scope's session |
 | A role's run and co-work task | Pane fixture | Pane fixture; thread semantics retained | Pane fixture; the session stands in the terminal client's pane | Pane fixture; stateless |
 | Search/browse | Pane fixture | Unsupported by harness | Unsupported by harness | Unsupported by harness |
 | A role's session compaction | Pane fixture | Existing provider-specific compaction only | Existing provider-specific compaction only | Existing provider-specific compaction only |
@@ -2458,7 +2422,7 @@ usage and provider switches independently of transport success. Browser checks u
 standing isolated dev console; live publication checks verify actual panes and run records.
 
 The search and browse runners put their runs in their agent's host first; a role's session compaction is the
-fold typed into a run's program between its turns. Stateless dsh and the lack of automatic relaunch after
+fold typed into a run's program between its sends. Stateless dsh and the lack of automatic relaunch after
 herdr restart are intentional semantics, not defects to repair by invention. The native Claude Workflow
 gate-bypass claim is not established by fixture notifications alone.
 
@@ -2487,10 +2451,10 @@ line too.
     and `HERDR_CONFIG_PATH` moves the config file only, not the socket.
 - **An agent on a work node stands in that node's herdr,** its session `bmo` forwarded here by the
   node's link to `nodes/<node>/herdr.sock` under the data root. The agent's home names that socket, so
-  every call about the home and every turn in it goes there, and pane and agent ids are always that
+  every call about the home and every send in it goes there, and pane and agent ids are always that
   herdr's (`docs/work-nodes.md`, 「The bot's side of a remote agent」). A node's herdr that does not
-  answer is its link, never written down as this machine short of room, and a turn there waits for it
-  as a turn here waits for its own herdr.
+  answer is its link, never written down as this machine short of room, and a send there waits for it
+  as a send here waits for its own herdr.
 - **One request per connection.** Writing a second request on the same connection is cut with EPIPE.
   The exception is the one connection that sent `events.subscribe`, which the server keeps open and
   streams events on.
@@ -2498,14 +2462,14 @@ line too.
   That is a connection refused or failing, or closed before the request line was written
   whole. herdr waits a few seconds for the line and drops a connection whose line never came, so a
   caller whose thread was held for that long finds its connection gone though herdr is well; one
-  held moment does not fail a turn. A request written whole is never sent twice, since herdr may
+  held moment does not fail a send. A request written whole is never sent twice, since herdr may
   have acted on it, and opening a pane twice opens two. Nor is one whose socket is not there at all:
   no herdr is there to take it, and a caller that falls back on a missing herdr does so at once.
 - **A request line is at most 1 MiB** (1,048,576 bytes, measured on herdr 0.9.3 on 2026-10-13 on
   the operations machine): herdr drops a connection whose line runs past that, with nothing answered. The client
   refuses such a request itself as `too_large`, naming its size, and never sends it, since sending
   it again could not change the answer.
-  - A turn whose words are refused so ends at once as unsubmitted, the refusal its reason, rather than
+  - A send whose words are refused so ends at once as unsubmitted, the refusal its reason, rather than
     standing its program up again to be refused the same way.
   - Keeping a prompt under the cap is its writer's concern: a writer that hands a run documents
     bounds them by its own ceiling.
@@ -2629,33 +2593,32 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
   a stop target: a kind, and the id that kind is named by. The kind is what decides the reach, there is
   exactly one reach per kind, and nothing in the bot kills a pane's process or stops a unit with
   `systemctl` in its place.
-  - **A chat turn** is the bot's own run. It stands in no unit of its own, so the id is the
+  - **A chat send** is the bot's own run. It stands in no unit of its own, so the id is the
     execution's own, and the reach is the cancellation walked from that record. It stands in its
     supervisor's resident program and is interrupted by the surface's interrupt, and its collector
     closes the row as a stop on the interrupted marker.
   - **A runner and a job** each stand in a unit of their own, and the id is that unit's name. A
     run in a host is ended through the cancellation markers its execution records lead to, and its host
-    signals its group and waits for its leader to end; a unit whose run is a turn of a resident program
-    is asked over the channel to stop and left to end its turn (a job's turn cut at once with the surface's
+    signals its group and waits for its leader to end; a unit whose run is a send of a resident program
+    is asked over the channel to stop and left to end its send (a job's send cut at once with the surface's
     interrupt, a role session's ended on the stop words), the program and its pane staying; a run in a
     pane of its own is asked the same way and waited on until it has ended, its pane never closed under it;
     a unit still standing once its run has ended is stopped as its own unit.
-  - **A resident turn is wound down by its own collector.** The collector reads the cancellation and
-    interrupts a job's or chat turn's program at once, or puts the stop words in for a role session's turn and
+  - **A resident send is wound down by its own collector.** The collector reads the cancellation and
+    interrupts a job's or chat send's program at once, or puts the stop words in for a role session's send and
     waits for it to end on them, so the unit whose coordinator holds that collector is not stopped under it: the
-    coordinator ends on its own once the turn has. Behind the collector the stop keeps a reach of its own for one
-    event: where the collector is gone while the turn's row is still open, the stop interrupts a chat turn's
-    program itself by its surface's interrupt, and leaves a job's turn to the reconciliation closing its row on
-    the program's record. The row a resident turn opens says it is one, and names the program's record and the
+    coordinator ends on its own once the send has. Behind the collector the stop keeps a reach of its own for one
+    event: where the collector is gone while the send's row is still open, the stop interrupts a chat send's
+    program itself by its surface's interrupt, and leaves a job's send to the reconciliation closing its row on
+    the program's record. The row a resident send opens says it is one, and names the program's record and the
     process the program was, which is what its collector and the reconciliation both close it on.
   - **A job stopped through agency's routes** — `PATCH /jobs/{jobId}`, and the supervisor's `stop_job`
     as its own call (`docs/api.md`, 「assignments and jobs」) — is the same cancellation of the job's
-    run, read by the door carrying its turn or by the pass that picked the turn up across a restart: both cut
-    the turn at once with the surface's interrupt, working or resting, a blocked call cut, with no stop's
+    run, read by the door carrying its send or by the pass that picked the send up across a restart: both cut
+    the send at once with the surface's interrupt, working or resting, a blocked call cut, with no stop's
     words put in. A job whose program has come to rest while its round waits on background work of its own is
-    not woken: the door ends the turn stopped there at once. The route answers once the turn has ended, so the
-    job's checkout reads free, and takes the next launch, only when its run's program no longer carries the
-    turn.
+    not woken: the door ends the send stopped there at once. The route answers once the send has ended, so the
+    job's checkout reads free, and takes the next launch, only when its run's program no longer carries the send.
   - **A work order** is named by its item, and the item's stop is its stop (the job unit's
     `work-orders.md`, 「The owner stops an item now」): it reaches every run the order holds, each by the reach that run's own kind
     has. A skipped or folded branch is stopped the same way.
@@ -2663,13 +2626,13 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
     no cancel file of its own, and it cannot outlive the parent — so a stop aimed at one is refused, and
     the refusal names the parent as the target to aim at instead.
 - **Every row of the picture names its own stop.** The bot says per row what a stop on it is aimed at — a
-  runner and a job by their unit, a chat turn by the execution it opened, a subagent tile by the run it
+  runner and a job by their unit, a chat send by the execution it opened, a subagent tile by the run it
   works inside — so no screen and no script works a target out of a row's shape, and the one place that
   decides which kind is reached by what stays the verb's. A row with nothing to aim at says so, and wears no
   stop.
 - **Everything running stops on one call.** The owner's "stop every agent's running work" is the same verb asked
   of every target the picture names at that moment, walked in the order the picture stands them in — what
-  stands apart first, the bot's own runs last, so the turn that may be doing the asking is asked last of
+  stands apart first, the bot's own runs last, so the send that may be doing the asking is asked last of
   all. A subagent is never among them, since the run it lives in is, and a job's item is not either, since
   the job's own unit is. One target that cannot be stopped does not keep the rest going: a run that ended
   between the reading and the asking is the ordinary way that happens, so each refusal comes back beside
@@ -2692,7 +2655,7 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
   breakdown. A job holds its item, and a stopped work order's interrupted task returns to waiting
   (the job unit's `work-orders.md`, 「The owner stops an item now」). A runner salvages what its run wrote and returns that
   to the room it was working for; with nothing to salvage, the room gets one line saying the work was cut
-  off with no result. A chat turn stopped while it is answering leaves that same one line in the room it
+  off with no result. A chat send stopped while it is answering leaves that same one line in the room it
   was answering, in the supervisor's own voice — the room watched it typing, so the room is what is told, and the
   owner hears nothing about a breakdown, because there was none. A watch is a promise as well as a run,
   so stopping its runner ends the watch itself: the record is ended before the unit goes, since a
@@ -2711,14 +2674,13 @@ Two calls do it. What launches into which workspace is set by "What goes where" 
   run winds down: a second run of the same item is never launched in another checkout beside the one going
   down.
 - **A unit is more than one name.** What a unit collects can be standing in a pane under a name of its
-  own — a job's own turn stands in its run's pane, under its execution's id — so the
+  own — a job's own send stands in its run's pane, under its execution's id — so the
   program is reached through the cancellation's own walk of the execution records rather than by
   asking herdr for the unit's name. A stop that reached only the unit would take the collector away
-  and leave the turn in the program running with nobody reading it.
+  and leave the send in the program running with nobody reading it.
 - **The asking outlives the coordinator, and nothing waits on it.** The words to commit, write the handoff
-  and exit go into the pane from the bot rather than from whatever collects the turn, and the pane is
-  herdr's — so a coordinator stopped a moment later does not cut the run's own ending short, and the
-  turn ends on those words whether or not anything is left reading it; the pane and the program
+  and exit go into the pane from the bot rather than from whatever collects the send, and the pane is
+  herdr's — so a coordinator stopped a moment later does not cut the run's own ending short, and the send ends on those words whether or not anything is left reading it; the pane and the program
   stay. What such a run loses is only the collecting of its report, which under a stop is not
   a report about work.
 - **`pane.close`** sends SIGHUP to the process running in that pane and removes the pane — measured: a
@@ -2771,8 +2733,8 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
   `cache_read_input_tokens`, `cache_creation_input_tokens`, `input_tokens` and `output_tokens` — the
   very values the print-mode `result` frame carried. The model name is in `message.model`, the effort in
   the record's `effort`.
-- **One turn is not one request.** Using a tool once sends two model requests in that turn. So that turn's
-  usage is **the sum of every request in that turn**, and the answer is **the last request's text**. A
+- **One send is not one request.** Using a tool once sends two model requests in that send. So that send's
+  usage is **the sum of every request in that send**, and the answer is **the last request's text**. A
   Claude Code subagent's lines come mixed into the same file with `isSidechain: true`, and what it wrote
   is that run's too, so it counts toward usage but is not read as the answer.
 - **One request is not one line.** The CLI writes one response as one line per content block — a thinking
@@ -2787,26 +2749,26 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
   model is in the `type: "cost-state"` line: `totalCostUSD` and per-model `modelUsage` (the four tokens
   and `costUSD`, including the title-making Haiku call) — the same thing the print-mode `result` frame's
   `modelUsage` was.
-  - This line is written when the session changes. Measured: it was not in the record while turns ran
+  - This line is written when the session changes. Measured: it was not in the record while sends ran
     in a live pane, `/cost` and `/compact` did not write it, and it appeared at `/clear` and as a pane
-    closed, at `/exit` and on SIGTERM; an Escape that interrupts a turn does not write it.
+    closed, at `/exit` and on SIGTERM; an Escape that interrupts a send does not write it.
   - The value is **the whole session's cumulative total**, so a program started anew with `--resume`
     carries the earlier program's share too (measured: a job launched after a ping carried the ping's
     tokens).
-  - **A turn's money comes from the status line** (「What a resident turn reads」): its running total
-    after the turn minus the total before it. The `cost-state` line settles the session's split by
-    model when the session changes. Where the status line gave no reading, the turn writes the tokens
+  - **A send's money comes from the status line** (「What a resident send reads」): its running total
+    after the send minus the total before it. The `cost-state` line settles the session's split by
+    model when the session changes. Where the status line gave no reading, the send writes the tokens
     the response lines say, with no money.
 - **The account windows are in the status line, not the transcript.** The `rate_limit` frame's figures
   are nowhere in the transcript, but the status line hands over `rate_limits.five_hour` and
   `rate_limits.seven_day`, each a used percentage and a reset time, once a request has been made; the
   call at startup has none (measured).
-- **Agency keeps the windows a turn reads.** The windows a turn read — Claude Code's from the status
+- **Agency keeps the windows a send reads.** The windows a send read — Claude Code's from the status
   line, Codex's from its rollout's `rate_limits` — are kept, each with its name, the fraction used, its
-  reset and, where the provider says them, its length and the limit it belongs to, under the turn's
+  reset and, where the provider says them, its length and the limit it belongs to, under the send's
   mode and the login that answered and the moment they were seen, replacing that slot's last reading.
   What any later decision reads of an account's windows it reads from that keeping
-  (`docs/usage-windows.md`). A turn that read no windows leaves the slot as it was.
+  (`docs/usage-windows.md`). A send that read no windows leaves the slot as it was.
 
 - **The CLI's own error is written in the answer's place too.** When a request fails, the CLI writes its
   own words as an assistant line instead of the model's answer, with `isApiErrorMessage: true` (`model` is
@@ -2815,8 +2777,8 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
   - `API Error: 529 Overloaded` (`server_error`)
   - a safeguard refusal (`invalid_request`)
   - a dropped login (`authentication_failed`)
-  - So a last line like this means the turn did not answer — reading a limit as a job's report would have
-    the job produce the limit text as its report and end. This turn ends `errored` carrying that text, and
+  - So a last line like this means the send did not answer — reading a limit as a job's report would have
+    the job produce the limit text as its report and end. This send ends `errored` carrying that text, and
     a limit is recognised by that text.
 
 - **Backgrounded work is read by the launched answer and the finished notice.** The record has no frame
@@ -2838,55 +2800,53 @@ An interactive run has no print-mode `result` frame, yet there is no scraping of
   - When it finishes, a **`<task-notification>` block** enters the record. It comes in a queue line
     (`queue-operation`), an attachment (`queued_command`) or a user line that took it, pointing at the
     launched call with `<tool-use-id>` and saying the finished shape with `<status>` (`completed`, etc.).
-  - So what a turn left behind is **what that turn backgrounded with no finished notice**. A Claude
+  - So what a send left behind is **what that send backgrounded with no finished notice**. A Claude
     workflow was abandoned if its notice is not `completed` or there is no notice. A Claude Code subagent
-    call with no answer at all was cut mid-way. The session holds all earlier turns, so **only what that
-    turn launched** is counted — what an earlier run abandoned, that run was judged for.
+    call with no answer at all was cut mid-way. The session holds all earlier sends, so **only what that send launched** is counted — what an earlier run abandoned, that run was judged for.
 
-- **A prompt received but not started ends on its record.** Neither a job's turn nor a chat round has a
+- **A prompt received but not started ends on its record.** Neither a job's send nor a chat round has a
   time limit. A run that never showed `working` after the prompt went in and sits `idle` with no answer
-  ends `silent` once its record closes a turn after the prompt; until then it is waited on. A command of
+  ends `silent` once its record closes a send after the prompt; until then it is waited on. A command of
   the program's own ends on its own words instead (「How a command of the program's own ends」).
 
 ### A session record is read within a bound
 
 A session's transcript only grows: a supervisor's runs past eighty megabytes, a job's to fifteen, and one
-line parsed as JSON takes about four and a half times its bytes. A supervisor takes a turn every half
-minute or so, and every turn agency watches reads its transcript several times a second, so what agency's
+line parsed as JSON takes about four and a half times its bytes. A supervisor takes a send every half
+minute or so, and every send agency watches reads its transcript several times a second, so what agency's
 server holds is bounded by what each reader keeps, never by how long a transcript has grown. A heap that
 large is not given back once freed either: each of the server's threads keeps the pages it once held, so
 a reading that is ever whole sets the server's size for good.
 
 - **A look hands back the lines the reader holds, never a copy of them.** Each look parses only the bytes
-  written since the last whole line it took. A reading that must outlive the reader's next look, the
-  turn's own lines at its end, is the one copy a turn makes.
+  written since the last whole line it took. A reading that must outlive the reader's next look, the send's own lines at its end, is the one copy a send makes.
 - **A reader has a floor: the line its owner reads nothing before again.** A line before the floor
   is let go as it is parsed, unless a reading of the whole record still turns on it:
   - every queue operation, which together say what stands queued, kept as its mark alone: what it did
     to the queue and whether what it queued is a background task's notice, the words it queued let go;
-  - the last turn's end line and the last line of the conversation, which say whether the foreground
+  - the last send's end line and the last line of the conversation, which say whether the foreground
     rests;
-  - the last account line (`cost-state`), which a turn's spend is measured from.
-  Every line keeps its number from the record's start, so a turn's indexes stay the record's own.
+  - the last account line (`cost-state`), which a send's spend is measured from.
+  Every line keeps its number from the record's start, so a send's indexes stay the record's own.
 - **Where each owner puts its floor:**
-  - A turn the door puts in sets its floor after every whole line already written when the turn begins,
-    so the lines it holds are the turn's own. So does a fold.
-  - A turn picked up at start holds its lines from where the turn began, or from where its run log
+  - A send the door puts in sets its floor after every whole line already written when the send begins,
+    so the lines it holds are the send's own. So does a fold.
+  - A send picked up at start holds its lines from where the send began, or from where its run log
     last filed, whichever is earlier. Where those begin is found by reading the transcript through a
     line at a time; the reader then starts with its floor there, so no reading holds the whole
-    transcript. Every turn in flight is picked up at once, so those first readings run one at a time.
-  - A picked-up turn in a pane of its own is looked at four times a second until it ends, and where it
-    stands is read off the lines that same reader holds from the turn's beginning; its transcript is read
+    transcript. Every send in flight is picked up at once, so those first readings run one at a time.
+  - A picked-up send in a pane of its own is looked at four times a second until it ends, and where it
+    stands is read off the lines that same reader holds from the send's beginning; its transcript is read
     again only where no reader could be armed on it, and then a line at a time.
 - **A line as written is held only until its owner has filed it** into the run's log.
-- **A look reads the lines it holds where they stand.** What a turn's round stands at, read on every
-  look, reads only each turn's last answer and what stands queued; the spend and the work a turn left
+- **A look reads the lines it holds where they stand.** What a send's round stands at, read on every
+  look, reads only each send's last answer and what stands queued; the spend and the work a send left
   going are read once, at its end. A task's notice is looked for in the texts a line holds, never in the
   line written out again.
 - **A transcript read once for a few of its lines is read a line at a time:** the lines since a moment,
   and the last request's size a registration's context is measured by.
-- **So the server holds, per watched turn, that turn's lines and a few small lines before them.** A
-  supervisor's round is a few hundred lines. A job's turn is its whole session, fifteen megabytes of
+- **So the server holds, per watched send, that send's lines and a few small lines before them.** A
+  supervisor's round is a few hundred lines. A job's send is its whole session, fifteen megabytes of
   transcript at the longest seen, about seventy megabytes parsed. Sixteen jobs and the chat lines stay
   well under a gigabyte.
 
@@ -2944,7 +2904,7 @@ with no recorded trust, and the transcript did not even appear. On screen:
     account's own home), is given up at once. A lock given up writes nothing, the trust is reported
     unwritten, and the check, should it stand, is answered from the screen below.
   - The write is file work that may wait on that lock, so the server runs it apart from the threads
-    that carry its calls and turns: a wait on it holds up the one turn it is for and nothing else.
+    that carry its calls and sends: a wait on it holds up the one send it is for and nothing else.
   - On a work node the setup writes the same trust, in the same way, through the node's own agent
     host: `agent-host trust <configuration file> <folder>` says whether the folder is trusted in that
     file and ends non-zero where the trust does not hold (`docs/work-nodes.md`, 「The workplace on a
@@ -2956,23 +2916,23 @@ with no recorded trust, and the transcript did not even appear. On screen:
   `enter`. Keys typed may not take, so a check still on screen a few seconds after an answer is answered
   again, counted off the screen again, up to three answers in one wait. Each answer is written as a
   line in the execution record.
-- **A check that will not clear is named, never left for a person.** A turn whose wait to come up ends
+- **A check that will not clear is named, never left for a person.** A send whose wait to come up ends
   on this check writes the trust again and stands its program up again, once. Still on the check after
-  that, the turn ends `untrusted`, and a job ends as an error whose report names the folder and the
+  that, the send ends `untrusted`, and a job ends as an error whose report names the folder and the
   configuration file the trust was written to — not as waiting on a person, since no person is meant to
   answer it. A screen with any other question is not touched: that is a place a person answers, and the
-  job ends `blocked`. Answering trust is the worker's line's decision, not the pane-turn place's.
+  job ends `blocked`. Answering trust is the worker's line's decision, not the pane's place's.
 - **Measured** by launching a first job on a worker pointing at a freshly cloned checkout with the real
   runner (archive copy): the pane was `blocked` at 4.4s, the runner answered and it was `idle` at 4.6s,
   `working` at 6.2s, `idle` at 7.9s, and the job ended `done` with answer, session and usage written. That
   directory's entry went from absent before the answer to `hasTrustDialogAccepted: true`, and no pane was
   left.
 
-### A turn's end stops at a plugin recommendation
+### A send's end stops at a plugin recommendation
 
-Measured. A job's Claude Code program that had written its report and closed its turn stood, a moment
+Measured. A job's Claude Code program that had written its report and closed its send stood, a moment
 later, at a full-screen choice offering a code-intelligence plugin (`LSP plugin recommendation`) for the
-files it had read. herdr reads that screen as `blocked`, so the turn read as standing at a question nobody
+files it had read. herdr reads that screen as `blocked`, so the send read as standing at a question nobody
 was coming to answer and the job ended `blocked` with its report on screen.
 
 - The CLI offers it once per session where its global configuration file does not decline it: the
@@ -2995,12 +2955,12 @@ was coming to answer and the job ended `blocked` with its report on screen.
   lines from the cursor to `Disable all LSP recommendations` and sends `enter`: the choice that never
   offers a plugin again, which the program writes as the same decline from its own memory, where its
   later writes keep it. It is answered both in the wait for a program to come to rest before a prompt
-  goes in and while a turn is watched, ahead of any question being put to a person, paced and bounded
+  goes in and while a send is watched, ahead of any question being put to a person, paced and bounded
   as the folder-trust answers are, one shared count per wait. Each answer is written as a line in the
   execution record.
 - **An offer that will not clear is a wedge, never a person's question.** One still on screen after its
-  answers ran out, before a prompt went in, takes the turn's one reset: the program is stood up again
-  and the prompt put in once more. Where it still stands after that, the turn ends `blocked` with the
+  answers ran out, before a prompt went in, takes the send's one reset: the program is stood up again
+  and the prompt put in once more. Where it still stands after that, the send ends `blocked` with the
   screen kept.
 - No plugin is installed by this: what the bot's runs carry is the plugin agency hands each run
   (`docs/api.md`, 「The harness plugin」), and an offer to install another is a question no person is
@@ -3063,14 +3023,13 @@ prompt with the key's last twenty characters in `approved`, and wrote that same 
   person. The written approval can be lost the same way the plugin decline is, since every program on the
   login writes the file back whole.
 
-### The order for putting in one turn and waiting for it to end
+### The order for putting in one send and waiting for it to end
 
 The measured, fixed order.
 
 1. Find the agent's resident program at rest, standing it up in the agent's pane first where it is not
    there, and wait for `agent_status` to read it at rest: `idle` for a program that has just come up,
-   `done` for one that has finished a turn, which is how herdr reads a resident program between its
-   turns (measured). If `blocked` here with a trust-this-folder screen, the folder-trust line answers as
+   `done` for one that has finished a send, which is how herdr reads a resident program between its sends (measured). If `blocked` here with a trust-this-folder screen, the folder-trust line answers as
    above and waits again; with a plugin offer on screen, the offer is declined as above and the wait goes
    on. Other `blocked` is a place a person answers, or a wedge the round clears itself
    where nobody is coming to answer it (「When a program will not come to rest」 below). The wait has no
@@ -3080,7 +3039,7 @@ The measured, fixed order.
    heard (`docs/work-nodes.md`, 「When a node drops」). A head pane herdr
    says is gone while the program is being stood is stood again rather than waited on, since nothing in
    a pane that is not there will ever start the program.
-   - **At rest counts only from the program standing now.** A program started again for the turn is
+   - **At rest counts only from the program standing now.** A program started again for the send is
      not ready when its process is: herdr goes on reading the pane at rest from the program before it
      for the second or two the new one takes to come up, and words put in then reach no input box and
      are lost whole — `enter` pressed afterwards finds the box empty (measured: a prompt put in 0.7
@@ -3094,7 +3053,7 @@ The measured, fixed order.
    - **Why a lead at all.** Claude Code records whatever arrives by paste as pasted material, and on its
      default system prompt does not act on an instruction inside a paste unless the person's own words
      ask it to (measured: a job's prompt put in by paste alone was read and answered with a question
-     back). A job's, an upkeep turn's and a run apart's words carry a typed lead that names whose they
+     back). A job's, an upkeep send's and a run apart's words carry a typed lead that names whose they
      are; the harness opening, `prompts/harness.md`, says such words are read and acted on, and a line on
      a base prompt has it from the worker's standing rules. A room's round carries none, and no head line
      either: its lines are pasted alone, each opening with its own tag, and the chat's system page says how
@@ -3109,76 +3068,73 @@ The measured, fixed order.
      waits for the line's end and, left short, gives up with `timed out reading api request` while the
      typed line before it stands alone in the box (measured).
    - Every word the bot puts into a Claude Code program goes in this way — a job's stop request and
-     the words handed in mid-turn included — except a command of the program's own, such as the fold
+     the words handed in mid-send included — except a command of the program's own, such as the fold
      word, which is read as a command only when it stands alone.
-   - **A chat's words are lines.** What the door puts into a chat's working turn — the compaction, a stop, a refusal
+   - **A chat's words are lines.** What the door puts into a chat's working send — the compaction, a stop, a refusal
      of a command, a call the clock cut, an alike call repeated, background work unread or failing — goes in as one
      line `[session][whisper][time:MM-DD HH:MM]: <words>` from the chat keys of `policy/door-words.toml` and
      `policy/tool-clock.toml`, a person's typed line the hook cannot compose as `[typed][time:…]: <line>`, and
      another BMO's word as `[bmo:<sender>][time:…]: <words>`; the chat's page says what each calls for. Words that
      stand on several lines are joined into one, so each word is exactly one line, and none carries a lead, a
-     sentence of a job's turn or a `<<` marker. The moment is the deployment's fixed clock, UTC+9, whatever the
-     machine's zone. A turn picked up across a restart is told the same: a room's turn is held to the chat's call
-     clock and its words are worded from the chat keys, and the Bun side of the door tells a chat's turn the
-     refusal it owes as the same line. The words offered to a working turn from outside are typed as their speaker
-     composed them, a room's lines among them, and are never wrapped again. A job's
-     turn keeps its sentences. A task's finished notice the chat line carries apart is told as the line
+     sentence of a job's send or a `<<` marker. The moment is the deployment's fixed clock, UTC+9, whatever the
+     machine's zone. A send picked up across a restart is told the same: a room's send is held to the chat's call
+     clock and its words are worded from the chat keys, and the Bun side of the door tells a chat's send the
+     refusal it owes as the same line. The words offered to a working send from outside are typed as their speaker
+     composed them, a room's lines among them, and are never wrapped again. A job's send keeps its sentences. A task's finished notice the chat line carries apart is told as the line
      `[agency]` and is marked with nothing: the page says once what a `<task-notification>` is.
-   - **What the lead grants follows whose words they are.** A job's and an upkeep turn's lead says the
+   - **What the lead grants follows whose words they are.** A job's and an upkeep send's lead says the
      paste is the owner's own words. A run apart's lead says the paste is the run's task. A room's round
      has no lead at all: a round is not the owner's, it grants nothing, and what a round is and how it is
      answered stand in the chat's system page. Nothing is typed before a round.
 3. See that the prompt was submitted, not only pasted. A prompt `agent.prompt` accepted can still stand in
    the input box unsent, and a program at rest with words in its box looks exactly like one that finished,
-   so without this look the turn would wait on a program that was never told anything. Submitted is the
+   so without this look the send would wait on a program that was never told anything. Submitted is the
    program's record gaining a person's prompt line after the point the prompt went in, or the pane reading
-   `working`. Any other line is not the prompt: a program started again for the turn writes lines of its
-   own as it comes up. The turn's own reading of its record
+   `working`. Any other line is not the prompt: a program started again for the send writes lines of its
+   own as it comes up. The send's own reading of its record
    begins at the same point. Where
    neither has come ten seconds after the words went in, `enter` is pressed, and again each ten seconds
-   after that, until one of them comes, the pane is gone or the turn is stopped. The ten seconds pace the
-   presses; none of them ends the turn, but for a program on a node, whose bound from step 1 still runs.
+   after that, until one of them comes, the pane is gone or the send is stopped. The ten seconds pace the
+   presses; none of them ends the send, but for a program on a node, whose bound from step 1 still runs.
 4. Wait for `idle` or `done` after seeing `working` once. The measured state order is `idle` → `working`
    → `idle`. **Without also seeing `working`**, the `idle` before the prompt went in is read as finished.
-   A turn back at rest that was never seen working and wrote no answer is over once its record closes a
-   turn after the prompt; it ends as silent. Until then it is waited on, or until its program is gone
-   (「Telling that a turn's program is gone」 below). A command of the program's own is not read this way
+   A send back at rest that was never seen working and wrote no answer is over once its record closes a send after the prompt; it ends as silent. Until then it is waited on, or until its program is gone
+   (「Telling that a send's program is gone」 below). A command of the program's own is not read this way
    (「How a command of the program's own ends」 below).
-   - **A turn the program ended on its own error is over by its record, whatever the pane shows.** A full
+   - **A send the program ended on its own error is over by its record, whatever the pane shows.** A full
      window comes back as an error the program writes in the answer's place, and the program then stands at
      its own choice of what to do next (measured: 「What do you want to do?」 with 「Stop and wait for limit
      to reset」 first, a wait that goes on by itself second, and 「Switch to usage credits」 third). Claude
-     Code 2.1.327 and later writes no line a turn ends with after that error: the record ends on the error
+     Code 2.1.327 and later writes no line a send ends with after that error: the record ends on the error
      and a `system` line of subtype `informational` saying `Unknown command: /rate-limit-options`, and herdr
      reads the pane `idle` or `done` (measured on a login's renewal run on a week's full window). Nobody is
      coming to answer the choice, and one of its answers spends money, so once the record holds that error,
-     followed by the line a turn ends with or by no further line of the conversation, and the pane is not
-     `working`, the turn is over: a choice the pane shows `blocked` is closed with the keys the provider
-     declares for cutting a turn, which on Claude Code is Escape and takes the first answer, the program
-     stands at rest for the next turn, and the turn ends on the error, which the walk reads as the full
+     followed by the line a send ends with or by no further line of the conversation, and the pane is not
+     `working`, the send is over: a choice the pane shows `blocked` is closed with the keys the provider
+     declares for cutting a send, which on Claude Code is Escape and takes the first answer, the program
+     stands at rest for the next send, and the send ends on the error, which the walk reads as the full
      window it is. This is read before any question the pane holds is put to anybody, since it is no
-     question of the turn's, and it holds on a line whose stops no hook holds, where no failure hook
+     question of the send's, and it holds on a line whose stops no hook holds, where no failure hook
      reports the request either.
-5. A state back to rest is not the turn's end by itself. The CLI writes the last response's thinking block
+5. A state back to rest is not the send's end by itself. The CLI writes the last response's thinking block
    first and the text block after that text's stream ends, and for a long answer the two lines are over a
    minute apart (measured 64 seconds). The moment the pane reads as rest may be before the text line
-   reaches the file, and an answer read in that gap is empty; a turn of a second or two can stand at rest
+   reaches the file, and an answer read in that gap is empty; a send of a second or two can stand at rest
    before any of its answer is in the file (measured: a one-word answer of a run apart reached the file
-   after its pane had read as rest, and the turn read as silent). The turn's end is what the transcript says — a CLI that finished a turn writes a `system`
-   line (`turn_duration`), after the last of the answer's words. So after seeing rest, the turn waits for
-   that end line among the lines written for this turn, and reads its answer once it is there. A program
-   that is gone before that line comes writes nothing more: the turn is read as its record stands, an
+   after its pane had read as rest, and the send read as silent). The send's end is what the transcript says — a CLI that finished a send writes a `system`
+   line (`turn_duration`), after the last of the answer's words. So after seeing rest, the run waits for
+   that end line among the lines written for this send, and reads its answer once it is there. A program
+   that is gone before that line comes writes nothing more: the send is read as its record stands, an
    answer it wrote kept, and one that wrote none ends `program-lost`.
 6. Read the answer and the tokens from the transcript and the money and windows from the status line,
-   and leave the program standing for the next turn. The status line's reading after the turn is waited
+   and leave the program standing for the next send. The status line's reading after the send is waited
    for until it is written, the program is no longer alive, a stop stands over the run, or the bound the
-   resident turn's policy names has passed; the program makes it about a second after the turn's end, and
-   a reading that does not come within the bound leaves the turn answered with no price (「What a resident
-   turn reads」).
+   resident send's policy names has passed; the program makes it about a second after the send's end, and
+   a reading that does not come within the bound leaves the send answered with no price (「What a resident send reads」).
 
 ### How a command of the program's own ends
 
-A command put in as a turn, the fold word among them, closes no turn. Measured on Claude Code 2.1.318 with
+A command put in as a send, the fold word among them, closes no send. Measured on Claude Code 2.1.318 with
 `/compact` typed into a standing program on a throwaway session:
 
 | It came to | The pane reads | The record, after the word | Hooks |
@@ -3195,120 +3151,117 @@ No outcome writes `turn_duration` or an answer, and none fires `Stop`. So:
 - **A command that writes no words is over at rest:** seen `working` or with its caveat line written, then
   read at rest on two looks in a row with the record unchanged between them. A pane still reading `idle`
   right after the word went in, with neither, is waited on. The looks pace it; no clock ends it.
-- **What it comes to:** words in `<local-command-stderr>`, or a failure hook, end the turn `errored` on the
+- **What it comes to:** words in `<local-command-stderr>`, or a failure hook, end the send `errored` on the
   program's own words. A fold word with no compacted marker in the record also ends `errored` on what the
   program said, since a `/compact` the CLI declines is a failed compaction. Other words end it `answered`
   with those words as its text, and a command that wrote none ends `silent`.
-- **A command cut short leaves the program stood again.** The word back in the input box would take the next
-  turn's words as its arguments, so the program is ended and its loop starts it on the same session with
+- **A command cut short leaves the program stood again.** The word back in the input box would take the next send's words as its arguments, so the program is ended and its loop starts it on the same session with
   the box empty.
 
-### Telling that a turn's program is gone
+### Telling that a send's program is gone
 
-A turn waits for events, never for a span (the platform's 「No clock bounds」). What it waits on is a
+A run waits for events, never for a span (the platform's 「No clock bounds」). What it waits on is a
 program, and a program can go without saying so: it ends, it crashes, somebody ends it, or the pane is
-left holding none. Telling that the other end is gone is observing an event, and every wait of a turn
+left holding none. Telling that the other end is gone is observing an event, and every wait of a send
 reads it.
 
-- **The turn's program is a process,** named by its pid and its birth. For a standing program it is the
+- **The send's program is a process,** named by its pid and its birth. For a standing program it is the
   process its place records as the prompt goes in; for a pane of the run's own it is the process whose
   command line carries the run's session, looked for on each look until it is found. A program on a
   node is read by what the node's link last told of it.
-- **Its liveness row** is one row per turn in the store's `turn_liveness`, keyed by the turn's
-  execution (`docs/store.md`). It holds the turn's run — a role's work turn in a pane of its own goes
+- **Its liveness row** is one row per send in the store's `run_liveness`, keyed by the send's
+  execution (`docs/store.md`). It holds the send's run — a role's work send in a pane of its own goes
   in under the run its runner names, and a run in a pane of its own that names none under its line and
-  session — its line and session, its phase, the pane, the program's pid and birth, the record files the
-  turn reads, what herdr last read the pane as and when, the record's length and when it last grew, and
-  when the place last took a status-line call and a hook event. It is written as the turn opens, in the
+  session — its line and session, its phase, the pane, the program's pid and birth, the record files the send reads, what herdr last read the pane as and when, the record's length and when it last grew, and
+  when the place last took a status-line call and a hook event. It is written as the send opens, in the
   phase `standing` while its program is stood, `prompting` as the words go in and `working` once they are
-  seen taken; it is written again on each look where something in it changed, and it is closed with the
-  turn's ending and the reading the ending stood on.
+  seen taken; it is written again on each look where something in it changed, and it is closed with the send's ending and the reading the ending stood on.
 - **The program's own signals are its heartbeat:** its record growing, its status-line calls and its hook
   events. herdr's reading is the pane's, not the program's: it says what is drawn there, never that the
   program behind it can still answer.
-- **A turn whose words went in ends at the first of these, each observed:**
-  - **its record closed the turn:** the line a turn ends with, or the program's error in the answer's
+- **A send whose words went in ends at the first of these, each observed:**
+  - **its record closed the send:** the line a send ends with, or the program's error in the answer's
     place — `answered`, `silent` or `errored`, read as the steps above read them;
   - **its program reported the request failed:** the program's failure hook — Claude Code's
     `StopFailure` — recorded in its place since the words went in — `errored`, the hook's error kind
-    beside it and its last message as the reason. It is the program's own word that the turn is over, so
-    it ends the turn the moment it is read, whatever herdr reads the pane as, and no word is pushed into
-    the program after it (「What a resident turn reads」). Whether the failure was the provider's or the
+    beside it and its last message as the reason. It is the program's own word that the send is over, so
+    it ends the send the moment it is read, whatever herdr reads the pane as, and no word is pushed into
+    the program after it (「What a resident send reads」). Whether the failure was the provider's or the
     work's is the failure reading's (`docs/provider-order.md`, 「A road that fails」);
   - **its pane is gone:** herdr says so look after look — `vanished`;
   - **its program is gone:** the process on its liveness row is no longer alive, or its place now records
-    another process in its stead, and the record has not closed the turn — `program-lost`. The record
-    is read once more first, and a turn it closed meanwhile ends as the record says;
-  - **the other end is silent:** no program can be named for the turn — none found by its session, none
+    another process in its stead, and the record has not closed the send — `program-lost`. The record
+    is read once more first, and a send it closed meanwhile ends as the record says;
+  - **the other end is silent:** no program can be named for the send — none found by its session, none
     alive in its place — while herdr reads the pane as holding no running program (`unknown`), standing
-    `blocked`, or back at rest with no turn-end after the words were seen taken, and between two such
+    `blocked`, or back at rest with no send-end after the words were seen taken, and between two such
     looks in a row the record did not grow and the place took neither a status-line call nor a hook
     event — `silent-peer`;
-  - **a stop,** as every wait of the turn ends on one: before the words go in, while the program works,
-    in the wait for the end line after rest, in the wait for the turns it still owes, and in the wait for
-    the status line's reading after the turn's end. A stop read after the record closed the turn ends it
-    `stopped` all the same, since its caller asked for the turn to be over and nothing more of it is
+  - **a stop,** as every wait of the send ends on one: before the words go in, while the program works,
+    in the wait for the end line after rest, in the wait for the sends it still owes, and in the wait for
+    the status line's reading after the send's end. A stop read after the record closed the send ends it
+    `stopped` all the same, since its caller asked for the send to be over and nothing more of it is
     waited on.
 - **Where each is read.** Every look of the main wait reads the program first, before herdr, so a program
-  gone ends the turn while herdr does not answer as well. The wait for the end line after rest, the
-  wait for the turns a program still owes and the submit wait between its presses of `enter` read it too.
-  Whether the program is alive is asked on every look, never only once the turn is at rest.
+  gone ends the send while herdr does not answer as well. The wait for the end line after rest, the
+  wait for the sends a program still owes and the submit wait between its presses of `enter` read it too.
+  Whether the program is alive is asked on every look, never only once the send is at rest.
 - **What is no ending.** A program alive and working, however long, is a live peer and is waited on. A
-  program alive at rest whose record has not yet closed its turn is waited on, since its process
+  program alive at rest whose record has not yet closed its send is waited on, since its process
   standing is what says it can still write. herdr not answering is written down and ends nothing; the
   program's own process is read meanwhile.
-- **Handed on typed.** The ending's word is the turn's `ending` on its end (`docs/api.md`, 「sessions」),
-  so a caller tells a program gone from a turn that answered nothing and from a pane closed under it, and
-  no caller waits on a turn whose program cannot answer.
+- **Handed on typed.** The ending's word is the send's `ending` on its end (`docs/api.md`, 「sessions」),
+  so a caller tells a program gone from a send that answered nothing and from a pane closed under it, and
+  no caller waits on a send whose program cannot answer.
 - **A restart leaves the evidence.** A server that starts closes every liveness row the process before it
-  left open with the ending `restarted` and what it finds of the turn then — its phase and pane, whether
+  left open with the ending `restarted` and what it finds of the send then — its phase and pane, whether
   the process on the row is still alive, herdr's last reading and when the record last grew — and writes
   the same to its log, before anything that process left is picked up or taken down. Each thrown-away
   session's place it takes down is written to the log first as well: the program the place records,
   whether that process is alive, and what the pane's head was last answered. A place whose session carries
-  a turn in flight that the server picks up, a job's among them, is not taken down: it stands while that turn goes on and
-  is ended once the turn's end is handed back (`docs/sessions.md`, 「A restart hands the session over」). A
-  later reading says what the turn was waiting on when its server went.
+  a send in flight that the server picks up, a job's among them, is not taken down: it stands while that send goes on and
+  is ended once the send's end is handed back (`docs/sessions.md`, 「A restart hands the session over」). A
+  later reading says what the send was waiting on when its server went.
 
-### Pushing words into a running turn works
+### Pushing words into a working send works
 
-A word pushed into a pane whose program works is taken by that same turn, so a job's words reach the work
+A word pushed into a pane whose program works is taken by that same send, so a job's words reach the work
 while it goes rather than after its answer.
 
-- **Measured: `agent.prompt` goes into a `working` agent.** A turn running `sleep 30` was launched, and a
+- **Measured: `agent.prompt` goes into a `working` agent.** A send running `sleep 30` was launched, and a
   second words pushed in 3 seconds later was accepted at 302ms (not refused), and that words was processed
-  **within that turn** — the shell command meant to run did run, and the answer was one, `FIRST
-  (MARKER-B)`. It is not pushed to the next turn.
+  **within that send** — the shell command meant to run did run, and the answer was one, `FIRST
+  (MARKER-B)`. It is not pushed to the next send.
 - **What goes in is set by the paragraph wrapping the words,** not by the words themselves: a note of the item
   goes in behind one naming it a note of the item the job is a run of and who added it, and words that waited
-  for a later turn behind one saying they arrived while no turn of the job took them (「Words for a running
-  job」). A stop goes in behind its own words: commit, report and exit at the turn's own end. What makes
+  for a later send behind one saying they arrived while no send of the job took them (「Words for a running
+  job」). A stop goes in behind its own words: commit, report and exit at the send's own end. What makes
   stopping clean is that paragraph, since the channel does not tell killing from asking.
 - **Two kinds of words ride this one channel.** A note added to the item the job is a run of, and words said
   to the job itself from the console or by its orderer, which belong to no note. Both are kept on the job
-  first and offered in the order they were kept, so a word the turn could not take is left unmarked and goes
-  into the job's next turn.
-- **`stopUnit` uses the same channel.** A resident turn takes those words and is waited on until it ends
+  first and offered in the order they were kept, so a word the send could not take is left unmarked and goes
+  into the job's next send.
+- **`stopUnit` uses the same channel.** A resident send takes those words and is waited on until it ends
   itself; no interrupt stands behind them.
 
 ### blocked before the prompt is an end in itself
 
 - `agent_blocked` means a person must answer, and is not a failure. A pane that stands `blocked` while
-  its turn waits for it to come up — any question other than the folder-trust one, which ends `untrusted` and
+  its run waits for it to come up — any question other than the folder-trust one, which ends `untrusted` and
   a job as a named error (「A first interactive run stops at the trust-this-folder check」) — ends the job with its own
   ending word (`blocked`), and that job is not counted as an attempt on the item — only an end an agent
   reached itself is counted, and stopping while waiting for a person is not that.
 - **A question standing is not the same thing as a program that never came to rest.** Both stand
-  `blocked` in front of the turn, so the two are easy to read as one and must not be. A question has a
+  `blocked` in front of the send, so the two are easy to read as one and must not be. A question has a
   person's name on it and is left standing for them; a question nobody is coming to answer is a wedge,
-  and the turn clears it itself (「When a program will not come to rest」 below).
+  and the send clears it itself (「When a program will not come to rest」 below).
 - Words being pushed in that meet this refusal stay undelivered: not marked delivered in the store, so
   they go again at the next chance. While the pane stays blocked they are not pushed again — measured:
   the same refusal returns — and the job's runner tries again a minute later.
 
 ### When a program will not come to rest
 
-A resident program stands between its turns, so the state a round leaves it in is the state the next
+A resident program stands between its sends, so the state a round leaves it in is the state the next
 round finds. A round that gives up and walks away hands the same wedge to the round after it, which
 meets it and ends the same way, and to the one after that. The room goes quiet with
 nothing in the record saying why, and the only way left to reach the agent is around the bot
@@ -3318,7 +3271,7 @@ altogether.
   nobody is coming to answer, or in a start loop, the screen it stood at is written to the run's log as
   evidence, the program is ended and started again on its own session with an empty input box, and the
   round is put in once more from the top.
-- **A question is one only where the turn can put it to somebody.** A job's turn is given a way to
+- **A question is one only where the send can put it to somebody.** A job's send is given a way to
   ask — the runner puts the pane's question to the owner and answers it with what the owner chose — so a
   job's pane standing at one is left exactly as it is, and whoever answers finds it where it stands.
   A chat round is given no such way. A pane blocked in front of a round is therefore a question
@@ -3326,10 +3279,10 @@ altogether.
 - **A prompt the program would not take is the same wedge.** Where the call that puts the words in is
   refused outright, nothing of the round went in and the program stands in a state it should not be
   in. It takes the same reset and the same one retry. The one refusal that is not a wedge is
-  `agent_blocked` on a turn that can put the question to somebody, which is left standing like any
+  `agent_blocked` on a send that can put the question to somebody, which is left standing like any
   other question.
 - **A prompt refused twice is never a question.** The second refusal ends the round as `unsubmitted`
-  — its words never became a turn — and never as waiting on a person: nothing on the screen asks
+  — its words never became a send — and never as waiting on a person: nothing on the screen asks
   anybody anything, and an item held for an answer nobody is asked for stays held. A resident
   program is started again with its box empty on the way out, since the typed line — a lead or
   a job's head line — is still in it.
@@ -3338,17 +3291,17 @@ altogether.
 - **One reset and one retry per round, never a loop.** The same wedge met again after the reset is the
   round's end, reported as a failure that names what it could not do. A round cancelled or stopped
   while the reset is under way ends as a stop, as any other round does.
-- **A turn with no resident program is untouched by this.** Nothing of such a turn outlives it and
+- **A send with no resident program is untouched by this.** Nothing of such a send outlives it and
   there is no standing program to reset, so it ends where it always did.
 
-### What a failed turn may say
+### What a failed send may say
 
 - **A pane screen is a state to judge and never words to hand on.** A screen is read while the program
   is drawing it, so one line can stand half over another and what is on it can be anything the pane
-  last held — the tail of a previous turn, or the very prompt this turn has just pasted in. Carried
-  out as the turn's answer it reads as the agent's own words and it is not: the bot's own instruction
+  last held — the tail of a previous send, or the very prompt this send has just pasted in. Carried
+  out as the send's answer it reads as the agent's own words and it is not: the bot's own instruction
   comes back to a room as though the agent had said it.
-- **So a failed turn says which reading failed and what state it saw** — that the program never came
+- **So a failed send says which reading failed and what state it saw** — that the program never came
   to rest, that the prompt was never submitted, that the run wrote nothing, that the record held an
   error in the answer's place — and nothing of the screen. The screen is written to the run's log and
   the execution's row, where it stands as evidence for whoever goes to read it.
@@ -3361,7 +3314,7 @@ altogether.
   failure from an agent that is simply not answering, and that is what sends a person around the bot
   to reach it.
 
-### A confirmation in the middle of a turn
+### A confirmation in the middle of a send
 
 `bypassPermissions` does not silence every question. Claude Code keeps a set of safety checks that ask
 a person even in that mode and that no permission rule can allow. In a pane nobody answers, such a
@@ -3404,14 +3357,14 @@ and the supervisor settles it or puts it to the owner through the job service's 
   Moving to `No` and pressing `tab` turns that row into `No, and tell Claude what to do differently`
   with a text field; `pane.send_text` types into it and `enter` sends it. The command is not run, the
   model reads `The user doesn't want to proceed with this tool use …` followed by those words, and
-  goes on **inside the same turn** — measured: it rewrote the removal as `${S:?}/*.md`, ran it and
+  goes on **inside the same send** — measured: it rewrote the removal as `${S:?}/*.md`, ran it and
   answered. A screen with no `Tab to amend` is answered with `No` and `enter`, and the words follow as
   a prompt once the pane is back at rest.
 - **Prevention comes first.** The worker's tool hook refuses the removal shapes above before the CLI
   sees them (`docs/live-claude-guard.md`), so the job rewrites the command instead of stopping, and
   the worker's own trailer tells a job how to write a removal.
-- **What the turn does when one appears anyway.** The pane-turn place watches for `blocked` for the
-  whole turn, not only before the prompt.
+- **What the send does when one appears anyway.** The pane's place watches for `blocked` for the
+  whole send, not only before the prompt.
   - On a blocked look it reads the screen. A numbered choice with a `Yes` and a `No` row is a
     permission question; anything else blocked is an unknown question. A screen that is neither
     drawn yet nor readable is looked at again on the next poll.
@@ -3419,16 +3372,16 @@ and the supervisor settles it or puts it to the owner through the job service's 
     what is read, both from the question a person is asked and from what tells one question from the
     next, so a question that is only ticking down is the same question on every look.
   - It hands the question to its caller once per question and keeps polling while the caller decides.
-  - **Who is asked is the scope's.** On a role's run the caller is the one that sent the turn over the
-    session contract: the question stands on the session's state, is published as `turn-question`, and
+  - **Who is asked is the scope's.** On a role's run the caller is the one that sent it over the
+    session contract: the question stands on the session's state, is published as `question.created`, and
     is answered through `POST /session/answer` (`docs/api.md`, 「sessions」, 「A question in the middle
-    of a turn」). On a supervisor's turn nothing is put to anybody and the question stands for a person
+    of a send」). On a supervisor's send nothing is put to anybody and the question stands for a person
     in the pane.
   - **Agency judges no question.** Which command a job may run of itself, which question goes to the
     owner, what is recommended and what a question nobody answers settles on are the caller's: a job's
     runner holds the job's places and the owner's chat, and agency holds neither (「A command the runner
-    allows itself」 below). A question the caller has not answered stands as long as the turn goes, until
-    a person answers it in the pane or the turn's clock reaches it.
+    allows itself」 below). A question the caller has not answered stands as long as the send goes, until
+    a person answers it in the pane or the send's clock reaches it.
   - An answer is applied only while the pane still shows the same question; an answer that comes
     back to a different question is not typed into it, and the log says so. Allow moves the cursor
     to `Yes` and presses `enter`. Refuse on a permission question answers `No` with the refusal as the
@@ -3436,20 +3389,19 @@ and the supervisor settles it or puts it to the owner through the job service's 
     command stopped on a confirmation nobody can answer and how to write it safely. Refuse on an unknown
     question presses `esc` and sends the same paragraph as a prompt once the pane is at rest. Leave does
     nothing and the same screen is not asked about again.
-  - **After the keys, the pane-turn place looks whether the question left the screen.** The CLI
+  - **After the keys, the pane's place looks whether the question left the screen.** The CLI
     redraws within a poll or two, so the same question is given five seconds to go. Gone, the log says
     the question closed on its answer. Still there after that, the same answer is typed again and the
     log says the question stood after the keys — never a second question to the caller. After three
     answers the question still stands on, it is left for a person, and the log says that.
-  - **One question is put to the caller once in a turn.** Every answer is kept for the rest of the turn
+  - **One question is put to the caller once in a send.** Every answer is kept for the rest of the send
     against its question, so the same question raised again — the job retrying the same command —
     is answered with the answer already given, and the log says it was.
-  - A pane that stops being blocked before the answer comes — a person answered it in herdr — or a
-    turn that ends first withdraws the question: it leaves the session's state, and an answer to it
+  - A pane that stops being blocked before the answer comes — a person answered it in herdr — or a send that ends first withdraws the question: it leaves the session's state, and an answer to it
     afterwards is refused.
   - Every step is written as a line in the run's log.
 - **How it is seen.** The running report prints a pane whose status is `blocked` as waiting on a
-  confirmation. Marking a job as waiting on one is its consumer's, read from `turn-question` and the
+  confirmation. Marking a job as waiting on one is its consumer's, read from `question.created` and the
   session's state.
 
 ### A command the runner allows itself
@@ -3459,13 +3411,13 @@ check gives up on, such as a `sh -c` script handed to the testbed, and asking th
 costs the owner a message and the job a minute. So a job's runner allows such a command itself, and only
 the rest goes to the owner.
 
-- **Where it is done.** In the job's runner, the caller of the job's turns, which reads the question's
+- **Where it is done.** In the job's runner, the caller of the job's sends, which reads the question's
   `text` against the job's own places — its checkout, its item's scratch folder, the temporary
   directory, the testbed's log folder and program — and against the commands nothing on the machine
   restores after. Agency hands it the question as the screen shows it, the countdown left out, and types
   in the answer it gives; it reads no command and knows no job's places.
 - **What agency keeps of it.** Nothing of its own: an answer the runner gave of itself is applied,
-  checked and logged as any answer is (「A confirmation in the middle of a turn」 above).
+  checked and logged as any answer is (「A confirmation in the middle of a send」 above).
 
 ## What goes where
 
@@ -3486,14 +3438,14 @@ agent's character.
     progress and a resting line between them. Because there is a head pane, the workspace stays even with
     no runs, and because the bot stands every supervisor's head up as it attaches, one that has not run at
     all has one too.
-  - **Every turn of a resident supervisor goes into its head** — a chat round, a keepalive, a fold — and
+  - **Every send of a resident supervisor goes into its head** — a chat round, a keepalive, a fold — and
     **every structured execution of a host agent runs in the agent host and shows in its head** — a
     search's coordinator, one room's sort — so none of them opens a pane.
 - **Every run of a role stands in a workspace of its own,** opened for the run and closed with it
   (`docs/agents.md`, 「A run in a pane of its own」). What its label names is what whoever reads the sidebar is
   looking for.
   - **A run that opens its own pane** is labelled with what the run is, its role and its model.
-  - **A run whose turns go into the place of its own session** is labelled with the job it works: the item it
+  - **A run whose sends go into the place of its own session** is labelled with the job it works: the item it
     works, the seat agent that does its work and the run's own name last (`Job#721 · coder-01 · job-814206`), so a
     person reading the list finds the item first. The item is left out where the job holds none and the agent
     where the job has none yet, and the rest keeps its order; a run that works for
@@ -3517,7 +3469,7 @@ agent's character.
   token disappears after a restart, so a revived workspace is found by label. If the found workspace's label
   differs from the current calling name, the name is fixed.
   - **A home may carry a label to rest on** beside the one it stands under, for an agent whose label
-    says what runs in it rather than what it is. A turn of its resident program renames the workspace,
+    says what runs in it rather than what it is. A send of its resident program renames the workspace,
     its tab and its head pane to the standing label as it stands, and back to the resting label as it
     ends; a revived workspace under either label is found as the agent's.
   - **A copy's agents stand apart from the bot's.** A script pointed at a data root other than the bot's
@@ -3544,8 +3496,7 @@ agent's character.
   the one it made. Both gather on the same one by the same rule.
 - **If the fixed workspace cannot be set up,** a run apart comes up as its own workspace, and runs.
 
-- **A supervisor's rounds, keepalive and folds going into one program is why this shape exists:** its
-  turns follow one another in its one resident program, which a person reads as one continuous
+- **A supervisor's rounds, keepalive and folds going into one program is why this shape exists:** its sends follow one another in its one resident program, which a person reads as one continuous
   conversation. A role's runs share no program, so each is read in its own pane.
 
 ## Asking whether it is alive
@@ -3645,19 +3596,18 @@ pane. So the earlier investigation's conclusion holds under herdr too.
   so `agent.list` answers with an empty array, and `-p` does not read input in a pty at all —
   `Error: Input must be provided either through stdin or as a prompt argument when using --print`. In a pty,
   stdin is a terminal, so print mode judges it has nothing to read.
-- **Words for a surface that takes none mid-turn** stay in the store or the conversation's buffer and are
-  delivered after the turn ends.
+- **Words for a surface that takes none mid-send** stay in the store or the conversation's buffer and are
+  delivered after the send ends.
 
 ## Folding travels with the resident program
 
-- **A supervisor folds inside its own resident program.** The fold is the surface's fold put in as a
-  turn — `/compact` in Claude Code, which writes its compacted marker and keeps the session id
-  (measured) — so the fold stands on the same prefix as every other turn of that supervisor.
-- **A role's session folds inside a run's program,** between turns, once it is past its role's compaction
+- **A supervisor folds inside its own resident program.** The fold is the surface's fold put in as a send — `/compact` in Claude Code, which writes its compacted marker and keeps the session id
+  (measured) — so the fold stands on the same prefix as every other send of that supervisor.
+- **A role's session folds inside a run's program,** between sends, once it is past its role's compaction
   threshold (`docs/sessions.md`, 「Session compaction」), so the fold stands on the prefix its runs stand
   on.
 - **No agent on Claude Code folds outside its program:** the supervisor's fold with no pane to stand in fails
-  as its turn does, and a host agent on another harness folds as that harness does.
+  as its send does, and a host agent on another harness folds as that harness does.
 
 ## The cache prefix
 
@@ -3671,8 +3621,8 @@ enters the prefix.
   prompt: print mode `cache_read_input_tokens` 12518 with `cache_creation_input_tokens` 19793; interactive
   **read 0, create 54741**. Read being 0 is what says the prefix moved, and the interactive prefix being
   larger is because the CLI lays more of its own on interactive.
-- **The move is paid once per session.** A supervisor's turns, pings and folds all stand on the
-  interactive prefix. The chat's session moves once, on its first resident turn, which the fresh-start path
+- **The move is paid once per session.** A supervisor's sends, pings and folds all stand on the
+  interactive prefix. The chat's session moves once, on its first resident send, which the fresh-start path
   treats like any other prefix that changed (`unified-bmo.md`).
 - **The settings file and the slash commands do not move it.** On the chat line's argv, a run with the
   settings file carrying the status line and the hooks read every one of the 14,498 prefix tokens a run
@@ -3688,26 +3638,26 @@ enters the prefix.
   MCP configuration — reads every word after it as another item, so it never ends the line (measured: a
   prompt placed after the allowed tools was read as a tool).
 
-### The keepalive ping goes into the same program as the turns
+### The keepalive ping goes into the same program as the sends
 
 - The ping exists to warm a supervisor's prefix, so it must stand on the supervisor's line. A
-  supervisor's turns go into its resident program, so the ping does too: wait for the program to sit
-  `idle`, put one `«keepalive»` in with the same `agent.prompt` a turn takes its work with, and read the
-  answer from the record. A ping that finds a turn working is skipped: that turn is keeping the prefix
+  supervisor's sends go into its resident program, so the ping does too: wait for the program to sit
+  `idle`, put one `«keepalive»` in with the same `agent.prompt` a send takes its work with, and read the
+  answer from the record. A ping that finds a send working is skipped: that send is keeping the prefix
   warm itself.
   - A ping is known by the mark its run carries, never by its words. agency's own touch is composed by
-    the one window like every turn of the supervisor's, so it carries the room's memories and reference ahead
+    the one window like every send of the supervisor's, so it carries the room's memories and reference ahead
     of the `«keepalive»` line (`bmo-window.md`).
-  - A person attached to herdr sees the ping in the same program as the turns.
-  - The cache the ping reads and writes is the cache the next turn reads. Pinging on another line warms a
-    prefix no turn uses.
+  - A person attached to herdr sees the ping in the same program as the sends.
+  - The cache the ping reads and writes is the cache the next send reads. Pinging on another line warms a
+    prefix no send uses.
 - **A supervisor is pinged in its resident program,** on the providers its row switches warming on for
   (`docs/keepalive-schedule.md`, 「Whose prefix is warmed」). A role's run keeps no program — its pane closes
-  with the run — so the kept session of an agent that keeps its cache warm is pinged by one more turn into
+  with the run — so the kept session of an agent that keeps its cache warm is pinged by one more send into
   that session on its run's own command, in a pane of its own (`docs/keepalive-schedule.md`, 「An agent's
   kept session」); every other kept session is resumed while its cache is still warm and opened afresh once
   it has gone (`docs/sessions.md`, 「A role's session」).
-- **A ping goes out on the login the supervisor's session was opened under,** so the turn after it finds
+- **A ping goes out on the login the supervisor's session was opened under,** so the send after it finds
   the program the ping left standing on the same command (`docs/keepalive-schedule.md`, 「Whether a ping
   goes」).
 - **The `PATH` a run apart is handed is the bot service's, whoever launched it.** It is the launcher's own
@@ -3731,17 +3681,17 @@ enters the prefix.
   session bus of the user's service manager (a `disabled:` bus left out), and the variables the line sets
   for its part (the variable removing git status from the prompt is one), with the agent's place named
   beside them. A program's environment is fixed when it starts, so what belongs to one run is not in it — the run's name, the job runner's marker, whether
-  the run is a middle step of a work order, and every variable under the turn prefix `BMO_TURN_`, where
+  the run is a middle step of a work order, and every variable under the send prefix `BMO_RUN_`, where
   a launch names what else its run is about (the chat names its room and road there,
   `chat-mcp.md`). Every resident surface — Claude's, Codex's and the terminal client's — writes those into the
-  agent's place as it puts the turn in; a surface that runs a fresh program a turn hands them on with
-  the turn as well, while the program that keeps one dsh session across turns reads them from the
+  agent's place as it puts the send in; a surface that runs a fresh program a send hands them on with
+  the send as well, while the program that keeps one dsh session across sends reads them from the
   place. Everything the program runs — its hooks, its status line, the guards in front of a job's
-  shell, the scripts a job calls — reads them there; a person's turn carries none of them. A program
+  shell, the scripts a job calls — reads them there; a person's send carries none of them. A program
   started for one run is therefore the same program every run after it finds. The
   launcher's whole environment is not passed, because if the launcher is inside a Claude session, that
   session's mark variable follows and the CLI turns off record saving. With no record there is nowhere to
-  read the turn. The rest herdr's service lays on from its own environment.
+  read the send. The rest herdr's service lays on from its own environment.
 - **The release a program reads is among them.** `BMO_DEPLOY_DIR` names it, and it is part of the
   program's identity like every `BMO_` variable (「The job's release」).
 - **A token is handed as the file it stands in.** The tokens of agency's own deployment —
@@ -3810,7 +3760,7 @@ enters the prefix.
 - **The pane carries it.** `BMO_DEPLOY_DIR` is a `BMO_` variable, so the pane's program is handed it
   by name with the rest, and the worker's own hooks and the scripts the job calls read the same
   release.
-  - The place's status line and its turn hooks are the exception: they report to the running bot,
+  - The place's status line and its send hooks are the exception: they report to the running bot,
     so they run the verbs' binary under the link.
 - **The bot hands on the release it runs on** to what it stands up itself, a supervisor's program among
   them. A job's run stands its own program on the job's release in a pane of its own.
@@ -3862,7 +3812,7 @@ them run a browser, and whose a place is.
 
 - **The machine, by the node service:** the kernel's pressure, load, memory, swap and the data root's
   disk, every browser main process and every process worth naming, each with the agent its environment
-  names. That is `BMO_TURN_AGENT`, the agent a turn is, which a job's program carries as its worker's name
+  names. That is `BMO_RUN_AGENT`, the agent a send is, which a job's program carries as its worker's name
   and every process under it inherits, a dev server and a typecheck it starts among them; the node
   service reads it as its `scope_variable`, set in its configuration, and with none set no place holds
   anything. Agency asks it for this machine
@@ -3871,18 +3821,18 @@ them run a browser, and whose a place is.
 - **The jobs, by agency:** every job at work on this machine — a job's run open in the executions, and a job
   whose own row stands starting, running or under a review that keeps its checkout, each checkout counted once,
   whose repository's row names no work node. Only a run whose agent names a checkout of this machine is such a
-  run: a run that names its own place — a job's thrown-away turn and its native child, a room's daemon, a role's
-  agent's run — counts nothing, and the job such a turn belongs to is counted once by its own row. A job the
+  run: a run that names its own place — a job's thrown-away send and its native child, a room's daemon, a role's
+  agent's run — counts nothing, and the job such a send belongs to is counted once by its own row. A job the
   queue launched runs as an execution that names no agent, so its own row is what counts it. A job of a
   repository placed on a work node is that node's and is not counted here.
 - **The jobs in progress, by agency:** of the jobs at work, those going on now. A checkout whose open jobs all rest
   is left out: a job held waiting for a road (its hold of kind `road`, as a provider answering 502 leaves it),
-  one held waiting for a seat of its stage's role before that turn goes out (its hold of kind `seat`), one
-  standing under review, one whose turn is its close, and one whose item's close merged its commit. A wait of any
+  one held waiting for a seat of its stage's role before that send goes out (its hold of kind `seat`), one
+  standing under review, one whose send is its close, and one whose item's close merged its commit. A wait of any
   other kind still counts the job. The job-count limit is judged on this count alone.
 - **The jobs with a browser:** those whose place holds a browser in the node service's standing.
 - **Whose a place is:** a place a job's run stands in is that run's, and its job and item are the ones
-  the run's turn named (`docs/api.md`, 「sessions」, a turn's context); any other place is that agent's
+  the run's send named (`docs/api.md`, 「sessions」, a send's context); any other place is that agent's
   own.
 - **A reading that cannot be had holds nothing.** A node service that cannot be asked holds nothing of
   its part and a standing that cannot be read counts no browser; the job count still holds.
@@ -4033,7 +3983,7 @@ them run a browser, and whose a place is.
   seat and that room and not the item, and is kept while the ask is open; agency keeps one row of its outbox per ask,
   under the item and the seat, so an ask taken back lets go its own row and no other notice. The asks a seat puts
   one after another are thus one notice of the room, and the room is woken once for each ask the orderer must answer and
-  no more: where the notice of the seat's earlier ask has still to reach a turn there, the next ask takes that
+  no more: where the notice of the seat's earlier ask has still to reach a send there, the next ask takes that
   notice's place in it, and where the earlier one was carried, the next ask says only the item now asked for and
   what has moved in the standing since it (「The queue's standing, and why each item waits」).
 - **A seat's run of asks stands under the answer already given it.** While the seat works down the queue it holds no
@@ -4047,7 +3997,7 @@ them run a browser, and whose a place is.
 - **An unanswered ask is told again on its own span, and taken back when its item moved.** Where the supervisor has
   not answered, the job service's question wait returns the question to the same supervisor and tells
   `question.due`; the notice is put again only past `ask_again_seconds` (`policy/queue-idle.toml`, ten minutes), in
-  place of the one not yet read, so a supervisor inside one long turn is told once and not every minute. An ask whose
+  place of the one not yet read, so a supervisor inside one long send is told once and not every minute. An ask whose
   item was taken, changed state or was put on hold, or whose seat serves it no longer, is taken back: its
   question is withdrawn, its seat's notice with it, and the seat asks the next item.
 - **`start` is carried out by the agency's queue, on the same pass that reads the job service's events.** The
@@ -4213,7 +4163,7 @@ them run a browser, and whose a place is.
   1. its home node, where it names one, is not heard: no launch goes to a node whose link is down
      (`docs/work-nodes.md`), and a link not heard in the last twenty seconds is down;
   2. its road's provider is switched off by the owner;
-  3. a block stands on its road: a turn's answer said the provider cannot serve the model now, a limit met (a
+  3. a block stands on its road: a send's answer said the provider cannot serve the model now, a limit met (a
      429 among them), a credential or a balance refused, or an outage, until the moment the block opens
      (`docs/provider-order.md`, 「A road that fails」);
   4. on the registry's road (`registered`, `docs/own-llm.md`), its registration is gone, switched off, or holds no
@@ -4240,17 +4190,17 @@ A seat freed by a job of its own that waits is free for one more job and is no i
 「When an agent is busy」). What its own job waits on is said with it, wherever the queue tells the seat, so
 nothing recommends a launch on a seat by leaving out the work that seat holds.
 
-- **What is read.** The job's own row carries the mark of standing in the machine's turn, and which part of that
-  reading holds it is read off this server's watches: its program resting on its own background work, its turn
+- **What is read.** The job's own row carries the resting mark, and which part of that
+  reading holds it is read off this server's watches: its program resting on its own background work, its send
   waiting on shell commands alone, or, where no watch of this process names it (a mark written before this server
-  stood), standing in the machine's turn simply.
+  stood), marked resting simply.
 - **The queue's standing names it under its own heading.** A free agent holding such a job is not listed among
   the idle agents: it stands under its own heading with the job, its item and the words for what it waits on. Its
   row of `queue_reasons` carries that same reason under the code `job-resting` rather than an idle one, so
   `GET /queue/standing` answers the same telling a notice carries. The seat is still counted among those an item
   could start on, and nothing about a launch changes: this is a telling, not a holding back.
 - **A seat's ask says it too.** The ask a free seat files names the jobs of the same repository already running;
-  one of them that stands in the machine's turn is named with what it waits on, so the supervisor answers the ask
+  one of them that stands resting is named with what it waits on, so the supervisor answers the ask
   knowing the seat holds a job resting on a run of its own rather than a seat with nothing going on.
 - **What it does not change.** An idle agent with nothing to take is still told to the owner (below): a seat
   holding a resting job can take an item, so it is never among those. The console's face of the same fact, a job
@@ -4300,7 +4250,7 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
 - **A job already going that meets the ceiling waits, and keeps everything.** It is not failed, not sent back and
   not moved to another model: no wait of its own changes the road it was launched on. Only the owner's word does,
   a supervisor's `move_job` (`docs/api.md`, 「assignments and jobs」), which changes the seat of a stage that is
-  still to run or under way, never the road a turn already went out on. It holds its lease, its
+  still to run or under way, never the road a send already went out on. It holds its lease, its
   checkout, its assignment and its session, and its `heldFor` carries the server's concurrency as its reason; the
   one that has waited longest goes first when a slot frees, and the gateway's own queue keeps the order of the
   requests it holds past the ceiling. Where the engine refuses a call itself, a refusal read as the runs at once
@@ -4356,7 +4306,7 @@ nothing recommends a launch on a seat by leaving out the work that seat holds.
   agency's standing line in every agent's brain (`deploy/brain-holder.toml`) carries the same
   (「A command the round rests on is held to the same clock」). `skills/bmo-agency/SKILL.md` states the same rule
   for whoever reads the supervisor's manual, and is none of what a session is handed (`docs/supervisors.md`,
-  「What a turn is given」).
+  「What a send is given」).
 
 ### The queue's standing, and why each item waits
 
@@ -4453,10 +4403,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     an agent or a role no launch takes, without a candidate, waiting for room, a draft awaiting approval, a wait
     ended, a question past its due time or settled on its recommendation, a deployment started, gone live or that
     did not go live, a registration's or a node's change, the machine's room, and a chat session's absent server.
-    The row stays, with the instruction's id, until the receiver says the instruction was delivered to a turn:
+    The row stays, with the instruction's id, until the receiver says the instruction was delivered to a send:
     the sender asks `GET /instructions/{id}` every `confirm_seconds` (`policy/job-notices.toml`) once the receiver
-    took it, and lets the row go at `delivered`. An instruction the receiver answers 404 for, let go without a
-    turn carrying it, is told again as it was first told, at most `resend_most` times; past that it is said in
+    took it, and lets the row go at `delivered`. An instruction the receiver answers 404 for, let go without a send carrying it, is told again as it was first told, at most `resend_most` times; past that it is said in
     agency's log and let go. One still pending or handed `confirm_most_seconds` after it was first taken, or whose
     state could not be read for that long, is let go, so a room nobody answers keeps no row for good. A row held
     for its delivery is let go as the receiver takes another row's instruction of the same kind in the same room,
@@ -4466,8 +4415,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     settling reply comes; a job's commit waiting for its repository's batch deployment, withdrawn once the
     item no longer waits for it; a seat's ask,
     withdrawn once its supervisor answers or the item leaves the open state; an ended job's item left
-    leased, withdrawn once its lease ends or its commit waits for its deployment; and a job's turn that makes no
-    progress, withdrawn once it makes progress again or its turn ends;
+    leased, withdrawn once its lease ends or its commit waits for its deployment; and a job's send that makes no
+    progress, withdrawn once it makes progress again or its send ends;
   - **standing**, owed for as long as its condition holds, until the orderer acts or the condition ends: told
     again at every start of agency and every `noticeRetellSeconds` (agency's setting, `docs/api.md`, 「settings」) after it was last told, under the same kind, so
     the receiver replaces the copy still pending rather than queueing a second one. This is a check of a job's
@@ -4480,7 +4429,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   and let go once the item, the job or the question has moved on, so neither a restart nor the next pass
   owes a notice twice, and a transition that comes again is owed again. No clock decides whether a
   notice is owed beyond a seat's own ask span (`ask_again_seconds`) and a job's stall span: every other one is keyed by the
-  transition it tells. A job's stall is owed by its turn's own watch, not by the minute pass, and its row is its
+  transition it tells. A job's stall is owed by its send's own watch, not by the minute pass, and its row is its
   mark: one standing for the item is not owed again.
 - **The job service's events.** In the same minute pass agency reads the job service's events as a page
   (`GET /events` with `Accept: application/json`, `kinds` `item.created`, `item.changed`, `item.wait-ended`, `note.created`,
@@ -4496,8 +4445,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   a question past its due time owing its job's `job-review-parked` again where the review had already moved,
   so that notice is told at least once.
   An item's event carries `previousState` and `changedBy`, which are read rather than a snapshot of the item. A
-  `note.created` tells nobody: a note on the item of a job that runs is kept for that job and handed to its
-  turn (「Words for a running job」), since the note's words are for the work, and a note on any other item is
+  `note.created` tells nobody: a note on the item of a job that runs is kept for that job and handed to its send (「Words for a running job」), since the note's words are for the work, and a note on any other item is
   passed over. A note the store would not keep ends the pass there as a notice would, so it is taken again;
   a note taken again is kept once. An `item.created`, and an `item.changed` whose `previousState` is null, tells
   nobody either: the item's title is asked of the gate in a task the pass never waits on
@@ -4535,15 +4483,15 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
 | A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins and again every `waitRetellSeconds` while it waits (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
 | A job that has waited `waitRaiseSeconds` | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
-| A job standing under review with no turn running, owing a turn agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
+| A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
 | A job that has so stood `reviewRaiseSeconds` | the owner's private room, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
 | A job that has so stood `reviewParkSeconds`, its checkout given up and its review parked so it holds no seat (`docs/job-review.md`, 「The checks」) | the orderer | instruction, from the minute pass, once for each wait | `job-review-held:<item>`, `job-review-held:#<item>` |
-| A job's turn first going out, the job moving from `starting` to `running` | the orderer | instruction, as the job runs | `job-started:<item>`, `job-started:#<item>` |
+| A job's send first going out, the job moving from `starting` to `running` | the orderer | instruction, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
-| A job's turn that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the turn's own watch, told once a stall and kept until the turn makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
-| A job's program resting on a background task's notice that never went into a turn of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the turn's own watch, told at the wake and again at the end of the silence past it, kept until the turn ends | `job-woken:<item>`, `job-woken:#<item>` |
-| A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the turn ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
-| A job whose same check failed again past the policy's runs and minutes over checkouts that did not change (「A check run again over a checkout that did not change」) | the orderer | instruction, from the job's checks, standing until a checkout changes, the check passes or the turn ends | `job-looping:<item>`, `job-looping:#<item>` |
+| A job's send that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the send's own watch, told once a stall and kept until the send makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
+| A job's program resting on a background task's notice that never went into a send of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the send's own watch, told at the wake and again at the end of the silence past it, kept until the send ends | `job-woken:<item>`, `job-woken:#<item>` |
+| A background command a job's round rests on whose own log keeps reporting failures while the run goes (「A command the round rests on is held to the same clock」) | the orderer | instruction, from the rest's own watch, told once a command and kept until the send ends | `job-run-failing:<item>:<task>`, `job-run-failing:#<item>` |
+| A job whose same check failed again past the policy's runs and minutes over checkouts that did not change (「A check run again over a checkout that did not change」) | the orderer | instruction, from the job's checks, standing until a checkout changes, the check passes or the send ends | `job-looping:<item>`, `job-looping:#<item>` |
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |
@@ -4673,7 +4621,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   last told and whether it was raised are kept on the job (`docs/store.md`), so a restart tells neither again
   early. A commit waiting for its batch deployment is told again the same way (「The deploy queue is flushed
   every hour」).
-- **A job's start is told to its orderer.** A job whose first turn goes out, moving it from `starting` to
+- **A job's start is told to its orderer.** A job whose first send goes out, moving it from `starting` to
   `running`, is told once as `job-started` with its checkout, its agent, its road and how long it stood
   `starting`.
 - **A registration's and a node's change are told to its owner.** The minute pass reads, for every registration
@@ -4704,7 +4652,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   let go once the lease ends.
 - **The deploy queue is flushed every hour.** A repository's commits waiting for its batch deployment go live
   together once no related work is left, as the supervisor judges, and at the latest at the next flush, which
-  agency starts itself with no supervisor's turn. The flush puts the whole queue live at once: every repository
+  agency starts itself with no supervisor's send. The flush puts the whole queue live at once: every repository
   with a commit waiting, whatever related work is still open and the owner's word on an item never read, since
   a deployment puts the repository's whole main live and carries every commit merged there.
   - **When.** Every `deploy_flush_read_seconds` (`policy/job-notices.toml`) agency reads the clock. A flush is
@@ -4759,7 +4707,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     the later run's own outcome then tells what went live.
   - **The early road stays.** The supervisor still puts a repository live before the flush once no related work
     is left. Two deployments of one repository never run side by side, and one that finds its commit already
-    live when its turn comes ends there, so the flush and the supervisor never put one commit live twice.
+    live when its send comes ends there, so the flush and the supervisor never put one commit live twice.
   - **A repository nothing deploys is told.** A flush that finds commits waiting for a repository no deployment of
     this machine puts live tells the orderer of each waiting item at once: one instruction a room, naming the
     repository, why nothing deploys it and the items with their commits. Nothing deploys it where agency holds
@@ -4838,7 +4786,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   ended and risen again. An alert that ends is not published.
 - **Agency names the job behind each place** and publishes the pressure as its own `machine-pressure`
   (`docs/api.md`, 「Events」): the reading, the memory each place holds with the job's run at work in it
-  and the job and item its turn named, the largest processes with whose each is, and the jobs and the
+  and the job and item its send named, the largest processes with whose each is, and the jobs and the
   jobs with a browser as the room counts them. The consumer that holds the owner's chat tells it to the
   supervisor as a fact.
 - **No job is launched while the disk is under its launch line,** since the room holds it; what to free
@@ -4887,11 +4835,11 @@ row whole. It only reads and changes nothing. The text's headings, labels and fi
   `unit:<unit>`.
 - **The jobs.** Every job the harness handed over that is starting or running: its repository, its role,
   its item, its state, when it started, and its stop, `item:<item>`.
-- **The executions.** Every execution with no end recorded: its line — a chat turn, a runner — what
+- **The executions.** Every execution with no end recorded: its line — a chat send, a runner — what
   it runs under, when it started, and its stop, `execution:<id>`.
 - **herdr.** With one snapshot, per pane the run's name, its label and the agent's status. A pane whose
   agent is blocked is waiting on a confirmation, which is not a failure (「A confirmation in the middle of
-  a turn」 above). A herdr that did not answer is named as unanswered, never shown as holding nothing.
+  a send」 above). A herdr that did not answer is named as unanswered, never shown as holding nothing.
 - **The machine.** One line read afresh: load against threads, available memory and free swap.
 - **It opens the store's database with no version to refuse on,** and refuses with the reason only where it
   cannot reach it.
@@ -4912,17 +4860,17 @@ what the target's kind is, the reach 「Stopping」 above holds.
   own, because a short list read as the whole of what is running is the one way this can mislead.
 - **Called with a target, it stops that one run.** `unit:` for a run in a unit of its own, its cancellation
   written, a pane asked and waited on until its run has ended, and the unit stopped by systemd where it
-  still stands after that; the same word for a turn agency carries, whose run the reading lists while it
-  goes, its cancellation written for the turn to read wherever it stands — waiting for its card or its node,
-  or in its program — and the turn seen gone once agency no longer keeps it in flight (`docs/sessions.md`, 「A
-  restart hands the session over」); `execution:` for a chat turn, the cancellation walked from its record; `item:`
+  still stands after that; the same word for a send agency carries, whose run the reading lists while it
+  goes, its cancellation written for the send to read wherever it stands — waiting for its card or its node,
+  or in its program — and the send seen gone once agency no longer keeps it in flight (`docs/sessions.md`, 「A
+  restart hands the session over」); `execution:` for a chat send, the cancellation walked from its record; `item:`
   for a work order, its job marked stopped and its run stopped, and `--why '<reason>'` because the item
   carries that reason until it is taken up again. A word that is not a target is refused before anything is
   asked.
-- **A chat turn stopped so ends `stopped`, never `failed`.** The cancellation written over the turn's run name
-  ends a turn that had no answer yet as `stopped`, which the ledger closes as such and the caller does not send
-  again. A turn cut by an interrupt, by a card taken from it, by a reset that overtook it or by a guard's cut ends
-  as its own cause says, and a stop on an `execution:` target leaves no mark on the run's name, so that turn ends
+- **A chat send stopped so ends `stopped`, never `failed`.** The cancellation written over the send's run name
+  ends a send that had no answer yet as `stopped`, which the ledger closes as such and the caller does not send
+  again. A send cut by an interrupt, by a card taken from it, by a reset that overtook it or by a guard's cut ends
+  as its own cause says, and a stop on an `execution:` target leaves no mark on the run's name, so that send ends
   as it always did.
 - **`--all` stops every target the reading names**, which is the owner's "stop every agent's running
   work" asked in one call, in the order the reading stands them.
@@ -4943,11 +4891,11 @@ Launch refusal cleanup closes the coordinator job and removes its private prompt
 
 | Entry | Physical model boundary |
 |---|---|
-| Task and co-work coordinator (agency's turn and slot routes) | `bmo-agency job-run`: every run in a pane of its own, a co-work branch's stand-in roads as one run in the host |
+| Task and co-work coordinator (agency's send and slot routes) | `bmo-agency job-run`: every run in a pane of its own, a co-work branch's stand-in roads as one run in the host |
 | Search and browse, including search escalation | Runner → `spawnAgentProcess`; escalation invokes the search launcher again |
-| A role's session compaction | the fold between turns, typed into a run's program |
-| Supervisor keepalive | agency's server's keepalive pass: a turn into the supervisor's resident program |
-| Chat turns and chat compaction | agency's server's conversations: a turn through the supervisor's resident door, or a stand-in road run in the agent's host |
+| A role's session compaction | the fold between sends, typed into a run's program |
+| Supervisor keepalive | agency's server's keepalive pass: a send into the supervisor's resident program |
+| Chat sends and chat compaction | agency's server's conversations: a send through the supervisor's resident door, or a stand-in road run in the agent's host |
 | Runner and briefing coordinators | `launchDetachedExecution`, in the agent's host |
 
 The remaining `systemd-run` constructors are task/co-work coordination, deployment
@@ -4964,7 +4912,7 @@ Physical launches receive fresh UUID tokens. Native identifiers are archived as 
 the parent/provider namespace for record IDs. Model and session associations travel separately from command
 arguments; stateless harnesses keep a null session.
 
-A task unit is its own root; its coordinator unit remains the parent association. Maintenance turns receive separate logical roots. A fallback request carries one root through provider changes and lost-session retries. Counter initialization preserves the highest existing attempt when upgrading older records. Identity fields cannot be reassigned by lifecycle updates.
+A task unit is its own root; its coordinator unit remains the parent association. Maintenance sends receive separate logical roots. A fallback request carries one root through provider changes and lost-session retries. Counter initialization preserves the highest existing attempt when upgrading older records. Identity fields cannot be reassigned by lifecycle updates.
 
 Launch adapters require an installed archive before opening included work. Refusals before prompt delivery are recorded as launch errors. Structured supervisors reject expired grants and unreadable policy archives, publishing a launch outcome without starting a child. Interactive eligibility is checked again immediately before prompt delivery; uncertain delivery remains unknown.
 
@@ -4999,7 +4947,7 @@ Launch adapters require an installed archive before opening included work. Refus
 
 ## The step recall
 
-- **The brain's memories reach a turn step by step.** The submit hook and a hook after every tool call read the
+- **The brain's memories reach a send step by step.** The submit hook and a hook after every tool call read the
   situation the step stands in and call `bmo use bmo/brain_recall` with `step` true under the run's own session
   token, so only the rows the session was not handed yet come back. Where the answer's block is not empty the hook
   hands it to the program as added context under "Memories this step calls up:"; the submit hook joins it to the
@@ -5015,6 +4963,6 @@ Launch adapters require an installed archive before opening included work. Refus
 - **Nothing is asked** for a subagent's call, whose context is its own, for an interrupted call, where the words are
   those the session last asked by, or where the program holds no session token. Words are cut to 4,000 characters,
   a value shaped as a secret written as `[redacted]`.
-- **The step recall never stands in a turn's way:** a brain or a tool host that does not answer within a few
+- **The step recall never stands in a send's way:** a brain or a tool host that does not answer within a few
   seconds hands nothing. A supervisor's `loopRecallOn` switches it off (`docs/supervisors.md`, 「Its settings」):
   the brain's tool then answers an empty block without asking the brain.

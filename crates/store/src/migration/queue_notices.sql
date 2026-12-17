@@ -33,7 +33,7 @@ ALTER TABLE "jobs" ADD COLUMN "wait_since" bigint;
 ALTER TABLE "jobs" ADD COLUMN "wait_told_at" bigint;
 ALTER TABLE "jobs" ADD COLUMN "wait_raised_at" bigint;
 
--- A notice told once, held until the receiver says a turn carried it (docs/agent-control.md, 「An item's change is
+-- A notice told once, held until the receiver says a send carried it (docs/agent-control.md, 「An item's change is
 -- told to its orderer」): whether it is waiting for that, when the receiver first took it and how often it was told
 -- again.
 ALTER TABLE "notices" ADD COLUMN "confirming" boolean NOT NULL DEFAULT false;

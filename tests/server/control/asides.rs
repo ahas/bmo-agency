@@ -1,4 +1,4 @@
-//! Words offered to a run's working turn by a caller outside the front's process, answered by what the run's door
+//! Words offered to a run's working send by a caller outside the front's process, answered by what the run's door
 //! made of them.
 
 use std::time::Duration;
@@ -6,7 +6,7 @@ use std::time::Duration;
 use bmo_agency_client::{AgencyClient, AsideAsk, AsideSaid, ClientFailure};
 
 use agency_server::door::aside;
-use agency_server::door::turn::AsideOutcome;
+use agency_server::door::resident::AsideOutcome;
 
 use crate::support::access::{self, TOKEN};
 use crate::support::scratch::Scratch;

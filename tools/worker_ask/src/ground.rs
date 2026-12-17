@@ -23,7 +23,7 @@ use credential::Credential;
 use serde_json::Value;
 use tool_call::account_service::{AccountService, Mode};
 use tool_call::relations::Relations;
-use tool_call::{Session, Turn};
+use tool_call::{Run, Session};
 
 use crate::unit_credential;
 
@@ -67,7 +67,7 @@ pub enum Reach {
 impl Reach {
   /// The reach of the call the record stands for: the machine whole for a hand acting for no account, for a
   /// run carrying the job runner's marker, and for an account the relations answer `admin` on the platform;
-  /// those folders of its own for every other account, read from the receiver once, for the turn's supervisor.
+  /// those folders of its own for every other account, read from the receiver once, for the send's supervisor.
   /// A variable the record does not name is read from `environment`.
   pub async fn of(session: &Session, environment: &Environment) -> Result<Self, String> {
     if !names_account(session) || stands(session, environment, JOB_VARIABLE) {
@@ -78,9 +78,9 @@ impl Reach {
       return Ok(Self::Machine);
     }
 
-    let agent = turn_agent(session, environment).ok_or_else(|| {
+    let agent = send_agent(session, environment).ok_or_else(|| {
       format!(
-        "{UNKNOWN}: the call acts for an account but names no supervisor's turn, so whose folders are its own \
+        "{UNKNOWN}: the call acts for an account but names no supervisor's send, so whose folders are its own \
          cannot be read"
       )
     })?;
@@ -237,11 +237,11 @@ fn variable(session: &Session, environment: &Environment, name: &str) -> Option<
   held(session.variables.get(name).cloned()).or_else(|| held(environment(name)))
 }
 
-/// The supervisor whose turn the call is made in: the run a resident program's place names, since one record
-/// serves every turn of that program, else the record's variables, else the environment. A person's turn at a
+/// The supervisor whose send the call is made in: the run a resident program's place names, since one record
+/// serves every send of that program, else the record's variables, else the environment. A person's send at a
 /// resident program names none from its place.
-fn turn_agent(session: &Session, environment: &Environment) -> Option<String> {
-  Turn::of(session)
+fn send_agent(session: &Session, environment: &Environment) -> Option<String> {
+  Run::of(session)
     .agent
     .or_else(|| variable(session, environment, tool_call::AGENT_VARIABLE))
 }

@@ -102,10 +102,10 @@ fn bare(_: &str) -> Option<String> {
   None
 }
 
-/// A call acting for its account in a turn of its own, reading the receiver the variables name.
+/// A call acting for its account in a send of its own, reading the receiver the variables name.
 fn call(root: &Path, mut variables: BTreeMap<String, String>) -> Session {
   variables.insert("BMO_DATA_DIR".to_owned(), root.to_string_lossy().into_owned());
-  variables.insert("BMO_TURN_AGENT".to_owned(), "agent-a".to_owned());
+  variables.insert("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned());
 
   Session {
     owner_account: Some("60".to_owned()),
@@ -307,11 +307,11 @@ async fn refused(session: &Session) -> String {
 }
 
 #[tokio::test]
-async fn a_turn_that_names_no_supervisor_is_refused_without_asking() {
+async fn a_send_that_names_no_supervisor_is_refused_without_asking() {
   let ground = Ground::new();
   let (stand, variables) = receiver(ground.answer()).await;
   let mut held = variables;
-  held.remove("BMO_TURN_AGENT");
+  held.remove("BMO_RUN_AGENT");
   held.insert("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()));
   let session = Session {
     owner_account: Some("60".to_owned()),
@@ -326,11 +326,11 @@ async fn a_turn_that_names_no_supervisor_is_refused_without_asking() {
 }
 
 #[tokio::test]
-async fn a_resident_programs_turn_is_read_off_the_run_its_place_names() {
+async fn a_resident_programs_send_is_read_off_the_run_its_place_names() {
   let ground = Ground::new();
   let (stand, mut variables) = receiver(ground.answer()).await;
   variables.insert("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path()));
-  // One record serves every turn of a resident program: it names the place, never the turn's agent.
+  // One record serves every send of a resident program: it names the place, never the send's agent.
   let place = ground.root.path().join("place");
   std::fs::create_dir_all(&place).unwrap();
   let session = Session {
@@ -343,17 +343,17 @@ async fn a_resident_programs_turn_is_read_off_the_run_its_place_names() {
     ..Session::default()
   };
 
-  std::fs::write(place.join("run.json"), json!({ "env": { "BMO_TURN_AGENT": "agent-a" } }).to_string())
+  std::fs::write(place.join("run.json"), json!({ "env": { "BMO_RUN_AGENT": "agent-a" } }).to_string())
     .unwrap();
-  let reached = Reach::of(&session, &bare).await.expect("the place names the turn's supervisor");
+  let reached = Reach::of(&session, &bare).await.expect("the place names the send's supervisor");
 
   assert!(matches!(reached, Reach::Own { .. }), "an account's own folders, not the machine");
   assert_eq!(stand.count(), 1);
 
-  // A person's turn at the program names no supervisor, so nothing is asked of the receiver.
+  // A person's send at the program names no supervisor, so nothing is asked of the receiver.
   std::fs::write(
     place.join("run.json"),
-    json!({ "person": true, "env": { "BMO_TURN_AGENT": "agent-a" } }).to_string(),
+    json!({ "person": true, "env": { "BMO_RUN_AGENT": "agent-a" } }).to_string(),
   )
   .unwrap();
   let why = refused(&session).await;
@@ -406,7 +406,7 @@ async fn the_receiver_is_read_from_the_data_roots_env_file_when_the_call_names_n
     owner_account: Some("60".to_owned()),
     variables: BTreeMap::from([
       ("BMO_DATA_DIR".to_owned(), ground.text(ground.root.path())),
-      ("BMO_TURN_AGENT".to_owned(), "agent-a".to_owned()),
+      ("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned()),
     ]),
     ..Session::default()
   };

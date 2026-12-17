@@ -512,7 +512,7 @@ pub async fn for_job(
   })
 }
 
-/// Where a job's turn goes out on one road its agent holds, a fallback of it, named whole with its effort, thinking
+/// Where a job's send goes out on one road its agent holds, a fallback of it, named whole with its effort, thinking
 /// and advisor (docs/role-agents.md, 「An agent's fallback roads」).
 pub async fn for_job_on(
   ground: &Ground,
@@ -800,8 +800,8 @@ pub async fn gateway_down(ground: &Ground, road: &Road) -> bool {
   }
 }
 
-/// The moment the block a turn's answer wrote on a road opens, where one stands now: the provider answered that
-/// it cannot serve now, and no other reading of the road sees that answer. A road a job's own turn closed is
+/// The moment the block a send's answer wrote on a road opens, where one stands now: the provider answered that
+/// it cannot serve now, and no other reading of the road sees that answer. A road a job's own send closed is
 /// waited for while its block stands, never passed over (docs/provider-order.md, 「A road that fails」).
 pub async fn block_until(ground: &Ground, road: &Road) -> Option<i64> {
   crate::queue::routes::standing_block(&ground.db, &selection_of(road), now_ms())
@@ -865,7 +865,7 @@ impl BlockKind {
 
   /// Whether the kind is a refused credential or balance, or a limit met: met on a person's own source it is
   /// that source's to wait for, and the road stands open for every other run
-  /// (`docs/supply.md`, 「Running out mid-turn」). An outage is the road's whatever pays for the run.
+  /// (`docs/supply.md`, 「Running out mid-send」). An outage is the road's whatever pays for the run.
   pub fn is_credential(self) -> bool {
     matches!(self, Self::Access | Self::Limit { .. })
   }
@@ -906,15 +906,15 @@ impl BlockKind {
   }
 }
 
-/// Why a turn's end says its road stopped answering rather than the work failing, where it does
+/// Why a send's end says its road stopped answering rather than the work failing, where it does
 /// (`docs/provider-order.md`, 「A road that fails」; `docs/cache-fallback.md`, 「Automatic walks only on
 /// providers, in order」): the provider refusing its quota, its window, its balance or its credential, its
 /// last login closing under it, answering with a server error or refusing the connection, or the road
 /// switched off — read off the end's own failure, its engine's error, and its words through the one failure
-/// reading every run asks. A turn that answered, was stopped from outside, or whose request the provider
-/// refused for its shape never says so. `key` names the work the turn went out on, as the failure reading
+/// reading every run asks. A send that answered, was stopped from outside, or whose request the provider
+/// refused for its shape never says so. `key` names the work the send went out on, as the failure reading
 /// says it.
-pub fn stopped_answering(end: &agent_session::TurnEnd, key: &str) -> Option<String> {
+pub fn stopped_answering(end: &agent_session::SendEnd, key: &str) -> Option<String> {
   use agent_session::{AccountFailure, Failure, Outcome};
 
   if matches!(end.outcome, Outcome::Answered | Outcome::Stopped | Outcome::Reprepared) {

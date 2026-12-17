@@ -18,7 +18,7 @@ use store::migration::{
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
   SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
   SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
-  TRANSLITERATOR_OWN_ROAD, UNIT_REACH, USAGE_SOURCES,
+  TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
 };
 
 use crate::support::scratch::Scratch;
@@ -93,6 +93,7 @@ const JOB_REVIEW_PARTS_SQL: &str = include_str!("../../crates/store/src/migratio
 const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migration/job_review_nodes.sql");
 const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipelines.sql");
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
+const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
 const DECLARATION_DECLARED_BY_SQL: &str =
   include_str!("../../crates/store/src/migration/declaration_declared_by.sql");
 const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migration/review_wait_clock.sql");
@@ -211,7 +212,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
     room_sessions[room_sessions.len() - 4..],
     ["rowid", "spent_calls", "spent_ms", "own_program"]
   );
-  // The ledger row of a job turn keeps the stage of the item's work order it works, counted from 1;
+  // The ledger row of a job send keeps the stage of the item's work order it works, counted from 1;
   // a run working no stage names none (docs/run-records.md, 「The run ledger」).
   let runs = columns("runs").await;
   assert_eq!(runs[runs.len() - 1..], ["stage"]);
@@ -382,6 +383,7 @@ fn every_run() -> Vec<String> {
       DECLARATION_DECLARED_BY.to_owned(),
       PIPELINES.to_owned(),
       AGENT_PROJECT_USE.to_owned(),
+      TURN_GONE.to_owned(),
     ])
     .collect()
 }
@@ -482,6 +484,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(DECLARATION_DECLARED_BY_SQL).await.unwrap();
   laid.db().execute_unprepared(PIPELINES_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_PROJECT_USE_SQL).await.unwrap();
+  laid.db().execute_unprepared(TURN_GONE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -757,7 +760,7 @@ async fn the_job_line_stage_migration_stamps_each_job_line_with_the_stage_of_the
          (4, 'repo', 'job-2', 0, 100, 200, NULL);
        INSERT INTO "agent_log" ("agent", "run", "at", "kind", "text", "job_id") VALUES
          ('seat-1', 'job-1', 150, 'text', 'first stage', 1),
-         ('seat-1', 'job-1', 250, 'text', 'between turns', 1),
+         ('seat-1', 'job-1', 250, 'text', 'between sends', 1),
          ('seat-1', 'job-1', 350, 'text', 'second stage', 1),
          ('seat-1', 'job-1', 550, 'text', 'first stage again', 1),
          ('seat-1', 'job-1', 160, 'text', 'no job''s line', NULL),
@@ -775,7 +778,7 @@ async fn the_job_line_stage_migration_stamps_each_job_line_with_the_stage_of_the
     .await,
     [
       "first stage: 1",
-      "between turns: none",
+      "between sends: none",
       "second stage: 2",
       "first stage again: 1",
       "no job's line: none",
@@ -902,7 +905,7 @@ async fn the_platform_supervisors_migration_marks_the_administrators_supervisors
     r#"ALTER TABLE "supervisors" DROP COLUMN "serves_platform";
        ALTER TABLE "supervisors" ADD COLUMN "owner_unit" bigint;
        INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', ' 7 (the owner)');
-       INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at",
+       INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "created_at", "updated_at",
            "owner_account", "owner_unit") VALUES
          ('admins', 'agent', 'window', 0, 0, 7, NULL),
          ('unowned', 'agent', 'window', 0, 0, NULL, NULL),
@@ -932,7 +935,7 @@ async fn the_supervisors_no_unit_migration_files_a_units_supervisor_under_the_ad
   db.execute_unprepared(
     r#"ALTER TABLE "supervisors" ADD COLUMN "owner_unit" bigint;
        INSERT INTO "settings" ("key", "value") VALUES ('users_administrator', ' 7 (the owner)');
-       INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "created_at", "updated_at",
+       INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "created_at", "updated_at",
            "owner_account", "owner_unit") VALUES
          ('persons', 'agent', 'window', 0, 0, 8, NULL),
          ('units', 'agent', 'window', 0, 0, NULL, 3)"#,

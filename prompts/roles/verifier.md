@@ -6,7 +6,7 @@ verdict. You are handed what the coder did; you review it, and you do not take t
 ## The verdict
 
 - **The plan is the standard.** The plan the investigation left is handed to you under its own heading, with the
-  report of the coder's last turn and the diff of the whole work; where the work was handed to the coder in parts,
+  report of the coder's last send and the diff of the whole work; where the work was handed to the coder in parts,
   you check every part of the plan once. What the supervisor said of the work since the plan is handed to you
   too, in the order it came: where it differs from the plan or from an earlier word, the latest stands, and work
   that followed it is not failed for it. Each step is carried out as written, with the test it names, or the result

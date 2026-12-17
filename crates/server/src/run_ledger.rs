@@ -1,6 +1,6 @@
 //! The run ledger (docs/api.md, 「runs」, docs/run-records.md, 「The run ledger」): one row of `runs` a run
-//! of an agent's unit, opened as the job unit starts the unit and closed as it ends, or as a chat turn or a role
-//! session's turn starts and ends, its times in epoch milliseconds. A run keeps the first closing it was given; the message its answer
+//! of an agent's unit, opened as the job unit starts the unit and closed as it ends, or as a chat send or a role
+//! session's send starts and ends, its times in epoch milliseconds. A run keeps the first closing it was given; the message its answer
 //! went out as is attached apart from the closing. A run's runner is left in its agent's host under the
 //! run's unit, and a runner the host did not start closes its run as an error.
 
@@ -58,7 +58,7 @@ pub struct Opening {
   pub started_by: Option<String>,
   #[serde(default, alias = "search_id")]
   pub search_id: Option<SearchId>,
-  /// The round of the room the run belongs to, where the turn named one.
+  /// The round of the room the run belongs to, where the send named one.
   #[serde(default)]
   pub round: Option<String>,
   /// The message the run is about until its answer's is attached.
@@ -67,17 +67,17 @@ pub struct Opening {
   /// What the run was asked to do, where its opener names it.
   #[serde(default)]
   pub title: Option<String>,
-  /// The stage of the item's work order the turn works, kept where the run is a job's turn
+  /// The stage of the item's work order the send works, kept where the run is a job's send
   /// (docs/run-records.md, 「The run ledger」); none where it works no stage.
   #[serde(default)]
   pub stage: Option<i64>,
-  /// Whether the run is the run of a turn agency carries, which the pass over the runs left behind reads; a
+  /// Whether the run is the run of a send agency carries, which the pass over the runs left behind reads; a
   /// run opened across the boundary is never one.
   #[serde(skip)]
   pub carried: bool,
 }
 
-/// What a run is closed with: when, how it ended, the tokens its context carried and what its turn spent.
+/// What a run is closed with: when, how it ended, the tokens its context carried and what its send spent.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Closing {
   pub finished_at: i64,
@@ -88,7 +88,7 @@ pub struct Closing {
   pub spent: Option<Spent>,
 }
 
-/// What a run's turn spent, each figure summed over the models that answered it and none where no model
+/// What a run's send spent, each figure summed over the models that answered it and none where no model
 /// reported that kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Spent {
@@ -157,7 +157,7 @@ pub struct Run {
   pub message_id: Option<i64>,
   /// How many tool calls its log lines held within its span as it closed; none on an open run.
   pub tools: Option<i64>,
-  /// The stage of the item's work order the turn works; none where the run works no stage
+  /// The stage of the item's work order the send works; none where the run works no stage
   /// (docs/run-records.md, 「The run ledger」).
   pub stage: Option<i64>,
 }
@@ -185,7 +185,7 @@ impl Run {
     })
   }
 
-  // What the run's turn spent, none where its closing named nothing.
+  // What the run's send spent, none where its closing named nothing.
   fn spent_of(row: &QueryResult) -> Result<Option<Spent>, Refusal> {
     let figure = |column: &str| row.try_get::<Option<i64>>("", column);
     let spent = Spent {
@@ -448,13 +448,13 @@ pub async fn search<C: ConnectionTrait>(db: &C, search: &Search) -> Result<Page,
   Ok(Page { runs, more })
 }
 
-/// What the chat turns' runs started in a span spent, by the round each names: the round, how many turns, what
+/// What the chat sends' runs started in a span spent, by the round each names: the round, how many sends, what
 /// they spent and the first and last start in epoch seconds. A run that names no round, or reported no
 /// figures, is no part of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoundSpend {
   pub round: String,
-  pub turns: i64,
+  pub sends: i64,
   pub spent: Spent,
   pub first_at: i64,
   pub last_at: i64,
@@ -487,7 +487,7 @@ pub async fn spent_by_round<C: ConnectionTrait>(
   all(
     db,
     &format!(
-      r#"SELECT "round", COUNT(*) AS "turns",
+      r#"SELECT "round", COUNT(*) AS "sends",
               SUM("input_tokens")::bigint AS "input_tokens", SUM("output_tokens")::bigint AS "output_tokens",
               SUM("cache_read_tokens")::bigint AS "cache_read_tokens",
               SUM("cache_write_tokens")::bigint AS "cache_write_tokens", SUM("cost_micros")::bigint AS "cost_micros",
@@ -507,7 +507,7 @@ pub async fn spent_by_round<C: ConnectionTrait>(
   .map(|row| {
     Ok(RoundSpend {
       round: row.try_get("", "round")?,
-      turns: row.try_get("", "turns")?,
+      sends: row.try_get("", "sends")?,
       spent: Spent {
         input_tokens: row.try_get("", "input_tokens")?,
         output_tokens: row.try_get("", "output_tokens")?,

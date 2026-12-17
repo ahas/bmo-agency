@@ -2,7 +2,7 @@
 
 mod account_isolation;
 mod account_mark;
-mod one_road_turn;
+mod one_road_send;
 mod pin_model;
 mod prompt_layers;
 mod relays;
@@ -45,7 +45,7 @@ mod supervisor_homes;
 mod supervisor_limits;
 mod supervisor_prompt_change;
 mod supervisor_windows;
-mod supervisor_turn {
+mod supervisor_run {
   mod going;
   mod guard;
   mod reset;
@@ -102,6 +102,8 @@ mod control {
   mod route_away;
   mod run_launch;
   mod run_reads;
+  mod run_waits;
+  mod send_restart;
   mod service_keys;
   mod session_ops;
   mod session_reset_clean;
@@ -110,12 +112,10 @@ mod control {
   mod supervisor_reset;
   mod supervisor_road;
   mod supervisor_settings;
-  mod supervisor_typed_turn;
+  mod supervisor_typed_line;
   mod supply_choices;
   mod supply_test;
   mod tool_calls;
-  mod turn_restart;
-  mod turn_waits;
   mod unit_ground_routes;
   mod unit_resources;
   mod usage_sources;
@@ -143,6 +143,7 @@ mod door {
   mod program_login;
   mod record;
   mod record_secrets;
+  mod resident;
   mod rest_story;
   mod rollout;
   mod session_digests;
@@ -151,7 +152,6 @@ mod door {
   mod stand;
   mod stop_rest;
   mod tool_clock_notes;
-  mod turn;
   mod written_call;
 }
 mod events;
@@ -166,7 +166,7 @@ mod own_rooms;
 mod job_run {
   mod claude {
     mod failure;
-    mod turn;
+    mod send;
   }
   mod openrouter;
   mod openrouter_tap;
@@ -210,7 +210,6 @@ mod places {
   mod checkouts;
   mod claims;
   mod dev_shares;
-  mod follow;
   mod gate_places;
   mod ground;
   mod handed_tokens;
@@ -222,6 +221,7 @@ mod places {
   mod name_spaces;
   mod nodes;
   mod renames;
+  mod room_title;
   mod workbench;
 }
 mod queue {
@@ -245,6 +245,10 @@ mod run_groups;
 mod run_list;
 mod secret_spaces;
 mod seeds;
+mod send_close;
+mod send_keys;
+mod send_pickup;
+mod send_resume;
 mod session_output;
 mod session_questions;
 mod session_tools;
@@ -252,12 +256,8 @@ mod slot_events;
 mod streaming;
 mod supply;
 mod translate;
-mod turn_close;
-mod turn_files;
-mod turn_keys;
-mod turn_pickup;
-mod turn_resume;
 mod usage_balances;
+mod word_files;
 mod worker_english;
 
 mod run_log {

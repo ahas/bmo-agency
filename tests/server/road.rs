@@ -12,7 +12,7 @@ use agency_server::order::{Entry, Order, least_left, quota, window_left};
 use agency_server::places::Ground;
 use agency_server::repositories::Pin;
 use agency_server::road::*;
-use agent_session::{EngineError, Failure, Outcome, TurnEnd};
+use agent_session::{EngineError, Failure, Outcome, SendEnd};
 use cache_siren::{KeptWindow, Reading, Slot, Window};
 
 use crate::support::grounds::{
@@ -900,11 +900,11 @@ async fn an_agents_road_or_an_item_s_model_that_cannot_answer_waits_and_never_fa
   assert_eq!(own.steps.len(), 1);
 }
 
-// A supervisor's turn goes out on its one road while that road can answer, and on nothing at all once it
+// A supervisor's send goes out on its one road while that road can answer, and on nothing at all once it
 // cannot: no other provider of the deployment is tried in its place (docs/provider-order.md, 「Whether a road can
 // answer」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_supervisor_s_turn_goes_out_on_its_one_road_and_on_no_other_once_it_cannot_answer() {
+async fn a_supervisor_s_send_goes_out_on_its_one_road_and_on_no_other_once_it_cannot_answer() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -924,11 +924,11 @@ async fn a_supervisor_s_turn_goes_out_on_its_one_road_and_on_no_other_once_it_ca
   assert_eq!(order.forced, None);
 
   let ask = Ask::of(Row::Supervisor("one-road"), "chat", &order);
-  let turn = resolve(&ground, &ask).await.unwrap();
+  let send = resolve(&ground, &ask).await.unwrap();
 
-  assert_eq!(taken(&turn), Some(("deepseek".to_owned(), "deepseek-flash".to_owned())), "{turn:?}");
+  assert_eq!(taken(&send), Some(("deepseek".to_owned(), "deepseek-flash".to_owned())), "{send:?}");
 
-  // Its balance spent, the road cannot answer, and nothing stands in: the turn has no road, only the reason.
+  // Its balance spent, the road cannot answer, and nothing stands in: the send has no road, only the reason.
   deepseek_balance(&ground, 0.0).await;
 
   let closed = resolve(&ground, &ask).await.unwrap();
@@ -1462,17 +1462,17 @@ fn a_run_walks_the_open_accounts_of_the_roads_from_the_one_it_goes_out_on() {
   assert_eq!(resting.walked_accounts(), ["login-1", "login-2"]);
 }
 
-// The one reading of a turn's end that says its road stopped answering rather than the work failing, which
-// every turn asks before it leaves a road blocked (docs/provider-order.md, 「A road that fails」).
-fn window_full() -> TurnEnd {
-  TurnEnd {
+// The one reading of a send's end that says its road stopped answering rather than the work failing, which
+// every send asks before it leaves a road blocked (docs/provider-order.md, 「A road that fails」).
+fn window_full() -> SendEnd {
+  SendEnd {
     failure: Some(Failure::Limit {
       resets_at: None,
       account: None,
       silenced: false,
       model: None,
     }),
-    ..TurnEnd::failed("run-1", "the login's window is full", None)
+    ..SendEnd::failed("run-1", "the login's window is full", None)
   }
 }
 
@@ -1480,12 +1480,12 @@ fn window_full() -> TurnEnd {
 fn a_road_stops_answering_on_its_quota_window_balance_or_credential_and_never_on_the_work() {
   assert!(stopped_answering(&window_full(), "run-1").is_some());
   assert!(
-    stopped_answering(&TurnEnd::failed("r", "API Error: 402 insufficient balance", None), "r").is_some()
+    stopped_answering(&SendEnd::failed("r", "API Error: 402 insufficient balance", None), "r").is_some()
   );
-  assert!(stopped_answering(&TurnEnd::failed("r", "Please run /login", None), "r").is_some());
+  assert!(stopped_answering(&SendEnd::failed("r", "Please run /login", None), "r").is_some());
   assert!(
     stopped_answering(
-      &TurnEnd::failed(
+      &SendEnd::failed(
         "r",
         "the engine refused",
         Some(EngineError {
@@ -1496,12 +1496,12 @@ fn a_road_stops_answering_on_its_quota_window_balance_or_credential_and_never_on
     )
     .is_some()
   );
-  assert!(stopped_answering(&TurnEnd::failed("r", "the tests failed", None), "r").is_none());
+  assert!(stopped_answering(&SendEnd::failed("r", "the tests failed", None), "r").is_none());
   assert!(
-    stopped_answering(&TurnEnd::of("r", Outcome::Stopped), "r").is_none(),
+    stopped_answering(&SendEnd::of("r", Outcome::Stopped), "r").is_none(),
     "a stop from outside is the stop"
   );
-  assert!(stopped_answering(&TurnEnd::answered("r", "claude usage limit reached"), "r").is_none());
+  assert!(stopped_answering(&SendEnd::answered("r", "claude usage limit reached"), "r").is_none());
 }
 
 // A failed request the program reported is the provider's where the provider could not answer — a server
@@ -1510,7 +1510,7 @@ fn a_road_stops_answering_on_its_quota_window_balance_or_credential_and_never_on
 #[test]
 fn a_reported_api_failure_says_the_road_stopped_on_a_server_error_and_never_on_the_request_s_shape() {
   let reported = |said: &str, kind: &str| {
-    TurnEnd::failed(
+    SendEnd::failed(
       "r",
       said,
       Some(EngineError {
@@ -1523,12 +1523,12 @@ fn a_reported_api_failure_says_the_road_stopped_on_a_server_error_and_never_on_t
 
   assert!(stopped_answering(&reported(busy, "server_error"), "r").is_some());
   assert!(
-    stopped_answering(&TurnEnd::failed("r", busy, None), "r").is_some(),
+    stopped_answering(&SendEnd::failed("r", busy, None), "r").is_some(),
     "the status alone says it"
   );
   assert!(stopped_answering(&reported(refused, "server_error"), "r").is_some());
   assert!(
-    stopped_answering(&TurnEnd::failed("r", refused, None), "r").is_some(),
+    stopped_answering(&SendEnd::failed("r", refused, None), "r").is_some(),
     "the refusal alone says it"
   );
   assert!(stopped_answering(&reported("API Error: 529 Overloaded", "overloaded"), "r").is_some());
@@ -1541,7 +1541,7 @@ fn a_reported_api_failure_says_the_road_stopped_on_a_server_error_and_never_on_t
     .is_none()
   );
   assert!(
-    stopped_answering(&TurnEnd::failed("r", "API Error: 400 the request is malformed", None), "r")
+    stopped_answering(&SendEnd::failed("r", "API Error: 400 the request is malformed", None), "r")
       .is_none()
   );
   assert!(stopped_answering(&reported("API Error: 413 request too large", "server_error"), "r").is_none());

@@ -1,6 +1,6 @@
-//! A program stood afresh only between its turns (docs/agent-control.md, 「The command is the program's
-//! identity」): a program whose command changed while its record says a turn works is left standing, the
-//! turn asking for it going in as it stands, and its record saying the turn ended lets the next stand
+//! A program stood afresh only between its sends (docs/agent-control.md, 「The command is the program's
+//! identity」): a program whose command changed while its record says a send works is left standing, the
+//! send asking for it going in as it stands, and its record saying the send ended lets the next stand
 //! replace it.
 
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use agency_server::Service;
 use agency_server::config::Config;
-use agency_server::door::inbox::turn_working;
+use agency_server::door::inbox::run_working;
 use agency_server::door::stand::stand_resident;
 use agency_server::lines::place::{Place, Program};
 use agency_server::places::Ground;
@@ -38,7 +38,7 @@ fn program(identity: &str, cwd: &std::path::Path) -> Program {
 }
 
 #[tokio::test]
-async fn a_changed_program_is_not_ended_while_its_record_says_a_turn_works() {
+async fn a_changed_program_is_not_ended_while_its_record_says_a_send_works() {
   let home = tempfile::tempdir().unwrap();
   let variables: HashMap<String, String> = HashMap::new();
   let service = Service::new(
@@ -74,7 +74,7 @@ async fn a_changed_program_is_not_ended_while_its_record_says_a_turn_works() {
     &[json!({ "kind": "start", "id": "t", "name": "a person's line", "typed": true, "at": 1 })],
   );
 
-  assert!(turn_working(&place.path));
+  assert!(run_working(&place.path));
 
   let stood = stand_resident(
     &ground,
@@ -94,7 +94,7 @@ async fn a_changed_program_is_not_ended_while_its_record_says_a_turn_works() {
   assert_eq!(place.program().unwrap().identity, "old", "the working program is left as it stands");
   assert!(ProcessIdentity::of(standing.id() as i32).is_some_and(|alive| alive.alive()));
 
-  // Once its record says the turn ended, the program is between turns and the next stand replaces it.
+  // Once its record says the send ended, the program is between sends and the next stand replaces it.
   record(
     &place,
     &[
@@ -103,7 +103,7 @@ async fn a_changed_program_is_not_ended_while_its_record_says_a_turn_works() {
       json!({ "kind": "end", "id": "t" }),
     ],
   );
-  assert!(!turn_working(&place.path));
+  assert!(!run_working(&place.path));
 
   let _ = standing.kill();
   let _ = standing.wait();

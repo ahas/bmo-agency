@@ -1,12 +1,12 @@
-//! A turn on a road other than Claude Code's own session (docs/cache-fallback.md, 「A supervisor's turn on a road
-//! other than Claude Code」): the chat's turn across rooms on the supervisor's one road, and a job's, a
-//! conversation's and a gate's turn on theirs — Codex on the agent's kept thread, OpenRouter and DeepSeek
+//! A send on a road other than Claude Code's own session (docs/cache-fallback.md, 「A supervisor's send on a road
+//! other than Claude Code」): the chat's send across rooms on the supervisor's one road, and a job's, a
+//! conversation's and a gate's send on theirs — Codex on the agent's kept thread, OpenRouter and DeepSeek
 //! through the terminal client, a registered model's Claude Code on the gateway — as that provider's program standing
-//! in the agent's pane. A road that does not answer fails its turn; no other road stands in.
+//! in the agent's pane. A road that does not answer fails its send; no other road stands in.
 
 use agent_session::GateAsk;
 use harness_providers::Machine;
-use policy::providers::Turns;
+use policy::providers::Sends;
 use policy::providers::registered::REGISTERED;
 
 use crate::Refusal;
@@ -24,33 +24,33 @@ use crate::run_log::RunLog;
 use crate::run_log::lines::Line;
 use crate::session_output::OutputWatch;
 use crate::stand_in::{CLAUDE, Step, held_thinking, listed, step_of};
-use crate::supervisor_turn::run::{NoAnswer, Reply, run_turn};
+use crate::supervisor_run::run::{NoAnswer, Reply, run_send};
 use store::one;
 
 const CODEX: &str = "codex";
 
-// Whether a provider's turns go through its pane program's inbox, as its declaration says.
+// Whether a provider's sends go through its pane program's inbox, as its declaration says.
 pub(crate) fn inbox_declared(provider: &str) -> bool {
   harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
-    .is_some_and(|resident| resident.turns == Turns::Inbox)
+    .is_some_and(|resident| resident.sends == Sends::Inbox)
 }
 
-// Whether a provider's turns are its program's own, read back out of the transcript it keeps under a login of
+// Whether a provider's sends are its program's own, read back out of the transcript it keeps under a login of
 // its own road, as its declaration says: Claude Code's.
 fn login_road_declared(provider: &str) -> bool {
   harness_providers::provider(provider)
     .and_then(|declared| declared.declared().resident.as_ref())
-    .is_some_and(|resident| resident.turns == Turns::Transcript)
+    .is_some_and(|resident| resident.sends == Sends::Transcript)
 }
 
-// Whether a provider's turns are Claude Code on the gateway under a member of its own road. The registry's
+// Whether a provider's sends are Claude Code on the gateway under a member of its own road. The registry's
 // provider is Claude Code too, but its models are registrations, not members.
 pub(crate) fn member_declared(provider: &str) -> bool {
   provider != registry::PROVIDER
     && harness_providers::provider(provider)
       .and_then(|declared| declared.declared().resident.as_ref())
-      .is_some_and(|resident| resident.turns == Turns::Endpoint)
+      .is_some_and(|resident| resident.sends == Sends::Endpoint)
 }
 
 fn failed(why: impl Into<String>) -> NoAnswer {
@@ -61,16 +61,16 @@ fn refusal(why: Refusal) -> NoAnswer {
   failed(why.detail)
 }
 
-// Why a turn stopped from outside before it went out did not go out.
-const STOPPED: &str = "The turn was stopped from outside before it went out.";
+// Why a send stopped from outside before it went out did not go out.
+const STOPPED: &str = "The send was stopped from outside before it went out.";
 
-// Whether the turn was stopped from outside: its interrupt stands a cancellation over its run
+// Whether the send was stopped from outside: its interrupt stands a cancellation over its run
 // (docs/cache-fallback.md, 「Automatic walks only on providers, in order」).
 async fn stopped(ground: &Ground, log: &RunLog) -> bool {
   crate::door::execution::cancelled(&ground.db, &[log.run()]).await.unwrap_or(false)
 }
 
-// A line of the turn's log under the road's own name, saying why it did not answer.
+// A line of the send's log under the road's own name, saying why it did not answer.
 async fn note_failed(ground: &Ground, log: &mut RunLog, step: &Step, why: &str) {
   log
     .write(
@@ -84,13 +84,13 @@ async fn note_failed(ground: &Ground, log: &mut RunLog, step: &Step, why: &str) 
     .await;
 }
 
-/// The turn across rooms on the supervisor's one road (docs/supervisors.md, 「Where a supervisor's turn runs」),
-/// judged as it starts, or on the road `on` names where the caller names one — a turn of the receiver's handoff,
+/// The send across rooms on the supervisor's one road (docs/supervisors.md, 「Where a supervisor's send runs」),
+/// judged as it starts, or on the road `on` names where the caller names one — a send of the receiver's handoff,
 /// on the road the session last answered on: none where the road is Claude Code's, whose own session carries the
-/// turn; the reply where the road's program answered; and a failure saying why where the road cannot take the
-/// turn now or did not answer. Nothing stands in for the road, and a turn stopped from outside does not go out.
+/// send; the reply where the road's program answered; and a failure saying why where the road cannot take the
+/// send now or did not answer. Nothing stands in for the road, and a send stopped from outside does not go out.
 #[allow(clippy::too_many_arguments)]
-pub async fn road_turn(
+pub async fn road_send(
   ground: &Ground,
   log: &mut RunLog,
   run: &ChatRun,
@@ -112,7 +112,7 @@ pub async fn road_turn(
   }
 
   let order = supervisor.order();
-  // A supervisor's turn walks the logins its supply took, its owner's otherwise.
+  // A supervisor's send walks the logins its supply took, its owner's otherwise.
   let ask = road::Ask::of(road::Row::Supervisor(agent), "chat", &order).carrying(crate::supply::carrying(
     crate::supply::chosen_for(&ground.roots.data, agent).as_ref(),
     crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None),
@@ -195,12 +195,12 @@ pub async fn road_step(
   Ok(step)
 }
 
-/// One worker's job turn carried on the road its launch resolved, on the worker line the run composed: the
+/// One worker's job send carried on the road its launch resolved, on the worker line the run composed: the
 /// road's own program standing in the worker's pane, never another provider's — on Claude Code, Claude Code
 /// on a login of its own road (docs/person-nodes.md, 「Which node is a person's」). A role that follows the
 /// supervisor that asks it goes out on the entry of the supervisor its slot names.
 #[allow(clippy::too_many_arguments)]
-pub async fn job_turn_on(
+pub async fn job_send_on(
   ground: &Ground,
   log: &mut RunLog,
   run: &ChatRun,
@@ -234,21 +234,21 @@ pub async fn job_turn_on(
     Ok(reply) => Ok(reply),
     Err(why) => {
       note_failed(ground, log, &step, &why).await;
-      Err(job_turn_failed(ground, taken, why).await)
+      Err(job_send_failed(ground, taken, why).await)
     }
   }
 }
 
-// The engine error a job's turn ends with where the gateway in front of its road cannot serve, which a job's walk
+// The engine error a job's send ends with where the gateway in front of its road cannot serve, which a job's walk
 // reads as its road stopping (`road::stopped_answering`).
 const GATEWAY_CANNOT_SERVE: &str = "server_error";
 
-/// What a job's turn that did not answer on `taken` came to: where the road goes through agency's model gateway and
+/// What a job's send that did not answer on `taken` came to: where the road goes through agency's model gateway and
 /// the gateway cannot serve it now — its connection refused, as while it restarts, or a server error, as while it
 /// has no table yet — the gateway's answer that it cannot serve, which holds the job on its road until the gateway
-/// answers again, as a refused request of the turn's own does (docs/own-llm.md, 「When a registered model does not
+/// answers again, as a refused request of the send's own does (docs/own-llm.md, 「When a registered model does not
 /// answer」); else the failure, `why`, as it stands.
-pub async fn job_turn_failed(ground: &Ground, taken: &road::Road, why: String) -> NoAnswer {
+pub async fn job_send_failed(ground: &Ground, taken: &road::Road, why: String) -> NoAnswer {
   if road::gateway_down(ground, taken).await {
     return NoAnswer::Errored {
       error: why,
@@ -259,12 +259,12 @@ pub async fn job_turn_failed(ground: &Ground, taken: &road::Road, why: String) -
   failed(why)
 }
 
-/// One conversational turn on the provider and model the caller named rather than on the agent's walk:
-/// the chat line's run on that provider's road, the session its last answered turn left resumed where the
-/// road keeps one. The reply's session id is the thread a Codex turn or the session a registered model's
-/// gateway turn continues, which the caller keeps for its next turn.
+/// One conversational send on the provider and model the caller named rather than on the agent's walk:
+/// the chat line's run on that provider's road, the session its last answered send left resumed where the
+/// road keeps one. The reply's session id is the thread a Codex send or the session a registered model's
+/// gateway send continues, which the caller keeps for its next send.
 #[allow(clippy::too_many_arguments)]
-pub async fn turn_on(
+pub async fn send_on(
   ground: &Ground,
   log: &mut RunLog,
   launch: &ChatLaunch<'_>,
@@ -285,10 +285,10 @@ pub async fn turn_on(
   carried_on(ground, log, &run, &step, answers, began, shown).await
 }
 
-/// One gate's turn on the provider its conversation names, on the run the gate composed rather than the chat
+/// One gate's send on the provider its conversation names, on the run the gate composed rather than the chat
 /// line's: its instructions as the whole system prompt, no tools, no MCP server, and the gate's mapping.
 #[allow(clippy::too_many_arguments)]
-pub async fn gate_turn_on(
+pub async fn gate_send_on(
   ground: &Ground,
   log: &mut RunLog,
   run: &ChatRun,
@@ -310,7 +310,7 @@ pub async fn gate_turn_on(
   carried_on(ground, log, run, &step, answers, began, shown).await
 }
 
-/// One turn carried on the road its step names: the program stood in the agent's pane on the step's model,
+/// One send carried on the road its step names: the program stood in the agent's pane on the step's model,
 /// the session the run resumes where its provider keeps one.
 #[allow(clippy::too_many_arguments)]
 async fn carried_on(
@@ -359,7 +359,7 @@ async fn carried_on(
   }
 }
 
-// The step a conversation's turn goes out on: the registration's own settings on the registry's provider,
+// The step a conversation's send goes out on: the registration's own settings on the registry's provider,
 // and the agent's own choice of thinking and effort on every other.
 async fn step_on(
   ground: &Ground,
@@ -388,8 +388,8 @@ async fn step_on(
     .map_err(NoAnswer::Failed)
 }
 
-// One step's turn carried in the agent's pane on the road the door names: its program stood on the step's
-// model and the turn put in, its record fed into the turn's log under the stand-in's name.
+// One step's send carried in the agent's pane on the road the door names: its program stood on the step's
+// model and the send put in, its record fed into the send's log under the stand-in's name.
 #[allow(clippy::too_many_arguments)]
 async fn deliver(
   ground: &Ground,
@@ -411,7 +411,7 @@ async fn deliver(
     _ => None,
   };
 
-  match run_turn(
+  match run_send(
     ground,
     &run.place,
     run.line,
@@ -428,7 +428,7 @@ async fn deliver(
   {
     Ok(reply) => Ok(Ok(reply)),
     Err(NoAnswer::Overtaken) => Err(NoAnswer::Overtaken),
-    // A stop ends the turn, never sends it down the next road.
+    // A stop ends the send, never sends it down the next road.
     Err(NoAnswer::Stopped(why)) => Err(NoAnswer::Stopped(why)),
     // A pane that left the words unsubmitted is no road's failure: the next road would put the same words
     // before a program of its own, on a session of its own, for a dialog somebody left open.
@@ -456,7 +456,7 @@ async fn kept_thread(ground: &Ground, agent: &str, step: &Step) -> Result<Option
   )
 }
 
-// One turn on a provider's inbox road, through the pane program on the dsh session it keeps.
+// One send on a provider's inbox road, through the pane program on the dsh session it keeps.
 #[allow(clippy::too_many_arguments)]
 async fn inbox_road(
   ground: &Ground,
@@ -492,7 +492,7 @@ async fn inbox_road(
   Ok(Ok(reply))
 }
 
-/// The door a turn on a registration goes out through: Claude Code on the gateway under the registration's
+/// The door a send on a registration goes out through: Claude Code on the gateway under the registration's
 /// own home, its address and key the gateway's and its model the registration's name, placed on the node a
 /// new session on it is given.
 pub async fn registered_door(
@@ -510,7 +510,7 @@ pub async fn registered_door(
   })
 }
 
-/// The door a turn on a registration naming a card service goes out through: as `registered_door`, placed
+/// The door a send on a registration naming a card service goes out through: as `registered_door`, placed
 /// on the node of the card its demand was granted and sized to the window the instance there opened.
 pub async fn carded_door(
   ground: &Ground,
@@ -527,7 +527,7 @@ pub async fn carded_door(
   })
 }
 
-// One turn on a registered model's road: Claude Code on the gateway in the agent's pane, the registration
+// One send on a registered model's road: Claude Code on the gateway in the agent's pane, the registration
 // first held to the gateway's list, on a session of its own placed where the registration places it.
 #[allow(clippy::too_many_arguments)]
 async fn registered_road(
@@ -559,8 +559,8 @@ async fn registered_road(
       &opening
     }
   };
-  // A registration whose engine the arbiter stands is asked a card first, which the turn holds until its
-  // end; its turn goes out on the card granted (docs/own-llm.md, 「An engine the arbiter stands」).
+  // A registration whose engine the arbiter stands is asked a card first, which the send holds until its
+  // end; its send goes out on the card granted (docs/own-llm.md, 「An engine the arbiter stands」).
   let card = match registry::registration(&ground.db, &step.model).await.map_err(|why| failed(why.error))? {
     Some(held) => {
       match cards::hold_logged(
@@ -580,7 +580,7 @@ async fn registered_road(
     }
     None => None,
   };
-  let watching = card.as_ref().map(|card| cards::watch_turn(ground, card, log.run()));
+  let watching = card.as_ref().map(|card| cards::watch_run(ground, card, log.run()));
   let outcome = async {
     if let Err(why) = listed(ground, &service, &step.model).await {
       return Ok(Err(why));
@@ -613,9 +613,9 @@ async fn registered_road(
   Ok(Ok(reply))
 }
 
-// A turn on Claude Code's own road in the run's place: Claude Code signed in by the first login the walk offers
-// that runs where the place stands, through its token for the nodes on a node. The turn goes out on that one
-// login, and a turn that fails on it ends failed.
+// A send on Claude Code's own road in the run's place: Claude Code signed in by the first login the walk offers
+// that runs where the place stands, through its token for the nodes on a node. The send goes out on that one
+// login, and a send that fails on it ends failed.
 async fn claude_road(
   ground: &Ground,
   machine: &Machine,
@@ -642,7 +642,7 @@ async fn claude_road(
   Ok(Ok(reply))
 }
 
-// A turn on a member of a provider's own road: Claude Code on the gateway, its home, window and wait the
+// A send on a member of a provider's own road: Claude Code on the gateway, its home, window and wait the
 // member's, and its session the one the run resumes where one stands.
 #[allow(clippy::too_many_arguments)]
 async fn member_road(

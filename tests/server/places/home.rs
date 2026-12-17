@@ -1,7 +1,7 @@
 //! An agent's home in herdr: what a pane's command line says stands in it, and a title kept to its width.
 
 use agency_server::places::home::{
-  dev_tab_label, dev_worker, head_agent, keeps_standing, runs_pane_head, short_title, standing_command,
+  dev_tab_label, dev_worker, head_agent, keeps_standing, runs_pane_head, short_title,
 };
 use policy::place_words::PLACE_WORDS;
 
@@ -26,7 +26,7 @@ fn a_panes_command_says_what_stands_in_it() {
   assert_eq!(head_agent(&head), Some("worker"));
   assert!(runs_pane_head(&head) && !runs_pane_head(&bun_head));
   assert_eq!(dev_worker(&dev), Some("worker"));
-  assert!(keeps_standing(&dev) && keeps_standing(&standing_command("follow", &line(&["x"]))));
+  assert!(keeps_standing(&dev));
   assert!(!keeps_standing(&line(&["zsh"])));
 }
 

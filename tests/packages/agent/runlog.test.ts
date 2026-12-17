@@ -52,7 +52,7 @@ function stream(events: unknown[]): string {
 
 const encoder = new TextEncoder();
 
-const turn: unknown[] = [
+const send: unknown[] = [
   { type: "system", subtype: "init", model: "claude-opus-5", tools: ["Bash", "Read"] },
   { type: "assistant", message: { content: [{ type: "thinking", thinking: "where to start" }, { type: "text", text: "let me look" }] } },
   { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "ls" } }] } },
@@ -62,11 +62,11 @@ const turn: unknown[] = [
 
 describe("what one event of a stream leaves in the log", () => {
   test("a text, a thinking and a tool call are three lines of their own", () => {
-    expect(runLogLines(turn[1])).toEqual([
+    expect(runLogLines(send[1])).toEqual([
       { kind: "thinking", text: "where to start", parent: null, sourceBlock: 0, sourceId: null },
       { kind: "text", text: "let me look", parent: null, sourceBlock: 1, sourceId: null },
     ]);
-    expect(runLogLines(turn[2])).toEqual([
+    expect(runLogLines(send[2])).toEqual([
       {
         kind: "tool",
         name: "Bash",
@@ -79,8 +79,8 @@ describe("what one event of a stream leaves in the log", () => {
         upstreamTruncated: false,
       },
     ]);
-    expect(runLogLines(turn[0])[0]).toEqual({ kind: "start", text: "claude-opus-5 · tools: Bash, Read", parent: null });
-    expect(runLogLines(turn[4])[0]?.kind).toBe("end");
+    expect(runLogLines(send[0])[0]).toEqual({ kind: "start", text: "claude-opus-5 · tools: Bash, Read", parent: null });
+    expect(runLogLines(send[4])[0]?.kind).toBe("end");
   });
 
   test("a thinking block with nothing in it is no line at all", () => {
@@ -95,8 +95,8 @@ describe("what one event of a stream leaves in the log", () => {
   });
 
   test("a tool result finds the call it answers through its ref", () => {
-    const call = runLogLines(turn[2])[0];
-    const result = runLogLines(turn[3])[0];
+    const call = runLogLines(send[2])[0];
+    const result = runLogLines(send[3])[0];
 
     expect(result?.kind).toBe("tool-result");
     expect(result?.ref).toBe(call?.ref ?? "");
@@ -168,7 +168,7 @@ describe("the writer", () => {
     const log = new RunLog({ archive, agent: "worker", run: UNIT, chatId: ROOM_ID });
 
     // The run is still going: no end frame has been read and nothing has been closed.
-    await log.feed(encoder.encode(stream(turn.slice(0, 3))));
+    await log.feed(encoder.encode(stream(send.slice(0, 3))));
 
     expect((await rows()).map((row) => row.kind)).toEqual(["start", "thinking", "text", "tool"]);
     expect((await rows())[0]).toMatchObject({ agent: "worker", run: UNIT, chat_id: ROOM_ID, truncated: 0 });
@@ -181,7 +181,7 @@ describe("the writer", () => {
     const seen: string[] = [];
     const letGo = log.watch((line) => void seen.push(line.kind));
 
-    await log.feed(encoder.encode(stream(turn.slice(0, 3))));
+    await log.feed(encoder.encode(stream(send.slice(0, 3))));
     letGo();
     await log.write({ kind: "note", text: "after" });
 
@@ -190,7 +190,7 @@ describe("the writer", () => {
 
   test("a stream cut in the middle of a line loses nothing", async () => {
     const whole = await logArchive();
-    const text = stream(turn);
+    const text = stream(send);
     const at = Math.floor(text.length / 2);
 
     await new RunLog({ archive: whole.archive, agent: "search", run: "bmo-search-1", chatId: ROOM_ID }).feed(encoder.encode(text));
@@ -261,24 +261,24 @@ describe("the writer", () => {
       new RunLog({ archive, agent: "bmo", run, chatId: 7, keepsLaunch: true }).launched({ systemPromptPath, prompt });
 
     writeFileSync(systemPromptPath, "version one\n");
-    await launch("chat:7:1", "first turn");
-    await launch("chat:7:2", "second turn");
+    await launch("chat:7:1", "first send");
+    await launch("chat:7:2", "second send");
     writeFileSync(systemPromptPath, "version two\n");
-    await launch("chat:8:3", "third turn");
+    await launch("chat:8:3", "third send");
 
     expect((await rows()).map((row) => [row.run, row.name, row.text])).toEqual([
       ["chat:7:1", systemPromptLine, "version one\n"],
-      ["chat:7:1", null, "first turn"],
-      ["chat:7:2", null, "second turn"],
+      ["chat:7:1", null, "first send"],
+      ["chat:7:2", null, "second send"],
       ["chat:8:3", systemPromptLine, "version two\n"],
-      ["chat:8:3", null, "third turn"],
+      ["chat:8:3", null, "third send"],
     ]);
 
     // A log that does not keep its launch is handed the same run and writes nothing of it.
     await new RunLog({ archive, agent: "classifier", run: "gate:1", chatId: 7 }).launched({ systemPromptPath, prompt: "a gate" });
-    await new RunLog({ archive, agent: "bmo", run: "chat:7:4", chatId: 7, keepsLaunch: true }).launched({ systemPromptPath: null, prompt: "fourth turn" });
+    await new RunLog({ archive, agent: "bmo", run: "chat:7:4", chatId: 7, keepsLaunch: true }).launched({ systemPromptPath: null, prompt: "fourth send" });
 
-    expect((await rows()).slice(5).map((row) => [row.agent, row.name, row.text])).toEqual([["bmo", null, "fourth turn"]]);
+    expect((await rows()).slice(5).map((row) => [row.agent, row.name, row.text])).toEqual([["bmo", null, "fourth send"]]);
   });
 
   test("a worker job keeps complete lazy detail and ordered provider evidence beside its preview", async () => {
@@ -442,7 +442,7 @@ describe("what the log keeps", () => {
 
     await chat.write({ kind: "end", text: "the end" });
 
-    // Twenty-seven characters hold the run's end and its two newest turns; the newest system line
+    // Twenty-seven characters hold the run's end and its two newest sends; the newest system line
     // stays past the bound, and a job's line is not counted or taken.
     await archive.runs().pruneAgentLog({ agent: "bmo", keep: 100, maxBytes: 27, before: 0 });
 
@@ -481,9 +481,9 @@ describe("what the log keeps", () => {
     const busy = new RunLog({ archive, agent: "bmo", run: "chat:8:1001:2", chatId: 8, keepsLaunch: true });
 
     await going.write({ kind: "start", text: "the opening line" });
-    await going.write({ kind: "prompt", text: "what this turn was given" });
+    await going.write({ kind: "prompt", text: "what this send was given" });
 
-    // The other room answers four times over while the first turn waits on a tool of its own.
+    // The other room answers four times over while the first send waits on a tool of its own.
     for (const number of [1, 2, 3, 4]) {
       await busy.write({ kind: "text", text: `next door ${number}` });
       await busy.write({ kind: "end", text: `next door end ${number}` });
@@ -492,8 +492,8 @@ describe("what the log keeps", () => {
     // Twenty characters hold the other room's newest end and nothing before it.
     await archive.runs().pruneAgentLog({ agent: "bmo", keep: 2, maxBytes: 20, before: 0 });
 
-    // The waiting turn is read from its start, and the rooms that ended lost all but their newest.
-    expect((await rows()).map((row) => row.text)).toEqual(["the opening line", "what this turn was given", "next door end 4"]);
+    // The waiting send is read from its start, and the rooms that ended lost all but their newest.
+    expect((await rows()).map((row) => row.text)).toEqual(["the opening line", "what this send was given", "next door end 4"]);
 
     // And once it ends, the budget reaches it like any other run.
     await going.write({ kind: "end", text: "the end" });
@@ -526,7 +526,7 @@ describe("provider-specific worker messages", () => {
     expect(runLogLines({ type: "item.started", item }, "codex")[0]).toMatchObject({ kind: "tool", name: "Bash", ref: "cmd-1" });
     expect(runLogLines({ type: "item.completed", item }, "codex")[0]).toMatchObject({ kind: "tool-result", ref: "cmd-1", text: "passed" });
     expect(runLogLines({ type: "item.updated", item: { type: "agent_message", text: "partial" } }, "codex")).toEqual([]);
-    expect(runLogLines(turn[1], "codex")).toEqual([]);
+    expect(runLogLines(send[1], "codex")).toEqual([]);
     expect(runLogLines({ type: "item.completed", item: { id: "reason-1", type: "reasoning", text: "reviewing" } }, "codex")[0])
       .toMatchObject({ kind: "thinking", text: "reviewing", sourceId: "reason-1" });
   });
@@ -645,12 +645,12 @@ describe("what a line may not carry", () => {
   });
 });
 
-describe("what the turn was handed", () => {
+describe("what the send was handed", () => {
   test("stands as its own lines after the prompt, in the order it entered it", async () => {
     const { archive, rows } = await logArchive();
     const log = new RunLog({ archive, agent: "bmo", run: "chat:7:1000:1", chatId: 7, keepsLaunch: true });
 
-    await log.launched({ systemPromptPath: null, prompt: "this turn" }, [
+    await log.launched({ systemPromptPath: null, prompt: "this send" }, [
       { source: "room", text: "chat 7" },
       { source: "memory", text: "memories/7" },
       { source: "person", text: "people/42/sheet.md" },
@@ -661,7 +661,7 @@ describe("what the turn was handed", () => {
     ]);
 
     expect((await rows()).map((row) => [row.kind, row.name, row.text])).toEqual([
-      ["prompt", null, "this turn"],
+      ["prompt", null, "this send"],
       ["context", "room", "chat 7"],
       ["context", "memory", "memories/7"],
       ["context", "person", "people/42/sheet.md"],

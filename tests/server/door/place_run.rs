@@ -11,7 +11,7 @@ fn place() -> tempfile::TempDir {
 }
 
 #[test]
-fn a_run_begun_is_ended_once_and_a_person_s_turn_is_never_marked_handed() {
+fn a_run_begun_is_ended_once_and_a_person_s_send_is_never_marked_handed() {
   let dir = place();
 
   begin_run(
@@ -47,7 +47,7 @@ fn a_run_begun_is_ended_once_and_a_person_s_turn_is_never_marked_handed() {
 }
 
 #[test]
-fn a_failed_request_s_end_closes_the_run_and_is_the_latest_turn_s_until_a_prompt_or_a_stop_follows() {
+fn a_failed_request_s_end_closes_the_run_and_is_the_latest_send_s_until_a_prompt_or_a_stop_follows() {
   let dir = place();
   let failed = serde_json::json!({
     "hook_event_name": "StopFailure",
@@ -55,13 +55,13 @@ fn a_failed_request_s_end_closes_the_run_and_is_the_latest_turn_s_until_a_prompt
     "last_assistant_message": "API Error: 503 card busy",
   });
 
-  begin_run(dir.path(), "chat-1", "a turn", 10, BTreeMap::new()).unwrap();
+  begin_run(dir.path(), "chat-1", "a send", 10, BTreeMap::new()).unwrap();
   record_call(dir.path(), "submit", &Value::Null, 11, false, None).unwrap();
   record_call(dir.path(), FAILURE_KIND, &failed, 12, false, None).unwrap();
 
   assert_eq!(read_run(dir.path()).unwrap().ended_at, Some(12));
 
-  let failure = latest_failure(dir.path(), 10).expect("the turn's failure");
+  let failure = latest_failure(dir.path(), 10).expect("the send's failure");
 
   assert_eq!(
     failure.failure(),
@@ -70,7 +70,7 @@ fn a_failed_request_s_end_closes_the_run_and_is_the_latest_turn_s_until_a_prompt
   // Since a moment after it, there is none.
   assert!(latest_failure(dir.path(), 13).is_none());
 
-  // A prompt after it is a turn the failure is not.
+  // A prompt after it is a send the failure is not.
   record_call(dir.path(), "submit", &Value::Null, 14, false, None).unwrap();
   assert!(latest_failure(dir.path(), 10).is_none());
 
@@ -85,9 +85,9 @@ fn a_failed_request_s_end_closes_the_run_and_is_the_latest_turn_s_until_a_prompt
 }
 
 // A background task's notice the program handed itself is its own bookkeeping, not a word said to the
-// turn: the failure its turn ended on stands under it, and the notice opens no turn of anyone's.
+// send: the failure its send ended on stands under it, and the notice opens no send of anyone's.
 #[test]
-fn a_notice_after_a_failure_hides_it_neither_and_opens_no_turn() {
+fn a_notice_after_a_failure_hides_it_neither_and_opens_no_send() {
   let dir = place();
   let failed = serde_json::json!({
     "hook_event_name": "StopFailure",
@@ -103,14 +103,14 @@ fn a_notice_after_a_failure_hides_it_neither_and_opens_no_turn() {
   record_call(dir.path(), FAILURE_KIND, &failed, 12, false, None).unwrap();
   record_call(dir.path(), "submit", &notice, 13, false, None).unwrap();
 
-  let failure = latest_failure(dir.path(), 10).expect("the notice leaves the failure the latest turn's");
+  let failure = latest_failure(dir.path(), 10).expect("the notice leaves the failure the latest send's");
 
   assert_eq!(failure.kind, FAILURE_KIND);
   assert_eq!(failure.failure().1, Some("rate_limit".to_owned()));
   // The notice closed nothing and opened nothing: the run stands as the failure left it.
   let run = read_run(dir.path()).unwrap();
 
-  assert!(!run.person, "a notice is no person's turn");
+  assert!(!run.person, "a notice is no person's send");
   assert_eq!(run.ended_at, Some(12), "the failure closed the run and the notice reopened nothing");
 
   // The call itself is kept: the record says the notice went in, whatever the run does.
@@ -119,7 +119,7 @@ fn a_notice_after_a_failure_hides_it_neither_and_opens_no_turn() {
     "the notice's submit stands in the record"
   );
 
-  // A word of the conversation after it is a turn of its own: the failure is no longer the latest turn's.
+  // A word of the conversation after it is a send of its own: the failure is no longer the latest send's.
   record_call(
     dir.path(),
     "submit",
@@ -160,7 +160,7 @@ fn a_failure_ends_the_holds_count_as_a_stop_does() {
   record_call(dir.path(), "held", &Value::Null, 12, false, None).unwrap();
   assert_eq!(open_hold(dir.path(), STOP_HOLDS).unwrap().held, 2);
 
-  // Kept open, as a round still owing a turn keeps it, so the holds are read again.
+  // Kept open, as a round still owing a send keeps it, so the holds are read again.
   record_call(dir.path(), FAILURE_KIND, &Value::Null, 13, true, None).unwrap();
   assert_eq!(read_run(dir.path()).unwrap().ended_at, None);
   assert_eq!(open_hold(dir.path(), STOP_HOLDS).unwrap().held, 0);
@@ -210,7 +210,7 @@ fn the_status_line_names_the_run_going_and_when_it_started_on_seouls_clock() {
 }
 
 #[test]
-fn the_readings_around_a_turn_are_the_session_s_own_and_never_the_one_stamped_at_its_end() {
+fn the_readings_around_a_send_are_the_session_s_own_and_never_the_one_stamped_at_its_end() {
   let reading = |at: i64, session: &str, total: f64| StatusRecord {
     at,
     payload: serde_json::json!({ "session_id": session, "cost": { "total_cost_usd": total } }),
@@ -336,7 +336,7 @@ fn a_reading_since_a_moment_goes_back_a_crossing_s_while_and_no_further() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_reading_before_a_turn_is_found_however_far_back_and_the_one_after_as_it_arrives() {
+async fn the_reading_before_a_send_is_found_however_far_back_and_the_one_after_as_it_arrives() {
   let dir = place();
   let path = status_file(dir.path());
   let (started_at, ended_at) = (10_000_000, 10_000_100);
@@ -358,7 +358,7 @@ async fn the_reading_before_a_turn_is_found_however_far_back_and_the_one_after_a
       append_lines(&path, &[reading(ended_at + 800, "other", 8), after]);
     })
   };
-  let around = status_after_turn(
+  let around = status_after_send(
     dir.path(),
     started_at,
     ended_at,
@@ -379,9 +379,9 @@ async fn the_reading_before_a_turn_is_found_however_far_back_and_the_one_after_a
 }
 
 // A program standing on a node answers its status line through the home bridge, and a call made while the node's
-// link was being made again never reaches the place: the turn the record closed is not held on it.
+// link was being made again never reaches the place: the send the record closed is not held on it.
 #[tokio::test(start_paused = true)]
-async fn a_reading_that_never_follows_a_turn_s_end_is_given_up_at_the_bound_with_the_program_alive() {
+async fn a_reading_that_never_follows_a_send_s_end_is_given_up_at_the_bound_with_the_program_alive() {
   let dir = place();
   let (started_at, ended_at) = (10_000_000, 10_000_100);
   let reading = |at: i64, total: i64| serde_json::json!({ "at": at, "payload": { "session_id": "s", "cost": { "total_cost_usd": total } } });
@@ -389,7 +389,7 @@ async fn a_reading_that_never_follows_a_turn_s_end_is_given_up_at_the_bound_with
   write_lines(&status_file(dir.path()), &[reading(started_at - 10, 1), reading(started_at + 50, 2)]);
 
   let began = tokio::time::Instant::now();
-  let around = status_after_turn(
+  let around = status_after_send(
     dir.path(),
     started_at,
     ended_at,
@@ -403,7 +403,7 @@ async fn a_reading_that_never_follows_a_turn_s_end_is_given_up_at_the_bound_with
   .expect("no stop stood over the run");
 
   assert_eq!(around.before.map(|before| before["cost"]["total_cost_usd"].clone()), Some(1.into()));
-  assert_eq!(around.after, None, "no reading followed the turn's end");
+  assert_eq!(around.after, None, "no reading followed the send's end");
   assert_eq!(
     began.elapsed(),
     Duration::from_secs(10),
@@ -412,11 +412,11 @@ async fn a_reading_that_never_follows_a_turn_s_end_is_given_up_at_the_bound_with
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_stop_ends_the_wait_for_the_reading_after_a_turn_whatever_the_program_does() {
+async fn a_stop_ends_the_wait_for_the_reading_after_a_send_whatever_the_program_does() {
   let dir = place();
   let stopped = std::sync::atomic::AtomicBool::new(false);
   let began = tokio::time::Instant::now();
-  let waited = status_after_turn(
+  let waited = status_after_send(
     dir.path(),
     10_000_000,
     10_000_100,
@@ -434,7 +434,7 @@ async fn a_stop_ends_the_wait_for_the_reading_after_a_turn_whatever_the_program_
   )
   .await;
 
-  assert_eq!(waited, None, "a stop ends the wait and the turn ends stopped");
+  assert_eq!(waited, None, "a stop ends the wait and the send ends stopped");
   assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
   assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
 }
@@ -444,10 +444,10 @@ fn the_run_s_variables_go_into_the_place_and_the_program_s_environment_keeps_non
   let env = BTreeMap::from([
     ("PATH".to_owned(), "/bin".to_owned()),
     ("BMO_RUN_NAME".to_owned(), "r".to_owned()),
-    ("BMO_TURN_ROOM".to_owned(), "1".to_owned()),
+    ("BMO_RUN_ROOM".to_owned(), "1".to_owned()),
   ]);
 
-  assert_eq!(run_variables(&env).keys().collect::<Vec<_>>(), ["BMO_RUN_NAME", "BMO_TURN_ROOM"]);
+  assert_eq!(run_variables(&env).keys().collect::<Vec<_>>(), ["BMO_RUN_NAME", "BMO_RUN_ROOM"]);
   assert_eq!(
     resident_environment(&env, Path::new("/p")),
     BTreeMap::from([("PATH".to_owned(), "/bin".to_owned()), (PLACE_VARIABLE.to_owned(), "/p".to_owned())])
@@ -462,8 +462,8 @@ fn ended_record() -> Vec<Value> {
   ]
 }
 
-/// the foreground rests, whatever the screen reads, once the place's last call bounding a turn is a stop stamped
-/// since the moment asked and the record ends on a turn's end; a submit after it, or a stop before that moment,
+/// the foreground rests, whatever the screen reads, once the place's last call bounding a send is a stop stamped
+/// since the moment asked and the record ends on a send's end; a submit after it, or a stop before that moment,
 /// is not rest
 #[test]
 fn the_foreground_rests_on_a_stop_since_the_prompt_and_a_record_ended() {
@@ -472,7 +472,7 @@ fn the_foreground_rests_on_a_stop_since_the_prompt_and_a_record_ended() {
     serde_json::json!({ "background_tasks": [{ "id": "a60", "type": "subagent", "status": "running" }] });
 
   record_call(dir.path(), "submit", &Value::Null, 10, false, None).unwrap();
-  assert!(!foreground_rests(dir.path(), &ended_record(), 0), "a turn going");
+  assert!(!foreground_rests(dir.path(), &ended_record(), 0), "a send going");
 
   record_call(dir.path(), "stop", &running, 20, false, None).unwrap();
   assert!(foreground_rests(dir.path(), &ended_record(), 15));
@@ -480,7 +480,7 @@ fn the_foreground_rests_on_a_stop_since_the_prompt_and_a_record_ended() {
   assert!(!foreground_rests(dir.path(), &ended_record()[..2], 15), "a record still writing");
 
   record_call(dir.path(), "submit", &Value::Null, 30, false, None).unwrap();
-  assert!(!foreground_rests(dir.path(), &ended_record(), 15), "a turn going again");
+  assert!(!foreground_rests(dir.path(), &ended_record(), 15), "a send going again");
 }
 
 /// the tasks a stop ends are those the last stop named running that nothing in the background record ended since,
@@ -505,46 +505,46 @@ fn a_stop_ends_what_the_last_stop_named_running_and_nothing_since_ended() {
 }
 
 #[test]
-fn a_typed_turn_is_read_only_while_a_typed_line_opened_it_and_it_has_not_ended() {
+fn a_typed_line_is_read_only_while_a_typed_line_opened_it_and_it_has_not_ended() {
   let submit = |prompt: &str| serde_json::json!({ "prompt": prompt, "session_id": "s" });
   let dir = place();
 
-  // A line typed while no run of the bot's stands opens a person's turn the read answers until it ends.
+  // A line typed while no run of the bot's stands opens a person's send the read answers until it ends.
   record_call(dir.path(), "submit", &submit("read my mail"), 10, false, None).unwrap();
-  assert_eq!(typed_turn(dir.path()), Some(10));
+  assert_eq!(typed_line(dir.path()), Some(10));
   record_call(dir.path(), "stop", &Value::Null, 11, false, None).unwrap();
-  assert_eq!(typed_turn(dir.path()), None);
+  assert_eq!(typed_line(dir.path()), None);
 
-  // A slash command opens a person's turn in the record but no typed one; a background task's notice opens
+  // A slash command opens a person's send in the record but no typed one; a background task's notice opens
   // neither, and leaves the ended run as it stands.
   record_call(dir.path(), "submit", &submit("/compact"), 20, false, None).unwrap();
   assert_eq!(read_run(dir.path()).map(|run| run.person), Some(true));
-  assert_eq!(typed_turn(dir.path()), None);
+  assert_eq!(typed_line(dir.path()), None);
   record_call(dir.path(), "stop", &Value::Null, 21, false, None).unwrap();
   record_call(dir.path(), "submit", &submit("<task-notification> done"), 30, false, None).unwrap();
   assert_eq!(
     read_run(dir.path()).map(|run| (run.person, run.ended_at)),
     Some((true, Some(21))),
-    "the notice opened no turn of anyone's"
+    "the notice opened no send of anyone's"
   );
-  assert_eq!(typed_turn(dir.path()), None);
+  assert_eq!(typed_line(dir.path()), None);
   record_call(dir.path(), "stop", &Value::Null, 31, false, None).unwrap();
 
-  // The bot's turn, and a word of the bot's that lands after its turn ended, are never a person's.
+  // The bot's send, and a word of the bot's that lands after its send ended, are never a person's.
   begin_run(dir.path(), "chat-1", "a round", 40, BTreeMap::new()).unwrap();
   record_call(dir.path(), "submit", &submit("the round"), 41, false, None).unwrap();
-  assert_eq!(typed_turn(dir.path()), None);
+  assert_eq!(typed_line(dir.path()), None);
   record_call(dir.path(), "stop", &Value::Null, 42, false, None).unwrap();
   hand_run(dir.path(), true);
   record_call(dir.path(), "submit", &submit("a pushed word"), 43, false, None).unwrap();
-  assert_eq!(typed_turn(dir.path()), None);
+  assert_eq!(typed_line(dir.path()), None);
   record_call(dir.path(), "stop", &Value::Null, 44, false, None).unwrap();
 
-  // A turn whose run names it a person's but whose opening submit the record does not hold is no typed one.
+  // A send whose run names it a person's but whose opening submit the record does not hold is no typed one.
   std::fs::write(
     run_file(dir.path()),
     r#"{"name":null,"title":null,"person":true,"startedAt":50,"endedAt":null}"#,
   )
   .unwrap();
-  assert_eq!(typed_turn(dir.path()), None);
+  assert_eq!(typed_line(dir.path()), None);
 }

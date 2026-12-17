@@ -1,5 +1,5 @@
-//! A command the round rests on, held to the same clock as a call the turn is working (docs/agent-control.md,
-//! 「A command the round rests on is held to the same clock」). A turn that ends its answer while a shell of its
+//! A command the round rests on, held to the same clock as a call the send is working (docs/agent-control.md,
+//! 「A command the round rests on is held to the same clock」). A send that ends its answer while a shell of its
 //! own still runs leaves the round waiting: the program rests, the record writes nothing, and the call clock's
 //! own reads stand idle, since they read the calls a record holds open and a background command's call was
 //! answered the moment it moved. So this reads what the round waits on — the shells its record left running,
@@ -13,7 +13,7 @@
 //! merely keeps up — is asked about by nobody, however still it stands: its stillness is what keeping it up
 //! looks like, and the stall telling is where the orderer learns the round has not moved.
 //!
-//! What moves the round's progress is read the same way as for a working turn: the command's own output grown
+//! What moves the round's progress is read the same way as for a working send: the command's own output grown
 //! with a new last line, its tree burning over the idle share, and, where the command waits on the job's own
 //! work in the background, that work's file grown or the process writing it burning. A wait on work that still
 //! moves is therefore left alone, exactly as a wait in the foreground is.
@@ -30,7 +30,7 @@ use super::{
   ToolClock, ToolUse, awaited_work, cpu_read, holds_listener, idle_percent, made_progress, on_output,
   read_activity, scan, work_progress,
 };
-use crate::turn_waits::LogFacts;
+use crate::run_waits::LogFacts;
 
 /// One command a resting round waits on, as its record names it: the task the program runs it under, the
 /// command it runs, and the moment the call that moved it into the background was made.
@@ -72,7 +72,7 @@ pub struct FailingCommand {
 }
 
 /// The round's background commands, held to the call clock while its program rests on them. The ask, its
-/// verdict and the round's progress stand in the same reads a working turn's calls are kept by, so a command is
+/// verdict and the round's progress stand in the same reads a working send's calls are kept by, so a command is
 /// asked about in the same words and a stall is told once in the same notice.
 #[derive(Debug)]
 pub struct RestClock {
@@ -89,7 +89,7 @@ pub struct RestClock {
 }
 
 impl RestClock {
-  /// A rest read over a round whose stall the turn's own clock may already have told: the first movement then
+  /// A rest read over a round whose stall the send's own clock may already have told: the first movement then
   /// is said as a move after a stall, so the standing notice is let go and nothing is told twice. `stall` is the
   /// span the round's progress is judged by, the same its caller holds its working calls to.
   pub fn taken_up(clock: ToolClock, stall: StallClock) -> Self {
@@ -102,7 +102,7 @@ impl RestClock {
   }
 
   /// The round's record read at `now`, so its last progress is the moment its last line says rather than the
-  /// moment the rest began. A line of a turn the resting program opened on a notice is progress and moves the
+  /// moment the rest began. A line of a send the resting program opened on a notice is progress and moves the
   /// stall span along with everything else.
   pub fn note_records(&mut self, records: &[Value], from: usize, now: i64) {
     self.watch.progress.records(records, from, now);
@@ -122,11 +122,11 @@ impl RestClock {
 
     // What the round rests on is kept as the record names it, before any gate of this look: a person reading what
     // the job waits on is told each command and from when whether the look reads its log yet or not.
-    crate::turn_waits::note_rests(
+    crate::run_waits::note_rests(
       name,
       calls
         .iter()
-        .map(|handed| crate::turn_waits::RestRun {
+        .map(|handed| crate::run_waits::RestRun {
           task: handed.task.clone(),
           command: handed.command.clone(),
           description: handed.description.clone(),
@@ -243,7 +243,7 @@ impl RestClock {
       })
       .collect();
 
-    crate::turn_waits::note_logs(name, read);
+    crate::run_waits::note_logs(name, read);
     self.watch.hand_over_silent(&uses, now);
     self.watch.judge_stall(&uses, now);
 

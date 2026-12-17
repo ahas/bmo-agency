@@ -3,7 +3,7 @@
 A repository is where executing work happens: a code tree with its checkouts, and what is that code
 tree's own to hand a run working in it. It is a place, never an agent (`docs/agents.md`, 「Two axes」):
 no repository owns a role, a session or a program, and any role may run in any repository's path. How a
-repository runs several jobs at once is `docs/worker-slots.md`; what a job holds outside its turns — the
+repository runs several jobs at once is `docs/worker-slots.md`; what a job holds outside its sends — the
 preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 
 ## What a repository row holds
@@ -163,7 +163,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
 - **A job whose work spans repositories** is one item whose label `repositories` names them, comma-separated,
   filed to the repository it runs in, an umbrella where the work has no home of its own
   (`docs/worker-slots.md`, 「An umbrella repository」). Its launch lends it a checkout of each other repository
-  named before its first turn, waiting for them as it waits for its seat, and it keeps them through its review
+  named before its first send, waiting for them as it waits for its seat, and it keeps them through its review
   (`docs/worker-slots.md`, 「A checkout lent to a job」, 「Loans across a job's review」).
 - **Its checkout, its branch and its landing** are `docs/worker-slots.md`'s; its workbench and dev server
   are `docs/worker-bench.md`'s.
@@ -193,9 +193,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   parts, `agent-implementation` and `model-implementation` name the seat of every part's implementation, and
   `agent-verification` and `model-verification` the one verification after them (`docs/job-review.md`, 「Parts」). A stage naming an agent of another role runs as
   that agent's role; a stage naming a model alone takes an agent of that stage's role on it, the first free by
-  name. The first stage's seat is taken at the launch, the seat of the stage a resumed job goes on from where the launch resumes a stopped job (`docs/job-review.md`, 「A stopped job resumed」); each later stage's as its turn goes out, the stage before
-  giving its seat back when the role or road differs, and the turn opening a fresh session on the handoff. A
-  stage naming neither agent nor model writes no agent on the job: its turn asks the line for a free seat of the
+  name. The first stage's seat is taken at the launch, the seat of the stage a resumed job goes on from where the launch resumes a stopped job (`docs/job-review.md`, 「A stopped job resumed」); each later stage's as its send goes out, the stage before
+  giving its seat back when the role or road differs, and the send opening a fresh session on the handoff. A
+  stage naming neither agent nor model writes no agent on the job: its send asks the line for a free seat of the
   stage's role at its start, and the seat it is let in on, with the provider and model it goes out on, is written
   on the job as its agent for that stage (`docs/role-agents.md`, 「Which agent a run takes」). A stage's agent
   must stand where the job's checkout does, since the run works in that checkout (`docs/role-agents.md`,
@@ -235,15 +235,15 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   for good; the journal says so for the job. A model no agent of the role stands on at all is walked as it is
   named.
 - **A row or a role that cannot be read is an error, never a default.** The job's kept stage seats and taken seats,
-  its launch account, its item's model, its orderer and the role's seats are read before a turn goes out; one that
-  cannot be read ends the turn or the launch naming the job and the column, and a job is never launched on the
+  its launch account, its item's model, its orderer and the role's seats are read before a send goes out; one that
+  cannot be read ends the send or the launch naming the job and the column, and a job is never launched on the
   deployment's own account, taken to run a model, or judged to follow no road in its place. A row that names
   nothing names none, as before.
 - **A launch whose agent is busy is refused** 409 `agent-busy` at once, its sentence naming the rule, one run
   at work for each agent, and the agent with what it carries at work, or, for a model, every candidate and what
   each carries; nothing queues it to start later. The launch reads the agent free or busy as the queue's standing
   and the idle agent's notice read it, from the same rows. An
-  agent whose every job waits — under review, resting on its own background work or in a shell command of its turn
+  agent whose every job waits — under review, resting on its own background work or in a shell command of its send
   — is free, and the launch goes through (`docs/role-agents.md`, 「When an agent is busy」). A busy
   agent's next job is launched once that agent, or for a model any candidate, is free: the free seat asks its
   supervisor and launches on the answer (`docs/agent-control.md`, 「A free seat asks for the top item of its
@@ -295,7 +295,7 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   and a repository's checkout like a job, and waits for both however long it takes.
 - **A person typing into a run's pane** speaks to that run while it stands.
 - **A word said to the worker** goes by the repository, `POST /repositories/{repositoryName}/words`: into the
-  job's turn going in one of its checkouts where the provider takes it, and otherwise a turn of its own on
+  job's send going in one of its checkouts where the provider takes it, and otherwise a send of its own on
   the session the worker role keeps at the checkout, under the checkout's lock and the worker-words clock
   (`docs/agent-control.md`, 「Words said to a worker」). It is the owner's alone, and the words and their
   answer stand in the worker's log.

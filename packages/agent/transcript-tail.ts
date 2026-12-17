@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
-// A Claude transcript read as it grows. A turn in a pane is watched by looking at its record every
+// A Claude transcript read as it grows. A send in a pane is watched by looking at its record every
 // second, several times a look, and a chat session's record runs to tens of megabytes; parsed whole
 // on every look it holds the watching process's one thread for most of each second. So the lines already parsed are kept, and each look reads only the bytes written since
 // the last complete line it took.
@@ -22,7 +22,7 @@ interface Tail {
 }
 
 const seamBytes = 64;
-// A tail nobody has looked at for this long belongs to a turn that has ended.
+// A tail nobody has looked at for this long belongs to a send that has ended.
 const idleMs = 60_000;
 const tailsKept = 16;
 const tails = new Map<string, Tail>();

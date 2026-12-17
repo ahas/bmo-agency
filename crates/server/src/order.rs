@@ -219,9 +219,9 @@ impl Order {
 }
 
 /// The compaction threshold of a row whose provider declares none: the general share the policy names
-/// (`policy/resident-turn.toml`, `fold_ratio`).
+/// (`policy/resident-run.toml`, `fold_ratio`).
 pub fn general_fold_ratio() -> f64 {
-  policy::resident_turn::RESIDENT_TURN.fold_ratio
+  policy::resident_run::RESIDENT_RUN.fold_ratio
 }
 
 /// The field an advisor a road may not name is refused under.
@@ -587,7 +587,7 @@ pub async fn role_entry<C: sea_orm::ConnectionTrait>(
     .ok_or_else(|| format!("the {role} role's order holds no entry for {provider}"))
 }
 
-/// A supervisor's one road, read afresh, where it stands on `provider`: what its turns go out on there.
+/// A supervisor's one road, read afresh, where it stands on `provider`: what its sends go out on there.
 pub async fn supervisor_entry<C: sea_orm::ConnectionTrait>(
   db: &C,
   supervisor: &str,

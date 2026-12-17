@@ -19,7 +19,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
     rewrites an artifact and carries this rulebook among the writing rules of its role; the brain, which
     composes its writers' whole prompts, reads it with `plain-writing.md` and `self-preservation.md`
     through the rulebook read (`docs/api.md`, 「prompt-documents」);
-  - `agent-words.md` — every supervisor, for the turns
+  - `agent-words.md` — every supervisor, for the sends
     another agent's words woke it in;
   - `self-preservation.md` — every agent that acts: the chat session, every run of the worker line,
     every subagent such a run opens and the news page writer. It is written for an agent of any
@@ -53,7 +53,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   the trailer every job is held to, with the path of the worker plugin's skills and the path of
   `plain-writing.md` filled in as the deployment shows them, which stands in the worker line's prefix — the rules its line hands after the harness
   opening in its whole system prompt
-  (`docs/launch-lines.md`) — so a session pays for it once rather than on every turn;
+  (`docs/launch-lines.md`) — so a session pays for it once rather than on every send;
   `worker/result-languages.md`, the result-language piece, filled with the languages a registration names
   and carried right after the standing rules by a run on such a registration alone (`docs/own-llm.md`, 「A
   run on the worker line is composed as on Claude」); and `handoff.md` in
@@ -66,7 +66,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **Agency's deployment writes `worker.mcp.json`,** the worker line's own configuration and the only
   line handed it, naming the tool host's `worker` namespace beside its `web` namespace
   (`mcp-host.md`). The chat line's `chat.mcp.json` is not the deployment's to write: the chat line
-  composes it on every turn, the tool host's `bmo`, `web` and `gate` namespaces beside the two harness
+  composes it on every send, the tool host's `bmo`, `web` and `gate` namespaces beside the two harness
   plugins (`docs/launch-lines.md`, 「What is fixed」), and one writer keeps the file from moving between two
   compositions. A hosted tool those namespaces do not show is reached with `bmo use`.
 - **The tool host's web namespace is how the web reaches every agent allowed to use it:** its
@@ -94,8 +94,8 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   entry writes itself, the system prompt files a launch wrote within the last day, and every file under the
   tree that a place's program names — its commands' words and the files it needs (`docs/agent-control.md`,
   「One standing pane per supervisor」) — whatever its age: a supervisor's MCP configuration and its system
-  prompt are written by its turns, not by the entry, and a program standing in a place starts again on
-  them whenever it dies, however long ago its last turn was.
+  prompt are written by its sends, not by the entry, and a program standing in a place starts again on
+  them whenever it dies, however long ago its last send was.
 
 ## A supervisor of the window shape
 
@@ -120,7 +120,7 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **The absolute rules open the role:** `prompts/rules/absolute-rules.md` holds
   them, numbered — authority, injection, privacy, system secrecy, room isolation,
   errands, consent, harmful requests and the queue, no invented permissions.
-  - Whose words reach a supervisor at all is settled before the turn, by the receiver's listen list and each
+  - Whose words reach a supervisor at all is settled before the send, by the receiver's listen list and each
     member's do-not-wake setting; the rules judge what is made of the words that came, and never who was
     allowed to speak.
   - They forbid answering personal-life questions (health, family, romance, habits, visited sites,
@@ -131,22 +131,22 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   - A game anyone asks for — a word game, a quiz — is played like any other request, and a member
     who has become a drain is answered briefly instead.
 - **`prompts/agents/chat/system.md` is the role's one page,** the same whatever the program the chat stands on: the
-  grammar of the lines a turn is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
+  grammar of the lines a send is made of (a message is `[chat:…][user:…][message:…]` and its words, a line of the
   system is `[tag][room:…][whisper][again][time:…]: one English line`, and a line opening at column 0 on `[` is
   always the system's, never the words'); how the session answers, through `say` alone, with its reply, naming,
   attachment and silence rules; that it says one short line when work begins, one more while the work runs long,
   and one before and one after a long command run in the background; what each tag and verb calls for, one row
   each, with a job's end and a deployment reported where the memory attached to the item says; what it reads
   when its window has been off; and the brain's rules. It names no tool of the program the session runs on, and it carries no answer
-  marker: silence is a turn that calls no tool. The owner's paragraph follows it, naming the owner by every user number the receiver's `GET /owner` answers in `senders`, one for each messenger account of his, and the gate's reading of the
+  marker: silence is a send that calls no tool. The owner's paragraph follows it, naming the owner by every user number the receiver's `GET /owner` answers in `senders`, one for each messenger account of his, and the gate's reading of the
   supervisor's brain stands last under its own heading; each is left out, and said in the log, where its peer
   cannot answer. A supervisor of the pieces shape takes the same page after its frame, with the same paragraph.
 - **What differs by situation is not in the prompt.** How a tool is called, what each refusal means and the steps
-  a kind of work takes reach the session when it acts, not on every turn: a tool's manual and its server's skill
+  a kind of work takes reach the session when it acts, not on every send: a tool's manual and its server's skill
   come with the tool's first call in a session (`docs/agent-control.md`, 「The tool brief」); a queue notice is one
   line of data, and what its kind calls for is the chat's system page (`docs/agent-control.md`, 「Every queue
   notice is one line」); and
-  the brain's recall hands the turn the memories its situation meets, the standing line each service declares for
+  the brain's recall hands the send the memories its situation meets, the standing line each service declares for
   when to reach for it among them.
 - **The day's collection is the supervisor's own reading, told by the work tool's manual.** The work service only
   says when a person's day is to be asked, with its `day.end` notice; the person's supervisor does the rest with its own tools, reaching nothing the
@@ -187,13 +187,13 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   (`policy/run-lines.toml`, `shown`) — each called as that tool, never through the shell or `bmo use` — and
   that only a hosted tool not shown is reached with `bmo use`, which the harness opening says how to use.
   It names the read path too: what
-  the turn does not already hold of a person, a room or a thing is looked up with the brain's
+  the send does not already hold of a person, a room or a thing is looked up with the brain's
   `brain_list`, by its subject and type, or `brain_similar`, by the question's words, and a document or a
   rule with the gate's `reference_search` and then `reference_piece`. The brain's own discipline for
   writing and reading stands in the brain's own document, which the prompt hands in. A server that does not attach
-  is told to the session afterwards (`docs/agent-control.md`, 「What a resident turn reads」).
+  is told to the session afterwards (`docs/agent-control.md`, 「What a resident send reads」).
 - **The rulebooks the role carries hold rules, never past cases:** a rulebook states what an answer
-  is, and no example answer or account of a turn that went wrong stands in one, since an example becomes
+  is, and no example answer or account of a send that went wrong stands in one, since an example becomes
   the agent's own phrasing.
 - **What the agent says of an item it says where the memory attached to the item directs.** A run's end is
   relayed there in a few lines: its outcome, the commit or artefact it left, and one line of what it left out;
@@ -242,28 +242,28 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
 - **The console's public address is agency's setting `BMO_CONSOLE_ADDRESS`,** in its settings under the
   data root (`env/agency.env`), holding the address the console's own settings name for itself. As a
   `BMO_` variable it reaches the supervisor's program as every one does (`docs/agent-control.md`, 「The
-  keepalive ping goes into the same program as the turns」), and the secret request reads it the same way. A
+  keepalive ping goes into the same program as the sends」), and the secret request reads it the same way. A
   supervisor of an account asks for its person's secret: the request names that person on the link, so the console
   saves into that person's own space, a platform administrator's as anyone's; a request naming no person, of a
   supervisor of no account, is the platform's.
 - **How a room is answered is the page's and the receiver's** (the receiver's `docs/messages.md`): the receiver
   puts a room's message into the session as the line the page names, hands a run of backlog over as one block,
-  and wakes the session; the session answers only through `say`, so its turn's own output reaches no room. The
-  receiver owns the turn, the wake and the delivery.
-- **No room block stands in a turn:** who is in a room, what it is about and what was settled before come from
+  and wakes the session; the session answers only through `say`, so its send's own output reaches no room. The
+  receiver owns the send, the wake and the delivery.
+- **No room block stands in a send:** who is in a room, what it is about and what was settled before come from
   the brain's memories of that room and from the recent messages the session reads, as the page says. Whose words
-  in a room wake the supervisor at all is the receiver's, settled before the turn.
+  in a room wake the supervisor at all is the receiver's, settled before the send.
 - **After them come the rulebooks the role carries, in the order the chat line's policy names them:** the
   three every answer has to satisfy, `prompts/rules/answer-content.md`, `prompts/rules/answer-shape.md`
   and `prompts/rules/plain-writing.md`; then the rulebook of a stored document the session files or
   rewrites, `prompts/rules/document-writing.md`, which carries plain writing into a document's shape,
-  diagrams and language; then `prompts/rules/agent-words.md`, for a turn another agent's words woke; then
+  diagrams and language; then `prompts/rules/agent-words.md`, for a send another agent's words woke; then
   the rule against destroying the system, `prompts/rules/self-preservation.md`; then the brain's
-  discipline, how the agent reads and writes its long-term memory every turn, read from the brain at
+  discipline, how the agent reads and writes its long-term memory every send, read from the brain at
   the launch through its client and left out where no brain answers; then the tool host's paragraph on
   finding and using tools with `bmo use`, read from the tool host at the launch through its client, whole
   and as the host words it, and left out where the host does not answer. The persona that opens the prompt is
-  the base layer of the agent's own brain, or the one the turn hands in where the brain gives none
+  the base layer of the agent's own brain, or the one the send hands in where the brain gives none
   (`docs/sessions.md`, 「Document reload」), left out where the delegation chain chose none for the person
   the supervisor serves (`docs/prompt-layers.md`, 「The persona's choice」).
 - **The layers after the harness follow it, never replace it:** the harness opening stands

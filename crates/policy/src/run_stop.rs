@@ -7,9 +7,9 @@ use serde::Deserialize;
 pub struct RunStop {
   /// What a run in a pane is told when it is being stopped.
   pub instruction: String,
-  /// How long the interrupt of a turn waits for the turn to end, in milliseconds.
+  /// How long the interrupt of a send waits for the send to end, in milliseconds.
   pub interrupt_wait_ms: u64,
-  /// How often the interrupt looks whether the turn has ended meanwhile, in milliseconds.
+  /// How often the interrupt looks whether the send has ended meanwhile, in milliseconds.
   pub interrupt_look_ms: u64,
 }
 

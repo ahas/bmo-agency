@@ -4,7 +4,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 
-import { agentPlace, readRun, runNameOf, turnEnvironment } from "@agency/agent/agent-place";
+import { agentPlace, readRun, runNameOf, runProcessEnvironment } from "@agency/agent/agent-place";
 import { Archive } from "@agency/archive/archive";
 import { addClaudeAccount, SEED_ACCOUNT_ID } from "@agency/agent/claude-account";
 import { executionCancelKey } from "@agency/agent/execution-identity";
@@ -17,20 +17,20 @@ import { codeRoot } from "@agency/support/roots";
 import { scratchDir } from "@agency/test-support/scratch";
 import { toolHostStandIn } from "@agency/test-support/tool-host-stand-in";
 import { headCommand } from "@agency/agent/units";
-import { runTurnInPane } from "@agency/agent/worker-pane";
+import { runSendInPane } from "@agency/agent/worker-pane";
 
 import type { ConfirmAnswer, PaneConfirmation } from "@agency/agent/pane-confirm";
 import type { RunLog } from "@agency/agent/runlog";
 import { scratchArchive, scratchDatabase } from "@agency/test-support/store";
 
-type PaneTurnConfirm = (asked: PaneConfirmation, answeredElsewhere: AbortSignal) => Promise<ConfirmAnswer>;
+type PaneSendConfirm = (asked: PaneConfirmation, answeredElsewhere: AbortSignal) => Promise<ConfirmAnswer>;
 
-// A standing worker's turn goes into the program standing in its pane rather than a pane of its own
-// (docs/agent-control.md, 「One standing pane per agent」): the program is started for the first turn
+// A standing worker's send goes into the program standing in its pane rather than a pane of its own
+// (docs/agent-control.md, 「One standing pane per agent」): the program is started for the first send
 // and found again by the next, replaced only when the command it needs is another, never closed, and
 // told to stop before it is cut short. The stand-in herdr plays the pane's loop.
 
-const root = scratchDir("bmo-resident-turn-");
+const root = scratchDir("bmo-resident-send-");
 const realDataDir = process.env.BMO_DATA_DIR;
 const sessionId = "5b1d5a1c-0000-4000-8000-000000000001";
 
@@ -49,12 +49,12 @@ afterAll(() => {
 
 const home = (agent: string): AgentHome => ({ agent, label: agent, head: { command: headCommand(agent, codeRoot), cwd: root, env: {} } });
 
-const turn = (
+const send = (
   agent: string,
   socket: string,
-  options: { model?: string; resume?: boolean; name?: string; log?: RunLog; confirm?: PaneTurnConfirm; env?: Record<string, string>; prompt?: string } = {},
+  options: { model?: string; resume?: boolean; name?: string; log?: RunLog; confirm?: PaneSendConfirm; env?: Record<string, string>; prompt?: string } = {},
 ) =>
-  runTurnInPane({
+  runSendInPane({
     name: options.name ?? "bmo-job-1",
     title: "#1 work",
     home: home(agent),
@@ -70,24 +70,24 @@ const turn = (
     socket,
   });
 
-describe("a standing worker's turns", () => {
-  test("go into one program, found again by the next turn and replaced when its command changes", async () => {
+describe("a standing worker's sends", () => {
+  test("go into one program, found again by the next send and replaced when its command changes", async () => {
     const archive = await scratchArchive();
-    const herdr = standInHerdr("resident-turns", { answer: async () => [answerRecord({ text: "done", input: 5 })], cost: 0.02 });
+    const herdr = standInHerdr("resident-sends", { answer: async () => [answerRecord({ text: "done", input: 5 })], cost: 0.02 });
     const agent = "resident-worker";
     const place = agentPlace(agent);
 
     installProviderSettings(archive);
 
     try {
-      const first = await turn(agent, herdr.socket);
+      const first = await send(agent, herdr.socket);
 
       expect(first.outcome).toBe("answered");
       expect(first.outcome === "answered" ? first.reply.text : "").toBe("done");
 
       const program = readProgram(place);
 
-      // The program is the turn's own command; started again it resumes the session it opened.
+      // The program is the send's own command; started again it resumes the session it opened.
       expect(program?.command.args).toContain("--session-id");
       expect(program?.restart?.args).toEqual(["claude", "--model", "claude-opus-5", "--resume", sessionId]);
       // Its environment is the pane's without the run's own variables, which the place holds instead.
@@ -96,25 +96,25 @@ describe("a standing worker's turns", () => {
       expect(readRun(place)).toMatchObject({ name: "bmo-job-1", env: { BMO_RUN_NAME: "bmo-job-1", BMO_TASK_LOCKED: "1" } });
       expect(readRun(place)?.endedAt).not.toBeNull();
       expect(runNameOf({ BMO_AGENT_PLACE: place })).toBe("bmo-job-1");
-      expect(turnEnvironment({ BMO_AGENT_PLACE: place }).BMO_TASK_LOCKED).toBe("1");
+      expect(runProcessEnvironment({ BMO_AGENT_PLACE: place }).BMO_TASK_LOCKED).toBe("1");
 
-      // Never a pane of the turn's own, and never a pane closed: the head is the one pane.
+      // Never a pane of the send's own, and never a pane closed: the head is the one pane.
       expect(herdr.asked.filter((one) => ((one.params.root ?? {}) as { command?: string[] }).command?.some((part) => part.endsWith(PANE_HEAD)) === true)).toHaveLength(1);
       expect(herdr.asked.some((one) => ((one.params.root ?? {}) as { command?: string[] }).command?.includes("--session-id") === true)).toBe(false);
       expect(herdr.asked.some((one) => one.method === "pane.close")).toBe(false);
       // The prompt's first line is typed and names the run, and says whose words the paste is; the job's
-      // own words are the paste (「The order for putting in one turn」).
+      // own words are the paste (「The order for putting in one send」).
       expect(String(herdr.asked.find((one) => one.method === "pane.send_text")?.params.text)).toMatch(/^\[bmo-job-1 · #1 work · \d\d:\d\d\] The text pasted after this line .*on the owner's behalf\. $/);
       expect(String(herdr.asked.find((one) => one.method === "agent.prompt")?.params.text)).toBe("the work");
 
       const pid = readRunning(place)?.pid;
-      const second = await turn(agent, herdr.socket, { resume: true, name: "bmo-job-2" });
+      const second = await send(agent, herdr.socket, { resume: true, name: "bmo-job-2" });
 
-      // The same program: nothing restarted, and the turn's money is the running total's difference.
+      // The same program: nothing restarted, and the send's money is the running total's difference.
       expect(readRunning(place)?.pid).toBe(pid);
       expect(second.outcome === "answered" ? second.reply.spend[0]?.cost : null).toBeCloseTo(0.02, 10);
 
-      const third = await turn(agent, herdr.socket, { resume: true, model: "claude-sonnet-5", name: "bmo-job-3" });
+      const third = await send(agent, herdr.socket, { resume: true, model: "claude-sonnet-5", name: "bmo-job-3" });
 
       expect(third.outcome).toBe("answered");
       expect(readRunning(place)?.pid).not.toBe(pid);
@@ -125,7 +125,7 @@ describe("a standing worker's turns", () => {
     }
   }, 30_000);
 
-  test("told to stop, the turn is asked to end its work and waited on until it comes to rest, with nothing cut behind the words", async () => {
+  test("told to stop, the send is asked to end its work and waited on until it comes to rest, with nothing cut behind the words", async () => {
     const archive = await scratchArchive();
     const herdr = standInHerdr("resident-stop", {
       // Told its work, it is stopped from outside while it keeps working, and it works on a while
@@ -140,7 +140,7 @@ describe("a standing worker's turns", () => {
     installProviderSettings(archive);
 
     try {
-      const stopped = await turn("stopping-worker", herdr.socket, { name: "bmo-job-stop" });
+      const stopped = await send("stopping-worker", herdr.socket, { name: "bmo-job-stop" });
       const prompts = herdr.asked.filter((one) => one.method === "agent.prompt").map((one) => String(one.params.text));
 
       expect(stopped.outcome).toBe("stopped");
@@ -148,7 +148,7 @@ describe("a standing worker's turns", () => {
       expect(herdr.asked.some((one) => one.method === "pane.send_keys")).toBe(false);
       expect(herdr.asked.some((one) => one.method === "pane.close")).toBe(false);
       expect(readRun(agentPlace("stopping-worker"))?.endedAt).not.toBeNull();
-      // The row says it was a turn of a resident program, and closes as a stop once the program came
+      // The row says it was a send of a resident program, and closes as a stop once the program came
       // to rest on its own.
       const row = (await archive.executions().executions()).find((one) => one.parent === "bmo-job-stop");
 
@@ -162,8 +162,8 @@ describe("a standing worker's turns", () => {
   }, 30_000);
 
   // A notice queued twice under one task id is kept once and taken off once, so the count still
-  // says a word is queued when none is (docs/agent-control.md, 「Words that arrive while a turn is working」).
-  test("a round whose count still expects a word is over once the program rests on two looks with the turn's end its last line", async () => {
+  // says a word is queued when none is (docs/agent-control.md, 「Words that arrive while a send is working」).
+  test("a round whose count still expects a word is over once the program rests on two looks with the send's end its last line", async () => {
     const archive = await scratchArchive();
     const notice = { type: "queue-operation", operation: "enqueue", content: "<task-notification>\n<task-id>t1</task-id>\n</task-notification>" };
     const herdr = standInHerdr("resident-quiet", {
@@ -183,11 +183,11 @@ describe("a standing worker's turns", () => {
     installProviderSettings(archive);
 
     try {
-      const ended = await turn("quiet-worker", herdr.socket, { name: "bmo-job-quiet", log });
+      const ended = await send("quiet-worker", herdr.socket, { name: "bmo-job-quiet", log });
 
       expect(ended.outcome).toBe("answered");
       expect(ended.outcome === "answered" ? ended.reply.text : "").toBe("done\n\nnoted");
-      expect(notes.some((note) => note.includes("1 waiting, 2 turns owed, 2 turns ended"))).toBe(true);
+      expect(notes.some((note) => note.includes("1 waiting, 2 sends owed, 2 sends ended"))).toBe(true);
     } finally {
       installProviderSettings(null);
       herdr.stop();
@@ -210,7 +210,7 @@ describe("a standing worker's turns", () => {
     installProviderSettings(archive);
 
     try {
-      const stopped = await runTurnInPane({
+      const stopped = await runSendInPane({
         line: "chat", name: "bmo-chat-stop", title: "a talk", home: home("stopping-chat"), cwd: root,
         command: ["claude", "--model", "claude-opus-5", "--session-id", sessionId], env: { PATH: "/usr/bin:/bin" },
         prompt: "the work", sessionId, from: 0, pollMs: 5, socket: herdr.socket,
@@ -246,13 +246,13 @@ describe("a standing worker's turns", () => {
     installProviderSettings(archive);
 
     try {
-      const first = await runTurnInPane({
+      const first = await runSendInPane({
         line: "chat", name: "bmo-job-end", title: "a talk", home: home("ending-worker"), cwd: root,
         command: ["claude", "--model", "claude-opus-5", "--session-id", sessionId], env: { PATH: "/usr/bin:/bin" },
         prompt: "the work", sessionId, from: 0, pollMs: 5,
         interrupt: { endProgram: true }, socket: herdr.socket,
       });
-      // The program the turn went into, as its row recorded it.
+      // The program the send went into, as its row recorded it.
       const before = (await archive.executions().executions()).find((one) => one.parent === "bmo-job-end")?.resident;
 
       expect(first.outcome).toBe("stopped");
@@ -272,29 +272,29 @@ describe("a standing worker's turns", () => {
 });
 
 // A prompt the pane accepted can stand pasted in the input box and never be sent, and a program at
-// rest with words in its box reads exactly like one that has finished, so unless the turn looks, it
-// would read the words sitting there for the next turn as a turn come back silent.
+// rest with words in its box reads exactly like one that has finished, so unless the send looks, it
+// would read the words sitting there for the next send as a send come back silent.
 describe("a prompt that went in", () => {
   const boxedSession = "5b1d5a1c-0000-4000-8000-000000000002";
-  const boxedTurn = (agent: string, socket: string) =>
-    runTurnInPane({
+  const boxedSend = (agent: string, socket: string) =>
+    runSendInPane({
       name: "bmo-job-boxed", title: "#3 work", home: home(agent), cwd: root,
       command: ["claude", "--model", "claude-opus-5", "--session-id", boxedSession], env: { PATH: "/usr/bin:/bin" },
       prompt: "the work", sessionId: boxedSession, from: 0, pollMs: 5, submitMs: 200, socket,
     });
 
-  test("left unsent in the input box is sent with one enter, and the turn goes on", async () => {
+  test("left unsent in the input box is sent with one enter, and the send goes on", async () => {
     const archive = await scratchArchive();
     const herdr = standInHerdr("resident-enter", { answer: async () => [answerRecord({ text: "done", input: 5 })], submits: "on-enter" });
 
     installProviderSettings(archive);
 
     try {
-      const turned = await boxedTurn("entering-worker", herdr.socket);
+      const sent = await boxedSend("entering-worker", herdr.socket);
       const keys = herdr.asked.filter((one) => one.method === "pane.send_keys").map((one) => one.params.keys);
 
-      expect(turned.outcome).toBe("answered");
-      expect(turned.outcome === "answered" ? turned.reply.text : "").toBe("done");
+      expect(sent.outcome).toBe("answered");
+      expect(sent.outcome === "answered" ? sent.reply.text : "").toBe("done");
       expect(keys).toEqual([["enter"]]);
     } finally {
       installProviderSettings(null);
@@ -302,14 +302,14 @@ describe("a prompt that went in", () => {
     }
   }, 30_000);
 
-  // herdr goes on reading a pane at rest from the program before it while the one started for the turn
+  // herdr goes on reading a pane at rest from the program before it while the one started for the send
   // is still coming up, and words put in then reach no input box at all.
-  test("into a program started for the turn waits for it to come up, and is not lost to the one before it", async () => {
+  test("into a program started for the send waits for it to come up, and is not lost to the one before it", async () => {
     const archive = await scratchArchive();
     const herdr = standInHerdr("resident-coming-up", { answer: async () => [answerRecord({ text: "done", input: 5 })], comesUpMs: 400 });
     const place = agentPlace("coming-up-worker");
-    const upTurn = (model: string, name: string) =>
-      runTurnInPane({
+    const upSend = (model: string, name: string) =>
+      runSendInPane({
         name, title: "#4 work", home: home("coming-up-worker"), cwd: root,
         command: ["claude", "--model", model, "--resume", sessionId], env: { PATH: "/usr/bin:/bin" },
         prompt: "the work", sessionId, from: 0, pollMs: 5, submitMs: 200, socket: herdr.socket,
@@ -318,10 +318,10 @@ describe("a prompt that went in", () => {
     installProviderSettings(archive);
 
     try {
-      const first = await upTurn("claude-opus-5", "bmo-job-first");
+      const first = await upSend("claude-opus-5", "bmo-job-first");
       const pid = readRunning(place)?.pid;
       // Another command: the program is ended and started again, and the pane still reads `done`.
-      const second = await upTurn("claude-sonnet-5", "bmo-job-second");
+      const second = await upSend("claude-sonnet-5", "bmo-job-second");
 
       expect(readRunning(place)?.pid).not.toBe(pid);
       expect([first.outcome, second.outcome]).toEqual(["answered", "answered"]);
@@ -332,7 +332,7 @@ describe("a prompt that went in", () => {
     }
   }, 30_000);
 
-  test("never sent has enter pressed again at the submit pace until the turn is stopped, and the box is emptied", async () => {
+  test("never sent has enter pressed again at the submit pace until the send is stopped, and the box is emptied", async () => {
     const archive = await scratchArchive();
     const herdr = standInHerdr("resident-never", { answer: async () => [answerRecord({ text: "done", input: 5 })], submits: "never" });
     const place = agentPlace("unsent-worker");
@@ -340,16 +340,16 @@ describe("a prompt that went in", () => {
     installProviderSettings(archive);
 
     try {
-      const turning = boxedTurn("unsent-worker", herdr.socket);
+      const sending = boxedSend("unsent-worker", herdr.socket);
 
-      // No clock ends the wait: enter is pressed again and again until somebody stops the turn.
+      // No clock ends the wait: enter is pressed again and again until somebody stops the send.
       for (let look = 0; look < 400 && herdr.asked.filter((one) => one.method === "pane.send_keys").length < 3; look += 1) await Bun.sleep(10);
       await archive.settings().setSetting(executionCancelKey("bmo-job-boxed"), "1");
 
-      const turned = await turning;
+      const sent = await sending;
       const before = (await archive.executions().executions()).find((one) => one.parent === "bmo-job-boxed")?.resident;
 
-      expect(turned.outcome).toBe("stopped");
+      expect(sent.outcome).toBe("stopped");
       expect(herdr.asked.filter((one) => one.method === "pane.send_keys").length).toBeGreaterThanOrEqual(3);
       expect(herdr.asked.filter((one) => one.method === "pane.send_keys").every((one) => JSON.stringify(one.params.keys) === JSON.stringify(["enter"]))).toBe(true);
       expect(herdr.asked.filter((one) => one.method === "agent.prompt")).toHaveLength(1);
@@ -364,16 +364,16 @@ describe("a prompt that went in", () => {
   }, 30_000);
 });
 
-// A program left as it stands hands the same wedge to the next turn, and the one after it, until the
-// room has gone quiet with nothing in the record saying why. The turn clears it instead: the program
-// is ended, its loop stands it again on the same session with an empty box, and the turn goes in once
+// A program left as it stands hands the same wedge to the next send, and the one after it, until the
+// room has gone quiet with nothing in the record saying why. The send clears it instead: the program
+// is ended, its loop stands it again on the same session with an empty box, and the send goes in once
 // more (`docs/agent-control.md`, 「When a program will not come to rest」).
 describe("a program that will not come to rest", () => {
   // Wedged until it is reset: herdr reads the pane as standing on a question nobody is to answer for
   // as long as the program standing is the first one, and at rest once the loop has stood another.
   const wedgedUntilReset = (agent: string) => (): string => ((readRunning(agentPlace(agent))?.starts ?? 0) > 1 ? "idle" : "blocked");
 
-  test("is stood again and the turn goes in once more, and the answer comes out", async () => {
+  test("is stood again and the send goes in once more, and the answer comes out", async () => {
     const archive = await scratchArchive();
     const agent = "wedged-worker";
     const herdr = standInHerdr("resident-wedged", { answer: async () => [answerRecord({ text: "done", input: 5 })], before: wedgedUntilReset(agent) });
@@ -382,11 +382,11 @@ describe("a program that will not come to rest", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn(agent, herdr.socket);
+      const sent = await send(agent, herdr.socket);
 
-      expect(turned.outcome).toBe("answered");
-      expect(turned.outcome === "answered" ? turned.reply.text : "").toBe("done");
-      // Stood a second time, which is the reset, and told only once — the retry is the same turn.
+      expect(sent.outcome).toBe("answered");
+      expect(sent.outcome === "answered" ? sent.reply.text : "").toBe("done");
+      // Stood a second time, which is the reset, and told only once — the retry is the same send.
       expect(readRunning(place)?.starts).toBe(2);
       expect(herdr.asked.filter((one) => one.method === "agent.prompt")).toHaveLength(1);
     } finally {
@@ -395,7 +395,7 @@ describe("a program that will not come to rest", () => {
     }
   }, 30_000);
 
-  test("is given one reset and one retry, never a loop, and the second failure is the turn's end", async () => {
+  test("is given one reset and one retry, never a loop, and the second failure is the send's end", async () => {
     const archive = await scratchArchive();
     const agent = "stuck-worker";
     const herdr = standInHerdr("resident-stuck", { answer: async () => [answerRecord({ text: "done", input: 5 })], before: () => "blocked" });
@@ -404,9 +404,9 @@ describe("a program that will not come to rest", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn(agent, herdr.socket);
+      const sent = await send(agent, herdr.socket);
 
-      expect(turned.outcome).toBe("blocked");
+      expect(sent.outcome).toBe("blocked");
       // Reset once and no more, and nothing was ever put into it.
       expect(readRunning(place)?.starts).toBe(2);
       expect(herdr.asked.filter((one) => one.method === "agent.prompt")).toEqual([]);
@@ -416,10 +416,10 @@ describe("a program that will not come to rest", () => {
     }
   }, 60_000);
 
-  // A question is a person's to answer and the program stays up holding it. Only a turn that can put
-  // one to somebody has such a question, and that is the job turn: a pane blocked in front of a round
+  // A question is a person's to answer and the program stays up holding it. Only a send that can put
+  // one to somebody has such a question, and that is the job send: a pane blocked in front of a round
   // that was given no way to ask is a question nobody is coming to answer.
-  test("is left standing where the pane holds a question this turn can put to somebody", async () => {
+  test("is left standing where the pane holds a question this send can put to somebody", async () => {
     const archive = await scratchArchive();
     const agent = "asking-worker";
     const herdr = standInHerdr("resident-asking", { answer: async () => [answerRecord({ text: "done", input: 5 })], before: () => "blocked" });
@@ -428,9 +428,9 @@ describe("a program that will not come to rest", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn(agent, herdr.socket, { confirm: async () => ({ leave: true }) });
+      const sent = await send(agent, herdr.socket, { confirm: async () => ({ leave: true }) });
 
-      expect(turned.outcome).toBe("blocked");
+      expect(sent.outcome).toBe("blocked");
       // Stood once and never ended: whoever is to answer finds the same question where it stands.
       expect(readRunning(place)?.starts).toBe(1);
     } finally {
@@ -440,9 +440,9 @@ describe("a program that will not come to rest", () => {
   }, 30_000);
 
   // A work-order stage's prompt runs to hundreds of kilobytes, past what a socket takes in one write.
-  // Written short, herdr waits for the line's end and gives up, and the turn read that as a program
+  // Written short, herdr waits for the line's end and gives up, and the send read that as a program
   // that would not take its words.
-  test("takes a prompt longer than the socket holds at once whole, and the turn is answered", async () => {
+  test("takes a prompt longer than the socket holds at once whole, and the send is answered", async () => {
     const archive = await scratchArchive();
     const agent = "long-prompt-worker";
     const herdr = standInHerdr("resident-long", { answer: async () => [answerRecord({ text: "done", input: 5 })] });
@@ -451,10 +451,10 @@ describe("a program that will not come to rest", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn(agent, herdr.socket, { prompt });
+      const sent = await send(agent, herdr.socket, { prompt });
       const told = herdr.asked.filter((one) => one.method === "agent.prompt").map((one) => one.params.text);
 
-      expect(turned.outcome).toBe("answered");
+      expect(sent.outcome).toBe("answered");
       expect(told).toEqual([prompt]);
       expect(readRunning(agentPlace(agent))?.starts).toBe(1);
     } finally {
@@ -466,7 +466,7 @@ describe("a program that will not come to rest", () => {
   // Nothing on the screen asks anybody anything, so an item held for an answer would stay held. The
   // screen is the one a work order's stage stood at four times over, recorded as it was: the program at
   // rest with the typed lead in its box and nothing pasted after it.
-  test("refusing its prompt twice ends the turn unsubmitted, never as waiting on a person, and empties the box", async () => {
+  test("refusing its prompt twice ends the send unsubmitted, never as waiting on a person, and empties the box", async () => {
     const archive = await scratchArchive();
     const agent = "refusing-worker";
     const refused = { code: "closed", message: "herdr closed before answering agent.prompt" };
@@ -483,10 +483,10 @@ describe("a program that will not come to rest", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn(agent, herdr.socket, { log, confirm: async () => ({ leave: true }) });
+      const sent = await send(agent, herdr.socket, { log, confirm: async () => ({ leave: true }) });
 
-      expect(turned.outcome).toBe("unsubmitted");
-      expect(turned.outcome === "unsubmitted" ? turned.screen : "").toBe(screen);
+      expect(sent.outcome).toBe("unsubmitted");
+      expect(sent.outcome === "unsubmitted" ? sent.screen : "").toBe(screen);
       expect(herdr.asked.filter((one) => one.method === "agent.prompt")).toHaveLength(2);
       // What the call answered is on the log, where the cause is read.
       expect(notes.filter((one) => one.includes("closed: herdr closed before answering"))).toHaveLength(2);
@@ -501,7 +501,7 @@ describe("a program that will not come to rest", () => {
     }
   }, 30_000);
 
-  test("a prompt refused as blocked is a question left standing where the turn can put it to somebody", async () => {
+  test("a prompt refused as blocked is a question left standing where the send can put it to somebody", async () => {
     const archive = await scratchArchive();
     const agent = "prompt-asking-worker";
     const herdr = standInHerdr("resident-prompt-asking", {
@@ -512,9 +512,9 @@ describe("a program that will not come to rest", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn(agent, herdr.socket, { confirm: async () => ({ leave: true }) });
+      const sent = await send(agent, herdr.socket, { confirm: async () => ({ leave: true }) });
 
-      expect(turned.outcome).toBe("blocked");
+      expect(sent.outcome).toBe("blocked");
       expect(readRunning(agentPlace(agent))?.starts).toBe(1);
     } finally {
       installProviderSettings(null);
@@ -523,9 +523,9 @@ describe("a program that will not come to rest", () => {
   }, 30_000);
 });
 
-// A resident turn's account windows are the login's that made the reading after it, and the reading
+// A resident send's account windows are the login's that made the reading after it, and the reading
 // says whose it is: the place is the agent's, and every login that ever stands in it writes there.
-describe("a resident turn's account windows", () => {
+describe("a resident send's account windows", () => {
   // Windows that reset ahead of the run whenever it runs: a window already past is dropped as stale.
   const fiveHourResets = Math.floor(Date.now() / 1000) + 3 * 3600;
   const sevenDayResets = fiveHourResets + 5 * 86_400;
@@ -553,11 +553,11 @@ describe("a resident turn's account windows", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn("login-named-worker", herdr.socket);
+      const sent = await send("login-named-worker", herdr.socket);
 
-      expect(turned.outcome).toBe("answered");
-      expect(turned.outcome === "answered" ? turned.reply.account : null).toBe("second");
-      expect(turned.outcome === "answered" ? turned.reply.windows : []).toEqual([
+      expect(sent.outcome).toBe("answered");
+      expect(sent.outcome === "answered" ? sent.reply.account : null).toBe("second");
+      expect(sent.outcome === "answered" ? sent.reply.windows : []).toEqual([
         { name: "five_hour", utilization: 0.36, resetsAt: fiveHourResets },
         { name: "seven_day", utilization: 0.79, resetsAt: sevenDayResets },
       ]);
@@ -574,8 +574,8 @@ describe("a resident turn's account windows", () => {
     installProviderSettings(archive);
 
     try {
-      const turned = await turn("login-unknown-worker", herdr.socket);
-      const reply = turned.outcome === "answered" ? turned.reply : null;
+      const sent = await send("login-unknown-worker", herdr.socket);
+      const reply = sent.outcome === "answered" ? sent.reply : null;
 
       expect(reply?.windows).toEqual([]);
       expect(reply?.sessionUsage).toBeNull();

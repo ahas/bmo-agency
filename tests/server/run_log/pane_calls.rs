@@ -2,7 +2,7 @@
 //! reports a call over the Agent Client Protocol — asked, under way, settled — filed as a `tool` line under
 //! the tool's name carrying its argument summary, and the `tool-result` that answers it, how it ended, how
 //! long it ran and how large its result was. A line that names its call by `toolCallId` is matched to that
-//! call; an older record that names none is matched first in, first out under the turn's id and the call's
+//! call; an older record that names none is matched first in, first out under the send's id and the call's
 //! place in it.
 
 use agency_server::run_log::json::Json;
@@ -10,7 +10,7 @@ use agency_server::run_log::pane_calls::PaneCalls;
 use serde_json::json;
 
 fn progress(at: i64, fields: serde_json::Value) -> Json {
-  let mut line = json!({ "kind": "progress", "id": "turn-7", "at": at });
+  let mut line = json!({ "kind": "progress", "id": "send-7", "at": at });
 
   line.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
   Json::parse(&line.to_string()).unwrap()
@@ -115,42 +115,42 @@ fn an_older_record_with_no_ids_is_matched_first_in_first_out() {
       (
         "tool",
         Some("bash".to_owned()),
-        Some("turn-7:1".to_owned()),
+        Some("send-7:1".to_owned()),
         Some("requested"),
         String::new()
       ),
       (
         "tool-result",
         None,
-        Some("turn-7:1".to_owned()),
+        Some("send-7:1".to_owned()),
         Some("succeeded"),
         "completed in 250 ms".to_owned()
       ),
       (
         "tool",
         Some("mcp__bmo__memory_list".to_owned()),
-        Some("turn-7:2".to_owned()),
+        Some("send-7:2".to_owned()),
         Some("requested"),
         String::new()
       ),
       (
         "tool",
         Some("read".to_owned()),
-        Some("turn-7:3".to_owned()),
+        Some("send-7:3".to_owned()),
         Some("requested"),
         String::new()
       ),
       (
         "tool-result",
         None,
-        Some("turn-7:2".to_owned()),
+        Some("send-7:2".to_owned()),
         Some("failed"),
         "failed in 200 ms".to_owned()
       ),
       (
         "tool-result",
         None,
-        Some("turn-7:3".to_owned()),
+        Some("send-7:3".to_owned()),
         Some("succeeded"),
         "completed in 390 ms".to_owned()
       ),

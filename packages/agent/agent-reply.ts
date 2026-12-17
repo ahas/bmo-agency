@@ -2,7 +2,7 @@ import type { LiveTask, RunWorkflow } from "./finished";
 import type { AgentProviderName } from "./harness";
 import type { ModelSpend } from "./spend";
 
-// The way a model turn left this bot, which is the provider that carried it: the product boundary
+// The way a model send left this bot, which is the provider that carried it: the product boundary
 // a person chooses, not the executable that happened to answer — dsh is an implementation while
 // OpenRouter is the road whose model, usage and answer the rest of agency has to name. The name is
 // its own because `mode` is the word a stored reply, a usage row and a session record call the
@@ -34,7 +34,7 @@ export interface UsageWindowReading {
 // the answer. Claude Code and Codex fill every field they can; dsh fills text and leaves the
 // session, account windows and spend it cannot observe absent.
 export interface AgentReply {
-  // What actually answered this turn. The launched model remains in HarnessRun; these are the
+  // What actually answered this send. The launched model remains in HarnessRun; these are the
   // answer-side facts used by the session and usage views. A harness that cannot discover them
   // from stdout is handed the common run beside the output and copies them from there.
   mode: AgentMode;
@@ -48,7 +48,7 @@ export interface AgentReply {
   windows: UsageWindowReading[];
   spend: ModelSpend[];
   lastRequestUsage?: { inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number } | null;
-  // Every request of the turn, oldest first, where the harness can read them one by one.
+  // Every request of the send, oldest first, where the harness can read them one by one.
   requestUsages?: NonNullable<AgentReply["lastRequestUsage"]>[] | null;
   liveTasks: LiveTask[];
   workflows: RunWorkflow[];
@@ -60,14 +60,14 @@ export interface AgentReply {
   // is written down has to say whose reading it is. Absent on a road that holds no login of
   // Agency's, and on a reply nobody handed the run it came from.
   account?: string | null;
-  // The answer of each turn of the program the round spanned, in order, which `text` was built from,
-  // with what opened that turn; absent where the harness reads no such turns.
-  answers?: TurnAnswer[];
+  // The answer of each send of the program the round spanned, in order, which `text` was built from,
+  // with what opened that send; absent where the harness reads no such sends.
+  answers?: SpannedAnswer[];
 }
 
-// One turn's answer among those a round spanned: its last response, and whether words handed over
+// One send's answer among those a round spanned: its last response, and whether words handed over
 // opened it or the program opened it on its own.
-export interface TurnAnswer {
+export interface SpannedAnswer {
   text: string;
   opened: "handed" | "program";
 }

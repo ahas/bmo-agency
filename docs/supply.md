@@ -19,7 +19,7 @@ platform pays for takes it.
   the order naming any other source is passed over, and nothing is reserved on it. A need the platform's whole
   membership shares is a unit at the top of the chain holding the credential for everyone under it (「Organisation
   supply」).
-- **Stop:** nothing left. A run waits or ends saying so (「Running out mid-turn」).
+- **Stop:** nothing left. A run waits or ends saying so (「Running out mid-send」).
 - **The deployment's own runs** go out on credentials no one owns, their cost recorded and reserved nowhere: a
   run of no account, on a gateway road on the gateway's own key. A supervisor serving the platform is no such run:
   its runs and the jobs it holds are its account's (`docs/supervisors.md`, 「Serving the platform」).
@@ -92,17 +92,17 @@ platform pays for takes it.
 - **The account names that directory and its node.** It names the directory as this machine's data root reads it,
   and the node holds it at the path the link reads that as there (`docs/work-nodes.md`, 「The link」), as every
   path of a run on a node is: the program on the node is handed the node's path, and its transcripts come back to
-  the directory named here, where the turn reads them. A run of the person on that node is handed the directory
+  the directory named here, where the send reads them. A run of the person on that node is handed the directory
   as its configuration home and no token; the account goes out nowhere else, and its usage windows are read off
-  its turns' answers as every account's are.
+  its sends' answers as every account's are.
 - **The pane is read as herdr joins its soft-wrapped lines,** so an address wider than the pane reads whole, and
   the login is taken once the CLI says it took (`Login successful`), refused once it says it refused, and given up
   at the policy's bound otherwise.
 - **Its credentials file stands on the node, not here,** so a login of a person's found waiting for them is
   opened again by their next sign-in, not by a file this machine reads.
-- **A login on the person's node that never takes a turn is marked waiting for them.** Agency reads no login
+- **A login on the person's node that never takes a send is marked waiting for them.** Agency reads no login
   there, so it counts one signed in until a program on it shows otherwise: where a program standing on it is
-  ended past the bound a program on a node is held to before it takes its turn (`docs/work-nodes.md`, 「When a
+  ended past the bound a program on a node is held to before it takes its send (`docs/work-nodes.md`, 「When a
   node drops」) with its screen asking for a login — the words the provider's policy names (`signed_out_screens`) —
   the account is marked as a login waiting for its person; a program that stood at any other screen, a folder trust
   check among them, leaves the login as it stands. From then the walk passes it over, so a
@@ -266,7 +266,7 @@ platform pays for takes it.
   run nobody stands behind carries no login, and a road holding logins refuses it rather than send it out on the
   machine's own login. A person's job and their role's request are judged on their road as the run's start walks
   it: their own logins, or their organisation's where their own carry none and their order takes the organisation's
-  (「Organisation supply」); a supervisor's turn walks the logins its supply took, its owner's otherwise.
+  (「Organisation supply」); a supervisor's send walks the logins its supply took, its owner's otherwise.
 - **No login is lent.** Another person's run goes out on a login only through their organisation's (「Organisation
   supply」); a global need is a unit at the top of the chain holding the login for everyone under it.
 - **A road naming a login offers it only to a run that may go out on it:** its person's own or their unit's, judged
@@ -303,7 +303,7 @@ platform pays for takes it.
   administrator's own logins, members and registrations are that person's personal supply as anyone's are, and a
   deployment run naming a model a person owns is refused by the gateway as any stranger's request is.
 - **A model a person owns that refuses their run** is passed over as a refused personal key is (「Running out
-  mid-turn」): the run goes out on the next source of its order after personal supply, and no key of theirs is
+  mid-send」): the run goes out on the next source of its order after personal supply, and no key of theirs is
   marked refused for it, since none was used. A job that finds no source left waits for supply, and on the next
   beat of its wait asks the model it owns again.
 - **Who owns a member or a registration is set by the owner** through its route (`docs/api.md`, 「providers,
@@ -323,10 +323,10 @@ platform pays for takes it.
     reservation for it first. It goes out on that credential.
   - **a word naming any other source** is passed over: the platform holds no source of a person's run
     (「The sources」).
-  - **with nothing left,** the run is stopped (「Running out mid-turn」), saying why (「Why none is left」).
+  - **with nothing left,** the run is stopped (「Running out mid-send」), saying why (「Why none is left」).
 - **The order is asked afresh for every run,** so a personal login that reopens is taken again from the next
   run.
-- **A role run on a person's seat chooses a source as a supervisor's turn does,** except a job's, which chose its
+- **A role run on a person's seat chooses a source as a supervisor's send does,** except a job's, which chose its
   own. The choice is kept under the seat's name, so two people's runs of one role never read each other's, and
   the run's login is walked from it. Where the person holds no login of their own, a seat's road judgement
   (a request's road, the queue's idle ask, a start's road) walks their organisation's, as their run would.
@@ -363,7 +363,7 @@ platform pays for takes it.
   「Hook points」). Its registration outlives agency's restart: its address is kept in the store's settings and
   its token in a file under the data root's `env/`, never in the store.
 - **Five asks,** each posted as `{ point, ask }` with the ask's `op`, answered under `answer`:
-  - `order`: the run, its account, its provider and model, whether it is a job's or a supervisor's turn, and
+  - `order`: the run, its account, its provider and model, whether it is a job's or a supervisor's send, and
     the job, the supervisor and the room where they stand. Answered with `sources`, in order, each `personal` or
     `organisation`; agency passes any other word over.
   - `reserve`: the run, the step, the account, the source and the idempotency key. Answered with whether it is
@@ -374,9 +374,9 @@ platform pays for takes it.
     Answered with `taken`. It may exceed the reservation; how far is the consumer's, at most one reservation
     unit. A reservation the consumer already let go, past its expiry, is taken as a charge of that amount.
   - `release`: the run, the step, the reservation and the key. Answered with `taken`.
-- **A run is named to the hook by its supply key,** a string: its kind, `job` or `turn`, its number — the job's
-  id, or the ledger run a supervisor's turn opened — and the moment it chose its source, joined by hyphens. A job
-  and a turn of the same number, and a run chosen again after a restart, never share one.
+- **A run is named to the hook by its supply key,** a string: its kind, `job` or `send`, its number — the job's
+  id, or the ledger run a supervisor's send opened — and the moment it chose its source, joined by hyphens. A job
+  and a send of the same number, and a run chosen again after a restart, never share one.
 - **Every ask that moves money carries its idempotency key,** `<run>:<step>:<op>`, the step a number that
   rises with each reservation, extension, capture and release of the run, so an ask sent again is taken once.
 - **Agency never calls the account service by its own address:** the hook is the consumer's, and its default
@@ -389,9 +389,9 @@ platform pays for takes it.
   expiry and its state.
 - **The running cost is read while the run goes,** on the meter's beat (`policy/supply.toml`,
   `meter_seconds`): a gateway road's from the gateway's request records of the run's program, by the run name its
-  launch sends, since the run began, a Claude Code road's from the status line's cumulative cost of the turn.
+  launch sends, since the run began, a Claude Code road's from the status line's cumulative cost of the send.
 - **At 80% of the amount, or as its expiry comes within two beats, the reservation is extended** (`extend_at`,
-  the fraction). An accepted reservation names its amount; one that names none is taken as refused. An extension refused hands the run over (「Running out mid-turn」).
+  the fraction). An accepted reservation names its amount; one that names none is taken as refused. An extension refused hands the run over (「Running out mid-send」).
 - **As the run ends,** its reservation is captured with the actual cost and the rest released.
 - **Capture and release go through an outbox,** the store's `supply_settlements`, one row an ask keyed by its
   idempotency key, sent until the hook takes it, as it is written and then every few seconds, the wait between
@@ -399,7 +399,7 @@ platform pays for takes it.
 - **A reservation that expired while agency was down** is captured as agency starts, through the same outbox,
   with the cost the store last recorded it covered: the meter writes what the run has spent on each beat.
 
-## Running out mid-turn
+## Running out mid-send
 
 - **Personal supply the provider refuses** — a 429, a 401 or a 402, read off the run's ending by the one failure
   reading (`docs/provider-order.md`, 「A road that fails」) — is passed over as a refused Claude account is: the
@@ -407,10 +407,10 @@ platform pays for takes it.
   order, in a new session that opens with the line that it continues the work already in the checkout. A failure
   of personal supply blocks no road.
 - **A reservation whose extension is refused** hands the run to no other source: the run goes on for one more reservation unit, the amount its last reservation
-  answered, and then its turn is interrupted through the session contract:
+  answered, and then its send is interrupted through the session contract:
   - a job waits for supply, as it waits for a road, holding no slot, and asks its order again on each beat of
     its wait (`policy/supply.toml`, `wait_seconds`); it goes out once a source takes it;
-  - a supervisor's turn ends with one sentence (「Why none is left」).
+  - a supervisor's send ends with one sentence (「Why none is left」).
 
 ## Why none is left
 
@@ -437,8 +437,8 @@ platform pays for takes it.
 ## The ledger
 
 - **A run's and a job's cost and source are kept:** `cost_micros`, the cost in millionths of a US dollar summed
-  over the models that answered, and `supply_source`. A Claude Code turn's cost is the status line's
-  `total_cost_usd` the turn added; a gateway road's is the sum of its request records.
+  over the models that answered, and `supply_source`. A Claude Code send's cost is the status line's
+  `total_cost_usd` the send added; a gateway road's is the sum of its request records.
 - **The gateway records every request it carries:** the account its call key is, none for the platform's key,
   the model, the run name and the program's session its request named, its tokens and LiteLLM's cost (`docs/own-llm.md`, 「What a request
   costs」).
@@ -449,10 +449,9 @@ platform pays for takes it.
 
 - **`supply.changed`** carries a person's run moving to another source (`supply-moved`) or finding none left
   (`supply-closed`), published once each after agency has acted (`docs/api.md`, 「Events」).
-- **The person's own supervisor room is told, and the telling never opens a turn.** Each fact goes through the
+- **The person's own supervisor room is told, and the telling never opens a send.** Each fact goes through the
   receiver's instruction route by the outbox to the room the run answers, for its supervisor, as a row that rides
-  that room's rounds for good (the receiver's `docs/bmo-window.md`, 「Rows that ride」): while no source is left a
-  turn of that supervisor can only fail, so a fact that opened one would only fail it. The supervisor reads it at
+  that room's rounds for good (the receiver's `docs/bmo-window.md`, 「Rows that ride」): while no source is left a send of that supervisor can only fail, so a fact that opened one would only fail it. The supervisor reads it at
   the next round that goes out. The owner is not told.
 - **No source left is heard in the room at once.** No round goes out while none is left, so its instruction
   carries the receiver's fixed line `supply-closed` with `why`, the reason (「Why none is left」), and `until`, the

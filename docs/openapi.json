@@ -3,7 +3,7 @@
   "info": {
     "title": "bmo-agency",
     "version": "0.0.0",
-    "description": "The agency's agents, their sessions, turns and runs, the executions on the agent host, the co-worker pool and places, providers, models, tiers and roads, accounts and rest, supervisors and workers, worker assignments, and the jobs it runs. A job is an item run on a worker for the harness that holds the item: the harness asks for a worker with POST /assignments, then hands the item's content and its lease over with POST /jobs. The run's progress, questions and outcome are its own events and fields, which the harness reads and carries into the job service, where it reports and closes the item; words appended to the item reach the run as the harness sends them into the job's session. As a job ends, the agency gives its lease back to the job service and queues its report in the room through the receiver's instruction route. Everything it remembers or runs on is an upstream it reaches through what that upstream publishes. It serves only its own nouns: a run with a fixed prompt is an ordinary session started with POST /sessions and the run's prompt document, and that session calls the upstreams it needs through their own MCP servers; no route or tool of the agency forwards to them. It calls no downstream; gate and receiver register at its hook points. It stays one service."
+    "description": "The agency's agents, their sessions, sends and runs, the executions on the agent host, the co-worker pool and places, providers, models, tiers and roads, accounts and rest, supervisors and workers, worker assignments, and the jobs it runs. A job is an item run on a worker for the harness that holds the item: the harness asks for a worker with POST /assignments, then hands the item's content and its lease over with POST /jobs. The run's progress, questions and outcome are its own events and fields, which the harness reads and carries into the job service, where it reports and closes the item; words appended to the item reach the run as the harness sends them into the job's session. As a job ends, the agency gives its lease back to the job service and queues its report in the room through the receiver's instruction route. Everything it remembers or runs on is an upstream it reaches through what that upstream publishes. It serves only its own nouns: a run with a fixed prompt is an ordinary session started with POST /sessions and the run's prompt document, and that session calls the upstreams it needs through their own MCP servers; no route or tool of the agency forwards to them. It calls no downstream; gate and receiver register at its hook points. It stays one service."
   },
   "servers": [
     {
@@ -40,9 +40,6 @@
     "session.changed",
     "session.folded",
     "session.deleted",
-    "turn.created",
-    "turn.changed",
-    "turn.ended",
     "question.created",
     "run.created",
     "run.changed",
@@ -104,7 +101,7 @@
       "name": "repositories"
     },
     {
-      "name": "turn-contexts"
+      "name": "typed-line-contexts"
     },
     {
       "name": "runs"
@@ -119,7 +116,7 @@
       "name": "job-hooks"
     },
     {
-      "name": "turn-waits"
+      "name": "run-waits"
     },
     {
       "name": "tool-calls"
@@ -946,7 +943,7 @@
         "tags": [
           "sessions"
         ],
-        "summary": "Start a session for an agent at a scope, readable at once before its first turn; a throwaway one is scope apart with its own options. A run on a runner line (search, browse, plain) is such a session naming the line and handing its instructions in whole as systemPrompt; on search and browse it calls the upstreams it needs through their own MCP servers, and on plain it is told those instructions alone and reaches nothing. A start may name continues, the harnessSession an earlier turn answered on, and continuesElse, the words a turn goes out with where that session cannot be resumed.",
+        "summary": "Start a session for an agent at a scope, readable at once before its first send; a throwaway one is scope apart with its own options. A run on a runner line (search, browse, plain) is such a session naming the line and handing its instructions in whole as systemPrompt; on search and browse it calls the upstreams it needs through their own MCP servers, and on plain it is told those instructions alone and reaches nothing. A start may name continues, the session an earlier send's end named, and continuesElse, the words a send goes out with where that session cannot be resumed.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -1014,7 +1011,7 @@
         "tags": [
           "sessions"
         ],
-        "summary": "A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the turn it carries now. A room's answers from its start, before its first turn, at generation 0.",
+        "summary": "A session's state: provider, model, place, holder, why the prefix changed, its agent's tier and the fold ratio for its provider at that tier, and the send it carries now. A room's answers from its start, before its first send, at generation 0.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -1178,20 +1175,20 @@
         ]
       }
     },
-    "/sessions/{sessionId}/turns": {
+    "/sessions/{sessionId}/messages": {
       "post": {
-        "operationId": "createSessionsTurns",
+        "operationId": "createSessionsMessages",
         "tags": [
           "sessions"
         ],
-        "summary": "Send a turn into a session.",
+        "summary": "Send a message into a session and be answered with its end.",
         "responses": {
           "201": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Turn"
+                  "$ref": "#/components/schemas/SendEnd"
                 }
               }
             }
@@ -1205,6 +1202,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/SessionBusy"
+          },
           "503": {
             "$ref": "#/components/responses/Stopping"
           }
@@ -1213,6 +1213,7 @@
           "unauthorized",
           "bad-request",
           "not-found",
+          "session-busy",
           "stopping"
         ],
         "parameters": [
@@ -1231,27 +1232,27 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TurnSend"
+                "$ref": "#/components/schemas/SendAsk"
               }
             }
           }
         }
       }
     },
-    "/sessions/{sessionId}/turns/{turnId}": {
+    "/sessions/{sessionId}/output": {
       "get": {
-        "operationId": "getSessionsTurn",
+        "operationId": "getSessionsOutput",
         "tags": [
           "sessions"
         ],
-        "summary": "A turn and what it has written so far.",
+        "summary": "What the session's current or last run has written so far.",
         "responses": {
           "200": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Turn"
+                  "$ref": "#/components/schemas/RunOutput"
                 }
               }
             }
@@ -1276,31 +1277,24 @@
               "type": "string",
               "description": ""
             }
-          },
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "description": ""
-            }
           }
         ]
-      },
-      "patch": {
-        "operationId": "changeSessionsTurn",
+      }
+    },
+    "/sessions/{sessionId}/interrupt": {
+      "post": {
+        "operationId": "createSessionsInterrupt",
         "tags": [
           "sessions"
         ],
-        "summary": "Interrupt a turn.",
+        "summary": "Interrupt the run a session is carrying.",
         "responses": {
           "200": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Turn"
+                  "$ref": "#/components/schemas/RunInterrupted"
                 }
               }
             }
@@ -1310,7 +1304,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Turn"
+                  "$ref": "#/components/schemas/RunInterrupted"
                 }
               }
             }
@@ -1320,11 +1314,19 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoRun"
+          },
+          "410": {
+            "$ref": "#/components/responses/RunEnded"
           }
         },
         "x-codes": [
           "unauthorized",
-          "not-found"
+          "not-found",
+          "no-run",
+          "run-ended"
         ],
         "parameters": [
           {
@@ -1335,88 +1337,8 @@
               "type": "string",
               "description": ""
             }
-          },
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "description": ""
-            }
           }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TurnInterrupt"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sessions/{sessionId}/turns/{turnId}/inputs": {
-      "post": {
-        "operationId": "createSessionsTurnsInputs",
-        "tags": [
-          "sessions"
-        ],
-        "summary": "Push words into a working turn.",
-        "responses": {
-          "201": {
-            "description": "Answered.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TurnInput"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "x-codes": [
-          "unauthorized",
-          "not-found"
-        ],
-        "parameters": [
-          {
-            "name": "sessionId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": ""
-            }
-          },
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "description": ""
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TurnWords"
-              }
-            }
-          }
-        }
+        ]
       }
     },
     "/sessions/{sessionId}/words": {
@@ -1425,14 +1347,14 @@
         "tags": [
           "sessions"
         ],
-        "summary": "Say words to a run's session, offered to the turn it is working.",
+        "summary": "Push words into a session's working run.",
         "responses": {
           "201": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WordsSent"
+                  "$ref": "#/components/schemas/WordsTaken"
                 }
               }
             }
@@ -1443,34 +1365,22 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
-          "410": {
-            "$ref": "#/components/responses/Gone"
-          },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "$ref": "#/components/responses/NoRun"
           },
-          "422": {
-            "$ref": "#/components/responses/NotARun"
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
+          "410": {
+            "$ref": "#/components/responses/RunEnded"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "forbidden",
           "not-found",
-          "gone",
-          "conflict",
-          "not-a-run",
-          "too-large"
+          "no-run",
+          "run-ended"
         ],
         "parameters": [
           {
@@ -1488,7 +1398,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WordsAsk"
+                "$ref": "#/components/schemas/SendWords"
               }
             }
           }
@@ -1501,7 +1411,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn.",
+        "summary": "Say words to a job that is starting, running or reviewing: into the send it works now, or kept for its next send.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -1569,7 +1479,7 @@
         "tags": [
           "repositories"
         ],
-        "summary": "Say words to a repository's worker, offered to the job's turn going there or carried in a turn of its own.",
+        "summary": "Say words to a repository's worker, offered to the job's send going there or carried in a send of its own.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -1641,7 +1551,7 @@
         "tags": [
           "sessions"
         ],
-        "summary": "Answer a question a turn asked.",
+        "summary": "Answer a question a send asked.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -1739,11 +1649,11 @@
         }
       }
     },
-    "/turn-contexts": {
+    "/typed-line-contexts": {
       "post": {
-        "operationId": "makeTurnContexts",
+        "operationId": "makeTypedLineContexts",
         "tags": [
-          "turn-contexts"
+          "typed-line-contexts"
         ],
         "summary": "The context the submit hook would add to a typed line.",
         "responses": {
@@ -1752,7 +1662,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TurnContext"
+                  "$ref": "#/components/schemas/TypedLineContext"
                 }
               }
             }
@@ -1769,7 +1679,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TurnContextAsk"
+                "$ref": "#/components/schemas/TypedLineContextAsk"
               }
             }
           }
@@ -1853,7 +1763,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "the round a chat turn's context named"
+              "description": "the round a chat send's context named"
             }
           },
           {
@@ -2452,7 +2362,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Whether the job pipeline carries a turn of the job now.",
+        "summary": "Whether the job pipeline carries a send of the job now.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -2537,20 +2447,20 @@
         }
       }
     },
-    "/turn-waits": {
+    "/run-waits": {
       "get": {
-        "operationId": "listTurnWaits",
+        "operationId": "listRunWaits",
         "tags": [
-          "turn-waits"
+          "run-waits"
         ],
-        "summary": "What each run's turn waits on.",
+        "summary": "What each run waits on.",
         "responses": {
           "200": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TurnWaitList"
+                  "$ref": "#/components/schemas/RunWaitList"
                 }
               }
             }
@@ -2619,7 +2529,7 @@
         "tags": [
           "asides"
         ],
-        "summary": "Offer words to a run's working turn.",
+        "summary": "Offer words to a run's working session.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -2751,7 +2661,7 @@
         "tags": [
           "background-work"
         ],
-        "summary": "Stop one task of a supervisor's background work outside any turn: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it.",
+        "summary": "Stop one task of a supervisor's background work outside any send: a shell on this machine alone, any other task by ending its program, which takes every task of the program with it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -2773,14 +2683,14 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/TurnWorking"
+            "$ref": "#/components/responses/RunWorking"
           }
         },
         "x-codes": [
           "unauthorized",
           "bad-request",
           "not-found",
-          "turn-working"
+          "run-working"
         ],
         "parameters": [
           {
@@ -4520,7 +4430,7 @@
         "tags": [
           "assignments-and-jobs"
         ],
-        "summary": "Stop a job, by its id or by its item, as a supervisor asks: its turn asked to end first, and the job answered once that turn has ended, however long that takes.",
+        "summary": "Stop a job, by its id or by its item, as a supervisor asks: its send asked to end first, and the job answered once that send has ended, however long that takes.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -4857,7 +4767,7 @@
         "tags": [
           "assignments-and-jobs"
         ],
-        "summary": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next turn goes out on it.",
+        "summary": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or by its item, as a supervisor asks: the agent or the model the stage names is judged as a launch judges it, and the job's own record of its stages' seats and the item's labels naming them are rewritten, so the stage's next send goes out on it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -7314,7 +7224,7 @@
         "tags": [
           "assignments"
         ],
-        "summary": "Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the turn's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token.",
+        "summary": "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -7780,7 +7690,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "One job and what its turn spent.",
+        "summary": "One job and what its send spent.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -7820,7 +7730,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "End a job with its outcome, or stop it, its turn asked to end first and the job answered once that turn has ended, however long that takes; its assignment is released, and the harness gives the lease back or closes the item in the job service.",
+        "summary": "End a job with its outcome, or stop it, its send asked to end first and the job answered once that send has ended, however long that takes; its assignment is released, and the harness gives the lease back or closes the item in the job service.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -8646,7 +8556,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "The rooms a supervisor's turns went into, each with its last run there, the latest first.",
+        "summary": "The rooms a supervisor's sends went into, each with its last run there, the latest first.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -8730,7 +8640,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "A supervisor's roads, the one its next turn goes out on, and whether it can take a turn now.",
+        "summary": "A supervisor's roads, the one its next send goes out on, and whether it can take a send now.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -9618,20 +9528,20 @@
         }
       }
     },
-    "/supervisors/{supervisorName}/typed-turn": {
+    "/supervisors/{supervisorName}/typed-line": {
       "get": {
-        "operationId": "getSupervisorTypedTurn",
+        "operationId": "getSupervisorTypedLine",
         "tags": [
           "supervisors"
         ],
-        "summary": "The turn a person typed into a supervisor's program that it is on now.",
+        "summary": "The line a person typed into a supervisor's program that it is on now.",
         "responses": {
           "200": {
             "description": "Answered.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SupervisorTypedTurn"
+                  "$ref": "#/components/schemas/SupervisorTypedLine"
                 }
               }
             }
@@ -14952,10 +14862,6 @@
           "agent": {
             "type": "string"
           },
-          "turnId": {
-            "type": "integer",
-            "format": "int64"
-          },
           "since": {
             "type": "integer",
             "format": "int64",
@@ -14966,10 +14872,9 @@
           "run",
           "session",
           "agent",
-          "turnId",
           "since"
         ],
-        "description": "QuietWork: a turn the server carries that no program's record names yet."
+        "description": "QuietWork: a run the server carries that no program's record names yet."
       },
       "EventPage": {
         "type": "object",
@@ -15493,10 +15398,10 @@
               "null"
             ],
             "format": "double",
-            "description": "The share of its model's window the session may fill before it is folded once the turn that crossed it is\nover: the compaction threshold of its supervisor or its role, read afresh with each read."
+            "description": "The share of its model's window the session may fill before it is folded once the send that crossed it is\nover: the compaction threshold of its supervisor or its role, read afresh with each read."
           },
           "context": {
-            "description": "The context its last turn left, `carried` tokens against the model's `window`, or none.",
+            "description": "The context its last send left, `carried` tokens against the model's `window`, or none.",
             "default": null
           },
           "foldsItself": {
@@ -15522,19 +15427,15 @@
           },
           "handoffLost": {
             "type": "boolean",
-            "description": "Whether a supervisor's or a room's session was opened without the handoff it was owed, until a turn begun\nafter that has answered on it.",
+            "description": "Whether a supervisor's or a room's session was opened without the handoff it was owed, until a send begun\nafter that has answered on it.",
             "default": false
           },
-          "turnGoing": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TurnGoing"
-              },
-              {
-                "type": "null"
-              }
+          "runGoing": {
+            "type": [
+              "string",
+              "null"
             ],
-            "description": "The turn the session carries as this member is read, none while it carries none. A listing does not say it.",
+            "description": "The run the session carries as this member is read, none while it carries none. A listing does not say it.",
             "default": null
           }
         },
@@ -15555,7 +15456,7 @@
           "supervisor",
           "role",
           "handoffLost",
-          "turnGoing"
+          "runGoing"
         ],
         "description": "Session:"
       },
@@ -15568,23 +15469,6 @@
           "conversation"
         ],
         "description": "One of the values the API accepts."
-      },
-      "TurnGoing": {
-        "type": "object",
-        "properties": {
-          "turnId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "run": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "turnId",
-          "run"
-        ],
-        "description": "The turn a session carries now: its id and the run it goes out as."
       },
       "SessionStart": {
         "type": "object",
@@ -15644,14 +15528,14 @@
               "string",
               "null"
             ],
-            "description": "The program's own session the session's turns continue, the `harnessSession` an earlier turn answered on."
+            "description": "The program's own session the session's sends continue, the session an earlier send's end named as `continues`."
           },
           "continuesElse": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The words a turn goes out with where the session `continues` names cannot be resumed; needs `continues`."
+            "description": "The words a send goes out with where the session `continues` names cannot be resumed; needs `continues`."
           },
           "continuesPrefix": {
             "type": [
@@ -15676,7 +15560,7 @@
                 "type": "null"
               }
             ],
-            "description": "The parts of its road the caller resolved for the session's turns, in place of the role's order's."
+            "description": "The parts of its road the caller resolved for the session's sends, in place of the role's order's."
           },
           "bindSlot": {
             "type": [
@@ -15697,7 +15581,7 @@
               "string",
               "null"
             ],
-            "description": "The effort a composed start's turns go out at."
+            "description": "The effort a composed start's sends go out at."
           },
           "labels": {
             "type": [
@@ -15723,7 +15607,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "A granted demand of the caller's own on the arbiter's master, which each turn of a thrown-away session\non a registration naming a card service stands on, with no other asked."
+            "description": "A granted demand of the caller's own on the arbiter's master, which each send of a thrown-away session\non a registration naming a card service stands on, with no other asked."
           },
           "within": {
             "type": [
@@ -15731,7 +15615,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The caller's granted demand each turn's own demand is asked within."
+            "description": "The caller's granted demand each send's own demand is asked within."
           },
           "cardRank": {
             "type": [
@@ -15835,7 +15719,7 @@
             }
           }
         },
-        "description": "The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its\nthinking may spend, and the accounts its turn walks, in order."
+        "description": "The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its\nthinking may spend, and the accounts its send walks, in order."
       },
       "CardPool": {
         "type": "object",
@@ -15897,7 +15781,7 @@
           "todo",
           "role"
         ],
-        "description": "What a session's start options name: the provider, the model and the folder a throwaway or a\nconversation's turns go out on, and the item and role a co-work branch's place labels its run with."
+        "description": "What a session's start options name: the provider, the model and the folder a throwaway or a\nconversation's sends go out on, and the item and role a co-work branch's place labels its run with."
       },
       "StreamingBlock": {
         "type": "object",
@@ -16002,49 +15886,24 @@
         ],
         "description": "What a session's change names besides its model and holder."
       },
-      "Turn": {
+      "SendEnd": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "context": true,
-          "state": {
-            "$ref": "#/components/schemas/TurnState"
-          },
           "delivery": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
           },
           "outcome": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "ending": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The word the turn's wait ended on, typed: for a turn put into a program's pane `answered`, `silent`,\n`errored`, `vanished`, `program-lost`, `silent-peer`, `blocked`, `untrusted`, `unsubmitted`,\n`overran` or `stopped`; for any other its outcome's word; none while the turn runs.",
-            "default": null
-          },
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why a turn with no answer has none; none where it answered or still runs.",
+            "description": "The word the send's wait ended on, typed; none where its outcome's own word stands.",
             "default": null
           },
           "answer": {
@@ -16058,83 +15917,88 @@
             "items": {
               "$ref": "#/components/schemas/SpannedAnswer"
             },
-            "description": "The answer of each turn of its program the round spanned, in order, which `answer` was built from;\nempty while the turn runs and where its road reads no such turns.",
+            "description": "The answer of each run of its program the round spanned, in order, which `answer` was built from.",
             "default": []
           },
-          "harnessSession": {
+          "reason": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The program's own session the turn answered on, where its road reads one; a later start names it as\n`continues`.",
             "default": null
           },
-          "end": {
-            "description": "A send's ended turn whole, as `turn.ended` carries it plus the command's `prefix`; null while the turn runs\nand on a progress read or an interrupt.",
+          "engineError": {
             "default": null
           },
-          "text": {
+          "went_out": {
+            "default": null
+          },
+          "reply": {
+            "default": null
+          },
+          "failure": {
+            "default": null
+          },
+          "spans": {
             "type": "array",
-            "items": true
+            "items": true,
+            "default": []
           },
-          "waiting": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TurnWaiting"
-              },
-              {
-                "type": "null"
-              }
+          "compacted": {
+            "type": "boolean",
+            "default": false
+          },
+          "continues": {
+            "type": [
+              "string",
+              "null"
             ],
-            "description": "What the running turn waits for before its program is put to work; none while nothing holds it back\nand once it has ended.",
+            "description": "The session a send put back to its caller would continue, none for a fresh one.",
             "default": null
+          },
+          "refused": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fault's code where a send was refused after it began, none otherwise."
           }
         },
         "required": [
-          "id",
-          "sessionId",
-          "prompt",
-          "context",
-          "state",
           "delivery",
+          "run",
           "outcome",
           "ending",
-          "reason",
           "answer",
           "answers",
-          "harnessSession",
-          "end",
-          "text",
-          "waiting"
+          "reason",
+          "engineError",
+          "went_out",
+          "reply",
+          "failure",
+          "spans",
+          "compacted",
+          "continues"
         ],
-        "description": "Turn:"
-      },
-      "TurnState": {
-        "type": "string",
-        "enum": [
-          "running",
-          "ended",
-          "interrupted"
-        ],
-        "description": "One of the values the API accepts."
+        "description": "SendEnd: what a send came to."
       },
       "SpannedAnswer": {
         "type": "object",
         "properties": {
           "text": {
             "type": "string",
-            "description": "That turn's last response."
+            "description": "That send's last response."
           },
           "opened": {
             "$ref": "#/components/schemas/SpannedAnswerOpened",
-            "description": "What opened that turn."
+            "description": "What opened that send."
           }
         },
         "required": [
           "text",
           "opened"
         ],
-        "description": "SpannedAnswer: one turn's answer among those a round spanned."
+        "description": "SpannedAnswer: one send's answer among those a round spanned."
       },
       "SpannedAnswerOpened": {
         "type": "string",
@@ -16142,47 +16006,9 @@
           "handed",
           "program"
         ],
-        "description": "What opened a turn of a round: `handed` for words handed over, the round's own prompt or words pushed\ninto it; `program` for a turn the program opened on its own, a background task's notice."
+        "description": "What opened a send of a round: `handed` for words handed over, the round's own prompt or words pushed\ninto it; `program` for a send the program opened on its own, a background task's notice."
       },
-      "TurnWaiting": {
-        "type": "object",
-        "properties": {
-          "for": {
-            "$ref": "#/components/schemas/TurnWaitKind",
-            "description": "What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on\na node that has stood past its notice without taking the turn, or `node-link`, a person's node whose link is\nnot heard."
-          },
-          "service": {
-            "type": "string",
-            "description": "The service whose grant it waits on, or the node whose program it waits on."
-          },
-          "reason": {
-            "type": "string",
-            "description": "Why it waits, as it stands now."
-          },
-          "since": {
-            "type": "integer",
-            "format": "int64",
-            "description": "epoch milliseconds: when the wait began"
-          }
-        },
-        "required": [
-          "for",
-          "service",
-          "reason",
-          "since"
-        ],
-        "description": "TurnWaiting: what a running turn waits for, typed."
-      },
-      "TurnWaitKind": {
-        "type": "string",
-        "enum": [
-          "card",
-          "node-program",
-          "node-link"
-        ],
-        "description": "One of the values the API accepts."
-      },
-      "TurnSend": {
+      "SendAsk": {
         "type": "object",
         "properties": {
           "prompt": {
@@ -16193,10 +16019,7 @@
               "string",
               "null"
             ],
-            "description": "The caller's key for the turn: a repeat of the send with it attaches to the turn standing under it, or\nis answered with its end once it has ended."
-          },
-          "context": {
-            "description": "The context as the answer echoes it; the parts below are what the turn reads."
+            "description": "The caller's key for the send: a repeat of the send with it attaches to the send standing under it, or\nis answered with its end once it has ended."
           },
           "room": {
             "anyOf": [
@@ -16242,7 +16065,7 @@
               "string",
               "null"
             ],
-            "description": "The round of the room the turn belongs to, which the turn's run keeps."
+            "description": "The round of the room the send belongs to, which the send's run keeps."
           },
           "files": {
             "type": [
@@ -16318,7 +16141,7 @@
         "required": [
           "prompt"
         ],
-        "description": "The body that sends a turn: its prompt, the context around it, and what a role's session's turn names of its\nown."
+        "description": "The body that asks for a send: its prompt, the context around it, and what a role's session's send names of its\nown."
       },
       "RoomBlockAsk": {
         "type": "object",
@@ -16345,46 +16168,152 @@
           "text",
           "mark"
         ],
-        "description": "A room's block as a turn's body names it."
+        "description": "A room's block as a send's body names it."
       },
-      "TurnInterrupt": {
+      "RunOutput": {
         "type": "object",
         "properties": {
+          "run": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run waits for before its program is put to work; none while nothing holds it back and once it\nhas ended.",
+            "default": null
+          }
+        },
+        "required": [
+          "run",
+          "running",
+          "text",
+          "waiting"
+        ],
+        "description": "RunOutput: what a session's current or last run has written so far."
+      },
+      "RunWaiting": {
+        "type": "object",
+        "properties": {
+          "for": {
+            "$ref": "#/components/schemas/RunWaitKind",
+            "description": "What it waits for: `card`, a card the arbiter's master has not yet granted, `node-program`, a program on\na node that has stood past its notice without taking the send, or `node-link`, a person's node whose link is\nnot heard."
+          },
+          "service": {
+            "type": "string",
+            "description": "The service whose grant it waits on, or the node whose program it waits on."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it waits, as it stands now."
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "epoch milliseconds: when the wait began"
+          }
+        },
+        "required": [
+          "for",
+          "service",
+          "reason",
+          "since"
+        ],
+        "description": "RunWaiting: what a running send waits for, typed."
+      },
+      "RunWaitKind": {
+        "type": "string",
+        "enum": [
+          "card",
+          "node-program",
+          "node-link"
+        ],
+        "description": "One of the values the API accepts."
+      },
+      "RunInterrupted": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
           "state": {
+            "type": "string"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ending": {
             "type": [
               "string",
               "null"
             ]
           }
         },
-        "description": "The body that interrupts a turn."
+        "required": [
+          "run",
+          "sessionId",
+          "state",
+          "waiting",
+          "outcome",
+          "ending"
+        ],
+        "description": "RunInterrupted: the answer to interrupting a session's run."
       },
-      "TurnInput": {
+      "WordsTaken": {
         "type": "object",
         "properties": {
           "words": {
             "type": "string"
           },
           "said": {
-            "$ref": "#/components/schemas/TurnInputSaid"
+            "$ref": "#/components/schemas/WordsSaid"
           }
         },
         "required": [
           "words",
           "said"
         ],
-        "description": "TurnInput:"
+        "description": "WordsTaken: words pushed into a session's run, and what became of them."
       },
-      "TurnInputSaid": {
+      "WordsSaid": {
         "type": "string",
         "enum": [
           "delivered",
           "waiting",
-          "refused"
+          "kept",
+          "refused",
+          "started"
         ],
         "description": "One of the values the API accepts."
       },
-      "TurnWords": {
+      "SendWords": {
         "type": "object",
         "properties": {
           "words": {
@@ -16398,13 +16327,13 @@
             "items": {
               "type": "string"
             },
-            "description": "The room files the words name, laid as a turn's are."
+            "description": "The room files the words name, laid as a send's are."
           }
         },
         "required": [
           "words"
         ],
-        "description": "The body that pushes words into a working turn."
+        "description": "The body that pushes words into a working run."
       },
       "WordsSent": {
         "type": "object",
@@ -16424,13 +16353,6 @@
               "null"
             ]
           },
-          "turnId": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
           "jobId": {
             "type": [
               "integer",
@@ -16449,17 +16371,6 @@
           "said"
         ],
         "description": "What became of words said to a run or a worker."
-      },
-      "WordsSaid": {
-        "type": "string",
-        "enum": [
-          "delivered",
-          "waiting",
-          "kept",
-          "refused",
-          "started"
-        ],
-        "description": "One of the values the API accepts."
       },
       "WordsAsk": {
         "type": "object",
@@ -16550,7 +16461,7 @@
         "required": [
           "answer"
         ],
-        "description": "The body that answers a question a turn stands on."
+        "description": "The body that answers a question a send stands on."
       },
       "Fold": {
         "type": "object",
@@ -16574,7 +16485,7 @@
         "type": "object",
         "description": "The body a fold takes, which reads nothing."
       },
-      "TurnContext": {
+      "TypedLineContext": {
         "type": "object",
         "properties": {
           "context": {
@@ -16587,9 +16498,9 @@
         "required": [
           "context"
         ],
-        "description": "TurnContext:"
+        "description": "TypedLineContext:"
       },
-      "TurnContextAsk": {
+      "TypedLineContextAsk": {
         "type": "object",
         "properties": {
           "sessionId": {
@@ -16603,7 +16514,7 @@
           "sessionId",
           "text"
         ],
-        "description": "TurnContextAsk:"
+        "description": "TypedLineContextAsk:"
       },
       "RunPage": {
         "type": "object",
@@ -16663,7 +16574,7 @@
               "string",
               "null"
             ],
-            "description": "What the run was asked to do: a role session's turn's title, or the title the body opening it named.",
+            "description": "What the run was asked to do: a role session's send's title, or the title the body opening it named.",
             "default": null
           },
           "workerName": {
@@ -16730,7 +16641,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "What the run's turn spent, the kinds `usage` reports, together; none on an open run or where its\nroad reported no figures."
+            "description": "What the run's send spent, the kinds `usage` reports, together; none on an open run or where its\nroad reported no figures."
           },
           "usage": {
             "anyOf": [
@@ -16741,7 +16652,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the run's turn spent, apart.",
+            "description": "What the run's send spent, apart.",
             "default": null
           },
           "counts": true,
@@ -16759,7 +16670,7 @@
               "string",
               "null"
             ],
-            "description": "The round of the room the run belongs to, as the turn named it.",
+            "description": "The round of the room the run belongs to, as the send named it.",
             "default": null
           },
           "messageId": {
@@ -16768,7 +16679,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The message the run's answer went out as once attached, the message the turn answered until then.",
+            "description": "The message the run's answer went out as once attached, the message the send answered until then.",
             "default": null
           },
           "stage": {
@@ -16777,7 +16688,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The 1-upward stage of the item's work order a job turn's run works; null on every run that works no\nstage, and on a job's turn opened before the stage stood kept.",
+            "description": "The 1-upward stage of the item's work order a job send's run works; null on every run that works no\nstage, and on a job's send opened before the stage stood kept.",
             "default": null
           }
         },
@@ -16856,7 +16767,7 @@
           "cacheReadTokens",
           "cacheWriteTokens"
         ],
-        "description": "RunUsage: what a chat turn or a job's turn spent, each figure summed over the models that answered and\nnull where none of them reported that kind."
+        "description": "RunUsage: what a chat send or a job's send spent, each figure summed over the models that answered and\nnull where none of them reported that kind."
       },
       "RunOpen": {
         "type": "object",
@@ -17335,7 +17246,7 @@
         "required": [
           "carried"
         ],
-        "description": "Whether the job pipeline carries a turn of a job now."
+        "description": "Whether the job pipeline carries a send of a job now."
       },
       "JobHookAnswered": {
         "type": "object",
@@ -17361,13 +17272,13 @@
         ],
         "description": "One ask of a job pipeline's hook point, as agency posts it to the address registered there."
       },
-      "TurnWaitList": {
+      "RunWaitList": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TurnWait"
+              "$ref": "#/components/schemas/RunWait"
             }
           }
         },
@@ -17376,7 +17287,7 @@
         ],
         "description": "The runs something waits for, as agency's process reads them now."
       },
-      "TurnWait": {
+      "RunWait": {
         "type": "object",
         "properties": {
           "run": {
@@ -17387,7 +17298,7 @@
               "string",
               "null"
             ],
-            "description": "Which part holds the run: `work` where its program rests on its own background work, `command` where its\nturn waits on shell commands alone, none where neither does."
+            "description": "Which part holds the run: `work` where its program rests on its own background work, `command` where its\nsend waits on shell commands alone, none where neither does."
           },
           "parked": {
             "type": "boolean"
@@ -17406,38 +17317,38 @@
           "answer": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TurnWaitAnswer"
+                "$ref": "#/components/schemas/RunWaitAnswer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The question of its own the turn was last seen waiting on."
+            "description": "The question of its own the send was last seen waiting on."
           },
           "logs": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/TurnWaitLog"
+              "$ref": "#/components/schemas/RunWaitLog"
             },
             "description": "What the rest's watch last read of each background command's log, by the command's task."
           },
           "rests": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TurnWaitRest"
+              "$ref": "#/components/schemas/RunWaitRest"
             },
             "description": "The shell commands the run rests on, oldest first."
           },
-          "commandTurn": {
+          "commandRun": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TurnWaitCommands"
+                "$ref": "#/components/schemas/RunWaitCommands"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The shell commands the run's turn stands in."
+            "description": "The shell commands the run's send stands in."
           }
         },
         "required": [
@@ -17449,11 +17360,11 @@
           "answer",
           "logs",
           "rests",
-          "commandTurn"
+          "commandRun"
         ],
-        "description": "What one run's turn waits on, as agency's watches read it."
+        "description": "What one run's send waits on, as agency's watches read it."
       },
-      "TurnWaitAnswer": {
+      "RunWaitAnswer": {
         "type": "object",
         "properties": {
           "question": {
@@ -17469,9 +17380,9 @@
           "question",
           "since"
         ],
-        "description": "The question a turn waits on, and when its call was first seen waiting."
+        "description": "The question a send waits on, and when its call was first seen waiting."
       },
-      "TurnWaitLog": {
+      "RunWaitLog": {
         "type": "object",
         "properties": {
           "wroteAt": {
@@ -17500,7 +17411,7 @@
         ],
         "description": "What a background command's log said: when it last grew, and what its runner counted where it prints counts."
       },
-      "TurnWaitRest": {
+      "RunWaitRest": {
         "type": "object",
         "properties": {
           "task": {
@@ -17528,7 +17439,7 @@
         ],
         "description": "One shell command a resting round waits on, moved into the background at `at`."
       },
-      "TurnWaitCommands": {
+      "RunWaitCommands": {
         "type": "object",
         "properties": {
           "since": {
@@ -17538,7 +17449,7 @@
           "commands": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TurnWaitCommand"
+              "$ref": "#/components/schemas/RunWaitCommand"
             }
           }
         },
@@ -17546,9 +17457,9 @@
           "since",
           "commands"
         ],
-        "description": "The shell commands a turn holds open, and when the oldest of them was made."
+        "description": "The shell commands a send holds open, and when the oldest of them was made."
       },
-      "TurnWaitCommand": {
+      "RunWaitCommand": {
         "type": "object",
         "properties": {
           "command": {
@@ -17570,7 +17481,7 @@
           "description",
           "at"
         ],
-        "description": "One shell command a turn holds open."
+        "description": "One shell command a send holds open."
       },
       "ToolCalled": {
         "type": "object",
@@ -17673,7 +17584,7 @@
         "required": [
           "said"
         ],
-        "description": "The answer of words offered to a working turn."
+        "description": "The answer of words offered to a working send."
       },
       "AsideSaid": {
         "type": "string",
@@ -17682,7 +17593,7 @@
           "waiting",
           "refused"
         ],
-        "description": "What became of words offered to a working turn: it has them, it stands on a person's answer, or they did\nnot go in."
+        "description": "What became of words offered to a working send: it has them, it stands on a person's answer, or they did\nnot go in."
       },
       "AsideAsk": {
         "type": "object",
@@ -17698,7 +17609,7 @@
           "run",
           "words"
         ],
-        "description": "The body that offers words to a run's working turn."
+        "description": "The body that offers words to a run's working send."
       },
       "SupplyChoice": {
         "type": "object",
@@ -17904,7 +17815,7 @@
           "launchedAt",
           "status"
         ],
-        "description": "BackgroundWork: one task a supervisor's program still runs in its own background after the turn that launched it."
+        "description": "BackgroundWork: one task a supervisor's program still runs in its own background after the send that launched it."
       },
       "BackgroundWorkStopped": {
         "type": "object",
@@ -20832,7 +20743,7 @@
               "string",
               "null"
             ],
-            "description": "What a review under way waits on: `close` where the examination reached the close and the close's turn is\nowed, `live` where the stage worked on the live system waits for the deployment."
+            "description": "What a review under way waits on: `close` where the examination reached the close and the close's send is\nowed, `live` where the stage worked on the live system waits for the deployment."
           },
           "repository": {
             "type": [
@@ -21131,7 +21042,7 @@
           "owes",
           "waits"
         ],
-        "description": "JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,\n「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,\n`road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job\nthat is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no\nother: `seat` for the agent or role behind a seat, beside `place`, the queue whose seat of a role is waited for, `checkout` for the repository, `service` for the card\nservice, `check` and `orderer` for a report before its orderer and `owes` for the turn a review owes of its\nown (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a turn holding its commands\nopen (`false`), and `waits` names each thing it stands on."
+        "description": "JobWaiting: what a job under way waits on, as one kind and its facts, never as a sentence (docs/api.md,\n「assignments and jobs」, 「item states」). `for` is the kind: `background-work`, `command`, `answer`, `seat`,\n`road`, `card`, `supply`, `checkout` or `review`. `since` is the epoch milliseconds the wait began; a live job\nthat is not on the model answers one for every kind. The kind's own value stands under the key that names the thing it names and under no\nother: `seat` for the agent or role behind a seat, beside `place`, the queue whose seat of a role is waited for, `checkout` for the repository, `service` for the card\nservice, `check` and `orderer` for a report before its orderer and `owes` for the send a review owes of its\nown (`close` or `live`). `resting` tells a round resting on its own background work (`true`) from a send holding its commands\nopen (`false`), and `waits` names each thing it stands on."
       },
       "JobWait": {
         "type": "object",
@@ -21209,7 +21120,7 @@
         "required": [
           "since"
         ],
-        "description": "JobStalled: a job whose turn has made no progress for the stall span while it still works. `since` is the epoch\nmilliseconds the progress stopped; the mark clears once the turn moves or ends (docs/api.md, 「assignments and\njobs」)."
+        "description": "JobStalled: a job whose send has made no progress for the stall span while it still works. `since` is the epoch\nmilliseconds the progress stopped; the mark clears once the send moves or ends (docs/api.md, 「assignments and\njobs」)."
       },
       "JobLooping": {
         "type": "object",
@@ -21246,7 +21157,7 @@
           "since",
           "changedAt"
         ],
-        "description": "JobLooping: a job whose turn holds its seat over one check failing again while no checkout it holds changed\n(docs/agent-control.md, 「A check run again over a checkout that did not change」). `command` is the check's\ncommand line before its first pipe, `runs` how many failed runs of it stand together, `failed` the cases the\nlast of them counted failed (null where its runner counts none), `since` when the first of them began and\n`changed_at` when a checkout last changed, both in epoch milliseconds. The mark clears once a checkout changes,\nthe check passes or the turn ends."
+        "description": "JobLooping: a job whose send holds its seat over one check failing again while no checkout it holds changed\n(docs/agent-control.md, 「A check run again over a checkout that did not change」). `command` is the check's\ncommand line before its first pipe, `runs` how many failed runs of it stand together, `failed` the cases the\nlast of them counted failed (null where its runner counts none), `since` when the first of them began and\n`changed_at` when a checkout last changed, both in epoch milliseconds. The mark clears once a checkout changes,\nthe check passes or the send ends."
       },
       "Job": {
         "type": "object",
@@ -21334,7 +21245,7 @@
           "tokenCount": {
             "type": "integer",
             "format": "int64",
-            "description": "What the job's turns spent, the kinds `usage` reports, together; 0 until one ends or where its\nroad reported no figures."
+            "description": "What the job's sends spent, the kinds `usage` reports, together; 0 until one ends or where its\nroad reported no figures."
           },
           "usage": {
             "anyOf": [
@@ -21345,7 +21256,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the job's turn spent, apart; none until it ends or where its road reported no figures.",
+            "description": "What the job's send spent, apart; none until it ends or where its road reported no figures.",
             "default": null
           },
           "instruction": {
@@ -21365,7 +21276,7 @@
             "items": {
               "$ref": "#/components/schemas/JobRoad"
             },
-            "description": "Every road the job's turns went out on, in order, each with why the road before it was left.",
+            "description": "Every road the job's sends went out on, in order, each with why the road before it was left.",
             "default": []
           },
           "heldFor": {
@@ -21373,7 +21284,7 @@
               "string",
               "null"
             ],
-            "description": "Why the job waits, where no provider of its order can answer now; none whenever a turn is out. Its words are\nthe job's own sentence, for its log and its notices: what a consumer words a wait from is `jobWaiting`.",
+            "description": "Why the job waits, where no provider of its order can answer now; none whenever a send is out. Its words are\nthe job's own sentence, for its log and its notices: what a consumer words a wait from is `jobWaiting`.",
             "default": null
           },
           "jobWaiting": {
@@ -21397,7 +21308,7 @@
                 "type": "null"
               }
             ],
-            "description": "Since when its turn has made no progress, where it has made none for the stall span while it still works\n(docs/api.md, 「assignments and jobs」).",
+            "description": "Since when its send has made no progress, where it has made none for the stall span while it still works\n(docs/api.md, 「assignments and jobs」).",
             "default": null
           },
           "jobLooping": {
@@ -21417,7 +21328,7 @@
               "string",
               "null"
             ],
-            "description": "Why its turn last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or\n`loop` for a job stopped for its loop; none where its turns ended as they should.",
+            "description": "Why its send last ended short, as a code: the engine's error kind (`rate_limit`, `overloaded`, ...), or\n`loop` for a job stopped for its loop; none where its sends ended as they should.",
             "default": null
           },
           "resumedFrom": {
@@ -21499,7 +21410,7 @@
           "ended",
           "stopped"
         ],
-        "description": "Where a job stands: launched, its work's turn going, its report under review, finished, or cut short."
+        "description": "Where a job stands: launched, its work's send going, its report under review, finished, or cut short."
       },
       "JobInstruction": {
         "type": "object",
@@ -21570,7 +21481,7 @@
           "at",
           "reason"
         ],
-        "description": "JobRoad: one road a job's turn went out on."
+        "description": "JobRoad: one road a job's send went out on."
       },
       "JobChoice": {
         "type": "string",
@@ -21597,7 +21508,7 @@
             "items": {
               "$ref": "#/components/schemas/JobStageSeat"
             },
-            "description": "Every stage of the plan in its order, each with the role it runs as and the seat its turn took; empty for\na job of one stage, which runs no plan of stages (docs/job-review.md, 「Stages」).",
+            "description": "Every stage of the plan in its order, each with the role it runs as and the seat its send took; empty for\na job of one stage, which runs no plan of stages (docs/job-review.md, 「Stages」).",
             "default": []
           },
           "stage": {
@@ -21617,7 +21528,7 @@
               "string",
               "null"
             ],
-            "description": "The check due now, kept while a question of it is out; none while a work turn runs."
+            "description": "The check due now, kept while a question of it is out; none while a work send runs."
           },
           "rejections": {
             "type": "integer",
@@ -21667,25 +21578,25 @@
               "string",
               "null"
             ],
-            "description": "The agent its turn went out on; none until its turn settled a seat."
+            "description": "The agent its send went out on; none until its send settled a seat."
           },
           "provider": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The provider of the road its turns went out on; none until its turn settled a seat."
+            "description": "The provider of the road its sends went out on; none until its send settled a seat."
           },
           "model": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The model its turns went out on; none until its turn settled a seat."
+            "description": "The model its sends went out on; none until its send settled a seat."
           },
           "taken": {
             "type": "boolean",
-            "description": "Whether its turn has settled a seat. False for a stage the job has not reached."
+            "description": "Whether its send has settled a seat. False for a stage the job has not reached."
           },
           "part": {
             "type": [
@@ -21722,7 +21633,7 @@
           "partIndex",
           "parts"
         ],
-        "description": "JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its turn runs as, and what it\ntook as its seat once its turn opened (docs/job-review.md, 「Stages」)."
+        "description": "JobStageSeat: one stage of a job's plan, as the plan's order answers it: what its send runs as, and what it\ntook as its seat once its send opened (docs/job-review.md, 「Stages」)."
       },
       "JobStopAsk": {
         "type": "object",
@@ -21866,12 +21777,12 @@
           },
           "agent": {
             "type": "string",
-            "description": "The role the node's run holds; empty for a node that takes the seat of the node before it or runs no turn.",
+            "description": "The role the node's run holds; empty for a node that takes the seat of the node before it or runs no send.",
             "default": ""
           },
           "instruction": {
             "type": "string",
-            "description": "The words the node's turn works by; empty for a `tool` node.",
+            "description": "The words the node's send works by; empty for a `tool` node.",
             "default": ""
           },
           "tool": {
@@ -22194,14 +22105,14 @@
           },
           "underWay": {
             "type": "boolean",
-            "description": "Whether the stage is the one under way, whose turn at work is cut at once so the stage goes on at the new\nseat."
+            "description": "Whether the stage is the one under way, whose send at work is cut at once so the stage goes on at the new\nseat."
           },
           "runningWork": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What the turn at work does: `graceful-resume` where a turn was cut at once and the stage goes on at the new\nseat from the words the turn went out with; left out where no turn carries the job, whose next turn goes out\non the new seat."
+            "description": "What the send at work does: `graceful-resume` where a send was cut at once and the stage goes on at the new\nseat from the words the send went out with; left out where no send carries the job, whose next send goes out\non the new seat."
           }
         },
         "required": [
@@ -22316,7 +22227,7 @@
               "string",
               "null"
             ],
-            "description": "The check due now, kept while a question of it is out; none while a work turn runs."
+            "description": "The check due now, kept while a question of it is out; none while a work send runs."
           },
           "rejections": {
             "type": "integer",
@@ -24031,13 +23942,13 @@
             "format": "int64",
             "description": "How many jobs are behind the figure; 0 for a round."
           },
-          "turns": {
+          "sends": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "How many turns a round holds; absent outside `round`."
+            "description": "How many sends a round holds; absent outside `round`."
           },
           "firstAt": {
             "type": "integer",
@@ -24055,7 +23966,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The input tokens summed over the jobs whose turns reported all four kinds; null where none did."
+            "description": "The input tokens summed over the jobs whose sends reported all four kinds; null where none did."
           },
           "outputTokens": {
             "type": [
@@ -24063,7 +23974,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The output tokens summed over the jobs whose turns reported all four kinds; null where none did."
+            "description": "The output tokens summed over the jobs whose sends reported all four kinds; null where none did."
           },
           "cacheReadTokens": {
             "type": [
@@ -24071,7 +23982,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The cache-read tokens summed over the jobs whose turns reported all four kinds; null where none did."
+            "description": "The cache-read tokens summed over the jobs whose sends reported all four kinds; null where none did."
           },
           "cacheWriteTokens": {
             "type": [
@@ -24079,7 +23990,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The cache-write tokens summed over the jobs whose turns reported all four kinds; null where none did."
+            "description": "The cache-write tokens summed over the jobs whose sends reported all four kinds; null where none did."
           },
           "unsplitJobs": {
             "type": "integer",
@@ -24124,7 +24035,7 @@
           "contextTokens",
           "costUsd"
         ],
-        "description": "UsageGroup: what the jobs, or a round's turns, under one key of a usage query spent (docs/api.md,\n「accounts, rest and usage」)."
+        "description": "UsageGroup: what the jobs, or a round's sends, under one key of a usage query spent (docs/api.md,\n「accounts, rest and usage」)."
       },
       "Settings": {
         "type": "object",
@@ -24662,7 +24573,7 @@
         "required": [
           "runName"
         ],
-        "description": "The body that says, from a running job, that the step its turn works is done: the job named by the run it works\nin, the checks owed once the change is live, and the parts an investigation divided its work into."
+        "description": "The body that says, from a running job, that the step its send works is done: the job named by the run it works\nin, the checks owed once the change is live, and the parts an investigation divided its work into."
       },
       "Borrowing": {
         "type": "object",
@@ -24962,7 +24873,7 @@
           "step",
           "condition"
         ],
-        "description": "One gate kind as the gate declares it: its key, the part of a turn it stands in, its step there and\nthe condition it runs under where it runs in some turns only."
+        "description": "One gate kind as the gate declares it: its key, the part of a send it stands in, its step there and\nthe condition it runs under where it runs in some sends only."
       },
       "GateKindDeclaration": {
         "type": "object",
@@ -25185,7 +25096,7 @@
           "sessionScope": {
             "type": "string"
           },
-          "turnShape": {
+          "promptShape": {
             "type": "string"
           },
           "brainFolder": {
@@ -25277,7 +25188,7 @@
           "roadInUse": {
             "type": "integer",
             "format": "int64",
-            "description": "the position in `roads` of the road in use, which a turn tries first before the others from the top",
+            "description": "the position in `roads` of the road in use, which a send tries first before the others from the top",
             "default": 0
           },
           "warming": {
@@ -25333,7 +25244,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The moment in epoch milliseconds its last reset cut its turns off at, none where it was never reset.",
+            "description": "The moment in epoch milliseconds its last reset cut its sends off at, none where it was never reset.",
             "default": null
           }
         },
@@ -25346,7 +25257,7 @@
           "accounts",
           "icon",
           "sessionScope",
-          "turnShape",
+          "promptShape",
           "brainFolder",
           "repository",
           "provider",
@@ -25640,7 +25551,7 @@
           "items",
           "more"
         ],
-        "description": "SupervisorRoomList: the rooms a supervisor's turns went into, the latest first."
+        "description": "SupervisorRoomList: the rooms a supervisor's sends went into, the latest first."
       },
       "SupervisorRoom": {
         "type": "object",
@@ -25683,7 +25594,7 @@
           "lastStartedAt",
           "lastFinishedAt"
         ],
-        "description": "SupervisorRoom: one room a supervisor's turns went into, with its latest run there."
+        "description": "SupervisorRoom: one room a supervisor's sends went into, with its latest run there."
       },
       "SupervisorResetPoint": {
         "type": "object",
@@ -25717,7 +25628,7 @@
               "string",
               "null"
             ],
-            "description": "the provider of the road its next turn goes out on — the first of its list that can answer, else its first —\nnull where its row names no road",
+            "description": "the provider of the road its next send goes out on — the first of its list that can answer, else its first —\nnull where its row names no road",
             "default": null
           },
           "account": {
@@ -25769,14 +25680,14 @@
           },
           "answers": {
             "type": "boolean",
-            "description": "whether a turn would go out on one of its roads now"
+            "description": "whether a send would go out on one of its roads now"
           },
           "reason": {
             "type": [
               "string",
               "null"
             ],
-            "description": "the sentence a turn would fail with where its road cannot take it, null where it can",
+            "description": "the sentence a send would fail with where its road cannot take it, null where it can",
             "default": null
           }
         },
@@ -25792,7 +25703,7 @@
           "answers",
           "reason"
         ],
-        "description": "SupervisorRoad: a supervisor's one road, and whether a turn would go out on it now."
+        "description": "SupervisorRoad: a supervisor's one road, and whether a send would go out on it now."
       },
       "RoadAdd": {
         "type": "object",
@@ -26075,7 +25986,7 @@
             "type": "boolean",
             "description": "Whether the deployment seeds it."
           },
-          "turnShape": {
+          "promptShape": {
             "type": "string"
           },
           "provider": {
@@ -26143,7 +26054,7 @@
             "items": true
           },
           "system": {
-            "description": "The system prompt its next turn sends, `characters`, `hash` and `text`, where its turn shape is `pieces`."
+            "description": "The system prompt its next send carries, `characters`, `hash` and `text`, where its prompt shape is `pieces`."
           },
           "sessions": {
             "type": "array",
@@ -26156,7 +26067,7 @@
           "label",
           "icon",
           "builtin",
-          "turnShape",
+          "promptShape",
           "provider",
           "model",
           "registration",
@@ -26195,14 +26106,14 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the supervisor's brain reaches its turns."
+            "description": "Whether the supervisor's brain reaches its sends."
           },
           "loopRecallOn": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Whether the supervisor's brain is asked again after each step of its turns."
+            "description": "Whether the supervisor's brain is asked again after each step of its sends."
           },
           "toolsAllowed": {
             "description": "The capabilities its sessions keep, a list, or null for everything they are given."
@@ -26320,13 +26231,13 @@
         ],
         "description": "A supervisor's sleep setting (docs/sleep.md, 「Its setting」): whether it sleeps and its own hour, none for the\npolicy's, beside the policy's hour, the day it last slept for and the moment it last tried."
       },
-      "SupervisorTypedTurn": {
+      "SupervisorTypedLine": {
         "type": "object",
         "properties": {
-          "turn": {
+          "line": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TypedTurn"
+                "$ref": "#/components/schemas/TypedLine"
               },
               {
                 "type": "null"
@@ -26335,11 +26246,11 @@
           }
         },
         "required": [
-          "turn"
+          "line"
         ],
-        "description": "The turn a person typed into a supervisor's program that the program is on now, or none."
+        "description": "The line a person typed into a supervisor's program that the program is on now, or none."
       },
-      "TypedTurn": {
+      "TypedLine": {
         "type": "object",
         "properties": {
           "startedAt": {
@@ -26358,7 +26269,7 @@
           "startedAt",
           "typedBy"
         ],
-        "description": "A person's typed turn: when it began, and the account that alone reaches the pane it was typed into, or\nnull where no one account does."
+        "description": "A person's typed line: when it began, and the account that alone reaches the pane it was typed into, or\nnull where no one account does."
       },
       "SupervisorSleepChange": {
         "type": "object",
@@ -27448,7 +27359,7 @@
           "tokens",
           "share"
         ],
-        "description": "RoleSessionContext: what a session's last answered turn carried."
+        "description": "RoleSessionContext: what a session's last answered send carried."
       },
       "RoleAgentPage": {
         "type": "object",
@@ -31257,7 +31168,7 @@
               "string",
               "null"
             ],
-            "description": "the run a binding named since the slot's last start; else, for a slot bound to a role session, the run\nname of that session's running turn, null while none runs; else the child it is bound to, null until bound"
+            "description": "the run a binding named since the slot's last start; else, for a slot bound to a role session, the run\nname of that session's running send, null while none runs; else the child it is bound to, null until bound"
           },
           "session": {
             "type": [
@@ -33061,6 +32972,16 @@
           }
         }
       },
+      "NoRun": {
+        "description": "no-run",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "NoRunner": {
         "description": "no-runner",
         "content": {
@@ -33173,16 +33094,6 @@
       },
       "NotAHubNode": {
         "description": "not-a-hub-node",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "NotARun": {
-        "description": "not-a-run",
         "content": {
           "application/json": {
             "schema": {
@@ -33451,6 +33362,26 @@
           }
         }
       },
+      "RunEnded": {
+        "description": "run-ended",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RunWorking": {
+        "description": "run-working",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "RunnerUnreached": {
         "description": "runner-unreached",
         "content": {
@@ -33523,6 +33454,16 @@
       },
       "ServiceUnavailable": {
         "description": "service-unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SessionBusy": {
+        "description": "session-busy",
         "content": {
           "application/json": {
             "schema": {
@@ -33613,16 +33554,6 @@
       },
       "ToolHostUnreached": {
         "description": "tool-host-unreached",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            }
-          }
-        }
-      },
-      "TurnWorking": {
-        "description": "turn-working",
         "content": {
           "application/json": {
             "schema": {
@@ -33856,7 +33787,7 @@
     },
     {
       "name": "move_job",
-      "description": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.",
+      "description": "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role; a stage under way goes on at the new seat from its send's handoff, with no new investigation.",
       "input": {
         "$ref": "#/components/schemas/MoveJob"
       },
@@ -33878,7 +33809,7 @@
     },
     {
       "name": "agent_road_add",
-      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
+      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a send met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
       "input": {
         "$ref": "#/components/schemas/AddRoad"
       },
@@ -33999,9 +33930,9 @@
     }
   ],
   "webhooks": {
-    "turn-submitting": {
+    "send-submitting": {
       "post": {
-        "summary": "The turn-submitting hook point, called at the URL registered for it.",
+        "summary": "The send-submitting hook point, called at the URL registered for it.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -34079,11 +34010,11 @@
       "why": "no session summary is kept anywhere: a session going away writes its own handoff note, and no summary of it is made"
     },
     {
-      "what": "the turn address /sessions/{repository}@worker/turns, a role's start naming no slot, and the road fields provider, model, mapping, workKey and tier on a turn",
-      "why": "a run in a repository is a role's session started on the slot its sender was let in on, and a turn goes out on its session's road"
+      "what": "the address of a repository's worker session, a role's start naming no slot, and the road fields provider, model, mapping, workKey and tier on a send",
+      "why": "a run in a repository is a role's session started on the slot its sender was let in on, and a send goes out on its session's road"
     },
     {
-      "what": "the agent kind and role recollector, the session scope editor with a turn's run parts (run, parent, agent, chatId, step, steps, workdir, desk, registration), the work keys digest, people-digest and people-standing, the supervisor setting recollectorModel and the agent's recollectorRegistration",
+      "what": "the agent kind and role recollector, the session scope editor with a send's run parts (run, parent, agent, chatId, step, steps, workdir, desk, registration), the work keys digest, people-digest and people-standing, the supervisor setting recollectorModel and the agent's recollectorRegistration",
       "why": "no recollector stands: every agent of the chat kind writes its own long-term memory into its brain as it reads"
     }
   ],

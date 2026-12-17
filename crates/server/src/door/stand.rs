@@ -1,4 +1,4 @@
-//! The resident program a turn goes into, stood before the turn and cut short when it must be
+//! The resident program a send goes into, stood before the send and cut short when it must be
 //! (docs/agent-control.md, 「One standing pane per agent」, 「When a program will not come to rest」,
 //! 「Stopping, falling back and standing up again」). The launcher writes the program into the agent's
 //! place and the head standing in its pane starts what it finds; the two talk through the place's files
@@ -9,7 +9,7 @@ use std::time::Duration;
 use agent_host::place::RunningProgram;
 use herdr::Fault;
 use policy::handoff::HANDOFF;
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -28,7 +28,7 @@ const LOOPING_STARTS: usize = 6;
 // How often one place may be rebuilt.
 const REBUILD_EVERY_MS: i64 = 60_000;
 
-/// How a working turn of the program is cut short: keys its surface reads as an interruption, which
+/// How a working send of the program is cut short: keys its surface reads as an interruption, which
 /// leave its session usable, or — where no interrupt has been measured — the program ended, which its
 /// loop answers by starting it again on the same session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,21 +127,21 @@ async fn rebuild(place: &Place, home: &Home, pane: Option<&str>) -> bool {
 // token is taken back as the session ends, and this is only the tool host's own sweep past that.
 const RECORD_BACKSTOP: Duration = Duration::from_secs(24 * 3_600);
 
-/// The program the turn needs, standing. A place already running it is left as it is, and so is one
-/// running another program while its record says a turn of it works. A different program is written and
+/// The program the send needs, standing. A place already running it is left as it is, and so is one
+/// running another program while its record says a send of it works. A different program is written and
 /// the one standing ended, which the loop answers by starting the new one in the
-/// same pane; a pane that is not there is stood up. The turn then waits for the program to be up, for
-/// its start failure to be written, or for `stop` to say the turn was stopped, however long that takes.
+/// same pane; a pane that is not there is stood up. The send then waits for the program to be up, for
+/// its start failure to be written, or for `stop` to say the send was stopped, however long that takes.
 /// A program in a start loop has its place rebuilt and is waited on once more; one still in a loop
 /// after that is not coming up. A head pane herdr says is gone is stood again once, since nothing in a pane
 /// that is not there starts the program; one gone again after that is not coming up. A program about to be
-/// written is handed its session token first, and a tool host that does not answer refuses the turn before
+/// written is handed its session token first, and a tool host that does not answer refuses the send before
 /// anything is written. The token's record is issued from the program's own environment with the run's
-/// variables of `run_env` laid over it: a program's environment holds no turn's variables, and the role a run
+/// variables of `run_env` laid over it: a program's environment holds no send's variables, and the role a run
 /// holds and the record its caller named stand among them, so a record
 /// issued from the program's environment alone would hold none of its role's bundles. `road` names the
-/// provider and model the turn goes out on, for the record's `reads` label. Before anything, the apps the
-/// program's person reaches are resolved again for the turn.
+/// provider and model the send goes out on, for the record's `reads` label. Before anything, the apps the
+/// program's person reaches are resolved again for the send.
 #[allow(clippy::too_many_arguments)]
 pub async fn stand_resident<F, Fut>(
   ground: &Ground,
@@ -158,12 +158,12 @@ where
   F: Fn() -> Fut,
   Fut: Future<Output = bool>,
 {
-  // The apps the program's person reaches, resolved again as each turn begins, so a setting changed while the
-  // session stands holds from this turn; a chat session in a room is told of a change (docs/tools.md, 「The apps
+  // The apps the program's person reaches, resolved again as each send begins, so a setting changed while the
+  // session stands holds from this send; a chat session in a room is told of a change (docs/tools.md, 「The apps
   // a person reaches」).
-  let room = run_env.get("BMO_TURN_CHAT").and_then(|chat| chat.trim().parse::<i64>().ok());
+  let room = run_env.get("BMO_RUN_CHAT").and_then(|chat| chat.trim().parse::<i64>().ok());
 
-  crate::apps::turn_begins(
+  crate::apps::send_begins(
     ground,
     &place.path,
     &home.agent,
@@ -171,11 +171,11 @@ where
   )
   .await;
 
-  // A program is stood afresh only between its turns: one whose own record says a turn works is left
-  // standing, the turn asking for it going in as it stands, and the next stand after that turn replaces it.
+  // A program is stood afresh only between its sends: one whose own record says a send works is left
+  // standing, the send asking for it going in as it stands, and the next stand after that send replaces it.
   if let Some(up) = place.program_alive()
     && up.identity != program.identity
-    && super::inbox::turn_working(&place.path)
+    && super::inbox::run_working(&place.path)
   {
     let pane = match up.pane_id {
       Some(pane) => pane,
@@ -199,7 +199,7 @@ where
     let deadline = u64::try_from(now_ms()).unwrap_or_default() + RECORD_BACKSTOP.as_millis() as u64;
     // A room's own program is the supervisor's, whose token it holds (docs/supervisors.md, 「A room with a
     // program of its own」).
-    let holder = crate::supervisor_turn::own_rooms::supervisor_of(&home.agent);
+    let holder = crate::supervisor_run::own_rooms::supervisor_of(&home.agent);
     let issued = token::issue_for_program(
       ground,
       line,
@@ -270,7 +270,7 @@ where
       if stop().await {
         return Err(fault(
           "stopped",
-          format!("the turn on {} was stopped while its program came up", home.agent),
+          format!("the send on {} was stopped while its program came up", home.agent),
         ));
       }
 
@@ -314,7 +314,7 @@ where
   }
 }
 
-/// A working turn of the place's program cut short by its surface's own interrupt. The pane stays
+/// A working send of the place's program cut short by its surface's own interrupt. The pane stays
 /// either way.
 pub async fn interrupt_program(place: &Place, home: &Home, pane: &str, interrupt: &Interrupt) {
   match interrupt {
@@ -342,13 +342,13 @@ pub async fn end_program(place: &Place) -> bool {
 // reads it alive, and whatever reads the place next would take it for the one standing.
 async fn gone(place: &Place, running: &RunningProgram) {
   while place.alive(running.pid, running.birth.as_deref()) {
-    tokio::time::sleep(Duration::from_millis(RESIDENT_TURN.end_poll_ms)).await;
+    tokio::time::sleep(Duration::from_millis(RESIDENT_RUN.end_poll_ms)).await;
   }
 }
 
 /// Whether a program ended for a reset stands again: its place's record naming a different process from
 /// the one just ended. The record is what says so, since a pane whose program is gone can still read as
-/// it did a moment before. Waited for until it does; a turn cancelled while it waits stops here.
+/// it did a moment before. Waited for until it does; a send cancelled while it waits stops here.
 pub async fn stood_again<F, Fut>(
   place: &Place,
   was: Option<&RunningProgram>,
@@ -374,13 +374,13 @@ where
   }
 }
 
-/// When the turn a person typed into the place's program began, while the program is still on it
-/// (docs/agent-control.md, 「A person's typed turn, read」): the record holds that turn open, the program the
+/// When the send a person typed into the place's program began, while the program is still on it
+/// (docs/agent-control.md, 「A person's typed send, read」): the record holds that send open, the program the
 /// place recorded is alive and still the one recorded, and one look at its pane reads it working or waiting
 /// on a question. A pane that reads anything else, is gone or does not answer, a program that ended, and a
-/// turn whose end was never recorded once its program rests, all answer none, so nothing outlasts the turn.
-pub async fn typed_turn_working(place: &Place, home: &Home) -> Option<i64> {
-  let started_at = super::place_run::typed_turn(&place.path)?;
+/// send whose end was never recorded once its program rests, all answer none, so nothing outlasts the send.
+pub async fn typed_run_working(place: &Place, home: &Home) -> Option<i64> {
+  let started_at = super::place_run::typed_line(&place.path)?;
   let pane = place.program_alive()?.pane_id?;
   let once = GoneConfirm {
     looks: 1,
@@ -391,13 +391,13 @@ pub async fn typed_turn_working(place: &Place, home: &Home) -> Option<i64> {
   (now.is("working") || now.is("blocked")).then_some(started_at)
 }
 
-/// A person's turn working in the place's program, waited out: while the place names a person's turn
-/// still open and the pane reads working or waiting on a question, a turn of the bot's neither stands,
-/// replaces nor resets the program nor puts words in. A person's turn cut short by an Escape never has
+/// A person's send working in the place's program, waited out: while the place names a person's send
+/// still open and the pane reads working or waiting on a question, a send of the bot's neither stands,
+/// replaces nor resets the program nor puts words in. A person's send cut short by an Escape never has
 /// its end recorded, so the pane reading neither working nor waiting on a question ends the wait as well.
-/// Answers whether there was one to wait for; `check` refuses the wait where the turn was cancelled
+/// Answers whether there was one to wait for; `check` refuses the wait where the send was cancelled
 /// meanwhile.
-pub async fn person_turn_done<F, Fut>(
+pub async fn person_send_done<F, Fut>(
   place: &Place,
   home: &Home,
   every: Duration,
@@ -419,7 +419,7 @@ where
       return Ok(waited);
     }
 
-    // A herdr that did not answer has not said the person's turn is over.
+    // A herdr that did not answer has not said the person's send is over.
     let now = status_of(&home.herdr, &pane, GoneConfirm::default()).await;
 
     if !(now.is("working") || now.is("blocked") || matches!(now, Look::Silent(_))) {

@@ -1,6 +1,6 @@
 //! The base persona a chat launch's system prompt ends with (docs/sessions.md, 「Document reload」): the base
 //! layer the agent's brain renders, its placeholders filled from the deployment's values file (docs/api.md,
-//! 「Calls agency makes」), else the base persona the turn handed in. Nothing here fails a launch: where the
+//! 「Calls agency makes」), else the base persona the send handed in. Nothing here fails a launch: where the
 //! brain's persona is not used, one sentence says why for the run's log.
 
 use std::collections::BTreeSet;
@@ -22,7 +22,7 @@ static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
 /// The base persona a launch ends its system prompt with, and why the brain's was not used where it was not.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BasePersona {
-  /// The text under the persona's header, none where neither the brain nor the turn gave one.
+  /// The text under the persona's header, none where neither the brain nor the send gave one.
   pub text: Option<String>,
   /// Why the brain's persona was not used, one sentence; none where it was.
   pub unused: Option<String>,
@@ -55,8 +55,8 @@ pub async fn base_persona(
   };
   let handed = handed.map(str::trim).filter(|text| !text.is_empty());
   let unused = match handed {
-    Some(_) => format!("The base persona is the one the turn handed in, since {why}."),
-    None => format!("No base persona follows the system prompt, since {why} and the turn handed in none."),
+    Some(_) => format!("The base persona is the one the send handed in, since {why}."),
+    None => format!("No base persona follows the system prompt, since {why} and the send handed in none."),
   };
 
   BasePersona {

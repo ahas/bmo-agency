@@ -7,10 +7,10 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { identityAlive } from "@agency/agent/agent-host";
 import { agentPlace, readRun } from "@agency/agent/agent-place";
 import { endpointPlaceSettings } from "@agency/agent/claude-code";
-import { endpointTurn } from "@agency/agent/claude-endpoint-turn";
+import { endpointSend } from "@agency/agent/claude-endpoint-send";
 import { cliProjectsRoot } from "@agency/agent/cli-transcripts";
 import { codexResident } from "@agency/agent/codex";
-import { residentCodexTurn } from "@agency/agent/codex-resident";
+import { residentCodexSend } from "@agency/agent/codex-resident";
 import { executionCancelKey } from "@agency/agent/execution-identity";
 import { ExecutionStopped } from "@agency/agent/pane-process";
 import { installProviderSettings } from "@agency/agent/provider-order";
@@ -24,13 +24,13 @@ import { toolHostStandIn } from "@agency/test-support/tool-host-stand-in";
 import { answerRecord, standInHerdr } from "@agency/test-support/herdr-standin";
 
 import type { ClaudeEndpoint } from "@agency/agent/claude-code";
-import type { HarnessCommand, HarnessRun, ResidentSurface, ResidentTurnRequest } from "@agency/agent/harness";
+import type { HarnessCommand, HarnessRun, ResidentSurface, ResidentSendRequest } from "@agency/agent/harness";
 import type { AgentHome } from "@agency/agent/herdr-run";
 import { scratchArchive, scratchDatabase } from "@agency/test-support/store";
 
-// One turn of a surface that carries its own turns — Codex's program read out of its rollout and the
-// registry's Claude Code on the gateway — by the TypeScript surface turn kept as the parity reference and
-// by agency's Rust door (`bmo-agency resident-turn`) for the same provider (docs/agent-control.md, 「The
+// One send of a surface that carries its own sends — Codex's program read out of its rollout and the
+// registry's Claude Code on the gateway — by the TypeScript surface send kept as the parity reference and
+// by agency's Rust door (`bmo-agency resident-run`) for the same provider (docs/agent-control.md, 「The
 // interactive surface a provider declares」). Each scenario stages the
 // same program on a stand-in herdr of its own for each side, in a place and a checkout of that side's
 // own, and what each side came to — the ending, the run the place names, the program it stood, the
@@ -65,8 +65,8 @@ afterAll(() => {
 type Side = "bun" | "rust";
 type HerdrOptions = Parameters<typeof standInHerdr>[1];
 
-// What a side came to, in one shape on both: an answer or the reason there is none, a turn stopped from
-// outside, or what threw the turn out.
+// What a side came to, in one shape on both: an answer or the reason there is none, a send stopped from
+// outside, or what threw the send out.
 type Came = { reply: unknown } | { error: string } | { stopped: string } | { thrown: string };
 
 interface Ask {
@@ -76,8 +76,8 @@ interface Ask {
 
 interface Surface {
   provider: string;
-  // The TypeScript side's turn of the surface.
-  bun: (request: ResidentTurnRequest) => Promise<Came>;
+  // The TypeScript side's send of the surface.
+  bun: (request: ResidentSendRequest) => Promise<Came>;
   // The command its program stands on for this run, as the provider composes it.
   command: (run: HarnessRun, place: string) => Promise<HarnessCommand>;
   clocks: Record<string, number>;
@@ -85,7 +85,7 @@ interface Surface {
 
 const home = (agent: string): AgentHome => ({ agent, label: agent, head: { command: headCommand(agent, codeRoot), cwd: root, env: {} } });
 
-async function bunTurn(surface: Surface, agent: string, socket: string, ask: Ask): Promise<Came> {
+async function bunSend(surface: Surface, agent: string, socket: string, ask: Ask): Promise<Came> {
   try {
     return await surface.bun({ run: ask.run, home: home(agent), name: ask.name, title: "a talk", socket });
   } catch (error) {
@@ -95,7 +95,7 @@ async function bunTurn(surface: Surface, agent: string, socket: string, ask: Ask
   }
 }
 
-async function rustTurn(surface: Surface, agent: string, configHome: string, ask: Ask, address: string): Promise<Came> {
+async function rustSend(surface: Surface, agent: string, configHome: string, ask: Ask, address: string): Promise<Came> {
   const request = join(root, `${agent}-${ask.name.replaceAll(":", "-")}.json`);
   const command = residentCommand(await surface.command(ask.run, agentPlace(agent)));
 
@@ -104,7 +104,7 @@ async function rustTurn(surface: Surface, agent: string, configHome: string, ask
     run: ask.run, command, ...surface.clocks,
   }));
 
-  const run = Bun.spawn([binary, "resident-turn", request, "--data-root", root], {
+  const run = Bun.spawn([binary, "resident-run", request, "--data-root", root], {
     cwd: codeRoot,
     env: { ...process.env, XDG_CONFIG_HOME: configHome, HOME: userHome, BMO_ARCHIVE_URL: address },
     stdout: "pipe",
@@ -119,7 +119,7 @@ async function rustTurn(surface: Surface, agent: string, configHome: string, ask
   return said.ending ?? { thrown: said.thrown ?? "" };
 }
 
-// A program a turn ended on its way out, stood again by the stand-in's loop, so what the place holds is
+// A program a send ended on its way out, stood again by the stand-in's loop, so what the place holds is
 // read once it stands.
 async function standing(place: string): Promise<void> {
   for (let look = 0; look < 200; look += 1) {
@@ -142,7 +142,7 @@ function normalised(value: unknown, agent: string, cwd: string, own: Record<stri
     .replace(/bmo-root-[0-9a-f-]{36}/g, "<root>")
     // The token a program is handed is the tool host's to choose, issued afresh for each side.
     .replace(/"token-\d+"/g, "\"<token>\"")
-    // A session a turn opens for itself is named afresh on each side.
+    // A session a send opens for itself is named afresh on each side.
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, "<session>");
 
   for (const [mine, named] of Object.entries(own)) text = text.replaceAll(mine, named);
@@ -179,17 +179,17 @@ async function side(
   const beside = extra.beside?.(staged) ?? (() => null);
 
   try {
-    const turns: unknown[] = [];
+    const sends: unknown[] = [];
 
     for (const ask of asks(staged)) {
-      const came = side === "bun" ? await bunTurn(surface, agent, herdr.socket, ask) : await rustTurn(surface, agent, herdr.configHome, ask, archive.path);
+      const came = side === "bun" ? await bunSend(surface, agent, herdr.socket, ask) : await rustSend(surface, agent, herdr.configHome, ask, archive.path);
       await standing(place);
 
       const row = (await archive.executions().executions()).find((one) => one.parent === ask.name) ?? null;
       const program = readProgram(place);
       const placeRun = readRun(place);
 
-      turns.push({
+      sends.push({
         came,
         run: placeRun === null ? null : { name: placeRun.name, title: placeRun.title, person: placeRun.person, env: placeRun.env, ended: placeRun.endedAt !== null },
         program: program === null ? null : { command: program.command, restart: program.restart, opened: program.opened },
@@ -206,7 +206,7 @@ async function side(
       .filter((one) => ["pane.send_text", "agent.prompt", "pane.send_keys", "pane.close"].includes(one.method))
       .map((one) => ({ method: one.method, params: one.params }));
 
-    return normalised({ turns, put, beside: beside() }, agent, cwd, extra.own?.(staged) ?? {});
+    return normalised({ sends, put, beside: beside() }, agent, cwd, extra.own?.(staged) ?? {});
   } finally {
     installProviderSettings(null);
     herdr.stop();
@@ -219,7 +219,7 @@ async function twin(base: string, surface: Surface, herdrOptions: (staged: Stage
 
   expect(rust).toEqual(bun);
 
-  return bun as { turns: { came: Came; starts: number | null; row: { state: string } | null }[]; put: { method: string; params: Record<string, unknown> }[]; beside: unknown };
+  return bun as { sends: { came: Came; starts: number | null; row: { state: string } | null }[]; put: { method: string; params: Record<string, unknown> }[]; beside: unknown };
 }
 
 function harnessRun(overrides: Partial<HarnessRun>): HarnessRun {
@@ -235,7 +235,7 @@ function harnessRun(overrides: Partial<HarnessRun>): HarnessRun {
 // are guards against a hang, never a wait, so they are wide.
 setDefaultTimeout(300_000);
 
-describe("a turn of the registry's Claude Code on the gateway, by either side", () => {
+describe("a send of the registry's Claude Code on the gateway, by either side", () => {
   const model = { home: registered, name: "qwen-test" };
   const endpoint = { provider: "registered", model: async () => model } as unknown as ClaudeEndpoint;
   // The road's program as its provider composes it, on the session the run goes on in or opens.
@@ -248,7 +248,7 @@ describe("a turn of the registry's Claude Code on the gateway, by either side", 
   const surface = { command } as unknown as ResidentSurface;
   const road: Surface = {
     provider: "registered",
-    bun: (request) => endpointTurn({ ...request, surface, endpoint }),
+    bun: (request) => endpointSend({ ...request, surface, endpoint }),
     command: async (run, place) => {
       const resident = { place, settingsPath: endpointPlaceSettings(run, place, model as never) };
 
@@ -271,7 +271,7 @@ describe("a turn of the registry's Claude Code on the gateway, by either side", 
       ],
     );
 
-    expect(seen.turns.map((one) => ("reply" in one.came ? (one.came.reply as { mode: string; text: string }) : one.came))).toMatchObject([
+    expect(seen.sends.map((one) => ("reply" in one.came ? (one.came.reply as { mode: string; text: string }) : one.came))).toMatchObject([
       { mode: "registered", text: "done" },
       { mode: "registered", text: "done" },
     ]);
@@ -282,7 +282,7 @@ describe("a turn of the registry's Claude Code on the gateway, by either side", 
     expect(typed.filter((text) => text.startsWith("[chat:20"))).toHaveLength(0);
     expect(typed.filter((text) => text.includes("The text pasted after this line")).every((text) => !text.startsWith("[chat:20"))).toBe(true);
 
-    // Nothing the door puts into a turn carries a `<<` marker, and a word it tells the room's turn is one line of
+    // Nothing the door puts into a send carries a `<<` marker, and a word it tells the room's send is one line of
     // the session tag with its moment.
     const said = seen.put.filter((one) => one.method === "agent.prompt" || one.method === "pane.send_text").map((one) => String(one.params.text));
 
@@ -290,7 +290,7 @@ describe("a turn of the registry's Claude Code on the gateway, by either side", 
     expect(said.filter((text) => text.startsWith("[session]")).every((text) => /^\[session\]\[whisper\]\[time:\d\d-\d\d \d\d:\d\d\]: [^\n]+$/.test(text))).toBe(true);
   }, 300_000);
 
-  test("a turn that wrote the program's own error is that error", async () => {
+  test("a send that wrote the program's own error is that error", async () => {
     const failed = { type: "assistant", isApiErrorMessage: true, message: { id: "e", model: "<synthetic>", content: [{ type: "text", text: "API Error: 529 Overloaded" }] } };
     const seen = await twin(
       "road-errored",
@@ -299,6 +299,6 @@ describe("a turn of the registry's Claude Code on the gateway, by either side", 
       (staged) => [{ name: "worker-word:2", run: run(staged, { line: "worker", resumeSessionId: "5b1d5a1c-0000-4000-8000-0000000000e2" }) }],
     );
 
-    expect(seen.turns[0]?.came).toEqual({ error: "API Error: 529 Overloaded" });
+    expect(seen.sends[0]?.came).toEqual({ error: "API Error: 529 Overloaded" });
   }, 300_000);
 });

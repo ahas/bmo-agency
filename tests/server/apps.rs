@@ -1,6 +1,6 @@
 //! The apps a person reaches (docs/tools.md, 「The apps a person reaches」): each app's two settings resolved on a
 //! stand-in account service for the person a record acts for, the apps not both offered and on written into the
-//! record's withheld-apps file before the record is issued, the file resolved again as a turn begins and a change
+//! record's withheld-apps file before the record is issued, the file resolved again as a send begins and a change
 //! owed to the session, and none withheld for the deployment's own callers.
 //!
 //! The stand-in answers each resolution as the account service's delegation chain resolves it for the settings the
@@ -161,11 +161,11 @@ async fn an_app_not_both_offered_and_on_for_the_person_is_withheld() {
   );
 }
 
-// "Turning off takes effect from the next turn": the place's file resolved again as a turn begins names the apps
-// turned off and on, and a turn that finds nothing changed changes nothing; where the account service cannot be
+// "Turning off takes effect from the next send": the place's file resolved again as a send begins names the apps
+// turned off and on, and a send that finds nothing changed changes nothing; where the account service cannot be
 // asked, the file stands as it was.
 #[tokio::test]
-async fn a_turn_resolves_its_place_s_apps_again_and_says_what_changed() {
+async fn a_send_resolves_its_place_s_apps_again_and_says_what_changed() {
   let table = table();
   let address = account_service(table.clone()).await;
   let scratch = Scratch::new().await;
@@ -194,7 +194,7 @@ async fn a_turn_resolves_its_place_s_apps_again_and_says_what_changed() {
   );
   assert_eq!(apps::refresh(&ground, &place).await, None, "nothing changed");
 
-  // The company takes the network from its person's personal apps: the file says so from the next turn, and no app
+  // The company takes the network from its person's personal apps: the file says so from the next send, and no app
   // changed, so nothing is told.
   table
     .lock()
@@ -209,7 +209,7 @@ async fn a_turn_resolves_its_place_s_apps_again_and_says_what_changed() {
     }
   );
 
-  // The company turns the almanac off for its person between two turns.
+  // The company turns the almanac off for its person between two sends.
   table
     .lock()
     .unwrap()
@@ -362,7 +362,7 @@ async fn a_person_s_record_names_its_withheld_apps_and_the_deployment_s_own_none
 
     async move {
       let env = BTreeMap::from([
-        ("BMO_TURN_AGENT".to_owned(), agent.to_owned()),
+        ("BMO_RUN_AGENT".to_owned(), agent.to_owned()),
         ("BMO_AGENT_PLACE".to_owned(), place.to_string_lossy().into_owned()),
       ]);
 
@@ -458,7 +458,7 @@ async fn a_record_names_the_account_it_acts_for_and_the_runner_its_personal_tool
     let (ground, issued) = (&ground, issued.clone());
 
     async move {
-      let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+      let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);
 
       agency_server::lines::token::issue_for_run(ground, "chat", agent, "/tmp", &env, None, u64::MAX)
         .await
@@ -553,7 +553,7 @@ async fn a_unit_s_record_names_the_unit_and_its_company_and_its_space() {
     let (ground, issued) = (&ground, issued.clone());
 
     async move {
-      let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+      let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);
 
       agency_server::lines::token::issue_for_run(ground, "chat", agent, "/tmp", &env, None, u64::MAX)
         .await
@@ -610,7 +610,7 @@ async fn a_person_whose_chain_turns_the_base_off_has_their_record_say_so() {
   rows::supervisor(db, "keeper", &[]).await;
 
   for (agent, said) in [("u8", Some("off")), ("u7", None), ("keeper", None)] {
-    let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+    let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);
 
     agency_server::lines::token::issue_for_run(&ground, "chat", agent, "/tmp", &env, None, u64::MAX)
       .await
@@ -623,7 +623,7 @@ async fn a_person_whose_chain_turns_the_base_off_has_their_record_say_so() {
 }
 
 // A record names `BMO_BRAIN_LOOP_RECALL` `off` where the supervisor whose brain its tools read has the step recall
-// switch off, whether that is the turn's agent or the one `BMO_BRAIN_AGENT` names, and names none otherwise
+// switch off, whether that is the send's agent or the one `BMO_BRAIN_AGENT` names, and names none otherwise
 // (docs/supervisors.md, 「Its settings」).
 #[tokio::test]
 async fn a_supervisor_with_step_recall_off_has_the_records_working_for_its_brain_say_so() {
@@ -648,12 +648,12 @@ async fn a_supervisor_with_step_recall_off_has_the_records_working_for_its_brain
   saved(db, &json!({ "agent": "quiet", "loopRecallOn": false }), "tester").await.unwrap();
 
   for (agent, expected) in [("quiet", Some("off")), ("loud", None)] {
-    let env = BTreeMap::from([("BMO_TURN_AGENT".to_owned(), agent.to_owned())]);
+    let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);
 
     token::issue_for_run(&ground, "chat", agent, "/tmp", &env, None, u64::MAX)
       .await
       .unwrap();
-    assert_eq!(said().as_deref(), expected, "{agent}'s turn");
+    assert_eq!(said().as_deref(), expected, "{agent}'s send");
 
     token::issue(&ground, "chat", agent, home.path(), home.path(), None).await.unwrap();
     assert_eq!(said().as_deref(), expected, "{agent}'s resident program");
@@ -663,7 +663,7 @@ async fn a_supervisor_with_step_recall_off_has_the_records_working_for_its_brain
     .await
     .unwrap();
 
-  let env = BTreeMap::from([("BMO_TURN_ROLE".to_owned(), "coder".to_owned())]);
+  let env = BTreeMap::from([("BMO_RUN_ROLE".to_owned(), "coder".to_owned())]);
 
   token::issue_for_run(&ground, "worker", "some-checkout", "/tmp", &env, None, u64::MAX)
     .await

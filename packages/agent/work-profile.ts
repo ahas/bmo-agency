@@ -50,7 +50,7 @@ export interface WorkProfile<Key extends string = string, Kind extends string = 
   // Whether the owner may switch this gate off: its caller has a way of its own without it, so a
   // gate switched off is simply not asked. Every other gate always runs.
   switchable?: true;
-  // Whether its turns are asked about a session rather than held as one, so a turn of it leaves
+  // Whether its sends are asked about a session rather than held as one, so a send of it leaves
   // nothing behind to continue or warm, whichever road carried it.
   holdsNoSession?: true;
 }
@@ -58,7 +58,7 @@ export interface WorkProfile<Key extends string = string, Kind extends string = 
 // The deployment's work: every profile it runs, which of those keys are gates — the keys a
 // judgement runs under, whose options are a gate's own — and the two keys the
 // base itself has to tell apart: the chat's, whose session is kept in settings of its own, and the
-// one a job's turns run under, whose scopes carry the worker's name after it. The deployment hands
+// one a job's sends run under, whose scopes carry the worker's name after it. The deployment hands
 // them over as a function, read the first time they are asked for; a read with nothing composed
 // fails, naming what is missing.
 export interface DeploymentWork {
@@ -110,7 +110,7 @@ export function gateWorkKeys(): readonly string[] {
   return deploymentWork().gateKeys;
 }
 
-/** The key a job's turns run under; a job's own scope is this key, a colon and the worker's name. */
+/** The key a job's sends run under; a job's own scope is this key, a colon and the worker's name. */
 export function jobWorkKey(): string {
   return deploymentWork().jobKey;
 }

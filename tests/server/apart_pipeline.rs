@@ -1,5 +1,5 @@
 //! The server with its job pipeline in a process of its own, a stand-in answering for it: an ended job's open run is
-//! left while that process says it carries a turn of the job, or does not answer, and closed as cut once it says it
+//! left while that process says it carries a send of the job, or does not answer, and closed as cut once it says it
 //! does not.
 
 use std::sync::{Arc, Mutex};
@@ -85,7 +85,7 @@ async fn started_over(scratch: &Scratch, address: &str) -> [Option<String>; 2] {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ended_job_s_run_is_closed_only_once_the_pipeline_apart_says_it_carries_no_turn_of_it() {
+async fn an_ended_job_s_run_is_closed_only_once_the_pipeline_apart_says_it_carries_no_send_of_it() {
   let scratch = Scratch::new().await;
   let asked = Arc::new(Mutex::new(Vec::new()));
   let address = pipeline(asked.clone()).await;

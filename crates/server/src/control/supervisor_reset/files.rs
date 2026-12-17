@@ -17,7 +17,7 @@ pub fn removable(machine: &Machine, path: &Path) -> bool {
 
 /// Every record the harnesses keep of the sessions run in `cwd`, each as its provider names them, in every
 /// configuration folder they may stand in, `logins` the homes of the logins agency holds, where they stand:
-/// a session no room recorded, one a turn opened and never finished, among them.
+/// a session no room recorded, one a send opened and never finished, among them.
 pub fn harness_records(machine: &Machine, logins: &[PathBuf], cwd: &Path) -> Vec<PathBuf> {
   let mut records: Vec<PathBuf> = providers()
     .into_iter()
@@ -33,7 +33,7 @@ pub fn harness_records(machine: &Machine, logins: &[PathBuf], cwd: &Path) -> Vec
 
 /// Every prompt the harnesses kept in their histories of what was put in while they worked in `cwd` taken
 /// out of them, each as its provider keeps them and under `logins` as `harness_records` reads them: the words
-/// a turn or a writer was given stand there as they stand in its session's record. What could not be taken,
+/// a send or a writer was given stand there as they stand in its session's record. What could not be taken,
 /// said.
 pub fn forget_prompts(machine: &Machine, logins: &[PathBuf], cwd: &Path) -> Vec<String> {
   providers()

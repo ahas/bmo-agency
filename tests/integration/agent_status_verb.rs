@@ -1,7 +1,7 @@
 //! The status-line command and the hooks of an agent's resident program as `bmo-agency agent-status`
-//! answers them (docs/agent-control.md, 「What a resident turn reads」): what each call writes into the
+//! answers them (docs/agent-control.md, 「What a resident send reads」): what each call writes into the
 //! place, the status line, the holds a stop is given while its background work runs or its answer uses a
-//! banned word, a turn's end left open while the round owes a turn, and a person's typed line answered with
+//! banned word, a send's end left open while the round owes a send, and a person's typed line answered with
 //! the service's composition, and the shell hook's answer to a command: its standard input closed, and a
 //! Claude launch refused where the line asks. Each call is the verb's own function, run on a place of the
 //! test's own.
@@ -152,7 +152,7 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_t
 
   begin_run(hook.path(), "worker-job-8", "job eight", started, BTreeMap::new()).unwrap();
 
-  // One reminder: stop the helpers no longer needed, and end the turn leaving a run still needed going.
+  // One reminder: stop the helpers no longer needed, and end the send leaving a run still needed going.
   let said = hook.call("stop", &["--hold-tasks"], &running).await;
   let block: Value = serde_json::from_str(&said[0]).unwrap();
   let reason = block["reason"].as_str().unwrap();
@@ -160,18 +160,18 @@ async fn a_stop_with_its_background_work_running_is_answered_with_a_block_once_t
   assert_eq!(block["decision"], "block");
   assert!(reason.contains("b1 (dev server)"));
   assert!(!reason.contains("b2"));
-  assert!(reason.contains("TaskStop") && reason.contains("end your turn"), "{reason}");
+  assert!(reason.contains("TaskStop") && reason.contains("end your send"), "{reason}");
   assert!(read_run(hook.path()).unwrap().ended_at.is_none());
   assert_eq!(
     read_hooks(hook.path(), 0).iter().map(|hook| hook.kind.as_str()).collect::<Vec<_>>(),
     ["held"]
   );
 
-  // The next stop ends the turn with the work still running, and the run stays open: the round waits for its notice.
+  // The next stop ends the send with the work still running, and the run stays open: the round waits for its notice.
   assert!(hook.call("stop", &["--hold-tasks"], &running).await.is_empty());
   assert!(read_run(hook.path()).unwrap().ended_at.is_none());
 
-  // The turn the notice opens ends the run.
+  // The send the notice opens ends the run.
   let notice =
     "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>";
   let noticed = [
@@ -281,9 +281,9 @@ async fn a_stop_whose_answer_is_a_tool_call_written_as_text_is_answered_with_a_b
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }
 
-/// the hold lets through a stop with nothing running, and a person's turn
+/// the hold lets through a stop with nothing running, and a person's send
 #[tokio::test]
-async fn the_hold_lets_through_a_stop_with_nothing_running_and_a_persons_turn() {
+async fn the_hold_lets_through_a_stop_with_nothing_running_and_a_persons_send() {
   let hook = Hook::new();
   let let_through = |payload: Value| {
     let hook = &hook;
@@ -305,9 +305,9 @@ async fn the_hold_lets_through_a_stop_with_nothing_running_and_a_persons_turn() 
   assert_eq!(read_hooks(hook.path(), 0).last().unwrap().kind, "stop");
 }
 
-/// a turn's end leaves the room's run open while the round still owes a turn
+/// a send's end leaves the room's run open while the round still owes a send
 #[tokio::test]
-async fn a_turns_end_leaves_the_bots_run_open_while_the_round_still_owes_a_turn() {
+async fn a_sends_end_leaves_the_bots_run_open_while_the_round_still_owes_a_send() {
   let hook = Hook::new();
   let started = now() - 1_000;
   let record = transcript(
@@ -329,9 +329,9 @@ async fn a_turns_end_leaves_the_bots_run_open_while_the_round_still_owes_a_turn(
   assert!(read_run(hook.path()).unwrap().ended_at.is_some());
 }
 
-/// a notice the program took before the run's own prompt owes the run no turn, so the run's one end closes it
+/// a notice the program took before the run's own prompt owes the run no send, so the run's one end closes it
 #[tokio::test]
-async fn a_notice_taken_before_the_runs_prompt_owes_the_run_no_turn() {
+async fn a_notice_taken_before_the_runs_prompt_owes_the_run_no_send() {
   let hook = Hook::new();
   let started = now() - 1_000;
   let prompt = "the work";
@@ -357,12 +357,12 @@ async fn a_notice_taken_before_the_runs_prompt_owes_the_run_no_turn() {
     .await;
   hook.call("stop", &[], &json!({ "session_id": "s1", "transcript_path": record })).await;
 
-  assert!(read_run(hook.path()).unwrap().ended_at.is_some(), "the run's one turn has ended");
+  assert!(read_run(hook.path()).unwrap().ended_at.is_some(), "the run's one send has ended");
 }
 
-/// a failed request's end is a turn's end: counted against what the round owes, never held, and closing the run
+/// a failed request's end is a send's end: counted against what the round owes, never held, and closing the run
 #[tokio::test]
-async fn a_failed_requests_end_is_a_turns_end_counted_and_never_held() {
+async fn a_failed_requests_end_is_a_sends_end_counted_and_never_held() {
   let hook = Hook::new();
   let started = now() - 1_000;
   let record = transcript(
@@ -385,7 +385,7 @@ async fn a_failed_requests_end_is_a_turns_end_counted_and_never_held() {
 
   begin_run(hook.path(), "chat:9", "chat", started, BTreeMap::new()).unwrap();
 
-  // The first of the round's two turns failed: the run stays open for the second.
+  // The first of the round's two sends failed: the run stays open for the second.
   assert!(hook.call("failure", &[], &failed).await.is_empty());
   assert!(read_run(hook.path()).unwrap().ended_at.is_none());
 
@@ -395,7 +395,7 @@ async fn a_failed_requests_end_is_a_turns_end_counted_and_never_held() {
   assert_eq!(read_hooks(hook.path(), 0).last().unwrap().kind, "failure");
 }
 
-// A service answering `/turn-contexts` with a composition, writing down what it was asked and with what token.
+// A service answering `/typed-line-contexts` with a composition, writing down what it was asked and with what token.
 async fn composing() -> (u16, Arc<Mutex<Vec<(Option<String>, Value)>>>) {
   composing_refusing(None).await
 }
@@ -471,7 +471,7 @@ async fn composing_only(at: &str) -> (u16, Arc<Mutex<Vec<(String, Value)>>>) {
 /// the submit hook asks for a typed line at the route that answers compositions, not at the point's name
 #[tokio::test]
 async fn a_typed_line_asked_at_the_route_answers_with_the_composition_and_not_the_missing_note() {
-  let (port, heard) = composing_only("/turn-contexts").await;
+  let (port, heard) = composing_only("/typed-line-contexts").await;
   let mut hook = Hook::new();
 
   hook.env.insert("AGENCY_CONTROL_PORT".into(), port.to_string());
@@ -491,7 +491,7 @@ async fn a_typed_line_asked_at_the_route_answers_with_the_composition_and_not_th
   );
   assert_eq!(
     heard.lock().unwrap().iter().map(|(path, _)| path.to_owned()).collect::<Vec<String>>(),
-    ["/turn-contexts".to_owned()],
+    ["/typed-line-contexts".to_owned()],
     "the ask reaches the route that answers compositions: nothing else was asked"
   );
 }
@@ -600,9 +600,9 @@ fn bodies(asked: &[(Option<String>, Value)]) -> Vec<Value> {
   asked.iter().map(|(_, body)| body.clone()).collect()
 }
 
-/// a word the service pushed that lands after the turn's end is the round's, not a typed line
+/// a word the service pushed that lands after the send's end is the round's, not a typed line
 #[tokio::test]
-async fn a_word_the_service_pushed_that_lands_after_the_turns_end_is_the_rounds_not_a_typed_line() {
+async fn a_word_the_service_pushed_that_lands_after_the_sends_end_is_the_rounds_not_a_typed_line() {
   let (port, asked) = composing().await;
   let mut hook = Hook::new();
 
@@ -632,7 +632,7 @@ async fn a_word_the_service_pushed_that_lands_after_the_turns_end_is_the_rounds_
 
   assert_eq!((run.name.as_deref(), run.person, run.ended_at), (Some("chat:-9:1:174"), false, None));
 
-  // The submit took the mark away, so once that turn has ended the next line is judged afresh.
+  // The submit took the mark away, so once that send has ended the next line is judged afresh.
   hook.call("stop", &["--compose-typed"], &json!({ "session_id": SESSION })).await;
   assert!(person_submits(hook.path()));
 }
@@ -707,7 +707,7 @@ fn the_shell_hook_closes_every_command_s_standard_input_and_keeps_the_rest_of_th
   assert_eq!(rewritten("ls -la .", true)["command"], format!("{CLOSED_INPUT}\nls -la ."));
 }
 
-/// sends a command the owner's list names as one that runs alongside its turn into the background as the call
+/// sends a command the owner's list names as one that runs alongside its send into the background as the call
 /// is written, whatever the call named, and leaves every other call where the agent put it
 #[test]
 fn the_shell_hook_sends_the_commands_that_run_alongside_into_the_background() {
@@ -937,18 +937,18 @@ async fn a_notice_on_a_line_carrying_nothing_apart_is_marked_as_the_harness_s_ow
 }
 
 /// on a line that carries its background apart, a stop writes each task it names running under the room of the
-/// run standing in the place, once; the notice's submit is written beside it and is the program's own turn,
-/// opening no person's turn and composing nothing; and the run closes at the stop with the work still running
+/// run standing in the place, once; the notice's submit is written beside it and is the program's own send,
+/// opening no person's send and composing nothing; and the run closes at the stop with the work still running
 #[tokio::test]
-async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice_opens_no_person_s_turn() {
+async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice_opens_no_person_s_send() {
   let hook = Hook::new();
   let carry = ["--carry-background", "--compose-typed"];
   let env = BTreeMap::from([
-    ("BMO_TURN_CHAT".to_owned(), "-500".to_owned()),
-    ("BMO_TURN_AGENT".to_owned(), "bmo".to_owned()),
+    ("BMO_RUN_CHAT".to_owned(), "-500".to_owned()),
+    ("BMO_RUN_AGENT".to_owned(), "bmo".to_owned()),
   ]);
 
-  begin_run(hook.path(), "chat:-500:1", "a turn in a room", now(), env).unwrap();
+  begin_run(hook.path(), "chat:-500:1", "a send in a room", now(), env).unwrap();
 
   let stop = json!({
     "session_id": "s", "transcript_path": "/records/s.jsonl",
@@ -976,7 +976,7 @@ async fn a_supervisor_s_stop_writes_its_background_under_the_room_and_the_notice
 
   assert!(
     !run.person && run.name.as_deref() == Some("chat:-500:1"),
-    "the notice opened no person's turn: {run:?}"
+    "the notice opened no person's send: {run:?}"
   );
 
   let lines = read_background(hook.path());

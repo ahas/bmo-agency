@@ -668,7 +668,7 @@ async fn tried(db: &DatabaseConnection, receiver: &Receiver, key: &str, now: i64
   taken
 }
 
-// A row told once and held until a turn carried it: its instruction's id, when the receiver first took it and how
+// A row told once and held until a send carried it: its instruction's id, when the receiver first took it and how
 // often it was told again.
 struct Held {
   id: i64,
@@ -677,7 +677,7 @@ struct Held {
 }
 
 // A row held for its delivery, its instruction's state asked: let go once delivered, or once held past the most;
-// told again where the receiver let it go with no turn carrying it, until the most resends; else asked again later.
+// told again where the receiver let it go with no send carrying it, until the most resends; else asked again later.
 async fn confirmed(
   db: &DatabaseConnection,
   receiver: &Receiver,
@@ -698,7 +698,7 @@ async fn confirmed(
   match receiver.instruction_state(held.id).await {
     Ok(Some(state)) if state == "delivered" => gone().await.map(|_| ()).map_err(fault),
     Ok(Some(_)) if now - held.taken_at > JOB_NOTICES.confirm_most_seconds.saturating_mul(1000) => {
-      eprintln!("outbox: {key} was never carried to a turn, and is let go");
+      eprintln!("outbox: {key} was never carried to a send, and is let go");
       gone().await.map(|_| ()).map_err(fault)
     }
     Ok(Some(_)) => run(
@@ -711,13 +711,13 @@ async fn confirmed(
     .map_err(fault),
     Ok(None) if held.resends >= JOB_NOTICES.resend_most => {
       eprintln!(
-        "outbox: {key} was let go with no turn carrying it {} times, and is let go",
+        "outbox: {key} was let go with no send carrying it {} times, and is let go",
         held.resends + 1
       );
       gone().await.map(|_| ()).map_err(fault)
     }
     Ok(None) => {
-      println!("outbox: {key} was let go with no turn carrying it, so it is told again");
+      println!("outbox: {key} was let go with no send carrying it, so it is told again");
       run(
         db,
         r#"UPDATE "notices" SET "confirming" = false, "instruction_id" = NULL, "resends" = "resends" + 1,

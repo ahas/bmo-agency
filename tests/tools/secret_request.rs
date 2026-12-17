@@ -1,5 +1,5 @@
 //! The secret request (docs/tools.md, 「The secret request」): a saved secret is answered by its name and path and
-//! never its value; where none is saved, the console's link for the turn's room, each value escaped and the
+//! never its value; where none is saved, the console's link for the send's room, each value escaped and the
 //! person named where the session acts for one; a name no secret's file may carry is refused. Its manifest is
 //! held to the tool.
 
@@ -42,9 +42,9 @@ fn text(answer: &tool_call::Answer) -> String {
   serde_json::to_string(answer).unwrap()
 }
 
-// "where none is saved, the console's link for the turn's room, each value escaped, `*` among them"
+// "where none is saved, the console's link for the send's room, each value escaped, `*` among them"
 #[test]
-fn an_unsaved_secret_is_answered_with_the_console_link_for_the_turn_s_room() {
+fn an_unsaved_secret_is_answered_with_the_console_link_for_the_send_s_room() {
   let data = tempfile::tempdir().unwrap();
   let answer = text(&request_with(
     &session(data.path(), None, Some("-1001")),
@@ -70,7 +70,7 @@ fn an_unsaved_secret_is_answered_with_the_console_link_for_the_turn_s_room() {
     Some("https://console.example"),
   ));
 
-  assert!(no_room.contains("answers no room's turn"), "{no_room}");
+  assert!(no_room.contains("answers no room's send"), "{no_room}");
 
   let no_address = text(&request_with(
     &session(data.path(), None, Some("-1001")),

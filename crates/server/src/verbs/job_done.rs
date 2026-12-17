@@ -1,4 +1,4 @@
-//! The word that the step a job's turn works is done (docs/job-review.md, 「The worker's word that the work is
+//! The word that the step a job's send works is done (docs/job-review.md, 「The worker's word that the work is
 //! done」): `bmo job done`, run from the job's own shell, says it to agency's server's `POST /work-done` for the job
 //! working in this process's run, with the checks owed once the change is live. It asks with the control token where
 //! this process holds one, and with the job's session token otherwise, which is all a job's program is handed.
@@ -25,7 +25,7 @@ pub async fn run(
   blocked: Option<String>,
 ) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
-  let Some(run_name) = super::turn_variable("BMO_RUN_NAME") else {
+  let Some(run_name) = super::run_variable("BMO_RUN_NAME") else {
     return Err(refused("only a job says its work is done, and this is not run inside one"));
   };
   let Some(token) = control_or_run_token() else {
@@ -53,12 +53,12 @@ pub async fn run(
     .ok_or_else(|| refused(format!("agency's server answered {status} with no word kept")))?;
   let mut lines = vec![match &said.blocked {
     Some(why) => format!(
-      "done: job {} said its work cannot pass by any change to its code; it goes to the supervisor as this turn \
+      "done: job {} said its work cannot pass by any change to its code; it goes to the supervisor as this send \
        ends, not back to its implementation: {why}",
       said.job_id
     ),
     None => format!(
-      "done: job {} said its work is done; the review takes it as this turn ends, unless a checkout moves before \
+      "done: job {} said its work is done; the review takes it as this send ends, unless a checkout moves before \
        then.",
       said.job_id
     ),

@@ -1,4 +1,4 @@
-//! A word said to a worker: the clock its own turn carries, what that turn is called, what one word may
+//! A word said to a worker: the clock its own send carries, what that send is called, what one word may
 //! carry, and the lines written under it.
 
 use serde::Deserialize;
@@ -33,7 +33,7 @@ pub struct Held {
   pub pinned: String,
 }
 
-/// The line written under the last word a turn took where it wrote no answer.
+/// The line written under the last word a send took where it wrote no answer.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ended {
@@ -46,7 +46,7 @@ pub struct Ended {
 pub struct JobWords {
   /// With `{item}`, `{actor}` and `{note}`.
   pub note: String,
-  /// With `{actor}` and `{note}`: the paragraph while the job's turn works a step that is not examined, the plan.
+  /// With `{actor}` and `{note}`: the paragraph while the job's send works a step that is not examined, the plan.
   pub note_planning: String,
   pub waited: String,
   pub kept: String,

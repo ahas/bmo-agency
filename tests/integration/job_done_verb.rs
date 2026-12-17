@@ -1,5 +1,5 @@
 //! A job's word that its work is done, said from the job's own shell (docs/job-review.md, 「The worker's word that
-//! the work is done」): a job's turn a standing program carries keeps no run's own variables in the program's
+//! the work is done」): a job's send a standing program carries keeps no run's own variables in the program's
 //! environment, so `bmo job done` reads the job's run from the run standing in the program's place, as every verb
 //! reads a run's own variables; a process in no job's run is refused.
 
@@ -79,7 +79,7 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
   begin_run(
     place.path(),
     "job-7",
-    "the job's turn",
+    "the job's send",
     1,
     [("BMO_RUN_NAME".to_owned(), "job-7".to_owned())].into(),
   )

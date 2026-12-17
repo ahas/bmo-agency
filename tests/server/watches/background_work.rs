@@ -1,6 +1,6 @@
-//! A supervisor's background work after the turn that launched it (docs/agent-control.md, 「Background work on a
+//! A supervisor's background work after the send that launched it (docs/agent-control.md, 「Background work on a
 //! line that carries it apart」): a task its notice ended is told once to the room it was launched in, as an order
-//! for its supervisor opening a turn there; a task whose program is gone, or that a stop ended, is told once as
+//! for its supervisor opening a send there; a task whose program is gone, or that a stop ended, is told once as
 //! lost; a task with no room, and one still running under its program, is told nowhere. A notice the program
 //! took up without a submit ends its task from the session record, and work a stop of its session left out with
 //! no notice is settled once the grace passed, told to no room. What still runs is answered as room state, and
@@ -73,7 +73,7 @@ fn order(body: &Value) -> &str {
 }
 
 /// a task its notice ended is told once to the room it was launched in, as an order for the supervisor that
-/// launched it, opening a turn there and carrying what it handed back
+/// launched it, opening a send there and carrying what it handed back
 #[tokio::test]
 async fn a_finished_notice_is_told_once_to_the_room_its_work_was_launched_in() {
   let scratch = Scratch::new().await;
@@ -228,7 +228,7 @@ fn heard(events: &mut agency_server::events::WireSubscription) -> Vec<(String, S
     .collect()
 }
 
-/// a notice the program took off its queue into a running turn, which no submit handed over, ends its task from
+/// a notice the program took off its queue into a running send, which no submit handed over, ends its task from
 /// the session record its launch names, and the room is told as for any ended notice
 #[tokio::test]
 async fn a_notice_only_the_session_record_holds_ends_its_task() {

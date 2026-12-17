@@ -1,10 +1,10 @@
-//! The life of a turn put into a program's pane (docs/agent-control.md, 「Telling that a turn's program is
-//! gone」): which process the turn's program is, what its own signals last said, and the judgement each look
-//! makes of them. A turn ends only on what it observes — its record closing the turn, its pane gone, its
+//! The life of a send put into a program's pane (docs/agent-control.md, 「Telling that a send's program is
+//! gone」): which process the send's program is, what its own signals last said, and the judgement each look
+//! makes of them. A send ends only on what it observes — its record closing the send, its pane gone, its
 //! program's process gone, or no program to name while the pane shows none and nothing the program writes
-//! moves — and never on a span. What the turn read is kept as one row of the store's `turn_liveness`, opened
-//! as the turn opens, written as its wait looks and closed with its ending, so a later reading says what
-//! the turn was waiting on.
+//! moves — and never on a span. What the send read is kept as one row of the store's `run_liveness`, opened
+//! as the send opens, written as its wait looks and closed with its ending, so a later reading says what
+//! the send was waiting on.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -25,14 +25,14 @@ const KEPT_MS: i64 = 7 * 24 * 3_600_000;
 /// The ending a row the process before this one left open is closed with.
 pub const RESTARTED: &str = "restarted";
 
-/// A turn's program, by its process: its pid and its start time.
+/// A send's program, by its process: its pid and its start time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
   pub pid: i32,
   pub birth: Option<String>,
 }
 
-/// What can be said of the turn's program on one look: the process it was is alive, it is gone, or no
+/// What can be said of the send's program on one look: the process it was is alive, it is gone, or no
 /// process can be named for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Peer {
@@ -53,9 +53,9 @@ pub struct Signals {
 /// An ending a look observed that the record does not say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lost {
-  /// The process the turn was put into is gone, or its place stands another in its stead.
+  /// The process the send was put into is gone, or its place stands another in its stead.
   Program,
-  /// No program can be named for the turn, the pane shows none, and nothing it writes moved.
+  /// No program can be named for the send, the pane shows none, and nothing it writes moved.
   SilentPeer,
 }
 
@@ -69,7 +69,7 @@ impl Lost {
   }
 }
 
-/// The judgement the looks of one turn make, once its words went in: the signals read on the first of the
+/// The judgement the looks of one send make, once its words went in: the signals read on the first of the
 /// looks in a row that found no program to name and the pane showing none, against which the next such look
 /// asks whether anything moved.
 #[derive(Debug, Default)]
@@ -78,7 +78,7 @@ pub struct Judge {
 }
 
 impl Judge {
-  /// What one look observed: none where the turn goes on. A record that closed the turn is the record's
+  /// What one look observed: none where the send goes on. A record that closed the send is the record's
   /// to read, so nothing is judged over it; a program gone is lost at once; a program alive is a live peer,
   /// however long it takes. Where no program can be named, a pane herdr reads as holding none (`unknown`),
   /// standing `blocked` or back at rest is the other end gone once a second such look in a row finds none of
@@ -177,7 +177,7 @@ pub fn alive_here(program: &Program) -> bool {
   })
 }
 
-/// What can be said of a standing program the turn was put into, read off its place: alive while the place
+/// What can be said of a standing program the send was put into, read off its place: alive while the place
 /// still records that process and it runs, gone once it no longer runs or the place records another in its
 /// stead.
 pub fn standing_peer(place: &Place, program: Option<&Program>) -> Peer {
@@ -219,7 +219,7 @@ pub fn signals_of(record: &Path, place: Option<&Path>) -> Signals {
   }
 }
 
-/// The phase a turn's row is in.
+/// The phase a send's row is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
   /// Its program is being stood, or waited for to come to rest.
@@ -240,7 +240,7 @@ impl Phase {
   }
 }
 
-/// One turn's row, as its wait keeps it: written only where something in it changed.
+/// One send's row, as its wait keeps it: written only where something in it changed.
 #[derive(Clone, Debug)]
 pub struct Liveness {
   pub execution: String,
@@ -260,7 +260,7 @@ pub struct Liveness {
 }
 
 impl Liveness {
-  /// A turn's row as it opens, not yet written.
+  /// A send's row as it opens, not yet written.
   pub fn new(execution: &str, run: &str, line: &str, session: &str, records: Vec<PathBuf>) -> Self {
     Self {
       execution: execution.to_owned(),
@@ -326,7 +326,7 @@ impl Liveness {
   }
 
   /// The row written where it changed since it was last written: a store that would not take it is said and
-  /// never fails the turn.
+  /// never fails the send.
   pub async fn write<C: ConnectionTrait>(&mut self, db: &C) {
     let state = self.state();
 
@@ -342,7 +342,7 @@ impl Liveness {
     self.written = Some(state);
   }
 
-  /// The row closed with the turn's ending and the reading it stood on.
+  /// The row closed with the send's ending and the reading it stood on.
   pub async fn close<C: ConnectionTrait>(&mut self, db: &C, ending: &str, detail: &str) {
     if let Err(why) = self.upsert(db, Some((ending, detail))).await {
       eprintln!("{}: its liveness row's ending ({ending}): {why:?}", self.run);
@@ -359,7 +359,7 @@ impl Liveness {
 
     run(
       db,
-      r#"INSERT INTO "turn_liveness" ("execution", "run", "line", "session", "phase", "pane", "program_pid",
+      r#"INSERT INTO "run_liveness" ("execution", "run", "line", "session", "phase", "pane", "program_pid",
            "program_birth", "records", "herdr", "herdr_at", "record_size", "record_grew_at", "status_line_at",
            "hook_at", "opened_at", "written_at", "ending", "ended_at", "detail")
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
@@ -401,7 +401,7 @@ impl Liveness {
 
 /// The rows ended more than a week before `now` taken out.
 pub async fn prune<C: ConnectionTrait>(db: &C, now: i64) -> Result<u64, Fault> {
-  run(db, r#"DELETE FROM "turn_liveness" WHERE "ended_at" < $1"#, vec![(now - KEPT_MS).into()]).await
+  run(db, r#"DELETE FROM "run_liveness" WHERE "ended_at" < $1"#, vec![(now - KEPT_MS).into()]).await
 }
 
 /// One row a process left open: its execution, its run, its phase, its pane and the program it named.
@@ -422,7 +422,7 @@ pub async fn left_open<C: ConnectionTrait>(db: &C) -> Result<Vec<LeftOpen>, Faul
   let rows = all(
     db,
     r#"SELECT "execution", "run", "line", "phase", "pane", "program_pid", "program_birth", "herdr",
-         "record_grew_at" FROM "turn_liveness" WHERE "ended_at" IS NULL ORDER BY "opened_at""#,
+         "record_grew_at" FROM "run_liveness" WHERE "ended_at" IS NULL ORDER BY "opened_at""#,
     vec![],
   )
   .await?;
@@ -449,7 +449,7 @@ pub async fn left_open<C: ConnectionTrait>(db: &C) -> Result<Vec<LeftOpen>, Faul
   Ok(open)
 }
 
-/// A row a process left open closed with an ending and what was found of its turn.
+/// A row a process left open closed with an ending and what was found of its send.
 pub async fn close_left<C: ConnectionTrait>(
   db: &C,
   execution: &str,
@@ -458,7 +458,7 @@ pub async fn close_left<C: ConnectionTrait>(
 ) -> Result<(), Fault> {
   run(
     db,
-    r#"UPDATE "turn_liveness" SET "ending" = $2, "ended_at" = $3, "detail" = $4, "written_at" = $3
+    r#"UPDATE "run_liveness" SET "ending" = $2, "ended_at" = $3, "detail" = $4, "written_at" = $3
        WHERE "execution" = $1 AND "ended_at" IS NULL"#,
     vec![execution.into(), ending.into(), now_ms().into(), detail.into()],
   )
@@ -467,7 +467,7 @@ pub async fn close_left<C: ConnectionTrait>(
   Ok(())
 }
 
-/// What a row left open says of its turn as a server finds it: its phase, its pane, its program and whether
+/// What a row left open says of its send as a server finds it: its phase, its pane, its program and whether
 /// that process still runs, what herdr last read and when the record last grew.
 pub fn found_of(left: &LeftOpen) -> String {
   let program = match &left.program {
@@ -488,7 +488,7 @@ pub fn found_of(left: &LeftOpen) -> String {
   )
 }
 
-/// Every row the process before this one left open closed as `restarted`, with what is found of each turn
+/// Every row the process before this one left open closed as `restarted`, with what is found of each send
 /// now, each written to the log as well: how many. Run as a server starts, before any place that process
 /// left is taken down.
 pub async fn close_left_open<C: ConnectionTrait>(db: &C) -> Result<usize, Fault> {
@@ -497,7 +497,7 @@ pub async fn close_left_open<C: ConnectionTrait>(db: &C) -> Result<usize, Fault>
   for left in &open {
     let found = found_of(left);
 
-    println!("agency: a turn the last process left open: {found}");
+    println!("agency: a send the last process left open: {found}");
     close_left(db, &left.execution, RESTARTED, &found).await?;
   }
 
@@ -524,24 +524,24 @@ pub fn place_found(place: &Place) -> String {
 }
 
 tokio::task_local! {
-  // The ending the last turn put through the door under one session turn's send ended on.
+  // The ending the last send put through the door under one session's send ended on.
   static DOOR_ENDING: std::cell::RefCell<Option<&'static str>>;
 }
 
-/// A session turn's send run so the door's ending of every turn it puts through a program's pane is kept for
+/// A session send run so the door's ending of every send it puts through a program's pane is kept for
 /// its end: the last of them is the word the send's wait ended on.
-/// The send is held on the heap: a session turn's future is deep, and the scope around it adds to it.
+/// The send is held on the heap: a session send's future is deep, and the scope around it adds to it.
 pub async fn keeping_endings<F: Future>(send: F) -> F::Output {
   DOOR_ENDING.scope(std::cell::RefCell::new(None), Box::pin(send)).await
 }
 
-/// The ending a turn through the door came to, kept for the send it runs under; nothing where it runs under
+/// The ending a send through the door came to, kept for the send it runs under; nothing where it runs under
 /// none.
 pub fn kept_ending(word: &'static str) {
   let _ = DOOR_ENDING.try_with(|kept| *kept.borrow_mut() = Some(word));
 }
 
-/// The ending the last turn through the door under this send came to, where one went through it.
+/// The ending the last send through the door under this send came to, where one went through it.
 pub fn door_ending() -> Option<&'static str> {
   DOOR_ENDING.try_with(|kept| *kept.borrow()).ok().flatten()
 }

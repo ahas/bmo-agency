@@ -5,14 +5,14 @@
 The service that supplies, delivers and controls agents. Two axes run in it: the supervisors, who own rooms
 and talk with people, and the roles, which execute work. A caller asks for a run of a role at a path; agency
 lets it in under the role's cap, gives it the provider its role's order holds quota on, starts it, carries
-its turns, reads what it says and ends it. herdr is one backend behind the session contract.
+its sends, reads what it says and ends it. herdr is one backend behind the session contract.
 
 ## Documents
 
 - `docs/api.md`: the boundary contract, every route and event agency exposes or calls.
 - `docs/agents.md`: the two axes, supervisors and roles, a run, and the one interface every agent is reached
   through.
-- `docs/supervisors.md`: what a supervisor row holds and how one runner carries every supervisor's turns.
+- `docs/supervisors.md`: what a supervisor row holds and how one runner carries every supervisor's sends.
 - `docs/agent-roles.md`: what a role row holds, the roles the policy seeds, their bundles and sessions.
 - `docs/repositories.md`: what a repository row holds, what a run there is handed, a job and a pinned model.
 - `docs/job-review.md`: how a job goes through its review, stage by stage: what runs on, what the verifier
@@ -47,7 +47,7 @@ its turns, reads what it says and ends it. herdr is one backend behind the sessi
 
 | Path | Holds |
 |---|---|
-| `crates/agent-session` | the session contract: start, send a turn, read state, interrupt, fold, end, list |
+| `crates/agent-session` | the session contract: start, send into it, read state, interrupt, fold, end, list |
 | `crates/herdr` | herdr's socket client |
 | `crates/agent-host` | the supervisor of the executions placed in panes |
 | `crates/pane-head` | the process that stands inside a pane |

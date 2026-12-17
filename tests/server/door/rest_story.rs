@@ -1,17 +1,17 @@
-//! One resting job of a scratch agency, carried through the three moments this work is for, on one turn of one
+//! One resting job of a scratch agency, carried through the three moments this work is for, on one send of one
 //! program with one real command running in its own background: the word said to the job goes into the program
 //! while it rests and while that command still lives, the command gone silent and idle is handed to its orderer's
 //! ask road as the background command it is, with the log its output really reaches, and a stop asked there wakes
-//! one turn of its own whose answer is the handoff (docs/agent-control.md, 「Words for a running job」, 「A command
+//! one send of its own whose answer is the handoff (docs/agent-control.md, 「Words for a running job」, 「A command
 //! the round rests on is held to the same clock」, docs/sessions.md, 「The handoff a job's session leaves」).
 //!
-//! The three moments are read in the order they come, on one job, over the door that carries its turn. Each is
-//! tested on its own besides (`job_word_rest` and `door::turn` for the word, `door::tool_clock` for the resting
+//! The three moments are read in the order they come, on one job, over the door that carries its send. Each is
+//! tested on its own besides (`job_word_rest` and `door::resident` for the word, `door::tool_clock` for the resting
 //! command, `door::stop_rest` for the stop), and this file is the one reading that they hold together on a round
 //! that rests: a word reaching a program idle because it waits, its wait named to whoever is asked about it, and
-//! the stop still finding a turn that reads it.
+//! the stop still finding a send that reads it.
 //!
-//! Nothing here waits on the policy's minutes: the turn's watch hands the clock its own numbers the way a job's
+//! Nothing here waits on the policy's minutes: the send's watch hands the clock its own numbers the way a job's
 //! watch hands the policy's, so the silent window is a few hundred milliseconds of the machine's real clock.
 
 use std::collections::BTreeMap;
@@ -25,10 +25,10 @@ use std::time::Duration;
 
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
+use agency_server::door::resident::{AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, put};
 use agency_server::door::stall::StallClock;
 use agency_server::door::stand::Interrupt;
 use agency_server::door::tool_clock::{CallVerdict, SilentCall, SilentClock, ToolClock, task_processes};
-use agency_server::door::turn::{AsideOutcome, Ending, Seat, Timings, Turn, Watch, put};
 use agency_server::places::Ground;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
@@ -42,7 +42,7 @@ use crate::support::common::herdr::HerdrModel;
 
 /// The word said to the job while it rests on its run.
 const WORDS: &str = "stop the long run and finish with what you have";
-/// The answer the turn the stop's words opened writes.
+/// The answer the send the stop's words opened writes.
 const HANDOFF: &str = "HANDOFF: the run is stopped; the change is committed, two tests were left open.";
 /// The answer the round holds from before the stop's words, which is never its handoff.
 const BEFORE: &str = "The suite runs in the background; I rest on its notice.";
@@ -84,7 +84,7 @@ impl Drop for Program {
   }
 }
 
-// A session id of this test's own: the door finds a turn's program by the session its command line carries.
+// A session id of this test's own: the door finds a send's program by the session its command line carries.
 fn own_session(name: &str) -> String {
   format!("{name}-{}-{}", std::process::id(), agency_server::now_ms())
 }
@@ -115,11 +115,11 @@ fn answer(words: &str, at: i64) -> Value {
   }})
 }
 
-fn turn_end(at: i64) -> Value {
+fn send_end(at: i64) -> Value {
   json!({ "type": "system", "subtype": "turn_duration", "timestamp": stamp(at) })
 }
 
-// The command the turn leaves running in its own background, and the answer that call came back with: the task
+// The command the send leaves running in its own background, and the answer that call came back with: the task
 // it names, and the output file named with it, are what the round's reading looks for in the program's tree.
 fn background(at: i64, output: &str) -> Vec<Value> {
   let launched =
@@ -138,7 +138,7 @@ fn background(at: i64, output: &str) -> Vec<Value> {
   ]
 }
 
-/// What the door's turn watch was told, in the order it came.
+/// What the door's send watch was told, in the order it came.
 #[derive(Default)]
 struct Told {
   /// The words the door took from this watch, each with what became of them.
@@ -149,7 +149,7 @@ struct Told {
   notes: Vec<String>,
 }
 
-/// The watch of a job's turn: it hands the clock its own numbers, owes the run one word from the moment its
+/// The watch of a job's send: it hands the clock its own numbers, owes the run one word from the moment its
 /// round reads as resting, keeps every ask and note the door hands it, and asks for the stop once the test
 /// raises the mark.
 struct Resting {
@@ -248,7 +248,7 @@ impl Watch for Resting {
   }
 }
 
-// The same clock a job's turn is held to, with only its spans the test's own: the silent window is a few hundred
+// The same clock a job's send is held to, with only its spans the test's own: the silent window is a few hundred
 // milliseconds, and nothing is ever cut for a stall.
 fn resting_clock() -> ToolClock {
   let base = ToolClock::from(&TOOL_CLOCK.call);
@@ -281,7 +281,7 @@ async fn until(label: &str, mut seen: impl FnMut() -> bool) {
 }
 
 // The words put into the pane that read as the ones awaited. What the door pushes at rest comes to the same
-// socket as the turn's own prompt, so a count of pushes says nothing of which words arrived: the words say it.
+// socket as the send's own prompt, so a count of pushes says nothing of which words arrived: the words say it.
 async fn until_said(herdr: &HerdrModel, mut awaited: impl FnMut(&str) -> bool) -> String {
   for _ in 0..1_500 {
     if let Some((_, text)) = herdr.prompts().into_iter().find(|(_, said)| awaited(said)) {
@@ -296,7 +296,7 @@ async fn until_said(herdr: &HerdrModel, mut awaited: impl FnMut(&str) -> bool) -
 
 /// One resting job in its order: the word goes in at rest while its run still lives, the silent run is handed to
 /// the ask road as a background command with the log its output really reaches, and the stop asked there is
-/// answered with the handoff of the turn its words opened.
+/// answered with the handoff of the send its words opened.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_order() {
   let told: Arc<Mutex<Told>> = Arc::new(Mutex::new(Told::default()));
@@ -339,11 +339,11 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     "( echo {WRITTEN}; while :; do sleep 0.2; done ) >{} 2>&1 & sleep 1000 & wait",
     output.display()
   );
-  // The session rides the command line in two arguments, the way a program of a turn carries it: that pairing is
-  // how the door finds the process its turn runs on, and with no program the round's own commands go unread.
+  // The session rides the command line in two arguments, the way a program of a send carries it: that pairing is
+  // how the door finds the process its send runs on, and with no program the round's own commands go unread.
   let program = Program::spawn(&["bash", "-c", &script, "--session-id", session]);
 
-  let turn = Turn {
+  let send = ResidentRun {
     name: "job-41".into(),
     title: "the work".into(),
     seat: Seat::Own(herdr::Herdr::there(herdr_model.socket.clone()), None),
@@ -378,16 +378,16 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     },
   };
 
-  // The program the pane plays: the prompt taken, the command moved to its own background, the turn ended, and
-  // the program at rest on that command's notice. Then its turn on the word said to it, then the turn the stop's
+  // The program the pane plays: the prompt taken, the command moved to its own background, the send ended, and
+  // the program at rest on that command's notice. Then its send on the word said to it, then the send the stop's
   // words open, which is where it writes its handoff.
   let herdr_for_writer = herdr_model.clone();
   let record_for_writer = record.clone();
-  let command_for_writer = turn.command.clone();
+  let command_for_writer = send.command.clone();
   let resting_for_writer = resting.clone();
   let output_for_writer = output.clone();
   // The program asks for the stop itself, once its silent run has been told: the door's wait holds the test's own
-  // thread until the turn ends, so nothing the turn is asked for can be raised from after it.
+  // thread until the send ends, so nothing the send is asked for can be raised from after it.
   let told_for_writer = told.clone();
   let stopping_for_writer = stopping.clone();
   let marks_for_writer = marks.clone();
@@ -411,7 +411,7 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
 
     let pane = pane.expect("the door's pane");
 
-    // The program waits at its input box for the turn's words: a pane read as working keeps them on the line.
+    // The program waits at its input box for the send's words: a pane read as working keeps them on the line.
     herdr_for_writer.agent_status(&pane, "idle");
 
     for _ in 0..1_500 {
@@ -424,17 +424,17 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
 
     herdr_for_writer.agent_status(&pane, "working");
 
-    // The turn the door's prompt opened, read back a moment: the call that moved its command to the background
-    // stands a second before the rest of it, as a turn's lines stand behind the call that opened the rest.
+    // The send the door's prompt opened, read back a moment: the call that moved its command to the background
+    // stands a second before the rest of it, as a send's lines stand behind the call that opened the rest.
     let began = agency_server::now_ms();
 
     append(&record_for_writer, &[handed("the work", began + 1_000)]);
     append(&record_for_writer, &background(began, &output_for_writer.to_string_lossy()));
-    append(&record_for_writer, &[answer(BEFORE, began + 1_001), turn_end(began + 1_002)]);
+    append(&record_for_writer, &[answer(BEFORE, began + 1_001), send_end(began + 1_002)]);
     herdr_for_writer.agent_status(&pane, "idle");
     resting_for_writer.store(true, Ordering::SeqCst);
 
-    // The word said to the resting job, read as a turn of its own.
+    // The word said to the resting job, read as a send of its own.
     let word = until_said(&herdr_for_writer, |said| said == WORDS).await;
 
     herdr_for_writer.agent_status(&pane, "working");
@@ -443,7 +443,7 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
       &[
         handed(&word, began + 2_000),
         answer("Stopping it now.", began + 2_001),
-        turn_end(began + 2_002),
+        send_end(began + 2_002),
       ],
     );
     herdr_for_writer.agent_status(&pane, "idle");
@@ -461,13 +461,13 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     stopping_for_writer.store(true, Ordering::SeqCst);
     marks_for_writer.lock().unwrap().push(("stop".to_owned(), agency_server::now_ms()));
 
-    // The stop's words, read as the turn that ends the round with its handoff.
+    // The stop's words, read as the send that ends the round with its handoff.
     let stop = until_said(&herdr_for_writer, |said| said.contains(RUN_STOP.instruction.as_str())).await;
     let ended = agency_server::now_ms();
 
     append(
       &record_for_writer,
-      &[handed(&stop, ended), answer(HANDOFF, ended + 1), turn_end(ended + 2)],
+      &[handed(&stop, ended), answer(HANDOFF, ended + 1), send_end(ended + 2)],
     );
     herdr_for_writer.agent_status(&pane, "idle");
 
@@ -487,21 +487,21 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
       clock: resting_clock(),
     };
 
-    put(&ground, &turn, &mut watch).await
+    put(&ground, &send, &mut watch).await
   })
   .await
   .unwrap_or_else(|_| {
     let (given, asks, notes) = heard(&kept);
 
     panic!(
-      "the turn ends within its bound; notes: {notes:?}; words: {given:?}; asks: {}; writer finished: {}; \
+      "the send ends within its bound; notes: {notes:?}; words: {given:?}; asks: {}; writer finished: {}; \
        record:\n{}",
       asks.len(),
       writing.is_finished(),
       std::fs::read_to_string(&checking).unwrap_or_default()
     )
   })
-  .expect("the turn is put in and ended");
+  .expect("the send is put in and ended");
 
   // 1. The word said while the program rested went into it then, with the command it waits on still alive: the
   // word that asks a job to stop a run reaches the job before that run ends.
@@ -519,7 +519,7 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
   let alive = !task_processes(program.pid, &[TASK.to_owned()]).is_empty();
   let (given, _, _) = heard(&told);
 
-  println!("EVIDENCE 1: the word went in {given_at}ms into the turn, its run still on: {alive}");
+  println!("EVIDENCE 1: the word went in {given_at}ms into the send, its run still on: {alive}");
   assert!(alive, "the round goes on counting its background work as the word goes in");
   assert_eq!(given.len(), 1, "the word is taken once: {given:?}");
   assert_eq!(given[0].1, "Delivered", "the look took it in: {given:?}");
@@ -560,17 +560,17 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     log.lines
   );
 
-  // 3. The stop asked there finds a turn of its own: its words went into the resting program, and the handoff is
-  // the answer of that turn alone.
+  // 3. The stop asked there finds a send of its own: its words went into the resting program, and the handoff is
+  // the answer of that send alone.
   let stop_words = writing.await.unwrap();
   let stopped_at = moment(&marks, "stop") - began;
   let (_, _, notes) = heard(&told);
   let Ending::Answered { reply, .. } = ended else {
-    panic!("the turn ends with the answer its stop words woke, not {ended:?}");
+    panic!("the send ends with the answer its stop words woke, not {ended:?}");
   };
 
   println!(
-    "EVIDENCE 3: {stopped_at}ms in, the stop woke one turn of its own whose answer is {:?}; what the round \
+    "EVIDENCE 3: {stopped_at}ms in, the stop woke one send of its own whose answer is {:?}; what the round \
      answered before those words stands out of it: {}",
     reply.text,
     !reply.text.contains(BEFORE)
@@ -580,7 +580,7 @@ async fn a_resting_job_takes_a_word_is_told_of_its_silent_run_and_is_stopped_in_
     stop_words.contains(RUN_STOP.instruction.as_str()),
     "the words put in are the stop's own: {stop_words}"
   );
-  assert_eq!(reply.text, HANDOFF, "the handoff is the answer of the turn the stop's words opened");
+  assert_eq!(reply.text, HANDOFF, "the handoff is the answer of the send the stop's words opened");
   assert!(
     !reply.text.contains(BEFORE),
     "what the round answered before them is not the handoff: {}",

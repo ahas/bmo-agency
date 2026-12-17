@@ -63,7 +63,7 @@ why = "A row no one owns reads the platform's secret space."
 subject = "service:receiver"
 relation = "editor"
 object = "agency/route:sessions"
-why = "The receiver carries turns into sessions, pushes words into a working turn, folds and ends them."
+why = "The receiver carries sends into sessions, pushes words into a working send, folds and ends them."
 
 [[relation]]
 subject = "service:receiver"
@@ -199,7 +199,7 @@ why = "The gate has words translated."
 subject = "service:gate"
 relation = "editor"
 object = "agency/route:sessions"
-why = "The gate opens a run's session and sends its turns."
+why = "The gate opens a run's session and sends its messages."
 
 [[relation]]
 subject = "service:gate"
@@ -217,7 +217,7 @@ why = "The gate watches agency's events."
 subject = "service:receiver"
 relation = "viewer"
 object = "agency/route:person-ground"
-why = "The receiver reads the folders a person's turn may reach."
+why = "The receiver reads the folders a person's send may reach."
 
 [[relation]]
 subject = "service:receiver"
@@ -229,7 +229,7 @@ why = "The receiver reads the folders a run may reach."
 subject = "service:receiver"
 relation = "viewer"
 object = "agency/route:unit-ground"
-why = "The receiver reads the folders a unit's turn may reach."
+why = "The receiver reads the folders a unit's send may reach."
 
 [[relation]]
 subject = "service:receiver"

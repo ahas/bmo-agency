@@ -190,7 +190,7 @@ pub struct OnGateway<'a> {
   pub claude_effort: Option<&'a str>,
   /// The backend effort word the gateway is asked with, where the provider has one.
   pub backend_effort: Option<&'a str>,
-  /// The share of its window the run's session compacts at inside a turn, where the run is a role's whose seat names
+  /// The share of its window the run's session compacts at inside a send, where the run is a role's whose seat names
   /// its compaction threshold; the fold the answer ceiling leaves stands where it comes first.
   pub compact_at: Option<f64>,
 }
@@ -507,7 +507,7 @@ pub fn gateway_headers(
 }
 
 /// The fold share lowered to the run's own compaction threshold where that comes first, and never raised by it: a
-/// role's run compacts inside a turn at the share its seat names (docs/sessions.md, 「Session compaction」).
+/// role's run compacts inside a send at the share its seat names (docs/sessions.md, 「Session compaction」).
 pub fn fold_share_within(window: i64, answer: i64, threshold: Option<f64>) -> String {
   let left = left_millionths(window, answer);
 

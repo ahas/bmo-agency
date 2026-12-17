@@ -8,7 +8,7 @@
 //! tree, so it is named relative to the tree and told only by the deploy tree's own binary, which reads the
 //! deployed text; run from a checkout, those are refused rather than told as text the service does not read.
 //! A document in the brain keeps its absolute path and is told from wherever this runs. Agency holds no
-//! persona: the base persona is read from the agent's brain at each launch, or handed in with the turn
+//! persona: the base persona is read from the agent's brain at each launch, or handed in with the send
 //! where the brain gives none, so no persona file is a document of its own.
 
 use std::path::{Component, Path, PathBuf};
@@ -234,12 +234,12 @@ pub async fn reload(
     }
 
     said.push(format!(
-      "reload: prompt document(s) written for {} agent(s); each reads them on its own next turn",
+      "reload: prompt document(s) written for {} agent(s); each reads them on its own next send",
       agents.len()
     ));
   }
 
-  // What a session reads with its turns or with a tool is told by the consumer holding its rooms.
+  // What a session reads with its sends or with a tool is told by the consumer holding its rooms.
   let spoken: Vec<&String> = paths.iter().filter(|path| !is_chat_prompt_document(path)).collect();
 
   if !spoken.is_empty() {

@@ -1,5 +1,5 @@
 //! The facts of a person's supply told to their own supervisor (docs/supply.md, 「The facts told」): each rides the
-//! room's rounds for good, so none opens a turn a closed supply could only fail; no source left is told once while
+//! room's rounds for good, so none opens a send a closed supply could only fail; no source left is told once while
 //! it stays so, whatever number of runs find none, and told afresh once a run of the supervisor there went out again.
 
 use agency_server::supply::told;
@@ -33,7 +33,7 @@ async fn no_source_left_is_told_once_as_a_rider_and_afresh_after_a_run_went_out(
   let instructed = || peers.lock().unwrap().instructed();
 
   // Run after run finds none left: the room is told once.
-  for run in ["turn-1-1", "turn-2-2", "turn-3-3"] {
+  for run in ["send-1-1", "send-2-2", "send-3-3"] {
     told::closed(&ground, run, Some(7), None, "deepseek", "deepseek-flash", &told, &closed()).await;
   }
 
@@ -42,7 +42,7 @@ async fn no_source_left_is_told_once_as_a_rider_and_afresh_after_a_run_went_out(
   assert_eq!(said.len(), 1, "told once while none is left: {said:?}");
   assert_eq!(said[0]["kind"], "supply:supply-closed:u7:12");
   assert_eq!(said[0]["room"], 12);
-  assert_eq!(said[0]["ridesForGood"], true, "the fact opens no turn of its own");
+  assert_eq!(said[0]["ridesForGood"], true, "the fact opens no send of its own");
   assert_eq!(
     said[0]["line"],
     serde_json::json!({ "code": "supply-closed", "why": "no-personal", "until": null }),
@@ -53,7 +53,7 @@ async fn no_source_left_is_told_once_as_a_rider_and_afresh_after_a_run_went_out(
   told::reopened(&ground, &told).await;
   assert_eq!(peers.lock().unwrap().withdrawn().len(), 1, "the row no round took is withdrawn");
 
-  told::closed(&ground, "turn-4-4", Some(7), None, "deepseek", "deepseek-flash", &told, &closed()).await;
+  told::closed(&ground, "send-4-4", Some(7), None, "deepseek", "deepseek-flash", &told, &closed()).await;
   assert_eq!(instructed().len(), 2);
 
   // Another room of the same supervisor is told of its own.
@@ -62,13 +62,13 @@ async fn no_source_left_is_told_once_as_a_rider_and_afresh_after_a_run_went_out(
     room: Some(13),
   };
 
-  told::closed(&ground, "turn-5-5", Some(7), None, "deepseek", "deepseek-flash", &elsewhere, &closed())
+  told::closed(&ground, "send-5-5", Some(7), None, "deepseek", "deepseek-flash", &elsewhere, &closed())
     .await;
   assert_eq!(instructed().len(), 3);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_supply_fact_rides_and_opens_no_turn() {
+async fn every_supply_fact_rides_and_opens_no_send() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let (peers, vars) = stand().await;
@@ -78,7 +78,7 @@ async fn every_supply_fact_rides_and_opens_no_turn() {
     room: Some(12),
   };
 
-  told::refused(&ground, &told, "turn-1-1", "personal", "the key was refused").await;
+  told::refused(&ground, &told, "send-1-1", "personal", "the key was refused").await;
 
   let said: Vec<Value> = peers.lock().unwrap().instructed();
 
@@ -112,8 +112,8 @@ async fn no_source_left_told_before_the_room_heard_its_line_is_told_again_with_i
   )
   .await
   .unwrap();
-  told::closed(&ground, "turn-1-1", Some(7), None, "claude-code", "a-model", &told, &closed()).await;
-  told::closed(&ground, "turn-2-2", Some(7), None, "claude-code", "a-model", &told, &closed()).await;
+  told::closed(&ground, "send-1-1", Some(7), None, "claude-code", "a-model", &told, &closed()).await;
+  told::closed(&ground, "send-2-2", Some(7), None, "claude-code", "a-model", &told, &closed()).await;
 
   let said = peers.lock().unwrap().instructed();
 

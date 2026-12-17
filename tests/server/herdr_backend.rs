@@ -1,12 +1,12 @@
 //! The herdr backend's session ids: each names its agent and its scope, and reads back as both, but for a
 //! thrown-away session's, which only its start numbers; and a failed
-//! turn's ending, which carries the engine's error kind where its engine ended it with one.
+//! send's ending, which carries the engine's error kind where its engine ended it with one.
 
 use agency_server::herdr_backend::{
-  TurnEnded, apart_id, conversation_id, failure_of, id_of, is_apart, is_conversation, scope_of,
+  SessionChanged, apart_id, conversation_id, failure_of, id_of, is_apart, is_conversation, scope_of,
 };
-use agency_server::supervisor_turn::run::NoAnswer;
-use agent_session::{Apart, Scope, SessionId, TurnEnd};
+use agency_server::supervisor_run::run::NoAnswer;
+use agent_session::{Apart, Scope, SendEnd, SessionId};
 use serde_json::json;
 
 #[test]
@@ -66,14 +66,16 @@ fn no_id_is_named_for_a_thrown_away_session_ahead_of_its_start() {
 }
 
 #[test]
-fn a_failed_turn_carries_its_engines_error_kind_and_null_for_any_other_failure() {
+fn a_failed_send_carries_its_engines_error_kind_and_null_for_any_other_failure() {
   let ended = |no: NoAnswer| {
     let (reason, engine_error) = failure_of(no);
 
-    serde_json::to_value(TurnEnded {
+    serde_json::to_value(SessionChanged {
       session: "supervisor-a@-7".into(),
-      key: None,
-      end: TurnEnd::failed("run-1", reason, engine_error),
+      run: "run-1".into(),
+      at: 0,
+      waiting: None,
+      end: Some(SendEnd::failed("run-1", reason, engine_error)),
     })
     .unwrap()
   };
@@ -86,26 +88,29 @@ fn a_failed_turn_carries_its_engines_error_kind_and_null_for_any_other_failure()
     ended(errored(Some("rate_limit"))),
     json!({
       "session": "supervisor-a@-7",
-      "turn": 0,
-      "delivery": "taken",
       "run": "run-1",
-      "outcome": "failed",
-      "ending": null,
-      "answer": null,
-      "answers": [],
-      "reason": "API Error",
-      "engineError": { "kind": "rate_limit" },
-      "went_out": null,
-      "reply": null,
-      "failure": null,
-      "spans": [],
-      "compacted": false,
-      "continues": null,
+      "at": 0,
+      "end": {
+        "delivery": "taken",
+        "run": "run-1",
+        "outcome": "failed",
+        "ending": null,
+        "answer": null,
+        "answers": [],
+        "reason": "API Error",
+        "engineError": { "kind": "rate_limit" },
+        "went_out": null,
+        "reply": null,
+        "failure": null,
+        "spans": [],
+        "compacted": false,
+        "continues": null,
+      },
     })
   );
-  assert_eq!(ended(errored(None))["engineError"], json!({ "kind": null }));
-  assert_eq!(ended(NoAnswer::Failed("the pane went away".into()))["engineError"], json!(null));
-  assert_eq!(ended(NoAnswer::Cut("too many tool calls".into()))["engineError"], json!(null));
+  assert_eq!(ended(errored(None))["end"]["engineError"], json!({ "kind": null }));
+  assert_eq!(ended(NoAnswer::Failed("the pane went away".into()))["end"]["engineError"], json!(null));
+  assert_eq!(ended(NoAnswer::Cut("too many tool calls".into()))["end"]["engineError"], json!(null));
 }
 
 #[test]
@@ -173,16 +178,16 @@ async fn an_agents_session_across_rooms_is_kept_on_its_row_and_let_go() {
       .count(r#"SELECT "chat_id" FROM "supervisors" WHERE "name" = 'chat-agent'"#, vec![])
       .await,
     -5,
-    "the room its last turn answered stays"
+    "the room its last send answered stays"
   );
 }
 
-// A role session's turn that its provider would not answer leaves its road blocked, so the next run of that
+// A role session's send that its provider would not answer leaves its road blocked, so the next run of that
 // road is carried elsewhere while the provider cannot answer; a request refused for its shape blocks nothing,
 // and a credential refused on a person's own source rests that source rather than the road
-// (docs/provider-order.md, 「A road that fails」; docs/supply.md, 「Running out mid-turn」).
+// (docs/provider-order.md, 「A road that fails」; docs/supply.md, 「Running out mid-send」).
 #[tokio::test]
-async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road_blocked() {
+async fn a_role_sessions_send_that_its_provider_would_not_answer_leaves_its_road_blocked() {
   use agency_server::herdr_backend::left_blocked;
   use agency_server::places::Ground;
   use agency_server::queue::routes::standing_block;
@@ -213,12 +218,12 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
     &session,
     &apart("flash-outage"),
     "run-1",
-    &TurnEnd::failed("run-1", "API Error: 503 litellm.ServiceUnavailableError: Service is too busy.", None),
+    &SendEnd::failed("run-1", "API Error: 503 litellm.ServiceUnavailableError: Service is too busy.", None),
   )
   .await;
   assert!(
     stands(&ground, "flash-outage").await,
-    "an outage met by a role session's turn blocks its road"
+    "an outage met by a role session's send blocks its road"
   );
   // A block stands on the road a provider answers for as a whole, so the next case asks over a clean one.
   agency_server::queue::routes::clear_route_block(&ground.db, "deepseek::flash-outage")
@@ -231,7 +236,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
     &session,
     &apart("flash-shape"),
     "run-1",
-    &TurnEnd::failed(
+    &SendEnd::failed(
       "run-1",
       "API Error: 400 messages: text content blocks must be non-empty",
       Some(EngineError {
@@ -261,7 +266,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
     &session,
     &apart("flash-key"),
     "run-1",
-    &TurnEnd::failed("run-1", "Please run /login", None),
+    &SendEnd::failed("run-1", "Please run /login", None),
   )
   .await;
   assert!(!stands(&ground, "flash-key").await, "a person's own credential refused blocks no road");
@@ -278,7 +283,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
     &session,
     &apart("flash-platform"),
     "run-1",
-    &TurnEnd::failed("run-1", "Please run /login", None),
+    &SendEnd::failed("run-1", "Please run /login", None),
   )
   .await;
   assert!(
@@ -290,7 +295,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
     .await
     .unwrap();
 
-  // A run stands on its seat's own choice where the turn names a seat: the person's own source it chose for the
+  // A run stands on its seat's own choice where the send names a seat: the person's own source it chose for the
   // seat is what the refusal is read against, not the platform's one kept under the agent's name.
   agency_server::supply::remember(
     &ground.roots.data,
@@ -309,7 +314,7 @@ async fn a_role_sessions_turn_that_its_provider_would_not_answer_leaves_its_road
       ..apart("flash-seat")
     },
     "run-2",
-    &TurnEnd::failed("run-2", "Please run /login", None),
+    &SendEnd::failed("run-2", "Please run /login", None),
   )
   .await;
   assert!(

@@ -6,7 +6,7 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobHandoff {
-  /// The turn a session going away is asked.
+  /// The send a session going away is asked.
   pub instruction: String,
   /// The handoff ahead of the next session's prompt, with `{handoff}` and `{prompt}`.
   pub opened: String,

@@ -1,6 +1,6 @@
 //! The app put (docs/tools.md, 「The app put」): the person is the record's own, a record naming none refused before
 //! agency is asked; each action asks its route of agency's server for that account and app, and its answer says the
-//! version in place and the entries reached from the next turn; a refusal is answered as a failure with agency's
+//! version in place and the entries reached from the next send; a refusal is answered as a failure with agency's
 //! words. Its manifest is held to the tool.
 
 use std::path::Path;
@@ -91,7 +91,7 @@ async fn each_action_asks_its_route_for_the_record_s_own_account() {
   let put = text(&put_with(&control, &owned, input("weekly", None, None)).await);
 
   assert!(put.contains("put as version 200-def"), "{put}");
-  assert!(put.contains("From the next turn its sessions reach my/weekly"), "{put}");
+  assert!(put.contains("From the next send its sessions reach my/weekly"), "{put}");
 
   let back = text(&put_with(&control, &owned, input("weekly", Some("back"), Some("100-abc"))).await);
 

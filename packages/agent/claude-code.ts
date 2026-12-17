@@ -19,12 +19,12 @@ import { dataPath } from "@agency/support/roots";
 import { usableKeyFile } from "./members";
 import { levelReasoning, levelsIn } from "./reasoning";
 
-import type { AgentReply, SessionUsage, TurnAnswer, UsageWindowReading } from "./agent-reply";
+import type { AgentReply, SessionUsage, SpannedAnswer, UsageWindowReading } from "./agent-reply";
 import { commandDigest } from "./resident";
 import { lineComposesTypedLines, lineHoldsStops, lineKeepsSession } from "./line-declarations";
-import { readTurn } from "./worker-pane";
+import { readSend } from "./worker-pane";
 
-import type { AgentAdapter, AgentLogins, AgentProviderName, RunCapability, HarnessCommand, HarnessOutput, HarnessRun, NativeChildReader, AgentProvider, ProviderModel, ResidentSurface, ResidentTurnInput, ResidentTurnReading, AgentAccount, RunExtensions } from "./harness";
+import type { AgentAdapter, AgentLogins, AgentProviderName, RunCapability, HarnessCommand, HarnessOutput, HarnessRun, NativeChildReader, AgentProvider, ProviderModel, ResidentSurface, ResidentSendInput, ResidentSendReading, AgentAccount, RunExtensions } from "./harness";
 
 // Claude Code as one harness among however many there come to be. Every flag agency's runs are
 // carried on is written here and nowhere else: what a line asks for arrives as a run, and what
@@ -144,9 +144,9 @@ function claudeNativeChildReader(): NativeChildReader {
 
   return {
     *read(event, known) {
-      const turn = event as any;
+      const line = event as any;
 
-      for (const block of Array.isArray(turn?.message?.content) ? turn.message.content : []) {
+      for (const block of Array.isArray(line?.message?.content) ? line.message.content : []) {
         if (block.type === "tool_use" && typeof block.id === "string" && ["Agent", "Task", "Workflow"].includes(block.name)) {
           yield { id: block.id, state: "requested", evidence: "claude.tool_use" };
         }
@@ -156,7 +156,7 @@ function claudeNativeChildReader(): NativeChildReader {
         }
 
         if (block.type === "tool_result" && known(block.tool_use_id)) {
-          const result = turn.toolUseResult;
+          const result = line.toolUseResult;
 
           if (typeof result?.agentId === "string" && result.status === "completed") {
             yield { id: block.tool_use_id, state: "completed", evidence: "claude.toolUseResult.completed" };
@@ -169,18 +169,18 @@ function claudeNativeChildReader(): NativeChildReader {
         }
       }
 
-      if (turn?.type !== "system") return;
-      const id = typeof turn.tool_use_id === "string" ? turn.tool_use_id : tasks.get(turn.task_id);
+      if (line?.type !== "system") return;
+      const id = typeof line.tool_use_id === "string" ? line.tool_use_id : tasks.get(line.task_id);
 
       if (!id) return;
-      if (!known(id) && !["local_agent", "local_workflow"].includes(turn.task_type)) return;
-      if (typeof turn.task_id === "string") tasks.set(turn.task_id, id);
-      if (turn.subtype === "task_started") yield { id, state: "started", evidence: "claude.task_started" };
+      if (!known(id) && !["local_agent", "local_workflow"].includes(line.task_type)) return;
+      if (typeof line.task_id === "string") tasks.set(line.task_id, id);
+      if (line.subtype === "task_started") yield { id, state: "started", evidence: "claude.task_started" };
 
-      if (turn.subtype === "task_notification") {
-        const state = turn.status === "completed" ? "completed" : turn.status === "failed" ? "failed" : "unresolved";
+      if (line.subtype === "task_notification") {
+        const state = line.status === "completed" ? "completed" : line.status === "failed" ? "failed" : "unresolved";
 
-        yield { id, state, evidence: `claude.task_notification:${turn.status}` };
+        yield { id, state, evidence: `claude.task_notification:${line.status}` };
       }
     },
   };
@@ -281,12 +281,12 @@ function workerLine(run: HarnessRun): string[] {
   return withPrompt(run, args);
 }
 
-// The chat line, and a supervisor's turn, which is of the same shape with its own prompt, tools and
+// The chat line, and a supervisor's send, which is of the same shape with its own prompt, tools and
 // server. Its system prompt replaces the CLI's own, nothing of this machine rides along but the one
 // MCP configuration it is handed, and a supervisor's program holds every tool of its own but the
 // line's denied list in bypass-permissions mode, the same in every run of every supervisor on every
 // road because the tools are the front of the cached prefix: whose words a session answers is settled
-// before the turn, and what is the owner's alone is judged by the unit that owns the act, not by a
+// before the send, and what is the owner's alone is judged by the unit that owns the act, not by a
 // permission list in the line (docs/launch-lines.md, 「What a line's program is allowed, by road」).
 //
 // Standing in its pane the line is started as a person starts it and takes its rounds as they are
@@ -559,7 +559,7 @@ export const claudeCode: AgentAdapter = {
   },
 };
 
-// What the CLI hands its status line, in the parts a resident turn is read by.
+// What the CLI hands its status line, in the parts a resident send is read by.
 interface StatusReading {
   session_id?: unknown;
   model?: { id?: unknown };
@@ -571,7 +571,7 @@ interface StatusReading {
   rate_limits?: Record<string, { used_percentage?: unknown; resets_at?: unknown } | undefined>;
 }
 
-// A transcript line in the parts only a resident turn needs beyond what the pane reader reads.
+// A transcript line in the parts only a resident send needs beyond what the pane reader reads.
 interface ResidentRecord {
   type?: string;
   subtype?: string;
@@ -613,31 +613,31 @@ function handedWords(record: ResidentRecord): boolean {
   return text !== "" && !text.startsWith(noticeMark) && !text.startsWith(interruptedMark);
 }
 
-// A turn of the resident program out of what its record added since the turn went in and the two
-// status readings either side of it (docs/agent-control.md, 「What a resident turn reads」).
+// A send of the resident program out of what its record added since the send went in and the two
+// status readings either side of it (docs/agent-control.md, 「What a resident send reads」).
 //
-// A word handed over is queued at once and taken either inside the turn or as a turn of its own once
+// A word handed over is queued at once and taken either inside the send or as a send of its own once
 // that one ends, so what was handed and not yet taken is the queued entries without a removal, and
-// the turn has ended only when none is left and the end line stands after the last of them. Its
-// answer is built turn by turn: a turn opened by words handed over writes the reply again whole and
-// replaces it, and a turn the program opened on a background task's notice adds to it (「Words that
-// arrive while a turn is working」); its tokens are every response; its money is the session's running
+// the send has ended only when none is left and the end line stands after the last of them. Its
+// answer is built send by send: a send opened by words handed over writes the reply again whole and
+// replaces it, and a send the program opened on a background task's notice adds to it (「Words that
+// arrive while a send is working」); its tokens are every response; its money is the session's running
 // total after it less the total before, and nothing where the two readings are not of the same
 // session. The windows and the context are the reading after.
 // What a round of the program still has coming, out of the record it wrote since the round went in
-// (docs/agent-control.md, 「Words that arrive while a turn is working」): the words it was handed and
-// has not yet taken, and the turns the round owes — the one it opened with, and one more for every
+// (docs/agent-control.md, 「Words that arrive while a send is working」): the words it was handed and
+// has not yet taken, and the sends the round owes — the one it opened with, and one more for every
 // stretch between two end lines in which words were taken off the queue. Words that waited together
-// are taken off together and answered in one turn, and no stretch opens more than one, since every
-// turn writes its end line. A word taken inside a turn is removed rather than taken off, and opens
-// nothing; words pulled back into the input leave nothing queued. A word pushed after the turn had
+// are taken off together and answered in one send, and no stretch opens more than one, since every
+// send writes its end line. A word taken inside a send is removed rather than taken off, and opens
+// nothing; words pulled back into the input leave nothing queued. A word pushed after the send had
 // ended is never queued: the program takes it straight as a prompt, so words handed over that open
-// a stretch nothing was taken off the queue for owe a turn of their own.
-export function residentTurnsOwed(lines: readonly unknown[]): { queued: number; owed: number } {
+// a stretch nothing was taken off the queue for owe a send of their own.
+export function residentSendsOwed(lines: readonly unknown[]): { queued: number; owed: number } {
   let queued = 0;
   let owed = 1;
   let takenSinceEnd = false;
-  // Right after an end line, until the next words handed over: whether the turn that follows was
+  // Right after an end line, until the next words handed over: whether the send that follows was
   // already counted by what was taken off the queue before the end.
   let afterEnd: { counted: boolean } | null = null;
 
@@ -669,26 +669,26 @@ export function residentTurnsOwed(lines: readonly unknown[]): { queued: number; 
   return { queued, owed };
 }
 
-export function readClaudeResidentTurn(input: ResidentTurnInput, run: HarnessRun): ResidentTurnReading {
+export function readClaudeResidentSend(input: ResidentSendInput, run: HarnessRun): ResidentSendReading {
   const records = input.lines as ResidentRecord[];
-  const whole = readTurn(input.lines as Parameters<typeof readTurn>[0], 0);
-  const { queued, owed } = residentTurnsOwed(input.lines);
+  const whole = readSend(input.lines as Parameters<typeof readSend>[0], 0);
+  const { queued, owed } = residentSendsOwed(input.lines);
   let ends = 0;
   let lastEnd = -1;
   let lastInterrupt = -1;
   let answer = "";
-  const answers: TurnAnswer[] = [];
+  const answers: SpannedAnswer[] = [];
   let from = 0;
 
   records.forEach((record, at) => {
     if (record.type === "system" && record.subtype === "turn_duration") {
       lastEnd = at;
       ends += 1;
-      const turn = input.lines.slice(from, at + 1);
-      const text = readTurn(turn as Parameters<typeof readTurn>[0], 0).text;
+      const send = input.lines.slice(from, at + 1);
+      const text = readSend(send as Parameters<typeof readSend>[0], 0).text;
 
       if (text !== "") {
-        const opened = (turn as ResidentRecord[]).some(handedWords) ? "handed" : "program";
+        const opened = (send as ResidentRecord[]).some(handedWords) ? "handed" : "program";
 
         answer = answer === "" || opened === "handed" ? text : `${answer}\n\n${text}`;
         answers.push({ text, opened });
@@ -729,7 +729,7 @@ export function readClaudeResidentTurn(input: ResidentTurnInput, run: HarnessRun
   };
 }
 
-// What the two status readings either side of a turn say about it: its money — the running total's
+// What the two status readings either side of a send say about it: its money — the running total's
 // difference, and nothing where the two are not of one session — and, from the reading after it,
 // the account's windows, the context the model is holding, the model and the session.
 export function statusFigures(statusBefore: unknown, statusAfter: unknown): {
@@ -790,8 +790,8 @@ export const claudeResident: ResidentSurface = {
     return await claudeCode.command({ ...run, answerShape: "unread", promptDelivery: "channel", hostCommands: true });
   },
   door: "agent-prompt",
-  takesWordsMidTurn: declaredClaudeCode.resident.words_mid_turn as boolean,
-  readTurn: readClaudeResidentTurn,
+  takesWordsMidSend: declaredClaudeCode.resident.words_mid_send as boolean,
+  readSend: readClaudeResidentSend,
   interrupt: { keys: declaredClaudeCode.resident.interrupt as string[] },
   fold: foldPrompt,
   clear: "/clear",
@@ -915,7 +915,7 @@ function customHeaders(headers: Record<string, string> | undefined): string | un
 
 // The share of the window, in percent, the program is told to fold its conversation at: what the answer
 // ceiling leaves of it, rounded down to a ten-thousandth, so a request at the fold still carries the whole
-// ceiling (docs/own-llm.md, 「A turn at the input limit」).
+// ceiling (docs/own-llm.md, 「A send at the input limit」).
 function foldShare(window: number, answer: number): string {
   const millionths = Math.min(1_000_000, Math.max(1, Math.floor((Math.max(0, window - answer) * 1_000_000) / Math.max(1, window))));
 
@@ -1050,7 +1050,7 @@ export function claudeCodeAt(endpoint: ClaudeEndpoint): AgentAdapter {
 
 // What a kept session on the road holds after a run of it: its last request, read off the record the
 // program keeps under the model's home, against the window the road sized the model to. A run's result
-// sums every request of a turn that called tools, and the road's stream carries no request's own
+// sums every request of a send that called tools, and the road's stream carries no request's own
 // count, so the record is what says it. Nothing where the run kept no session, the record names no
 // request, or the model is not the road's.
 async function heldContext(endpoint: ClaudeEndpoint, run: HarnessRun | undefined, sessionId: string | null): Promise<Partial<Pick<AgentReply, "contextTokens" | "contextRatio">>> {
@@ -1082,7 +1082,7 @@ export function settleEndpointHome(home: string, folder: string): void {
 
 // The place's settings for a run on the road standing in an agent's pane: the status line and the
 // hooks the place is read by, over the worker's own settings where the run is a worker's, with a
-// person's typed line composed and a bot's turn's end held where the run's line declares each.
+// person's typed line composed and a bot's send's end held where the run's line declares each.
 export function endpointPlaceSettings(run: HarnessRun, place: string, model: EndpointModel): string {
   const base = run.line === "worker" && run.extensions !== undefined
     ? JSON.parse(readFileSync(run.extensions.settingsPath, "utf8")) as Record<string, unknown>
@@ -1104,13 +1104,13 @@ export function endpointPlaceSettings(run: HarnessRun, place: string, model: End
 
 // The road's interactive program as the program an agent keeps standing in its pane: the line's own
 // command on the road, without print mode, spoken to over herdr and read from its transcript. A
-// program pointed at one of this road's homes is this road's, and no other's. A turn the bot puts in goes on
+// program pointed at one of this road's homes is this road's, and no other's. A send the bot puts in goes on
 // in the session the program stands on where its caller asks for that and the agent holds it, and
 // opens a session of its own otherwise; the words of the agent waiting while one works wait for the
 // next.
-// What the road's provider declares of its standing program: the keys that cut a working turn short, and
+// What the road's provider declares of its standing program: the keys that cut a working send short, and
 // whether words said while one works are taken into it.
-export function claudeResidentAt(endpoint: ClaudeEndpoint, declared: { interrupt: readonly string[]; words_mid_turn: boolean }): ResidentSurface {
+export function claudeResidentAt(endpoint: ClaudeEndpoint, declared: { interrupt: readonly string[]; words_mid_send: boolean }): ResidentSurface {
   const adapter = claudeCodeAt(endpoint);
   const surface: ResidentSurface = {
     async command(run: HarnessRun): Promise<HarnessCommand> {
@@ -1121,9 +1121,9 @@ export function claudeResidentAt(endpoint: ClaudeEndpoint, declared: { interrupt
       return await adapter.command({ ...run, answerShape: "unread", promptDelivery: "channel", hostCommands: true });
     },
     door: "agent-prompt",
-    takesWordsMidTurn: declared.words_mid_turn,
-    readTurn: (input, run) => {
-      const reading = readClaudeResidentTurn(input, run);
+    takesWordsMidSend: declared.words_mid_send,
+    readSend: (input, run) => {
+      const reading = readClaudeResidentSend(input, run);
 
       return { ...reading, reply: endpointReply(endpoint, reading.reply) };
     },
@@ -1131,7 +1131,7 @@ export function claudeResidentAt(endpoint: ClaudeEndpoint, declared: { interrupt
     fold: foldPrompt,
     clear: "/clear",
     identity: commandDigest,
-    turn: (request) => import("./claude-endpoint-turn").then(({ endpointTurn }) => endpointTurn({ ...request, surface, endpoint })),
+    send: (request) => import("./claude-endpoint-send").then(({ endpointSend }) => endpointSend({ ...request, surface, endpoint })),
   };
 
   return surface;

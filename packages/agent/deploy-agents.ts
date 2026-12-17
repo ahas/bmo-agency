@@ -1,6 +1,6 @@
 // Agency's prompt-composing entry (docs/agent-documents.md, 「How the documents are composed」): what every
 // agent of agency's is given — composed prompts and runner directories — written under the agents directory
-// the data root holds, and listed. No gate's prompt is written: a gate hands its own with each turn. The
+// the data root holds, and listed. No gate's prompt is written: a gate hands its own with each send. The
 // server runs it on every start, the reload path whenever an agent document changes, and a person by hand to
 // see or refresh what is written.
 import { agentFaultLine, deployAgents, deployRoot } from "./agents";

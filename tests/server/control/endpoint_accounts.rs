@@ -1,7 +1,7 @@
 //! An endpoint account (docs/cache-fallback.md, 「The Claude Code road is a list of accounts」): added and
 //! read back as its kind, open while it is on, its key file is there and not empty and no rest stands on
 //! it, its mark lifted by its key written again or by the owner changing it, never asked of the window
-//! reader, and passed over by a turn that does not take it — a warm ping, or a run on a work node — with
+//! reader, and passed over by a send that does not take it — a warm ping, or a run on a work node — with
 //! nothing written under it.
 
 use std::collections::HashMap;
@@ -222,15 +222,15 @@ async fn an_endpoint_account_is_never_asked_of_the_window_reader() {
   assert_eq!(asked, ["main"]);
 }
 
-// A turn that takes only the logins a warm ping or a run on a work node may go out on, keeping what it
+// A send that takes only the logins a warm ping or a run on a work node may go out on, keeping what it
 // tried.
-struct Turn {
+struct Tried {
   tried: Vec<String>,
 }
 
-impl Renewing for Turn {}
+impl Renewing for Tried {}
 
-impl Attempt<String> for Turn {
+impl Attempt<String> for Tried {
   async fn attempt(&mut self, account: Option<Account>) -> Result<String, Failure> {
     let id = account.map(|account| account.id).unwrap_or_default();
 
@@ -243,7 +243,7 @@ impl Attempt<String> for Turn {
   }
 }
 
-// A turn that meets the endpoint's refusal on the endpoint account and answers on any other.
+// A send that meets the endpoint's refusal on the endpoint account and answers on any other.
 struct Refusing {
   failure: Failure,
   tried: Vec<String>,
@@ -300,17 +300,17 @@ async fn an_endpoints_refusal_marks_or_rests_its_account_and_the_walk_moves_on()
       .run(r#"UPDATE "claude_accounts" SET "place" = 0 WHERE "id" = 'deep'"#, vec![])
       .await;
 
-    let mut turn = Refusing {
+    let mut tried = Refusing {
       failure: of_errored(said, None, "bmo"),
       tried: vec![],
     };
 
     assert_eq!(
-      on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+      on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut tried).await,
       Ok("main".to_owned()),
       "{said}"
     );
-    assert_eq!(turn.tried, ["deep", "main"], "{said}");
+    assert_eq!(tried.tried, ["deep", "main"], "{said}");
 
     let deep = logins.deep().await;
     let count = |key: String| {
@@ -344,7 +344,7 @@ async fn an_endpoints_refusal_marks_or_rests_its_account_and_the_walk_moves_on()
 }
 
 #[tokio::test]
-async fn a_turn_that_does_not_take_an_endpoint_account_passes_it_over_and_writes_nothing_under_it() {
+async fn a_send_that_does_not_take_an_endpoint_account_passes_it_over_and_writes_nothing_under_it() {
   let logins = Logins::new().await;
   let home = tempfile::tempdir().unwrap();
   let machine = Machine::with_env(
@@ -361,28 +361,28 @@ async fn a_turn_that_does_not_take_an_endpoint_account_passes_it_over_and_writes
     model: MODEL,
   };
 
-  // The endpoint first in the walk: the turn goes out on the directory account alone.
+  // The endpoint first in the walk: the send goes out on the directory account alone.
   logins
     .scratch
     .run(r#"UPDATE "claude_accounts" SET "place" = 0 WHERE "id" = 'deep'"#, vec![])
     .await;
 
-  let mut turn = Turn { tried: vec![] };
+  let mut tried = Tried { tried: vec![] };
 
   assert_eq!(
-    on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await,
+    on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut tried).await,
     Ok("main".to_owned())
   );
-  assert_eq!(turn.tried, ["main"]);
+  assert_eq!(tried.tried, ["main"]);
 
-  // With the endpoint the only login on, the turn goes out on none, and nothing is marked or rested.
+  // With the endpoint the only login on, the send goes out on none, and nothing is marked or rested.
   logins
     .scratch
     .run(r#"UPDATE "claude_accounts" SET "enabled" = 0 WHERE "id" = 'main'"#, vec![])
     .await;
 
-  let mut turn = Turn { tried: vec![] };
-  let walked = on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut turn).await;
+  let mut tried = Tried { tried: vec![] };
+  let walked = on_accounts(&walking, "bmo", Some(crate::support::grounds::SEED_OWNER), &mut tried).await;
 
   assert!(matches!(
     walked,
@@ -391,7 +391,7 @@ async fn a_turn_that_does_not_take_an_endpoint_account_passes_it_over_and_writes
       ..
     })
   ));
-  assert!(turn.tried.is_empty());
+  assert!(tried.tried.is_empty());
   assert_eq!(logins.deep().await.needs_login_at, None);
   assert_eq!(
     logins

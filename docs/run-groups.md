@@ -8,14 +8,14 @@ server again starts it again.
 ## Which runs
 
 - **A run in a pane of its own** (`docs/agents.md`, 「A run in a pane of its own」) on this machine's herdr:
-  a worker ask, a search, a browse, a job's turn outside every standing checkout's place, and
+  a worker ask, a search, a browse, a job's send outside every standing checkout's place, and
   every other run opened in a workspace of its own. Its program is started inside a run group of its own,
   and the group and the run's record are what end its processes.
 - **A run put into a standing checkout's program:** a word said at a checkout where no job runs, on the
   session its role keeps there, and a co-work branch checkout's task. The program
   outlives the run, so the run has no group of its own and is ended by what it left marked (「A run in a
-  standing program」). Whether a turn's run is one is its caller's word on the turn, never read off the
-  folder. A supervisor's standing program is not a run's: what its turns start is its own.
+  standing program」). Whether a send's run is one is its caller's word on the send, never read off the
+  folder. A supervisor's standing program is not a run's: what its sends start is its own.
 - **Not a run's:** a checkout's dev server stands in that checkout's own fixed workspace as herdr's own
   child and carries no run name (`docs/worker-bench.md`, 「Dev server」); the panes of agency's own
   heads, links and room followers; a person's shell; a unit the system manager runs. None of them is ever
@@ -25,10 +25,10 @@ server again starts it again.
 
 A run ends in one of three ways, and each passes the same point: the run's program ends.
 
-- **It finishes:** the turn's end is read, the door closes the pane, and the program ends on the hangup.
-- **It is stopped:** the stop's cut or words end the turn, or the stop closes the pane (`docs/agent-control.md`,
+- **It finishes:** the send's end is read, the door closes the pane, and the program ends on the hangup.
+- **It is stopped:** the stop's cut or words end the send, or the stop closes the pane (`docs/agent-control.md`,
   「Stopping」); either way the program ends.
-- **It is cut or lost:** the program dies, herdr loses the pane, agency's server restarts and the turn's
+- **It is cut or lost:** the program dies, herdr loses the pane, agency's server restarts and the send's
   pickup closes the pane, or the leftover sweep closes the pane of a run nothing carries any more.
 
 So what is taken down is keyed on the program ending, never on which of the ways got there.
@@ -97,8 +97,8 @@ group or record already removed is not an error.
   session of its own, so neither the group's ending nor the pane's hangup reaches it. It waits on the
   program and takes the run down the moment the program ends. It needs nothing of agency's server, so a
   run ends whole while agency is down or restarting.
-- **The door, at the run's end.** Once the pane is closed and the turn has settled, the door waits for
-  the program to be gone, up to the grace, and takes the run down itself before it hands the turn back,
+- **The door, at the run's end.** Once the pane is closed and the send has settled, the door waits for
+  the program to be gone, up to the grace, and takes the run down itself before it hands the send back,
   so the caller frees the run's slot with nothing of the run left running.
 - **The sweep.** Every ten minutes agency takes down every record of a run that no longer goes: a grouped
   run whose program is gone, and a run put into a standing program whose program is gone or whose place's
@@ -113,11 +113,11 @@ group or record already removed is not an error.
 - **The program stands across runs,** so a group of the program's would hold every run's processes at
   once, and none is made.
 - **The run ends with its round,** which read with notices joined is not over while work its program put in
-  the background still goes (`docs/agent-control.md`, 「Words that arrive while a turn is working」): a shell
-  the program left running when it ended its turn is still the run's, and is not taken down before its notice
-  has opened the turn the round owes.
+  the background still goes (`docs/agent-control.md`, 「Words that arrive while a send is working」): a shell
+  the program left running when it ended its send is still the run's, and is not taken down before its notice
+  has opened the send the round owes.
 - **At the run's end the door takes down what the run marked:** every process whose environment names
-  the place (`BMO_AGENT_PLACE`), which began once the run's program stood — after any person's turn in it
+  the place (`BMO_AGENT_PLACE`), which began once the run's program stood — after any person's send in it
   was waited out — and which stands outside the program's
   own session, with every member of that process's session as above. The program's own helpers — its
   tool servers and hooks — share the program's session; a command its shell tool runs opens a session of

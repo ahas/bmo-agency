@@ -1,7 +1,7 @@
 //! The accounts' usage windows as agency keeps them (docs/usage-windows.md): the keeping on agency's store
 //! with the readers this machine runs, the registered Claude logins those readers ask for, the run of the
 //! CLI that renews a login the Claude reader finds expired, each provider's balance as its member declares
-//! the reading, and a turn's answer kept under the login that answered.
+//! the reading, and a send's answer kept under the login that answered.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ impl Logins for StoreLogins {
 }
 
 /// The logins the Claude account reader asks of, one each account that has usage windows and whose
-/// credential stands on this machine: a person's login signed in on their node is read off its turns'
+/// credential stands on this machine: a person's login signed in on their node is read off its sends'
 /// answers alone (docs/supply.md, 「Signing a person's login in」).
 pub fn window_logins(held: Vec<Account>) -> Vec<Login> {
   held
@@ -90,7 +90,7 @@ impl Renewals for LoginRenewals {
 /// (`renewal::run`), under the account's renewal lock, waited for where a run near its login's end holds it
 /// for the same renewal. A token or endpoint account, a login waiting for a person and a login past its end
 /// are never run on. A run its login refuses marks the account as waiting for a person and tells the owner
-/// once, as a turn's refusal does (docs/cache-fallback.md, 「A login that is about to end」).
+/// once, as a send's refusal does (docs/cache-fallback.md, 「A login that is about to end」).
 pub async fn renew_login(ground: &Ground, id: &str) -> Result<(), String> {
   let account = accounts(&ground.db)
     .await
@@ -267,10 +267,10 @@ pub fn keeping(db: &DatabaseConnection, machine: &Machine, renewals: &LoginRenew
   Keeping::new(db.clone(), readers(db, machine, renewals))
 }
 
-/// The windows a turn's answer read, kept at `at` in epoch seconds under the login that answered: the
+/// The windows a send's answer read, kept at `at` in epoch seconds under the login that answered: the
 /// empty account on a provider that holds no logins of agency's, and nothing written where the provider
 /// holds logins and the answer names none. An answer that read no windows leaves the slot as it was, and a
-/// keeping that cannot be written is said with its cause rather than failing the turn.
+/// keeping that cannot be written is said with its cause rather than failing the send.
 pub async fn keep_reply(keeping: &Keeping, reply: &Reply, at: i64) {
   if reply.windows.is_empty() {
     return;

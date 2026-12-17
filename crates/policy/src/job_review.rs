@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Who rules on a node's report as its turn ends (docs/job-review.md, 「Stages」): nobody, the job running on on
+/// Who rules on a node's report as its send ends (docs/job-review.md, 「Stages」): nobody, the job running on on
 /// its word that it is done; the verifier, whose own verdict is the ruling; or the orderer, whose review of the
 /// report is the ruling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,17 +30,17 @@ impl Pipeline {
 }
 
 /// One node: the key its labels name it by, the name it is shown by, what it does, the role its run holds, and
-/// the words its turn works by.
+/// the words its send works by.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Node {
   pub key: String,
   pub name: String,
   pub kind: NodeKind,
-  /// The role the node's run holds; empty for a node that takes the seat of the node before it or runs no turn.
+  /// The role the node's run holds; empty for a node that takes the seat of the node before it or runs no send.
   #[serde(default)]
   pub agent: String,
-  /// The words the node's turn works by; empty for a `tool` node, whose step is the tool it calls.
+  /// The words the node's send works by; empty for a `tool` node, whose step is the tool it calls.
   #[serde(default)]
   pub instruction: String,
   /// The tool a `tool` node calls; none for every other node.
@@ -153,11 +153,11 @@ pub struct JobReview {
   pub escalate_after: i64,
   /// How long the owner's question waits before the job gives its checkout up.
   pub owner_wait_seconds: i64,
-  /// How long a job may stand under review with no turn running before its orderer is told again.
+  /// How long a job may stand under review with no send running before its orderer is told again.
   pub review_retell_seconds: i64,
-  /// How long a job may stand under review with no turn running before the owner's room is told as well.
+  /// How long a job may stand under review with no send running before the owner's room is told as well.
   pub review_raise_seconds: i64,
-  /// How long a job may stand under review with no turn running before it gives its checkout and seat up.
+  /// How long a job may stand under review with no send running before it gives its checkout and seat up.
   pub review_park_seconds: i64,
   /// The name the record's own entries are written under.
   pub actor: String,
@@ -203,9 +203,9 @@ pub struct JobReview {
   /// One of those files: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`.
   pub stage_diff_file: String,
   /// The head every word agency hands out opens with, the item's goal read.
-  pub turn_head: String,
+  pub job_head: String,
   /// The head every word agency hands out opens with, where the item's goal could not be read.
-  pub turn_head_untitled: String,
+  pub job_head_untitled: String,
   /// A job that gave its checkout up while the owner's question waits.
   pub parked_order: String,
   /// The owner's question.
@@ -220,27 +220,27 @@ pub struct JobReview {
   pub opened: String,
   /// The review opened on a job resumed from an earlier one.
   pub resumed: String,
-  /// What the first turn of a job of several stages is told.
+  /// What the first send of a job of several stages is told.
   pub first_stage: String,
-  /// What every turn of a job of one stage is told.
+  /// What every send of a job of one stage is told.
   pub one_stage: String,
   /// A stage handed over.
   pub next_stage: String,
   /// A stage that goes on from where an earlier job left off.
   pub resumed_stage: String,
-  /// The turn asking for the close, once the examination reached it: `{permitted}` each repository and the commit
+  /// The send asking for the close, once the examination reached it: `{permitted}` each repository and the commit
   /// the review permitted, joined by a semicolon.
-  pub close_turn: String,
-  /// What the turn of a stage that is not examined is told: that the step runs on once the turn said, with `bmo
+  pub close_ask: String,
+  /// What the send of a stage that is not examined is told: that the step runs on once the send said, with `bmo
   /// job done`, that it is done whole.
   pub run_on_ask: String,
   /// The heading of what was found where a stage that was to run on could not.
   pub run_on_heading: String,
-  /// Its turn did not say that the step is done.
+  /// Its send did not say that the step is done.
   pub run_on_unsaid: String,
   /// The report of a `tool` node whose tool failed or was refused: `{tool}` and `{why}`.
   pub tool_failed: String,
-  /// Its turn said that the step is done, and a checkout moved after it.
+  /// Its send said that the step is done, and a checkout moved after it.
   pub run_on_moved: String,
   /// A checkout holds files no commit took: `{checkout}` and `{files}`.
   pub run_on_uncommitted: String,
@@ -252,9 +252,9 @@ pub struct JobReview {
   pub run_on_finished: String,
   /// The next stage works on the live system, which the review holds.
   pub run_on_live: String,
-  /// No places stood to carry the next stage's turn on.
+  /// No places stood to carry the next stage's send on.
   pub run_on_unplaced: String,
-  /// What the turn of a stage the verifier rules on is told: how it says the result passes, and what it does
+  /// What the send of a stage the verifier rules on is told: how it says the result passes, and what it does
   /// where it fails (docs/job-review.md, 「Stages」).
   pub verifier_ask: String,
   /// The work sent back to the implementation on the verifier's failed verdict: `{words}`.
@@ -262,36 +262,36 @@ pub struct JobReview {
   /// What the orderer is told where the verification said no change to the code makes the work pass.
   pub verifier_blocked: String,
   /// A question of the review.
-  pub question_turn: String,
+  pub question_ask: String,
   /// The product's own sentences the examiner would have put in word for word.
-  pub correction_turn: String,
+  pub correction_ask: String,
   /// The work sent back.
-  pub rejection_turn: String,
+  pub rejection_ask: String,
   /// The work sent back by agency where a pass would carry it past its last stage over files no commit took:
   /// `{found}`, a line for each checkout naming its files.
-  pub uncommitted_turn: String,
-  /// A turn's prompt where the job's session could not be resumed.
+  pub uncommitted_ask: String,
+  /// A send's prompt where the job's session could not be resumed.
   pub carried: String,
   /// The pipeline every job runs in (docs/job-review.md, 「Stages」).
   pub pipeline: Pipeline,
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
   /// is left and passes the work once the worker says nothing is.
   pub orderer_examines: bool,
-  /// What agency asks the worker about its report where the orderer examines nothing and the report's turn did not
+  /// What agency asks the worker about its report where the orderer examines nothing and the report's send did not
   /// say that the work is done.
   pub self_question: String,
-  /// What the turn of an examined stage, and the close's, is told: that it says with `bmo job done` that nothing of
+  /// What the send of an examined stage, and the close's, is told: that it says with `bmo job done` that nothing of
   /// its work is left.
   pub done_ask: String,
-  /// What the close's turn is told after its words: that it says with `bmo job done` that the close merged, naming
+  /// What the close's send is told after its words: that it says with `bmo job done` that the close merged, naming
   /// no check, since those owed once it is live were named as the work ended.
   pub close_done_ask: String,
-  /// What a review line says of an answer whose turn did not say that the work is done.
+  /// What a review line says of an answer whose send did not say that the work is done.
   pub self_handed_unsaid: String,
-  /// What a review line says of an answer whose turn said that the work is done, and whose checkout moved after
+  /// What a review line says of an answer whose send said that the work is done, and whose checkout moved after
   /// it.
   pub self_handed_moved: String,
-  /// What a review line says of words whose turn said that the work is done and named checks owed once it is live:
+  /// What a review line says of words whose send said that the work is done and named checks owed once it is live:
   /// `{checks}`, joined by a semicolon.
   pub self_handed_live: String,
   /// The checks owed once the change is live, written under the final report in the job's record: `{checks}`, a

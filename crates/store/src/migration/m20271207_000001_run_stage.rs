@@ -1,4 +1,4 @@
-//! The run ledger keeps the stage of the item's work order a job turn's run works
+//! The run ledger keeps the stage of the item's work order a job send's run works
 //! (docs/run-records.md, 「The run ledger」).
 
 use sea_orm_migration::prelude::*;

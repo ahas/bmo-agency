@@ -7,7 +7,7 @@ retry_seconds = 5
 # something that will not come, and the fresh session opens without the note.
 wait_seconds = 1800
 # The least time between two asks for the same session's handoff: an ask sooner waits out the rest of it and is
-# then made, never skipped, so a turn that keeps failing does not ask in a loop.
+# then made, never skipped, so a send that keeps failing does not ask in a loop.
 again_seconds = 60
 # How often agency looks again whether an asynchronous call asked under a replaced supervisor program's tool
 # record still runs, before it takes that record back.

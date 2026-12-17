@@ -57,7 +57,7 @@ pub const OWNER_VARIABLES: [&str; 1] = [ACCOUNT_VARIABLE];
 /// Every name a program holds of the supervisor it runs for or that ordered it, the whole of what
 /// `own_variables` returns: the one that names its owner, and beside it the mark of a deployment's own run.
 /// A road that composes a program's environment of its own hands the program these names. Whom a program acts
-/// for, and whose key its requests go out on, are the program's own and never one turn's
+/// for, and whose key its requests go out on, are the program's own and never one send's
 /// (`docs/agent-ownership.md`, 「What the supervisor's row carries」, `docs/own-llm.md`, 「The keys」).
 pub const SUPERVISOR_VARIABLES: [&str; 2] = [ACCOUNT_VARIABLE, DEPLOYMENT_RUN_VARIABLE];
 
@@ -105,7 +105,7 @@ pub struct Supervisor {
   pub brain_folder: Option<String>,
   pub voice: Option<String>,
   pub session_scope: String,
-  pub turn_shape: String,
+  pub prompt_shape: String,
   /// The repository its TODO items go to.
   pub repository: Option<String>,
   /// The first road of its list, where its row names one (docs/provider-order.md, 「A row's roads, in their
@@ -127,7 +127,7 @@ pub struct Supervisor {
   /// platform's apps and key by that role, whichever account it is filed under (docs/supervisors.md, 「Serving the
   /// platform」).
   pub serves_platform: bool,
-  /// What its last turn went out on.
+  /// What its last send went out on.
   pub last_mode: Option<String>,
   pub last_model: Option<String>,
   pub last_effort: Option<String>,
@@ -180,7 +180,7 @@ impl Supervisor {
       brain_folder: row.try_get("", "brain_folder")?,
       voice: row.try_get("", "voice")?,
       session_scope: row.try_get("", "session_scope")?,
-      turn_shape: row.try_get("", "turn_shape")?,
+      prompt_shape: row.try_get("", "prompt_shape")?,
       repository: row.try_get("", "repository")?,
       road,
       later: row
@@ -225,7 +225,7 @@ impl Supervisor {
       .collect()
   }
 
-  /// The road it runs on now, which its turns and a run that follows it go out on; none where its row names no
+  /// The road it runs on now, which its sends and a run that follows it go out on; none where its row names no
   /// road (docs/provider-order.md, 「Runs on another's road」).
   pub fn road(&self) -> Option<Entry> {
     self.roads().into_iter().next()
@@ -245,7 +245,7 @@ impl Supervisor {
       .unwrap_or(0)
   }
 
-  /// Every road of its list as a turn walks them: the one in use, then the others by rank.
+  /// Every road of its list as a send walks them: the one in use, then the others by rank.
   pub fn roads(&self) -> Vec<Entry> {
     let mut roads = self.ranked();
     let at = self.in_use();
@@ -267,7 +267,7 @@ impl Supervisor {
     }
   }
 
-  /// Its roads as the road judgement takes them: as a turn walks them, nothing forced over them
+  /// Its roads as the road judgement takes them: as a send walks them, nothing forced over them
   /// (docs/provider-order.md, 「Whether a road can answer」).
   pub fn order(&self) -> Order {
     Order {

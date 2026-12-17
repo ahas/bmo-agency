@@ -82,7 +82,7 @@ description: "How a job asks: a choice between two options or more, each genuine
   - Each word is printed under the voice that said it, the supervisor's or the owner's.
 - **Each holder has a minute, and nothing lengthens it.** A talk does not stop the supervisor's minute; once it
   passes, the question is the owner's. Where the supervisor does not take it up within it — its notice let go
-  untaken, or the turn that took it ended with no word on it — the command wakes the supervisor again and says so
+  untaken, or the send that took it ended with no word on it — the command wakes the supervisor again and says so
   on stderr. Only a question put to the owner with no recommendation can wait past his minute, on his answer. You
   go on waiting. Since your run waits holding its checkout's lock
   the whole while, ask only what you need.

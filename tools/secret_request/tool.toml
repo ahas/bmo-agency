@@ -1,6 +1,6 @@
 # A supervisor asks for a secret a unit or a setting reads by its file name (docs/tools.md, 「The secret request」):
 # a saved one is answered by its name and path, and where none is saved, the console's link the person types it
-# through, for the room the turn answers. The tool never opens a secret's file.
+# through, for the room the send answers. The tool never opens a secret's file.
 [tool]
 name = "secret_request"
 protocol = 1

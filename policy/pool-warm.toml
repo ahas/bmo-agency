@@ -35,7 +35,7 @@ no_pane = "There is no pane to ping this place in."
 # The OpenRouter key is not set; {variable} names where it is read from.
 no_key = "{variable} is not set."
 
-# The upstream that took the place's last turn was never recorded, so a ping would warm nobody's cache.
+# The upstream that took the place's last send was never recorded, so a ping would warm nobody's cache.
 no_upstream = "The upstream that took this prefix was not recorded."
 
 # Another upstream than the recorded one answered; {upstream} is the recorded one.

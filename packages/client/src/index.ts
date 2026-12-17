@@ -19,7 +19,6 @@ export type Supervisor = Schemas["Supervisor"];
 export type Role = Schemas["Role"];
 export type Repository = Schemas["Repository"];
 export type Session = Schemas["Session"];
-export type Turn = Schemas["Turn"];
 export type Run = Schemas["Run"];
 export type LogLine = Schemas["LogLine"];
 export type Execution = Schemas["Execution"];

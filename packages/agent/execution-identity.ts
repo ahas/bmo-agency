@@ -54,7 +54,7 @@ export async function beginExecution(archive: Archive | null | undefined, provid
 // Provider IDs are opaque data, never paths, pane tokens, or concatenated namespaces.
 export function nativeExecution(parent: ExecutionRecord, nativeId: string): ExecutionRecord {
   const digest = createHash("sha256").update(JSON.stringify([parent.id, parent.provider, nativeId])).digest("hex");
-  // A child of a pane-path turn is not itself one: it has no pane of its own to be absent from,
+  // A child of a pane-path send is not itself one: it has no pane of its own to be absent from,
   // so the evidence that ends it is its parent's ending and never a pane's.
   return { ...parent, id: `bmo-native-${digest}`, parent: parent.id, nativeId,
     sessionId: null, model: null, effort: null, line: "native-child", sharedPane: true, panePath: undefined, startedAt: Date.now(), endedAt: null, exitCode: null };

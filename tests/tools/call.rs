@@ -1,10 +1,10 @@
-//! Agency's side of the tool host's call protocol: what a request reads as, the turn read from its record,
+//! Agency's side of the tool host's call protocol: what a request reads as, the send read from its record,
 //! what a call is answered with, and the tree the tools read `prompts/` from.
 
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use tool_call::{Answer, Asked, Session, Turn, prompts_tree, prompts_tree_in, read_handed};
+use tool_call::{Answer, Asked, Run, Session, prompts_tree, prompts_tree_in, read_handed};
 
 fn request(asked: serde_json::Value) -> String {
   let mut said = json!({
@@ -90,13 +90,13 @@ fn an_answer_is_written_as_the_protocol_writes_a_tool_result() {
 }
 
 #[test]
-fn the_turn_is_the_run_its_place_names_over_the_records_own_and_none_for_a_persons() {
+fn the_send_is_the_run_its_place_names_over_the_records_own_and_none_for_a_persons() {
   let place = tempfile::tempdir().unwrap();
   let session = Session {
     variables: BTreeMap::from([
-      ("BMO_TURN_AGENT".to_owned(), "supervisor".to_owned()),
-      ("BMO_TURN_BEGAN".to_owned(), "1000".to_owned()),
-      ("BMO_TURN_CHAT".to_owned(), "-5".to_owned()),
+      ("BMO_RUN_AGENT".to_owned(), "supervisor".to_owned()),
+      ("BMO_RUN_BEGAN".to_owned(), "1000".to_owned()),
+      ("BMO_RUN_CHAT".to_owned(), "-5".to_owned()),
     ]),
     labels: tool_call::Labels {
       place: Some(place.path().to_path_buf()),
@@ -106,8 +106,8 @@ fn the_turn_is_the_run_its_place_names_over_the_records_own_and_none_for_a_perso
   };
 
   assert_eq!(
-    Turn::of(&session),
-    Turn {
+    Run::of(&session),
+    Run {
       agent: Some("supervisor".into()),
       began: Some(1000),
       chat: Some(-5),
@@ -117,19 +117,19 @@ fn the_turn_is_the_run_its_place_names_over_the_records_own_and_none_for_a_perso
 
   std::fs::write(
     place.path().join("run.json"),
-    json!({ "env": { "BMO_TURN_CHAT": "-7", "BMO_TURN_VIA": " console " } }).to_string(),
+    json!({ "env": { "BMO_RUN_CHAT": "-7", "BMO_RUN_VIA": " console " } }).to_string(),
   )
   .unwrap();
 
-  assert_eq!((Turn::of(&session).chat, Turn::of(&session).via), (Some(-7), Some("console".into())));
+  assert_eq!((Run::of(&session).chat, Run::of(&session).via), (Some(-7), Some("console".into())));
 
   std::fs::write(
     place.path().join("run.json"),
-    json!({ "person": true, "env": { "BMO_TURN_CHAT": "-7" } }).to_string(),
+    json!({ "person": true, "env": { "BMO_RUN_CHAT": "-7" } }).to_string(),
   )
   .unwrap();
 
-  assert_eq!(Turn::of(&session).chat, Some(-5));
+  assert_eq!(Run::of(&session).chat, Some(-5));
 }
 
 #[test]

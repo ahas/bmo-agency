@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 /// One thing the clock said of one call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClockNote {
-  /// The turn's name the sentence opens with.
+  /// The send's name the sentence opens with.
   pub run: String,
   /// The call's id in the record; none on a note read back out of its sentence.
   pub call: Option<String>,
@@ -59,7 +59,7 @@ pub enum Cut {
 pub enum Outcome {
   Completed,
   Failed,
-  EndedWithTurn,
+  EndedWithSend,
 }
 
 impl Outcome {
@@ -67,7 +67,7 @@ impl Outcome {
     match self {
       Self::Completed => "completed",
       Self::Failed => "failed",
-      Self::EndedWithTurn => "ended-with-turn",
+      Self::EndedWithSend => "ended-with-send",
     }
   }
 
@@ -75,12 +75,12 @@ impl Outcome {
     match self {
       Self::Completed => "completed",
       Self::Failed => "failed",
-      Self::EndedWithTurn => "ended with the turn",
+      Self::EndedWithSend => "ended with the send",
     }
   }
 
   fn of_said(said: &str) -> Option<Self> {
-    [Self::Completed, Self::Failed, Self::EndedWithTurn]
+    [Self::Completed, Self::Failed, Self::EndedWithSend]
       .into_iter()
       .find(|outcome| outcome.said() == said)
   }

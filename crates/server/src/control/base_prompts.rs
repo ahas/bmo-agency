@@ -2,7 +2,7 @@
 //! the agents choosing it and the accounts naming it, and a save checked against the policy's bounds,
 //! overwriting what it changes under who made it and starting afresh each agent it reaches
 //! (docs/session-resets.md). An account asks no reset: its worker's system-prompt file is named by its
-//! content, so a changed base opens a fresh session on its next turn.
+//! content, so a changed base opens a fresh session on its next send.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -382,7 +382,7 @@ impl Change<'_> {
   }
 
   // Which agents may choose a prompt, each named by the key its choice stands under: a supervisor whose
-  // turns its settings' pieces make, by its name, and a repository, by its checkout's key. A support
+  // sends its settings' pieces make, by its name, and a repository, by its checkout's key. A support
   // checkout is chosen for by its repository; a repository's bare name chooses nothing, so a supervisor's
   // choice of the same name never reaches a repository's runs.
   async fn may_choose(&self, agent: &str) -> Result<bool, Refused> {

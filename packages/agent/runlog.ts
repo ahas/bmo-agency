@@ -20,18 +20,18 @@ import type { NewAgentLogLine } from "@agency/archive/run-store";
 import type { AgentProviderName, HarnessRun } from "./harness";
 import type { JobSpan } from "./job-spans";
 
-/** Which sort of thing entered a turn, as the caller that composed the turn names it. */
+/** Which sort of thing entered a send, as the caller that composed the send names it. */
 export type ContextSource = "document" | "person" | "rule" | "situation" | "knowledge" | "memory" | "room" | "archive";
 
 /**
- * How a reference document went in, as the caller that composed the turn says: `attached` where its
- * full text went with the turn, `held` where the session already held that version and a mark went
+ * How a reference document went in, as the caller that composed the send says: `attached` where its
+ * full text went with the send, `held` where the session already held that version and a mark went
  * instead.
  */
 export type ContextState = "attached" | "held";
 
-/** One thing the turn was handed, as its caller names it. */
-export interface TurnContext {
+/** One thing the send was handed, as its caller names it. */
+export interface SendContext {
   source: ContextSource;
   /** What identifies it: a slug or path, a person's sheet, a range of messages with its count. */
   text: string;
@@ -39,7 +39,7 @@ export interface TurnContext {
   state?: ContextState;
 }
 
-// `context` is what the turn was handed before it ran — a document put in front of it, a person's
+// `context` is what the send was handed before it ran — a document put in front of it, a person's
 // sheet, messages read back out of the archive — and its name is which sort of thing that was.
 export type RunLogKind =
   | "start"
@@ -79,7 +79,7 @@ export interface RunLogTarget {
   // The agent's internal name: chat:<chatId>, a gate's stage, a runner's, the worker's.
   agent: string;
   // Which single run of that agent the lines belong to, so a viewer can draw a boundary where
-  // it changes: a unit name, a gate run's id, a chat turn's chat and second.
+  // it changes: a unit name, a gate run's id, a chat send's chat and second.
   run: string;
   chatId: number | null;
   // Only a worker job has this. Its lines keep complete, lazy detail and do not take part in the
@@ -91,7 +91,7 @@ export interface RunLogTarget {
   keepsLaunch?: boolean;
 }
 
-// The name a system prompt line carries, so a reader tells it apart from a turn's prompt.
+// The name a system prompt line carries, so a reader tells it apart from a send's prompt.
 export const systemPromptLine = "system";
 
 // What one line may carry. What a run or the bot wrote in its own words — a job's report, a
@@ -131,7 +131,7 @@ function lineCap(kind: RunLogKind, keepsLaunch: boolean): number {
 // What the table keeps: the newest lines of each agent, and nothing at all past the age.
 export const maxLinesPerAgent = 4000;
 // And the text they may hold between them. A log that keeps whole prompts grows by the size of a
-// room's context each turn, so the line count alone no longer bounds it.
+// room's context each send, so the line count alone no longer bounds it.
 export const maxBytesPerAgent = 64 * 1024 * 1024;
 export const maxAgeSeconds = 7 * 24 * 60 * 60;
 // A run writes as it goes and may never reach an end, so the pruning goes with the writing
@@ -265,7 +265,7 @@ function linesOf(event: StreamEvent): RunLogLine[] {
   }
 
   if (event.type === "user") {
-    // A plain prompt turn carries its content as a string, and it holds no tool result.
+    // A plain prompt send carries its content as a string, and it holds no tool result.
     return toolResultLines(event, Array.isArray(event.message?.content) ? event.message.content : [],event.message?.id ?? event.uuid ?? null);
   }
 
@@ -636,7 +636,7 @@ export class RunLog {
   // What the run is about to be handed, for a log that keeps it: the system prompt as the file the
   // program reads holds it, written only when it differs from the version this agent last wrote,
   // and the prompt exactly as it goes out. Any other log writes nothing here.
-  async launched(run: Pick<HarnessRun, "systemPromptPath" | "prompt">, context: readonly TurnContext[] = []): Promise<void> {
+  async launched(run: Pick<HarnessRun, "systemPromptPath" | "prompt">, context: readonly SendContext[] = []): Promise<void> {
     if (this.target.keepsLaunch !== true) {
       return;
     }

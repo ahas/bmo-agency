@@ -3,7 +3,7 @@
 //! which carries neither of a job's two marks; a test reaches only a stand-in herdr under its own home
 //! or the temporary directory; and a job's own process is refused, since the opening a job makes for
 //! itself is read by the TypeScript guard (the agent package's `live-claude-guard.ts`) alone, but for a run
-//! a procedure requires, which its verb declares first. Claude Code switched off closes every turn on a
+//! a procedure requires, which its verb declares first. Claude Code switched off closes every send on a
 //! Claude Code program the door would put in, and none on a program standing on a registration's road.
 //!
 //! The marks are read off the machine the caller hands in, its ground's: the process's own environment
@@ -146,8 +146,8 @@ pub fn launch_refusal(
   ))
 }
 
-/// Why a turn on a program of this environment may not go in now, or nothing.
-pub async fn turn_refusal(
+/// Why a send on a program of this environment may not go in now, or nothing.
+pub async fn send_refusal(
   db: &DatabaseConnection,
   machine: &Machine,
   work_key: &str,

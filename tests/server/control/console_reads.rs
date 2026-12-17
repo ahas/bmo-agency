@@ -1,5 +1,5 @@
 //! What the console reads of a running server over its control routes (docs/api.md): each provider with its
-//! default compaction threshold and typed quota; a supervisor's reset point alone and the rooms its turns went
+//! default compaction threshold and typed quota; a supervisor's reset point alone and the rooms its sends went
 //! into; a supervisor added on its one road and that road changed; a repository's typed checkouts and sampling settings, an add with no path
 //! refused, a node checkout on a node that takes no jobs refused, a change refused for its sampling writing
 //! none of its node checkouts; the nodes with whether they take jobs; a seeded supervisor's removal refused as
@@ -54,7 +54,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
     &[
       ("builtin", 1i64.into()),
       ("session_scope", "room".into()),
-      ("turn_shape", "pieces".into()),
+      ("prompt_shape", "pieces".into()),
     ],
   )
   .await;
@@ -128,7 +128,7 @@ async fn a_running_server_answers_the_fields_the_console_reads() {
     assert_eq!(own, &json!(expected), "{name}: {own}");
   }
 
-  // The reset point alone, and the rooms the supervisor's turns went into, the latest first.
+  // The reset point alone, and the rooms the supervisor's sends went into, the latest first.
   assert_eq!(
     get(port, token, "/supervisors/chat-agent/reset-point").await,
     (200, json!({ "supervisor": "chat-agent", "resetPoint": null }))
@@ -424,7 +424,7 @@ async fn tile(port: u16, token: &str, slot: &str) -> Value {
 
 // A slot carrying role sessions in turn: each start moves its lease onto the session it opens, a session the
 // lease moved off ends without giving the slot back, a tile names its session and a run only once one is
-// named, and the owner's release ends the session the slot is bound to with it. A turn sent to a
+// named, and the owner's release ends the session the slot is bound to with it. A send to a
 // repository's worker address is refused.
 async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   let (status, asked) = call(
@@ -456,7 +456,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
   let read = tile(port, token, &slot).await;
 
   assert_eq!(read["session"], json!(first), "{read}");
-  assert_eq!(read["runName"], Value::Null, "no turn runs and no run is named: {read}");
+  assert_eq!(read["runName"], Value::Null, "no send runs and no run is named: {read}");
   // The run names the agent of its role it was let in on, which a screen tells the run's seat by.
   assert!(
     read["agent"]
@@ -521,7 +521,7 @@ async fn sessions_on_one_slot(port: u16, token: &str, entry: &Value) {
     port,
     token,
     reqwest::Method::POST,
-    "/sessions/kept@worker/turns",
+    "/sessions/kept@worker/messages",
     Some(json!({ "prompt": "do it" })),
   )
   .await;

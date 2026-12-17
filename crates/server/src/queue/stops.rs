@@ -63,8 +63,8 @@ fn job_move_key(job_id: i64) -> String {
   format!("job_move:{job_id}")
 }
 
-/// A job marked moved with the sentence that says where its stage goes, before its turn is asked to end: whoever
-/// closes that turn hands the same stage back on its new seat instead of ending the job (docs/api.md,
+/// A job marked moved with the sentence that says where its stage goes, before its send is asked to end: whoever
+/// closes that send hands the same stage back on its new seat instead of ending the job (docs/api.md,
 /// 「assignments and jobs」, a job's move mark).
 pub async fn mark_job_moved(db: &DatabaseConnection, job_id: i64, why: &str) -> Result<(), Refusal> {
   println!("job {job_id}: move queued: {}", why.trim());
@@ -77,54 +77,54 @@ pub async fn job_move_reason(db: &DatabaseConnection, job_id: i64) -> Result<Opt
   settings::get(db, &job_move_key(job_id)).await
 }
 
-/// A job's move mark taken away with the turn it ended.
+/// A job's move mark taken away with the send it ended.
 pub async fn clear_job_move(db: &DatabaseConnection, job_id: i64) -> Result<(), Refusal> {
   settings::forget(db, &job_move_key(job_id)).await
 }
 
-// The settings key the mark of a job's turn that went out on words of its own stands under.
+// The settings key the mark of a job's send that went out on words of its own stands under.
 fn job_whole_key(job_id: i64) -> String {
-  format!("job_turn_whole:{job_id}")
+  format!("job_send_whole:{job_id}")
 }
 
-/// A job's turn marked as gone out on words that open a session of their own, or as one that went on in its stage's
+/// A job's send marked as gone out on words that open a session of their own, or as one that went on in its stage's
 /// session or on the record of it: a move of the stage hands the same stage back opened accordingly.
-pub async fn mark_turn_whole(db: &DatabaseConnection, job_id: i64, whole: bool) -> Result<(), Refusal> {
+pub async fn mark_send_whole(db: &DatabaseConnection, job_id: i64, whole: bool) -> Result<(), Refusal> {
   match whole {
     true => settings::set(db, &job_whole_key(job_id), "1").await,
     false => settings::forget(db, &job_whole_key(job_id)).await,
   }
 }
 
-/// Whether a job's turn went out on words that open a session of their own.
-pub async fn turn_was_whole(db: &DatabaseConnection, job_id: i64) -> Result<bool, Refusal> {
+/// Whether a job's send went out on words that open a session of their own.
+pub async fn send_was_whole(db: &DatabaseConnection, job_id: i64) -> Result<bool, Refusal> {
   Ok(settings::get(db, &job_whole_key(job_id)).await?.is_some())
 }
 
-/// A job's mark of its turn's words taken away with the turn it ended.
-pub async fn clear_turn_whole(db: &DatabaseConnection, job_id: i64) -> Result<(), Refusal> {
+/// A job's mark of its send's words taken away with the send it ended.
+pub async fn clear_send_whole(db: &DatabaseConnection, job_id: i64) -> Result<(), Refusal> {
   settings::forget(db, &job_whole_key(job_id)).await
 }
 
-// The settings key a turn's cut stands under while its door has not read it.
-fn turn_cut_key(run: &str) -> String {
-  format!("turn_cut:{run}")
+// The settings key a send's cut stands under while its door has not read it.
+fn run_cut_key(run: &str) -> String {
+  format!("run_cut:{run}")
 }
 
-/// What a session's interrupt reaches in the turn it names (docs/agent-control.md, 「An interrupt ends no
+/// What a session's interrupt reaches in the send it names (docs/agent-control.md, 「An interrupt ends no
 /// job's session」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InterruptReach {
-  /// A stop stands over the turn's run, as before: a run that is no job's, a job that has ended, or one
+  /// A stop stands over the send's run, as before: a run that is no job's, a job that has ended, or one
   /// whose stop mark or move mark stands — the job's stop and its item moved to another coder write the one,
   /// the move of its stage's seat the other.
   Stop,
-  /// The turn of a job still at work, no stop marked on it: only a working turn is cut, and a program
+  /// The send of a job still at work, no stop marked on it: only a working send is cut, and a program
   /// resting on its round is told and left resting, its session kept.
   Cut,
 }
 
-/// What an interrupt of the turn carried under this run reaches, read off the job the run is of.
+/// What an interrupt of the send carried under this run reaches, read off the job the run is of.
 pub async fn interrupt_reach(db: &DatabaseConnection, run: &str) -> Result<InterruptReach, Refusal> {
   let Some(crate::job_facts::InRun { id, state, .. }) = crate::job_facts::latest_in_run(db, run).await?
   else {
@@ -141,25 +141,25 @@ pub async fn interrupt_reach(db: &DatabaseConnection, run: &str) -> Result<Inter
   Ok(InterruptReach::Cut)
 }
 
-/// A turn's cut asked of the door carrying it, in a stop's place.
-pub async fn ask_turn_cut(db: &DatabaseConnection, run: &str) -> Result<(), Refusal> {
-  println!("{run}: an interrupt asks its turn cut; the job's session is kept");
+/// A send's cut asked of the door carrying it, in a stop's place.
+pub async fn ask_run_cut(db: &DatabaseConnection, run: &str) -> Result<(), Refusal> {
+  println!("{run}: an interrupt asks its send cut; the job's session is kept");
 
-  settings::set(db, &turn_cut_key(run), &now_ms().to_string()).await
+  settings::set(db, &run_cut_key(run), &now_ms().to_string()).await
 }
 
-/// Whether a cut was asked of the turn under any of these names, taken back as it is read.
-pub async fn take_turn_cut(db: &DatabaseConnection, names: &[&str]) -> bool {
+/// Whether a cut was asked of the send under any of these names, taken back as it is read.
+pub async fn take_run_cut(db: &DatabaseConnection, names: &[&str]) -> bool {
   let mut asked = false;
 
   for name in names.iter().filter(|name| !name.is_empty()) {
-    asked |= settings::take(db, &turn_cut_key(name)).await.ok().flatten().is_some();
+    asked |= settings::take(db, &run_cut_key(name)).await.ok().flatten().is_some();
   }
 
   asked
 }
 
-// The file a pane turn's collector writes in its execution's directory, naming who collects it.
+// The file a pane send's collector writes in its execution's directory, naming who collects it.
 const PANE_ENVELOPE: &str = "collector.json";
 
 // How often a waiting stop looks again.
@@ -289,7 +289,7 @@ impl Stops {
     }
   }
 
-  // Whether the row belongs to a turn that is its own pane's process rather than a child under a
+  // Whether the row belongs to a send that is its own pane's process rather than a child under a
   // supervisor envelope; a row that does not say is read by whether its envelope directory exists.
   fn pane_path(row: &Value, directory: &Path) -> bool {
     if row.get("sharedPane") == Some(&Value::Bool(true)) {
@@ -299,10 +299,10 @@ impl Stops {
     row.get("panePath").and_then(Value::as_bool).unwrap_or_else(|| !directory.exists())
   }
 
-  /// The stop's own reach into a resident turn. Behind the turn's collector it waits while the collector
+  /// The stop's own reach into a resident send. Behind the send's collector it waits while the collector
   /// lives and the row is open, and reaches the program only where the collector is gone with the row
-  /// still open; reached `now`, it goes at once. A chat turn's program is interrupted by its provider's
-  /// interrupt, since a round has no work of its own to wind down. A job's turn is asked, never cut: from
+  /// still open; reached `now`, it goes at once. A chat send's program is interrupted by its provider's
+  /// interrupt, since a round has no work of its own to wind down. A job's send is asked, never cut: from
   /// behind a collector the stop words are already in, and reached at once they are put in here.
   /// Answers whether anything was typed into the pane.
   pub async fn interrupt_resident(
@@ -365,9 +365,9 @@ impl Stops {
   }
 
   /// A tree of runs ended from outside: the markers raised for the run and everything it owns, and each
-  /// run still going ended by what can reach it — a supervised child by its cancel file, a turn that is
-  /// its own pane's process by being asked, a resident turn by its collector with the interrupt behind
-  /// it. Answers whether anything was signalled and whether a resident turn was among it.
+  /// run still going ended by what can reach it — a supervised child by its cancel file, a send that is
+  /// its own pane's process by being asked, a resident send by its collector with the interrupt behind
+  /// it. Answers whether anything was signalled and whether a resident send was among it.
   pub async fn cancel(&self, parent: &str) -> Result<(bool, bool), Refusal> {
     let rows = cancels::executions(&self.db).await?;
     let owned = cancels::covered(&rows, parent);
@@ -470,7 +470,7 @@ impl Stops {
   }
 
   /// One run asked to stop by its name, a unit's or an execution's: its execution cancelled, a resident
-  /// turn left to its collector, a run in a pane asked and waited on until it has ended, and a unit still
+  /// send left to its collector, a run in a pane asked and waited on until it has ended, and a unit still
   /// standing once its runs have ended stopped by systemd.
   pub async fn stop(&self, unit: &str) {
     let mut signalled = false;
@@ -479,8 +479,8 @@ impl Stops {
       Ok((asked, resident)) => {
         signalled = asked;
 
-        // A resident turn is wound down by its own collector inside its coordinator, which ends once
-        // the turn has; stopping the coordinator now would take the collector with it.
+        // A resident send is wound down by its own collector inside its coordinator, which ends once
+        // the send has; stopping the coordinator now would take the collector with it.
         if resident {
           return;
         }

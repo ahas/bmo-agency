@@ -480,7 +480,7 @@ impl Removal {
       tokio::spawn(async move {
         for session in sessions {
           if let Err(fault) = backend
-            .end_under_turns(&agent_session::SessionId(session.clone()), super::pool_routes::RELEASED)
+            .end_under_runs(&agent_session::SessionId(session.clone()), super::pool_routes::RELEASED)
             .await
           {
             eprintln!(

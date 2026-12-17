@@ -1,11 +1,11 @@
 //! A line one BMO hands another person's BMO, and the chat it opens into that person's room
-//! (docs/relays.md): the sender's turn carries the line, the receiving BMO's own session is started or
-//! taken up and the line goes into it as a turn, and what came of it is kept for both sides to read.
+//! (docs/relays.md): the sender's send carries the line, the receiving BMO's own session is started or
+//! taken up and the line goes into it as a send, and what came of it is kept for both sides to read.
 //!
 //! The line is marked in its prompt as another BMO's word, so the receiving BMO never takes it for its
 //! person's, and a receiving BMO that will not take it says so briefly in its answer.
 
-use agent_session::{Fault, Outcome, RoomBlock, Scope, Sessions, Start, Turn, TurnContext, TurnEnd};
+use agent_session::{Fault, Outcome, RoomBlock, Scope, Send, SendContext, SendEnd, Sessions, Start};
 use sea_orm::{ConnectionTrait, QueryResult};
 use serde::Serialize;
 use store::{all, one};
@@ -57,37 +57,37 @@ pub fn prompt(from: &str, text: &str) -> String {
     &policy::door_words::DOOR_WORDS.chat.relay,
     &[
       ("from", from),
-      ("time", &crate::door::turn::line_time(crate::now_ms())),
+      ("time", &crate::door::resident::line_time(crate::now_ms())),
       ("words", text.trim()),
     ],
   )
 }
 
-/// How a receiving BMO's ending reads: it took the line, or the turn failed.
+/// How a receiving BMO's ending reads: it took the line, or the send failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
   Delivered,
   Failed(String),
 }
 
-/// What a receiving BMO's turn came to (docs/relays.md).
-pub fn verdict(end: &TurnEnd) -> Verdict {
+/// What a receiving BMO's send came to (docs/relays.md).
+pub fn verdict(end: &SendEnd) -> Verdict {
   match end.outcome {
     Outcome::Answered => Verdict::Delivered,
     Outcome::Blocked => Verdict::Failed("the receiving BMO is waiting on a person".into()),
-    Outcome::Stopped => Verdict::Failed("the receiving BMO's turn was stopped".into()),
-    Outcome::Reprepared => Verdict::Failed("the receiving BMO's turn was not taken".into()),
+    Outcome::Stopped => Verdict::Failed("the receiving BMO's send was stopped".into()),
+    Outcome::Reprepared => Verdict::Failed("the receiving BMO's send was not taken".into()),
     Outcome::Failed => Verdict::Failed(
       end
         .reason
         .clone()
         .or_else(|| end.ending.clone())
-        .unwrap_or_else(|| "the receiving BMO's turn failed".into()),
+        .unwrap_or_else(|| "the receiving BMO's send failed".into()),
     ),
   }
 }
 
-/// The line carried into another BMO's session: its scope's session started or taken up, and a turn put
+/// The line carried into another BMO's session: its scope's session started or taken up, and a send put
 /// into it with the room it is said in and marked as another BMO's word, whatever its sender holds
 /// (docs/relays.md).
 pub async fn deliver(
@@ -96,7 +96,7 @@ pub async fn deliver(
   settings: &Settings,
   room: i64,
   prompt: String,
-) -> Result<TurnEnd, Fault> {
+) -> Result<SendEnd, Fault> {
   let scope = match settings.scope {
     conversational::Scope::Agent => Scope::Agent,
     conversational::Scope::Room => Scope::Room(room.to_string()),
@@ -107,21 +107,21 @@ pub async fn deliver(
       scope,
     })
     .await?;
-  let turn = Turn {
+  let send = Send {
     session: session.id,
     prompt,
-    context: TurnContext {
+    context: SendContext {
       room: Some(RoomBlock {
         chat_id: room,
         text: String::new(),
         mark: String::new(),
       }),
       began: Some(crate::now_ms()),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   };
 
-  sessions.send_turn(turn).await
+  sessions.send(send).await
 }
 
 /// A relay written down, whichever way it came out, so both sides read who sent what (docs/relays.md).

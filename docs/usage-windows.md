@@ -26,17 +26,17 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
 
 ## Where readings come from
 
-- **A turn's answer.** The windows a turn's answer carries — Claude Code's from its status line,
+- **A send's answer.** The windows a send's answer carries — Claude Code's from its status line,
   Codex's from its rollout's `rate_limits` (`docs/agent-control.md`, 「The session record and usage are
   not squeezed out of the screen」) — are written under the slot of the login that produced them: the
   login a run was launched on, the login of the program that wrote the status record. A reading whose
-  login cannot be named on a provider that holds logins is not written at all. A turn that read no
+  login cannot be named on a provider that holds logins is not written at all. A send that read no
   windows leaves the slot as it was.
 - **A program on a node names its own login over the home bridge.** Its status line runs here through the
   bridge, which carries the program's configuration home as `BMO_NODE_CLAUDE_CONFIG_DIR`, read as this
   machine's, beside the node it names; the reading counts only to a login of that node, so a person's login
   signed in on their node has its windows as every login has, and a node never writes another's.
-- **A reader on a clock.** Each provider whose windows can be asked outside a turn has a reader, and
+- **A reader on a clock.** Each provider whose windows can be asked outside a send has a reader, and
   each reader declares its own provider, how often it passes and how long its reading stands. A pass
   never runs beside itself.
 
@@ -83,7 +83,7 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
   expired, or the endpoint refuses it as unauthorised, the reader asks for one run of Claude Code on that
   login: a run in a pane of its own (`docs/agents.md`, 「A run in a pane of its own」) under the account's own
   configuration directory, the way every run on the account goes out, on the model and effort the provider's
-  usage declaration names for it — the cheapest the login offers — with a one-word turn, no tools, and its
+  usage declaration names for it — the cheapest the login offers — with a one-word send, no tools, and its
   answer thrown away. The run holds no role: it goes out under its own line's name,
   `login-renewal`, which no store holds, so it opens a fresh session and is seated on no agent. The CLI renews the token for itself as the run goes out, and
   the run holds the account's renewal lock while it runs, waiting for it where a run near its login's end
@@ -97,11 +97,11 @@ left」, `docs/api.md`, 「Accounts」). The keeping is the `cache-siren` crate,
     refused stays marked until its file holds a token the endpoint takes. A login waiting for a person
     or past its end (`docs/cache-fallback.md`, 「A login that is about to end」) is not run on either: only
     signing in again brings it back. A renewal run its login refuses marks the account as waiting for a
-    person and tells the owner once, as a turn's refusal does.
-  - **A directory account carrying on by its token for the work nodes is read from its turns.** The usage
+    person and tells the owner once, as a send's refusal does.
+  - **A directory account carrying on by its token for the work nodes is read from its sends.** The usage
     endpoint refuses that token for its scope, so the reader asks with the login alone: inside the span
     before its end, while the login still stands, the reader goes on reading and renewing it, and once the
-    login has ended or is marked the reader cannot ask for it. The windows each turn's answer carries are
+    login has ended or is marked the reader cannot ask for it. The windows each send's answer carries are
     then its readings (`docs/cache-fallback.md`, 「A directory account carries on by its token」).
   - **One renewal of an account at a time, at a pace.** None is asked while one runs, none before a pass
     after it has ended, and, while the account still cannot be read, none sooner than five minutes after

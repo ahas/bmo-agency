@@ -1,4 +1,4 @@
-//! The bound a program on this machine is held to before it takes its turn (docs/work-nodes.md, 「When a node
+//! The bound a program on this machine is held to before it takes its send (docs/work-nodes.md, 「When a node
 //! drops」), looked at on moments given rather than waited out.
 
 use std::time::Duration;
@@ -9,14 +9,14 @@ use tokio::time::Instant;
 const BOUND: Duration = Duration::from_secs(300);
 
 #[test]
-fn a_program_is_waited_on_within_its_bound_and_the_turn_ends_as_the_bound_passes() {
+fn a_program_is_waited_on_within_its_bound_and_the_send_ends_as_the_bound_passes() {
   let mut take = LocalTake::new(BOUND);
   let start = Instant::now();
 
   assert_eq!(take.look(0, start), None);
   assert_eq!(take.look(0, start + Duration::from_secs(299)), None);
 
-  let why = take.look(0, start + BOUND).expect("the bound ends the turn");
+  let why = take.look(0, start + BOUND).expect("the bound ends the send");
 
   assert!(why.contains("300 seconds"), "{why}");
 }

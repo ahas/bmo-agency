@@ -1,5 +1,5 @@
-//! A supervisor's system prompt, composed out of the agent documents exactly as a turn sends it
-//! (docs/harness-machine.md, 「A supervisor's system prompt」; docs/supervisors.md, 「What a turn is
+//! A supervisor's system prompt, composed out of the agent documents exactly as a send carries it
+//! (docs/harness-machine.md, 「A supervisor's system prompt」; docs/supervisors.md, 「What a send is
 //! given」; docs/prompt-layers.md): its harness — the base prompt it chooses, else the platform's harness opening
 //! on a program that takes it — the platform's rules where it is of no account or serves the platform, its
 //! organisation's instructions where it has any, the role — the self-preservation rulebook, then the pieces its
@@ -304,7 +304,7 @@ pub mod machine {
   }
 }
 
-/// The base prompt filled in for a supervisor's turn: the folder it stands in and the model it
+/// The base prompt filled in for a supervisor's send: the folder it stands in and the model it
 /// is pinned to.
 pub fn filled_base(roots: &Roots, agent: &str, base: &Base) -> String {
   let cwd = folder(roots, agent);

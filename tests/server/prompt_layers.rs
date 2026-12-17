@@ -1,6 +1,6 @@
 //! A supervisor's prompt layers (docs/prompt-layers.md): the platform's rules for a supervisor of no account and
 //! one serving the platform alone, the organisation's instructions and the persona's choice read off a stand-in account
-//! service for the person a supervisor serves, and both turn shapes composed with them out of this checkout's
+//! service for the person a supervisor serves, and both prompt shapes composed with them out of this checkout's
 //! documents.
 //!
 //! The stand-in resolves as the account service's delegation chain does: a `layered` kind answers every link's
@@ -207,7 +207,7 @@ fn trees(scratch: &Path) -> Trees {
   }
 }
 
-// A pieces-shaped turn's prompt with these layers, its settings holding the tester's persona.
+// A pieces-shaped send's prompt with these layers, its settings holding the tester's persona.
 fn pieces(layers: &Layers) -> String {
   pieces_of(layers, "tester-pal")
 }
@@ -233,7 +233,7 @@ fn pieces_of(layers: &Layers, name: &str) -> String {
   supervisor_prompt::system(&roots, supervisor, &settings, None, true, layers).unwrap()
 }
 
-// A window-shaped turn's prompt with these layers, its brain's persona the tester's.
+// A window-shaped send's prompt with these layers, its brain's persona the tester's.
 fn window(layers: &Layers) -> String {
   let scratch = tempfile::tempdir().unwrap();
   let parts = SystemParts {

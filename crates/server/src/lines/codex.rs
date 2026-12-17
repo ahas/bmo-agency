@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::fault;
-use super::place::{PLACE_VARIABLE, is_turn_variable};
+use super::place::{PLACE_VARIABLE, is_run_variable};
 use super::stand_in::{StandInRun, Taking};
 use crate::Refusal;
 use crate::door::record::{ModelSpend, Reply, RequestUsage};
@@ -272,7 +272,7 @@ fn config_rows(shape: &Shape, env: &BTreeMap<String, String>) -> Result<Vec<Stri
 
 /// The command the worker's Codex program stands on: on the thread it resumes where it has one, with the
 /// run's configuration and with the update offer and the hooks review switched off, under the program's
-/// own variables, none of one turn's.
+/// own variables, none of one send's.
 pub fn resident_command(
   run: &StandInRun,
   thread: Option<&str>,
@@ -283,7 +283,7 @@ pub fn resident_command(
 
 /// The command a run's Codex program stands on, by the run's shape: on the thread it resumes where it has
 /// one, its sandbox put aside or named, with the run's configuration and with the update offer and the
-/// hooks review switched off, under the program's own variables, none of one turn's.
+/// hooks review switched off, under the program's own variables, none of one send's.
 pub fn resident_command_of(
   shape: &Shape,
   thread: Option<&str>,
@@ -291,7 +291,7 @@ pub fn resident_command_of(
 ) -> Result<ResidentCommand, Refusal> {
   let env: BTreeMap<String, String> = env
     .iter()
-    .filter(|(name, _)| !is_turn_variable(name))
+    .filter(|(name, _)| !is_run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
   let mut args = vec![PROGRAM.to_owned()];
@@ -420,7 +420,7 @@ pub fn count(value: Option<&Value>) -> Option<i64> {
 }
 
 /// What a run of `exec` answered: the last message it completed, where it exited cleanly; the thread it
-/// opened, or the one it resumed, where the run keeps its session; and what its turn spent, in the
+/// opened, or the one it resumed, where the run keeps its session; and what its send spent, in the
 /// deployment's four disjoint kinds, with each request the thread's rollout counted under the sessions
 /// directory given.
 pub fn exec_answer(
@@ -470,7 +470,7 @@ pub fn exec_reply(
   // Codex counts cached and cache-written tokens inside its input, so the ordinary input is the rest.
   let input = field("input_tokens").map(|all| (all - read.unwrap_or(0) - write.unwrap_or(0)).max(0));
   let tokens = [input, output, read, write].into_iter().flatten().sum::<i64>();
-  let requests = thread.as_deref().and_then(|thread| turn_requests(sessions, thread));
+  let requests = thread.as_deref().and_then(|thread| run_requests(sessions, thread));
 
   Reply {
     mode: PROVIDER.to_owned(),
@@ -506,11 +506,11 @@ pub fn exec_reply(
   }
 }
 
-// How much of a rollout is read at a time from its end, and how far back a turn's start is looked for: a
-// turn longer than that is told by its last request alone rather than by a part that would read as a turn
+// How much of a rollout is read at a time from its end, and how far back a send's start is looked for: a
+// send longer than that is told by its last request alone rather than by a part that would read as a send
 // of its own.
 const CHUNK_BYTES: u64 = 1 << 20;
-const TURN_SCAN_BYTES: u64 = 64 << 20;
+const RUN_SCAN_BYTES: u64 = 64 << 20;
 
 // One request a rollout's count recorded, where it is a count; a count of no input is the program folding
 // its own thread, which is no request.
@@ -563,9 +563,9 @@ fn rollout_of(sessions: &Path, thread: &str) -> Option<PathBuf> {
   (found.len() == 1).then(|| found.remove(0))
 }
 
-/// Every request of the thread's latest turn, oldest first, as its rollout counted them since the turn
+/// Every request of the thread's latest send, oldest first, as its rollout counted them since the send
 /// began; none where the rollout cannot be read or carries a count that is not one.
-pub fn turn_requests(sessions: &Path, thread: &str) -> Option<Vec<RequestUsage>> {
+pub fn run_requests(sessions: &Path, thread: &str) -> Option<Vec<RequestUsage>> {
   if thread.is_empty() || !thread.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-') {
     return None;
   }
@@ -620,7 +620,7 @@ pub fn turn_requests(sessions: &Path, thread: &str) -> Option<Vec<RequestUsage>>
       }
     }
 
-    if end - position >= TURN_SCAN_BYTES {
+    if end - position >= RUN_SCAN_BYTES {
       newest_first.truncate(1);
       return Some(newest_first);
     }

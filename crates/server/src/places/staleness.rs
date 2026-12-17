@@ -1,6 +1,6 @@
 //! Whether a supervisor's standing program went stale under the model its order names or under its
 //! registration, asked as a registration's addresses or a pin's words change (docs/supervisors.md, 「Where a
-//! supervisor's turn runs」). A stale program is never signalled and never stood again: its sessions are
+//! supervisor's send runs」). A stale program is never signalled and never stood again: its sessions are
 //! replaced through their handoff while the supervisor is quiet, and a program on the model its order names
 //! and on an address its registration holds is left standing.
 
@@ -13,7 +13,7 @@ use crate::lines::place::Place;
 /// Whether a supervisor's standing program went stale under its registered model or its registration: a program
 /// on another model than its order names on the registry's provider now, or on an address its registration no
 /// longer holds. Such a supervisor's road moved, and its sessions are replaced through their handoff, never by
-/// signalling the program (docs/supervisors.md, 「Where a supervisor's turn runs」). A program on the pin's model
+/// signalling the program (docs/supervisors.md, 「Where a supervisor's send runs」). A program on the pin's model
 /// and an address it holds is left as it stands.
 pub async fn stale_supervisor(ground: &Ground, agent: &str) -> bool {
   let place = Place::of(&ground.roots.data, agent);

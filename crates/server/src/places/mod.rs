@@ -1,12 +1,11 @@
 //! The places agency's server stands in herdr (docs/agent-control.md, 「One standing pane per supervisor」,
-//! 「Which agents are resident」): every supervisor's head and its room sessions' follow panes, the
-//! workbenches, a checkout's folder trusted and its dev server, the nodes' workspaces, the runs' leftovers
-//! swept, a renamed checkout's folder moved, a renamed repository brought to its new name and the grown
+//! 「Which agents are resident」): every supervisor's head, the workbenches, a checkout's folder trusted and
+//! its dev server, the nodes' workspaces, the runs' leftovers swept, a renamed checkout's folder moved, a renamed repository brought to its new name and the grown
 //! support checkouts settled, stood as the process starts, as it attaches to herdr and on their clocks. A run
-//! of a role stands its own program in a place of its own when its turn goes out, and nothing here stands one
+//! of a role stands its own program in a place of its own when its send goes out, and nothing here stands one
 //! ahead of it.
 //!
-//! What an agent's program is stays its turn's: a head stood here is answered whatever the place holds once
+//! What an agent's program is stays its send's: a head stood here is answered whatever the place holds once
 //! the door has written a program into it (docs/agent-control.md, 「One standing pane per supervisor」).
 
 pub mod base_mains;
@@ -14,7 +13,6 @@ pub mod branch;
 pub mod checkouts;
 pub mod claims;
 pub mod dev;
-pub mod follow;
 pub mod gate_places;
 mod ground;
 pub mod heads;
@@ -34,7 +32,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use self::claims::PaneClaims;
-use self::follow::FollowTurns;
 pub use self::ground::{
   AgentRow, DEPLOY_VARIABLE, Ground, HANDED_AS_FILES, VERBS_BINARY, checkout_key, checkout_of_key,
   file_variable, hand_as_files, machine_code_root, node_herdr_ceiling, secret_file, token_or_file,
@@ -42,13 +39,30 @@ pub use self::ground::{
 use self::locks::{lock_path, try_hold};
 use self::nodes::NodeList;
 use crate::clock::{every, paced};
+use crate::hooks::HookPoint;
 use crate::lines::place::Place;
 use crate::now_ms;
 use crate::watches::links::{self, Systemd};
 
-// How often the heads and the room panes are stood again, a renamed checkout moved, and what an ended
-// run left swept (docs/run-groups.md); and how often the node service's list is read for the nodes' workspaces and the links
-// brought to the store.
+/// The point a room's title is asked at (docs/api.md, 「Hooks」): the consumer that owns the room answers
+/// its title for its chat id. The default answers none.
+pub struct RoomTitle;
+
+impl HookPoint for RoomTitle {
+  type Ask = i64;
+  type Answer = Option<String>;
+  const NAME: &'static str = "room-title";
+
+  fn default_answer(_chat_id: i64) -> Option<String> {
+    None
+  }
+}
+
+crate::wired!(RoomTitle);
+
+// How often the heads are stood again, a renamed checkout moved, and what an ended run left swept
+// (docs/run-groups.md); and how often the node service's list is read for the nodes' workspaces and the
+// links brought to the store.
 const HEADS_PASS: Duration = Duration::from_secs(10 * 60);
 // How often every idle base's main is brought up to its remote's, the remote fetched first
 // (docs/worker-slots.md, 「The base checkout's main brought up to the remote's」).
@@ -61,15 +75,14 @@ const LINKS_PASS: Duration = Duration::from_secs(60);
 const LINKS_SOON: Duration = Duration::from_secs(5);
 
 /// What the places keep across their passes for as long as the process stands: the node list as the
-/// last pass saw it, the turns that keep two passes over one thing from running at once, the hold a
-/// supervisor's turns keep what they came to under and its reset moves the reset point under, and the
-/// places a gate's turns stand in.
+/// last pass saw it, the sends that keep two passes over one thing from running at once, the hold a
+/// supervisor's sends keep what they came to under and its reset moves the reset point under, and the
+/// places a gate's sends stand in.
 #[derive(Default)]
 pub struct Kept {
   pub nodes: NodeList,
-  heads_turn: tokio::sync::Mutex<()>,
-  pub follow: FollowTurns,
-  pub reset: crate::supervisor_turn::overtaken::ResetHold,
+  heads_send: tokio::sync::Mutex<()>,
+  pub reset: crate::supervisor_run::overtaken::ResetHold,
   pub gate_places: Arc<gate_places::GatePlaces>,
 }
 
@@ -88,13 +101,12 @@ impl Places {
     }
   }
 
-  /// Every head, room pane, dev pane, workbench, server and checkout on its moment, for as long as the
-  /// process runs: the workbenches made, the renamed checkouts moved, the renamed repositories renamed and the
-  /// grown support checkouts settled
-  /// as it starts and on the heads' clock; the dev panes of
-  /// the workers a job holds, the heads and the room panes as it attaches to herdr and after every drop;
-  /// the heads, the room panes and the checkouts again every ten minutes, with each pane a consumer
-  /// claims and marks idle taken down; every idle base's main brought up to its remote's every ten minutes;
+  /// Every head, dev pane, workbench, server and checkout on its moment, for as long as the process runs:
+  /// the workbenches made, the renamed checkouts moved, the renamed repositories renamed and the grown
+  /// support checkouts settled as it starts and on the heads' clock; the dev panes of the workers a job
+  /// holds, the heads as it attaches to herdr and after every drop; the heads and the checkouts again every
+  /// ten minutes, with each pane a consumer claims and marks idle taken down; every idle base's main brought
+  /// up to its remote's every ten minutes;
   /// every run whose program is gone
   /// taken down every ten minutes; and the nodes' workspaces and the links to the work nodes as it starts
   /// and every minute; and the prompt layers' settings declared on the account service's delegation chain as
@@ -227,21 +239,19 @@ impl Places {
     }
   }
 
-  /// What an attachment to herdr puts back: each dev server a job is at work for, then every head and
-  /// room pane. The dev panes go first, since both make a workspace that is not there, and the two
-  /// racing over one agent would leave it with two heads.
+  /// What an attachment to herdr puts back: each dev server a job is at work for, then every head. The dev
+  /// panes go first, since both make a workspace that is not there, and the two racing over one agent would
+  /// leave it with two heads.
   pub async fn on_attached(&self) {
     dev::dev_panes(&self.ground).await;
     self.stand_heads().await;
   }
 
-  /// Every head and every agent's room panes, one pass at a time; the places have stood once the first
-  /// pass is done.
+  /// Every head, one pass at a time; the places have stood once the first pass is done.
   pub async fn stand_heads(&self) {
-    let _turn = self.kept.heads_turn.lock().await;
+    let _lock = self.kept.heads_send.lock().await;
 
     heads::stand_all(self).await;
-    follow::stand_all(&self.ground, &self.kept.follow).await;
     self.ground.readiness.stood();
   }
 

@@ -19,10 +19,10 @@ is and which one a run takes is `docs/role-agents.md`.
   its road and the cards the engine grants, never a seat kept from it by another run. The line stays for the
   work that needs one: work that must stand on one checkout or one agent's seat, and work that must wait for a
   road rather than be refused while it cannot answer.
-- **A supervisor's turn takes none.** A supervisor is no role; its turns are bounded by its one program
-  (`docs/supervisors.md`, 「Where a supervisor's turn runs」).
-- **A word's turn on a worker's own session takes none.** It is a turn spoken to a worker, not a run of
-  work: it takes the checkout's agent lock, one turn at a time with a job's, and the worker-words clock
+- **A supervisor's send takes none.** A supervisor is no role; its sends are bounded by its one program
+  (`docs/supervisors.md`, 「Where a supervisor's send runs」).
+- **A word's send on a worker's own session takes none.** It is a send spoken to a worker, not a run of
+  work: it takes the checkout's agent lock, one send at a time with a job's, and the worker-words clock
   (`docs/agent-control.md`, 「Words said to a worker」).
 - **A slot is asked under a role the store holds,** and is refused 422 under any other: an unknown role is
   an error, never a run on some default.
@@ -73,7 +73,7 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
 
 - **A role's cap is the most of its runs that are let in at work at once: the number of its agents that are
   switched on.** A run beyond it waits for a slot and none is refused, and none is let in beyond it. A job
-  standing in the machine's turn, under review or with its item's commit merged keeps its seat and counts
+  marked resting, under review or with its item's commit merged keeps its seat and counts
   against no cap; its agent still takes no other job until it ends, unless its review is parked or its commit
   merged (`docs/role-agents.md`, 「When an agent is busy」).
 - **The cap counts leases.** How many of a role's runs are at work is read off its slot requests let in, so a
@@ -144,8 +144,8 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   back: `holder`, the token's holder; `owner`, its owner's release; or `run-ended`, the line on evidence its
   run ended.
 - **Giving back a lease bound to a role session ends that session,** whether its holder finishes it or its
-  owner releases it: a turn running in the session is cut, ending `stopped` with the reason `released`
-  (`docs/api.md`, 「sessions」), and the session is ended once that turn has ended. Nothing goes on running on
+  owner releases it: a send running in the session is cut, ending `stopped` with the reason `released`
+  (`docs/api.md`, 「sessions」), and the session is ended once that send has ended. Nothing goes on running on
   a slot given back.
 - **A lease is bound to what its run stands as:** a systemd unit, a herdr pane or an open execution by its
   name, or a role session by its id. A role's start that names the slot binds the lease to the session it
@@ -156,20 +156,20 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   runs sessions one after another on one slot — a first answer, its rounds, a review — starts the next
   session on the slot before it ends the one before; ending the session the lease is still bound to gives
   the lease back.
-- **A job's lease is the seat of the stage it works, held from that stage's first turn's admission to the
-  stage's pass.** A job's turns each start and end a session of their own, and its review waits between them
-  with none running, so the lease is bound to no run: no turn's end, no pass of the line and no restart of
-  agency gives it back, and it stands in the store across a restart as it stood before. Every later turn of
+- **A job's lease is the seat of the stage it works, held from that stage's first send's admission to the
+  stage's pass.** A job's sends each start and end a session of their own, and its review waits between them
+  with none running, so the lease is bound to no run: no send's end, no pass of the line and no restart of
+  agency gives it back, and it stands in the store across a restart as it stood before. Every later send of
   the same stage — a question or a rework of its review — goes out on that lease without asking again, waiting
   for no other run (`docs/role-agents.md`, 「Which agent a run takes」). While the job waits — under review,
-  resting on its own background work or in a shell command of its turn — another job is let in on its agent
-  beside it, the job keeping its lease all the same, and its next turn goes out on that lease beside the other
+  resting on its own background work or in a shell command of its send — another job is let in on its agent
+  beside it, the job keeping its lease all the same, and its next send goes out on that lease beside the other
   job's (`docs/role-agents.md`, 「When an agent is busy」). Where the next stage runs as another role or on
   another road, or is a stage that names no agent, the stage that passed gives this lease back as the next
-  stage's turn asks the line for its own seat, which waits in the line as any ask does (`docs/job-review.md`,
+  stage's send asks the line for its own seat, which waits in the line as any ask does (`docs/job-review.md`,
   「Stages」). A stage that names no agent asks the line for no slot at all: its job waits for the supervisor to
-  give it a seat, and only once an agent stands named on it does its turn ask the line for that agent by name.
-- **A job's lease is given back when that job ends,** however it ended: its turn's end, its stop
+  give it a seat, and only once an agent stands named on it does its send ask the line for that agent by name.
+- **A job's lease is given back when that job ends,** however it ended: its send's end, its stop
   (`docs/api.md`, 「assignments and jobs」) or its reap as a job whose process went away. Every write of a
   job's end gives back every request asked under the job's owner, as that owner's release gives it back
   (「An owner's release」), with the reason the end carries, so a job that has ended never keeps a slot of its
@@ -177,7 +177,7 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   reaps jobs whose process went away.
 - **The one pause that gives a job's lease back before its end is its review's,** waiting on the owner past
   its due time (`docs/job-review.md`, 「The owner's word」). Its agent is then free for other work, and before
-  its next turn the job asks for a slot again, in the line as any ask stands there — or, where its next stage
+  its next send the job asks for a slot again, in the line as any ask stands there — or, where its next stage
   names no agent, waits for the supervisor to give it a seat and asks the line for no slot until then.
 - **An admitted lease bound to nothing is given back only by its holder or its owner:** the line reads no end
   of a run that never named itself, so such a lease stands until its holder finishes it or its owner's release
@@ -188,11 +188,11 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
     since a role session is held in memory from its start to its end and a restart ends every one. A
     session the lease has moved off ends without touching the lease;
   - a lease bound to a unit, a pane or an execution, once the line's pass has seen that run standing and then
-    sees no systemd unit, herdr pane, open execution or turn kept in flight under its name holding it. A run
+    sees no systemd unit, herdr pane, open execution or send kept in flight under its name holding it. A run
     not yet seen standing is never read as ended, however long it takes to come up. The pass reads from the
     server's start and each minute after; it is a reading, not a bound on any lease;
-  - a lease bound to a turn the process before left open, its program still going, which the server that
-    starts next adopts (`docs/sessions.md`, 「A restart hands the session over」): the turn stands as seen the
+  - a lease bound to a send the process before left open, its program still going, which the server that
+    starts next adopts (`docs/sessions.md`, 「A restart hands the session over」): the send stands as seen the
     moment it is adopted, so its end, or its program found gone, gives the lease back;
   - the token holder's release, or the owner's, the end of the job whose run holds it among them.
 - **An active lease is never taken away for its age:** only these ends give one back.
@@ -207,9 +207,9 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
 - **An owner gives back everything it holds in one ask** (`docs/api.md`, 「slots, reservations and places」):
   every request it asked that still waits, stands reserved or is let in — a waiting or reserved one
   cancelled, an active one released — every reservation it holds, and every role session bound to one of its
-  leases, ended, a turn running in it cut first (「The line」). The ask is answered once the requests and
+  leases, ended, a send running in it cut first (「The line」). The ask is answered once the requests and
   reservations are given back; the sessions' ending is carried on by agency after the answer, so a consumer
-  asking at its start is never held on a program's turn that is slow to stop. A consumer asks it as it starts
+  asking at its start is never held on a program's send that is slow to stop. A consumer asks it as it starts
   and as its run ends, so it keeps no list of its own holds to give back, and a lease let in whose run never
   started a session is given back with the rest.
 - **The release is the owner's word, read as given:** agency judges nothing of why, and a request asked under
@@ -248,9 +248,9 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   it asked naming no road carries the provider, model and effort of the supervisor its ask names as
   `askedBy`, as they stand when it is asked — the supervisor's one road — and waits, never moves, while that
   road cannot take it.
-- **Every turn of a run on such a slot goes out on that supervisor's entry,** on whatever provider's road the
+- **Every send of a run on such a slot goes out on that supervisor's entry,** on whatever provider's road the
   run goes: a session started on the slot carries the supervisor its `askedBy` names, and the model, effort,
-  thinking and answer room each of its turns takes are that supervisor's for the road, on Claude Code and on a
+  thinking and answer room each of its sends takes are that supervisor's for the road, on Claude Code and on a
   provider's program standing in a place of its own alike.
 - **A slot of such a role that no supervisor asks is refused** 422 with why, and nothing starts, since it has
   no road to go out on. A run of such a role started with no slot asks no supervisor either unless its start
@@ -283,7 +283,7 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   hands in the places its tasks sit in now, and agency counts those as busy; it reads none of the consumer's
   orders or jobs. The ask names the order's checkout, the task's selection and its role, and is answered
   with the place's number and its folder.
-- **A branch's turn reaches its place as a run whose folder is the place's,** naming the task's item and role
+- **A branch's send reaches its place as a run whose folder is the place's,** naming the task's item and role
   (`docs/api.md`, 「sessions」).
 - **A pool is one repository:** the order checkout's git common directory sets it, and its name is that
   repository's name plus a short hash of the common directory path. Places stand only as that repository's
@@ -328,5 +328,5 @@ the first stage's role stands it is refused 422 `agent-unnamed`.
   grants are what run: a run waits for its grant as it waits for its slot, and gives its demand back with
   its lease. A slot asked from a run on such a registration asks within that run's demand, and a slot whose
   caller hands in a granted demand of its own stands on that demand and asks none. A session started on a
-  slot stands on the demand its lease holds, its turns asking none of their own. A slot's demand is asked at the
+  slot stands on the demand its lease holds, its sends asking none of their own. A slot's demand is asked at the
   rank and in the pool its admission names, else at the rank of the supervisor that asked the slot.

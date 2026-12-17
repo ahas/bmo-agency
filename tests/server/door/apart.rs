@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use agency_server::door::apart::*;
-use agency_server::door::turn::Ending;
+use agency_server::door::resident::Ending;
 use agency_server::job_run::claude::failure::Failure;
 use agency_server::lines::claude::Command;
 
@@ -17,7 +17,7 @@ fn the_pane_is_handed_what_the_line_set_and_none_of_the_launchers_own_environmen
 
   env.insert("ANTHROPIC_BASE_URL".to_owned(), Some("http://127.0.0.1:3291".to_owned()));
   env.insert("MAX_THINKING_TOKENS".to_owned(), Some("0".to_owned()));
-  env.insert("BMO_TURN_CHAT".to_owned(), Some("-7".to_owned()));
+  env.insert("BMO_RUN_CHAT".to_owned(), Some("-7".to_owned()));
   env.insert("CLAUDE_CODE_OAUTH_TOKEN".to_owned(), None);
 
   let command = Command {
@@ -29,7 +29,7 @@ fn the_pane_is_handed_what_the_line_set_and_none_of_the_launchers_own_environmen
 
   assert_eq!(pane["ANTHROPIC_BASE_URL"], "http://127.0.0.1:3291");
   assert_eq!(pane["MAX_THINKING_TOKENS"], "0");
-  assert_eq!(pane["BMO_TURN_CHAT"], "-7");
+  assert_eq!(pane["BMO_RUN_CHAT"], "-7");
   assert_eq!(pane["BMO_RUN_NAME"], "search-1234abcd");
   assert!(!pane.contains_key("HOME"));
   assert!(!pane.contains_key("CLAUDE_CODE_OAUTH_TOKEN"));
@@ -64,11 +64,11 @@ fn a_full_window_in_the_programs_own_error_is_the_walks_limit_and_a_stop_is_a_st
 }
 
 // A run whose pane went away before its program stood ready is put in again after each of the policy's waits and
-// no further; a pane gone while the turn ran, and every other ending, is not put in again (docs/sessions.md, 「A
+// no further; a pane gone while the send ran, and every other ending, is not put in again (docs/sessions.md, 「A
 // program gone before it stands is put in again」).
 #[test]
 fn a_run_gone_before_it_stands_is_put_in_again_after_each_wait_and_no_other_is() {
-  let waits = &policy::resident_turn::RESIDENT_TURN.unready_again_ms;
+  let waits = &policy::resident_run::RESIDENT_RUN.unready_again_ms;
   let unready = Ok(Ending::Vanished {
     screen: String::new(),
     unready: true,

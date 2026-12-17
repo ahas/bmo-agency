@@ -1,28 +1,28 @@
-//! The words the door puts into a working turn, as the turn's line takes them (docs/agent-control.md, 「Words put
-//! into a working turn are kept in the record」): a chat's turn is typed no lead and no head line, and every word
+//! The words the door puts into a working send, as the send's line takes them (docs/agent-control.md, 「Words put
+//! into a working send are kept in the record」): a chat's send is typed no lead and no head line, and every word
 //! put into it stands as one line of the chat page's grammar, `[session][whisper][time:MM-DD HH:MM]: <words>`; a
-//! job's turn keeps its own words.
+//! job's send keeps its own words.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
+use agency_server::door::resident::{ResidentRun, Seat, Timings, chat_line, line_time};
 use agency_server::door::stand::Interrupt;
 use agency_server::door::tool_clock::ToolClock;
-use agency_server::door::turn::{Seat, Timings, Turn, chat_line, line_time};
 use policy::door_words::DOOR_WORDS;
 use policy::fill_marks;
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use policy::tool_clock::TOOL_CLOCK;
 
 // 2026-12-11 07:09:00 UTC, which the deployment's clock (UTC+9) reads as 16:09 the same day.
 const AT: i64 = 1_796_972_940_000;
 
-fn turn_on(line: &str) -> Turn {
-  Turn {
+fn send_on(line: &str) -> ResidentRun {
+  ResidentRun {
     name: "run-1".into(),
-    title: "a turn".into(),
+    title: "a send".into(),
     seat: Seat::Own(herdr::Herdr::there("/nowhere".into()), None),
     cwd: "/nowhere".into(),
     command: vec![],
@@ -59,7 +59,7 @@ fn a_moment_is_shown_on_the_deployments_clock() {
   assert_eq!(line_time(AT), "12-11 16:09");
 }
 
-/// every word put into a chat's turn is one tagged whispered line with the moment it went in
+/// every word put into a chat's send is one tagged whispered line with the moment it went in
 #[test]
 fn a_word_put_into_a_chat_is_one_session_line() {
   assert_eq!(
@@ -69,11 +69,11 @@ fn a_word_put_into_a_chat_is_one_session_line() {
   assert_eq!(chat_line(&DOOR_WORDS.chat.stop, AT), "[session][whisper][time:12-11 16:09]: stop");
 }
 
-/// a chat's turn takes the chat's key of each word and a job's takes its own
+/// a chat's send takes the chat's key of each word and a job's takes its own
 #[test]
 fn a_chat_takes_the_chat_key_of_a_word_and_a_job_keeps_its_own() {
-  let chat = turn_on("chat");
-  let job = turn_on("worker");
+  let chat = send_on("chat");
+  let job = send_on("worker");
 
   assert!(chat.on_chat() && !job.on_chat());
   assert!(
@@ -114,7 +114,7 @@ fn the_call_clock_of_a_chat_words_its_cuts_as_lines() {
   }
 }
 
-// The sentence a job's turn is told in, up to its first mark: what no word put into a chat's turn may carry.
+// The sentence a job's send is told in, up to its first mark: what no word put into a chat's send may carry.
 fn lead_of(template: &str) -> &str {
   template.split('{').next().unwrap_or_default().trim()
 }
@@ -132,11 +132,11 @@ fn is_one_tagged_line(line: &str) -> bool {
   shaped && !words.is_empty() && !line.contains('\n')
 }
 
-/// every word the door types into a chat's working turn is exactly one tagged line with its moment, and none of
+/// every word the door types into a chat's working send is exactly one tagged line with its moment, and none of
 /// them carries a job's sentence, the typed lead or a `<<` marker
 #[test]
 fn no_word_put_into_a_chat_carries_a_lead_sentence_or_a_marker() {
-  let chat = turn_on("chat");
+  let chat = send_on("chat");
   let marks = [
     ("tool", "Bash"),
     ("seconds", "42"),
@@ -161,7 +161,7 @@ fn no_word_put_into_a_chat_carries_a_lead_sentence_or_a_marker() {
     chat.wrapped(&fill_marks(&TOOL_CLOCK.chat.failing_words, &marks)),
   ];
   let old = [
-    lead_of(&RESIDENT_TURN.pasted_lead),
+    lead_of(&RESIDENT_RUN.pasted_lead),
     lead_of(&DOOR_WORDS.notes.compacted),
     lead_of(&policy::run_stop::RUN_STOP.instruction),
     lead_of(&TOOL_CLOCK.round.wake_words),

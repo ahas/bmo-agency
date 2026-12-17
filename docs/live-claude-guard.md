@@ -6,7 +6,7 @@
   session, or putting something like `/compact` into a CLI in a pane makes that session write its
   uncached prefix and conversation from the start. For a session with a long conversation, one such
   write exceeds a hundred thousand cache-write tokens.
-- **The bot's own sessions** — a supervisor's turns and its keepalive, every role's run, session
+- **The bot's own sessions** — a supervisor's sends and its keepalive, every role's run, session
   folding — are opened knowing that cost.
 - **A job's sessions** for a measurement or an experiment are opened only once the job has said
   what it is opening them for. The owner is not asked: the job opens the guard itself, and what it ran,
@@ -23,7 +23,7 @@
 - **Who carries what:**
   - A shell command, and a `bun` script that shell calls, carry both.
   - A tool a room's session starts carries only the session mark.
-  - The bot's and the console's services, and the runner through which the bot starts a job's turn,
+  - The bot's and the console's services, and the runner through which the bot starts a job's send,
     carry no session mark.
 - **The second layer below stands only for a process carrying both marks.** A room's tools have
   nothing to do with this guard.
@@ -136,7 +136,7 @@
 ## The same hook refuses a removal the CLI would stop on
 
 - **Why:** Claude Code asks a person before some removals even in bypass mode, and a job's pane has
-  nobody to answer (`docs/agent-control.md`, 「A confirmation in the middle of a turn」). A removal
+  nobody to answer (`docs/agent-control.md`, 「A confirmation in the middle of a send」). A removal
   through an empty variable is also a real danger: `rm -f $S/*.md` becomes `rm -f /*.md` and
   `rm -rf $S/` becomes `rm -rf /`.
 - **What it refuses:** an `rm` or `rmdir` — behind assignments and runners, inside `bash -c`,
@@ -223,7 +223,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   Claude Code program agency starts on the worker or the chat line: a job's, a role's run, a co-work
   branch's and a supervisor's, and the subagents each opens. Every Bash call goes to the tool rewritten
   with `exec </dev/null` on a line of its own ahead of the command, the rest of the call as it was, and with the call asked to run in the
-  background where its command is one that runs alongside the turn (below). The
+  background where its command is one that runs alongside the send (below). The
   shell's own standard input is then `/dev/null` for everything the command runs, a part sent to the
   background included, and a reader given nothing ends at once: `cat` or `grep` reads an empty input,
   and `rg` given no path searches the working directory, as it does from a terminal. A pipe, a
@@ -238,7 +238,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   hold no such hook.
 - **The tool's wait does not end such a command either.** Every foreground shell call is cut at the
   wait the line's launch carries, two minutes on every line agency starts, and the command goes on in
-  a background task past it (`docs/agent-control.md`, 「A command runs alongside the turn」); a call
+  a background task past it (`docs/agent-control.md`, 「A command runs alongside the send」); a call
   naming a shorter wait of its own is cut at that. So closing the input is what ends a reader's wait,
   and where a reader still waits, the call clock stops it (`docs/agent-control.md`, 「A run's tool calls
   are held to a clock」).
@@ -246,10 +246,10 @@ This is what the hook does on every line, whether or not it judges as the job gu
 
 ## The same hook sends the commands that run alongside into the background
 
-- **Why:** a command that runs for minutes carries nothing an agent can act on while it runs, and a turn held
+- **Why:** a command that runs for minutes carries nothing an agent can act on while it runs, and a send held
   open on one keeps the job, its agent and its checkout from work the queue could use. Such a command is put in
-  the program's own background before it starts, and the turn goes on with what does not hang on its result, or
-  ends and rests on its notice (`docs/agent-control.md`, 「A command runs alongside the turn」).
+  the program's own background before it starts, and the send goes on with what does not hang on its result, or
+  ends and rests on its notice (`docs/agent-control.md`, 「A command runs alongside the send」).
 - **What it sends:** the entries of `policy/alongside-commands.toml`, which the owner edits and the code names
   none of. Each entry is one command's words in the order a line holds them, its program first. The hook reads
   the line the way it reads every command it judges — each program past its runners and assignments, its
@@ -297,7 +297,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   - **A long wait built out of sleeps.** In a call that does not run in the background, a `for` loop
     over a range whose turns times its longest `sleep` pass two minutes, or a single `sleep` past two
     minutes. Past the cut such a wait goes on in the background, where the job's round stays open over
-    it and every look at its output is a turn spent on a wait; the wait on a long run is asked of the
+    it and every look at its output is a send spent on a wait; the wait on a long run is asked of the
     background directly (`run_in_background`) instead, and the work goes on meanwhile.
   - **A `timeout` that only asks.** A `timeout` before a program that names no kill after its signal (`-k`
     or `--kill-after`, attached or as the next word) and whose signal is not `KILL`: a program that ignores
@@ -315,7 +315,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
   hands a program under `secrets/`. A command that prints one of those files writes the value into the
   session's own record: the CLI keeps that record itself, so the reading agency makes before it appends a line
   of its own (docs/agent-control.md, 「A record holds no secret」) never sees it, and the value goes on being
-  read by every later turn, by a folding, and by whatever the job hands on.
+  read by every later send, by a folding, and by whatever the job hands on.
 - **What it refuses:** a command that names a file or a folder under those two folders and runs a program
   whose answer is the text of what it read — `cat`, `bat`, `head`, `tail`, `tac`, `nl`, `less`, `more`,
   `strings`, `od`, `xxd`, `hexdump`, `base64`, `jq`, `yq`, `diff`, `sort`, `uniq`, `rev`, `fold`, `fmt`, `awk`
@@ -367,7 +367,7 @@ This is what the hook does on every line, whether or not it judges as the job gu
 - **What it answers with:** the whole command written after the testbed's run verb and
   `--`, as the testbed's `classify` verb writes it, to be run with no `timeout` or the largest.
 - **What it lets through:** a light command no language claims, the testbed's own run, and a verb of the checkout's own
-  that takes the turn itself — the close, the suite's script, a cargo wrapper.
+  that takes the lock itself — the close, the suite's script, a cargo wrapper.
 - **Nothing opens it.**
 
 ## Second layer: the guard in agency's code
@@ -383,9 +383,9 @@ This is what the hook does on every line, whether or not it judges as the job gu
     command, are blocked before they reach the socket.
   - The function that opens a pane asks before it creates the workspace.
   - So a script that calls the pane-opening function or the herdr client directly, bypassing the
-    function that runs a turn, meets the same guard.
+    function that runs a send, meets the same guard.
 - **What it blocks:** the lines that hold a session or write a prefix the next run will read — job,
-  room, a pieces-shaped turn, search, browse, plain, and a session inside a pane.
+  room, a pieces-shaped send, search, browse, plain, and a session inside a pane.
 - **A pane holding another provider's program** — Codex's, standing in a supervisor's or a run's pane — is
   still a pane a job does not put words into, so the job refusal holds there too. No Claude session is
   written by it, so Claude being off does not refuse it and nothing is recorded as a Claude run.
@@ -393,8 +393,8 @@ This is what the hook does on every line, whether or not it judges as the job gu
   the test's home or the temporary directory; in a process carrying both of a job's marks it refuses,
   since the opening a job makes is read by the bun guard alone, except a run its procedure requires
   that the verb declared first (「A run the procedure requires declares itself」); and Claude Code switched off
-  closes its turns on a Claude Code program as the bun guard does.
-  - **It reads the marks off the ground the turn stands on.** Both of a job's marks and the test mark are
+  closes its sends on a Claude Code program as the bun guard does.
+  - **It reads the marks off the ground the send stands on.** Both of a job's marks and the test mark are
     read from the environment of the ground's machine, never from the process beside it. A service or a
     verb stands its ground on the process's own environment, so a job's process is refused as above. A
     test stands its ground on an environment of its own that carries neither of a job's marks, so a test

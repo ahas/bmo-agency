@@ -1,5 +1,5 @@
-//! What a review waits on before its next turn goes out: the close turn whose permission is yet to be written or
-//! handed over, and the stage that works on the live system (docs/job-review.md, 「The close's turn」).
+//! What a review waits on before its next send goes out: the close send whose permission is yet to be written or
+//! handed over, and the stage that works on the live system (docs/job-review.md, 「The close's send」).
 
 use sea_orm_migration::prelude::*;
 

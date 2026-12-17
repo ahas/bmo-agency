@@ -15,10 +15,7 @@ fn the_conversation_range_takes_agency_s_own_tables_and_the_person_range_none() 
   let both = scope(vec![-7]);
   let tables = |ranges: &[Range]| picks(&both, ranges).iter().map(|one| one.table).collect::<Vec<_>>();
 
-  assert_eq!(
-    tables(&[Range::Conversation]),
-    ["agent_log", "runs", "room_session_turns", "room_sessions"]
-  );
+  assert_eq!(tables(&[Range::Conversation]), ["agent_log", "runs", "room_sessions"]);
   assert!(tables(&[Range::Person]).is_empty());
 }
 

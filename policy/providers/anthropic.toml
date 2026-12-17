@@ -55,18 +55,18 @@ not_held = "Not an Anthropic API model"
 effort = { low = "low", medium = "medium", high = "high", xhigh = "xhigh" }
 
 [resident]
-# The keys typed into the pane of its standing program, Claude Code, that cut a working turn short
+# The keys typed into the pane of its standing program, Claude Code, that cut a working send short
 # (docs/agent-control.md, 「Stopping」).
 interrupt = ["escape"]
-# Its surface carries its own turns: put into Claude Code's transcript door and read back out of its record.
-turns = "endpoint"
-# Words put in while a turn works are taken into that turn.
-words_mid_turn = true
-# A conversation grown to its mark is handed over by a turn asking it for its note, which a new session
+# Its surface carries its own sends: put into Claude Code's transcript door and read back out of its record.
+sends = "endpoint"
+# Words put in while a send works are taken into that send.
+words_mid_send = true
+# A conversation grown to its mark is handed over by a send asking it for its note, which a new session
 # opens with.
 handover = "handoff"
-# A conversation's turn is watched for going nowhere and cut at the conversation limits.
-turn_limits = true
+# A conversation's send is watched for going nowhere and cut at the conversation limits.
+send_limits = true
 # No engine of its own holds a slot; every request goes to the Anthropic API.
 waits_for_engine = false
 

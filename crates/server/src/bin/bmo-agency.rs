@@ -1,7 +1,7 @@
 //! Agency's verbs from a shell (docs/api.md, and each verb's own document): the agents and their settings,
 //! an agent's status line and hooks, a job's live Claude runs and native co-worker calls, a batch on a
 //! pinned login, the work nodes, the workers' sessions and dev servers, the model catalogue, the documents
-//! reloaded, the supervisor's verdict on a run past its clock, a supervisor's room followed, and the agents'
+//! reloaded, the supervisor's verdict on a run past its clock, and the agents'
 //! documents composed. Each prints what it came to
 //! and ends with its own code; a refusal is said on the error stream.
 
@@ -42,7 +42,7 @@ use agency_server::verbs::work_node;
 use agency_server::verbs::work_node::WorkNodeVerb;
 use agency_server::verbs::{
   Answer, VerbError, agent_status, borrow, claude_token, code_tree, crud, deploy_link, job_done, job_guard,
-  live_claude, node_pane, repository, supervisor_follow, turns,
+  live_claude, node_pane, repository, resident_run,
 };
 use bmo_agency_client::AgencyClient;
 use clap::{Parser, Subcommand};
@@ -53,7 +53,7 @@ use rmcp::transport::stdio;
 /// The nouns `bmo` dispatches to this command, one a line as `nouns` prints them, each marked `home` after
 /// a tab where its commands act on the operations machine (bmo-cli's `docs/api.md`, 「The nouns a unit
 /// declares」; `docs/api.md`, 「The command」).
-pub const NOUNS: [&str; 31] = [
+pub const NOUNS: [&str; 30] = [
   "agent\thome",
   "agents\thome",
   "agent status\thome",
@@ -69,7 +69,6 @@ pub const NOUNS: [&str; 31] = [
   "node-pane",
   "dev-server",
   "dev-pane",
-  "supervisor follow",
   "supervisor reset\thome",
   "claude batch",
   "live-claude",
@@ -269,9 +268,9 @@ enum Verb {
   /// The agents' documents composed and written under the agents directory, with the caller's gate agents
   /// named in a JSON file.
   Prompts,
-  /// One turn put into an agent's standing program through the door its provider declares, from a request
-  /// file, and what it came to printed: what a check carries a turn through.
-  ResidentTurn {
+  /// One send put into an agent's standing program through the door its provider declares, from a request
+  /// file, and what it came to printed: what a check carries a send through.
+  ResidentRun {
     request: PathBuf,
     #[arg(long, env = "BMO_DATA_DIR")]
     data_root: Option<PathBuf>,
@@ -308,8 +307,8 @@ enum JobVerb {
     #[arg(long)]
     wait: bool,
   },
-  /// Says that the step this job's turn works is done: nothing of it is left but what comes after it. Refused while
-  /// a checkout holds files no commit took; the review takes it as the turn ends, unless a checkout moves first.
+  /// Says that the step this job's send works is done: nothing of it is left but what comes after it. Refused while
+  /// a checkout holds files no commit took; the review takes it as the send ends, unless a checkout moves first.
   Done {
     /// A check owed once the change is live, in a sentence; given once for each.
     #[arg(long = "live-check", value_name = "what", allow_hyphen_values = true)]
@@ -539,17 +538,6 @@ enum DevVerb {
 
 #[derive(Subcommand)]
 enum SupervisorVerb {
-  /// A supervisor's session in a room printed as it was kept and then each turn as it is appended.
-  Follow {
-    /// The room by its number, which may begin with a minus.
-    #[arg(allow_negative_numbers = true)]
-    room: String,
-    #[arg(long)]
-    agent: String,
-    /// The word naming the build the pane was started from.
-    #[arg(long)]
-    version: Option<String>,
-  },
   /// A supervisor started afresh: what it said, what it remembers, or both.
   Reset(ResetArgs),
   /// Every supervisor, one a line.
@@ -574,7 +562,7 @@ enum SupervisorVerb {
 enum RunVerb {
   /// What is running and what is waiting on this machine now, with what each row is stopped by.
   List(ListArgs),
-  /// Words said to a run or to a repository's worker: offered to the turn going now, or carried in a turn
+  /// Words said to a run or to a repository's worker: offered to the send going now, or carried in a send
   /// of the worker's own.
   Say(SayArgs),
   /// A run stopped by its target, or what is running listed with every target first.
@@ -874,9 +862,6 @@ async fn run(verb: Verb) -> ExitCode {
       ended(verdict(&data_root, &asked).await)
     }
     Verb::Supervisor { what } => ended(match what {
-      SupervisorVerb::Follow { room, agent, .. } => {
-        supervisor_follow::follow(&data_root, &agent, &room).await.map(|()| Answer::default())
-      }
       SupervisorVerb::Reset(args) => supervisor_reset::reset(args).await,
       SupervisorVerb::Road { what } => crud::road(crud::SUPERVISORS, what.change()).await,
       SupervisorVerb::List => crud::run(crud::SUPERVISORS, crud::Step::List).await,
@@ -894,14 +879,14 @@ async fn run(verb: Verb) -> ExitCode {
       MachineVerb::Memory(asked) => Ok(process_memory::machine_memory(&asked)),
     }),
     Verb::Prompts => ended(prompts(&data_root).await),
-    Verb::ResidentTurn {
+    Verb::ResidentRun {
       request,
       data_root: named,
-    } => ended(turns::resident_turn(&named.unwrap_or(data_root), &request).await),
+    } => ended(resident_run::resident_run(&named.unwrap_or(data_root), &request).await),
     Verb::HostRun {
       request,
       data_root: named,
-    } => ended(turns::host_run(&named.unwrap_or(data_root), &request).await),
+    } => ended(resident_run::host_run(&named.unwrap_or(data_root), &request).await),
     Verb::Mcp { url, token, agent } => mcp(url, token, agent).await,
     Verb::Openapi => {
       print!("{}", agency_server::openapi::openapi_json());

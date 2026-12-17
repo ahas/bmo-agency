@@ -193,8 +193,8 @@ async fn a_cancellation_reaches_each_run_it_owns_by_what_can_reach_it() {
   }
 
   assert!(!bench.marked("other").await);
-  // A supervised child is reached by its cancel file, a turn that is its own pane's process by being
-  // asked, a chat turn whose collector is gone by its provider's interrupt, and a job's resident turn
+  // A supervised child is reached by its cancel file, a send that is its own pane's process by being
+  // asked, a chat send whose collector is gone by its provider's interrupt, and a job's resident send
   // not at all: it ends on the stop words its collector put in.
   assert!(bench.executions().join("supervised").join("cancel").exists());
   assert!(

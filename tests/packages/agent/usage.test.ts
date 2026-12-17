@@ -68,7 +68,7 @@ describe("what a run's answer says about usage", () => {
 
 // The words the shell says a run's cost in. Four kinds, each under its own name, and a total
 // that stands with them rather than in place of them. A resumed session sends its whole prefix
-// again on every turn, so the total climbs for as long as the session lives while nothing new is
+// again on every send, so the total climbs for as long as the session lives while nothing new is
 // being bought — which is why the kinds are there, and why none of them is folded into another.
 describe("the words a run's cost is said in", () => {
   const say = (tokens: number): string => tokens.toLocaleString("en-US");

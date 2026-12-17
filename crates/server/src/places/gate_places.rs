@@ -1,10 +1,10 @@
 //! A gate's places (docs/agent-control.md, 「A gate's places」): on a road whose program carries its own
-//! turns, a gate's turn goes into a place kept for the program its ask composes rather than into its agent's
+//! sends, a gate's send goes into a place kept for the program its ask composes rather than into its agent's
 //! one pane, so each program stays standing between judgements and the judgements of different programs run
-//! at once. A place is named after the agent, a digest of the program and a slot; it takes one turn at a
-//! time, a program stands in as many as its overlapping turns need up to a bound, and every program's places
+//! at once. A place is named after the agent, a digest of the program and a slot; it takes one send at a
+//! time, a program stands in as many as its overlapping sends need up to a bound, and every program's places
 //! together stand up to another. A place unused longest makes room where that bound is reached; no clock
-//! ends a place. Each place keeps a record of what it is and when a turn last let it go, so a server
+//! ends a place. Each place keeps a record of what it is and when a send last let it go, so a server
 //! started again takes the standing places over and the leftovers sweep counts them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,7 +123,7 @@ struct Held {
   used_at: i64,
 }
 
-/// A place a turn took: its name, whether it was stood afresh for the turn, and the place of another
+/// A place a send took: its name, whether it was stood afresh for the send, and the place of another
 /// program ended to make room for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seated {
@@ -142,9 +142,9 @@ pub struct Board {
 }
 
 impl Board {
-  /// A place for a turn of `program`: a free one of its own, the lowest slot first; else a new slot where
+  /// A place for a send of `program`: a free one of its own, the lowest slot first; else a new slot where
   /// the program stands in fewer than its bound, making room by the place of another program unused
-  /// longest where every program's places together are at theirs; else none, and the turn waits.
+  /// longest where every program's places together are at theirs; else none, and the send waits.
   pub fn take(&mut self, agent: &str, program: &str, now: i64, bounds: Bounds) -> Option<Seated> {
     let own: Vec<(&String, &Held)> = self
       .held
@@ -208,7 +208,7 @@ impl Board {
     })
   }
 
-  /// A place a turn let go, free for the next.
+  /// A place a send let go, free for the next.
   pub fn let_go(&mut self, name: &str, now: i64) {
     if let Some(held) = self.held.get_mut(name) {
       held.busy = false;
@@ -259,7 +259,7 @@ pub struct GatePlaces {
   freed: tokio::sync::Notify,
 }
 
-/// A place a turn holds: let go, and its record written, when the turn is done with it.
+/// A place a send holds: let go, and its record written, when the send is done with it.
 pub struct Seat {
   pub name: String,
   places: Arc<GatePlaces>,
@@ -284,9 +284,9 @@ impl Drop for Seat {
 }
 
 impl Seat {
-  /// The place's session let go once its turn has answered: the program ended, its session record removed,
+  /// The place's session let go once its send has answered: the program ended, its session record removed,
   /// and the loop left to start the same program again on a fresh session. The place stays held until it
-  /// has, so no turn goes into a program going down.
+  /// has, so no send goes into a program going down.
   pub async fn start_afresh(self) {
     let place = Place::of(&self.data, &self.name);
     let Some(running) = place.program_alive() else { return };
@@ -333,7 +333,7 @@ impl GatePlaces {
     board
   }
 
-  /// A place for a turn of `program`, waited for where every one it may take is at work. A place of another
+  /// A place for a send of `program`, waited for where every one it may take is at work. A place of another
   /// program ended to make room is ended before the place is handed over.
   pub async fn take(self: &Arc<Self>, ground: &Ground, agent: &str, program: &str) -> Seat {
     let data = ground.roots.data.clone();
@@ -372,7 +372,7 @@ impl GatePlaces {
 }
 
 /// A gate place ended: its program released, its workspace closed and its record removed, under its lock,
-/// taken once the turn holding it ends however long that takes, so a turn standing it again waits until it
+/// taken once the send holding it ends however long that takes, so a send standing it again waits until it
 /// is down.
 pub async fn end_place(ground: &Ground, name: &str, why: &str) {
   let data = &ground.roots.data;

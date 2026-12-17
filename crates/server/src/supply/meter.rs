@@ -1,4 +1,4 @@
-//! The meter on a person's reserved run (docs/supply.md, 「Reservations」 and 「Running out mid-turn」): on each
+//! The meter on a person's reserved run (docs/supply.md, 「Reservations」 and 「Running out mid-send」): on each
 //! beat the run's running cost is read and written on its reservation; at the policy's share of the amount, or
 //! as its expiry nears, the reservation is extended; an extension refused hands the run to the next platform
 //! source that accepts a reservation, the session going on since the credential does not change; and where none
@@ -20,7 +20,7 @@ use crate::places::Ground;
 
 /// Where a run's running cost is read: a gateway road's request records of the run's program, by the run name
 /// its launch sends, since the run began; a Claude Code program's status line in its place; or, for a job, in
-/// the place of the session its turn goes on, a thrown-away session's own, found by the job's row as it reads.
+/// the place of the session its send goes on, a thrown-away session's own, found by the job's row as it reads.
 #[derive(Clone, Debug)]
 pub enum Reading {
   Gateway { run: String, since: i64 },
@@ -28,7 +28,7 @@ pub enum Reading {
   JobStatusLine { job: i64, worker: String, since: i64 },
 }
 
-/// The place a job's turn goes on: its session's thrown-away place where one stands, else its checkout's own.
+/// The place a job's send goes on: its session's thrown-away place where one stands, else its checkout's own.
 pub async fn job_place(ground: &Ground, job: i64, worker: &str) -> Result<PathBuf, Refusal> {
   let session = crate::job_facts::session_of(&ground.db, job)
     .await?
@@ -149,7 +149,7 @@ pub async fn look(ground: &Ground, shared: &Shared) -> Result<Option<Closed>, Re
 }
 
 // An extension refused: no other source takes the run over, since an organisation's supply is the one source a
-// person's run reserves, so its unit of grace begins (docs/supply.md, 「Running out mid-turn」).
+// person's run reserves, so its unit of grace begins (docs/supply.md, 「Running out mid-send」).
 fn hand_over(metered: &mut Metered, held: &Held) -> Option<Closed> {
   let left = metered.chosen.source.word().to_owned();
   let reason = policy::fill_marks(&SUPPLY.words.ran_out, &[("source", &left)]);

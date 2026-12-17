@@ -10,19 +10,19 @@ use serde::Deserialize;
 pub struct RunLine {
   /// What its program has to offer for the line to go out on it.
   pub needs: Vec<String>,
-  /// Whether its turns follow one another in one program standing in the agent's pane; a line that stands
+  /// Whether its sends follow one another in one program standing in the agent's pane; a line that stands
   /// none runs each run apart, on the session its role's setting gives it.
   pub keeps_session: bool,
-  /// Whether a line a person types into its standing program is handed the composition a turn of the
+  /// Whether a line a person types into its standing program is handed the composition a send of the
   /// deployment's would carry.
   #[serde(default)]
   pub composes_typed_lines: bool,
-  /// Whether its place's stop hook holds a bot's turn's end while its background work runs, while its final
+  /// Whether its place's stop hook holds a bot's send's end while its background work runs, while its final
   /// answer is a tool call written as text, or while that answer uses a banned word.
   #[serde(default)]
   pub holds_stops: bool,
-  /// Whether a bot's turn of it ends at its stop while its program's own background work still runs, that
-  /// work's finished notice carried to the room it was launched in rather than taken into a turn.
+  /// Whether a bot's send of it ends at its stop while its program's own background work still runs, that
+  /// work's finished notice carried to the room it was launched in rather than taken into a send.
   #[serde(default)]
   pub background_apart: bool,
   /// Whether its programs are jobs', whose shell hook refuses what the job guard refuses of a shell command
@@ -47,7 +47,7 @@ pub struct RunLine {
   /// Whether the brain its runs write is the deployment's agent's own, rather than the runner's.
   #[serde(default)]
   pub brain_agent: bool,
-  /// Whether its runs read the brain of the supervisor they work for and write their lessons there, the turn's
+  /// Whether its runs read the brain of the supervisor they work for and write their lessons there, the send's
   /// agent staying the run's own.
   #[serde(default)]
   pub lessons: bool,
@@ -249,13 +249,13 @@ impl RunLines {
     self.line(name).is_some_and(|line| line.composes_typed_lines)
   }
 
-  /// Whether the line's place holds a bot's turn's end on its background work, a tool call written as text
+  /// Whether the line's place holds a bot's send's end on its background work, a tool call written as text
   /// or a banned word.
   pub fn holds_stops(&self, name: &str) -> bool {
     self.line(name).is_some_and(|line| line.holds_stops)
   }
 
-  /// Whether a bot's turn of the line ends at its stop while its program's background work runs, that work
+  /// Whether a bot's send of the line ends at its stop while its program's background work runs, that work
   /// carried apart to the room it was launched in (docs/agent-control.md, 「Background work on a line that
   /// carries it apart」).
   pub fn background_apart(&self, name: &str) -> bool {

@@ -1,0 +1,125 @@
+//! What each run waits on, asked of the front by a caller outside its process.
+
+use std::collections::BTreeMap;
+
+use bmo_agency_client::{
+  AgencyClient, RunWait, RunWaitAnswer, RunWaitCommand, RunWaitCommands, RunWaitLog, RunWaitRest,
+};
+use serde_json::json;
+
+use agency_server::run_waits::{self, LogFacts, RestRun};
+
+use crate::support::access::{self, TOKEN};
+use crate::support::scratch::Scratch;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_run_something_waits_for_is_told_whole_with_what_it_waits_on() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _stub) = access::ground(&scratch, home.path()).await;
+  let port = access::front(ground).await;
+  let client = AgencyClient::new(&format!("http://127.0.0.1:{port}"), TOKEN).unwrap();
+  let (resting, standing) = ("waits-over-http-resting", "waits-over-http-command");
+  let at = chrono::DateTime::from_timestamp_millis(1_000).unwrap().to_rfc3339();
+
+  run_waits::park(resting, true);
+  run_waits::note_rests(
+    resting,
+    vec![RestRun {
+      task: "t1".into(),
+      command: "make all".into(),
+      description: Some("the build".into()),
+      at: 500,
+    }],
+  );
+  run_waits::note_logs(
+    resting,
+    BTreeMap::from([(
+      "t1".to_owned(),
+      LogFacts {
+        wrote_at: 700,
+        passed: Some(3),
+        failed: None,
+      },
+    )]),
+  );
+  run_waits::note_answer(resting, 91, 800);
+  run_waits::read_calls(
+    standing,
+    &[json!({
+      "type": "assistant",
+      "timestamp": at,
+      "message": {
+        "content": [ { "type": "tool_use", "id": "a-call", "name": "Bash", "input": { "command": "make" } } ]
+      }
+    })],
+    0,
+  );
+
+  let told: BTreeMap<String, RunWait> = client
+    .list_run_waits()
+    .await
+    .unwrap()
+    .items
+    .into_iter()
+    .map(|wait| (wait.run.clone(), wait))
+    .collect();
+
+  assert_eq!(
+    told[resting],
+    RunWait {
+      run: resting.into(),
+      holding: Some("work".into()),
+      parked: true,
+      in_command: false,
+      resting_since: run_waits::resting_since(resting),
+      answer: Some(RunWaitAnswer {
+        question: 91,
+        since: 800
+      }),
+      logs: BTreeMap::from([(
+        "t1".to_owned(),
+        RunWaitLog {
+          wrote_at: 700,
+          passed: Some(3),
+          failed: None
+        }
+      )]),
+      rests: vec![RunWaitRest {
+        task: "t1".into(),
+        command: "make all".into(),
+        description: Some("the build".into()),
+        at: 500,
+      }],
+      command_run: None,
+    }
+  );
+  assert_eq!(
+    told[standing],
+    RunWait {
+      run: standing.into(),
+      holding: Some("command".into()),
+      parked: false,
+      in_command: true,
+      resting_since: None,
+      answer: None,
+      logs: BTreeMap::new(),
+      rests: vec![],
+      command_run: Some(RunWaitCommands {
+        since: 1_000,
+        commands: vec![RunWaitCommand {
+          command: "make".into(),
+          description: None,
+          at: 1_000
+        }],
+      }),
+    }
+  );
+
+  run_waits::released(resting);
+  run_waits::released(standing);
+
+  let left = client.list_run_waits().await.unwrap().items;
+
+  assert!(left.iter().all(|wait| wait.run != resting && wait.run != standing), "{left:?}");
+}

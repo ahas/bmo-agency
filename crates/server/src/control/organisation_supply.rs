@@ -471,7 +471,7 @@ impl Route for SupplySources {
       account: person,
       provider: String::new(),
       model: String::new(),
-      kind: crate::supply::Kind::Turn,
+      kind: crate::supply::Kind::Send,
       job: None,
       supervisor: None,
       room: None,

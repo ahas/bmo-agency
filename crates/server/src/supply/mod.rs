@@ -62,7 +62,7 @@ impl Source {
 
   /// Whether the credential is a person's own, a road member or registration they own, or their
   /// organisation's: a refusal of it is theirs to answer for, so it rests their source for its person to top
-  /// up or set again and blocks no road (`docs/supply.md`, 「Running out mid-turn」).
+  /// up or set again and blocks no road (`docs/supply.md`, 「Running out mid-send」).
   pub fn is_persons_own(&self) -> bool {
     matches!(self, Self::Personal | Self::Owned | Self::Organisation { .. })
   }
@@ -126,7 +126,7 @@ pub enum Choice {
 }
 
 /// Why no source is left for a run: what kept the last source tried from taking it. It names the sentence a person
-/// is told and the word the room's line carries (docs/supply.md, 「Running out mid-turn」 and 「The facts told」).
+/// is told and the word the room's line carries (docs/supply.md, 「Running out mid-send」 and 「The facts told」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shortfall {
   /// The order named no source.
@@ -218,7 +218,7 @@ impl Closed {
 #[derive(Clone, Debug)]
 pub struct Asked<'a> {
   pub kind: Kind,
-  /// The run's own number: the job's id, or the ledger run a supervisor's turn opened.
+  /// The run's own number: the job's id, or the ledger run a supervisor's send opened.
   pub id: i64,
   pub agent: &'a str,
   pub account: Option<i64>,
@@ -556,7 +556,7 @@ pub async fn carries(
     account,
     provider: provider.to_owned(),
     model: models.first().cloned().unwrap_or_default(),
-    kind: Kind::Turn,
+    kind: Kind::Send,
     job: None,
     supervisor: None,
     room: None,
@@ -721,7 +721,7 @@ async fn hooked_order(ground: &Ground, asked: &Asked<'_>, run: &str, account: i6
 fn run_key(asked: &Asked<'_>) -> String {
   let kind = match asked.kind {
     Kind::Job => "job",
-    Kind::Turn => "turn",
+    Kind::Send => "send",
   };
 
   format!("{kind}-{}-{}", asked.id, crate::now_ms())
@@ -1031,7 +1031,7 @@ pub async fn judged_logins(
 /// owner's as the seat names them (docs/supply.md, 「Who owns a login」).
 pub async fn seat_logins(ground: &Ground, seat: &crate::role_agents::RoleAgent) -> Carrying {
   match seat.carrying() {
-    Carrying::Own(account) => judged_logins(ground, account, &seat.name, Kind::Turn, 0)
+    Carrying::Own(account) => judged_logins(ground, account, &seat.name, Kind::Send, 0)
       .await
       .unwrap_or(Carrying::Own(account)),
     other => other,
@@ -1130,7 +1130,7 @@ pub async fn pass_owned(ground: &Ground, chosen: &Chosen) -> Result<Choice, Refu
 
 /// A person's own key for a gateway road, or their organisation unit's, found refused by its provider, where the
 /// run went out on one: it waits for its owner, the person told once, and its next key or the next source is taken
-/// (docs/supply.md, 「Running out mid-turn」 and 「Organisation supply」). A run on a model the person owns, or on a
+/// (docs/supply.md, 「Running out mid-send」 and 「Organisation supply」). A run on a model the person owns, or on a
 /// Claude login, marks no key. Answers the key marked.
 pub async fn refuse_personal_key(ground: &Ground, chosen: &Chosen) -> Result<Option<i64>, Refusal> {
   let (owner, id) = match (&chosen.source, chosen.account) {

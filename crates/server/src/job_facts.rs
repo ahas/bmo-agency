@@ -7,12 +7,12 @@ use store::{Fault, all, one};
 
 use crate::Refusal;
 
-/// The turn the review asks for once its examination reached the close: the job runs its own close, and the
+/// The send the review asks for once its examination reached the close: the job runs its own close, and the
 /// permission the review wrote for the commit it passed is what lets it merge
-/// (docs/job-review.md, 「The close's turn」).
+/// (docs/job-review.md, 「The close's send」).
 pub const CLOSE: &str = "close";
 
-/// The turn that asks a job for its final report, past every stage of its plan.
+/// The send that asks a job for its final report, past every stage of its plan.
 const FINAL: &str = "final";
 
 // The states a job is at work or under review in, as the rest of agency reads "at work".
@@ -27,18 +27,18 @@ pub const RUNNING: [&str; 3] = ["starting", "running", "reviewing"];
 
 /// The condition a slot request answers where it holds its agent's seat at work: no job owns it whose review is
 /// parked or whose item's commit merged, a job's request being owned by `JOB_OWNER` and the job's id; a job holds
-/// its agent through every other turn and wait (docs/role-agents.md, 「When an agent is busy」). Laid into every
+/// its agent through every other send and wait (docs/role-agents.md, 「When an agent is busy」). Laid into every
 /// reading of the requests that tells a busy agent or a role's cap.
-pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
-       WHERE ("in_turn"."close_merged" OR ("in_turn"."state" = 'reviewing' AND "in_turn"."review_parked"))
-         AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
+pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "held"
+       WHERE ("held"."close_merged" OR ("held"."state" = 'reviewing' AND "held"."review_parked"))
+         AND "role_slot_requests"."owner" = 'job-' || "held"."id")"#;
 
-/// The condition a slot request answers where its run's turn is on the model: no job owns it that stands in the
-/// machine's turn or under review, whether its item's commit merged or not. Laid into every reading of the
+/// The condition a slot request answers where its run's send is on the model: no job owns it that stands resting
+/// or under review, whether its item's commit merged or not. Laid into every reading of the
 /// requests that counts a registration's most runs at once.
-pub const ON_MODEL: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "in_turn"
-       WHERE ("in_turn"."machine_turn" OR "in_turn"."state" = 'reviewing')
-         AND "role_slot_requests"."owner" = 'job-' || "in_turn"."id")"#;
+pub const ON_MODEL: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "held"
+       WHERE ("held"."resting" OR "held"."state" = 'reviewing')
+         AND "role_slot_requests"."owner" = 'job-' || "held"."id")"#;
 
 /// The item a job works; none where the job is unknown or names no item.
 pub async fn item_of(db: &DatabaseConnection, job: i64) -> Result<Option<i64>, Refusal> {
@@ -50,17 +50,17 @@ pub async fn item_of(db: &DatabaseConnection, job: i64) -> Result<Option<i64>, R
   })
 }
 
-/// The stage of the item's work order a job's next turn works, as its row stands (docs/run-records.md, 「The
-/// run ledger」): the stage under way, which every turn the review asks for keeps, the rework, the answer to a
-/// question, the correction's work and the close's turn among them; the final report's turn stands past every
+/// The stage of the item's work order a job's next send works, as its row stands (docs/run-records.md, 「The
+/// run ledger」): the stage under way, which every send the review asks for keeps, the rework, the answer to a
+/// question, the correction's work and the close's send among them; the final report's send stands past every
 /// stage and works the plan's last one, or its one where the item holds no plan of steps. None where the row
-/// stands at no stage and no final report, which no turn going out does.
+/// stands at no stage and no final report, which no send going out does.
 pub async fn stage_worked(db: &DatabaseConnection, id: i64) -> Result<Option<i64>, String> {
   let fault =
     |why: &dyn std::fmt::Display| format!("job {id}: where its review stands could not be read: {why}");
   let Some(row) = one(
     db,
-    r#"SELECT "review_stage" AS "stage", "review_turn" AS "turn", "review_stages" AS "stages"
+    r#"SELECT "review_stage" AS "stage", "review_step" AS "step", "review_stages" AS "stages"
          FROM "jobs" WHERE "id" = $1"#,
     vec![id.into()],
   )
@@ -73,7 +73,7 @@ pub async fn stage_worked(db: &DatabaseConnection, id: i64) -> Result<Option<i64
   match row.try_get::<Option<i64>>("", "stage").map_err(|why| fault(&why))? {
     Some(stage) => Ok(Some(stage)),
     None
-      if row.try_get::<Option<String>>("", "turn").map_err(|why| fault(&why))?.as_deref()
+      if row.try_get::<Option<String>>("", "step").map_err(|why| fault(&why))?.as_deref()
         == Some(FINAL) =>
     {
       let stages: Vec<String> =
@@ -107,7 +107,7 @@ pub async fn state_of(db: &DatabaseConnection, job: i64) -> Result<Option<String
   Ok(row.and_then(|row| row.try_get::<String>("", "state").ok()))
 }
 
-/// The session a job's turns go on, as its row names it; none where it names none.
+/// The session a job's sends go on, as its row names it; none where it names none.
 pub async fn session_of(db: &DatabaseConnection, job: i64) -> Result<Option<String>, Refusal> {
   let row = one(db, r#"SELECT "session_id" FROM "jobs" WHERE "id" = $1"#, vec![job.into()]).await?;
 

@@ -17,7 +17,7 @@ fn the_quiet_s_code_is_what_the_server_answered() {
   let (code, lines) = judged(Asked::Answered(
     200,
     Some(json!({ "quiet": false, "work": [
-      { "run": "chat:-5:1", "session": "bmo@-5", "agent": "bmo", "turnId": 7, "since": 1000 }
+      { "run": "chat:-5:1", "session": "bmo@-5", "agent": "bmo", "since": 1000 }
     ] })),
   ));
 
@@ -82,7 +82,7 @@ async fn the_command_ends_quiet_with_no_server_or_an_older_one_and_names_the_wor
   let busy = answering(
     200,
     json!({ "quiet": false, "work": [
-      { "run": "chat:-5:1", "session": "bmo@-5", "agent": "bmo", "turnId": 7, "since": 1000 }
+      { "run": "chat:-5:1", "session": "bmo@-5", "agent": "bmo", "since": 1000 }
     ] }),
   )
   .await;

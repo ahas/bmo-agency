@@ -1,7 +1,7 @@
 //! The renewal of a login near its credential's end (docs/cache-fallback.md, 「A login that is about to
-//! end」): a short step of its own before a run goes out on the login, never the run's turn. The run that
+//! end」): a short step of its own before a run goes out on the login, never the run's send. The run that
 //! takes the account's own lock renews the login with one run of the CLI on it whose only purpose is that
-//! renewal, and lets the lock go before its turn goes out; a run that finds the lock held waits for that
+//! renewal, and lets the lock go before its send goes out; a run that finds the lock held waits for that
 //! renewal and says so where its caller reads it, as it starts waiting and as it goes out. A renewal that
 //! fails on the login is recorded against the credential it could not renew before the lock is let go, so
 //! the runs waiting on it, and every run after them while that credential stands, end as that login's
@@ -16,7 +16,7 @@ use policy::providers::claude_code::CLAUDE_CODE;
 use super::failure::{AccountFailure, Failure};
 use crate::control::claude_accounts::{Account, Credential, SEED_ACCOUNT, credential_expiry};
 use crate::door::apart::{self, Apart, answered, new_session};
-use crate::door::turn::Quiet;
+use crate::door::resident::Quiet;
 use crate::lines::Trees;
 use crate::lines::claude::{ApartRun, Command, Runs, apart_args, command_env};
 use crate::now_ms;
@@ -137,7 +137,7 @@ pub async fn renewed(
 // The renewal by the run holding the account's lock. A credential whose renewal was refused already is not
 // renewed again; a login the renewal found gone is recorded against its credential while the lock is still
 // held, so a run waiting on it reads the record once the lock is free; a full window is the login's as a
-// turn's would be; any other failure is said and the run goes out, its own CLI renewing as it goes.
+// send's would be; any other failure is said and the run goes out, its own CLI renewing as it goes.
 async fn renew_holding(
   ground: &Ground,
   account: &Account,

@@ -94,7 +94,7 @@ they are the operator's.
    ends only when every part passed (`docs/job-review.md`, 「Parts」). What you write is the goal and the
    background, refined from the owner's words: what is to be reached and the situation around it, never how,
    which the roles' own prompts and skills hold.
-7. A problem you cannot settle in your turn (a design question, a stubborn bug, an analysis) is filed the same
+7. A problem you cannot settle in your send (a design question, a stubborn bug, an analysis) is filed the same
    way with its whole context in its goal and its background, naming a stronger model where it needs one. One more
    condition on work already filed is put to `agency/rewrite_item`, never to a note and never as a second item: in
    one save it adds the words the instruction was said in and rewrites the goal so it reads as though it had always
@@ -155,7 +155,7 @@ they are the operator's.
    assignment or lease; a rerun after a failure is a new launch made only after the cause is repaired. Say the
    launch in one short line.
 5. The job's `state` moves `starting` → `running` → `reviewing` (where its stages are examined) → `ended`, or
-   `stopped`. A note added to the item while the job runs reaches its turn by itself.
+   `stopped`. A note added to the item while the job runs reaches its send by itself.
 6. A run that ended in an error is analysed and its cause repaired before anything else moves on: a cause
    outside the item's work is a repair item of its own, put first; a cause you cannot name goes to the owner.
 
@@ -180,11 +180,11 @@ The same holds where you are told only that an agent stands idle while its job i
 that run before you answer, and never answer by its being alive. A run can grow its log and burn processor time
 while it fails every case it runs.
 
-A fourth notice, `job-looping`, says a job's turn has run one check again and again with no checkout of the job
+A fourth notice, `job-looping`, says a job's send has run one check again and again with no checkout of the job
 changed since: it names the check, how many times it failed, when the first of those runs began, when a checkout
 last changed and the checkouts as they stood. Nothing was stopped. Open the last run's log, see why the same
 failure stands, then tell the job what to change, take the check out of its hands, or stop it with the reason; it
-clears by itself once a checkout changes, the check passes or its turn ends.
+clears by itself once a checkout changes, the check passes or its send ends.
 
 ## A job's end and its close
 
@@ -251,7 +251,7 @@ coming with it.
 - Where the answer leaves something undone, `reject` with that as `text`: the worker goes on.
 - Files no commit took are named under 「What was found」 in the instruction. Such work never merges: `reject` it
   naming them, since a `pass` over them is turned by agency into a sending back of its own.
-- Where nothing is left, every check is done and every change stands in a commit, `pass`: the close's turn follows
+- Where nothing is left, every check is done and every change stands in a commit, `pass`: the close's send follows
   for the commits outside main, and a job holding none ends.
 - An answer agency hands you names, on lines opening `OWNER:`, what the worker says only the owner can settle.
   Settle every one you can yourself, from his words, your memories and the work, and send it back with `reject`
@@ -280,7 +280,7 @@ An agent holds its roads as one list, each a provider, its account where the pro
 subscription login or an API key of Claude Code), and a model. A run goes out on the first road that can take it,
 and a later road is asked only where those above it cannot answer for a clear reason read before anything goes
 out: the provider switched off, no credential for it, its balance spent, the road's account closed, or a block for
-a refused access or a limit. A turn that ended on an error, a refused request or an outage block never moves a run
+a refused access or a limit. A send that ended on an error, a refused request or an outage block never moves a run
 to the next road. A job that moves onto one goes on there to its end, its new session opening on the handoff of the
 one it left.
 

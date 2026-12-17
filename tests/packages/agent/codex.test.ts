@@ -68,7 +68,7 @@ function configValues(args: string[]): Map<string, string> {
 }
 
 describe("the Codex fallback harness", () => {
-  test("runs a one-turn line with agency's prompt file and none of the machine's additions", async () => {
+  test("runs a one-send line with agency's prompt file and none of the machine's additions", async () => {
     const command = await codex.command(runFor());
     const settings = configValues(command.args);
 
@@ -237,18 +237,18 @@ describe("an MCP server Codex starts", () => {
 
   writeFileSync(config, JSON.stringify({ mcpServers: { bmo: { type: "stdio", command: "/usr/bin/bun", args: ["/srv/bmo/scripts/chat-mcp.ts"], env: {} } } }));
 
-  const turn = (room: string) => runFor({
+  const send = (room: string) => runFor({
     line: "chat",
     mcpConfigPath: config,
     toolsShown: "Bash",
     toolsAllowed: "Bash",
-    env: { PATH: "/usr/bin", BMO_BOT_TOKEN: "0:secret-token", BMO_RUN_NAME: `chat:${room}:1:1`, BMO_TURN_CHAT: room },
+    env: { PATH: "/usr/bin", BMO_BOT_TOKEN: "0:secret-token", BMO_RUN_NAME: `chat:${room}:1:1`, BMO_RUN_CHAT: room },
   });
 
   test("is named the run's own BMO_ variables and the place, and handed none of their values", async () => {
-    const args = (await codex.command(turn("-1"))).args;
+    const args = (await codex.command(send("-1"))).args;
 
-    expect(configValues(args).get("mcp_servers.bmo.env_vars")).toBe(JSON.stringify(["BMO_AGENT_PLACE", "BMO_BOT_TOKEN", "BMO_RUN_NAME", "BMO_TURN_CHAT"]));
+    expect(configValues(args).get("mcp_servers.bmo.env_vars")).toBe(JSON.stringify(["BMO_AGENT_PLACE", "BMO_BOT_TOKEN", "BMO_RUN_CHAT", "BMO_RUN_NAME"]));
     expect(args.join(" ")).not.toContain("secret-token");
   });
 
@@ -257,7 +257,7 @@ describe("an MCP server Codex starts", () => {
 
     writeFileSync(hosted, JSON.stringify({ mcpServers: { bmo: { type: "http", url: "http://127.0.0.1:3290/mcp/bmo", headers: { Authorization: "Bearer ${BMO_MCP_TOKEN}" } } } }));
 
-    const values = configValues((await codex.command({ ...turn("-1"), mcpConfigPath: hosted })).args);
+    const values = configValues((await codex.command({ ...send("-1"), mcpConfigPath: hosted })).args);
 
     expect(values.get("mcp_servers.bmo.url")).toBe(JSON.stringify("http://127.0.0.1:3290/mcp/bmo"));
     expect(values.get("mcp_servers.bmo.bearer_token_env_var")).toBe(JSON.stringify("BMO_MCP_TOKEN"));
@@ -267,8 +267,8 @@ describe("an MCP server Codex starts", () => {
   });
 
   test("by the resident program, which stands across rooms, is named the place and none of a run's own", async () => {
-    const one = await codexResident.command(turn("-1"));
-    const other = await codexResident.command(turn("42"));
+    const one = await codexResident.command(send("-1"));
+    const other = await codexResident.command(send("42"));
 
     expect(configValues(one.args).get("mcp_servers.bmo.env_vars")).toBe(JSON.stringify(["BMO_AGENT_PLACE", "BMO_BOT_TOKEN"]));
     expect(one.args).toEqual(other.args);

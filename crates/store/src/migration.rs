@@ -72,6 +72,7 @@ mod m20280101_000001_job_review_nodes;
 mod m20280102_000001_declaration_declared_by;
 mod m20280103_000001_pipelines;
 mod m20280104_000001_agent_project_use;
+mod m20280105_000001_turn_gone;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -117,7 +118,7 @@ pub const SUPERVISOR_ACCOUNTS: &str = m20271128_000001_supervisor_accounts::NAME
 /// The migration that marks when a job's orderer was told it stood starting too long.
 pub const JOB_START_TOLD: &str = m20271129_000001_job_start_told::NAME;
 
-/// The migration that keeps why a job's turn last ended short.
+/// The migration that keeps why a job's send last ended short.
 pub const JOB_END_CAUSE: &str = m20271129_000002_job_end_cause::NAME;
 pub const AGENT_FALLBACKS: &str = m20271129_000003_agent_fallbacks::NAME;
 
@@ -175,7 +176,7 @@ pub const CATALOGUE_GITHUB: &str = m20271203_000002_catalogue_github::NAME;
 pub const QUEUE_TAKE: &str = m20271204_000001_queue_take::NAME;
 /// The migration that gives a slot request the place whose seats it takes where it names no agent.
 pub const SEAT_PLACE: &str = m20271204_000002_seat_place::NAME;
-/// The migration that stands what a review under way waits on before its next turn goes out: the close's turn, or
+/// The migration that stands what a review under way waits on before its next send goes out: the close's send, or
 /// the stage that works on the live system.
 pub const REVIEW_WAITS: &str = m20271205_000001_review_waits::NAME;
 
@@ -186,7 +187,7 @@ pub const PROMPT_FOLLOWS_RELEASE: &str = m20271206_000001_prompt_follows_release
 /// The migration that keeps, on a job, the supervisor that ordered its item beside the one that launched it.
 pub const JOB_ORDERED_BY: &str = m20271206_000002_job_ordered_by::NAME;
 
-/// The migration that keeps, on a run, the stage of the item's work order its turn works.
+/// The migration that keeps, on a run, the stage of the item's work order its run works.
 pub const RUN_STAGE: &str = m20271207_000001_run_stage::NAME;
 /// The migration that names, on a job under way, what it waits for as one code beside its hold's sentence.
 pub const JOB_HELD_KIND: &str = m20271207_000002_job_held_kind::NAME;
@@ -225,7 +226,7 @@ pub const JOB_REVIEW_NODES: &str = m20280101_000001_job_review_nodes::NAME;
 pub const DECLARATION_DECLARED_BY: &str = m20280102_000001_declaration_declared_by::NAME;
 /// The migration that keeps the pipelines a job may run and every version of each.
 pub const PIPELINES: &str = m20280103_000001_pipelines::NAME;
-/// The migration that keeps when a job's review wait began with no turn running, when its orderer was last told
+/// The migration that keeps when a job's review wait began with no send running, when its orderer was last told
 /// of it, and when it was raised to the owner's room.
 pub const REVIEW_WAIT_CLOCK: &str = m20271222_000001_review_wait_clock::NAME;
 /// The migration that keeps what each stage of a job's plan actually ran on.
@@ -243,6 +244,9 @@ pub const JOB_LINE_STAGE: &str = m20271228_000001_job_line_stage::NAME;
 pub const AGENT_COPIED_FROM: &str = m20271229_000001_agent_copied_from::NAME;
 /// The migration that keeps, on an agent, whether it is used in projects.
 pub const AGENT_PROJECT_USE: &str = m20280104_000001_agent_project_use::NAME;
+
+/// The migration that takes the store's removed tables, columns and names away.
+pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -256,7 +260,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 79] = [
+pub const OWN_TABLES: [&str; 78] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -307,7 +311,6 @@ pub const OWN_TABLES: [&str; 79] = [
   "run_clocks",
   "clock_asks",
   "room_sessions",
-  "room_session_turns",
   "own_room_sessions",
   "supervisor_settings",
   "supervisor_accounts",
@@ -319,7 +322,7 @@ pub const OWN_TABLES: [&str; 79] = [
   "job_words",
   "session_work",
   "session_loads",
-  "turn_liveness",
+  "run_liveness",
   "stream_events",
   "relays",
   "notices",
@@ -527,6 +530,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280102_000001_declaration_declared_by::Migration),
       Box::new(m20280103_000001_pipelines::Migration),
       Box::new(m20280104_000001_agent_project_use::Migration),
+      Box::new(m20280105_000001_turn_gone::Migration),
     ]
   }
 

@@ -1,50 +1,50 @@
-//! What a job's turn tells whoever keeps the jobs, and what it is handed back (docs/api.md, 「Hooks」). Agency carries
-//! the turn and knows nothing of what its moments mean to the job. A keeper in this process is asked each at a hook
+//! What a job's send tells whoever keeps the jobs, and what it is handed back (docs/api.md, 「Hooks」). Agency carries
+//! the send and knows nothing of what its moments mean to the job. A keeper in this process is asked each at a hook
 //! point as it comes; for one outside it, a moment that changes the job's state is published as an event it reads
 //! from where it left off, and only a finished command is asked at the point.
 
 use serde::{Deserialize, Serialize};
 
+use crate::door::resident::RoundStanding;
 use crate::door::stall::StallChange;
 use crate::door::tool_clock::{FailingCommand, FinishedRun};
-use crate::door::turn::RoundStanding;
 use crate::events::Event;
 use crate::hooks::HookPoint;
 use crate::job_hold::Hold;
 use crate::places::Ground;
 use crate::road::{Road, continued};
 
-/// One moment of a job's turn.
+/// One moment of a job's send.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Moment {
-  /// The turn stands still, or moves again after it did.
+  /// The send stands still, or moves again after it did.
   Stall(StallChange),
-  /// A background command the turn rests on keeps reporting failures in its own log while it goes.
+  /// A background command the send rests on keeps reporting failures in its own log while it goes.
   RunFailing(FailingCommand),
-  /// A shell command of the turn ended.
+  /// A shell command of the send ended.
   RunFinished(FinishedRun),
   /// Agency's words on a background notice went into the program.
   Woken(RoundStanding),
   /// The program wrote nothing after those words and its session was ended.
   Killed(RoundStanding),
-  /// A loop the words put into the turn did not break ended the job.
+  /// A loop the words put into the send did not break ended the job.
   Looped,
   /// The run waits, for what the hold names; `begins` where the wait begins here.
   Waits { hold: Hold, begins: bool },
   /// The run waits no longer.
   WaitsNoMore,
-  /// The turn ended, however it did.
+  /// The send ended, however it did.
   Ended,
-  /// The turn's program did not outlive a restart, and its job goes out again on the session that program worked
+  /// The send's program did not outlive a restart, and its job goes out again on the session that program worked
   /// in, its words opened with these.
   Resumes { worked: Resumed, words: String },
-  /// A turn this process took up from the one before it came to its end, with the session its program worked in
+  /// A send this process took up from the one before it came to its end, with the session its program worked in
   /// where its record says one.
   PickedUpEnded {
     worked: Option<Resumed>,
-    end: Box<agent_session::TurnEnd>,
-    /// The key of the command the turn went out under, which its end keeps to agency's own process.
+    end: Box<agent_session::SendEnd>,
+    /// The key of the command the send went out under, which its end keeps to agency's own process.
     prefix: Option<String>,
   },
 }
@@ -61,7 +61,7 @@ impl Event for JobMomentTold {
   const NAME: &'static str = "job.moment";
 }
 
-/// A check of the turn marked as going round in a loop: what the turn is told, and what its log keeps.
+/// A check of the send marked as going round in a loop: what the send is told, and what its log keeps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Marked {
@@ -69,7 +69,7 @@ pub struct Marked {
   pub note: String,
 }
 
-/// The point a job's turn tells its moments at, by the job. Only a finished command is ever answered with a mark.
+/// The point a job's send tells its moments at, by the job. Only a finished command is ever answered with a mark.
 pub struct JobMoment;
 
 impl HookPoint for JobMoment {
@@ -83,7 +83,7 @@ impl HookPoint for JobMoment {
   }
 }
 
-/// A login a job's turn left for the next one of its road, why, and the prompt it was carrying.
+/// A login a job's send left for the next one of its road, why, and the prompt it was carrying.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RoadLeft {
@@ -94,7 +94,7 @@ pub struct RoadLeft {
   pub prompt: String,
 }
 
-/// The point that answers the prompt a job's turn goes out with on the next login of its road: by default the one it
+/// The point that answers the prompt a job's send goes out with on the next login of its road: by default the one it
 /// carried, opened with the line saying it continues the work.
 pub struct JobRoadLeft;
 
@@ -109,7 +109,7 @@ impl HookPoint for JobRoadLeft {
   }
 }
 
-/// One moment of a job's turn told; the mark it was answered with. A turn of no job tells nobody. Where no keeper
+/// One moment of a job's send told; the mark it was answered with. A send of no job tells nobody. Where no keeper
 /// in this process answers the point, a moment other than a finished command is published and stored before this
 /// returns, so the caller may let go of what it told of.
 pub async fn tell(ground: &Ground, job: Option<i64>, moment: Moment) -> Option<Marked> {
@@ -125,7 +125,7 @@ pub async fn tell(ground: &Ground, job: Option<i64>, moment: Moment) -> Option<M
   ground.hooks.ask::<JobMoment>((job, moment)).await
 }
 
-/// The session a job's last turn answered on, the road it stands on, the effort it answered at and the key of
+/// The session a job's last send answered on, the road it stands on, the effort it answered at and the key of
 /// the command it went out under, where its line read one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resumed {
@@ -142,8 +142,8 @@ pub struct Resumed {
 }
 
 impl Resumed {
-  /// Whether a turn going out on `taken` at `effort` can continue it: the same provider and model, and the same
-  /// effort where both name one. A moved prefix is told by the turn's own line, which puts the turn back.
+  /// Whether a send going out on `taken` at `effort` can continue it: the same provider and model, and the same
+  /// effort where both name one. A moved prefix is told by the send's own line, which puts the send back.
   pub fn on(&self, taken: &Road, effort: Option<&str>) -> bool {
     let same_effort = match (self.effort.as_deref(), effort) {
       (Some(held), Some(asked)) => held == asked,

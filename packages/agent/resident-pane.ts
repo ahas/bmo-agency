@@ -8,7 +8,7 @@ import { closePane, standingWorkspace, type AgentHome } from "./herdr-run";
 import { aliveOnNode, checkoutShadow, placeNode, signalOnNode } from "./work-node";
 
 import { herdrCall } from "./herdr";
-import declaredTurn from "@agency/policy/resident-turn.toml";
+import declaredRun from "@agency/policy/resident-run.toml";
 
 import type { HarnessCommand, ResidentInterrupt } from "./harness";
 import { programFile, readProgram, type ResidentCommand, type ResidentProgram } from "./resident-program";
@@ -23,7 +23,7 @@ import type { HerdrAnswer } from "./herdr";
 // what it finds. The two talk through two files, and neither reaches into the other's process:
 //
 // - the program: the command to start, the command to start it again on once it has been started,
-//   and the identity the launcher compares before every turn;
+//   and the identity the launcher compares before every send;
 // - the running program: which identity is standing, its process, the head holding it and how many
 //   times that identity has been started.
 
@@ -37,7 +37,7 @@ export interface RunningProgram {
   loop: ProcessIdentity;
   starts: number;
   startedAt: number;
-  // The pane the program draws on, which is where a turn's words go.
+  // The pane the program draws on, which is where a send's words go.
   paneId?: string | null;
   // When the program was started lately, whatever its identity, which is what bounds how soon it is
   // started again.
@@ -209,7 +209,7 @@ export function replaceProgram(place: string, program: ResidentProgram, options:
 // Whether the program standing in the place has drawn itself since its loop started it: a status-line
 // call written at or after that moment, which Claude Code makes once its prompt footer is up. Until then
 // the pane can still read at rest from the program before it, and words put in reach no input box
-// (docs/agent-control.md, 「The order for putting in one turn」).
+// (docs/agent-control.md, 「The order for putting in one send」).
 export function programDrawn(place: string): boolean {
   const running = readRunning(place);
 
@@ -221,7 +221,7 @@ export function recordStarted(place: string, running: RunningProgram): void {
 }
 
 // A program the head could not start at all — its executable not on the PATH it was handed, or not
-// runnable. It is written into the place so the turn waiting on that program reads why as soon as it
+// runnable. It is written into the place so the send waiting on that program reads why as soon as it
 // happens, rather than waiting out its wait and a rebuild that would fail the same way (「Standing up
 // again」 in docs/agent-control.md).
 export interface StartFailure {
@@ -251,7 +251,7 @@ export function adoptSession(place: string, from: string, program: ResidentProgr
 }
 
 // The place torn down so it stands fresh: the program ended, its pane closed — the head and its loop
-// go with it — and its start history cleared, so the pane the next standing pass or turn makes starts
+// go with it — and its start history cleared, so the pane the next standing pass or send makes starts
 // it at once, on the command that resumes its session. At most once a minute per place; answers
 // whether it was done.
 async function rebuildPlace(options: {
@@ -283,11 +283,11 @@ async function rebuildPlace(options: {
   return true;
 }
 
-// The launcher's side, before every turn: the program the turn needs, standing. A place already
+// The launcher's side, before every send: the program the send needs, standing. A place already
 // running that program is left as it is. A different program is written and the one standing is
 // ended, which the loop answers by starting the new one in the same pane; a pane that is not there is
-// stood up. Then the turn waits for the program to be up, for its start failure to be written, or for
-// `check` to throw for a turn cancelled meanwhile, however long that takes. A program in a start loop
+// stood up. Then the send waits for the program to be up, for its start failure to be written, or for
+// `check` to throw for a send cancelled meanwhile, however long that takes. A program in a start loop
 // has its place rebuilt and is waited on once more; one still in a loop after that is not up.
 export async function standResident(options: {
   place: string;
@@ -297,7 +297,7 @@ export async function standResident(options: {
   line?: string;
   socket?: string;
   pollMs?: number;
-  // Asked on every look while the program is waited for; a turn cancelled meanwhile throws out of it.
+  // Asked on every look while the program is waited for; a send cancelled meanwhile throws out of it.
   check?: () => void | Promise<unknown>;
   alive?: (identity: ProcessIdentity) => boolean;
   end?: (pid: number) => void;
@@ -309,7 +309,7 @@ export async function standResident(options: {
   let program = options.program;
 
   // A program about to be written is handed its session token first, and a tool host that does not answer
-  // refuses the turn before anything is written. A place already holding this program keeps the token it
+  // refuses the send before anything is written. A place already holding this program keeps the token it
   // stands on.
   const standing = readProgram(options.place);
 
@@ -365,7 +365,7 @@ export async function standResident(options: {
   }
 }
 
-// A working turn of the place's program cut short by the surface's own interrupt: keys the program
+// A working send of the place's program cut short by the surface's own interrupt: keys the program
 // reads as an interruption, which leave its session usable, or — where no interrupt has been
 // measured — the program ended, which its loop answers by starting it again on the same session. An
 // ended program is waited on until its process is gone: until then the place still names it
@@ -391,5 +391,5 @@ export async function interruptProgram(
   (options.end ?? placeEnd(place))(running.pid);
 
   const ended = { pid: running.pid, birth: running.birth } as ProcessIdentity;
-  while (alive(ended)) await Bun.sleep(declaredTurn.end_poll_ms);
+  while (alive(ended)) await Bun.sleep(declaredRun.end_poll_ms);
 }

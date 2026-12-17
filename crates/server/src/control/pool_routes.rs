@@ -48,7 +48,7 @@ fn shown(value: impl serde::Serialize) -> Result<Value, Refused> {
   serde_json::to_value(value).map_err(Refused::failed)
 }
 
-/// The reason a role session's turn cut because its slot was given back ends with (docs/api.md, 「sessions」).
+/// The reason a role session's send cut because its slot was given back ends with (docs/api.md, 「sessions」).
 pub const RELEASED: &str = "released";
 
 /// The role session a request is bound to, where it is bound to one.
@@ -56,9 +56,9 @@ fn bound_session(request: &dispatch::Request) -> Option<String> {
   request.session.clone().filter(|session| request.child_id.as_ref() == Some(session))
 }
 
-/// The role sessions a given-back slot was bound to, set out to be ended: a turn running in one cut first and
+/// The role sessions a given-back slot was bound to, set out to be ended: a send running in one cut first and
 /// waited for, so nothing goes on running on a slot given back (docs/role-slots.md, 「The line」). The ending is
-/// carried on after the caller is answered, since a turn's end is its program's event and may be long in
+/// carried on after the caller is answered, since a send's end is its program's event and may be long in
 /// coming; the ids of the sessions set out to end.
 fn end_bound(
   backend: Option<crate::herdr_backend::Shared>,
@@ -73,8 +73,7 @@ fn end_bound(
 
   tokio::spawn(async move {
     for session in sessions {
-      if let Err(fault) =
-        backend.end_under_turns(&agent_session::SessionId(session.clone()), RELEASED).await
+      if let Err(fault) = backend.end_under_runs(&agent_session::SessionId(session.clone()), RELEASED).await
       {
         eprintln!("{owner}: its role session {session} was not ended: {}", fault.message);
       }
@@ -239,7 +238,7 @@ impl Route for SlotMove {
         let session = bound_session(&held).filter(|_| held.state == "active");
         let held = finish(call.store(), call.events(), &token, outcome, cancel).await.map_err(refused)?;
 
-        // The role session the lease was bound to ends with it, a turn running in it cut first; the
+        // The role session the lease was bound to ends with it, a send running in it cut first; the
         // ending is carried on after the answer.
         if held && let Some(session) = session {
           end_bound(call.sessions(), vec![session], &token);
@@ -479,10 +478,12 @@ impl Route for Slots {
         .filter(|request| request.state == "active")
         .map(|request| {
           let session = bound_session(request);
-          // A slot on a role session names the run its session's turn goes out as while one runs; a slot on
+          // A slot on a role session names the run its session's send goes out as while one runs; a slot on
           // anything else, the child it is bound to; a run name a binding named stands over either.
           let going = match (&session, &backend) {
-            (Some(session), Some(backend)) => backend.turn_run(&agent_session::SessionId(session.clone())),
+            (Some(session), Some(backend)) => {
+              backend.session_run(&agent_session::SessionId(session.clone()))
+            }
             (Some(_), None) => None,
             (None, _) => request.child_id.clone(),
           };

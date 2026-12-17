@@ -8,7 +8,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use agent_session::{Conversation, Scope, Sessions, Start, Turn, TurnContext};
+use agent_session::{Conversation, Scope, Send as SessionSend, SendContext, Sessions, Start};
 use chrono::{DateTime, Duration as Span, NaiveDateTime, Timelike};
 use policy::sleep::{SLEEP, Sleep};
 use sea_orm::{ConnectionTrait, QueryResult};
@@ -377,7 +377,7 @@ impl Nightly {
       .map_err(|why| why.detail)?
       .ok_or_else(|| format!("no supervisor named {agent} is held"))?;
     let order = supervisor.order();
-    // A supervisor's turn walks the logins its supply took, its owner's otherwise.
+    // A supervisor's send walks the logins its supply took, its owner's otherwise.
     let ask =
       road::Ask::of(road::Row::Supervisor(agent), "chat", &order).carrying(crate::supply::carrying(
         crate::supply::chosen_for(&self.ground.roots.data, agent).as_ref(),
@@ -405,10 +405,10 @@ impl Nightly {
       .map_err(|why| format!("the sleep's session did not start: {why:?}"))?;
     let ended = self
       .sessions
-      .send_turn(Turn {
+      .send(SessionSend {
         session: session.id.clone(),
         prompt: instruction.to_owned(),
-        context: TurnContext::default(),
+        context: SendContext::default(),
       })
       .await;
 
@@ -416,12 +416,12 @@ impl Nightly {
       eprintln!("sleep {agent}: its session did not end: {why:?}");
     }
 
-    let ended = ended.map_err(|why| format!("the sleep's turn did not go out: {why:?}"))?;
+    let ended = ended.map_err(|why| format!("the sleep's send did not go out: {why:?}"))?;
 
     ended
       .answer
       .filter(|answer| !answer.trim().is_empty())
-      .ok_or_else(|| ended.reason.unwrap_or_else(|| "the sleep's turn answered nothing".to_owned()))
+      .ok_or_else(|| ended.reason.unwrap_or_else(|| "the sleep's send answered nothing".to_owned()))
   }
 }
 

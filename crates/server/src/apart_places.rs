@@ -1,9 +1,9 @@
-//! The places a thrown-away session on a road whose program carries its own turns goes out in
+//! The places a thrown-away session on a road whose program carries its own sends goes out in
 //! (docs/api.md, 「sessions」): one place a session, named after it and marked as its own by a record in it,
 //! so it stands under no agent's row and no sweep of leftovers takes it down while the session stands; ended
 //! with the session, and every one the process before this one left ended as a server starts, since a
-//! thrown-away session does not outlive the process that started it, except one carrying a turn in flight
-//! that the server picks up, a job's among them, which stands until that turn's end is handed back and is
+//! thrown-away session does not outlive the process that started it, except one carrying a send in flight
+//! that the server picks up, a job's among them, which stands until that send's end is handed back and is
 //! ended then (docs/sessions.md, 「A restart hands the session over」).
 
 use std::path::Path;
@@ -23,7 +23,7 @@ use crate::watches::links;
 /// The record a thrown-away session's place keeps while the session stands, naming the session.
 pub const PLACE_RECORD: &str = "apart-place.json";
 
-/// The place a thrown-away session's turns go into, by the session's id: its agent and its number.
+/// The place a thrown-away session's sends go into, by the session's id: its agent and its number.
 pub fn place_name(session: &SessionId) -> String {
   let named: String = session
     .0
@@ -123,7 +123,7 @@ pub fn apart_places(data: &Path) -> Vec<String> {
     .collect()
 }
 
-/// A session's place made ready for its turns: its folder and the record that names it, with the account its run
+/// A session's place made ready for its sends: its folder and the record that names it, with the account its run
 /// is of where it is one's, whose record of a node places it (docs/person-nodes.md, 「Which node is a person's」).
 pub fn mark(ground: &Ground, name: &str, session: &SessionId, account: Option<&str>) -> Result<(), String> {
   let path = Place::of(&ground.roots.data, name).path;
@@ -174,8 +174,8 @@ pub async fn placed_now(ground: &Ground, name: &str) -> Result<Option<String>, R
 
 /// A session's place ended: its program released, the session token it carried taken back, its workspace
 /// closed in the herdr of the node it stands on, or of this machine, and its folder taken away, under its
-/// lock, taken once a turn still holding it ends however long that takes. The workspace lives as long as the
-/// session: no turn's end closes it.
+/// lock, taken once a send still holding it ends however long that takes. The workspace lives as long as the
+/// session: no send's end closes it.
 pub async fn end(ground: &Ground, name: &str) {
   let data = &ground.roots.data;
   let _held = match hold(agent_lock_path(data, name)).await {
@@ -202,13 +202,13 @@ pub async fn end(ground: &Ground, name: &str) {
 }
 
 /// The run a thrown-away place's hooks write for, as the place's run names it: a run in a pane of its own whose
-/// line holds its stops (docs/agent-control.md, 「What a resident turn reads」); none for a place naming none.
+/// line holds its stops (docs/agent-control.md, 「What a resident send reads」); none for a place naming none.
 pub fn run_of(data: &Path, name: &str) -> Option<String> {
   crate::door::place_run::read_run(&Place::of(data, name).path).and_then(|run| run.name)
 }
 
 /// Every thrown-away place whose hooks write for the run named, but the one named `beside`, ended: the run's
-/// turn has ended, and its end has been handed back.
+/// send has ended, and its end has been handed back.
 pub async fn end_run_places(ground: &Ground, run: &str, beside: &str) {
   for name in apart_places(&ground.roots.data) {
     if name != beside && run_of(&ground.roots.data, &name).as_deref() == Some(run) {
@@ -218,15 +218,15 @@ pub async fn end_run_places(ground: &Ground, run: &str, beside: &str) {
 }
 
 /// Every thrown-away session's place the process before this one left, ended as a server starts, after the
-/// turns it left in flight are picked up: how many. A place carrying a turn the pickup adopted stays, its
-/// session ending with that turn, and so does a place whose hooks write for such a turn's run. What each place
+/// sends it left in flight are picked up: how many. A place carrying a send the pickup adopted stays, its
+/// session ending with that send, and so does a place whose hooks write for such a send's run. What each place
 /// ended held is written to the log first — the program its record names, whether that process runs, and what
 /// its pane's head was last answered — since taking the place down takes that evidence with it.
 pub async fn sweep(ground: &Ground) -> usize {
-  let turns = crate::turn_pickup::in_flight(&ground.db).await.unwrap_or_default();
-  let carrying: Vec<String> = turns
+  let sends = crate::run_pickup::in_flight(&ground.db).await.unwrap_or_default();
+  let carrying: Vec<String> = sends
     .iter()
-    .map(|turn| crate::turn_pickup::place_name_of(&ground.roots.data, turn))
+    .map(|send| crate::run_pickup::place_name_of(&ground.roots.data, send))
     .collect();
   let mut ended = 0;
 
@@ -234,8 +234,8 @@ pub async fn sweep(ground: &Ground) -> usize {
     let found = crate::door::liveness::place_found(&Place::of(&ground.roots.data, &name));
     let run = run_of(&ground.roots.data, &name);
 
-    if carrying.contains(&name) || turns.iter().any(|turn| run.as_deref() == Some(turn.run.as_str())) {
-      println!("agency: thrown-away place {name} carries a turn picked up, kept until it ends: {found}");
+    if carrying.contains(&name) || sends.iter().any(|send| run.as_deref() == Some(send.run.as_str())) {
+      println!("agency: thrown-away place {name} carries a send picked up, kept until it ends: {found}");
       continue;
     }
 

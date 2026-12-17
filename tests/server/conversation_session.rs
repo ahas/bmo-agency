@@ -1,6 +1,6 @@
 //! A conversation the caller opened over the session contract (docs/api.md, 「Sessions」): started on the
 //! provider and model it names under a number of its own, its state those and its folder at the first
-//! generation, named in the list until it ends, refusing a fold, a work turn's parts and a provider this
+//! generation, named in the list until it ends, refusing a fold, a work send's parts and a provider this
 //! build does not carry, and gone once ended; and the provider and model it stands on switched by its
 //! change route, each left as it stands where the caller names only the other.
 
@@ -13,7 +13,7 @@ use agency_server::herdr_backend::{HerdrSessions, conversation_id, is_conversati
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
 use agent_session::{
-  Conversation, FaultKind, Resume, Scope, SessionId, Sessions, Start, Turn, TurnContext, WorkParts,
+  Conversation, FaultKind, Resume, Scope, Send, SendContext, SessionId, Sessions, Start, WorkParts,
 };
 
 use crate::support::rows::{repository, supervisor};
@@ -133,10 +133,10 @@ async fn a_conversation_stands_on_the_provider_and_model_it_names_and_switches_b
     "a conversation is compacted by its road, not by a fold route"
   );
 
-  let work = Turn {
+  let work = Send {
     session: first.id.clone(),
     prompt: "do the work".into(),
-    context: TurnContext {
+    context: SendContext {
       work: Some(WorkParts {
         accounts: Default::default(),
         provider: "claude-code".into(),
@@ -160,14 +160,14 @@ async fn a_conversation_stands_on_the_provider_and_model_it_names_and_switches_b
         hears_words: false,
         variables: Default::default(),
       }),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   };
 
   assert_eq!(
-    sessions.send_turn(work).await.unwrap_err().kind,
+    sessions.send(work).await.unwrap_err().kind,
     FaultKind::Refused,
-    "a conversation's turn carries no work parts"
+    "a conversation's send carries no work parts"
   );
 
   sessions.end(&first.id).await.unwrap();

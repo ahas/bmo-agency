@@ -108,7 +108,7 @@ impl Route for RoomMove {
     let _held = sessions.hold_rooms(from, to).await.map_err(|fault| match fault.kind {
       FaultKind::Busy => Refused::new(StatusCode::CONFLICT, fault.message)
         .with_code("conflict")
-        .with_recourse(None, Some("Ask again once the turn there has ended.".to_owned())),
+        .with_recourse(None, Some("Ask again once the send there has ended.".to_owned())),
       _ => Refused::new(StatusCode::SERVICE_UNAVAILABLE, fault.message),
     })?;
     let moved = crate::rooms::move_room(call.store(), from, to, &messages).await?;

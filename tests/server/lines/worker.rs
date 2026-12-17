@@ -527,7 +527,7 @@ async fn a_repository_run_opens_on_the_base_chosen_under_its_checkout_key() {
   supervisor(
     scratch.db(),
     "apart",
-    &[("session_scope", "room".into()), ("turn_shape", "pieces".into())],
+    &[("session_scope", "room".into()), ("prompt_shape", "pieces".into())],
   )
   .await;
   scratch

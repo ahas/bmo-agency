@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { codeRoot } from "@agency/support/roots";
-import { claudeCodeProvider, readClaudeResidentTurn, residentTurnsOwed } from "@agency/agent/claude-code";
+import { claudeCodeProvider, readClaudeResidentSend, residentSendsOwed } from "@agency/agent/claude-code";
 import { codexProvider, readCodexRollout } from "@agency/agent/codex";
 import { agentProviderNames } from "@agency/agent/harness";
 import { providerImplementations } from "@agency/agent/harnesses";
@@ -15,7 +15,7 @@ import { scratchDir } from "@agency/test-support/scratch";
 import type { HarnessRun, AgentProvider, ResidentSurface } from "@agency/agent/harness";
 
 // The program a provider keeps standing in an agent's pane (docs/agent-control.md, 「The interactive
-// surface a provider declares」): what each provider declares, how one of its turns is read back
+// surface a provider declares」): what each provider declares, how one of its sends is read back
 // out of what the program wrote, and the one question everything else asks — resident or host —
 // answered off the declaration and never off a name.
 
@@ -100,9 +100,9 @@ describe("command identity", () => {
 describe("Claude Code's resident program", () => {
   const surface = surfaceOf(claudeCodeProvider);
 
-  test("declares its door, its words mid-turn, its interrupt, fold and clear", () => {
+  test("declares its door, its words mid-send, its interrupt, fold and clear", () => {
     expect(surface.door).toBe("agent-prompt");
-    expect(surface.takesWordsMidTurn).toBe(true);
+    expect(surface.takesWordsMidSend).toBe(true);
     expect(surface.interrupt).toEqual({ keys: ["escape"] });
     expect(surface.fold).toBe("/compact");
     expect(surface.clear).toBe("/clear");
@@ -138,7 +138,7 @@ describe("Claude Code's resident program", () => {
   });
 
   // A login change is a command change: the program is started again on the new login between
-  // turns, never told to switch while it stands (「Stopping, falling back and standing up again」).
+  // sends, never told to switch while it stands (「Stopping, falling back and standing up again」).
   test("another login is a different program", async () => {
     const login = (id: string) => ({ id, name: id, credential: { kind: "directory", path: `/nonexistent-logins/${id}` } });
     const first = surface.identity(await surface.command(run({ account: login("first") })));
@@ -148,7 +148,7 @@ describe("Claude Code's resident program", () => {
   });
 });
 
-describe("a Claude Code resident turn", () => {
+describe("a Claude Code resident send", () => {
   const response = (id: string, text: string, usage: Record<string, number> = { input_tokens: 10, output_tokens: 5 }) => ({
     type: "assistant",
     sessionId: "s1",
@@ -169,8 +169,8 @@ describe("a Claude Code resident turn", () => {
   });
 
   test("is going until its end line and ended once it stands", () => {
-    const going = readClaudeResidentTurn({ lines: [{ type: "user" }, tool("a")] }, run());
-    const done = readClaudeResidentTurn({ lines: [{ type: "user" }, tool("a"), response("b", "answer"), end] }, run());
+    const going = readClaudeResidentSend({ lines: [{ type: "user" }, tool("a")] }, run());
+    const done = readClaudeResidentSend({ lines: [{ type: "user" }, tool("a"), response("b", "answer"), end] }, run());
 
     expect(going.state).toBe("working");
     expect(done.state).toBe("ended");
@@ -178,8 +178,8 @@ describe("a Claude Code resident turn", () => {
     expect(done.reply.spend[0]?.inputTokens).toBe(13);
   });
 
-  test("a word taken inside the turn leaves nothing queued", () => {
-    const reading = readClaudeResidentTurn(
+  test("a word taken inside the send leaves nothing queued", () => {
+    const reading = readClaudeResidentSend(
       {
         lines: [
           tool("a"),
@@ -197,15 +197,15 @@ describe("a Claude Code resident turn", () => {
     expect(reading.state).toBe("ended");
   });
 
-  test("a word pushed after the last tool call opens a turn of its own, and the round answers with the last", () => {
+  test("a word pushed after the last tool call opens a send of its own, and the round answers with the last", () => {
     const lines = [
       tool("a"),
       { type: "queue-operation", operation: "enqueue" },
       response("b", "first answer"),
       end,
     ];
-    const between = readClaudeResidentTurn({ lines }, run());
-    const after = readClaudeResidentTurn(
+    const between = readClaudeResidentSend({ lines }, run());
+    const after = readClaudeResidentSend(
       { lines: [...lines, { type: "queue-operation", operation: "dequeue" }, { type: "user", message: { content: "WORD-X" } }, response("c", "PINEAPPLE"), end] },
       run(),
     );
@@ -217,9 +217,9 @@ describe("a Claude Code resident turn", () => {
     expect(after.reply.text).toBe("PINEAPPLE");
   });
 
-  test("words that waited together are taken off together and open one turn between them", () => {
-    // The round of session 05a34aec as its record stands: a word taken inside the turn, two pushed
-    // after its last tool call, both taken off in one stretch before its end line, and one turn
+  test("words that waited together are taken off together and open one send between them", () => {
+    // The round of session 05a34aec as its record stands: a word taken inside the send, two pushed
+    // after its last tool call, both taken off in one stretch before its end line, and one send
     // answering both.
     const lines = [
       { type: "user", message: { content: "ROUND" } },
@@ -235,8 +235,8 @@ describe("a Claude Code resident turn", () => {
       { type: "system", subtype: "stop_hook_summary" },
       end,
     ];
-    const between = readClaudeResidentTurn({ lines }, run());
-    const after = readClaudeResidentTurn(
+    const between = readClaudeResidentSend({ lines }, run());
+    const after = readClaudeResidentSend(
       {
         lines: [
           ...lines,
@@ -259,7 +259,7 @@ describe("a Claude Code resident turn", () => {
 
   test("an answer written again whole after pushed words goes out once", () => {
     // The round of message -998954711 as its record stands: the owner's word pushed after the last
-    // tool call, the draft answer ending the first turn, the word taken off into a turn of its own
+    // tool call, the draft answer ending the first send, the word taken off into a send of its own
     // that ran two tools and wrote the whole reply again with the word taken in.
     const draft = "Not writing it yet.\n\n| gate | accuracy |\n|---|---|\n| people-search | 0.878 |";
     const rewritten = `${draft}\n\nThe audio for B-1000 sentence 2 is up again.`;
@@ -278,14 +278,14 @@ describe("a Claude Code resident turn", () => {
       { type: "system", subtype: "stop_hook_summary" },
       end,
     ];
-    const reading = readClaudeResidentTurn({ lines }, run());
+    const reading = readClaudeResidentSend({ lines }, run());
 
     expect(reading.state).toBe("ended");
     expect(reading.reply.text).toBe(rewritten);
     expect(reading.reply.text.split("Not writing it yet.").length).toBe(2);
   });
 
-  test("words taken off in stretches of their own owe a turn each", () => {
+  test("words taken off in stretches of their own owe a send each", () => {
     const lines = [
       tool("a"),
       { type: "queue-operation", operation: "enqueue" },
@@ -300,14 +300,14 @@ describe("a Claude Code resident turn", () => {
       { type: "user", message: { content: "WORD-Y" } },
     ];
 
-    expect(residentTurnsOwed(lines)).toEqual({ queued: 0, owed: 3 });
-    expect(readClaudeResidentTurn({ lines }, run()).state).toBe("working");
-    expect(readClaudeResidentTurn({ lines: [...lines, response("d", "three"), end] }, run()).state).toBe("ended");
+    expect(residentSendsOwed(lines)).toEqual({ queued: 0, owed: 3 });
+    expect(readClaudeResidentSend({ lines }, run()).state).toBe("working");
+    expect(readClaudeResidentSend({ lines: [...lines, response("d", "three"), end] }, run()).state).toBe("ended");
   });
 
-  // A word pushed after the turn had ended never waits on the queue: the program takes it straight as
-  // a prompt of its own, and the round owes the turn it opens.
-  test("a word taken straight as a prompt after the turn's end owes a turn of its own", () => {
+  // A word pushed after the send had ended never waits on the queue: the program takes it straight as
+  // a prompt of its own, and the round owes the send it opens.
+  test("a word taken straight as a prompt after the send's end owes a send of its own", () => {
     const lines = [
       { type: "user", message: { content: "ROUND" } },
       response("a", "first"),
@@ -316,10 +316,10 @@ describe("a Claude Code resident turn", () => {
       { type: "user", message: { content: "More for the answer you are making now: 2 new message(s)" } },
     ];
 
-    expect(residentTurnsOwed(lines)).toEqual({ queued: 0, owed: 2 });
-    expect(readClaudeResidentTurn({ lines }, run()).state).toBe("working");
+    expect(residentSendsOwed(lines)).toEqual({ queued: 0, owed: 2 });
+    expect(readClaudeResidentSend({ lines }, run()).state).toBe("working");
 
-    const ended = readClaudeResidentTurn({ lines: [...lines, response("b", "rewritten"), end] }, run());
+    const ended = readClaudeResidentSend({ lines: [...lines, response("b", "rewritten"), end] }, run());
 
     expect(ended.state).toBe("ended");
     expect(ended.reply.text).toBe("rewritten");
@@ -328,12 +328,12 @@ describe("a Claude Code resident turn", () => {
   test("words pulled back into the input leave nothing queued", () => {
     const lines = [tool("a"), { type: "queue-operation", operation: "enqueue" }, { type: "queue-operation", operation: "enqueue" }, { type: "queue-operation", operation: "popAll" }, response("b", "x"), end];
 
-    expect(residentTurnsOwed(lines)).toEqual({ queued: 0, owed: 1 });
-    expect(readClaudeResidentTurn({ lines }, run()).state).toBe("ended");
+    expect(residentSendsOwed(lines)).toEqual({ queued: 0, owed: 1 });
+    expect(readClaudeResidentSend({ lines }, run()).state).toBe("ended");
   });
 
-  test("an Escape is an interrupted turn, not an answer", () => {
-    const reading = readClaudeResidentTurn(
+  test("an Escape is an interrupted send, not an answer", () => {
+    const reading = readClaudeResidentSend(
       { lines: [tool("a"), { type: "user", message: { content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] } }] },
       run(),
     );
@@ -343,9 +343,9 @@ describe("a Claude Code resident turn", () => {
 
   test("the money is the running total's difference within one session and nothing across two", () => {
     const lines = [response("b", "x"), end];
-    const same = readClaudeResidentTurn({ lines, statusBefore: status("s1", 0.25), statusAfter: status("s1", 0.3) }, run());
-    const cleared = readClaudeResidentTurn({ lines, statusBefore: status("s1", 0.25), statusAfter: status("s2", 0.01) }, run());
-    const unread = readClaudeResidentTurn({ lines, statusAfter: status("s1", 0.3) }, run());
+    const same = readClaudeResidentSend({ lines, statusBefore: status("s1", 0.25), statusAfter: status("s1", 0.3) }, run());
+    const cleared = readClaudeResidentSend({ lines, statusBefore: status("s1", 0.25), statusAfter: status("s2", 0.01) }, run());
+    const unread = readClaudeResidentSend({ lines, statusAfter: status("s1", 0.3) }, run());
 
     expect(same.money).toBeCloseTo(0.05, 10);
     expect(same.reply.spend[0]?.cost).toBeCloseTo(0.05, 10);
@@ -353,10 +353,10 @@ describe("a Claude Code resident turn", () => {
     expect(unread.money).toBeNull();
   });
 
-  test("windows come from the reading after the turn, as fractions, and are absent before a request", () => {
+  test("windows come from the reading after the send, as fractions, and are absent before a request", () => {
     const limits = { five_hour: { used_percentage: 22, resets_at: 1789962600 }, seven_day: { used_percentage: 10, resets_at: 1790528400 } };
-    const read = readClaudeResidentTurn({ lines: [response("b", "x"), end], statusAfter: status("s1", 0.1, limits) }, run());
-    const none = readClaudeResidentTurn({ lines: [response("b", "x"), end], statusAfter: status("s1", 0.1) }, run());
+    const read = readClaudeResidentSend({ lines: [response("b", "x"), end], statusAfter: status("s1", 0.1, limits) }, run());
+    const none = readClaudeResidentSend({ lines: [response("b", "x"), end], statusAfter: status("s1", 0.1) }, run());
 
     expect(read.reply.sessionUsage).toEqual({ utilization: 0.22, resetsAt: 1789962600, weeklyUtilization: 0.1, weeklyResetsAt: 1790528400 });
     expect(read.reply.windows.map((window) => window.name)).toEqual(["five_hour", "seven_day"]);
@@ -368,7 +368,7 @@ describe("a Claude Code resident turn", () => {
 
   test("the program's own words in the answer's place are an error, not an answer", () => {
     const failed = { type: "assistant", isApiErrorMessage: true, message: { id: "e", model: "<synthetic>", content: [{ type: "text", text: "API Error: 529 Overloaded" }] } };
-    const reading = readClaudeResidentTurn({ lines: [failed, end] }, run());
+    const reading = readClaudeResidentSend({ lines: [failed, end] }, run());
 
     expect(reading.error).toBe("API Error: 529 Overloaded");
     expect(reading.reply.text).toBe("");

@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import { lastRequestTokensFromText } from "@agency/agent/cli-transcripts";
 
-// A turn that called tools has a result summing every request, so what a session holds is its last
+// A send that called tools has a result summing every request, so what a session holds is its last
 // request as the record keeps it; a zero count, as a stream's placeholder, is no request
 // (docs/own-llm.md, 「How requests go」).
 describe("what a session holds", () => {

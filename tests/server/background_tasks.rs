@@ -1,7 +1,7 @@
 //! One task of a supervisor's background work, stopped or read on its own (docs/api.md, 「background-work」;
 //! docs/agent-control.md, 「Background work on a line that carries it apart」): a shell's stop writes it stopped
 //! and ends its processes alone; a subagent's stop ends the program and every task it ran, and is refused while
-//! agency carries a turn there; what a task wrote is read back from the end of its file, a subagent's own record
+//! agency carries a send there; what a task wrote is read back from the end of its file, a subagent's own record
 //! rendered as lines.
 
 use std::os::unix::process::CommandExt;
@@ -185,9 +185,9 @@ async fn a_subagent_s_stop_ends_the_program_and_every_task_it_ran() {
 /// a stop that would end the program is refused while a run of its own the place names open, and writes nothing;
 /// a task no program runs is not found
 #[tokio::test]
-async fn a_program_s_end_is_refused_while_a_turn_is_carried() {
+async fn a_program_s_end_is_refused_while_a_send_is_carried() {
   let data = tempfile::tempdir().unwrap();
-  let agent = "carrying-a-turn";
+  let agent = "carrying-a-send";
   // The program is this test's own process, which no refused stop may end.
   let place =
     place_with(data.path(), agent, std::process::id() as i32, &[launched("asub", "subagent", 2_000)]);
@@ -196,7 +196,7 @@ async fn a_program_s_end_is_refused_while_a_turn_is_carried() {
 
   assert_eq!(
     stop_task(data.path(), "asub", None).await.unwrap_err(),
-    StopRefused::TurnWorking(agent.to_owned())
+    StopRefused::RunWorking(agent.to_owned())
   );
   assert!(stopped(&place).is_empty(), "a refused stop writes nothing");
   assert_eq!(stop_task(data.path(), "none", None).await.unwrap_err(), StopRefused::NotFound);

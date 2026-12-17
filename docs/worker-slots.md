@@ -128,7 +128,7 @@
 - **Nothing of the checkout is stood ahead of a job.** No head, no program and no place of the checkout's
   own is stood for it before it goes: a job launched at it runs in a place of its own (`docs/agent-control.md`,
   「Nothing of a role stands between runs」), and what carries over is the sessions kept under its path
-  (`docs/sessions.md`, 「A role's session」). A word said where no job runs is the one turn that stands a
+  (`docs/sessions.md`, 「A role's session」). A word said where no job runs is the one send that stands a
   program in the checkout's own place (`docs/agent-control.md`, 「Words said to a worker」).
 - **The worktree is made at the launch, before the job's prompt is composed and the run's program is
   stood, whenever a job lands on a slot whose folder is not there** — on whichever road the launch takes. The
@@ -191,8 +191,8 @@
   - Where nothing is written down, it is the branch the remote's own head names, and failing that
     `main`, then `master`.
 - **A job launched again stands in the same checkout.** Where a job's road stopped answering and the job goes
-  out again on it once it answers (`docs/cache-fallback.md`, 「The road judgement」), its turn goes out in the
-  same checkout: what the turn before left open there stays open, and the new turn is told it continues
+  out again on it once it answers (`docs/cache-fallback.md`, 「The road judgement」), its send goes out in the
+  same checkout: what the send before left open there stays open, and the new send is told it continues
   work already in the checkout.
 - **A verb run inside the worktree works on the worktree.** The job carries agency's
   environment, whose `BMO_SOURCE_DIR` names the base checkout, so every verb that reads or writes
@@ -236,7 +236,7 @@
   The console's item page shows it with the item's jobs, each saying whether it stands under review at its last
   stage (`GET /items/{itemId}/workspace`).
 - **The files two items at work change alike** in one repository are named per pair, with those `git merge-tree`
-  cannot merge (`GET /workspace-overlaps`). After every job turn each pair is told to the later item's orderer
+  cannot merge (`GET /workspace-overlaps`). After every job send each pair is told to the later item's orderer
   (`workspace-overlap`), once for each set of files it shares, so the orderer holds one back or has the later job
   rebase before its close.
 - **The clean takes an item's workspace down once no job of it is at work** (`POST /items/{itemId}/workspace/clean`,
@@ -268,7 +268,7 @@
      repository whose base stands on a work node, the base there.
 
   A support checkout not made yet is made first, as a launch makes it (「Names and places」).
-- **A launch takes its loans together or waits.** Before the job's first turn every repository its item
+- **A launch takes its loans together or waits.** Before the job's first send every repository its item
   names is lent in one pass. Where any of them has no checkout to give, every loan the pass took is given
   back and the job waits `starting`, its `heldFor` naming the repositories it waits for, told to its item's
   orderer once, with no clock, as a launch waits for its seat (`docs/role-slots.md`). It looks again
@@ -291,7 +291,7 @@
   tree reaches the consumer's; one joint check and one close then cover the change on both sides. A folder
   above such a link that was one link becomes a real folder of links; nothing is written through a link, so
   the base checkouts stay as they are.
-  - The links are settled from what the job holds at its launch, at each turn that takes its loans again and
+  - The links are settled from what the job holds at its launch, at each send that takes its loans again and
     at each borrowing, and set back to the base checkouts as a loan is given back, both on the lent checkout
     and on the job's own; a link an earlier job left goes at the next settling.
   - A checkout that stands in no job tree, a base checkout or one on a work node, keeps its siblings as they
@@ -300,7 +300,7 @@
     sibling resolving elsewhere, compiles the library again (bmo-testbed's `docs/deploy.md`, 「The Cargo build
     directory」).
 - **The job's prompt names them.** The prompt of a job holding loans opens, under its title, with every lent
-  repository, its checkout's path and its branch, in the words of `policy/job-prompt.toml`; a review turn
+  repository, its checkout's path and its branch, in the words of `policy/job-prompt.toml`; a review send
   that took loans again after a pause carries the same list ahead of its words (「Loans across a job's
   review」).
 - **How many:** one job holds at most `job_checkouts_most` checkouts (`policy/workers.toml`), its own among
@@ -322,12 +322,11 @@
 
   A checkout being given back still reads held, so nothing takes it half parked. A give-back cut short by a
   stop of agency is taken up again once `loan_return_seconds` (`policy/workers.toml`) have passed.
-- **A paused job takes its loans again** before its next turn, after its own checkout: every repository it
+- **A paused job takes its loans again** before its next send, after its own checkout: every repository it
   kept a loan of, chosen as a launch chooses, so a support worktree still on the job's branch is taken again
   where it is free and waited for where it is not.
-- **Every turn takes the loans the job kept, and only those:** the loans it holds and those given back as it
-  gave its checkout up. A loan let go at once, because its lending could not keep it, was never the job's, so a
-  turn launched again under review neither asks for it nor counts it against the bound.
+- **Every send takes the loans the job kept, and only those:** the loans it holds and those given back as it
+  gave its checkout up. A loan let go at once, because its lending could not keep it, was never the job's, so a send launched again under review neither asks for it nor counts it against the bound.
 
 ## An umbrella repository
 
@@ -342,7 +341,7 @@
   and the owner's documents there are read as files of that folder, and its cached prefix is the one row's.
   Its work is done in the checkouts lent to it, which stand below the folder.
 - **Nothing is made, cleared or taken away for its support checkouts** but their records, since the folder is the
-  umbrella's own. Each has its own name, so its turns and its workbench are its own.
+  umbrella's own. Each has its own name, so its sends and its workbench are its own.
 - **Its jobs share one dev server, the umbrella's own,** since they share one tree, its build output and the
   ports its command binds (「Dev servers」).
 - **It takes no node checkouts,** refused at the add and the change, and one umbrella row stands at a path,
@@ -458,7 +457,7 @@
   umbrella. A base passed over is brought up on a later pass.
 - **A base checkout fast-forwarded in place, or put back on main, is set up again,** as every checkout agency moves under its
   installs is (「Names and places」); a setup that fails is said on the error stream, and the move stands.
-- **When it runs:** as each job's turn ends, from what git on this machine already knows of the remote, since
+- **When it runs:** as each job's send ends, from what git on this machine already knows of the remote, since
   a close run here pushes from a checkout of the same repository and git records the remote's main as it
   pushes; and every ten minutes on a clock of its own, with the remote's main fetched first, which brings what
   was pushed from elsewhere, a node's checkout among it. Only on agency's own data root.

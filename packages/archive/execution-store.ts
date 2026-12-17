@@ -3,7 +3,7 @@
 
 import type { ArchiveSql } from "./archive-sql";
 
-export interface ResidentTurnRow {
+export interface ResidentSendRow {
   place: string;
   record: string;
   from: number;
@@ -13,7 +13,7 @@ export interface ResidentTurnRow {
 
 export interface ExecutionRecord {
   id: string;
-  // The agent the run is for: whose program a turn goes into, whose host a run is left in, or the agent a
+  // The agent the run is for: whose program a send goes into, whose host a run is left in, or the agent a
   // host carries a run for. A supervisor's removal takes every record naming it.
   agent?: string | null;
   parent: string | null;
@@ -33,11 +33,11 @@ export interface ExecutionRecord {
   // read off what happens to be on disk changes its answer the moment the other path writes a
   // file of its own.
   panePath?: boolean;
-  // Set on a turn of a resident program, which outlives the turn: the agent's place, the program's
-  // own record and the line it stood at when the turn went in, and the program's process at that
+  // Set on a send of a resident program, which outlives the send: the agent's place, the program's
+  // own record and the line it stood at when the send went in, and the program's process at that
   // moment. The row is closed on that record rather than on its pane going away, since the pane
   // stays.
-  resident?: ResidentTurnRow;
+  resident?: ResidentSendRow;
   attempt?: number;
   provider: string;
   line: string;

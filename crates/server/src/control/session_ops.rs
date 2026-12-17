@@ -6,7 +6,7 @@
   clippy::let_and_return,
   clippy::unnecessary_to_owned
 )]
-//! The session contract's ten operations as routes (docs/api.md, 「Sessions」): start, send a turn, push
+//! The session contract's ten operations as routes (docs/api.md, 「Sessions」): start, send into it, push
 //! words into it, read state, answer its question, read its output, interrupt, fold, end and list, each
 //! answered by the backend the server stands its places on. A fault is answered with its outcome code and
 //! an English sentence saying why.
@@ -15,12 +15,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_session::{
-  Answer, Apart, Aside, Conversation, Fault, FaultKind, GateAsk, JobMark, RoomBlock, Scope, Session,
-  SessionId, Sessions, Start, State, Turn, TurnContext, WorkParts,
+  Answer, Apart, Aside, Conversation, Fault, FaultKind, GateAsk, JobMark, RoomBlock, Scope, Send,
+  SendContext, Session, SessionId, Sessions, Start, State, WorkParts,
 };
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use bmo_agency_client::TurnGoing;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -31,7 +30,7 @@ use crate::lines::runner;
 use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::worker_run;
 use crate::places::{AgentRow, Ground};
-use crate::turn_keys::{Claim, KeptEnd, Settled, Waiting};
+use crate::send_keys::{Claim, KeptEnd, Settled, Waiting};
 use crate::worker_session::held as held_session;
 use crate::worker_session::held::SessionRun;
 use crate::worker_session::records;
@@ -45,8 +44,9 @@ pub fn backend(call: &Call) -> Result<Shared, Refused> {
 // A fault as its route answers it: the status its kind stands for, its outcome code and why.
 fn faulted(fault: Fault) -> Response {
   let status = match fault.kind {
-    FaultKind::Unknown | FaultKind::UnknownTurn => StatusCode::NOT_FOUND,
-    FaultKind::Busy => StatusCode::CONFLICT,
+    FaultKind::Unknown => StatusCode::NOT_FOUND,
+    FaultKind::NoRun | FaultKind::Busy => StatusCode::CONFLICT,
+    FaultKind::RunEnded => StatusCode::GONE,
     FaultKind::Unreachable => StatusCode::SERVICE_UNAVAILABLE,
     FaultKind::Refused => StatusCode::UNPROCESSABLE_ENTITY,
   };
@@ -54,7 +54,7 @@ fn faulted(fault: Fault) -> Response {
   answer(status, json!({ "code": fault.kind.code(), "error": fault.message }))
 }
 
-// A turn's context as a body names it, every part optional (docs/api.md, 「Sessions」).
+// A send's context as a body names it, every part optional (docs/api.md, 「Sessions」).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ContextRead {
@@ -107,7 +107,7 @@ struct RoomRead {
   mark: String,
 }
 
-/// What a role's session's turn names of its own (docs/api.md, 「sessions」), every part optional: the run's
+/// What a role's session's send names of its own (docs/api.md, 「sessions」), every part optional: the run's
 /// name and title, the room its lines stand under, its unit and user, which session it goes on, whether words
 /// pushed into it reach it, and its variables. The road, the effort and the folder are the session's, and a
 /// body naming a road field is refused (`work_asked`).
@@ -132,25 +132,25 @@ pub struct WorkAsk {
   pub variables: Option<std::collections::BTreeMap<String, String>>,
   /// The supervisor the run works for, whose own variables its program holds beside the data root's, so it acts
   /// as that supervisor's account (docs/agent-ownership.md, 「What the supervisor's row carries」). Named by a
-  /// caller holding the control token alone (`SessionTurn`).
+  /// caller holding the control token alone (`SessionSend`).
   #[serde(default)]
   pub orderer: Option<String>,
 }
 
-/// The road fields a turn's body may not name: a turn's road is its session's (docs/api.md, 「sessions」).
+/// The road fields a send's body may not name: a send's road is its session's (docs/api.md, 「sessions」).
 pub const ROAD_FIELDS: [&str; 5] = ["provider", "model", "mapping", "workKey", "tier"];
 
-/// The parts of its own a turn's body names, or why they do not read: a body naming a road field is refused.
+/// The parts of its own a send's body names, or why they do not read: a body naming a road field is refused.
 pub fn work_asked(body: &Value) -> Result<WorkAsk, Refused> {
   if let Some(field) = ROAD_FIELDS.iter().find(|field| body.get(**field).is_some()) {
-    return Err(bad(format!("a turn's road is its session's: a turn names no {field}")));
+    return Err(bad(format!("a send's road is its session's: a send names no {field}")));
   }
 
   let asked: WorkAsk = serde_json::from_value(body.clone()).map_err(|why| {
-    Refused::new(StatusCode::BAD_REQUEST, format!("the turn's own parts do not read: {why}"))
+    Refused::new(StatusCode::BAD_REQUEST, format!("the send's own parts do not read: {why}"))
   })?;
 
-  // The session a turn names is named outright, as the start's `continues` is: one naming nothing is refused.
+  // The session a send names is named outright, as the start's `continues` is: one naming nothing is refused.
   if let Some(agent_session::Resume::Session { id }) = &asked.resume
     && id.trim().is_empty()
   {
@@ -160,7 +160,7 @@ pub fn work_asked(body: &Value) -> Result<WorkAsk, Refused> {
   Ok(asked)
 }
 
-// The accounts a role's session's turn walks: those of its agent's roads on the session's provider and model, or
+// The accounts a role's session's send walks: those of its agent's roads on the session's provider and model, or
 // of the asking supervisor's where the agent holds no road there and a supervisor asked its slot.
 async fn walked_for(db: &sea_orm::DatabaseConnection, agent: &str, apart: &Apart) -> Vec<String> {
   if let Ok(Some(held)) = crate::role_agents::named(db, agent).await {
@@ -180,9 +180,9 @@ async fn walked_for(db: &sea_orm::DatabaseConnection, agent: &str, apart: &Apart
   }
 }
 
-/// The work parts a role's session's turn goes out with: the session's provider, model, effort and folder, the
+/// The work parts a role's session's send goes out with: the session's provider, model, effort and folder, the
 /// answer ceiling its role's entry for that provider names — the asking supervisor's where the role follows
-/// it — and what the turn names of its own, a run name and a title given where it names none.
+/// it — and what the send names of its own, a run name and a title given where it names none.
 pub async fn work_of(
   db: &sea_orm::DatabaseConnection,
   data_root: &std::path::Path,
@@ -242,8 +242,8 @@ pub async fn work_of(
     unit: asked.unit,
     user: asked.user,
     work_key: role,
-    // A run stands to be spoken to: its turn hears words pushed into it where its provider takes them,
-    // and a caller that wants none says so (docs/agent-control.md, 「Words that arrive while a turn is
+    // A run stands to be spoken to: its send hears words pushed into it where its provider takes them,
+    // and a caller that wants none says so (docs/agent-control.md, 「Words that arrive while a send is
     // working」).
     hears_words: asked.hears_words.unwrap_or(true),
     variables,
@@ -251,23 +251,23 @@ pub async fn work_of(
   })
 }
 
-/// The turn's context a body names, or why it does not read as one. A role's session's work parts are no part
-/// of it: they are the session's, laid on the turn as it is sent (`work_of`).
-pub fn context_read(body: &Value) -> Result<TurnContext, Refused> {
+/// The send's context a body names, or why it does not read as one. A role's session's work parts are no part
+/// of it: they are the session's, laid on the send as it is sent (`work_of`).
+pub fn context_read(body: &Value) -> Result<SendContext, Refused> {
   let read: ContextRead = serde_json::from_value(body.clone()).map_err(|why| {
-    Refused::new(StatusCode::BAD_REQUEST, format!("the turn's context does not read: {why}"))
+    Refused::new(StatusCode::BAD_REQUEST, format!("the send's context does not read: {why}"))
   })?;
   let work = None;
   let named =
     |value: Option<String>| value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
 
-  // A key names its turn for a caller to re-attach by, so one that names nothing is refused (docs/api.md,
+  // A key names its send for a caller to re-attach by, so one that names nothing is refused (docs/api.md,
   // 「sessions」).
   if read.key.as_deref().is_some_and(|key| key.trim().is_empty()) {
     return Err(bad("key, when named, is a text that is not empty").with_field("key"));
   }
 
-  Ok(TurnContext {
+  Ok(SendContext {
     key: named(read.key),
     files: read.files,
     room: read.room.map(|room| RoomBlock {
@@ -333,14 +333,6 @@ pub fn state_value(state: &State) -> Value {
     "question": state.question,
     "continues": state.continues,
   })
-}
-
-// The turn a path names, or why it names none.
-fn turn_asked(call: &Call) -> Result<i64, Refused> {
-  call
-    .param("turnId")
-    .and_then(|id| id.trim().parse::<i64>().ok())
-    .ok_or_else(|| bad("turnId (a whole number) is required"))
 }
 
 /// The scope a start's body names, or why it does not read as one.
@@ -490,7 +482,7 @@ fn retired(id: &str) -> Fault {
   Fault::new(FaultKind::Unknown, format!("{id} is no session: {WORKER_RETIRED}"))
 }
 
-/// The provider a conversation's turns go out on where its start names none.
+/// The provider a conversation's sends go out on where its start names none.
 const CONVERSATION_PROVIDER: &str = "claude-code";
 
 /// The labels keys agency writes into a record itself, which a start's labels may not name.
@@ -499,7 +491,7 @@ const OWN_LABELS: [&str; 9] =
 
 // What a thrown-away session's start names of a runner line whose instructions its caller hands in whole:
 // the line, the instructions, the labels its record carries and the capabilities that record keeps; and the
-// program's own session its turns continue, with the words a turn goes out with where that one cannot be
+// program's own session its sends continue, with the words a send goes out with where that one cannot be
 // resumed. Instructions with no line, a line that is no runner's, labels that are no object or name a key
 // agency writes itself, capabilities that are no list of names, a session or words that are no text, and words
 // with no session to stand in for are refused.
@@ -547,7 +539,7 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
     Some(_) => return Err(bad("toolsAllowed is a list of capability names")),
   };
 
-  // The session the caller names for its turns to continue (docs/sessions.md, 「A role's session」).
+  // The session the caller names for its sends to continue (docs/sessions.md, 「A role's session」).
   let named = |field: &str| match body.get(field) {
     None | Some(Value::Null) => Ok(None),
     Some(Value::String(text)) if !text.trim().is_empty() => Ok(Some(text.clone())),
@@ -581,7 +573,7 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
     labels,
     tools_allowed,
     // The demands of the caller's own a registration whose engine the arbiter stands runs on: one granted to
-    // stand on, or the run's demand each turn's own is asked within (docs/own-llm.md, 「An engine the arbiter
+    // stand on, or the run's demand each send's own is asked within (docs/own-llm.md, 「An engine the arbiter
     // stands」).
     demand: demand(body, "demandId")?,
     within: demand(body, "within")?,
@@ -596,7 +588,7 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
   })
 }
 
-// The parts of its road a role's start resolved for its turns, where it names them: `answerTokens`, `thinking`,
+// The parts of its road a role's start resolved for its sends, where it names them: `answerTokens`, `thinking`,
 // `thinkingBudget` and `accounts`, each optional within (docs/api.md, 「sessions」).
 fn road_asked(body: &Value) -> Result<Option<agent_session::RoadParts>, Refused> {
   #[derive(Deserialize)]
@@ -672,10 +664,10 @@ fn agent_named<'a>(body: &'a Value) -> Result<&'a str, Refused> {
     .ok_or_else(|| bad("agentName (a string) is required"))
 }
 
-/// A session as the boundary answers it: the state its backend holds, the turn it carries and what its start named.
+/// A session as the boundary answers it: the state its backend holds, the send it carries and what its start named.
 fn member(backend: &Shared, session: &Session, state: Option<&State>, body: &Value) -> Value {
   let scope = &session.scope;
-  let going = backend.turn_going(&session.id).map(|(turn_id, run)| TurnGoing { turn_id, run });
+  let going = backend.run_going(&session.id);
   json!({
     "id": session.id.0,
     "agentName": session.agent,
@@ -691,7 +683,7 @@ fn member(backend: &Shared, session: &Session, state: Option<&State>, body: &Val
     "context": state
       .and_then(|state| state.context)
       .map(|context| json!({ "carried": context.carried, "window": context.window })),
-    "turnGoing": going,
+    "runGoing": going,
   })
 }
 
@@ -716,13 +708,13 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
   member["role"] = json!(role.map(|held| held.name));
   let conversational = matches!(member["scope"].as_str(), Some("agent" | "room"));
 
-  // A room's or an agent's session on a program that carries its own turns compacts itself at that share.
+  // A room's or an agent's session on a program that carries its own sends compacts itself at that share.
   member["foldsItself"] = json!(conversational && crate::chat_stand_in::inbox_declared(&provider));
-  // A room's or an agent's session opened without the handoff it was owed says so until a turn has answered on it
+  // A room's or an agent's session opened without the handoff it was owed says so until a send has answered on it
   // (docs/sessions.md, 「A restart hands the session over」).
   member["handoffLost"] = json!(
     conversational
-      && crate::supervisor_turn::replacement::lost(db, member["id"].as_str().unwrap_or_default()).await?
+      && crate::supervisor_run::replacement::lost(db, member["id"].as_str().unwrap_or_default()).await?
   );
 
   Ok(member)
@@ -844,7 +836,7 @@ fn composed_asked(body: &Value) -> Result<bool, Refused> {
   }
 }
 
-// The effort a composed start names for its turns.
+// The effort a composed start names for its sends.
 fn effort_asked(body: &Value) -> Result<Option<String>, Refused> {
   match body.get("effort") {
     None | Some(Value::Null) => Ok(None),
@@ -906,7 +898,7 @@ pub async fn on_slot(
     }
   }
 
-  // The turns stand on the demand the slot's lease holds, so a run holds one card however many turns it takes.
+  // The sends stand on the demand the slot's lease holds, so a run holds one card however many sends it takes.
   if apart.demand.is_none()
     && let Some((demand, _)) = crate::cards::of_lease(db, &token).await.map_err(Refused::from)?
   {
@@ -1159,7 +1151,7 @@ async fn asker_named(
     Some(Value::String(name)) if !name.trim().is_empty() => {
       crate::asker::Asker::named(db, name.trim()).await.map(Some)
     }
-    Some(_) => Err(bad("askedBy names the supervisor whose turn asked the run, a text that is not empty")),
+    Some(_) => Err(bad("askedBy names the supervisor whose send asked the run, a text that is not empty")),
   }
 }
 
@@ -1204,27 +1196,29 @@ pub async fn line_not_carried(
 /// Work a route answers with, carried to its end on a task of its own: a caller that lets go of the
 /// request, or goes down while it waits, drops only its wait, never the work (docs/api.md, 「sessions」).
 /// A panic in the work is the route's as it would have been.
-pub async fn carried<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> T {
+pub async fn carried<T: std::marker::Send + 'static>(
+  work: impl Future<Output = T> + std::marker::Send + 'static,
+) -> T {
   match tokio::spawn(work).await {
     Ok(done) => done,
     Err(failed) => std::panic::resume_unwind(failed.into_panic()),
   }
 }
 
-/// One turn sent into a session and carried until it ends, whether or not its sender still waits. A send
-/// naming a key attaches to the turn standing under it, or is answered with its end as kept; one cut by the
+/// One send into a session and carried until it ends, whether or not its sender still waits. A send
+/// naming a key attaches to the send standing under it, or is answered with its end as kept; one cut by the
 /// server's drain is answered so its caller sends again under the same key once the server stands
 /// (docs/api.md, 「sessions」).
-pub struct SessionTurn;
+pub struct SessionSend;
 
-impl Route for SessionTurn {
+impl Route for SessionSend {
   const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/sessions/{sessionId}/turns";
+  const PATH: &'static str = "/sessions/{sessionId}/messages";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let session = call.param("sessionId").unwrap_or_default().to_owned();
-    let mut turn = Turn {
+    let mut send = Send {
       session: SessionId(session.clone()),
       prompt: text(&body, "prompt")?.to_owned(),
       context: context_read(&body)?,
@@ -1236,32 +1230,30 @@ impl Route for SessionTurn {
     if asked.orderer.is_some() && !matches!(call.bearer(), super::Bearer::Control) {
       return Err(Refused::new(
         StatusCode::FORBIDDEN,
-        "a turn is run for a supervisor by the control token's holder alone",
+        "a send is run for a supervisor by the control token's holder alone",
       ));
     }
 
     let sessions = backend(&call)?;
     let ground = call.shared_ground();
-    let prompt = text(&body, "prompt")?.to_owned();
-    let context = body.get("context").cloned().unwrap_or_else(|| json!({}));
-    let key = turn.context.key.clone();
+    let key = send.context.key.clone();
 
-    // A repeat of a keyed send is answered by the turn standing under its key, or its end as kept, before
-    // anything of the session is asked: the session of a turn picked up at the start ends with that turn.
+    // A repeat of a keyed send is answered by the send standing under its key, or its end as kept, before
+    // anything of the session is asked: the session of a send picked up at the start ends with that send.
     let fresh = match &key {
-      Some(key) => match ground.turn_keys.claim(&ground.db, &session, key).await {
-        Claim::Kept(end) => return Ok(answer(StatusCode::CREATED, end.answer(&prompt, context))),
-        Claim::Standing(waiting) => return Ok(waited(&ground, Some(key), waiting, &prompt, context).await),
+      Some(key) => match ground.send_keys.claim(&ground.db, &session, key).await {
+        Claim::Kept(end) => return Ok(answer(StatusCode::CREATED, end.answer())),
+        Claim::Standing(waiting) => return Ok(waited(&ground, Some(key), waiting).await),
         Claim::New(waiting) => Some(waiting),
       },
       None => None,
     };
 
-    // A role's session lays its own road on the turn; there is no worker scope to send one to.
-    let scoped = match sessions.held_scope(&turn.session).await {
+    // A role's session lays its own road on the send; there is no worker scope to send one to.
+    let scoped = match sessions.held_scope(&send.session).await {
       Ok((_, Scope::Worker)) => Err(retired(&session)),
-      Ok((agent, Scope::Apart(apart))) if turn.context.gate.is_none() => {
-        turn.context.work =
+      Ok((agent, Scope::Apart(apart))) if send.context.gate.is_none() => {
+        send.context.work =
           Some(work_of(call.store(), &call.ground().roots.data, &agent, &apart, asked).await?);
         Ok(())
       }
@@ -1270,14 +1262,14 @@ impl Route for SessionTurn {
 
     if let Err(fault) = scoped {
       if let Some(key) = &key {
-        ground.turn_keys.settle(&session, key, Settled::Refused(fault.clone()));
+        ground.send_keys.settle(&session, key, Settled::Refused(fault.clone()));
       }
 
       return Ok(faulted(fault));
     }
 
-    // The turn is carried on a task of its own, so a sender that goes away, or the server's drain, drops only
-    // the wait; a keyed turn's end reaches every caller waiting on its key.
+    // The send is carried on a task of its own, so a sender that goes away, or the server's drain, drops only
+    // the wait; a keyed send's end reaches every caller waiting on its key.
     let sent = {
       let ground = ground.clone();
       let (session, key) = (session.clone(), key.clone());
@@ -1289,7 +1281,7 @@ impl Route for SessionTurn {
           key,
           fault: None,
         });
-        let sent = sessions.send_turn(turn).await;
+        let sent = sessions.send(send).await;
 
         if let (Some(mut unsettled), Err(fault)) = (unsettled, &sent) {
           unsettled.fault = Some(fault.clone());
@@ -1300,13 +1292,11 @@ impl Route for SessionTurn {
     };
 
     Ok(match fresh {
-      Some(waiting) => waited(&ground, key.as_deref(), waiting, &prompt, context).await,
+      Some(waiting) => waited(&ground, key.as_deref(), waiting).await,
       None => {
         tokio::select! {
           ended = sent => match ended {
-            Ok(Ok(end)) => {
-              answer(StatusCode::CREATED, KeptEnd::of(&session, "", &end).answer(&prompt, context))
-            }
+            Ok(Ok(end)) => answer(StatusCode::CREATED, KeptEnd::of(&session, "", &end).answer()),
             Ok(Err(fault)) => faulted(fault),
             Err(failed) => std::panic::resume_unwind(failed.into_panic()),
           },
@@ -1317,8 +1307,8 @@ impl Route for SessionTurn {
   }
 }
 
-// A keyed send's key while its turn is carried: the turn's own end settles it as it is handed back, and what
-// is left unsettled once the send is over — a refusal before the turn began, or the send's task failing — is
+// A keyed send's key while its send is carried: the send's own end settles it as it is handed back, and what
+// is left unsettled once the send is over — a refusal before the send began, or the send's task failing — is
 // settled with that, so no caller waits on the key for ever.
 struct Unsettled {
   ground: Arc<Ground>,
@@ -1331,42 +1321,36 @@ impl Drop for Unsettled {
   fn drop(&mut self) {
     let fault = self.fault.take().unwrap_or_else(|| Fault {
       kind: FaultKind::Refused,
-      message: format!("{}: the turn's send failed before it ended", self.session),
+      message: format!("{}: the send failed before it ended", self.session),
     });
 
-    // A turn whose end was handed back holds its key no longer, so this settles nothing there.
-    self.ground.turn_keys.settle(&self.session, &self.key, Settled::Refused(fault));
+    // A send whose end was handed back holds its key no longer, so this settles nothing there.
+    self.ground.send_keys.settle(&self.session, &self.key, Settled::Refused(fault));
   }
 }
 
-// A keyed turn waited on until it settles, answered as its send is; or the server's drain, answered so the
+// A keyed send waited on until it settles, answered as its send is; or the server's drain, answered so the
 // caller sends again under the key.
-async fn waited(
-  ground: &Ground,
-  key: Option<&str>,
-  waiting: Waiting,
-  prompt: &str,
-  context: Value,
-) -> Response {
+async fn waited(ground: &Ground, key: Option<&str>, waiting: Waiting) -> Response {
   tokio::select! {
     settled = waiting.settled() => match settled {
-      Some(Settled::Ended(end)) => answer(StatusCode::CREATED, end.answer(prompt, context)),
+      Some(Settled::Ended(end)) => answer(StatusCode::CREATED, end.answer()),
       Some(Settled::Refused(fault)) => faulted(fault),
-      // Let go of with no end only as the process goes: the turn stays kept in flight for the next server.
+      // Let go of with no end only as the process goes: the send stays kept in flight for the next server.
       None => stopping(key),
     },
     () = ground.drain.begun() => stopping(key),
   }
 }
 
-// A send's wait cut by the server's drain: the turn goes on, and the caller sends again under its key.
+// A send's wait cut by the server's drain: the send goes on, and the caller asks again under its key.
 fn stopping(key: Option<&str>) -> Response {
   let retry = crate::drain::retry_after();
   let mut answered = answer(
     StatusCode::SERVICE_UNAVAILABLE,
     json!({
       "code": crate::drain::STOPPING,
-      "error": "agency is stopping; the turn goes on, and its send asked again with the same key attaches to it",
+      "error": "agency is stopping; the send goes on, and a repeat with the same key attaches to it",
       "key": key,
     }),
   );
@@ -1378,32 +1362,31 @@ fn stopping(key: Option<&str>) -> Response {
   answered
 }
 
-crate::moved!(SessionTurn);
+crate::moved!(SessionSend);
 
-/// Words pushed into the turn a session is working, answered with what became of them.
-pub struct SessionPush;
+/// Words pushed into the run a session is working, answered with what became of them.
+pub struct SessionWords;
 
-impl Route for SessionPush {
+impl Route for SessionWords {
   const METHOD: Method = Method::POST;
-  const PATH: &'static str = "/sessions/{sessionId}/turns/{turnId}/inputs";
+  const PATH: &'static str = "/sessions/{sessionId}/words";
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
-    let turn = turn_asked(&call)?;
     let words = text(&body, "words")?.to_owned();
     let files = files_named(&body)?;
 
-    Ok(match backend(&call)?.push(&session, turn, &words, &files).await {
+    Ok(match backend(&call)?.push(&session, &words, &files).await {
       Ok(said) => answer(StatusCode::CREATED, json!({ "words": words, "said": said_word(said) })),
       Err(fault) => faulted(fault),
     })
   }
 }
 
-crate::moved!(SessionPush);
+crate::moved!(SessionWords);
 
-// The files pushed words hand over, as a turn's context names them (docs/api.md, 「sessions」): none where the body
+// The files pushed words hand over, as a send's context names them (docs/api.md, 「sessions」): none where the body
 // names none.
 fn files_named(body: &Value) -> Result<Vec<String>, Refused> {
   match body.get("files") {
@@ -1421,7 +1404,7 @@ fn said_word(said: Aside) -> &'static str {
   }
 }
 
-/// A session's state, by its id; a worker's names what its next turn on the model named would continue.
+/// A session's state, by its id; a worker's names what its next send on the model named would continue.
 pub struct SessionState;
 
 impl Route for SessionState {
@@ -1436,7 +1419,7 @@ impl Route for SessionState {
     let (agent, scope) = match backend.held_scope(&session).await {
       Ok((_, Scope::Worker)) => return Ok(faulted(retired(&id))),
       Ok(held) => held,
-      // A thrown-away session carrying a picked-up turn stands until that turn ends, and its state is read
+      // A thrown-away session carrying a picked-up send stands until that send ends, and its state is read
       // by id meanwhile (docs/sessions.md, 「A restart hands the session over」).
       Err(fault) => match backend.carried_scope(&session) {
         Some((agent, apart)) => (agent, Scope::Apart(apart)),
@@ -1591,7 +1574,7 @@ impl Route for SessionHandover {
       && model.is_none()
       && body.get("holder").is_some()
     {
-      // The job whose turn last answered on it writes its handoff before the session goes (docs/sessions.md,
+      // The job whose send last answered on it writes its handoff before the session goes (docs/sessions.md,
       // 「The handoff a job's session leaves」).
       if !call.ground().hooks.ask::<crate::job_listener::SessionHandedOver>(id.clone()).await {
         return Err(
@@ -1654,7 +1637,7 @@ fn with_holder(member: Value, holder: Option<String>, reason: Option<String>) ->
 
 crate::moved!(SessionHandover);
 
-/// The answer a body gives the question a session's turn stands on, or why it does not read as one.
+/// The answer a body gives the question a session's run stands on, or why it does not read as one.
 pub fn answer_read(body: &Value) -> Result<Answer, Refused> {
   let given = body.get("answer").ok_or_else(|| bad("answer is required"))?;
 
@@ -1662,7 +1645,7 @@ pub fn answer_read(body: &Value) -> Result<Answer, Refused> {
     .map_err(|why| bad(format!("answer.kind is allow, leave or refuse, with words for a refusal: {why}")))
 }
 
-/// The caller's answer to the question a session's turn stands on.
+/// The caller's answer to the question a session's run stands on.
 pub struct SessionAnswer;
 
 impl Route for SessionAnswer {
@@ -1701,37 +1684,18 @@ impl Route for SessionAnswer {
 
 crate::moved!(SessionAnswer);
 
-/// What a session's turn now going, or its last one, has written so far.
+/// What a session's run going now, or its last one, has written so far.
 pub struct SessionOutput;
 
 impl Route for SessionOutput {
   const METHOD: Method = Method::GET;
-  const PATH: &'static str = "/sessions/{sessionId}/turns/{turnId}";
+  const PATH: &'static str = "/sessions/{sessionId}/output";
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
-    let turn = turn_asked(&call)?;
 
-    Ok(match backend(&call)?.output(&session, Some(turn)).await {
-      Ok(output) => answer(
-        StatusCode::OK,
-        json!({
-          "id": output.turn,
-          "sessionId": session.0,
-          "prompt": "",
-          "context": {},
-          "state": if output.running { "running" } else { "ended" },
-          "delivery": Value::Null,
-          "outcome": Value::Null,
-          "ending": Value::Null,
-          "reason": Value::Null,
-          "answer": Value::Null,
-          "answers": [],
-          "end": Value::Null,
-          "text": [output.text],
-          "waiting": output.waiting,
-        }),
-      ),
+    Ok(match backend(&call)?.output(&session).await {
+      Ok(output) => answer(StatusCode::OK, json!(output)),
       Err(fault) => faulted(fault),
     })
   }
@@ -1739,7 +1703,7 @@ impl Route for SessionOutput {
 
 crate::moved!(SessionOutput);
 
-/// Whether a turn has ended, asked with `ended` every `look` until it has or `bound` has passed.
+/// Whether a send has ended, asked with `ended` every `look` until it has or `bound` has passed.
 pub async fn ended_within<Look, Looking>(mut ended: Look, bound: Duration, look: Duration) -> bool
 where
   Look: FnMut() -> Looking,
@@ -1762,12 +1726,12 @@ where
   }
 }
 
-/// The interrupt's answer (docs/api.md, 「sessions」): a turn that ended answered stopped, one still going
+/// The interrupt's answer (docs/api.md, 「sessions」): a run that ended answered stopped, one still going
 /// answered `202` running, with what it waits for, since the stop stands over it and its end comes as
-/// `turn.ended`.
+/// `session.changed`.
 pub fn interrupted(
   session: &SessionId,
-  turn: i64,
+  run: &str,
   ended: bool,
   waiting: Option<&agent_session::Waiting>,
 ) -> (StatusCode, Value) {
@@ -1785,60 +1749,47 @@ pub fn interrupted(
   (
     status,
     json!({
-      "id": turn,
+      "run": run,
       "sessionId": session.0,
-      "prompt": "",
-      "context": {},
       "state": state,
-      "delivery": Value::Null,
+      "waiting": waiting,
       "outcome": outcome,
       "ending": outcome,
-      "reason": Value::Null,
-      "answer": Value::Null,
-      "answers": [],
-      "end": Value::Null,
-      "text": [],
-      "waiting": waiting,
     }),
   )
 }
 
-/// The turn a session is in cut short: a stop stood over it, or only a cut where it is a job's still at work, and
-/// the turn waited on, up to the interrupt's bound, so the answer says whether it ended.
+/// The run a session is carrying cut short: a stop stood over it, or only a cut where it is a job's still at work,
+/// and the run waited on, up to the interrupt's bound, so the answer says whether it ended.
 pub struct SessionInterrupt;
 
 impl Route for SessionInterrupt {
-  const METHOD: Method = Method::PATCH;
-  const PATH: &'static str = "/sessions/{sessionId}/turns/{turnId}";
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/sessions/{sessionId}/interrupt";
 
-  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
-    let asked = call.body().await?;
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
-    let turn = turn_asked(&call)?;
-
-    if asked.get("state").and_then(Value::as_str).is_some_and(|state| state != "interrupted") {
-      return Err(bad("a turn is interrupted, not moved to another state"));
-    }
-
     let backend = backend(&call)?;
+    let run = backend.output(&session).await.ok().map(|output| output.run).unwrap_or_default();
 
-    if let Err(fault) = backend.interrupt(&session, turn).await {
+    if let Err(fault) = backend.interrupt(&session).await {
       return Ok(faulted(fault));
     }
 
     let stop = &policy::run_stop::RUN_STOP;
-    let read = || backend.output(&session, Some(turn));
+    let read = || backend.output(&session);
     let ended = ended_within(
       || async { read().await.is_ok_and(|output| !output.running) },
       Duration::from_millis(stop.interrupt_wait_ms),
       Duration::from_millis(stop.interrupt_look_ms),
     )
     .await;
-    // A turn that ended between the last look and the bound is read once more, so the answer is as of now.
+    // A run that ended between the last look and the bound is read once more, so the answer is as of now.
     let now = if ended { None } else { read().await.ok() };
     let ended = ended || now.as_ref().is_some_and(|output| !output.running);
     let waiting = now.as_ref().and_then(|output| output.waiting.as_ref());
-    let (status, body) = interrupted(&session, turn, ended, waiting);
+    let run = now.as_ref().map_or(run, |output| output.run.clone());
+    let (status, body) = interrupted(&session, &run, ended, waiting);
 
     Ok(answer(status, body))
   }

@@ -1,5 +1,5 @@
-// A question the CLI in a pane puts to a person in the middle of a turn, read off the screen, and
-// the keys that answer it (`docs/agent-control.md`, 「A confirmation in the middle of a turn」).
+// A question the CLI in a pane puts to a person in the middle of a send, read off the screen, and
+// the keys that answer it (`docs/agent-control.md`, 「A confirmation in the middle of a send」).
 //
 // Claude Code keeps a few safety checks that ask a person even in bypass mode. The screen draws such
 // a question below the last rule, as a few lines of what is asked and a numbered choice whose
@@ -10,7 +10,7 @@
 // A question this reading knows is bounded on both sides — under the rule, above the choices — so
 // what is between them is the question and not the screen, and it is what a person is asked about.
 // A question it does not know has no bounds: what is kept then is the foot of the screen, which is
-// evidence and never words to hand on (`docs/agent-control.md`, 「What a failed turn may say」). The
+// evidence and never words to hand on (`docs/agent-control.md`, 「What a failed send may say」). The
 // two are different things and the type says so, so that nothing can hand the second on by reaching
 // for a field that means the first.
 export type PaneConfirmation =

@@ -56,7 +56,7 @@ async fn the_receiver_is_asked_under_the_key_first() {
     let session = Session {
       variables: BTreeMap::from([
         ("BMO_DATA_DIR".to_owned(), root.path().display().to_string()),
-        ("BMO_TURN_AGENT".to_owned(), "agent-a".to_owned()),
+        ("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned()),
         ("RECEIVER_ADDRESS".to_owned(), callee.address.clone()),
         ("RECEIVER_TOKEN".to_owned(), OLD.to_owned()),
       ]),

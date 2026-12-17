@@ -26,7 +26,7 @@ seeds. The other crates and the server reach the store only through it.
   store — a room forgotten among them — reads them and no other service's beside them in one database.
 - **The tables, by what they keep:**
   - the supervisors: `supervisors`, one row a supervisor — its name, label, owner account, the words that
-    call it, its prompt and brain folders, its session scope and turn shape, whether the deployment seeds it,
+    call it, its prompt and brain folders, its session scope and prompt shape, whether the deployment seeds it,
     its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds logins, a model,
     and the effort, thinking, answer ceiling and advisor there), its warming per provider as a
     JSON object, its compaction threshold, its card rank, the repository its items go to, and when it was made and last
@@ -54,7 +54,7 @@ seeds. The other crates and the server reach the store only through it.
     each naming the supervisor or the role and path a line, an execution or a reset is of;
   - the sessions roles keep: `role_sessions`, one row a session a role's run opened — the role, the path,
     the provider, model, effort and login, the command's key, the session, when it opened and last
-    answered in epoch milliseconds, how many runs it carried, the tokens its last answered turn carried and
+    answered in epoch milliseconds, how many runs it carried, the tokens its last answered send carried and
     the share of the window they filled, and whether a run holds it now — taken by a run as it starts and
     written again once it has answered, and read for the role's session history (`docs/sessions.md`, 「A
     role's session」);
@@ -150,7 +150,7 @@ seeds. The other crates and the server reach the store only through it.
     each is reached among it, are the node service's and read from it (`docs/api.md`, 「The node
     service」);
   - the gate kinds the gate declared: `gate_kinds`, one row a kind's place in the order — its key, the
-    part of a turn and the step there, the condition it runs under, and what the gate says of its probe,
+    part of a send and the step there, the condition it runs under, and what the gate says of its probe,
     switch and answer — written whole by the declaration `docs/api.md`, 「Gate kinds」 states;
   - the live Claude guard: `live_claude_openings`, `live_claude_runs`; an opening is kept under the run
     it was opened for, `run`, and carries its job and item only where a caller names them, since a
@@ -160,7 +160,7 @@ seeds. The other crates and the server reach the store only through it.
     holder, the repository, the role it runs as and its state, and for a loan when its give-back began
     (`docs/worker-slots.md`, 「Loans across a job's review」) — and `jobs`, one row the item's run — the
     item and lease the harness named, the assignment, the repository, the role, the supervisor that ordered the
-    item and the holder that launched the job, the agent its item named where it named one, the other repositories its item named to be lent, the checkout, the session and run it opened, the model its turn went out on, every road its turns went out on and why each was left, the
+    item and the holder that launched the job, the agent its item named where it named one, the other repositories its item named to be lent, the checkout, the session and run it opened, the model its send went out on, every road its sends went out on and why each was left, the
     reason it waits where no road can answer, its state, outcome and report, where its review stands — its
     stages, the stage, round and check under way, its rejections, the owner's question its work waits on and
     whether it gave its checkout up meanwhile, the words its due check is told with and when it came due, and when
@@ -169,13 +169,13 @@ seeds. The other crates and the server reach the store only through it.
     was last told and was raised to the owner (`wait_since`, `wait_told_at`, `wait_raised_at`,
     `docs/agent-control.md`, 「A long wait is told again and raised」), whether the notice of its
     end is owed yet, whether its ended job's
-    lease is kept standing for the item's close, what its turn spent (its
+    lease is kept standing for the item's close, what its send spent (its
     input, output, cache-read and cache-write tokens) and their sum, its cost in millionths of a US dollar and
     the supply source it last went out on, the prompt it was launched with and the
-    newest of its item's notes that prompt carried, and the words of the turn it carries until that turn ends, which a server that starts launches a job whose turn had not gone out again from (`docs/sessions.md`, 「A restart hands the session over」);
-    `job_sessions`, one row a session a turn of a job started, with the job and when; `job_words`, one row a word
+    newest of its item's notes that prompt carried, and the words of the send it carries until that send ends, which a server that starts launches a job whose send had not gone out again from (`docs/sessions.md`, 「A restart hands the session over」);
+    `job_sessions`, one row a session a send of a job started, with the job and when; `job_words`, one row a word
     for a job that runs — said to it or a note added to its item — with who said it, the note it came from, when
-    it was kept, when a turn of the job took it and which outcome — taken, waiting or kept — the job's log last
+    it was kept, when a send of the job took it and which outcome — taken, waiting or kept — the job's log last
     said of it (`docs/agent-control.md`, 「Words for a running job」); and what a session carries: `session_work`, its item and results, and `session_loads`,
     the documents loaded into it (`docs/api.md`, 「Assignments and jobs」);
   - the run ledger: `runs`, one row a run — its supervisor or its role and path, its title, its room, its `work_unit`, the
@@ -183,7 +183,7 @@ seeds. The other crates and the server reach the store only through it.
     it runs, its bound, when it started and finished in epoch milliseconds, how it ended, who started it, the
     tokens its context held, what it spent (its input, output, cache-read and cache-write tokens, and its
     cost in millionths of a US dollar) and the supply source it went out on, the
-    search it carried, the round it belongs to, the message its answer went out as and whether agency carries its turn — opened and closed by the job unit, and a job turn's, a chat turn's and a role session's turn's by agency (`docs/api.md`,
+    search it carried, the round it belongs to, the message its answer went out as and whether agency carries its send — opened and closed by the job unit, and a job send's, a chat send's and a role session's send's by agency (`docs/api.md`,
     「runs」, `docs/run-records.md`, 「The run ledger」); a room forgotten takes its runs with it, and a
     supervisor's reset of its conversation takes the supervisor's and those of the rooms it answers alone
     (`docs/supervisors.md`, 「Starting it afresh」);
@@ -196,14 +196,14 @@ seeds. The other crates and the server reach the store only through it.
   - the events the stream carries: `stream_events`, one row an event — its number, its kind, when it was
     published in epoch milliseconds and its data as JSON — the newest 50,000 kept, its numbering kept in
     two settings rows (below; `docs/api.md`, 「events」);
-  - the life of a turn: `turn_liveness`, one row a turn put into a program's pane, keyed by the turn's
+  - the life of a send: `run_liveness`, one row a send put into a program's pane, keyed by the send's
     execution — its run, line and session, its phase, the pane, the program's pid and birth, the record
     files it reads, herdr's last reading of the pane and when, the record's length and when it last grew,
     when the place last took a status-line call and a hook event, when it opened and was last written,
-    and its ending, when it ended and the reading the ending stood on — opened as the turn opens, written
-    as its wait looks and closed with its ending (`docs/agent-control.md`, 「Telling that a turn's program
-    is gone」); a row ended a week ago goes as a turn's next row is opened;
-  - the supervisors' room sessions and settings: `room_sessions`, `room_session_turns`, `own_room_sessions`, the
+    and its ending, when it ended and the reading the ending stood on — opened as the send opens, written
+    as its wait looks and closed with its ending (`docs/agent-control.md`, 「Telling that a send's program
+    is gone」); a row ended a week ago goes as a send's next row is opened;
+  - the supervisors' room sessions and settings: `room_sessions`, `own_room_sessions`, the
     session a supervisor of the agent scope holds in a room with a program of its own (`docs/supervisors.md`, 「A
     room with a program of its own」),
     `supervisor_settings` (`docs/supervisors.md`, 「Its settings」), and `supervisor_sleep`, one row a supervisor's
@@ -218,7 +218,7 @@ seeds. The other crates and the server reach the store only through it.
     with as JSON, how it is kept once told (let go, kept or standing), the mark it was owed for, the
     receiver's id of the copy told last, when it was owed, when it was last told, when it is due next, how
     many tries it took and the last one's failure, and, for a notice told once, whether it waits for the receiver to
-    say a turn carried it, when the receiver first took it and how often it was told again — written as a notice is
+    say a send carried it, when the receiver first took it and how often it was told again — written as a notice is
     owed and sent until the receiver takes it (`docs/agent-control.md`, 「An item's change is told to its orderer」);
   - the queue's reasons and its asks (`docs/agent-control.md`, 「The queue's standing, and why each item waits」 and 「A free seat asks for the top item of its place」): `queue_reasons`, one row a waiting item
     (`item:<number>`) or a free agent (`agent:<name>`, its kind `idle` where it is idle) — its reason as the standing
@@ -243,7 +243,7 @@ seeds. The other crates and the server reach the store only through it.
     was —, and `pipeline_versions`, one row a version written — the definition of nodes and edges, who wrote it
     (`install` or a caller) and when — never changed once written (`docs/job-review.md`, 「Stages」);
   - the settings, below.
-- **The run records are the receiver's,** not this store's: what a turn wrote down beside its run is
+- **The run records are the receiver's,** not this store's: what a send wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer
   shares」).
 - **Ownership of a row stands in the same two columns across the tables that hold an owner:** `owner_account`,
@@ -258,7 +258,7 @@ seeds. The other crates and the server reach the store only through it.
   one itself.
 - **A supervisor's `prompts`** names the folder under `prompts/agents/` that holds what that supervisor alone
   is given, one plain name, or none for one given no folder of its own, as a supervisor added on the console
-  starts; a repository's names the folder its rules are read from. A pieces-shaped turn's persona is read
+  starts; a repository's names the folder its rules are read from. A pieces-shaped send's persona is read
   from this folder, never from the agent's name (`docs/harness-machine.md`, 「A supervisor's system
   prompt」). Whoever makes the row writes it, a seed among them; a row written without it names none.
 
@@ -270,25 +270,24 @@ seeds. The other crates and the server reach the store only through it.
     `provider_switch:*` by the provider, which the agent host reads again before it starts a child
     (`docs/agent-control.md`, 「The host」);
   - an agent's sampling, `agent_sampling:*`, and its own gate switches, `agent_gate:*`, which agency keeps
-    and a turn's consumer reads;
+    and a send's consumer reads;
   - a supervisor's session record, `agent_session:*`;
   - the replacements supervisors' sessions owe, kept until they are made: `handoff_owed:*` by the agent, why
     its one session across rooms owes one, and `room_handoff_owed:*` by the agent and the room, as JSON, the
-    handover a room's own session owes, why, and what its handoff turn goes out on (`docs/sessions.md`,
+    handover a room's own session owes, why, and what its handoff send goes out on (`docs/sessions.md`,
     「Session replacement」);
   - when a supervisor's session was last asked for its handoff, `handoff_asked:*` by the agent and the room,
     which paces the asks to one a minute (`docs/sessions.md`, 「A restart hands the session over」);
   - who holds a session and why its prefix last changed, `session_holder:*` by the session's id, as JSON;
   - a supervisor's session opened without the handoff it was owed, `handoff_lost:*` by the session's id, kept
-    with the moment, until a turn begun after it has answered, and read back on its state as `handoffLost`;
-  - a turn in flight, `turn_in_flight:*` by its run, as JSON: the session, the turn's id, the caller's
-    key, the agent, the room, the turn's run in the ledger, the job and when it began, kept while the
-    turn goes and read by the next server's start (`docs/sessions.md`, 「A restart hands the session over」);
-  - the node a turn in flight waits on, `turn_node_wait:*` by its run, the node's name, kept while the turn
-    waits for a person's node to be heard and let go with the turn, read by the deployment's quiet and the next
+    with the moment, until a send begun after it has answered, and read back on its state as `handoffLost`;
+  - a send in flight, `run_in_flight:*` by its run, as JSON: the session, the caller's
+    key, the agent, the room, the send's run in the ledger, the job and when it began, kept while the send goes and read by the next server's start (`docs/sessions.md`, 「A restart hands the session over」);
+  - the node a send in flight waits on, `run_node_wait:*` by its run, the node's name, kept while the send
+    waits for a person's node to be heard and let go with the send, read by the deployment's quiet and the next
     server's start (`docs/person-nodes.md`, 「Which node is a person's」);
-  - a keyed turn's end, `turn_end:*` by the session and the caller's key, as JSON: the turn's id, how it
-    ended, its answer and when it ended, kept for the span `policy/turn-keys.toml` names so a send repeated
+  - a keyed send's end, `send_end:*` by the session and the caller's key, as JSON: the session, the key, the
+    send's `SendEnd`, its `prefix`, any `refused` code and when it ended, kept for the span `policy/send-keys.toml` names so a send repeated
     with the key is answered with it (`docs/api.md`, 「sessions」), and dropped past it by the
     reconciliation's pass;
   - the event stream's numbering: `event_numbers_reserved`, the number every number a process gave
@@ -306,7 +305,7 @@ seeds. The other crates and the server reach the store only through it.
   - a hook registration that outlives a restart, `hook_kept:*` by its point, as JSON: its address and the name of
     the token file under the data root's `env/`, never the token (`docs/api.md`, 「hooks」);
   - a person's supply notice told once, `supply_told:*` by the key or login and the moment it was found refused
-    (`docs/supply.md`, 「Running out mid-turn」);
+    (`docs/supply.md`, 「Running out mid-send」);
   - a supervisor's reset point, `reset_point:*` (`docs/supervisors.md`, 「What the reset cuts off」);
   - the machine watch's notes: `herdr_leftovers_told`;
   - the logins watch's notes: `claude_node_token_gone:*` and its notice keys;
@@ -389,7 +388,7 @@ seeds. The other crates and the server reach the store only through it.
 - **The account:** a store holding no account is given the one the seed names, the login the machine
   already has; a list the owner has written to is left alone.
 - **No row is filed under an account by the settling:** a supervisor, an agent or a slot of no account stays the
-  platform's, and a supervisor of no owner has its turns refused (`docs/agent-ownership.md`, 「What the
+  platform's, and a supervisor of no owner has its sends refused (`docs/agent-ownership.md`, 「What the
   supervisor's row carries」).
 - **The roles' declarations:** each role holding no declaration is given one,
   `platform-<role>`, made of the role's first switched-on agent of no owner, its owner none and marked

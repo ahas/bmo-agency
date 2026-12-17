@@ -455,7 +455,7 @@ fn pattern_refusal(program: &str, args: &[String]) -> Option<String> {
 
 fn wait_refusal() -> String {
   format!(
-    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the loop is moved to the background at the cut while it goes on waiting, so the job's round never closes over it. Start what you wait on in the background (run_in_background) and end your turn: its notice wakes the job in this same run to read what it gave. {DOC}"
+    "refused: a while or until loop that sleeps is a wait on a condition that may never fall — a file that never grows, a pattern that matches the waiter, a process already gone — and the loop is moved to the background at the cut while it goes on waiting, so the job's round never closes over it. Start what you wait on in the background (run_in_background) and end your send: its notice wakes the job in this same run to read what it gave. {DOC}"
   )
 }
 
@@ -464,7 +464,7 @@ pub const SLEPT_WAIT_S: f64 = 120.0;
 
 fn slept_wait_refusal(seconds: f64) -> String {
   format!(
-    "refused: this call waits about {} s out of its own sleeps. Past the cut it goes on waiting in the background, where the job's round stays open over it and every look at its output is a turn spent on a wait. Start the run you wait on in the background (run_in_background), do what does not hang on its result meanwhile, and end your turn once nothing of this job is left: its notice wakes the job in this same run. Where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
+    "refused: this call waits about {} s out of its own sleeps. Past the cut it goes on waiting in the background, where the job's round stays open over it and every look at its output is a send spent on a wait. Start the run you wait on in the background (run_in_background), do what does not hang on its result meanwhile, and end your send once nothing of this job is left: its notice wakes the job in this same run. Where a failure shows early, stop the run and find its cause rather than waiting the rest out. {DOC}",
     seconds.round()
   )
 }

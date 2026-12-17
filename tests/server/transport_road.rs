@@ -4,8 +4,8 @@
 
 use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, patch};
-use bmo_agency_client::{AgencyClient, TurnInterrupt, TurnState};
+use axum::routing::{get, post};
+use bmo_agency_client::AgencyClient;
 use serde_json::json;
 
 /// A stand-in agency answering its health as the road that brought the call named it.
@@ -60,23 +60,23 @@ async fn a_call_to_the_agency_with_no_socket_beside_its_port_is_answered_on_its_
 }
 
 #[tokio::test]
-async fn an_interrupt_answered_for_a_turn_still_going_reads_as_the_turn() {
+async fn an_interrupt_answered_for_a_run_still_going_reads_as_the_run() {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
   let going = json!({
-    "id": 7, "sessionId": "a-session", "prompt": "", "context": {}, "state": "running",
-    "delivery": null, "outcome": null, "answer": null, "text": [],
+    "run": "run-7", "sessionId": "a-session", "state": "running", "waiting": null,
+    "outcome": null, "ending": null,
   });
   let router = axum::Router::new().route(
-    "/sessions/{session}/turns/{turn}",
-    patch(move || async move { (StatusCode::ACCEPTED, Json(going)) }),
+    "/sessions/{session}/interrupt",
+    post(move || async move { (StatusCode::ACCEPTED, Json(going)) }),
   );
   let over_address = tokio::spawn(async move { axum::serve(listener, router).await });
 
   let client = AgencyClient::new(&base, "the-token").expect("the client takes the address");
-  let turn = client.change_sessions_turn("a-session", 7, &TurnInterrupt { state: None }).await;
+  let run = client.create_sessions_interrupt("a-session").await;
 
-  assert_eq!(turn.expect("a 202 answers the member").state, TurnState::Running);
+  assert_eq!(run.expect("a 202 answers the run").state, "running");
 
   over_address.abort();
 }

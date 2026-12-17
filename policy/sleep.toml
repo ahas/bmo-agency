@@ -19,7 +19,7 @@ budget_tokens = 200000
 
 # What the sleep is asked; {date} is the day it sleeps for and {budget} the budget above.
 instruction = """
-SLEEP. This is your nightly sleep for {date}: a pass over your own brain outside every room. Say nothing in any room and send no message; nobody reads this turn's words but agency.
+SLEEP. This is your nightly sleep for {date}: a pass over your own brain outside every room. Say nothing in any room and send no message; nobody reads this send's words but agency.
 
 1. Consolidate. Read brain_unconsolidated again and again until it answers no episode or you have read about {budget} tokens of material. For each episode, draft what it comes to (a fact, a reflection or a correction), read brain_similar for each draft, write it with brain_learn naming the episodes it rests on in grounds, and mark every episode you read with brain_consolidated, those that came to nothing among them.
 2. Merge. Read brain_duplicates. Judge each pair: two rows that say one thing are merged with brain_merge into one row holding what both said; where one says the other more fully, write it with brain_learn strengthening the other; for a contradiction keep the newer or the better grounded row and move the other to invalidated with brain_move; leave a pair that says two things as it is. A name and a fact about what a person is called are one thing only where they say the same name.

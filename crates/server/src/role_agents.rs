@@ -1167,7 +1167,7 @@ pub async fn carrying_any<C: ConnectionTrait>(db: &C) -> Result<Vec<String>, Fau
 }
 
 /// The agents busy now, by name (docs/role-agents.md, 「When an agent is busy」): the seats a slot request let in
-/// on carries a run at work on, a job standing in the machine's turn leaving its seat free.
+/// on carries a run at work on, a job standing resting leaving its seat free.
 pub async fn busy<C: ConnectionTrait>(db: &C, role: &str) -> Result<Vec<String>, Fault> {
   all(
     db,
@@ -1313,7 +1313,7 @@ tokio::task_local! {
 }
 
 /// A piece of work done as an agent named outright — the warm ping of its kept session, which holds no slot
-/// while it goes (docs/keepalive-schedule.md, 「An agent's kept session」), or a turn of a role's session, which
+/// while it goes (docs/keepalive-schedule.md, 「An agent's kept session」), or a send of a role's session, which
 /// runs as the seat of the slot its session was started on (docs/role-agents.md, 「What a run reads off its
 /// agent」): whatever it composes and wherever it is placed reads that agent as its seat.
 pub async fn composed_as<F: Future>(agent: String, work: F) -> F::Output {

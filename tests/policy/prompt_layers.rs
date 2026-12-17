@@ -1,4 +1,4 @@
-//! The prompt layers' policy (docs/prompt-layers.md): the platform's rulebooks each turn shape carries stand in
+//! The prompt layers' policy (docs/prompt-layers.md): the platform's rulebooks each prompt shape carries stand in
 //! the platform's folder, and the two settings agency declares read as the account service takes a kind.
 
 use std::path::PathBuf;

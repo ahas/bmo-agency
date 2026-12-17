@@ -1,5 +1,5 @@
-//! Whether a turn's final answer is a tool call the model wrote as text instead of making it
-//! (docs/agent-control.md, 「What a resident turn reads」): such an answer made no call, ran nothing, and is
+//! Whether a send's final answer is a tool call the model wrote as text instead of making it
+//! (docs/agent-control.md, 「What a resident send reads」): such an answer made no call, ran nothing, and is
 //! no report. The judgement is broad, since each model and template breaks a call its own way: any
 //! tool-call markup or control token outside what the answer quotes as code, or a lone JSON object shaped
 //! like a call.

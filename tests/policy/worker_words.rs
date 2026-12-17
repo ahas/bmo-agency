@@ -1,7 +1,7 @@
 use policy::worker_words::*;
 
 #[test]
-fn a_word_s_turn_is_clocked_and_what_a_word_may_carry_is_bounded() {
+fn a_word_s_send_is_clocked_and_what_a_word_may_carry_is_bounded() {
   assert!(WORKER_WORDS.answer_minutes > 0);
   assert!(WORKER_WORDS.most_words > 0);
   assert!(WORKER_WORDS.most_files > 0);

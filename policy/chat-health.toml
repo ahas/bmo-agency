@@ -1,11 +1,11 @@
 # What a run that died is said to have come to, and the notice of one that came back (docs/policy.md): the
-# words agency writes an account of a dead run in, why it died, where a turn was, and the line said once a
+# words agency writes an account of a dead run in, why it died, where a send was, and the line said once a
 # run answers again. `{name}` marks what each line carries; the side that tells a room or the owner
 # decides when and in whose voice.
 
-# Where a turn was, as a line names it: no room, or a room by its title.
+# Where a send was, as a line names it: no room, or a room by its title.
 [places]
-no_room = "a turn with no room"
+no_room = "a send with no room"
 room = "the room {room}"
 
 # A run that came back after a failure the owner heard of: where it failed ({where}), how many times in a
@@ -28,7 +28,7 @@ line = "{opening}{room}: {cause}.{said}\n{rest}"
 # The opening for a run that broke, and for one that held together and said nothing, each naming the
 # agent ({agent}).
 broke = "A run of {agent} failed"
-silent = "{agent} gave no answer this turn"
+silent = "{agent} gave no answer this send"
 room = " ({room})"
 said = " What came back: {said}"
 # The tool the run was last calling, with what it was handed where that reads in a breath ({detail}).

@@ -4,7 +4,7 @@
 // cuts」). This is the mechanism; the policy, and whoever it asks, is the caller's.
 
 // What a run past its clock can say of itself to the policy deciding whether to cut it.
-export interface TurnOverdue {
+export interface SendOverdue {
   // When it started, and the length of its clock.
   startedAt: number;
   boundMs: number;
@@ -16,14 +16,14 @@ export interface TurnOverdue {
 // Cut now, or look again at a moment the policy names; the run goes on in between.
 export type OvertimeAnswer = { cut: true } | { cut: false; askAgainAt: number };
 
-export type Overtime = (overdue: TurnOverdue) => Promise<OvertimeAnswer>;
+export type Overtime = (overdue: SendOverdue) => Promise<OvertimeAnswer>;
 
 export interface ClockWatch {
   // Takes the clock away once the run has ended on its own; nothing is asked or cut after it.
   stop: () => void;
 }
 
-// The clock on a run that is one process or one call rather than a pane turn: `cut` is called once
+// The clock on a run that is one process or one call rather than a pane send: `cut` is called once
 // the clock has passed and the policy answered cut. A policy that cannot answer leaves the run going,
 // asked again after the clock's own length. Its timers never hold the process up.
 export function watchClock(options: {

@@ -1,5 +1,5 @@
-//! The step a turn on a road other than Claude Code's own session goes out on (docs/cache-fallback.md, 「A
-//! supervisor's turn on a road other than Claude Code」), and a role's run in a place of its own on any road:
+//! The step a send on a road other than Claude Code's own session goes out on (docs/cache-fallback.md, 「A
+//! supervisor's send on a road other than Claude Code」), and a role's run in a place of its own on any road:
 //! its model, effort and answer room, resolved for its key.
 
 use harness_providers::Machine;
@@ -13,7 +13,7 @@ use crate::control::registry::{self, Mapping};
 use crate::lines::worker::{Reasoning, effort_of};
 use crate::places::Ground;
 
-/// Claude Code, the provider whose own session carries a turn rather than a step of this module.
+/// Claude Code, the provider whose own session carries a send rather than a step of this module.
 pub const CLAUDE: &str = "claude-code";
 
 /// What a step on a road goes out on: its provider, the model and effort its road names, and on a registered

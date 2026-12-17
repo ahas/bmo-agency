@@ -1,5 +1,5 @@
 //! A supervisor's one road and its call names, asked of a running server over its control routes (docs/api.md,
-//! 「supervisors」): the road route names the road and whether a turn would go out on it now, never on a Claude
+//! 「supervisors」): the road route names the road and whether a send would go out on it now, never on a Claude
 //! login that was never signed in, no stand-in route stands, a body naming an order or a forced provider is
 //! refused, call names are written whole and read back as one line or refused out of their bounds, and a session
 //! is started at no scope the contract does not name — on a store the server settled itself.
@@ -51,7 +51,7 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   let port = server.port;
 
   // Its road is Claude Code's, on the machine's own login, never signed in on this machine: the road is named
-  // and cannot take a turn, the reason naming the sign-in command with that login's directory in front of it.
+  // and cannot take a send, the reason naming the sign-in command with that login's directory in front of it.
   let login = home.path().join(".claude");
 
   std::fs::remove_file(login.join(".credentials.json")).unwrap();
@@ -78,7 +78,7 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
 
   assert_eq!((&road["answers"], &road["reason"]), (&json!(true), &Value::Null), "{road}");
 
-  // Claude Code switched off, the road cannot take a turn: the reason says why, with no other road offered in its
+  // Claude Code switched off, the road cannot take a send: the reason says why, with no other road offered in its
   // place though every other provider stays on.
   scratch
     .run(
@@ -431,7 +431,7 @@ async fn only_the_administrator_marks_a_supervisor_as_serving_the_platform() {
 }
 
 // The road a supervisor runs on now is a mark apart from the rank (docs/provider-order.md, 「A row's roads, in
-// their order」): a turn goes out on it first and, where it cannot answer, on the others from the top, and every
+// their order」): a send goes out on it first and, where it cannot answer, on the others from the top, and every
 // road write keeps the mark on the same road.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_road_write() {

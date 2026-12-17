@@ -159,21 +159,21 @@ pub struct JobNotices {
   pub waiting_again_order: String,
   /// A wait raised to the owner: the same marks.
   pub waiting_long_order: String,
-  /// A review standing with no turn running, told again: `{job}`, `{item}`, `{minutes}` and `{why}`.
+  /// A review standing with no send running, told again: `{job}`, `{item}`, `{minutes}` and `{why}`.
   pub review_waiting_order: String,
   /// A review raised to the owner: the same marks.
   pub review_waiting_long_order: String,
   /// A review that waited past its park span and gave its checkout up: the same marks.
   pub review_held_order: String,
-  /// What `{why}` says where the review owes its close turn.
+  /// What `{why}` says where the review owes its close send.
   pub review_why_close: String,
-  /// What `{why}` says where the stage on the live system is owed its turn.
+  /// What `{why}` says where the stage on the live system is owed its send.
   pub review_why_live: String,
   /// What `{why}` says where the check its orderer owes came due.
   pub review_why_check: String,
-  /// What `{why}` says where no turn of the review stands and none is running.
+  /// What `{why}` says where no send of the review stands and none is running.
   pub review_why_unsaid: String,
-  /// A job whose first turn went out: `{item}`, `{agent}` and `{model}`.
+  /// A job whose first send went out: `{item}`, `{agent}` and `{model}`.
   pub started_order: String,
   /// A job standing `starting` past `starting_seconds`: `{item}`, `{minutes}` and `{why}`.
   pub starting_order: String,
@@ -183,12 +183,12 @@ pub struct JobNotices {
   pub starting_unsaid: String,
   /// An ended job's item still leased: `{item}` and `{lease}`.
   pub close_order: String,
-  /// A job's turn that has made no progress for its stall span: `{item}`, `{minutes}`, `{since}` and
+  /// A job's send that has made no progress for its stall span: `{item}`, `{minutes}`, `{since}` and
   /// `{waiting}`, what it waits on.
   pub stalled_order: String,
-  /// One running call a stalled turn waits on: `{tool}`, its tool and command.
+  /// One running call a stalled send waits on: `{tool}`, its tool and command.
   pub stalled_call: String,
-  /// What a stalled turn waits on where no call runs.
+  /// What a stalled send waits on where no call runs.
   pub stalled_no_call: String,
   /// The last lines a stalled call is told with where it has written none.
   pub stalled_no_lines: String,
@@ -201,7 +201,7 @@ pub struct JobNotices {
   /// The notice of a resting job whose background run keeps failing while it goes: `{item}`, `{command}`,
   /// `{minutes}`, `{failed}`, `{passed}` and `{log}`.
   pub failing_order: String,
-  /// A job's program resting on a background task's notice that never went into a turn of its own, woken with
+  /// A job's program resting on a background task's notice that never went into a send of its own, woken with
   /// agency's own words: `{item}`, `{minutes}`, `{owed}` and `{queued}`.
   pub woken_order: String,
   /// The same job's session still silent past the wake: the marks of `woken_order`.
@@ -218,7 +218,7 @@ pub struct JobNotices {
   pub send_seconds: u64,
   /// How often a notice told once and held for its delivery has its instruction's state asked, in seconds.
   pub confirm_seconds: u64,
-  /// How many times a notice the receiver let go without a turn carrying it is told again.
+  /// How many times a notice the receiver let go without a send carrying it is told again.
   pub resend_most: i64,
   /// How long a notice told once is held for its delivery at most, in seconds.
   pub confirm_most_seconds: i64,
@@ -315,10 +315,10 @@ pub struct WaitingWhy {
   pub nothing_to_take: String,
   /// Why an idle agent's kept reason says it is idle: `{items}`.
   pub idle_for: String,
-  /// Why a free agent keeps a row of its own while a job of its own stands in the machine's turn: `{job}`,
+  /// Why a free agent keeps a row of its own while a job of its own stands resting: `{job}`,
   /// `{item}` and `{wait}`.
   pub job_resting: String,
-  /// What the machine's turn reads of a job a free agent holds: each fills no mark, and the three stand for
+  /// What the rest reads of a job a free agent holds: each fills no mark, and the three stand for
   /// the one reading a seat's resting job gives (`docs/agent-control.md`, 「When an agent is idle with a job of
   /// its own resting」).
   pub resting_work: String,

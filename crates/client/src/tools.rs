@@ -24,13 +24,13 @@ pub const REWRITE_ITEM: &str = "Put a further instruction on an item filed alrea
 pub const STOP_JOB: &str = "Stop a starting, running or reviewing job, by its id or its item, with a short reason that becomes its report.";
 
 /// What `move_job` does, as its server and the document both say it.
-pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role; a stage under way goes on at the new seat from its turn's handoff, with no new investigation.";
+pub const MOVE_JOB: &str = "Change the seat one stage of a starting, running or reviewing job runs on, by the job's id or its item, to one agent or one model of that stage's role; a stage under way goes on at the new seat from its send's handoff, with no new investigation.";
 
 /// What `review_job` does, as its server and the document both say it.
 pub const REVIEW_JOB: &str = "Answer the check due on a job\'s report under review: ask the worker, send the work back, pass it, or put it to the owner.";
 
 /// What `agent_road_add` does, as its server and the document both say it.
-pub const AGENT_ROAD_ADD: &str = "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a turn met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.";
+pub const AGENT_ROAD_ADD: &str = "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a send met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.";
 
 /// What `agent_road_set` does, as its server and the document both say it.
 pub const AGENT_ROAD_SET: &str = "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, thinkingBudget, answerTokens or advisor, a field given as null cleared; the agent is answered with its roads as they then stand.";

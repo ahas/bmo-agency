@@ -163,8 +163,8 @@ pub async fn read(
     reading.nodes.insert(node.clone(), crate::watches::links::link_heard(data, node));
   }
 
-  // The runs at work on each registration an agent's road names, each a turn on the model, counted as a slot
-  // request's admission counts them, so an agent working two turns at once counts two.
+  // The runs at work on each registration an agent's road names, each a send on the model, counted as a slot
+  // request's admission counts them, so an agent working two sends at once counts two.
   let mut runs: BTreeMap<String, usize> = BTreeMap::new();
 
   for model in &named {

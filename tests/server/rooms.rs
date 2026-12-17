@@ -4,15 +4,15 @@
 
 use agency_server::outbox::key_moved;
 use agency_server::rooms::{MessageMove, forget, move_room, moves_with_a_room, names_a_room};
-use agency_server::supervisor_turn::sessions::OF_A_ROOMS_SESSION;
-use agency_server::turn_pickup;
-use agency_server::turn_pickup::InFlight;
+use agency_server::run_pickup;
+use agency_server::run_pickup::InFlight;
+use agency_server::supervisor_run::sessions::OF_A_ROOMS_SESSION;
 use serde_json::{Value, json};
 
 use crate::support::scratch::Scratch;
 
 async fn seed(scratch: &Scratch, room: i64) {
-  for (job, text) in [(None::<i64>, "said"), (Some(5), "a job's turn")] {
+  for (job, text) in [(None::<i64>, "said"), (Some(5), "a job's send")] {
     scratch
       .run(
         r#"INSERT INTO "agent_log" ("agent", "run", "chat_id", "at", "kind", "text", "job_id")
@@ -71,7 +71,7 @@ async fn a_room_forgotten_leaves_the_supervisor_whose_session_last_ran_there() {
 
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "warming", "fold_ratio",
+      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "prompt_shape", "warming", "fold_ratio",
            "builtin", "chat_id", "runs", "created_at", "updated_at")
          VALUES ('pal', 'Pal', 'agent', 'window', '{}', 0.5, 1, -7, 0, 1, 1)"#,
       vec![],
@@ -106,7 +106,6 @@ async fn picture(scratch: &Scratch) -> String {
     "jobs",
     "notices",
     "relays",
-    "room_session_turns",
     "room_sessions",
     "runs",
     "session_loads",
@@ -144,8 +143,6 @@ async fn furnish(scratch: &Scratch) {
   for sql in [
     r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at", "last_message_id")
        VALUES ('pal', 7, 2, 1, 11), ('pal', 77, 1, 1, 11)"#,
-    r#"INSERT INTO "room_session_turns" ("agent", "chat_id", "generation", "position", "role", "text", "at")
-       VALUES ('pal', 7, 2, 1, 'user', 'said in 7', 1)"#,
     r#"INSERT INTO "session_resets" ("agent", "chat_id", "asked_by", "asked_at", "reason")
        VALUES ('pal', 7, '7', 1, 'asked')"#,
     r#"INSERT INTO "runs" ("agent", "chat_id", "work_unit", "depth", "started_at", "message_id", "round")
@@ -162,14 +159,14 @@ async fn furnish(scratch: &Scratch) {
     r#"INSERT INTO "settings" ("key", "value") VALUES
        ('room_handoff_owed:pal:7', '{}'), ('handoff_asked:pal:7', '1'), ('handoff_asked:pal:77', '1'),
        ('handoff_lost:pal@7', '1'), ('session_holder:pal@7', '{}'), ('queue_room_told:7', '7'),
-       ('turn_end:pal@7:round:7:1',
-        '{"session":"pal@7","key":"round:7:1","turn":1,"outcome":"answered","delivered":true,"answer":"to 7","at":1}')"#,
+       ('send_end:pal@7:round:7:1',
+        '{"session":"pal@7","key":"round:7:1","end":{"delivery":"taken","run":"run-7","outcome":"answered","ending":"answered","answer":"to 7","answers":[],"reason":null,"engineError":null,"went_out":null,"reply":null,"failure":null,"spans":[],"compacted":false,"continues":null},"at":1}')"#,
     r#"INSERT INTO "notices" ("key", "route", "body", "keep", "mark", "owed_at") VALUES
        ('agent-idle:a@7', 'instruction', '{"room":7,"kind":"agent-idle:a@7","said":{"order":"room 7"}}', 'kept', '', 1),
        ('session-tools:s@pal:7', 'instruction', '{"room":7,"kind":"session-tools:s"}', 'once', '', 1),
        ('job-end:7', 'instruction', '{"room":7,"kind":"job-end:7"}', 'once', '', 1),
        ('job-end:8', 'instruction', '{"room":8,"kind":"job-end:8"}', 'once', '', 1)"#,
-    r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "warming", "fold_ratio", "builtin",
+    r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "prompt_shape", "warming", "fold_ratio", "builtin",
          "chat_id", "owner_account", "runs", "created_at", "updated_at")
        VALUES ('pal', 'Pal', 'agent', 'window', '{}', 0.5, 1, 7, 7, 0, 1, 1)"#,
   ] {
@@ -200,7 +197,6 @@ async fn a_room_moved_takes_all_that_names_it_once_and_its_inverse_puts_every_ro
       ("jobs", 1),
       ("notices", 3),
       ("relays", 1),
-      ("room_session_turns", 1),
       ("room_sessions", 1),
       ("runs", 3),
       ("session_loads", 1),
@@ -237,8 +233,8 @@ async fn a_room_moved_takes_all_that_names_it_once_and_its_inverse_puts_every_ro
       "handoff_lost:pal@-9",
       "queue_room_told:7",
       "room_handoff_owed:pal:-9",
+      "send_end:pal@-9:round:7:1",
       "session_holder:pal@-9",
-      "turn_end:pal@-9:round:7:1",
     ]
   );
   assert_eq!(
@@ -263,7 +259,7 @@ async fn a_room_moved_takes_all_that_names_it_once_and_its_inverse_puts_every_ro
     [r#"pal@-9 [{"path":"rooms/7/people/7/sheet.md"}]"#, "pal@77 []", "pal@run:7 []"]
   );
   assert!(
-    turn_keys_kept(&scratch, "pal@-9").await,
+    send_keys_kept(&scratch, "pal@-9").await,
     "the moved session's kept end reads under its new id"
   );
 
@@ -283,11 +279,12 @@ async fn a_room_moved_takes_all_that_names_it_once_and_its_inverse_puts_every_ro
   assert_eq!(picture(&scratch).await, before, "the inverse puts every row back");
 }
 
-async fn turn_keys_kept(scratch: &Scratch, session: &str) -> bool {
+async fn send_keys_kept(scratch: &Scratch, session: &str) -> bool {
   scratch
     .count(
-      r#"SELECT COUNT(*) FROM "settings" WHERE "key" = 'turn_end:' || $1 || ':round:7:1'
-           AND "value"::jsonb ->> 'session' = $1"#,
+      r#"SELECT COUNT(*) FROM "settings" WHERE "key" = 'send_end:' || $1 || ':round:7:1'
+           AND "value"::jsonb ->> 'session' = $1
+           AND "value"::jsonb -> 'end' ->> 'outcome' = 'answered'"#,
       vec![session.into()],
     )
     .await
@@ -312,8 +309,8 @@ async fn an_agent_with_a_session_in_the_new_room_keeps_both_and_a_taken_key_stay
   let rows = |table: &str| moved[table];
 
   assert_eq!(
-    ["room_sessions", "room_session_turns", "session_resets", "session_loads", "settings"].map(rows),
-    [1, 0, 0, 0, 0],
+    ["room_sessions", "session_resets", "session_loads", "settings"].map(rows),
+    [1, 0, 0, 0],
     "the other agent's session alone moved"
   );
   assert_eq!(
@@ -392,7 +389,7 @@ fn a_notices_key_moves_only_where_it_names_the_room_after_whom_it_is_told() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_route_refuses_a_move_under_a_turn_and_one_of_no_two_rooms_and_answers_what_moved() {
+async fn the_route_refuses_a_move_under_a_send_and_one_of_no_two_rooms_and_answers_what_moved() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -428,9 +425,8 @@ async fn the_route_refuses_a_move_under_a_turn_and_one_of_no_two_rooms_and_answe
 
   seed(&scratch, 7).await;
 
-  let turn = InFlight {
+  let send = InFlight {
     session: "pal".into(),
-    turn: 1,
     run: "chat:7:1".into(),
     key: None,
     agent: "pal".into(),
@@ -442,13 +438,13 @@ async fn the_route_refuses_a_move_under_a_turn_and_one_of_no_two_rooms_and_answe
   };
   let body = json!({ "fromRoomId": 7, "toRoomId": -9, "messages": [pair(1, 2)] });
 
-  turn_pickup::keep(scratch.db(), &turn).await;
+  run_pickup::keep(scratch.db(), &send).await;
 
   let (status, refused) = asked(body.clone()).await;
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("conflict")), "{refused}");
 
-  turn_pickup::forget(scratch.db(), &turn.run, "the turn ended").await;
+  run_pickup::forget(scratch.db(), &send.run, "the send ended").await;
 
   let (status, moved) = asked(body).await;
 

@@ -72,17 +72,15 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **`brain.lessons` reads the brain of the supervisor a run works for and writes the run's lessons there:**
   the brain's `brain_list`, `brain_similar` and `brain_learn` in the narrower form that bundle holds (the
   brain's `docs/boundary-api.md`, 「Its tool」), reached with `bmo use`. The run's record names that
-  supervisor as `BMO_BRAIN_AGENT` — for a turn of a job, the supervisor that ordered its item, whoever launched
+  supervisor as `BMO_BRAIN_AGENT` — for a send of a job, the supervisor that ordered its item, whoever launched
   the job, found by the run's name, where that orderer is a supervisor the store holds (a job whose item names
   no orderer stands as the seat that took it, and a seat keeps no brain); else the one agency's `researchSupervisor` setting names (`docs/api.md`,
-  「settings」); none where neither names one, which the brain's tool then refuses plainly — while the
-  turn's agent stays the run's own, so every other tool it calls acts as the run. Every role on the worker
+  「settings」); none where neither names one, which the brain's tool then refuses plainly — while the send's agent stays the run's own, so every other tool it calls acts as the run. Every role on the worker
   line holds it.
 - **The policy names the capabilities through which a session reaches a brain,** `brain`: `room.chat`,
-  `gate.reference` and `brain.lessons`. A supervisor whose brain switch is off holds none of them on its own
-  turns (`docs/supervisors.md`, 「Its settings」).
+  `gate.reference` and `brain.lessons`. A supervisor whose brain switch is off holds none of them on its own sends (`docs/supervisors.md`, 「Its settings」).
 - **The policy names the capabilities through which a session reaches the gate's reading of a brain,**
-  `reference`: `gate.reference`. A supervisor whose reference switch is off holds none of them on its own turns
+  `reference`: `gate.reference`. A supervisor whose reference switch is off holds none of them on its own sends
   and keeps the rest of the brain's (`docs/supervisors.md`, 「Its settings」).
 - **A role may list the tool entries its runs are shown by name,** by full name in its `shown` list; every
   other entry its record holds is reached with `bmo use`. No role lists any now: each line's declaration
@@ -215,7 +213,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   section. What shapes the change — the approach, the place, what moves with it, the structure it follows — is
   decided in the plan or put to the supervisor, never left open; a value, a wording or a test's scaffolding is the
   coder's. A job goes live as one, so the work is the list's steps within it, checked once by the verifier after
-  the last of it; a list longer than one coder turn carries well is handed to the coder in parts, one coder turn
+  the last of it; a list longer than one coder send carries well is handed to the coder in parts, one coder send
   each, and a piece that has to be live before the rest is put to the supervisor as an item of its own. A search too wide to read itself goes to subagents on a cheaper model, and its
   report is the plan alone. It runs
   every job's investigation stage unless the item names another agent or model for it. Its line is the worker
@@ -264,7 +262,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **The search and browse lines hold the shared brain's writing tools** (`docs/launch-lines.md`, 「Search
   runner」): `brain_learn` and `brain_similar` of the `bmo` namespace, on a supervisor's brain: the brain of the
   supervisor agency's `researchSupervisor` setting names (`docs/api.md`, 「settings」), none where it names none. The
-  line's session record names that supervisor as the turn the brain tools run for, so a run writes what it
+  line's session record names that supervisor as the send the brain tools run for, so a run writes what it
   establishes into the same brain the supervisor reads, while the run itself stays the role's.
 
 ## The translator and the transliterator roles
@@ -340,8 +338,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 
 - **Whether a run goes on in the session an earlier run left is its agent's setting,** the agent row's
   `sessions`: `keep` or `fresh`. Nothing reads a line's name or a run's caller to decide it; a run whose
-  agent cannot be told keeps none. The setting holds for the turns that name no session of their own: a
-  turn's own `resume` word stands over it, in either direction (`docs/sessions.md`, 「A role's session」).
+  agent cannot be told keeps none. The setting holds for the sends that name no session of their own: a send's own `resume` word stands over it, in either direction (`docs/sessions.md`, 「A role's session」).
 - **`keep`: a run resumes the session its own agent's last answered run left at the same path, on the same
   provider and model, while that session is valid** — inside the cache lifetime the provider declares
   for the model, and on the prefix it was opened on — and opens a new one otherwise (`docs/sessions.md`,
@@ -358,7 +355,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   names `voyager` or `seeker`, the voice unit `transliterator`, a translation's caller `translator`, the
   note unit `note-assistant`.
 - **A shared app's review** holds no role: it goes out as a supervisor (`docs/launch-lines.md`, 「The app review」).
-- **A run standing for no one's work** holds no role: the usage reader's renewal turn and the gate's batch run go
+- **A run standing for no one's work** holds no role: the usage reader's renewal send and the gate's batch run go
   out under their own line's name, on the model their provider's declaration names, as a role no store holds,
   so each opens a fresh session and is seated on no agent.
 - **A role the store does not hold gives nothing,** and every one of these refuses it with the name.
@@ -367,7 +364,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 
 - **The session record.** Every record is issued for the run and holds its line's capabilities with the
   bundles its role gives, read from the store as the record is issued (`mcp-host.md`, 「The session
-  record」). A run names its role among its turn's variables, which a standing program's own environment
+  record」). A run names its role among its send's variables, which a standing program's own environment
   does not hold, so the record of a program standing in a place for a run is issued from the program's
   environment with the run's variables laid over it.
 - **The catalogue a call is served.** The system's own MCP server serves a record the whole catalogue where

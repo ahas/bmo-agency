@@ -1,6 +1,6 @@
-//! One turn of a pane program that carries its own turns (docs/agent-control.md, 「What a resident turn
-//! reads」): the terminal client stood on its command, the turn put into its inbox, and its record read until that turn
-//! has ended. The pane program keeps one dsh session across turns; the turn carries only its own variables,
+//! One send of a pane program that carries its own sends (docs/agent-control.md, 「What a resident send
+//! reads」): the terminal client stood on its command, the send put into its inbox, and its record read until that send
+//! has ended. The pane program keeps one dsh session across sends; the send carries only its own variables,
 //! the key is the program's, read from its own environment, and nothing else of the caller's goes into the
 //! inbox.
 
@@ -10,22 +10,22 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use policy::providers::Resident;
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
 
 use super::place_run::{begin_run, end_run, run_variables};
 use super::record::{ModelSpend, Reply};
+use super::resident::Watch;
 use super::stand::{interrupt_program, stand_resident};
-use super::surface::{Execution, Run, SurfaceEnding, SurfaceTurn, interrupt_of};
-use super::turn::Watch;
+use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::dsh;
-use crate::lines::place::{Place, Program, command_digest, is_turn_variable};
+use crate::lines::place::{Place, Program, command_digest, is_run_variable};
 use crate::now_ms;
 use crate::places::Ground;
 use crate::session_tools;
 
 const RUN_NAME: &str = "BMO_RUN_NAME";
-/// The gateway address a turn's tap stands at, which travels with the turn rather than the pane program.
+/// The gateway address a send's tap stands at, which travels with the send rather than the pane program.
 pub const LOCAL_URL: &str = "BMO_DSH_LOCAL_URL";
 
 /// The record the pane program keeps in its agent's place.
@@ -37,11 +37,11 @@ fn inbox_dir(place: &Path) -> PathBuf {
   place.join("inbox")
 }
 
-/// Whether a variable belongs to one turn rather than to the pane program: the gateway address its tap
-/// stands at, and the run's own variables. They travel with the turn through the inbox, so the program's
-/// own command — and so its identity — stays the same from one turn to the next.
-pub fn is_inbox_turn_variable(name: &str) -> bool {
-  name == LOCAL_URL || is_turn_variable(name)
+/// Whether a variable belongs to one send rather than to the pane program: the gateway address its tap
+/// stands at, and the run's own variables. They travel with the send through the inbox, so the program's
+/// own command — and so its identity — stays the same from one send to the next.
+pub fn is_inbox_run_variable(name: &str) -> bool {
+  name == LOCAL_URL || is_run_variable(name)
 }
 
 /// The lines of the pane program's record.
@@ -67,8 +67,8 @@ fn kind(record: &Value) -> Option<&str> {
   record.get("kind").and_then(Value::as_str)
 }
 
-/// Where the lines of the record that belong to the last turn put in under a name stand: from its start to
-/// the next turn's start.
+/// Where the lines of the record that belong to the last send put in under a name stand: from its start to
+/// the next send's start.
 pub fn span_named(records: &[Value], name: &str) -> Option<Range<usize>> {
   let start = records.iter().rposition(|record| {
     kind(record) == Some("start") && record.get("name").and_then(Value::as_str) == Some(name)
@@ -78,8 +78,8 @@ pub fn span_named(records: &[Value], name: &str) -> Option<Range<usize>> {
   Some(start..next.map_or(records.len(), |next| start + 1 + next))
 }
 
-/// Where the lines of the record that belong to a turn put in under a name stand, the turns put in under that
-/// name before it being `before`: from its start to the next turn's start.
+/// Where the lines of the record that belong to a send put in under a name stand, the sends put in under that
+/// name before it being `before`: from its start to the next send's start.
 pub fn span_named_after(records: &[Value], name: &str, before: usize) -> Option<Range<usize>> {
   let start = records
     .iter()
@@ -96,7 +96,7 @@ pub fn span_named_after(records: &[Value], name: &str, before: usize) -> Option<
 
 /// The context the pane program's session stands at, as its record says of its last answer, and the window
 /// the record's latest context names (docs/sessions.md, 「Session compaction」): the `used` the answer's context
-/// names, or where it names none — the program writes it only on a turn of several requests — the input,
+/// names, or where it names none — the program writes it only on a send of several requests — the input,
 /// cache-read and output tokens of the answer's one request. None where the record holds no answer or names
 /// no window.
 pub fn latest_context(place: &Path) -> Option<(u64, u64)> {
@@ -125,28 +125,28 @@ pub fn latest_context(place: &Path) -> Option<(u64, u64)> {
   Some((carried, window))
 }
 
-/// Whether the place's pane program is working on a turn, as its record says: its last turn, the bot's or
+/// Whether the place's pane program is working on a send, as its record says: its last send, the bot's or
 /// a person's, started and has not ended. A place whose program keeps no record says nothing of the kind.
-pub fn turn_working(place: &Path) -> bool {
+pub fn run_working(place: &Path) -> bool {
   let records = read_record(place);
 
   records
     .iter()
     .rposition(|record| kind(record) == Some("start"))
-    .is_some_and(|start| read_turn_on(&records[start..], "", "").0 == State::Working)
+    .is_some_and(|start| read_run_on(&records[start..], "", "").0 == State::Working)
 }
 
-/// Whether a turn put in under a name still waits in the inbox, the program not having taken it yet.
+/// Whether a send put in under a name still waits in the inbox, the program not having taken it yet.
 pub fn waiting_in_inbox(place: &Path, name: &str) -> bool {
   std::fs::read_dir(inbox_dir(place)).into_iter().flatten().flatten().any(|entry| {
     std::fs::read(entry.path())
       .ok()
       .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-      .is_some_and(|turn| turn.get("name").and_then(Value::as_str) == Some(name))
+      .is_some_and(|send| send.get("name").and_then(Value::as_str) == Some(name))
   })
 }
 
-/// The provider a turn's answer names in its model choice, `[provider, model]`, where it names one.
+/// The provider a send's answer names in its model choice, `[provider, model]`, where it names one.
 pub fn provider_named(records: &[Value]) -> Option<String> {
   let choice = records
     .iter()
@@ -159,7 +159,7 @@ pub fn provider_named(records: &[Value]) -> Option<String> {
   serde_json::from_str::<Vec<String>>(&choice).ok()?.into_iter().next()
 }
 
-/// Where the lines of the record that belong to one turn stand: from its start to the next turn's start.
+/// Where the lines of the record that belong to one send stand: from its start to the next send's start.
 pub fn span_of(records: &[Value], id: &str) -> Option<Range<usize>> {
   let start = records.iter().position(|record| {
     kind(record) == Some("start") && record.get("id").and_then(Value::as_str) == Some(id)
@@ -169,25 +169,25 @@ pub fn span_of(records: &[Value], id: &str) -> Option<Range<usize>> {
   Some(start..next.map_or(records.len(), |next| start + 1 + next))
 }
 
-/// The lines of the record that belong to one turn.
+/// The lines of the record that belong to one send.
 pub fn lines_of<'a>(records: &'a [Value], id: &str) -> Option<&'a [Value]> {
   span_of(records, id).map(|span| &records[span])
 }
 
-/// A turn put into the inbox: written whole, under a name that sorts it after every turn put in
+/// A send put into the inbox: written whole, under a name that sorts it after every send put in
 /// before it.
-fn put_turn(place: &Path, turn: &Value, id: &str) -> std::io::Result<()> {
+fn put_run(place: &Path, send: &Value, id: &str) -> std::io::Result<()> {
   let inbox = inbox_dir(place);
 
   agent_host::disk::private_dir(&inbox)?;
 
-  let mut bytes = serde_json::to_vec(turn).map_err(std::io::Error::other)?;
+  let mut bytes = serde_json::to_vec(send).map_err(std::io::Error::other)?;
 
   bytes.push(b'\n');
   agent_host::disk::publish_bytes(&inbox.join(format!("{:015}-{id}.json", now_ms())), &bytes)
 }
 
-/// Where a turn read out of the pane program's record stands.
+/// Where a send read out of the pane program's record stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
   Working,
@@ -195,23 +195,23 @@ pub enum State {
   Interrupted,
 }
 
-/// A turn of the pane program out of the lines its record holds of it, as the provider the program
-/// stands for carried it. The program keeps one dsh session across turns and takes nothing while a turn
+/// A send of the pane program out of the lines its record holds of it, as the provider the program
+/// stands for carried it. The program keeps one dsh session across sends and takes nothing while a send
 /// works, so nothing is ever left queued; the record carries the answer's words and model and no figures,
-/// so a turn read from it reports no tokens, money or window.
-pub fn read_turn(records: &[Value], run: &Run, provider: &str) -> (State, Option<String>, Reply) {
-  read_turn_on(records, &run.model, provider)
+/// so a send read from it reports no tokens, money or window.
+pub fn read_run(records: &[Value], run: &Run, provider: &str) -> (State, Option<String>, Reply) {
+  read_run_on(records, &run.model, provider)
 }
 
-/// A turn of the pane program out of the lines its record holds of it, as `read_turn` reads one, with the
+/// A send of the pane program out of the lines its record holds of it, as `read_run` reads one, with the
 /// model a reply names where the record names none.
-pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, Option<String>, Reply) {
-  let turn = records
+pub fn read_run_on(records: &[Value], model: &str, provider: &str) -> (State, Option<String>, Reply) {
+  let send = records
     .iter()
     .rposition(|record| kind(record) == Some("start"))
     .map_or(records, |start| &records[start..]);
-  let failed = turn.iter().rev().find(|record| kind(record) == Some("failed"));
-  let answer = turn.iter().rev().find(|record| kind(record) == Some("answer"));
+  let failed = send.iter().rev().find(|record| kind(record) == Some("failed"));
+  let answer = send.iter().rev().find(|record| kind(record) == Some("answer"));
   // The record names the model as the session's choice, `[provider, model]`, where the program was started
   // on one; the model's own id is what a reply and a spend row carry.
   let model = answer
@@ -235,14 +235,14 @@ pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, O
       .filter(|count| count.is_finite())
       .map(|count| count as i64)
   };
-  // The share read from the cache counts toward the turn's tokens as the progress line shows it, and is
+  // The share read from the cache counts toward the send's tokens as the progress line shows it, and is
   // none where the upstream reported none.
   let (input, output, cache_read) =
     (tokens("inputTokens"), tokens("outputTokens"), tokens("cacheReadTokens"));
   let tokens = [input, output, cache_read].into_iter().flatten().sum::<i64>();
-  let state = if turn.iter().any(|record| kind(record) == Some("interrupted")) {
+  let state = if send.iter().any(|record| kind(record) == Some("interrupted")) {
     State::Interrupted
-  } else if turn.iter().any(|record| matches!(kind(record), Some("end" | "failed"))) {
+  } else if send.iter().any(|record| matches!(kind(record), Some("end" | "failed"))) {
     State::Ended
   } else {
     State::Working
@@ -258,7 +258,7 @@ pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, O
   } else {
     String::new()
   };
-  // How full the session stood when the turn ended, where the program's answer says.
+  // How full the session stood when the send ended, where the program's answer says.
   let context = answer.and_then(|answer| answer.get("context"));
   let used = context.and_then(|context| context.get("used")).and_then(Value::as_i64);
   let size = context.and_then(|context| context.get("size")).and_then(Value::as_i64);
@@ -306,59 +306,59 @@ pub fn read_turn_on(records: &[Value], model: &str, provider: &str) -> (State, O
   )
 }
 
-/// One turn of the provider's pane program, from standing it to its answer, the turn's lines of the
+/// One send of the provider's pane program, from standing it to its answer, the send's lines of the
 /// record handed to the watch as they are written.
-pub async fn turn<W: Watch>(
+pub async fn send<W: Watch>(
   ground: &Ground,
   provider: &str,
   resident: &Resident,
-  turn: &SurfaceTurn,
+  send: &SurfaceSend,
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
-  let place = Place::of(&ground.roots.data, &turn.home.agent);
+  let place = Place::of(&ground.roots.data, &send.home.agent);
   let program = Program {
-    identity: command_digest(&turn.command),
-    command: turn.command.clone(),
+    identity: command_digest(&send.command),
+    command: send.command.clone(),
     restart: None,
     opened: None,
   };
   // A pane program's run names no effort of its own in the row: the session holds it.
   let mut execution = {
-    let mut asked = turn.clone();
+    let mut asked = send.clone();
 
     asked.run.effort = String::new();
     Execution::begin(ground, provider, &asked, None, &program.command.args).await?
   };
 
-  execution.save(ground, turn).await;
+  execution.save(ground, send).await;
   watch.opened(execution.row.id()).await;
 
-  let ended = put(ground, provider, resident, turn, &place, &program, &mut execution, watch).await;
+  let ended = put(ground, provider, resident, send, &place, &program, &mut execution, watch).await;
 
-  kept_errors(ground, turn, &place, watch).await;
+  kept_errors(ground, send, &place, watch).await;
 
   let _ = end_run(&place.path, now_ms());
-  execution.close(ground, turn, ended.is_err()).await;
+  execution.close(ground, send, ended.is_err()).await;
   ended
 }
 
-// What the program's kept error stream gained during the turn, written into its run log; and, on a chat
+// What the program's kept error stream gained during the send, written into its run log; and, on a chat
 // line, the servers its harness said did not activate, with the ones the tool host saw no client reach,
 // told to the session once per program started.
-async fn kept_errors<W: Watch>(ground: &Ground, turn: &SurfaceTurn, place: &Place, watch: &mut W) {
-  let news = session_tools::error_news(&place.path, RESIDENT_TURN.stderr_lines);
+async fn kept_errors<W: Watch>(ground: &Ground, send: &SurfaceSend, place: &Place, watch: &mut W) {
+  let news = session_tools::error_news(&place.path, RESIDENT_RUN.stderr_lines);
 
   for line in &news {
     watch.note(&session_tools::error_line(line)).await;
   }
 
-  let room = turn.run.env.get("BMO_TURN_CHAT").and_then(|chat| chat.trim().parse::<i64>().ok());
+  let room = send.run.env.get("BMO_RUN_CHAT").and_then(|chat| chat.trim().parse::<i64>().ok());
 
   session_tools::look(
     ground,
     place,
-    &turn.home.agent,
-    &turn.run.line,
+    &send.home.agent,
+    &send.run.line,
     room,
     &dsh::inactive_servers(&news),
     watch,
@@ -371,24 +371,24 @@ async fn put<W: Watch>(
   ground: &Ground,
   provider: &str,
   resident: &Resident,
-  turn: &SurfaceTurn,
+  send: &SurfaceSend,
   place: &Place,
   program: &Program,
   execution: &mut Execution,
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
-  let every = turn.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_TURN.inbox_poll_ms));
+  let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.inbox_poll_ms));
   let shared: &Execution = execution;
   let stood = match stand_resident(
     ground,
     place,
-    &turn.home,
+    &send.home,
     program,
-    &turn.run.env,
-    &turn.run.line,
-    Some((provider, turn.run.model.as_str())),
+    &send.run.env,
+    &send.run.line,
+    Some((provider, send.run.model.as_str())),
     every,
-    || shared.cancelled(ground, turn),
+    || shared.cancelled(ground, send),
   )
   .await
   {
@@ -403,17 +403,17 @@ async fn put<W: Watch>(
   let pane = stood.pane;
   let started = place.running();
   let from = read_record(&place.path).len();
-  // Only the variables that are this turn's travel with it, so nothing of the caller's environment —
+  // Only the variables that are this send's travel with it, so nothing of the caller's environment —
   // the key least of all — is ever written into the inbox.
-  let mut env: BTreeMap<String, String> = turn
+  let mut env: BTreeMap<String, String> = send
     .run
     .env
     .iter()
-    .filter(|(name, _)| is_inbox_turn_variable(name) && *name != RUN_NAME)
+    .filter(|(name, _)| is_inbox_run_variable(name) && *name != RUN_NAME)
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect();
 
-  env.insert(RUN_NAME.to_owned(), turn.name.clone());
+  env.insert(RUN_NAME.to_owned(), send.name.clone());
   execution.set("paneId", json!(pane));
   execution.set(
     "resident",
@@ -426,53 +426,52 @@ async fn put<W: Watch>(
     }),
   );
 
-  if execution.cancelled(ground, turn).await {
+  if execution.cancelled(ground, send).await {
     execution.ending = "cancelled";
 
-    return Ok(SurfaceEnding::Error("the turn was stopped before it went in".to_owned()));
+    return Ok(SurfaceEnding::Error("the send was stopped before it went in".to_owned()));
   }
 
   let prompted_at = now_ms();
   let id = uuid::Uuid::new_v4().to_string();
-  let mut run = turn.given.clone();
+  let mut run = send.given.clone();
 
-  // The turn as the record will name it, so a server started after this one finds the row it closes.
-  execution.set("inboxTurn", json!({ "id": id, "name": turn.name }));
+  // The send as the record will name it, so a server started after this one finds the row it closes.
+  execution.set("inboxSend", json!({ "id": id, "name": send.name }));
 
   run["env"] = json!(env);
   run["resident"] = Value::Null;
 
-  let _ = begin_run(&place.path, &turn.name, &turn.title, prompted_at, run_variables(&env));
-  put_turn(
+  let _ = begin_run(&place.path, &send.name, &send.title, prompted_at, run_variables(&env));
+  put_run(
     &place.path,
     &json!({
       "id": id,
-      "name": turn.name,
-      "title": turn.title,
+      "name": send.name,
+      "title": send.title,
       "run": run,
     }),
     &id,
   )
   .map_err(|why| format!("the pane program's inbox: {why}"))?;
   execution.set("state", json!("running"));
-  execution.save(ground, turn).await;
+  execution.save(ground, send).await;
 
   let read = |records: &[Value]| {
-    lines_of(records.get(from..).unwrap_or_default(), &id)
-      .map(|lines| read_turn(lines, &turn.run, provider))
+    lines_of(records.get(from..).unwrap_or_default(), &id).map(|lines| read_run(lines, &send.run, provider))
   };
-  // How many of the turn's own lines the watch has been handed.
+  // How many of the send's own lines the watch has been handed.
   let mut fed = 0;
-  // The program this turn was put under, as the place first showed it: a program seen after it, or none
-  // at all once one stood, is the turn's own gone and the turn ended rather than waited on forever. A
+  // The program this send was put under, as the place first showed it: a program seen after it, or none
+  // at all once one stood, is the send's own gone and the send ended rather than waited on forever. A
   // place that has named no program yet is waited on until it does.
   let mut known = started.as_ref().map(|running| (running.pid, running.birth.clone()));
 
   loop {
-    // A turn stopped is interrupted and waited on until it has written that it was, or its program is
+    // A send stopped is interrupted and waited on until it has written that it was, or its program is
     // gone.
-    if execution.cancelled(ground, turn).await {
-      interrupt_program(place, &turn.home, &pane, &interrupt_of(resident)).await;
+    if execution.cancelled(ground, send).await {
+      interrupt_program(place, &send.home, &pane, &interrupt_of(resident)).await;
 
       while place.program_alive().is_some()
         && read(&read_record(&place.path)).is_some_and(|(state, _, _)| state == State::Working)
@@ -482,7 +481,7 @@ async fn put<W: Watch>(
 
       execution.ending = "cancelled";
 
-      return Ok(SurfaceEnding::Error("the turn was stopped".to_owned()));
+      return Ok(SurfaceEnding::Error("the send was stopped".to_owned()));
     }
 
     let alive = place.program_alive();
@@ -498,7 +497,7 @@ async fn put<W: Watch>(
     };
 
     if !same {
-      return Err("the pane program went away during the turn".to_owned());
+      return Err("the pane program went away during the send".to_owned());
     }
 
     let (written, records) = record_of(&place.path);
@@ -508,13 +507,13 @@ async fn put<W: Watch>(
       Some(span) => {
         let lines = &written[after..][span.clone()];
 
-        // What the turn's lines gained since the last look is its record as it goes.
+        // What the send's lines gained since the last look is its record as it goes.
         if lines.len() > fed {
           watch.record(&lines[fed..]).await;
           fed = lines.len();
         }
 
-        Some(read_turn(&records[after..][span], &turn.run, provider))
+        Some(read_run(&records[after..][span], &send.run, provider))
       }
     };
 
@@ -524,7 +523,7 @@ async fn put<W: Watch>(
       execution.ending = if state == State::Interrupted { "cancelled" } else { "exited" };
 
       return Ok(if state == State::Interrupted {
-        SurfaceEnding::Error("the turn was interrupted".to_owned())
+        SurfaceEnding::Error("the send was interrupted".to_owned())
       } else if let Some(error) = error {
         SurfaceEnding::Error(error)
       } else if reply.text.is_empty() {

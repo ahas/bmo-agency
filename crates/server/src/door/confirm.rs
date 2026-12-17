@@ -1,6 +1,6 @@
-//! A question a Claude Code program puts to a person in the middle of a turn, read off the screen, the
-//! keys that answer it, and what one turn does with the questions its program puts (docs/agent-control.md,
-//! 「A confirmation in the middle of a turn」).
+//! A question a Claude Code program puts to a person in the middle of a send, read off the screen, the
+//! keys that answer it, and what one send does with the questions its program puts (docs/agent-control.md,
+//! 「A confirmation in the middle of a send」).
 //!
 //! The program keeps a few safety checks that ask a person even in bypass mode. The screen draws such a
 //! question below the last rule, as a few lines of what is asked and a numbered choice whose cursor row is
@@ -21,7 +21,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::looks::{Look, screen_of, send_keys};
-use super::turn::Watch;
+use super::resident::Watch;
 
 /// A question on the screen: one this reading knows, bounded by the rule above and the choices below it,
 /// or one it does not, known by the foot of the screen, which is evidence and never words to hand on.
@@ -60,7 +60,7 @@ pub enum ConfirmAnswer {
   Leave,
 }
 
-/// A question put to a turn's caller: where its answer, or why it could not be asked, arrives, and how it
+/// A question put to a send's caller: where its answer, or why it could not be asked, arrives, and how it
 /// is withdrawn once the pane stops asking.
 pub struct Asking {
   pub answer: oneshot::Receiver<Result<ConfirmAnswer, String>>,
@@ -173,7 +173,7 @@ pub fn refusal_words(asked: &Confirmation, owner: Option<&str>) -> String {
     ),
     "Do not retry it as written.".to_owned(),
     r#"For a removal through a variable, name the path outright or guard and quote the variable — rm -f "${S:?}"/*.md — and never remove through a $(…); leave files under ~/.claude alone."#.to_owned(),
-    "Then carry on with the work in this same turn.".to_owned(),
+    "Then carry on with the work in this same send.".to_owned(),
   ];
 
   if matches!(asked, Confirmation::Unknown { .. }) {
@@ -201,7 +201,7 @@ struct Typed {
   tries: u32,
 }
 
-/// The questions one turn's pane puts to its caller while the turn is watched: the one out now, the ones
+/// The questions one send's pane puts to its caller while the send is watched: the one out now, the ones
 /// left for a person, the answer each question already had, the one last typed in, and the words a
 /// refusal still owes the run where the screen could not carry them.
 pub struct Questions {
@@ -241,7 +241,7 @@ impl Questions {
     }
   }
 
-  // An answer that came while the turn was watched, taken in.
+  // An answer that came while the send was watched, taken in.
   async fn collect<W: Watch>(&mut self, watch: &mut W) {
     let Some(asking) = self.asking.as_mut() else { return };
     let Some(receiver) = asking.answer.as_mut() else { return };
@@ -389,7 +389,7 @@ impl Questions {
           && asked.amendable()
         {
           // The refusal row takes words of its own once `tab` opens it, and those words reach the run in
-          // the refused command's place, inside the same turn. A line break would send them half typed.
+          // the refused command's place, inside the same send. A line break would send them half typed.
           let mut opening = moves.clone();
 
           opening.push("tab");

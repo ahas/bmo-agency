@@ -48,7 +48,7 @@ pub async fn keep_pool(db: DatabaseConnection, events: Bus) {
 }
 
 /// The bound leases' clock, from the process's start: a lease whose launched child was seen standing and has
-/// ended — its unit, its pane and every open execution naming it gone — given back, so a turn whose release
+/// ended — its unit, its pane and every open execution naming it gone — given back, so a send whose release
 /// never came does not hold its place for good.
 pub async fn keep_bound(db: DatabaseConnection, events: Bus, running: Running) {
   every("role slot bound leases", Duration::ZERO, BOUND_PASS, move || {
@@ -93,7 +93,7 @@ pub async fn keep_card_demands(ground: Arc<Ground>) {
 }
 
 /// The leftovers' clock, from the process's start: what runs and places left in herdr swept on this machine and
-/// every ready node. It is started once the turns the last process left in flight are picked up, so a run
+/// every ready node. It is started once the sends the last process left in flight are picked up, so a run
 /// adopted is carried by this process before the first pass reads what carries it.
 pub async fn keep_leftovers(ground: Arc<Ground>) {
   every("leftover sweep", Duration::ZERO, LEFTOVERS_PASS, move || {

@@ -32,7 +32,7 @@ export function transcriptPath(cwd: string, sessionId: string, root?: string): s
 
 // What the last request of one session carried, read off its record: everything the model was sent,
 // read from the cache or written into it. A record keeps each request's own usage where a run's result
-// sums every request of a turn that called tools, and a streamed answer of some roads carries none.
+// sums every request of a send that called tools, and a streamed answer of some roads carries none.
 // Null where the record names no request with any.
 export function lastRequestTokensFromText(raw: string): number | null {
   let last: number | null = null;

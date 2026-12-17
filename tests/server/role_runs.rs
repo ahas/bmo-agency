@@ -1,6 +1,6 @@
-//! A role session's turn is a run of the ledger (docs/run-records.md, 「The run ledger」): opened as the turn goes
+//! A role session's send is a run of the ledger (docs/run-records.md, 「The run ledger」): opened as the send goes
 //! out, under the name its log lines are written under, with its title and its room; listed while it goes and its
-//! log read by its id; and closed as its turn ends.
+//! log read by its id; and closed as its send ends.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,9 +11,9 @@ use agency_server::places::Places;
 use agency_server::run_ledger;
 use agency_server::run_log::lines::Line;
 use agency_server::run_log::{RunLog, Target};
-use agency_server::turn_pickup;
+use agency_server::run_pickup;
 use agent_session::{
-  Apart, Mapping, Resume, Scope, SessionId, Sessions, Start, Turn, TurnContext, WorkParts,
+  Apart, Mapping, Resume, Scope, Send, SendContext, SessionId, Sessions, Start, WorkParts,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use serde_json::{Value, json};
@@ -43,7 +43,7 @@ async fn role_session(sessions: &HerdrSessions, folder: &std::path::Path) -> Ses
     .id
 }
 
-// The work parts of a role session's turn as the session's route lays them on it.
+// The work parts of a role session's send as the session's route lays them on it.
 fn asked(name: &str, unit: Option<&str>) -> WorkParts {
   WorkParts {
     accounts: Default::default(),
@@ -81,22 +81,22 @@ async fn runs_of(scratch: &Scratch) -> Vec<run_ledger::Run> {
 }
 
 #[tokio::test]
-async fn a_role_session_s_turn_is_a_run_under_its_title_and_room_closed_as_its_turn_ends() {
+async fn a_role_session_s_send_is_a_run_under_its_title_and_room_closed_as_its_send_ends() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let sessions = HerdrSessions::new(Places::new(seeded(scratch.db(), home.path()).await, Arc::default()));
   let session = role_session(&sessions, home.path()).await;
-  let turn = |work: WorkParts| Turn {
+  let send = |work: WorkParts| Send {
     session: session.clone(),
     prompt: "Draw the figures.".into(),
-    context: TurnContext {
+    context: SendContext {
       work: Some(work),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   };
 
-  // The turn goes nowhere on a machine with no herdr, and its run still stands and closes.
-  let _ = sessions.send_turn(turn(asked("role-tester-1", None))).await;
+  // The send goes nowhere on a machine with no herdr, and its run still stands and closes.
+  let _ = sessions.send(send(asked("role-tester-1", None))).await;
 
   let runs = runs_of(&scratch).await;
 
@@ -104,11 +104,11 @@ async fn a_role_session_s_turn_is_a_run_under_its_title_and_room_closed_as_its_t
   assert_eq!(runs[0].work_unit, "role-tester-1");
   assert_eq!(runs[0].title.as_deref(), Some("asked by tester: draw the figures"));
   assert_eq!(runs[0].chat_id, Some(-5));
-  assert!(runs[0].finished_at.is_some(), "the run closes as its turn ends");
+  assert!(runs[0].finished_at.is_some(), "the run closes as its send ends");
   assert!(runs[0].outcome.is_some());
 
-  // A turn naming the unit its lines stand under is a run under that unit.
-  let _ = sessions.send_turn(turn(asked("role-tester-2", Some("a-unit-of-its-own")))).await;
+  // A send naming the unit its lines stand under is a run under that unit.
+  let _ = sessions.send(send(asked("role-tester-2", Some("a-unit-of-its-own")))).await;
 
   assert_eq!(runs_of(&scratch).await[0].work_unit, "a-unit-of-its-own");
 }
@@ -128,7 +128,7 @@ async fn call(port: u16, method: reqwest::Method, path: &str, body: Option<Value
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_by_its_id() {
+async fn a_running_role_session_send_is_listed_among_the_runs_and_its_log_read_by_its_id() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let places = Places::new(seeded(scratch.db(), home.path()).await, Arc::default());
@@ -141,8 +141,8 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-  // The turn is held just past its run's opening: the key it is kept in flight under is taken by a write
-  // the test has not committed, so the turn goes on only once the test lets that write go.
+  // The send is held just past its run's opening: the key it is kept in flight under is taken by a write
+  // the test has not committed, so the send goes on only once the test lets that write go.
   let run = "role-tester-1";
   let hold = scratch.db().begin().await.unwrap();
 
@@ -150,12 +150,12 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
     .execute(Statement::from_sql_and_values(
       DbBackend::Postgres,
       r#"INSERT INTO "settings" ("key", "value") VALUES ($1, '{}')"#,
-      vec![format!("{}{run}", turn_pickup::PREFIX).into()],
+      vec![format!("{}{run}", run_pickup::PREFIX).into()],
     ))
     .await
     .unwrap();
 
-  // The turn as its caller sends it.
+  // The send as its caller sends it.
   let body = json!({
     "prompt": "Work in the folder.\n\nDraw the figures.",
     "resume": { "kind": "auto" },
@@ -165,7 +165,7 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
     "hearsWords": true,
     "variables": {},
   });
-  let path = format!("/sessions/{}/turns", session.0);
+  let path = format!("/sessions/{}/messages", session.0);
   let sent = tokio::spawn(async move { call(port, reqwest::Method::POST, &path, Some(body)).await });
   let mut listed = Value::Null;
 
@@ -180,18 +180,17 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
 
-  assert_eq!(listed["unitName"], run, "the running turn is listed among the open runs: {listed}");
+  assert_eq!(listed["unitName"], run, "the running send is listed among the open runs: {listed}");
   assert_eq!(listed["title"], "asked by tester: draw the figures");
   assert_eq!(listed["roomId"], -5);
   assert_eq!(listed["state"], "open");
 
-  // The session says the turn it carries, by the id words are pushed into and the run it goes out as.
+  // The session says the send it carries, by the id words are pushed into and the run it goes out as.
   let held_path = format!("/sessions/{}", session.0);
   let (status, held) = call(port, reqwest::Method::GET, &held_path, None).await;
 
   assert_eq!(status, 200, "{held}");
-  assert_eq!(held["turnGoing"]["run"], run, "{held}");
-  assert!(held["turnGoing"]["turnId"].is_i64(), "{held}");
+  assert_eq!(held["runGoing"], run, "{held}");
 
   // A line of its transcript, written under its run as the runner writes it, is read by the run's id.
   let id = listed["id"].as_i64().unwrap();
@@ -218,11 +217,11 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
     "{lines}"
   );
 
-  // Let go, the turn ends on a machine with no herdr, and its run is closed with how it ended.
+  // Let go, the send ends on a machine with no herdr, and its run is closed with how it ended.
   hold.rollback().await.unwrap();
   tokio::time::timeout(Duration::from_secs(60), sent)
     .await
-    .expect("the turn ended")
+    .expect("the send ended")
     .unwrap();
 
   let (_, closed) = call(port, reqwest::Method::GET, &format!("/runs/{id}"), None).await;
@@ -232,14 +231,14 @@ async fn a_running_role_session_turn_is_listed_among_the_runs_and_its_log_read_b
 
   let (_, ended) = call(port, reqwest::Method::GET, &held_path, None).await;
 
-  assert_eq!(ended.get("turnGoing"), Some(&Value::Null), "{ended}");
+  assert_eq!(ended.get("runGoing"), Some(&Value::Null), "{ended}");
 }
 
 // A role run seated on an agent of a unit that nothing places on a node of its own is refused before it starts,
 // `foreign-machine`, naming the agent and its unit: this machine's own space is the administrator's
 // (docs/role-agents.md, 「What an agent is」; docs/account-isolation.md, 「The scope」).
 #[tokio::test]
-async fn a_turn_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_foreign() {
+async fn a_send_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_foreign() {
   use agency_server::order_run::dispatch;
   use agency_server::order_run::dispatch::{Asked, Wanted};
 
@@ -293,12 +292,12 @@ async fn a_turn_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_f
     .unwrap();
 
   let ended = sessions
-    .send_turn(Turn {
+    .send(Send {
       session: session.clone(),
       prompt: "Draw the figures.".into(),
-      context: TurnContext {
+      context: SendContext {
         work: Some(asked("foreign-probe-1", None)),
-        ..TurnContext::default()
+        ..SendContext::default()
       },
     })
     .await;
@@ -308,11 +307,11 @@ async fn a_turn_seated_on_a_unit_s_agent_with_no_node_of_its_own_is_refused_as_f
   assert!(said.contains(&seat) && said.contains("unit 4"), "{said}");
 }
 
-// A role session's turn on a person's seat chooses its supply as a supervisor's turn does (docs/supply.md,
-// 「Choosing a source as a run starts」): a closed order fails the turn with the one sentence that says so, an
-// open one is kept under the seat's name, and a turn on no person's seat or a job's goes as it went.
+// A role session's send on a person's seat chooses its supply as a supervisor's send does (docs/supply.md,
+// 「Choosing a source as a run starts」): a closed order fails the send with the one sentence that says so, an
+// open one is kept under the seat's name, and a send on no person's seat or a job's goes as it went.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_role_session_s_turn_on_a_person_s_seat_chooses_its_supply_and_keeps_it_under_the_seat() {
+async fn a_role_session_s_send_on_a_person_s_seat_chooses_its_supply_and_keeps_it_under_the_seat() {
   use super::supply::{Consumer, PERSON, organisation_ground};
 
   for (sources, closed) in [(json!([]), true), (json!(["personal"]), false)] {
@@ -368,12 +367,12 @@ async fn a_role_session_s_turn_on_a_person_s_seat_chooses_its_supply_and_keeps_i
       .unwrap()
       .id;
     let ended = sessions
-      .send_turn(Turn {
+      .send(Send {
         session,
         prompt: "Draw the figures.".into(),
-        context: TurnContext {
+        context: SendContext {
           work: Some(asked("role-tester-1", None)),
-          ..TurnContext::default()
+          ..SendContext::default()
         },
       })
       .await;

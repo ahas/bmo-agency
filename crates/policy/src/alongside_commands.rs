@@ -1,5 +1,5 @@
-//! The shell commands a turn runs alongside itself (docs/agent-control.md, 「A command runs alongside the
-//! turn」): the words a command is known by, and the words of the verbs beside it that answer at once.
+//! The shell commands a send runs alongside itself (docs/agent-control.md, 「A command runs alongside the
+//! send」): the words a command is known by, and the words of the verbs beside it that answer at once.
 
 use serde::Deserialize;
 

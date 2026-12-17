@@ -1,4 +1,4 @@
-//! The bound a program on a node is held to before it takes its turn (docs/work-nodes.md, 「When a node drops」),
+//! The bound a program on a node is held to before it takes its send (docs/work-nodes.md, 「When a node drops」),
 //! looked at on moments given rather than waited out, and the bound of its own a program on a PC whose far end could
 //! not listen on a port is held to.
 
@@ -12,7 +12,7 @@ const BOUND: Duration = Duration::from_secs(300);
 const LISTEN_BOUND: Duration = Duration::from_secs(30);
 
 #[test]
-fn the_notice_is_said_once_and_the_bound_ends_the_turn_naming_the_node() {
+fn the_notice_is_said_once_and_the_bound_ends_the_send_naming_the_node() {
   let mut take = NodeTake::new("u4", NOTICE, BOUND, LISTEN_BOUND);
   let start = Instant::now();
 
@@ -29,7 +29,7 @@ fn the_notice_is_said_once_and_the_bound_ends_the_turn_naming_the_node() {
   assert_eq!(take.look(true, None, start + Duration::from_secs(120)), Take::Within, "said once");
 
   let Take::Overdue(why) = take.look(true, None, start + BOUND) else {
-    panic!("the bound ends the turn");
+    panic!("the bound ends the send");
   };
 
   assert!(why.contains("u4") && why.contains("300 seconds"), "{why}");
@@ -49,10 +49,10 @@ fn a_while_the_node_s_link_is_not_heard_is_the_link_s_and_the_count_starts_again
   assert!(matches!(take.look(true, None, start + Duration::from_secs(700)), Take::Overdue(_)));
 }
 
-// "a port the far end could not listen on is named at once, ends the turn past its own bound, and its waiting is
+// "a port the far end could not listen on is named at once, ends the send past its own bound, and its waiting is
 // cleared once the far end listens again"
 #[test]
-fn a_port_the_far_end_could_not_listen_on_is_named_at_once_and_ends_the_turn_past_its_bound() {
+fn a_port_the_far_end_could_not_listen_on_is_named_at_once_and_ends_the_send_past_its_bound() {
   let mut take = NodeTake::new("u4", NOTICE, BOUND, LISTEN_BOUND);
   let start = Instant::now();
   let refused = Some((13123, "Address in use"));
@@ -73,7 +73,7 @@ fn a_port_the_far_end_could_not_listen_on_is_named_at_once_and_ends_the_turn_pas
   assert!(matches!(take.look(true, refused, start + Duration::from_secs(40)), Take::Notice { .. }));
 
   let Take::Unlistened(why) = take.look(true, refused, start + Duration::from_secs(70)) else {
-    panic!("the listen bound ends the turn");
+    panic!("the listen bound ends the send");
   };
 
   assert!(why.contains("13123") && why.contains("ended"), "{why}");

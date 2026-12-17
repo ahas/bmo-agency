@@ -12,7 +12,7 @@ text = "File work a repository owns with file_item, unless the room's own servic
 key = "agency.fallback"
 type = "tip"
 recall_condition = "an agent's road cannot answer, adding or ordering an agent's roads or the accounts they name"
-text = "An agent's roads are one list changed with agent_road_add, agent_road_set, agent_road_remove and agent_road_move, each Claude Code road naming its account; a later road stands in only where those above cannot answer for a clear reason, never for an error a turn met."
+text = "An agent's roads are one list changed with agent_road_add, agent_road_set, agent_road_remove and agent_road_move, each Claude Code road naming its account; a later road stands in only where those above cannot answer for a clear reason, never for an error a send met."
 
 [[memory]]
 key = "agency.supervisor-accounts"

@@ -11,4 +11,4 @@ start_delay_seconds = 30
 # How often the pass comes round.
 tick_seconds = 60
 
-# A ping carries no clock: it goes until it answers or fails on its own, like any other turn.
+# A ping carries no clock: it goes until it answers or fails on its own, like any other send.

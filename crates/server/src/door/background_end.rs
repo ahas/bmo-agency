@@ -1,5 +1,5 @@
 //! Background work a supervisor's program still runs, ended (docs/agent-control.md, 「Background work on a line
-//! that carries it apart」): the one ending a stop of a turn and a stop of one task both go through.
+//! that carries it apart」): the one ending a stop of a send and a stop of one task both go through.
 
 use std::time::Duration;
 

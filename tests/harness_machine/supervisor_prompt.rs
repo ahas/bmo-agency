@@ -114,7 +114,7 @@ fn the_prompt_is_the_rulebook_the_role_whole_then_the_persona() {
 }
 
 // The frame tells a supervisor the label it stands as and the call names it is called by
-// (docs/supervisors.md, 「What a turn is given」); one holding neither is told its name for both, as the exact
+// (docs/supervisors.md, 「What a send is given」); one holding neither is told its name for both, as the exact
 // prompt above shows.
 #[test]
 fn the_frame_names_the_label_and_the_call_names() {
@@ -132,7 +132,7 @@ fn the_frame_names_the_label_and_the_call_names() {
 }
 
 // On Claude Code a supervisor that chooses no base opens on the platform's harness opening, read out of the
-// asset root, before the role and the persona (docs/supervisors.md, 「What a turn is given」).
+// asset root, before the role and the persona (docs/supervisors.md, 「What a send is given」).
 #[test]
 fn a_supervisor_with_no_base_opens_on_the_platform_s_harness() {
   let dir = tempfile::tempdir().unwrap();

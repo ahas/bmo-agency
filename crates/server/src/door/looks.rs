@@ -1,5 +1,5 @@
-//! A turn's looks at its pane through herdr (docs/agent-control.md, 「Reading is done only over the
-//! socket」, 「The order for putting in one turn and waiting for it to end」): what the agent in the pane
+//! A send's looks at its pane through herdr (docs/agent-control.md, 「Reading is done only over the
+//! socket」, 「The order for putting in one send and waiting for it to end」): what the agent in the pane
 //! is doing, what its screen shows, and the keys and words put into it. A pane is gone only on herdr's
 //! own word, look after look; a herdr that answers neither question is its own answer, never a pane
 //! gone.
@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use herdr::{AGENT_BLOCKED, Fault, Herdr};
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
 
 /// What one look at a pane read.
@@ -27,7 +27,7 @@ impl Look {
     matches!(self, Self::Status(now) if now == status)
   }
 
-  /// At its input box: idle when it has just come up, done once it has finished a turn.
+  /// At its input box: idle when it has just come up, done once it has finished a send.
   pub fn at_rest(&self) -> bool {
     self.is("idle") || self.is("done")
   }
@@ -52,8 +52,8 @@ pub struct GoneConfirm {
 impl Default for GoneConfirm {
   fn default() -> Self {
     Self {
-      looks: RESIDENT_TURN.gone_looks,
-      gap: Duration::from_millis(RESIDENT_TURN.gone_gap_ms),
+      looks: RESIDENT_RUN.gone_looks,
+      gap: Duration::from_millis(RESIDENT_RUN.gone_gap_ms),
     }
   }
 }
@@ -103,7 +103,7 @@ async fn look_at(herdr: &Herdr, pane: &str) -> Look {
   }
 }
 
-/// Whether herdr reads the agent in a pane working now, one look: a word typed into it then joins its turn
+/// Whether herdr reads the agent in a pane working now, one look: a word typed into it then joins its send
 /// rather than opening one of its own.
 pub async fn working(herdr: &Herdr, pane: &str) -> bool {
   look_at(herdr, pane).await.is("working")
@@ -215,7 +215,7 @@ const FOLDER_TRUST: SettledChoice = SettledChoice {
 };
 
 // The program's offer of a code-intelligence plugin: declined for every plugin, so it is never offered
-// again (docs/agent-control.md, 「A turn's end stops at a plugin recommendation」).
+// again (docs/agent-control.md, 「A send's end stops at a plugin recommendation」).
 const PLUGIN_OFFER: SettledChoice = SettledChoice {
   heading: Some("LSP plugin recommendation"),
   offered: "Yes, install",

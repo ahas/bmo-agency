@@ -13,7 +13,7 @@ fn the_trust_question_is_accepted_by_moving_down_from_the_cursor_to_the_acceptin
   assert_eq!(folder_trust_keys("   1. No, exit\n   2. Yes, I trust this folder\n"), None);
 }
 
-// The offer as a worker's pane drew it before its turn could be put in.
+// The offer as a worker's pane drew it before its send could be put in.
 const PLUGIN_OFFER: &str = " LSP plugin recommendation\n   Plugin: rust-analyzer-lsp\n   Marketplace: \
                             claude-plugins-official\n   Triggered by: .rs files\n   Would you like to install \
                             this LSP plugin?\n   ❯ 1. Yes, install\n     2. No, not now\n     3. Never for this \

@@ -358,7 +358,7 @@ impl Asks {
     self.view(agent, pane, head, host_head)
   }
 
-  // A program the head could not start: written into the place for the turn waiting on it, and the
+  // A program the head could not start: written into the place for the send waiting on it, and the
   // start it was recorded as left counting, standing for no process.
   fn failed(&mut self, agent: &str, pid: i32, identity: &str, reason: &str) -> Answer {
     let place = Place::of(&self.data_root, agent);
@@ -427,7 +427,7 @@ impl Asks {
 /// Whether a file the program needs is gone, which keeps it from starting: no head becomes it and no view gives
 /// way to it, so a program whose configuration was taken costs nothing, and it starts by itself once the file is
 /// back. Once the program has stood written past the wait for its files with one still gone, the place records
-/// why it does not start, for the turn waiting on it (docs/agent-control.md, 「One standing pane per supervisor」).
+/// why it does not start, for the send waiting on it (docs/agent-control.md, 「One standing pane per supervisor」).
 fn files_gone(agent: &str, place: &Place, program: &ResidentProgram, now: u64) -> bool {
   let missing = program.missing();
   let Some(first) = missing.first() else {

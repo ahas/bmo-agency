@@ -2,7 +2,7 @@
 # is the work key, not a Claude model name」). The keys are the stable names callers, the archive and the
 # console share: one for the supervisor, one for all job workers (their launch line is common), one for each
 # key a runner line's work goes out under — each search depth on the search line, and the browse line
-# (docs/launch-lines.md) — one for the translator runner, and one for each gate kind a turn or a caller
+# (docs/launch-lines.md) — one for the translator runner, and one for each gate kind a send or a caller
 # asks. A gate the gate declares shelved has none, since nothing asks it; the gate's own order is the gate's
 # and is declared to agency at run time (docs/api.md, 「Gate kinds」).
 #
@@ -14,7 +14,7 @@
 # run line it goes out on, the road it takes where the owner wrote none, the tier it starts on, and
 # the Claude and Codex choices the tier store's first seed drew on. A gate may add:
 # - switchable: the owner may switch it off, since its caller has a way of its own without it;
-# - holds_no_session: its turns are asked about a session rather than held as one;
+# - holds_no_session: its sends are asked about a session rather than held as one;
 # - gate_answer_tokens: the room its answer is given, where its answer is not the shape the common
 #   default was measured against (docs/own-llm.md);
 # - gate_sampling: how its request with no tools samples, each setting by the name the engine reads

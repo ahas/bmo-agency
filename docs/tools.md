@@ -66,7 +66,7 @@ here.
   `company`, the company read from the account service as the record is issued and left out where it cannot be
   read; the secret space the record's caller is answered (「Whose secret space」) under `secrets`, left out for a
   caller of no account and no unit; an apart
-  session's caller adds labels of its own beside them (`docs/api.md`, 「sessions」), which agency's tools do not read. The turn's own variables stand in `variables`, beside the
+  session's caller adds labels of its own beside them (`docs/api.md`, 「sessions」), which agency's tools do not read. The send's own variables stand in `variables`, beside the
   deployment's variables the run's line names in `policy/run-lines.toml` for the placed tools that read
   them, each where the deployment sets it in agency's environment — the chat and worker lines'
   `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, the gate's address and the path of its token file, which the
@@ -83,10 +83,10 @@ here.
   the record is issued; where it resolves true, where the kind is not declared, for a record of the deployment's
   own or of a supervisor serving the platform and where the account service cannot be asked, the record names no
   such variable and the base is read.
-- **The turn a request is made in** is read afresh from the record: the run the agent's place names
-  in its `run.json` — none for a person's turn — or else the run's own variables. Its variables are
-  `BMO_TURN_AGENT`, the agent the turn is; `BMO_TURN_BEGAN`, when it took its words, in epoch
-  milliseconds; `BMO_TURN_CHAT`, the room it answers; and `BMO_TURN_VIA`, the road it answers on.
+- **The send a request is made in** is read afresh from the record: the run the agent's place names
+  in its `run.json` — none for a person's send — or else the run's own variables. Its variables are
+  `BMO_RUN_AGENT`, the agent the send is; `BMO_RUN_BEGAN`, when it took its words, in epoch
+  milliseconds; `BMO_RUN_CHAT`, the room it answers; and `BMO_RUN_VIA`, the road it answers on.
 - **The tree a tool reads `prompts/` from** is the nearest folder above the one it runs in that holds
   `prompts/agents/`, agency's own prompt tree, which is the deploy tree the tool is placed in; else the tree
   `BMO_DEPLOY_DIR` names; else agency's deploy link, `$HOME/.local/share/bmo-agency/deploy`. A `prompts/` of
@@ -121,13 +121,13 @@ here.
   record's holder — the supervisor a supervisor's record is held by, the seat a role run is let in on — and of every
   one where the record's line takes no attached MCP server or the record names no holder. The account's servers are
   those of agency's own record of them and of the tool host's listing together (`docs/person-nodes.md`, 「MCP
-  servers」). The file keeps the holder, `holder` (`{kind, name}`), and the line, `line`, so a turn resolves them
+  servers」). The file keeps the holder, `holder` (`{kind, name}`), and the line, `line`, so a send resolves them
   again.
 - **What cannot be known withholds** (`docs/person-nodes.md`, 「Attaching skills and MCP servers」):
   - where the tool host's listing or the holder's attachments cannot be read, `apps` names every MCP server of
     agency's record, the attached ones among them;
   - where agency's own record cannot be read, `apps` is written null, which the tool host reads as a file that does
-    not read, every app withheld, until a turn resolves the file again;
+    not read, every app withheld, until a send resolves the file again;
   - the file's `attached`, `{"withheld": true, "why"}`, says that the attached servers were withheld and why, and
     is left out where they were not; agency's log says it once, as the file comes to say it. The tool host reads
     past it.
@@ -135,20 +135,20 @@ here.
     never stood before, so its record names one that does not stand.
 - **When it resolves:**
   - as it issues a record, before the record is asked of the tool host;
-  - as each turn of a resident program begins, before the turn's words go in: the place's file, where it stands, is
-    resolved again for the account it names. So a setting changed while a session stands holds from its next turn,
+  - as each send of a resident program begins, before the send's words go in: the place's file, where it stands, is
+    resolved again for the account it names. So a setting changed while a session stands holds from its next send,
     and a call in hand runs to its end.
 - **How it resolves:** it lists the declared kinds (`GET /chain/kinds`), takes each key `app.<key>.offered`, and
   asks both of each app's settings for the person (`GET /chain/kinds/{key}/resolve?person=`), every ask of one
   resolution side by side. A setting that does not resolve to `true` withholds its app.
 - **Where the account service cannot be asked,** the file is left as it stands, so a session keeps what it last
   reached; a record issued with no file yet names one that does not stand, which the tool host reads as every app
-  withheld until a turn writes it.
+  withheld until a send writes it.
 - **The session is told when its apps change.** What its personal tools reach is written again without a word to
-  it; where a turn's resolution withholds other apps than the file held before, and the turn is a chat session's in
+  it; where a send's resolution withholds other apps than the file held before, and the send is a chat session's in
   a room, a notice is owed in agency's outbox to the supervisor in that room, as the fact the chat line's policy
   words for it, naming the apps turned off and on, so the session does not reach for a tool it no longer has. It
-  carries no instruction. A file whose `apps` is null, before the turn or after it, names no apps to tell of, so no
+  carries no instruction. A file whose `apps` is null, before the send or after it, names no apps to tell of, so no
   notice is owed for it.
 
 
@@ -228,18 +228,18 @@ here.
   word on whether the secret is saved and no link.
 - **Where none is saved, it answers the console's request link:** the console's public address,
   `BMO_CONSOLE_ADDRESS` in the tool's own environment, else in `env/agency.env` under the data root, joined by one
-  slash to `rooms/<chat>`, the chat the turn answers (`tool_call::Turn`), then the query `secret=<name>`,
+  slash to `rooms/<chat>`, the chat the send answers (`tool_call::Run`), then the query `secret=<name>`,
   `kind=<key>` or `fields=<keys joined by commas>`, `for=<purpose>`, and `user=<account>` where the record names
   one, every value percent-encoded, a `*` as `%2A` among them, so a chat's formatting takes nothing in it as a mark.
   The console saves into that person's own space and opens the form for that person alone; a link naming no user is
-  a request for the platform space. A call outside a room's turn is refused, and where the address is empty
+  a request for the platform space. A call outside a room's send is refused, and where the address is empty
   the answer says it is not set in agency's settings and writes no link.
 - **A unit's session is answered its unit's own place instead,** since the console's request form saves into its
   reader's own space alone: the secret store tab of the console's organisation screen at the unit, the console's
   public address joined by one slash to `organization?company=<company>&unit=<unit>&tab=secrets` (bmo-web's
   `docs/web.md`, 「System and organisation」, its section on the secret store), which a head of the unit opens,
   with the file's name, the kind or the fields and the purpose said in words beside it and the path it is saved at.
-  It names no room, so it needs no room's turn; and since a save there puts no line in any room, the answer says
+  It names no room, so it needs no room's send; and since a save there puts no line in any room, the answer says
   the work waits until the call, made again, answers the secret saved. Where the labels name no `company` the
   answer says the unit's place could not be named and writes no link.
 
@@ -256,7 +256,7 @@ here.
   handed that repository's own (`docs/repositories.md`, 「What a run in a repository is handed」).
 - **A named folder is judged against the caller's own ground** (`docs/account-isolation.md`, 「A hosted entry's
   path」), before its name is carried to any unit: the folders `GET /acting-account` of the receiver answers for the
-  supervisor whose turn the call is made in, read as 「The turn a request is made in」 says, so a resident
+  supervisor whose send the call is made in, read as 「The send a request is made in」 says, so a resident
   supervisor's call is answered from its place's run, which are its account's home, the work folder of each agent
   of its own, and the kept files, the pictures and the outbox of every room it stands in. The folder is made
   beneath one of those, the way down held at every step and no step taking a link out, and the slot is handed the
@@ -270,7 +270,7 @@ here.
   data root and makes it as it always did, as it makes the scratch workspace a call naming neither is set to.
 - **Its words reach the run in English.** Words holding a letter outside the Latin script are asked of the gate
   the record names in `BMO_GATE_URL` and `BMO_GATE_TOKEN_FILE`, into English, bounded at two minutes; what the
-  gate answered goes into the run's turn, and the words as written where it answered nothing in time or the
+  gate answered goes into the run's send, and the words as written where it answered nothing in time or the
   record names no gate, each told once on the tool's error stream (`docs/worker-language.md`, 「What agency
   translates on the way in」). The slot's title keeps the words as written. The gate and the receiver are asked
   under agency's key, and once more under their own token where they refuse it 401 or 403.
@@ -286,8 +286,8 @@ here.
   (`docs/provider-order.md`), and on the session kept for the worker role at that folder on that provider
   and model where one is valid (`docs/sessions.md`, 「A role's session」).
 - **It waits for the run to end,** however long the run takes: no bound of its own and no timeout on its
-  wait for agency's answer. Its run hears words while its turn works, as every run's does, though the call
-  that started it is held, so a supervisor says more to it from another turn or a shell, with `bmo-agency run
+  wait for agency's answer. Its run hears words while its send works, as every run's does, though the call
+  that started it is held, so a supervisor says more to it from another send or a shell, with `bmo-agency run
   say session:<id> --words …`.
 - **Its answer** is the run's answer text and the paths of the files the run created or changed in the
   folder, read from the run's recorded edit diffs. The run is logged like any other, so the console shows it.
@@ -307,7 +307,7 @@ here.
 - **It reaches agency's server** as every tool of agency's does and asks `POST /personal-apps/{account}/{name}/put`,
   `…/back` or `DELETE /personal-apps/{account}/{name}` (`docs/api.md`, 「personal-apps」), waiting however long the
   build on the PC takes. Its answer says the version now in place, the entries the person's sessions reach from their
-  next turn, `my/<entry>`, and what the tool host said; a refusal is a failed call saying why.
+  next send, `my/<entry>`, and what the tool host said; a refusal is a failed call saying why.
 
 ## The skill put
 
@@ -385,15 +385,15 @@ here.
 
 - **`tools/relay`** declares `bmo/relay` and `bmo/chat` to a session holding `room.tools`: one BMO hands a
   line to another person's BMO, and opens a chat into that person's room (`docs/relays.md`).
-- **The sender is the calling turn's agent,** read from the record afresh; a call standing in no agent's turn
-  is refused, so a person or a program outside a BMO's turn speaks in no BMO's name.
-- **`bmo/relay`** takes the other BMO's name, the line, and the room the line is said in, the turn's own room
+- **The sender is the calling send's agent,** read from the record afresh; a call standing in no agent's send
+  is refused, so a person or a program outside a BMO's send speaks in no BMO's name.
+- **`bmo/relay`** takes the other BMO's name, the line, and the room the line is said in, the send's own room
   where none is named; an optional `person` names the receiving person's account. **`bmo/chat`** takes the
   same and opens the chat at once, its room the person's room and named. Each answers the record it wrote and,
   for a chat, the receiving BMO's answer; a refusal or a failure is a failed call that names the receiving BMO.
 - **It reaches agency's control port as every tool of agency's does,** the address and token from its own
   environment or the server's env file under the data root, and it reaches no other unit. A call waits for the
-  receiving BMO's turn to end, however long it takes: no timeout of the tool's own cuts it.
+  receiving BMO's send to end, however long it takes: no timeout of the tool's own cuts it.
 
 ## The DeepSeek top-up
 

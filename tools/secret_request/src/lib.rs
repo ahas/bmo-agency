@@ -1,7 +1,7 @@
 //! `secret_request`: a supervisor asks for a secret a unit or a setting reads by its file name (docs/tools.md, 「The
 //! secret request」). Where a file of that name already stands in the space the session's secrets are saved into,
 //! the answer is its name and path, never its value; where none stands, the answer is the console's link the person
-//! saves it through, for the room the turn answers, or for a session of an organisation unit the unit's own secret
+//! saves it through, for the room the send answers, or for a session of an organisation unit the unit's own secret
 //! store, which a head of the unit saves it in.
 
 use std::path::Path;
@@ -10,7 +10,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tool_call::secret_space::SecretSpace;
-use tool_call::{Answer, Asked, Handed, Session, Turn};
+use tool_call::{Answer, Asked, Handed, Run, Session};
 
 /// The entry the manifest declares.
 pub const NAMESPACE: &str = "bmo";
@@ -135,8 +135,8 @@ pub fn request_with(session: &Session, input: &RequestInput, console: Option<&st
     Shape::Fields(fields) => format!("fields={}", encoded(&fields.join(","))),
   };
 
-  let Some(chat) = Turn::of(session).chat else {
-    return Answer::failure("this call answers no room's turn, and a link names the room it is saved from");
+  let Some(chat) = Run::of(session).chat else {
+    return Answer::failure("this call answers no room's send, and a link names the room it is saved from");
   };
   let Some(console) = console else {
     return Answer::text(format!(

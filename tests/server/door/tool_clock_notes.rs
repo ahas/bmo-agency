@@ -42,7 +42,7 @@ fn every_note_reads_back_out_of_its_own_sentence() {
     note(ClockEvent::Cut(Cut::Stop), Some(7), 40_000),
     note(ClockEvent::Ended(Outcome::Completed), Some(7), 1_747_400),
     note(ClockEvent::Ended(Outcome::Failed), None, 1_500),
-    note(ClockEvent::Ended(Outcome::EndedWithTurn), Some(7), 12_000),
+    note(ClockEvent::Ended(Outcome::EndedWithSend), Some(7), 12_000),
   ];
 
   for written in notes {
@@ -109,8 +109,8 @@ fn a_note_s_fields_name_the_call_and_what_befell_it() {
 #[test]
 fn a_line_the_clock_did_not_write_reads_as_none() {
   for text in [
-    "the stop was not ended within its bound, so the turn is interrupted",
-    "job-41: the call Bash sleep 9 was cut, its words put into the turn",
+    "the stop was not ended within its bound, so the send is interrupted",
+    "job-41: the call Bash sleep 9 was cut, its words put into the send",
     "job-41: tool Bash started pid=x after 2.0s: sleep 9",
     "a sentence with: tool in it and nothing after",
   ] {

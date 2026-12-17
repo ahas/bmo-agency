@@ -62,7 +62,7 @@ impl Left {
       db: call.store().clone(),
       data_root: call.data_root(),
       home: call.places().and_then(|places| places.ground.home_of(agent, agent)),
-      own: crate::supervisor_turn::own_rooms::places_of(&call.data_root(), agent)
+      own: crate::supervisor_run::own_rooms::places_of(&call.data_root(), agent)
         .into_iter()
         .skip(1)
         .map(|key| {

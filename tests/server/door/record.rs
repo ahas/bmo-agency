@@ -72,29 +72,29 @@ fn a_response_split_into_several_lines_is_counted_once_and_answers_with_all_of_i
     assistant(Some("a co-worker's words"), "claude-opus-5", true, [0, 0, 0, 0]),
     split(json!({ "type": "text", "text": "warm." })),
   ];
-  let turn = read_turn(&lines[1..], 0);
+  let send = read_send(&lines[1..], 0);
 
   assert_eq!(
-    serde_json::to_value(&turn.spend).unwrap(),
+    serde_json::to_value(&send.spend).unwrap(),
     json!([{ "mode": "claude-code", "model": "claude-opus-5", "tokens": 53_646, "inputTokens": 2, "outputTokens": 100, "cacheReadTokens": 0, "cacheWriteTokens": 53_544, "cost": 0.0 }])
   );
-  assert_eq!(turn.text, "Kept warm.");
+  assert_eq!(send.text, "Kept warm.");
   assert_eq!(
     answer_since(&lines, 1),
-    turn.text,
-    "the progress read answers what the whole reading does"
+    send.text,
+    "the output read answers what the whole reading does"
   );
 }
 
 #[test]
-fn the_answer_is_the_last_thing_said_and_the_cost_every_line_the_turn_added() {
-  assert_eq!(read_turn(&[said("thinking about it"), said("the answer")], 0).text, "the answer");
+fn the_answer_is_the_last_thing_said_and_the_cost_every_line_the_send_added() {
+  assert_eq!(read_send(&[said("thinking about it"), said("the answer")], 0).text, "the answer");
 
   let mut call = assistant(None, "claude-opus-5", false, [33_330, 31_080, 2, 122]);
 
   call["message"]["content"] = json!([{ "type": "tool_use", "id": "t1", "name": "Bash", "input": {} }]);
 
-  let turn = read_turn(
+  let send = read_send(
     &[
       call,
       answered("t1"),
@@ -102,7 +102,7 @@ fn the_answer_is_the_last_thing_said_and_the_cost_every_line_the_turn_added() {
     ],
     0,
   );
-  let spend = &turn.spend[0];
+  let spend = &send.spend[0];
 
   assert_eq!(spend.tokens, 33_330 + 31_080 + 2 + 122 + 64_410 + 161 + 2 + 5);
   assert_eq!((spend.input_tokens, spend.output_tokens), (Some(4), Some(127)));
@@ -113,16 +113,16 @@ fn the_answer_is_the_last_thing_said_and_the_cost_every_line_the_turn_added() {
 }
 
 #[test]
-fn what_came_before_the_turn_is_not_the_turn_s_and_a_co_worker_s_lines_are_paid_for_but_not_the_answer() {
+fn what_came_before_the_send_is_not_the_send_s_and_a_co_worker_s_lines_are_paid_for_but_not_the_answer() {
   let records = [
-    assistant(Some("an earlier turn"), "claude-opus-5", false, [0, 0, 0, 500]),
+    assistant(Some("an earlier send"), "claude-opus-5", false, [0, 0, 0, 500]),
     assistant(Some("this one"), "claude-opus-5", false, [0, 0, 0, 7]),
   ];
-  let turn = read_turn(&records, 1);
+  let send = read_send(&records, 1);
 
-  assert_eq!((turn.text.as_str(), turn.spend[0].output_tokens), ("this one", Some(7)));
+  assert_eq!((send.text.as_str(), send.spend[0].output_tokens), ("this one", Some(7)));
 
-  let turn = read_turn(
+  let send = read_send(
     &[
       assistant(Some("the answer"), "claude-opus-5", false, [0, 0, 0, 10]),
       assistant(Some("a co-worker's report"), "claude-opus-5", true, [0, 0, 0, 4_000]),
@@ -131,23 +131,23 @@ fn what_came_before_the_turn_is_not_the_turn_s_and_a_co_worker_s_lines_are_paid_
     0,
   );
 
-  assert_eq!(turn.text, "the answer");
+  assert_eq!(send.text, "the answer");
   assert_eq!(
-    turn.spend.iter().map(|one| (one.model.as_str(), one.output_tokens)).collect::<Vec<_>>(),
+    send.spend.iter().map(|one| (one.model.as_str(), one.output_tokens)).collect::<Vec<_>>(),
     [("claude-opus-5", Some(4_010)), ("claude-haiku-4-5", Some(30))]
   );
 }
 
 #[test]
-fn the_model_effort_and_context_come_off_the_last_line_and_an_empty_turn_says_so() {
-  let turn = read_turn(&[assistant(Some("ok"), "claude-opus-5", false, [64_410, 161, 2, 0])], 0);
+fn the_model_effort_and_context_come_off_the_last_line_and_an_empty_send_says_so() {
+  let send = read_send(&[assistant(Some("ok"), "claude-opus-5", false, [64_410, 161, 2, 0])], 0);
 
   assert_eq!(
-    (turn.model.as_deref(), turn.effort.as_deref(), turn.context_tokens),
+    (send.model.as_deref(), send.effort.as_deref(), send.context_tokens),
     (Some("claude-opus-5"), Some("high"), Some(64_573))
   );
 
-  let none = read_turn(&[said("an earlier turn")], 1);
+  let none = read_send(&[said("an earlier send")], 1);
 
   assert_eq!(
     (none.text.as_str(), none.model, none.context_tokens, none.spend.len()),
@@ -158,12 +158,12 @@ fn the_model_effort_and_context_come_off_the_last_line_and_an_empty_turn_says_so
 
   two["message"]["content"] =
     json!([{ "type": "text", "text": "first line\n" }, { "type": "text", "text": "second line" }]);
-  assert_eq!(read_turn(&[two], 0).text, "first line\nsecond line");
+  assert_eq!(read_send(&[two], 0).text, "first line\nsecond line");
 }
 
 #[test]
 fn only_a_person_s_prompt_after_the_point_counts_as_submitted() {
-  let before = vec![json!({ "type": "user", "message": { "role": "user", "content": "an earlier turn" } })];
+  let before = vec![json!({ "type": "user", "message": { "role": "user", "content": "an earlier send" } })];
   let coming = vec![
     json!({ "type": "system", "subtype": "local_command" }),
     json!({ "type": "attachment" }),
@@ -186,8 +186,8 @@ fn only_a_person_s_prompt_after_the_point_counts_as_submitted() {
 }
 
 #[test]
-fn the_work_a_turn_walked_away_from_is_its_own_launches_with_no_ending() {
-  let left = read_turn(&[workflow("review-changes"), launched_as("w1", WORKFLOW_LAUNCH), said("going")], 0);
+fn the_work_a_send_walked_away_from_is_its_own_launches_with_no_ending() {
+  let left = read_send(&[workflow("review-changes"), launched_as("w1", WORKFLOW_LAUNCH), said("going")], 0);
 
   assert_eq!(
     left.workflows,
@@ -198,17 +198,17 @@ fn the_work_a_turn_walked_away_from_is_its_own_launches_with_no_ending() {
     }]
   );
 
-  let stopped = read_turn(
+  let stopped = read_send(
     &[workflow("stopped-one"), launched_as("w1", WORKFLOW_LAUNCH), ended_as("w1", "stopped")],
     0,
   );
   let taken_up = json!({ "type": "attachment", "attachment": { "type": "queued_command", "prompt": ended_as("w1", "completed")["content"] } });
-  let finished = read_turn(&[workflow("done-one"), launched_as("w1", WORKFLOW_LAUNCH), taken_up], 0);
+  let finished = read_send(&[workflow("done-one"), launched_as("w1", WORKFLOW_LAUNCH), taken_up], 0);
 
   assert_eq!(stopped.workflows[0].status.as_deref(), Some("stopped"));
   assert_eq!(finished.workflows[0].status.as_deref(), Some("completed"));
   assert!(
-    read_turn(
+    read_send(
       &[
         workflow("broken"),
         launched_as("w1", "<tool_use_error>Invalid workflow script</tool_use_error>")
@@ -222,13 +222,13 @@ fn the_work_a_turn_walked_away_from_is_its_own_launches_with_no_ending() {
   let branch = tool("b1", "Task", json!({ "subagent_type": "scout", "description": "find the caller" }));
 
   assert_eq!(
-    read_turn(std::slice::from_ref(&branch), 0).live_tasks,
+    read_send(std::slice::from_ref(&branch), 0).live_tasks,
     [LiveTask {
       id: "b1".into(),
       description: "find the caller".into()
     }]
   );
-  assert!(read_turn(&[branch, answered("b1")], 0).live_tasks.is_empty());
+  assert!(read_send(&[branch, answered("b1")], 0).live_tasks.is_empty());
 
   let launch = [
     tool("c1", "Bash", json!({ "command": "bun run test", "description": "seed the repository" })),
@@ -239,24 +239,24 @@ fn the_work_a_turn_walked_away_from_is_its_own_launches_with_no_ending() {
   ];
 
   assert_eq!(
-    read_turn(&launch, 0).live_tasks,
+    read_send(&launch, 0).live_tasks,
     [LiveTask {
       id: "c1".into(),
       description: "seed the repository".into()
     }]
   );
   assert!(
-    read_turn(&[launch[0].clone(), launch[1].clone(), ended_as("c1", "completed")], 0)
+    read_send(&[launch[0].clone(), launch[1].clone(), ended_as("c1", "completed")], 0)
       .live_tasks
       .is_empty()
   );
   assert!(
-    read_turn(&[workflow("left-behind"), launched_as("w1", WORKFLOW_LAUNCH), said("done")], 2)
+    read_send(&[workflow("left-behind"), launched_as("w1", WORKFLOW_LAUNCH), said("done")], 2)
       .workflows
       .is_empty()
   );
 
-  let ordinary = read_turn(&[tool("t1", "Bash", json!({ "command": "ls" })), answered("t1")], 0);
+  let ordinary = read_send(&[tool("t1", "Bash", json!({ "command": "ls" })), answered("t1")], 0);
 
   assert!(ordinary.live_tasks.is_empty() && ordinary.workflows.is_empty());
 }
@@ -293,13 +293,13 @@ fn a_round_is_going_until_its_end_line_and_a_word_taken_inside_it_leaves_nothing
 
   assert_eq!((done.state, done.text.as_str()), (RoundState::Ended, "answer"));
   assert_eq!(
-    read_turn(&[json!({ "type": "user" }), step("a"), response("b", "answer"), end()], 0).spend[0]
+    read_send(&[json!({ "type": "user" }), step("a"), response("b", "answer"), end()], 0).spend[0]
       .input_tokens,
     Some(13)
   );
   assert_eq!(
     {
-      let spend = &read_turn(&[json!({ "type": "user" }), response("b", "answer"), end()], 0).spend[0];
+      let spend = &read_send(&[json!({ "type": "user" }), response("b", "answer"), end()], 0).spend[0];
       (spend.cache_read_tokens, spend.cache_write_tokens, spend.tokens)
     },
     (None, None, 15),
@@ -315,26 +315,26 @@ fn a_round_is_going_until_its_end_line_and_a_word_taken_inside_it_leaves_nothing
     end(),
   ];
 
-  assert_eq!(turns_owed(&lines, Notices::Joined).queued, 0);
+  assert_eq!(sends_owed(&lines, Notices::Joined).queued, 0);
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Ended);
 }
 
 #[test]
-fn a_word_pushed_after_the_last_tool_call_opens_a_turn_of_its_own_and_the_round_answers_with_the_last() {
+fn a_word_pushed_after_the_last_tool_call_opens_a_send_of_its_own_and_the_round_answers_with_the_last() {
   let lines = vec![step("a"), queue("enqueue"), response("b", "first answer"), end()];
 
-  assert_eq!(turns_owed(&lines, Notices::Joined).queued, 1);
+  assert_eq!(sends_owed(&lines, Notices::Joined).queued, 1);
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
 
   let after = [lines, vec![queue("dequeue"), words("WORD-X"), response("c", "PINEAPPLE"), end()]].concat();
   let round = read_round(&after, Notices::Joined);
 
-  assert_eq!(turns_owed(&after, Notices::Joined).queued, 0);
+  assert_eq!(sends_owed(&after, Notices::Joined).queued, 0);
   assert_eq!((round.state, round.text.as_str()), (RoundState::Ended, "PINEAPPLE"));
 }
 
 #[test]
-fn a_round_hands_on_each_turns_answer_with_what_opened_the_turn() {
+fn a_round_hands_on_each_sends_answer_with_what_opened_the_send() {
   let notice =
     json!({ "type": "user", "message": { "content": "<task-notification>done</task-notification>" } });
   let lines = [
@@ -344,7 +344,7 @@ fn a_round_hands_on_each_turns_answer_with_what_opened_the_turn() {
     response("b", "the first reply"),
     end(),
     queue("dequeue"),
-    words("MORE FOR THIS TURN."),
+    words("MORE FOR THIS SEND."),
     response("c", "the second reply"),
     end(),
     notice,
@@ -357,15 +357,15 @@ fn a_round_hands_on_each_turns_answer_with_what_opened_the_turn() {
   assert_eq!(
     round.answers,
     [
-      agent_session::TurnAnswer {
+      agent_session::SpannedAnswer {
         text: "the first reply".into(),
         opened: agent_session::Opened::Handed,
       },
-      agent_session::TurnAnswer {
+      agent_session::SpannedAnswer {
         text: "the second reply".into(),
         opened: agent_session::Opened::Handed,
       },
-      agent_session::TurnAnswer {
+      agent_session::SpannedAnswer {
         text: "the task finished".into(),
         opened: agent_session::Opened::Program,
       },
@@ -374,7 +374,7 @@ fn a_round_hands_on_each_turns_answer_with_what_opened_the_turn() {
 }
 
 #[test]
-fn words_that_waited_together_open_one_turn_and_an_answer_written_again_goes_out_once() {
+fn words_that_waited_together_open_one_send_and_an_answer_written_again_goes_out_once() {
   let stop_summary = json!({ "type": "system", "subtype": "stop_hook_summary" });
   let lines = vec![
     words("ROUND"),
@@ -391,7 +391,7 @@ fn words_that_waited_together_open_one_turn_and_an_answer_written_again_goes_out
     end(),
   ];
 
-  assert_eq!(turns_owed(&lines, Notices::Joined).queued, 0);
+  assert_eq!(sends_owed(&lines, Notices::Joined).queued, 0);
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
 
   let after = [
@@ -433,7 +433,7 @@ fn words_that_waited_together_open_one_turn_and_an_answer_written_again_goes_out
 }
 
 #[test]
-fn turns_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
+fn sends_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
   let lines = vec![
     step("a"),
     queue("enqueue"),
@@ -449,12 +449,12 @@ fn turns_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
   ];
 
   assert_eq!(
-    turns_owed(&lines, Notices::Joined),
+    sends_owed(&lines, Notices::Joined),
     Owed {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_turns: 2
+      take_off_sends: 2
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
@@ -472,12 +472,12 @@ fn turns_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
   ];
 
   assert_eq!(
-    turns_owed(&lines, Notices::Joined),
+    sends_owed(&lines, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 0
+      take_off_sends: 0
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Working);
@@ -496,12 +496,12 @@ fn turns_owed_count_takings_off_words_taken_straight_and_words_pulled_back() {
   ];
 
   assert_eq!(
-    turns_owed(&pulled, Notices::Joined),
+    sends_owed(&pulled, Notices::Joined),
     Owed {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_turns: 0
+      take_off_sends: 0
     }
   );
   assert_eq!(read_round(&pulled, Notices::Joined).state, RoundState::Ended);
@@ -519,42 +519,42 @@ fn an_escape_is_an_interrupted_round_and_the_program_s_error_answers_nothing() {
   let failed = json!({ "type": "assistant", "isApiErrorMessage": true, "message": { "id": "e", "model": "<synthetic>", "content": [{ "type": "text", "text": "API Error: 529 Overloaded" }] } });
 
   assert_eq!(
-    read_turn(&[failed.clone(), end()], 0).error.as_deref(),
+    read_send(&[failed.clone(), end()], 0).error.as_deref(),
     Some("API Error: 529 Overloaded")
   );
   // An error line that names no kind has none.
-  assert_eq!(read_turn(&[failed.clone(), end()], 0).error_kind, None);
+  assert_eq!(read_send(&[failed.clone(), end()], 0).error_kind, None);
   assert_eq!(read_round(&[failed, end()], Notices::Joined).text, "");
 }
 
 // The 429 a full window answers with, as Claude Code writes it into the record before standing at its own
-// choice of what to do next: the turn is over by the record, whatever the pane shows.
+// choice of what to do next: the send is over by the record, whatever the pane shows.
 #[test]
-fn a_turn_the_program_ended_on_a_full_window_is_over_by_its_record() {
+fn a_send_the_program_ended_on_a_full_window_is_over_by_its_record() {
   let full = json!({ "type": "assistant", "isApiErrorMessage": true, "error": "rate_limit", "apiErrorStatus": 429, "message": { "id": "r", "model": "<synthetic>", "content": [{ "type": "text", "text": "You've hit your weekly limit · resets Oct 16, 6am (Asia/Seoul)" }] } });
   let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
 
   assert!(ended_on_error(&[prompt.clone(), full.clone(), end()], 0));
   assert_eq!(
-    read_turn(&[prompt.clone(), full.clone(), end()], 0).error_kind.as_deref(),
+    read_send(&[prompt.clone(), full.clone(), end()], 0).error_kind.as_deref(),
     Some("rate_limit")
   );
-  // Not before the line the turn ends with, and not past it.
+  // Not before the line the send ends with, and not past it.
   assert!(!ended_on_error(&[prompt.clone(), full.clone()], 0));
   assert!(!ended_on_error(&[prompt.clone(), full, end()], 3));
   assert!(!ended_on_error(&[prompt, assistant(Some("hi"), "m", false, [1, 1, 0, 0]), end()], 0));
 }
 
 // On a full window Claude Code writes its error in the answer's place and opens its own choice of what to do
-// next, writing no closing line: a turn whose conversation ends on that error has ended on it.
+// next, writing no closing line: a send whose conversation ends on that error has ended on it.
 #[test]
-fn a_turn_whose_conversation_ends_on_the_program_s_error_rests_on_it() {
+fn a_send_whose_conversation_ends_on_the_program_s_error_rests_on_it() {
   let full = json!({ "type": "assistant", "isApiErrorMessage": true, "error": "rate_limit", "message": { "id": "r", "model": "<synthetic>", "content": [{ "type": "text", "text": "You've hit your weekly limit" }] } });
   let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
   let notice = json!({ "type": "system", "subtype": "informational", "content": "Unknown command: /rate-limit-options" });
 
   assert!(rests_on_error(&[prompt.clone(), full.clone(), notice.clone()], 0));
-  // Not where the turn went on past it, nor for an error before the turn began.
+  // Not where the send went on past it, nor for an error before the send began.
   assert!(!rests_on_error(&[prompt.clone(), full.clone(), said("hi")], 0));
   assert!(!rests_on_error(&[full.clone(), prompt.clone()], 0));
   assert!(!rests_on_error(&[full, notice, prompt], 2));
@@ -562,9 +562,9 @@ fn a_turn_whose_conversation_ends_on_the_program_s_error_rests_on_it() {
 
 // The notice of a background task the program took up as a line, the queue operation that carried it and a
 // tool's answer with nothing of anyone's beside it are what the program wrote beside the conversation: the
-// turn keeps resting on the error under them, and a word of the conversation after it is the turn going on.
+// send keeps resting on the error under them, and a word of the conversation after it is the send going on.
 #[test]
-fn a_turn_rests_on_its_error_under_the_lines_the_program_wrote_beside_the_conversation() {
+fn a_send_rests_on_its_error_under_the_lines_the_program_wrote_beside_the_conversation() {
   let full = json!({ "type": "assistant", "isApiErrorMessage": true, "error": "rate_limit", "message": { "id": "r", "model": "<synthetic>", "content": [{ "type": "text", "text": "You've hit your weekly limit" }] } });
   let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
   let taken_notice = json!({ "type": "user", "message": { "role": "user", "content": "<task-notification>\n<task-id>t-1</task-id>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>" } });
@@ -574,12 +574,12 @@ fn a_turn_rests_on_its_error_under_the_lines_the_program_wrote_beside_the_conver
   assert!(rests_on_error(&[prompt.clone(), full.clone(), taken_notice.clone()], 0));
   assert!(rests_on_error(&[prompt.clone(), full.clone(), queued.clone(), tool_answer.clone()], 0));
   // The error's own words and kind are still read off the line behind them.
-  let read = read_turn(&[prompt.clone(), full.clone(), taken_notice.clone(), queued.clone()], 0);
+  let read = read_send(&[prompt.clone(), full.clone(), taken_notice.clone(), queued.clone()], 0);
 
   assert_eq!(read.error.as_deref(), Some("You've hit your weekly limit"));
   assert_eq!(read.error_kind.as_deref(), Some("rate_limit"));
 
-  // A word of the conversation after the error is the turn going on past it.
+  // A word of the conversation after the error is the send going on past it.
   let spoke = |words: &str| json!({ "type": "user", "message": { "role": "user", "content": words } });
 
   assert!(!rests_on_error(
@@ -589,10 +589,10 @@ fn a_turn_rests_on_its_error_under_the_lines_the_program_wrote_beside_the_conver
   assert!(!rests_on_error(&[prompt, full, tool_answer, spoke("and now this")], 0));
 }
 
-// An answer the record holds is the round's once a turn wrote its end after it: a step a turn took before its failed
+// An answer the record holds is the round's once a send wrote its end after it: a step a send took before its failed
 // request, whose error has not reached the record, is none, and neither is an end with no answer before it.
 #[test]
-fn an_answer_is_written_once_a_turn_wrote_its_end_after_it() {
+fn an_answer_is_written_once_a_send_wrote_its_end_after_it() {
   let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
   let step = json!({ "type": "assistant", "message": { "id": "s", "content": [
     { "type": "text", "text": "Reading on." },
@@ -602,7 +602,7 @@ fn an_answer_is_written_once_a_turn_wrote_its_end_after_it() {
   assert!(!answer_written(&[prompt.clone(), step.clone()], 0));
   assert!(!answer_written(&[prompt.clone(), end()], 0));
   assert!(answer_written(&[prompt.clone(), answer.clone(), end()], 0));
-  // A finished turn's answer stands for the round, whatever the turn after it is doing.
+  // A finished send's answer stands for the round, whatever the send after it is doing.
   assert!(answer_written(
     &[prompt.clone(), answer.clone(), end(), prompt.clone(), step.clone()],
     0
@@ -611,26 +611,26 @@ fn an_answer_is_written_once_a_turn_wrote_its_end_after_it() {
   assert!(!answer_written(&[prompt.clone(), answer, end(), prompt, step], 3));
 }
 
-// A failed request's end the place recorded names the turn's error where the record holds no answer yet,
-// and lends its kind to an error the record names none for; an answered turn is no error whatever the place
+// A failed request's end the place recorded names the send's error where the record holds no answer yet,
+// and lends its kind to an error the record names none for; an answered send is no error whatever the place
 // recorded.
 #[test]
-fn a_turn_s_error_is_its_record_s_own_or_its_place_s_failure_where_the_record_holds_no_answer() {
+fn a_send_s_error_is_its_record_s_own_or_its_place_s_failure_where_the_record_holds_no_answer() {
   let prompt = json!({ "type": "user", "message": { "content": "say hi" } });
   let unnamed = json!({ "type": "assistant", "isApiErrorMessage": true, "message": { "id": "e", "model": "<synthetic>", "content": [{ "type": "text", "text": "API Error: 503 card busy" }] } });
   let failure = || Some(("API Error: 503 card busy".to_owned(), Some("server_error".to_owned())));
-  let errored = read_turn(&[prompt.clone(), unnamed, end()], 0);
-  let answered = read_turn(&[prompt.clone(), assistant(Some("hi"), "m", false, [1, 1, 0, 0]), end()], 0);
-  let nothing = read_turn(&[prompt], 0);
+  let errored = read_send(&[prompt.clone(), unnamed, end()], 0);
+  let answered = read_send(&[prompt.clone(), assistant(Some("hi"), "m", false, [1, 1, 0, 0]), end()], 0);
+  let nothing = read_send(&[prompt], 0);
 
   assert_eq!(
-    turn_error(&errored, true, failure()),
+    send_error(&errored, true, failure()),
     Some(("API Error: 503 card busy".to_owned(), Some("server_error".to_owned())))
   );
-  assert_eq!(turn_error(&errored, true, None), Some(("API Error: 503 card busy".to_owned(), None)));
-  assert_eq!(turn_error(&nothing, false, failure()), failure());
-  assert_eq!(turn_error(&nothing, false, None), None);
-  assert_eq!(turn_error(&answered, true, failure()), None);
+  assert_eq!(send_error(&errored, true, None), Some(("API Error: 503 card busy".to_owned(), None)));
+  assert_eq!(send_error(&nothing, false, failure()), failure());
+  assert_eq!(send_error(&nothing, false, None), None);
+  assert_eq!(send_error(&answered, true, failure()), None);
 }
 
 fn status(session: &str, total: f64, limits: Option<Value>) -> Value {
@@ -656,7 +656,7 @@ fn the_money_is_the_running_total_s_difference_within_one_session_and_nothing_ac
 }
 
 #[test]
-fn windows_come_from_the_reading_after_the_turn_as_fractions_and_are_absent_before_a_request() {
+fn windows_come_from_the_reading_after_the_send_as_fractions_and_are_absent_before_a_request() {
   let limits = json!({ "five_hour": { "used_percentage": 22, "resets_at": 1_789_962_600 }, "seven_day": { "used_percentage": 10, "resets_at": 1_790_528_400 } });
   let read = status_figures(None, Some(&status("s1", 0.1, Some(limits))));
   let none = status_figures(None, Some(&status("s1", 0.1, None)));
@@ -775,23 +775,23 @@ fn a_reader_from_the_end_holds_only_what_the_record_gained_and_what_a_whole_read
     "before the floor: the last end, the account line, the queue operation and the last line of the conversation"
   );
 
-  appended(&path, &[queue("dequeue"), response("new", "the turn's answer"), account(130), end()]);
+  appended(&path, &[queue("dequeue"), response("new", "the send's answer"), account(130), end()]);
 
   let mut whole = Tail::new(&path);
   let records = tail.look();
 
   assert_eq!(records.len(), from + 4);
-  assert_eq!(read_turn(records, from).text, "the turn's answer");
+  assert_eq!(read_send(records, from).text, "the send's answer");
   assert_eq!(
-    agency_server::door::turn::spend_since(records, from).unwrap()[0].input_tokens,
+    agency_server::door::resident::spend_since(records, from).unwrap()[0].input_tokens,
     Some(30),
-    "the spend is measured from the account line before the turn"
+    "the spend is measured from the account line before the send"
   );
   assert_eq!(rests_apart(records), rests_apart(whole.look()));
-  assert_eq!(ends_on_turn_end(records), ends_on_turn_end(whole.look()));
+  assert_eq!(ends_on_send_end(records), ends_on_send_end(whole.look()));
   assert_eq!(
-    turns_owed(records, Notices::Apart).queued,
-    turns_owed(whole.look(), Notices::Apart).queued
+    sends_owed(records, Notices::Apart).queued,
+    sends_owed(whole.look(), Notices::Apart).queued
   );
   assert_eq!(tail.held().records, 8);
 }
@@ -804,7 +804,7 @@ fn a_reader_from_the_end_of_a_record_not_written_yet_holds_all_it_gains() {
 
   assert_eq!(tail.count(), 0);
   appended(&path, &[words("the first prompt"), response("a", "the first answer")]);
-  assert_eq!(read_turn(tail.look(), 0).text, "the first answer");
+  assert_eq!(read_send(tail.look(), 0).text, "the first answer");
   assert_eq!(tail.held().records, 2);
 }
 
@@ -819,7 +819,7 @@ fn a_line_still_being_written_stays_above_a_floor_set_at_the_end() {
 
   assert_eq!(tail.count(), 2);
   std::fs::write(&path, format!("{}\n{}\n", words("before"), response("a", "being written"))).unwrap();
-  assert_eq!(read_turn(tail.look(), 1).text, "being written");
+  assert_eq!(read_send(tail.look(), 1).text, "being written");
 }
 
 #[test]
@@ -842,7 +842,7 @@ fn a_raised_floor_lets_go_of_the_lines_before_it_and_a_filed_line_of_its_words_a
     2 + 3,
     "the last line of the conversation and the last end, then the last round"
   );
-  assert_eq!(read_turn(tail.look(), 27).text, "x".repeat(2000));
+  assert_eq!(read_send(tail.look(), 27).text, "x".repeat(2000));
 }
 
 #[test]
@@ -981,14 +981,14 @@ fn a_command_s_closing_and_the_compacted_marker_are_read_after_the_point_named()
 }
 
 #[test]
-fn a_turn_whose_program_compacted_inside_it_says_so_on_its_reply_and_an_earlier_compaction_does_not() {
+fn a_send_whose_program_compacted_inside_it_says_so_on_its_reply_and_an_earlier_compaction_does_not() {
   let boundary =
     json!({ "type": "system", "subtype": "compact_boundary", "content": "Conversation compacted" });
   let prompt = json!({ "type": "user", "message": { "content": "go on" } });
   let lines = [boundary, prompt, said("the answer")];
 
-  assert!(read_turn(&lines, 0).reply("s-1", vec![]).compacted);
-  assert!(!read_turn(&lines, 1).reply("s-1", vec![]).compacted);
+  assert!(read_send(&lines, 0).reply("s-1", vec![]).compacted);
+  assert!(!read_send(&lines, 1).reply("s-1", vec![]).compacted);
 }
 
 const NOTICE: &str = "<task-notification>\n<task-id>a60</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/s/tasks/a60.output</output-file>\n<status>completed</status>\n<summary>Agent \"Split\" finished</summary>\n<result>Six sets made.\nAll owned.</result>\n</task-notification>";
@@ -998,25 +998,25 @@ fn queued(operation: &str, content: &str) -> Value {
   json!({ "type": "queue-operation", "operation": operation, "content": content })
 }
 
-/// read with notices apart, a round ends at its own turn's end, a notice queued after it is no word it handed
-/// over, and the turn the program opens on that notice is no round's: it owes it nothing and takes nothing from
-/// it; read joined, the same notice holds the round and adds its answer, as a job's turn reads it
+/// read with notices apart, a round ends at its own send's end, a notice queued after it is no word it handed
+/// over, and the send the program opens on that notice is no round's: it owes it nothing and takes nothing from
+/// it; read joined, the same notice holds the round and adds its answer, as a job's send reads it
 #[test]
-fn a_round_read_with_notices_apart_ends_at_its_own_turn_and_takes_nothing_from_a_notice_s_turn() {
+fn a_round_read_with_notices_apart_ends_at_its_own_send_and_takes_nothing_from_a_notice_s_send() {
   let answered = vec![words("[chat:1] the round"), response("a", "the answer"), end()];
   let queued_after = [answered.clone(), vec![queued("enqueue", NOTICE)]].concat();
 
   assert_eq!(read_round(&queued_after, Notices::Apart).state, RoundState::Ended);
-  assert_eq!(turns_owed(&queued_after, Notices::Apart).queued, 0);
+  assert_eq!(sends_owed(&queued_after, Notices::Apart).queued, 0);
   assert_eq!(read_round(&queued_after, Notices::Joined).state, RoundState::Working);
 
-  let notice_turn = [
+  let notice_send = [
     queued_after.clone(),
     vec![queued("dequeue", ""), words(NOTICE), response("b", "noted"), end()],
   ]
   .concat();
-  let apart = read_round(&notice_turn, Notices::Apart);
-  let joined = read_round(&notice_turn, Notices::Joined);
+  let apart = read_round(&notice_send, Notices::Apart);
+  let joined = read_round(&notice_send, Notices::Joined);
 
   assert_eq!(
     (apart.state, apart.text.as_str(), apart.answers.len()),
@@ -1025,13 +1025,13 @@ fn a_round_read_with_notices_apart_ends_at_its_own_turn_and_takes_nothing_from_a
   assert_eq!((joined.state, joined.text.as_str()), (RoundState::Ended, "the answer\n\nnoted"));
 }
 
-/// read with notices apart, a round whose words went in while a notice's turn worked waits for the turn its
-/// words were taken into, and answers with that turn alone
+/// read with notices apart, a round whose words went in while a notice's send worked waits for the send its
+/// words were taken into, and answers with that send alone
 #[test]
-fn a_round_whose_words_wait_behind_a_notice_s_turn_ends_with_the_turn_they_went_into() {
+fn a_round_whose_words_wait_behind_a_notice_s_send_ends_with_the_send_they_went_into() {
   let behind = vec![queued("enqueue", "[chat:2] the round"), words(NOTICE), response("a", "noted"), end()];
 
-  assert_eq!(turns_owed(&behind, Notices::Apart).queued, 1);
+  assert_eq!(sends_owed(&behind, Notices::Apart).queued, 1);
   assert_eq!(read_round(&behind, Notices::Apart).state, RoundState::Working);
 
   let taken = [
@@ -1044,10 +1044,10 @@ fn a_round_whose_words_wait_behind_a_notice_s_turn_ends_with_the_turn_they_went_
   assert_eq!((round.state, round.text.as_str()), (RoundState::Ended, "the answer"));
 }
 
-/// the foreground rests, read off the record, where its last line of the conversation is a turn's end, a notice
-/// queued or taken up inside a turn passed over, and no word handed over waits in the queue
+/// the foreground rests, read off the record, where its last line of the conversation is a send's end, a notice
+/// queued or taken up inside a send passed over, and no word handed over waits in the queue
 #[test]
-fn the_foreground_rests_on_a_turn_s_end_whatever_notices_come_after_it() {
+fn the_foreground_rests_on_a_send_s_end_whatever_notices_come_after_it() {
   let ended = vec![words("the round"), response("a", "the answer"), end()];
 
   assert!(rests_apart(&ended));
@@ -1059,7 +1059,7 @@ fn the_foreground_rests_on_a_turn_s_end_whatever_notices_come_after_it() {
 }
 
 /// a notice the program queued twice under one task stands in its queue once, so the single take-off the
-/// record holds leaves nothing queued and the round is not left owing a turn none is coming for
+/// record holds leaves nothing queued and the round is not left owing a send none is coming for
 #[test]
 fn a_notice_queued_twice_under_one_task_stands_queued_once() {
   let twice = vec![
@@ -1075,23 +1075,23 @@ fn a_notice_queued_twice_under_one_task_stands_queued_once() {
   ];
 
   assert_eq!(
-    turns_owed(&twice, Notices::Joined),
+    sends_owed(&twice, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 1
+      take_off_sends: 1
     }
   );
   assert_eq!(read_round(&twice, Notices::Joined).state, RoundState::Ended);
   assert!(at_round_end(&twice, Notices::Joined));
 }
 
-/// entries the program queued together and took off its queue together are answered in one turn, so the
-/// taking off owes one turn and not one per entry: once the turn they opened has written its end line nothing
+/// entries the program queued together and took off its queue together are answered in one send, so the
+/// taking off owes one send and not one per entry: once the send they opened has written its end line nothing
 /// is coming, the round is read as ended, and the record ends the round
 #[test]
-fn entries_taken_off_together_owe_one_turn_and_not_one_each() {
+fn entries_taken_off_together_owe_one_send_and_not_one_each() {
   let waiting = vec![
     words("the round"),
     response("a", "the answer"),
@@ -1103,37 +1103,37 @@ fn entries_taken_off_together_owe_one_turn_and_not_one_each() {
   ];
 
   assert!(
-    turn_coming(&waiting, Notices::Joined),
-    "the turn the taking off opened has written no end line yet"
+    send_coming(&waiting, Notices::Joined),
+    "the send the taking off opened has written no end line yet"
   );
   assert!(
-    !turn_coming(&waiting, Notices::Apart),
-    "a line carrying its background apart owes the notice's turn nothing"
+    !send_coming(&waiting, Notices::Apart),
+    "a line carrying its background apart owes the notice's send nothing"
   );
 
   let answered = [waiting, vec![words(NOTICE), words(OTHER), response("b", "both are in"), end()]].concat();
 
   assert_eq!(
-    turns_owed(&answered, Notices::Joined),
+    sends_owed(&answered, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 1
+      take_off_sends: 1
     },
-    "one taking off opened the turn both notices answered"
+    "one taking off opened the send both notices answered"
   );
   assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
   assert!(
-    !turn_coming(&answered, Notices::Joined),
-    "two entries answered in one turn owe one end line"
+    !send_coming(&answered, Notices::Joined),
+    "two entries answered in one send owe one end line"
   );
   assert!(at_round_end(&answered, Notices::Joined));
 }
 
 /// the same read of words handed over queued together and taken off together
 #[test]
-fn words_taken_off_together_owe_one_turn_and_not_one_each() {
+fn words_taken_off_together_owe_one_send_and_not_one_each() {
   let waiting = vec![
     words("the round"),
     response("a", "the answer"),
@@ -1144,7 +1144,7 @@ fn words_taken_off_together_owe_one_turn_and_not_one_each() {
     end(),
   ];
 
-  assert!(turn_coming(&waiting, Notices::Joined));
+  assert!(send_coming(&waiting, Notices::Joined));
 
   let answered = [
     waiting,
@@ -1153,16 +1153,16 @@ fn words_taken_off_together_owe_one_turn_and_not_one_each() {
   .concat();
 
   assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
-  assert!(!turn_coming(&answered, Notices::Joined));
+  assert!(!send_coming(&answered, Notices::Joined));
   assert!(at_round_end(&answered, Notices::Joined));
 }
 
-/// a taking off that comes after the turn the one before it opened has begun — its own user line written —
-/// opens a turn of its own, though both takings off stand between the same two end lines: the turn the first
+/// a taking off that comes after the send the one before it opened has begun — its own user line written —
+/// opens a send of its own, though both takings off stand between the same two end lines: the send the first
 /// notice opened is still working when the second goes off the queue, and its own end line covers the first
-/// turn alone, so the round is not over there
+/// send alone, so the round is not over there
 #[test]
-fn a_notice_taken_up_while_the_turn_before_it_works_opens_a_turn_of_its_own() {
+fn a_notice_taken_up_while_the_send_before_it_works_opens_a_send_of_its_own() {
   let resting = vec![
     words("the round"),
     response("a", "Resting on the run's notice."),
@@ -1178,49 +1178,49 @@ fn a_notice_taken_up_while_the_turn_before_it_works_opens_a_turn_of_its_own() {
   ];
 
   assert_eq!(
-    turns_owed(&resting, Notices::Joined),
+    sends_owed(&resting, Notices::Joined),
     Owed {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_turns: 2
+      take_off_sends: 2
     },
-    "the second notice went off the queue after the first notice's turn had begun"
+    "the second notice went off the queue after the first notice's send had begun"
   );
   assert!(
-    turn_coming(&resting, Notices::Joined),
-    "the turn the second notice opened has written no end line yet"
+    send_coming(&resting, Notices::Joined),
+    "the send the second notice opened has written no end line yet"
   );
   assert!(
     !at_round_end(&resting, Notices::Joined),
-    "a program resting over this record has a turn still coming"
+    "a program resting over this record has a send still coming"
   );
   assert_eq!(read_round(&resting, Notices::Joined).state, RoundState::Working);
   assert!(
     at_round_end(&resting, Notices::Apart),
-    "a line carrying its background apart owes neither notice's turn anything"
+    "a line carrying its background apart owes neither notice's send anything"
   );
 
   let answered = [resting, vec![words(OTHER), response("d", "the check passed"), end()]].concat();
 
   assert_eq!(
-    turns_owed(&answered, Notices::Joined),
+    sends_owed(&answered, Notices::Joined),
     Owed {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_turns: 2
+      take_off_sends: 2
     }
   );
-  assert!(!turn_coming(&answered, Notices::Joined));
+  assert!(!send_coming(&answered, Notices::Joined));
   assert!(at_round_end(&answered, Notices::Joined));
   assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
 }
 
-/// the same read of words handed over: a word taken off the queue while the turn the word before it opened is
-/// working opens a turn of its own, and the round is read as ended only once that turn has written its end line
+/// the same read of words handed over: a word taken off the queue while the send the word before it opened is
+/// working opens a send of its own, and the round is read as ended only once that send has written its end line
 #[test]
-fn words_taken_up_while_the_turn_before_them_works_open_a_turn_of_their_own() {
+fn words_taken_up_while_the_send_before_them_works_open_a_send_of_their_own() {
   let resting = vec![
     words("the round"),
     response("a", "the first answer"),
@@ -1235,31 +1235,31 @@ fn words_taken_up_while_the_turn_before_them_works_open_a_turn_of_their_own() {
   ];
 
   assert_eq!(
-    turns_owed(&resting, Notices::Joined),
+    sends_owed(&resting, Notices::Joined),
     Owed {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_turns: 2
+      take_off_sends: 2
     }
   );
-  assert!(turn_coming(&resting, Notices::Joined));
+  assert!(send_coming(&resting, Notices::Joined));
   assert!(!at_round_end(&resting, Notices::Joined));
 
   let answered =
     [resting, vec![words("the second word"), response("c", "the third answer"), end()]].concat();
 
-  assert!(!turn_coming(&answered, Notices::Joined));
+  assert!(!send_coming(&answered, Notices::Joined));
   assert!(at_round_end(&answered, Notices::Joined));
   assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
 }
 
 /// the shape of a job's own record where its program rests on a run's notice twice over: the first notice is
-/// taken up as a turn of its own, a second is answered inside that turn — removed rather than taken off, so it
-/// opens nothing — and a third goes off the queue over the turn's last words, opening a turn of its own that
+/// taken up as a send of its own, a second is answered inside that send — removed rather than taken off, so it
+/// opens nothing — and a third goes off the queue over the send's last words, opening a send of its own that
 /// this end line does not cover
 #[test]
-fn a_notice_answered_inside_a_turn_opens_no_turn_while_one_taken_off_the_queue_after_it_owes_one() {
+fn a_notice_answered_inside_a_send_opens_no_send_while_one_taken_off_the_queue_after_it_owes_one() {
   let between = "<task-notification>\n<task-id>a62</task-id>\n<status>completed</status>\n<summary>the brace fix finished</summary>\n</task-notification>";
   let resting = vec![
     words("the round"),
@@ -1279,22 +1279,22 @@ fn a_notice_answered_inside_a_turn_opens_no_turn_while_one_taken_off_the_queue_a
   ];
 
   assert_eq!(
-    turns_owed(&resting, Notices::Joined),
+    sends_owed(&resting, Notices::Joined),
     Owed {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_turns: 2
+      take_off_sends: 2
     },
-    "the notice answered inside the turn opened nothing, the one taken off the queue after it opens one"
+    "the notice answered inside the send opened nothing, the one taken off the queue after it opens one"
   );
-  assert!(turn_coming(&resting, Notices::Joined));
+  assert!(send_coming(&resting, Notices::Joined));
   assert!(!at_round_end(&resting, Notices::Joined));
   assert_eq!(read_round(&resting, Notices::Joined).state, RoundState::Working);
 
   let answered = [resting, vec![words(OTHER), response("e", "the review passed"), end()]].concat();
 
-  assert!(!turn_coming(&answered, Notices::Joined));
+  assert!(!send_coming(&answered, Notices::Joined));
   assert!(at_round_end(&answered, Notices::Joined));
   assert_eq!(read_round(&answered, Notices::Joined).state, RoundState::Ended);
 }
@@ -1313,12 +1313,12 @@ fn a_notice_held_as_a_mark_still_stands_queued() {
     end(),
   ];
 
-  assert_eq!(turns_owed(&standing, Notices::Joined).queued_notices, 1);
-  assert!(turn_coming(&standing, Notices::Joined));
+  assert_eq!(sends_owed(&standing, Notices::Joined).queued_notices, 1);
+  assert!(send_coming(&standing, Notices::Joined));
   assert!(!at_round_end(&standing, Notices::Joined));
   assert!(
-    !turn_coming(&standing, Notices::Apart),
-    "a line carrying its background apart owes no notice's turn"
+    !send_coming(&standing, Notices::Apart),
+    "a line carrying its background apart owes no notice's send"
   );
 }
 
@@ -1511,7 +1511,7 @@ fn held_before(lines: &[Value], from: usize) -> usize {
 }
 
 #[test]
-fn a_reader_for_each_of_many_turns_on_a_growing_session_holds_its_turn_and_small_marks_before_it() {
+fn a_reader_for_each_of_many_sends_on_a_growing_session_holds_its_send_and_small_marks_before_it() {
   let dir = tempfile::tempdir().unwrap();
   let path = dir.path().join("s.jsonl");
   let asked = "w".repeat(4000);
@@ -1533,28 +1533,28 @@ fn a_reader_for_each_of_many_turns_on_a_growing_session_holds_its_turn_and_small
     );
   }
 
-  // A notice queued before the turns, which keeps one entry standing in the queue through all of them.
+  // A notice queued before the sends, which keeps one entry standing in the queue through all of them.
   appended(&path, &[queued("enqueue", &notice)]);
 
   let mut first_marks = 0;
 
-  for turn in 0..30 {
+  for send in 0..30 {
     let mut tail = Tail::at_end(&path);
     let from = tail.count();
     let on_disk = std::fs::metadata(&path).unwrap().len() as usize;
     let marks = held_before(tail.lines(), from);
 
-    if turn == 0 {
+    if send == 0 {
       first_marks = marks;
     }
 
     assert!(
       marks * 20 < on_disk,
-      "turn {turn}: {marks} bytes held before the turn of {on_disk} written"
+      "send {send}: {marks} bytes held before the send of {on_disk} written"
     );
     assert!(
-      marks <= first_marks + turn * 200,
-      "turn {turn}: what is held before the turn grows by the marks of the turns since, no more"
+      marks <= first_marks + send * 200,
+      "send {send}: what is held before the send grows by the marks of the sends since, no more"
     );
 
     appended(
@@ -1562,9 +1562,9 @@ fn a_reader_for_each_of_many_turns_on_a_growing_session_holds_its_turn_and_small
       &[
         queued("enqueue", &asked),
         queued("dequeue", ""),
-        words(&format!("turn {turn}")),
-        response(&format!("n{turn}"), &format!("answer {turn}")),
-        account(5000 + turn as i64),
+        words(&format!("send {send}")),
+        response(&format!("n{send}"), &format!("answer {send}")),
+        account(5000 + send as i64),
         end(),
       ],
     );
@@ -1573,26 +1573,26 @@ fn a_reader_for_each_of_many_turns_on_a_growing_session_holds_its_turn_and_small
     let count = records.len();
 
     assert_eq!(count, from + 6);
-    assert_eq!(read_round(&records[from..], Notices::Apart).text, format!("answer {turn}"));
-    assert_eq!(turns_owed(records, Notices::Joined).queued, 1, "one entry still stands queued");
+    assert_eq!(read_round(&records[from..], Notices::Apart).text, format!("answer {send}"));
+    assert_eq!(sends_owed(records, Notices::Joined).queued, 1, "one entry still stands queued");
 
-    // What the whole record says is read the same off what the reader keeps, at the first turn and the last.
-    if turn == 0 || turn == 29 {
+    // What the whole record says is read the same off what the reader keeps, at the first send and the last.
+    if send == 0 || send == 29 {
       let mut whole = Tail::new(&path);
 
-      assert_eq!(turns_owed(whole.look(), Notices::Joined).queued, 1);
+      assert_eq!(sends_owed(whole.look(), Notices::Joined).queued, 1);
       assert_eq!(
-        turns_owed(records, Notices::Apart).queued,
-        turns_owed(whole.look(), Notices::Apart).queued,
+        sends_owed(records, Notices::Apart).queued,
+        sends_owed(whole.look(), Notices::Apart).queued,
         "a queued notice is told from queued words off its mark alone"
       );
       assert_eq!(rests_apart(records), rests_apart(whole.look()));
-      assert_eq!(ends_on_turn_end(records), ends_on_turn_end(whole.look()));
+      assert_eq!(ends_on_send_end(records), ends_on_send_end(whole.look()));
     }
 
     tail.forget_raw_before(count);
     assert_eq!(tail.held().raw_bytes, 0);
-    assert!(tail.held().records <= 6 + 4 + 2 * (300 + turn) + 1);
+    assert!(tail.held().records <= 6 + 4 + 2 * (300 + send) + 1);
   }
 }
 
@@ -1602,13 +1602,13 @@ fn a_reader_from_a_line_found_a_line_at_a_time_holds_only_the_lines_from_there_a
   let path = dir.path().join("s.jsonl");
 
   appended(&path, &history(300));
-  appended(&path, &[words("the turn picked up")]);
+  appended(&path, &[words("the send picked up")]);
 
-  // Where the turn begins is found as the pickup finds it, a line at a time.
+  // Where the send begins is found as the pickup finds it, a line at a time.
   let mut begins = None;
 
   each_line(&path, |at, record| {
-    if record.pointer("/message/content").and_then(Value::as_str) == Some("the turn picked up") {
+    if record.pointer("/message/content").and_then(Value::as_str) == Some("the send picked up") {
       begins = Some(at);
     }
   });
@@ -1618,7 +1618,7 @@ fn a_reader_from_a_line_found_a_line_at_a_time_holds_only_the_lines_from_there_a
 
   assert_eq!(begins, 900);
   assert_eq!(tail.count(), 901);
-  assert!(tail.held().records <= 2 + 1, "the last end before the turn, and the turn's own line");
+  assert!(tail.held().records <= 2 + 1, "the last end before the send, and the send's own line");
 
   for look in 0..200 {
     appended(&path, &[step(&format!("s{look}"))]);
@@ -1633,9 +1633,9 @@ fn a_reader_from_a_line_found_a_line_at_a_time_holds_only_the_lines_from_there_a
   }
 }
 
-// A round read with notices joined owes the turn each subagent, workflow or shell it put in the background opens on
-// its notice, so a job's program may end its turn on such work and be woken by it: the round goes on until the
-// notice's turn has ended. A round read with notices apart waits for none (docs/agent-control.md, 「What a round
+// A round read with notices joined owes the send each subagent, workflow or shell it put in the background opens on
+// its notice, so a job's program may end its send on such work and be woken by it: the round goes on until the
+// notice's send has ended. A round read with notices apart waits for none (docs/agent-control.md, 「What a round
 // owes, read off the record」).
 #[test]
 fn a_joined_round_is_not_over_while_work_it_put_in_the_background_still_goes() {
@@ -1669,7 +1669,7 @@ fn a_joined_round_is_not_over_while_work_it_put_in_the_background_still_goes() {
   assert_eq!(
     read_round(&noticed, Notices::Joined).state,
     RoundState::Working,
-    "the notice's turn is owed"
+    "the notice's send is owed"
   );
 
   let answered = [noticed, vec![response("c", "the review is in"), end()]].concat();
@@ -1722,7 +1722,7 @@ fn a_joined_round_is_not_over_while_work_it_put_in_the_background_still_goes() {
 
 /// A subagent's notices may name its task alone, with no call, as a subagent that stopped while work of its own
 /// still ran writes them: the task its launch named finds the call, a notice saying it waits on its own work
-/// leaves it going, and its last notice ends it, so the round ends on the turn that notice opens.
+/// leaves it going, and its last notice ends it, so the round ends on the send that notice opens.
 #[test]
 fn a_subagent_noticed_by_its_task_alone_ends_on_its_last_notice() {
   let notice = |summary: &str| {
@@ -1798,11 +1798,11 @@ fn a_resumed_subagent_noticed_with_the_resuming_call_ends_its_launch() {
 }
 
 /// the shape these programs' records hold, measured: a notice the program took up once it had rested goes in as
-/// the round's next turn, and the line that took it off the queue stands a moment behind its own line. The round
-/// is not over while that turn works, and once it has written its end the round answers with its words
+/// the round's next send, and the line that took it off the queue stands a moment behind its own line. The round
+/// is not over while that send works, and once it has written its end the round answers with its words
 /// (docs/agent-control.md, 「What a round owes, read off the record」).
 #[test]
-fn a_notice_taken_up_after_the_turn_ended_keeps_the_round_open_till_its_own_turn_ends() {
+fn a_notice_taken_up_after_the_send_ended_keeps_the_round_open_till_its_own_send_ends() {
   let waking = vec![
     words("the round"),
     response("a", "Resting on the check."),
@@ -1814,48 +1814,48 @@ fn a_notice_taken_up_after_the_turn_ended_keeps_the_round_open_till_its_own_turn
   ];
 
   assert_eq!(
-    turns_owed(&waking, Notices::Joined),
+    sends_owed(&waking, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 1
+      take_off_sends: 1
     },
-    "the notice gone off the queue opened the turn the round owes"
+    "the notice gone off the queue opened the send the round owes"
   );
-  assert!(turn_coming(&waking, Notices::Joined));
+  assert!(send_coming(&waking, Notices::Joined));
   assert!(!at_round_end(&waking, Notices::Joined));
   assert_eq!(read_round(&waking, Notices::Joined).state, RoundState::Working);
 
   let ended = [waking.clone(), vec![end()]].concat();
   let round = read_round(&ended, Notices::Joined);
 
-  assert!(!turn_coming(&ended, Notices::Joined));
+  assert!(!send_coming(&ended, Notices::Joined));
   assert!(at_round_end(&ended, Notices::Joined));
   assert_eq!(
     (round.state, round.text.as_str()),
     (RoundState::Ended, "Resting on the check.\n\nThe check passed; the report is filed."),
-    "the words of the turn the notice woke stand in the round's answer"
+    "the words of the send the notice woke stand in the round's answer"
   );
 
   // Read apart, as a line that carries its background apart reads every round, the same lines owe the notice
   // nothing.
   assert_eq!(
-    turns_owed(&waking, Notices::Apart),
+    sends_owed(&waking, Notices::Apart),
     Owed {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_turns: 0
+      take_off_sends: 0
     }
   );
 }
 
 /// a subagent's background command finishes while the program rests: its notice goes on the main queue and off it
-/// again with no line of its own in the main conversation, so it opens no turn, and the round that ended on its
-/// last turn's end is over rather than left owing a turn that never comes
+/// again with no line of its own in the main conversation, so it opens no send, and the round that ended on its
+/// last send's end is over rather than left owing a send that never comes
 #[test]
-fn a_notice_removed_at_rest_with_no_line_of_its_own_opens_no_turn() {
+fn a_notice_removed_at_rest_with_no_line_of_its_own_opens_no_send() {
   let resting = vec![
     words("the round"),
     response("a", "Resting on the review."),
@@ -1870,16 +1870,16 @@ fn a_notice_removed_at_rest_with_no_line_of_its_own_opens_no_turn() {
   ];
 
   assert_eq!(
-    turns_owed(&resting, Notices::Joined),
+    sends_owed(&resting, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 1
+      take_off_sends: 1
     },
-    "only the notice that went into the conversation opened a turn"
+    "only the notice that went into the conversation opened a send"
   );
-  assert!(!turn_coming(&resting, Notices::Joined));
+  assert!(!send_coming(&resting, Notices::Joined));
   assert!(at_round_end(&resting, Notices::Joined));
 
   let round = read_round(&resting, Notices::Joined);
@@ -1901,15 +1901,15 @@ fn a_notice_removed_at_rest_with_no_line_of_its_own_opens_no_turn() {
     queued("remove", OTHER),
   ];
 
-  assert_eq!(turns_owed(&other_line, Notices::Joined).owed, 2);
-  assert!(!turn_coming(&other_line, Notices::Joined));
+  assert_eq!(sends_owed(&other_line, Notices::Joined).owed, 2);
+  assert!(!send_coming(&other_line, Notices::Joined));
   assert_eq!(read_round(&other_line, Notices::Joined).state, RoundState::Ended);
 }
 
-/// the check ends while the turn still works: its notice goes off the queue inside that turn, which answers it
-/// and opens no turn of its own, so the round ends on that turn's own end line
+/// the check ends while the send still works: its notice goes off the queue inside that send, which answers it
+/// and opens no send of its own, so the round ends on that send's own end line
 #[test]
-fn a_notice_taken_up_while_the_turn_works_opens_no_turn_of_its_own() {
+fn a_notice_taken_up_while_the_send_works_opens_no_send_of_its_own() {
   let working = vec![
     words("the round"),
     response("a", "The check runs."),
@@ -1922,16 +1922,16 @@ fn a_notice_taken_up_while_the_turn_works_opens_no_turn_of_its_own() {
   ];
 
   assert_eq!(
-    turns_owed(&working, Notices::Joined),
+    sends_owed(&working, Notices::Joined),
     Owed {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_turns: 0
+      take_off_sends: 0
     },
-    "the notice was answered inside the turn that was already working"
+    "the notice was answered inside the send that was already working"
   );
-  assert!(!turn_coming(&working, Notices::Joined));
+  assert!(!send_coming(&working, Notices::Joined));
   assert!(at_round_end(&working, Notices::Joined));
 
   let round = read_round(&working, Notices::Joined);
@@ -1940,10 +1940,10 @@ fn a_notice_taken_up_while_the_turn_works_opens_no_turn_of_its_own() {
   assert!(round.text.contains("the work goes on"), "{}", round.text);
 }
 
-/// the check ends a moment before the turn's last words, its notice gone off the queue with no line of its own
-/// written yet: the turn absorbs it all the same and the round owes the one turn it opened with
+/// the check ends a moment before the send's last words, its notice gone off the queue with no line of its own
+/// written yet: the send absorbs it all the same and the round owes the one send it opened with
 #[test]
-fn a_notice_answered_before_the_turn_s_last_words_owes_no_further_turn() {
+fn a_notice_answered_before_the_send_s_last_words_owes_no_further_send() {
   let lines = vec![
     words("the round"),
     step("a"),
@@ -1954,21 +1954,21 @@ fn a_notice_answered_before_the_turn_s_last_words_owes_no_further_turn() {
   ];
 
   assert_eq!(
-    turns_owed(&lines, Notices::Joined),
+    sends_owed(&lines, Notices::Joined),
     Owed {
       queued: 0,
       owed: 1,
       queued_notices: 0,
-      take_off_turns: 0
+      take_off_sends: 0
     }
   );
   assert_eq!(read_round(&lines, Notices::Joined).state, RoundState::Ended);
 }
 
-/// a compaction between the turn's end and the notice that wakes the program changes nothing the round owes:
-/// the woken turn is owed and waited for as ever
+/// a compaction between the send's end and the notice that wakes the program changes nothing the round owes:
+/// the woken send is owed and waited for as ever
 #[test]
-fn a_compaction_between_the_turn_s_end_and_the_notice_waking_it_owes_the_same_turn() {
+fn a_compaction_between_the_send_s_end_and_the_notice_waking_it_owes_the_same_send() {
   let waking = vec![
     words("the round"),
     response("a", "Resting on the check."),
@@ -1981,15 +1981,15 @@ fn a_compaction_between_the_turn_s_end_and_the_notice_waking_it_owes_the_same_tu
   ];
 
   assert_eq!(
-    turns_owed(&waking, Notices::Joined),
+    sends_owed(&waking, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 1
+      take_off_sends: 1
     }
   );
-  assert!(turn_coming(&waking, Notices::Joined));
+  assert!(send_coming(&waking, Notices::Joined));
   assert!(!at_round_end(&waking, Notices::Joined));
   assert_eq!(read_round(&waking, Notices::Joined).state, RoundState::Working);
 
@@ -1998,10 +1998,10 @@ fn a_compaction_between_the_turn_s_end_and_the_notice_waking_it_owes_the_same_tu
   assert_eq!(read_round(&ended, Notices::Joined).state, RoundState::Ended);
 }
 
-/// two checks ending one after the other: each notice wakes a turn of its own, the round waits for the second
-/// and hands over the words of the turn it woke
+/// two checks ending one after the other: each notice wakes a send of its own, the round waits for the second
+/// and hands over the words of the send it woke
 #[test]
-fn two_notices_waking_one_turn_after_the_other_owe_a_turn_each() {
+fn two_notices_waking_one_send_after_the_other_owe_a_send_each() {
   let one = vec![
     words("the round"),
     response("a", "Both checks run."),
@@ -2014,12 +2014,12 @@ fn two_notices_waking_one_turn_after_the_other_owe_a_turn_each() {
   ];
 
   assert_eq!(
-    turns_owed(&one, Notices::Joined),
+    sends_owed(&one, Notices::Joined),
     Owed {
       queued: 0,
       owed: 2,
       queued_notices: 0,
-      take_off_turns: 1
+      take_off_sends: 1
     }
   );
   assert_eq!(
@@ -2040,16 +2040,16 @@ fn two_notices_waking_one_turn_after_the_other_owe_a_turn_each() {
   .concat();
 
   assert_eq!(
-    turns_owed(&two, Notices::Joined),
+    sends_owed(&two, Notices::Joined),
     Owed {
       queued: 0,
       owed: 3,
       queued_notices: 0,
-      take_off_turns: 2
+      take_off_sends: 2
     },
-    "the second notice opened a turn of its own after the first had ended"
+    "the second notice opened a send of its own after the first had ended"
   );
-  assert!(turn_coming(&two, Notices::Joined));
+  assert!(send_coming(&two, Notices::Joined));
   assert_eq!(read_round(&two, Notices::Joined).state, RoundState::Working);
 
   let ended = [two, vec![end()]].concat();
@@ -2066,15 +2066,15 @@ fn two_notices_waking_one_turn_after_the_other_owe_a_turn_each() {
       "Both checks run.\n\nThe first check passed.\n\nThe second check passed.",
       Some("The second check passed.")
     ),
-    "the words of the turn the last notice woke are what the round hands over last"
+    "the words of the send the last notice woke are what the round hands over last"
   );
 }
 
-/// the round a stop wakes is read from the words the stop went in at, so the handoff is that turn's answer
+/// the round a stop wakes is read from the words the stop went in at, so the handoff is that send's answer
 /// alone: the answer the round holds from before those words is left out, as are the notice's words the
 /// program took up beside them (docs/sessions.md, 「The handoff a job's session leaves」).
 #[test]
-fn a_round_read_from_the_stop_s_words_answers_with_that_turn_alone() {
+fn a_round_read_from_the_stop_s_words_answers_with_that_send_alone() {
   let stop = "Stop here. End properly and answer with your handoff.";
   let resting = vec![
     words("the round"),
@@ -2112,16 +2112,16 @@ fn a_round_read_from_the_stop_s_words_answers_with_that_turn_alone() {
   assert_eq!(
     read_round(&woke, Notices::Joined).state,
     RoundState::Ended,
-    "the turn the stop opened ends the round it was woken into"
+    "the send the stop opened ends the round it was woken into"
   );
 }
 
-/// A stop's own turn is over once its end line stands, whatever else the round owes behind it: a background
-/// notice that went in only after that turn would otherwise hold the handoff the stop's words had just woke,
-/// until its own turn was answered or the stop's bound passed
+/// A stop's own send is over once its end line stands, whatever else the round owes behind it: a background
+/// notice that went in only after that send would otherwise hold the handoff the stop's words had just woke,
+/// until its own send was answered or the stop's bound passed
 /// (docs/sessions.md, 「The handoff a job's session leaves」).
 #[test]
-fn the_turn_a_stop_woke_is_over_though_its_notice_came_after_it() {
+fn the_send_a_stop_woke_is_over_though_its_notice_came_after_it() {
   let stop = "Stop here. End properly and answer with your handoff.";
   let woke = vec![
     words(stop),
@@ -2135,20 +2135,20 @@ fn the_turn_a_stop_woke_is_over_though_its_notice_came_after_it() {
   assert_eq!(
     words_handed_over(&woke, 0, stop),
     Some(0),
-    "the words the stop gave are read as a turn's own first line"
+    "the words the stop gave are read as a send's own first line"
   );
   assert!(
-    turn_ended_since(&woke, 0),
-    "the turn those words opened wrote its end, which is what the stop's wait waits for"
+    send_ended_since(&woke, 0),
+    "the send those words opened wrote its end, which is what the stop's wait waits for"
   );
   assert_eq!(
     read_round(&woke, Notices::Joined).state,
     RoundState::Working,
-    "the round still owes the turn the notice that came after it opens"
+    "the round still owes the send the notice that came after it opens"
   );
   assert_eq!(
     read_round(&woke, Notices::Joined).text,
     "HANDOFF: the change is committed; one file left open.",
-    "the handoff stands in the round's answer all the same, since the notice's turn has answered nothing"
+    "the handoff stands in the round's answer all the same, since the notice's send has answered nothing"
   );
 }

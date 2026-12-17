@@ -152,15 +152,15 @@ fn the_job_points_are_registered_by_address_and_outlive_a_restart() {
 
 // One moment of every kind, each with every part it can carry.
 fn every_moment() -> Vec<Moment> {
+  use agency_server::door::resident::RoundStanding;
   use agency_server::door::stall::{RestingWait, StallChange, Stalled, Waits};
   use agency_server::door::tool_clock::runlog::{Counts, LogRead};
   use agency_server::door::tool_clock::{FailingCommand, FinishedRun};
-  use agency_server::door::turn::RoundStanding;
   use agency_server::job_hold::{Hold, SEAT};
   use agency_server::job_listener::Resumed;
   use agent_session::{
-    AccountFailure, EngineError, Failure, LiveTask, Opened, Reply, RequestUsage, Spend, TurnAnswer,
-    TurnEnd, WentOut, Workflow,
+    AccountFailure, EngineError, Failure, LiveTask, Opened, Reply, RequestUsage, SendEnd, SpannedAnswer,
+    Spend, WentOut, Workflow,
   };
 
   let log = LogRead {
@@ -174,7 +174,7 @@ fn every_moment() -> Vec<Moment> {
   };
   let stood = RoundStanding {
     waited: 90,
-    turns_owed: 1,
+    sends_owed: 1,
     queued: 2,
   };
   let worked = Resumed {
@@ -185,8 +185,7 @@ fn every_moment() -> Vec<Moment> {
     effort: Some("high".into()),
     prefix: Some("key".into()),
   };
-  let end = TurnEnd {
-    turn: 4,
+  let end = SendEnd {
     ending: Some("answered".into()),
     reason: Some("why".into()),
     engine_error: Some(EngineError {
@@ -241,10 +240,10 @@ fn every_moment() -> Vec<Moment> {
     }),
     compacted: true,
     continues: Some("s".into()),
-    ..TurnEnd::answered_of(
+    ..SendEnd::answered_of(
       "run-1",
       "done",
-      vec![TurnAnswer {
+      vec![SpannedAnswer {
         text: "done".into(),
         opened: Opened::Program,
       }],
@@ -297,7 +296,7 @@ fn every_moment() -> Vec<Moment> {
     Moment::PickedUpEnded {
       worked: Some(worked),
       // The key travels beside the end, which keeps it to agency's own process.
-      end: Box::new(TurnEnd {
+      end: Box::new(SendEnd {
         prefix: None,
         ..end
       }),
@@ -308,11 +307,11 @@ fn every_moment() -> Vec<Moment> {
 
 #[test]
 fn every_job_moment_reads_back_as_it_was_written() {
-  use agency_server::door::turn::RoundStanding;
+  use agency_server::door::resident::RoundStanding;
 
   let stood = RoundStanding {
     waited: 90,
-    turns_owed: 1,
+    sends_owed: 1,
     queued: 2,
   };
 
@@ -336,7 +335,7 @@ fn every_job_moment_reads_back_as_it_was_written() {
   // What crosses is written in the boundary's own case.
   let written = serde_json::to_value(Moment::Woken(stood)).expect("a moment is written");
 
-  assert_eq!(written, json!({ "woken": { "waited": 90, "turnsOwed": 1, "queued": 2 } }));
+  assert_eq!(written, json!({ "woken": { "waited": 90, "sendsOwed": 1, "queued": 2 } }));
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-//! The parts of a request's session record agency's tools read, and the turn the request is made in, read
+//! The parts of a request's session record agency's tools read, and the send the request is made in, read
 //! afresh from it (docs/tools.md, 「A tool's folder」). The record is the tool host's; the issuer's own
 //! values stand under `labels`, and the data root under `variables`, which every call's environment reads.
 //! A field it holds that no tool of agency's reads is passed over.
@@ -20,17 +20,17 @@ const WORKSPACES: &str = "agent-workspaces";
 /// The folder inside an agent's workspace a run is set to work in when nothing is named.
 const SCRATCH: &str = "scratch";
 
-/// The turn variable naming the agent the turn is.
-pub const AGENT_VARIABLE: &str = "BMO_TURN_AGENT";
+/// The send variable naming the agent the send is.
+pub const AGENT_VARIABLE: &str = "BMO_RUN_AGENT";
 
-/// The turn variable carrying the moment the turn took its words, in epoch milliseconds.
-pub const BEGAN_VARIABLE: &str = "BMO_TURN_BEGAN";
+/// The send variable carrying the moment the send took its words, in epoch milliseconds.
+pub const BEGAN_VARIABLE: &str = "BMO_RUN_BEGAN";
 
-/// The turn variable naming the room the turn answers.
-pub const CHAT_VARIABLE: &str = "BMO_TURN_CHAT";
+/// The send variable naming the room the send answers.
+pub const CHAT_VARIABLE: &str = "BMO_RUN_CHAT";
 
-/// The turn variable naming the road the turn answers its room on.
-pub const VIA_VARIABLE: &str = "BMO_TURN_VIA";
+/// The send variable naming the road the send answers its room on.
+pub const VIA_VARIABLE: &str = "BMO_RUN_VIA";
 
 /// The work folder kept for one agent alone, under a data root: the scratch workspace its runs work in
 /// where a call names no folder (docs/agent-control.md, 「Asking a worker directly」). An account's own
@@ -125,9 +125,9 @@ impl Session {
     &self.labels.archive
   }
 
-  /// One variable of the turn the request is made in: the run the resident program's place names — none for a
-  /// person's turn — standing over the run's own variables.
-  pub fn turn_variable(&self, name: &str) -> Option<String> {
+  /// One variable of the send the request is made in: the run the resident program's place names — none for a
+  /// person's send — standing over the run's own variables.
+  pub fn run_variable(&self, name: &str) -> Option<String> {
     let from_place = self.labels.place.as_ref().and_then(|place| {
       let run: Value = serde_json::from_str(&std::fs::read_to_string(place.join("run.json")).ok()?).ok()?;
 
@@ -142,10 +142,10 @@ impl Session {
   }
 }
 
-/// What a request reads of its turn: the agent it is, the moment it took its words, the room it answers and the
+/// What a request reads of its send: the agent it is, the moment it took its words, the room it answers and the
 /// road it answers on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Turn {
+pub struct Run {
   pub agent: Option<String>,
   /// In epoch milliseconds.
   pub began: Option<i64>,
@@ -153,12 +153,12 @@ pub struct Turn {
   pub via: Option<String>,
 }
 
-impl Turn {
-  /// The turn the record's request is made in.
+impl Run {
+  /// The send the record's request is made in.
   pub fn of(session: &Session) -> Self {
     let named = |name: &str| {
       session
-        .turn_variable(name)
+        .run_variable(name)
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
     };

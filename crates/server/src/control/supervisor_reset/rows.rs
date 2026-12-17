@@ -1,5 +1,5 @@
 //! The rows of agency's store a supervisor's reset takes (docs/supervisors.md, 「Starting it afresh」): for
-//! the conversation range, its room sessions with their kept turns, its run log lines and its runs in the
+//! the conversation range, its room sessions, its run log lines and its runs in the
 //! run ledger, and those of the rooms it answers alone, counted for a dry run or deleted in one write. The
 //! person range holds no row of agency's: what a supervisor remembers is the brain's.
 
@@ -125,7 +125,6 @@ pub fn picks(scope: &Scope, ranges: &[Range]) -> Vec<Pick> {
       range: Range::Conversation,
       condition: mine(crate::run_log::NOT_A_CHECKOUT),
     },
-    of_agent("room_session_turns", scope),
     of_agent("room_sessions", scope),
   ];
 

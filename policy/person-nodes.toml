@@ -11,7 +11,7 @@ herdr_port = 47202
 # seconds.
 wait_seconds = 5
 
-# How long a run of an account waits on its node's link before it ends failed, in seconds: a turn whose caller has
+# How long a run of an account waits on its node's link before it ends failed, in seconds: a send whose caller has
 # left, or whose PC stays off, ends rather than waiting for ever.
 wait_bound_seconds = 600
 

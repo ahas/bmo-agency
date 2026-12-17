@@ -1,6 +1,6 @@
--- A room whose turns stand on a program of their own beside the supervisor's other rooms (docs/supervisors.md,
+-- A room whose sends stand on a program of their own beside the supervisor's other rooms (docs/supervisors.md,
 -- 「A room with a program of its own」). A room's own session row says whether its program is one of its own, so
--- a handover agency makes outside a turn stands in the place the room's turns stand in.
+-- a handover agency makes outside a send stands in the place the room's sends stand in.
 ALTER TABLE "room_sessions" ADD COLUMN "own_program" boolean NOT NULL DEFAULT false;
 
 -- The session a supervisor of the agent scope keeps in such a room, by the room's session id: what its one

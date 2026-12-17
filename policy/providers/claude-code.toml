@@ -35,7 +35,7 @@ suffix = "-cc.json"
 # agent agency runs writes, switched off; the skills the program bundles, which no role declares,
 # switched off (docs/launch-lines.md, 「The CLI's own skills and plugins are switched off on every line」);
 # and the wait after which the program moves a shell command of its main agent into its own background
-# (docs/agent-control.md, 「A command runs alongside the turn」), two minutes, so a command that ends within it
+# (docs/agent-control.md, 「A command runs alongside the send」), two minutes, so a command that ends within it
 # answers in the call that ran it rather than in a notice that wakes the session and a second call that reads
 # it. The tool clock watches no call shorter than its own floor, which stands above this wait. And the tool search
 # switched off, so every tool a line shows is loaded up front and no call is spent fetching a deferred one's
@@ -63,7 +63,7 @@ builtin_plugins = [
 login_variables = ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"]
 # The variable the program reads its MCP tool idle window from, in milliseconds: a call that sends no
 # response and no progress notification for it is aborted inside the program, and the model is handed a
-# failed result and the turn goes on (docs/agent-control.md, 「A run's tool calls are held to a clock」).
+# failed result and the send goes on (docs/agent-control.md, 「A run's tool calls are held to a clock」).
 mcp_idle_timeout = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"
 # What the program writes itself into a session's conversation: the opening of the environment block it sends
 # after a session's first words, and the tag its reminders stand in.
@@ -94,7 +94,7 @@ refused_pause_seconds = 300
 # The run of the CLI that renews a directory account's login as it goes out, asked by the reader on a login
 # found expired or refused and by a run going out on a login near its end (docs/cache-fallback.md, 「A login
 # that is about to end」): the model and effort it goes out on, the cheapest the login offers; the one word
-# that is its turn; and how long, while the account still cannot be read, before the reader asks another.
+# that is its send; and how long, while the account still cannot be read, before the reader asks another.
 renewal_model = "haiku"
 renewal_effort = "low"
 renewal_words = "ok"
@@ -112,13 +112,13 @@ credits = "extra_usage"
 
 [resident]
 # The keys typed into the pane of its standing program, Claude Code's own screen, that cut a working
-# turn short (docs/agent-control.md, 「Stopping」), and close the choice it stands at after a turn it ended on
+# send short (docs/agent-control.md, 「Stopping」), and close the choice it stands at after a send it ended on
 # its own error, a full window's 「What do you want to do?」, on its first answer, 「Stop and wait」.
 interrupt = ["escape"]
-# Its lines run their own turns, read out of the session's transcript; its surface carries none.
-turns = "transcript"
-# Words put in while a turn works are taken into that turn (measured).
-words_mid_turn = true
+# Its lines run their own sends, read out of the session's transcript; its surface carries none.
+sends = "transcript"
+# Words put in while a send works are taken into that send (measured).
+words_mid_send = true
 
 [login]
 # How a login's end is told to the owner (docs/cache-fallback.md), by whichever process watches the logins on
@@ -127,7 +127,7 @@ words_mid_turn = true
 notice_ahead_hours = 24
 token_life_days = 365
 # How long before a directory account's login here ends its runs here go out on the account's token for the
-# work nodes instead (docs/cache-fallback.md, 「A directory account carries on by its token」), so no turn goes
+# work nodes instead (docs/cache-fallback.md, 「A directory account carries on by its token」), so no send goes
 # out on a login that would end under it.
 hand_over_ahead_hours = 12
 # How long an account rests once a run came back with its own refusal, a request for /login or a 403, where

@@ -9,8 +9,8 @@ import { homeDir } from "@agency/support/roots";
 // The CLI asks once per folder and per login whether the folder is to be trusted, and an interactive
 // program sits on that question before it takes anything. The answer is the folder's entry in the
 // CLI's global configuration file, so a folder written there as trusted never asks at all. The same
-// write declines the CLI's plugin recommendation for the login, a choice it otherwise stands a turn's
-// end on (「A turn's end stops at a plugin recommendation」).
+// write declines the CLI's plugin recommendation for the login, a choice it otherwise stands a send's
+// end on (「A send's end stops at a plugin recommendation」).
 
 const configName = ".claude.json";
 const trustKey = "hasTrustDialogAccepted";

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::cards;
 use crate::control::claude_accounts::Account;
 use crate::door::apart::{self, Apart, answered, new_session};
-use crate::door::turn::Watch;
+use crate::door::resident::Watch;
 use crate::job_run::claude::failure::Failure;
 use crate::job_run::claude::renewal::Renewing;
 use crate::job_run::claude::walk::{Attempt, Walking, on_accounts};
@@ -173,7 +173,7 @@ pub async fn reviewer(ground: &Ground, maker: Option<i64>) -> Result<String, Str
     .ok_or_else(|| "no supervisor stands to review the item".to_owned())
 }
 
-/// A shared app's review (docs/launch-lines.md, 「The app review」): one turn on the translate runner, on the first
+/// A shared app's review (docs/launch-lines.md, 「The app review」): one send on the translate runner, on the first
 /// road of the reviewing supervisor that can answer, its system prompt the platform's review prompt and its input
 /// the app's manifest, permissions and source; answers the report.
 pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Result<String, String> {
@@ -182,7 +182,7 @@ pub async fn review_app(ground: &Ground, supervisor: &str, input: &str) -> Resul
     .map_err(|why| why.detail)?
     .ok_or_else(|| format!("no supervisor named {supervisor} is held"))?;
   let order = held.order();
-  // A supervisor's turn walks the logins its supply took, its owner's otherwise.
+  // A supervisor's send walks the logins its supply took, its owner's otherwise.
   let ask = Ask::of(road::Row::Supervisor(&held.name), LINE, &order).carrying(crate::supply::carrying(
     crate::supply::chosen_for(&ground.roots.data, &held.name).as_ref(),
     crate::control::claude_accounts::Carrying::of_owner(held.owner_account, None),

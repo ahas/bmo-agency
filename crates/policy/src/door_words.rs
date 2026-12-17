@@ -1,11 +1,11 @@
-//! What the resident door writes as a turn goes (docs/agent-control.md, 「The order for putting in one
-//! turn and waiting for it to end」): a turn's notes, the headings its kept screens are filed under, what
+//! What the resident door writes as a send goes (docs/agent-control.md, 「The order for putting in one
+//! send and waiting for it to end」): a send's notes, the headings its kept screens are filed under, what
 //! is written of a confirmation's answer, the status line at the foot of a resident program's screen, and
-//! why a turn on a provider switched off is refused.
+//! why a send on a provider switched off is refused.
 
 use serde::Deserialize;
 
-/// What a turn writes into its run's log as it goes.
+/// What a send writes into its run's log as it goes.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Notes {
@@ -17,7 +17,7 @@ pub struct Notes {
   pub trusted_folder: String,
   pub approved_key: String,
   pub declined_offer: String,
-  pub person_turn: String,
+  pub person_send: String,
   pub unready_again: String,
   pub stand_again: String,
   pub untrusted: String,
@@ -25,7 +25,7 @@ pub struct Notes {
   pub not_taken: String,
   pub enter_pressed: String,
   pub overrun_unasked: String,
-  /// The words put into a working turn when the record shows the session was compacted.
+  /// The words put into a working send when the record shows the session was compacted.
   pub compacted: String,
   pub herdr_silent: String,
   pub herdr_back: String,
@@ -33,7 +33,7 @@ pub struct Notes {
   pub error_menu: String,
 }
 
-/// The heading a kept screen is filed under as a turn ends without its answer.
+/// The heading a kept screen is filed under as a send ends without its answer.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Screens {
@@ -47,7 +47,7 @@ pub struct Screens {
   pub unknown_window: String,
 }
 
-/// What is written of a confirmation put up in the middle of a turn and how it was answered.
+/// What is written of a confirmation put up in the middle of a send and how it was answered.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Confirm {
@@ -94,7 +94,7 @@ pub struct AgentView {
   pub open_list: String,
   pub up: String,
   pub take: String,
-  /// How many keys the door gives itself before it ends the turn blocked.
+  /// How many keys the door gives itself before it ends the send blocked.
   pub steps: usize,
   /// The note once the input was taken back to the main conversation.
   pub returned: String,
@@ -113,7 +113,7 @@ pub struct BackgroundStop {
   pub left: String,
 }
 
-/// What the door puts into a chat's working turn, each as one line of the chat page's grammar.
+/// What the door puts into a chat's working send, each as one line of the chat page's grammar.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChatWords {
@@ -121,7 +121,7 @@ pub struct ChatWords {
   pub line: String,
   /// Put in beside a compaction boundary.
   pub compacted: String,
-  /// Put in where a turn is stopped from outside.
+  /// Put in where a send is stopped from outside.
   pub stop: String,
   /// A command that stopped on a confirmation and was refused; `{what}` is filled.
   pub refused: String,

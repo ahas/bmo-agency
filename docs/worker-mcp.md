@@ -29,7 +29,7 @@
 
 - **Two tools, both read-only.** They are marked read-only in the protocol's own
   words, which is what lets Claude Code send several of them at once; a tool that stopped saying so
-  would put a turn's questions back in single file.
+  would put a send's questions back in single file.
 - **No verb that writes.** Nothing here creates, updates, deletes, aliases or closes anything. A
   change to the queue is typed as a command, where it is read before it runs.
 - **Starting a job and committing a deployment are not among them and are not to be put there.** They
@@ -62,7 +62,7 @@
   the search and browse runners, whose business is the open web; the owner's queue is no part of that, and a search or a browse has no reason to be shown them.
 - The distinction is not politeness. Every tool's name, description and argument schema stands in
   the fixed prompt of every run that is shown it, so a tool shown to a line that will never call it
-  is a cost that line pays on every turn for nothing.
+  is a cost that line pays on every send for nothing.
 
 ## On every road
 

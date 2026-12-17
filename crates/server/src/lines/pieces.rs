@@ -1,7 +1,7 @@
-//! A supervisor's turn as a turn of its resident program on the chat line (docs/agents.md, 「Conversational
-//! agents」; docs/supervisors.md, 「What a turn shows」): the chat line's words with the system prompt its
+//! A supervisor's send as a send of its resident program on the chat line (docs/agents.md, 「Conversational
+//! agents」; docs/supervisors.md, 「What a send shows」): the chat line's words with the system prompt its
 //! settings compose in place of the program's own, in the supervisor's own folder, on the room's session —
-//! the one it resumes, or one it opens — and the room, the supervisor, the run and the messages the turn
+//! the one it resumes, or one it opens — and the room, the supervisor, the run and the messages the send
 //! answers among the run's own variables. On the registry's provider the program is Claude Code on the
 //! gateway, sized to the registration and placed on one of its nodes; on Claude Code's own, the program on
 //! the login the walk offers the supervisor, as every Claude run is.
@@ -16,7 +16,7 @@ use harness_providers::claude_code::ClaudeCode;
 use indexmap::IndexMap;
 use policy::chat_line::CHAT_LINE;
 use policy::fill_marks;
-use policy::providers::Turns;
+use policy::providers::Sends;
 use policy::providers::registered::REGISTERED;
 use policy::run_lines::RUN_LINES;
 use policy::supervisor_runner::SUPERVISOR_RUNNER;
@@ -35,7 +35,7 @@ use crate::order::Entry;
 use crate::places::Ground;
 use crate::places::trust::config_file;
 
-/// The line a supervisor's turn goes out on: the chat line, as every conversational agent's does.
+/// The line a supervisor's send goes out on: the chat line, as every conversational agent's does.
 pub const LINE: &str = super::chat::LINE;
 
 // The provider whose models are the registry's registrations, carried by Claude Code on the gateway.
@@ -48,14 +48,14 @@ pub const LOST_SESSION: &str = "No conversation found with session ID";
 /// stands, but the state it ends on is one the program will not take up.
 pub const STALE_SESSION: &str = "No deferred tool marker found in the resumed session";
 
-/// Whether an error line says the session the turn named is gone or cannot be continued. Either way the
-/// session is let go and the turn is asked again once on a fresh one.
+/// Whether an error line says the session the send named is gone or cannot be continued. Either way the
+/// session is let go and the send is asked again once on a fresh one.
 pub fn lost_session(said: &str) -> bool {
   said.contains(LOST_SESSION) || said.contains(STALE_SESSION)
 }
 
-/// One turn's run as its runner asks for it.
-pub struct SupervisorTurn<'a> {
+/// One send's run as its runner asks for it.
+pub struct SupervisorSend<'a> {
   pub agent: &'a str,
   /// The key of the place the program stands in: the supervisor's name for its main program, a room's own key
   /// for a room that keeps a program of its own (docs/supervisors.md, 「A room with a program of its own」).
@@ -65,31 +65,31 @@ pub struct SupervisorTurn<'a> {
   pub model: &'a str,
   pub system: &'a str,
   pub prompt: &'a str,
-  /// The harness session the turn goes on in, and the place it stands on; none opens a new one.
+  /// The harness session the send goes on in, and the place it stands on; none opens a new one.
   pub resume: Option<(&'a str, Option<&'a str>)>,
-  /// The session a turn that resumes none opens, where its caller chose it before the turn, so the card it holds
-  /// was asked under the same work key as the session's later turns (docs/own-llm.md, 「An engine the arbiter
+  /// The session a send that resumes none opens, where its caller chose it before the send, so the card it holds
+  /// was asked under the same work key as the session's later sends (docs/own-llm.md, 「An engine the arbiter
   /// stands」); none opens one of a new id.
   pub opens: Option<&'a str>,
-  /// The card the turn holds, on a registration naming a card service: the turn is placed on its node whatever
+  /// The card the send holds, on a registration naming a card service: the send is placed on its node whatever
   /// its session last stood on, and sized to the window its instance opened (docs/own-llm.md, 「An engine the
   /// arbiter stands」, 「The context window」).
   pub card: Option<&'a crate::cards::Held>,
   pub run: &'a str,
-  /// The messages the turn answers.
+  /// The messages the send answers.
   pub answers: &'a [i64],
   /// Its generation settings, in the order they were saved.
   pub generation: &'a IndexMap<String, Value>,
-  /// The moment the turn took its words, in unix milliseconds, which a reset begun after it overtakes
+  /// The moment the send took its words, in unix milliseconds, which a reset begun after it overtakes
   /// (docs/supervisors.md, 「What the reset cuts off」).
   pub began: i64,
 }
 
-/// The turn composed: the command the supervisor's program stands on, the turn's own variables among its
+/// The send composed: the command the supervisor's program stands on, the send's own variables among its
 /// environment; the session that command opens or resumes; the model and effort its answer is written down
 /// under, the place its session is kept as standing on, and the registration's window where the run is
 /// one's.
-pub struct ComposedTurn {
+pub struct ComposedSend {
   /// The system prompt's file the program reads.
   pub system_path: PathBuf,
   pub command: ResidentCommand,
@@ -101,12 +101,12 @@ pub struct ComposedTurn {
   pub window: Option<Window>,
   /// The Claude login the run goes out on, where it goes out on one of the deployment's.
   pub account: Option<String>,
-  /// The moment the turn took its words, as its variables carry it.
+  /// The moment the send took its words, as its variables carry it.
   pub began: i64,
-  /// The variables the turn hands its run where they are not the command's own: a stand-in road's, whose
-  /// command keeps the turn's variables and the road's tap out of the program's identity.
+  /// The variables the send hands its run where they are not the command's own: a stand-in road's, whose
+  /// command keeps the send's variables and the road's tap out of the program's identity.
   pub run_env: Option<BTreeMap<String, String>>,
-  /// The run as a stand-in road describes it, which a loop reads its turn by.
+  /// The run as a stand-in road describes it, which a loop reads its send by.
   pub given: Option<Value>,
 }
 
@@ -235,7 +235,7 @@ pub(crate) async fn walked_login_for(
 }
 
 // The agent a run's login is walked for: a role's session runs as the seat of the slot it was started on, or the
-// seat its turn is composed as (docs/role-agents.md, 「What a run reads off its agent」), whose roads and owner it
+// seat its send is composed as (docs/role-agents.md, 「What a run reads off its agent」), whose roads and owner it
 // reads; any other thrown-away session's place as its session's agent; anything else as itself.
 async fn run_agent_of(ground: &Ground, agent: &str) -> String {
   if let Some(seat) = crate::role_agents::composed_seat() {
@@ -286,7 +286,7 @@ pub async fn registration_named(ground: &Ground, model: &str) -> Result<Registra
 }
 
 /// The provider a supervisor is pinned to, where agency carries it and its model has an address where the
-/// registry serves it; otherwise the sentence saying why its turns cannot go out.
+/// registry serves it; otherwise the sentence saying why its sends cannot go out.
 pub async fn pinned_provider(
   ground: &Ground,
   provider: Option<&str>,
@@ -308,80 +308,80 @@ pub async fn pinned_provider(
 }
 
 /// Whether a supervisor's program on the provider takes the platform's harness opening where the supervisor
-/// chooses no base prompt (docs/supervisors.md, 「What a turn is given」): every program on Claude Code does,
-/// and a program that carries its own turns through its inbox, a harness of its own, keeps its own prompt.
+/// chooses no base prompt (docs/supervisors.md, 「What a send is given」): every program on Claude Code does,
+/// and a program that carries its own sends through its inbox, a harness of its own, keeps its own prompt.
 pub fn takes_harness(provider: &str) -> bool {
   !crate::chat_stand_in::inbox_declared(provider)
 }
 
-/// The turn of one supervisor, composed.
+/// The send of one supervisor, composed.
 pub async fn compose(
   ground: &Ground,
   machine: &Machine,
-  turn: &SupervisorTurn<'_>,
-) -> Result<ComposedTurn, Refusal> {
+  send: &SupervisorSend<'_>,
+) -> Result<ComposedSend, Refusal> {
   let trees = Trees::of(ground);
-  let own = crate::supervisors::own_variables(&ground.db, turn.agent).await?;
-  let supervisor = crate::supervisors::named(&ground.db, turn.agent)
+  let own = crate::supervisors::own_variables(&ground.db, send.agent).await?;
+  let supervisor = crate::supervisors::named(&ground.db, send.agent)
     .await
     .map_err(|why| fault(why.detail))?;
-  // The road the turn goes out on, as the supervisor's row names it: the effort and the thinking are that
+  // The road the send goes out on, as the supervisor's row names it: the effort and the thinking are that
   // road's (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
   let road = supervisor.as_ref().and_then(|supervisor| {
     supervisor
       .roads()
       .into_iter()
-      .find(|road| road.provider == turn.provider && road.model == turn.model)
+      .find(|road| road.provider == send.provider && road.model == send.model)
   });
   let reasoning = Reasoning {
     thinking: road.as_ref().and_then(Entry::thinks),
     level: None,
   };
   let mapped = road.as_ref().and_then(|road| road.effort.as_deref());
-  let effort = effort_of(ground, machine, turn.provider, turn.model, mapped, Some(&reasoning))
+  let effort = effort_of(ground, machine, send.provider, send.model, mapped, Some(&reasoning))
     .await?
     .unwrap_or_default();
-  // Whether the turn thinks is its provider's answer, which reads its own words (docs/provider-order.md, 「Effort
+  // Whether the send thinks is its provider's answer, which reads its own words (docs/provider-order.md, 「Effort
   // and thinking」).
-  let thinking = harness_providers::provider(turn.provider)
+  let thinking = harness_providers::provider(send.provider)
     .is_none_or(|provider| provider.run_thinks(reasoning.thinking, &effort, None));
-  let system = system_prompt_file(&trees, &format!("supervisor-{}", turn.place), turn.system)?;
+  let system = system_prompt_file(&trees, &format!("supervisor-{}", send.place), send.system)?;
   let roots = supervisor_prompt::Roots {
     assets: trees.code.clone(),
     data: trees.data.clone(),
   };
-  let folder = supervisor_prompt::folder(&roots, turn.agent);
+  let folder = supervisor_prompt::folder(&roots, send.agent);
 
   std::fs::create_dir_all(&folder).map_err(|why| fault(format!("{}: {why}", folder.display())))?;
 
   let cwd = folder.to_string_lossy().into_owned();
-  let limits = crate::supervisor_limits::Limits::of(&ground.db, turn.agent).await?;
+  let limits = crate::supervisor_limits::Limits::of(&ground.db, send.agent).await?;
   let mcp =
-    super::chat::mcp_config(ground, &trees, turn.agent, turn.place, &limits, &super::chat::acting(&own))?;
-  // The turn's own variables, which the place holds for the run while the program keeps none of them.
+    super::chat::mcp_config(ground, &trees, send.agent, send.place, &limits, &super::chat::acting(&own))?;
+  // The send's own variables, which the place holds for the run while the program keeps none of them.
   let variables = [
-    ("BMO_TURN_CHAT", turn.chat_id.to_string()),
-    ("BMO_TURN_AGENT", turn.agent.to_owned()),
+    ("BMO_RUN_CHAT", send.chat_id.to_string()),
+    ("BMO_RUN_AGENT", send.agent.to_owned()),
     (
-      "BMO_TURN_MESSAGES",
-      turn.answers.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
+      "BMO_RUN_MESSAGES",
+      send.answers.iter().map(i64::to_string).collect::<Vec<_>>().join(","),
     ),
-    ("BMO_TURN_BEGAN", turn.began.to_string()),
+    ("BMO_RUN_BEGAN", send.began.to_string()),
   ];
 
-  // A provider whose surface carries its own turns stands its pane program rather than a program that reads
-  // the turn's transcript: the program and harness it declares, on the overlay the chat line's words compose,
+  // A provider whose surface carries its own sends stands its pane program rather than a program that reads
+  // the send's transcript: the program and harness it declares, on the overlay the chat line's words compose,
   // with the harness's key in the program's environment alone.
-  if harness_providers::provider(turn.provider)
+  if harness_providers::provider(send.provider)
     .and_then(|declared| declared.declared().resident.as_ref())
-    .is_some_and(|resident| resident.turns == Turns::Inbox)
+    .is_some_and(|resident| resident.sends == Sends::Inbox)
   {
     // Such a program takes its tools whole or not at all, so it cannot hold a limited supervisor to the
     // built-in tools its limit keeps (docs/supervisors.md, 「What each capability stands for」).
     if limits.kept().is_some() {
       return Err(fault(format!(
-        "{} holds a tool limit, so its turns go out on Claude Code alone and never on a harness of its own.",
-        turn.agent
+        "{} holds a tool limit, so its sends go out on Claude Code alone and never on a harness of its own.",
+        send.agent
       )));
     }
 
@@ -390,17 +390,17 @@ pub async fn compose(
     env.extend(own);
     env.extend(variables.iter().map(|(name, value)| ((*name).to_owned(), value.clone())));
 
-    let compact_at = super::dsh::compact_share(ground, turn.agent, turn.provider).await;
+    let compact_at = super::dsh::compact_share(ground, send.agent, send.provider).await;
     let laid = super::dsh::Composed {
       line: LINE,
-      provider: turn.provider,
+      provider: send.provider,
       system: Some(&system),
       rules: None,
       // A program told its tools is allowed every one it is shown.
       shown: Some(&CHAT_LINE.tools.shown),
       allowed: Some(&CHAT_LINE.tools.shown),
       cwd: &cwd,
-      model: turn.model,
+      model: send.model,
       effort: &effort,
       chosen: reasoning.level.is_some(),
       thinking,
@@ -408,28 +408,28 @@ pub async fn compose(
       compact_at,
     };
     let command =
-      super::chat::inbox_command(ground, machine, turn.provider, turn.place, turn.agent, &laid, &env)?;
+      super::chat::inbox_command(ground, machine, send.provider, send.place, send.agent, &laid, &env)?;
 
-    return Ok(ComposedTurn {
+    return Ok(ComposedSend {
       system_path: system,
       command,
       session: uuid::Uuid::new_v4().to_string(),
-      prompt: turn.prompt.to_owned(),
-      model: turn.model.to_owned(),
+      prompt: send.prompt.to_owned(),
+      model: send.model.to_owned(),
       effort: (!effort.is_empty()).then(|| effort.clone()),
       placement: None,
       window: None,
       account: None,
-      began: turn.began,
+      began: send.began,
       run_env: Some(env),
-      given: Some(serde_json::json!({ "prompt": turn.prompt })),
+      given: Some(serde_json::json!({ "prompt": send.prompt })),
     });
   }
 
-  let gateway = match turn.provider {
+  let gateway = match send.provider {
     REGISTERED_PROVIDER => {
-      let registration = registration_named(ground, turn.model).await?;
-      let window = crate::cards::window(ground, &registration, turn.card).await?;
+      let registration = registration_named(ground, send.model).await?;
+      let window = crate::cards::window(ground, &registration, send.card).await?;
 
       Some(GatewayModel::registration(machine, &registration, window))
     }
@@ -437,18 +437,18 @@ pub async fn compose(
       let provider = harness_providers::provider(road)
         .ok_or_else(|| fault(format!("{road} is no provider of this build")))?;
 
-      Some(super::standing::member_model(machine, provider.name(), turn.model)?)
+      Some(super::standing::member_model(machine, provider.name(), send.model)?)
     }
     _ => None,
   };
   // On Claude Code's own road the program goes out on the login the walk offers the supervisor now, as every
-  // Claude run does, and never on one that cannot answer: where none answers, the turn is not run.
+  // Claude run does, and never on one that cannot answer: where none answers, the send is not run.
   let login = match gateway {
     Some(_) => None,
-    None => walked_login(ground, turn.agent).await?,
+    None => walked_login(ground, send.agent).await?,
   };
   // A program asked to resume a session it keeps no record of ends before it reads a word: such a session
-  // is refused in the program's own words, which the turn reads as a session gone and opens a new one
+  // is refused in the program's own words, which the send reads as a session gone and opens a new one
   // for. The record stands under the home the program keeps its records in: the model's, the login's
   // directory, or the machine's own.
   let home = match (&gateway, login.as_ref().and_then(|login| login.credential.own_home())) {
@@ -457,16 +457,16 @@ pub async fn compose(
     (None, None) => ClaudeCode::machine_config_dir(machine),
   };
 
-  if let Some((id, _)) = turn.resume
+  if let Some((id, _)) = send.resume
     && !ClaudeCode::records_under(&home, &folder, id).iter().any(|record| record.exists())
   {
     return Err(fault(format!("{LOST_SESSION}: {id}")));
   }
 
-  let (ceiling, sampling) = generation_run(turn.generation);
-  let session = match turn.resume {
+  let (ceiling, sampling) = generation_run(send.generation);
+  let session = match send.resume {
     Some((id, _)) => Session::Resume(id.to_owned()),
-    None => Session::Open(turn.opens.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned)),
+    None => Session::Open(send.opens.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned)),
   };
   let denied = limits.denied(&denied());
   let kept = limits.kept();
@@ -475,9 +475,9 @@ pub async fn compose(
   let advisor = supervisor
     .as_ref()
     .and_then(|supervisor| supervisor.road())
-    .filter(|road| road.provider == turn.provider && road.model == turn.model)
+    .filter(|road| road.provider == send.provider && road.model == send.model)
     .and_then(|road| road.advisor_taken());
-  let plugin = crate::attachments::supervisor_plugin(ground, turn.agent).await?;
+  let plugin = crate::attachments::supervisor_plugin(ground, send.agent).await?;
   let line = |model: &str, effort: &str, advisor: Option<&str>, settings: &std::path::Path| {
     standing_words(
       &Words {
@@ -499,7 +499,7 @@ pub async fn compose(
     )
   };
   let Some(gateway) = gateway else {
-    let place = Place::of(&trees.data, turn.place);
+    let place = Place::of(&trees.data, send.place);
     let settings =
       write_place_settings(&place.path, serde_json::Map::new(), &status_root(ground), holds())?;
     let mut env = command_env(
@@ -514,13 +514,13 @@ pub async fn compose(
     env.extend(variables.map(|(name, value)| (name.to_owned(), Some(value))));
 
     let command = Command {
-      args: line(turn.model, &effort, advisor.as_deref(), &settings)?,
+      args: line(send.model, &effort, advisor.as_deref(), &settings)?,
       cwd: cwd.clone(),
       env,
     };
-    let env = line_environment(&command, turn.run, login.as_ref());
+    let env = line_environment(&command, send.run, login.as_ref());
 
-    return Ok(ComposedTurn {
+    return Ok(ComposedSend {
       system_path: system,
       command: ResidentCommand {
         args: command.args,
@@ -531,13 +531,13 @@ pub async fn compose(
         login_file: Some(config_file(&home)),
       },
       session: session.id().to_owned(),
-      prompt: turn.prompt.to_owned(),
-      model: turn.model.to_owned(),
+      prompt: send.prompt.to_owned(),
+      model: send.model.to_owned(),
       effort: (!effort.is_empty()).then_some(effort),
       placement: None,
       window: None,
       account: login.map(|login| login.id),
-      began: turn.began,
+      began: send.began,
       run_env: None,
       given: None,
     });
@@ -546,13 +546,13 @@ pub async fn compose(
   // A session it resumes stands where it stood; a fresh one is placed where the registration places it and
   // kept as standing there. A member road is placed nowhere: its home is the member's alone.
   let registration = gateway.registration.as_ref();
-  let (placement, kept) = match (registration, turn.resume) {
+  let (placement, kept) = match (registration, send.resume) {
     (None, _) => (None, None),
-    (Some(_), _) if turn.card.is_some() => (turn.card.map(|card| card.node.clone()), None),
+    (Some(_), _) if send.card.is_some() => (send.card.map(|card| card.node.clone()), None),
     (Some(_), Some((_, Some(node)))) => (Some(node.to_owned()), Some(node.to_owned())),
-    (Some(_), Some((_, None))) => (super::standing::place_registered(ground, turn.model).await?, None),
+    (Some(_), Some((_, None))) => (super::standing::place_registered(ground, send.model).await?, None),
     (Some(_), None) => {
-      let node = super::standing::place_registered(ground, turn.model).await?;
+      let node = super::standing::place_registered(ground, send.model).await?;
 
       (node.clone(), node)
     }
@@ -578,9 +578,9 @@ pub async fn compose(
     harness_providers::provider(road).and_then(|provider| provider.claude_effort(&effort))
   });
   let on = OnGateway {
-    agent: turn.agent,
-    place: turn.place,
-    model: turn.model,
+    agent: send.agent,
+    place: send.place,
+    model: send.model,
     effort: &effort,
     cwd: &cwd,
     settings: serde_json::Map::new(),
@@ -588,7 +588,7 @@ pub async fn compose(
     sampling: sampled,
     role: None,
     card_terms: harness_machine::card_master::CardTerms {
-      rank: crate::cards::supervisor_rank(&ground.db, turn.agent).await,
+      rank: crate::cards::supervisor_rank(&ground.db, send.agent).await,
       pool: None,
     },
     thinking: model.road.map(|_| member_thinking),
@@ -606,12 +606,12 @@ pub async fn compose(
   command.env.extend(own);
   command.env.extend(variables.map(|(name, value)| (name.to_owned(), value)));
 
-  Ok(ComposedTurn {
+  Ok(ComposedSend {
     system_path: system,
     command,
     session: session.id().to_owned(),
-    prompt: turn.prompt.to_owned(),
-    model: turn.model.to_owned(),
+    prompt: send.prompt.to_owned(),
+    model: send.model.to_owned(),
     effort: (!effort.is_empty()).then_some(effort),
     placement: kept,
     window: Some(Window {
@@ -619,7 +619,7 @@ pub async fn compose(
       home: model.home,
     }),
     account: None,
-    began: turn.began,
+    began: send.began,
     run_env: None,
     given: None,
   })

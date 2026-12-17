@@ -1,6 +1,6 @@
-//! One turn of Codex's interactive program standing in its agent's pane (docs/agent-control.md, 「What a
-//! resident turn reads」): the program stood under a Codex home of agency's own that shares the user's
-//! login and threads, the turn typed in as a person would, and read back out of the thread's rollout
+//! One send of Codex's interactive program standing in its agent's pane (docs/agent-control.md, 「What a
+//! resident send reads」): the program stood under a Codex home of agency's own that shares the user's
+//! login and threads, the send typed in as a person would, and read back out of the thread's rollout
 //! until the task it started has completed or been aborted. A thread the program opened for itself is
 //! its thread from then on: the program standing is relabelled as the one on it.
 
@@ -11,16 +11,16 @@ use std::time::{Duration, UNIX_EPOCH};
 use agent_host::place::ResidentCommand;
 use cache_siren::codex::windows_of_rollout;
 use policy::providers::Resident;
-use policy::resident_turn::RESIDENT_TURN;
+use policy::resident_run::RESIDENT_RUN;
 use serde_json::{Value, json};
 
 use super::guard::prompt_refusal;
 use super::looks::{GoneConfirm, Look, screen_of, status_of};
 use super::place_run::{begin_run, end_run, resident_environment, run_variables};
 use super::record::{ModelSpend, Reply, ReplyWindow, RequestUsage};
+use super::resident::{Watch, run_header};
 use super::stand::{interrupt_program, stand_resident};
-use super::surface::{Execution, Run, SurfaceEnding, SurfaceTurn, interrupt_of};
-use super::turn::{Watch, run_header};
+use super::surface::{Execution, Run, SurfaceEnding, SurfaceSend, interrupt_of};
 use crate::lines::place::{Place, Program, command_digest};
 use crate::now_ms;
 use crate::places::Ground;
@@ -190,7 +190,7 @@ pub fn opened_rollout(root: &Path, before: &HashSet<PathBuf>, cwd: &str, since: 
   })
 }
 
-/// Where a turn read out of a rollout stands.
+/// Where a send read out of a rollout stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
   Working,
@@ -198,7 +198,7 @@ pub enum State {
   Interrupted,
 }
 
-/// A turn read out of what the rollout added since it went in.
+/// A send read out of what the rollout added since it went in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
   pub state: State,
@@ -214,7 +214,7 @@ fn count(value: Option<&Value>) -> i64 {
     .map_or(0, |value| value.floor() as i64)
 }
 
-/// What a failed turn's error says, in the words the fallback road reads for a limit or an outage: the
+/// What a failed send's error says, in the words the fallback road reads for a limit or an outage: the
 /// program's own code for it where it wrote one, and its message beside it.
 pub fn error_text(error: &Value) -> String {
   if let Some(text) = error.as_str() {
@@ -229,7 +229,7 @@ pub fn error_text(error: &Value) -> String {
   if said.is_empty() { error.to_string() } else { said.join(": ") }
 }
 
-/// The turn the rollout's lines since the prompt hold: the last task started and what it came to. The
+/// The send the rollout's lines since the prompt hold: the last task started and what it came to. The
 /// rollout records nothing of a word held on the screen, and a task never completes with one still
 /// held, so an ended task has nothing left queued (measured).
 pub fn read_rollout(lines: &[Value], run: &Run, provider: &str) -> Reading {
@@ -238,13 +238,13 @@ pub fn read_rollout(lines: &[Value], run: &Run, provider: &str) -> Reading {
     .filter(|line| kind(line) == Some("event_msg"))
     .map(|line| line.get("payload").unwrap_or(&NOTHING))
     .collect();
-  let turn = events
+  let send = events
     .iter()
     .rposition(|event| kind(event) == Some("task_started"))
     .map_or(events.as_slice(), |start| &events[start..]);
-  let completed = turn.iter().rev().find(|event| kind(event) == Some("task_complete"));
-  let aborted = turn.iter().any(|event| kind(event) == Some("turn_aborted"));
-  let said = turn
+  let completed = send.iter().rev().find(|event| kind(event) == Some("task_complete"));
+  let aborted = send.iter().any(|event| kind(event) == Some("turn_aborted"));
+  let said = send
     .iter()
     .filter(|event| kind(event) == Some("agent_message"))
     .filter_map(|event| event.get("message").and_then(Value::as_str))
@@ -257,9 +257,9 @@ pub fn read_rollout(lines: &[Value], run: &Run, provider: &str) -> Reading {
     .and_then(|event| event.get("error"))
     .filter(|error| !error.is_null())
     .map(error_text);
-  // This turn's own counts: a failed request writes one with no figures, and a compaction inside the
-  // turn one with none of input, and neither is a request.
-  let counts: Vec<&&Value> = turn.iter().filter(|event| kind(event) == Some("token_count")).collect();
+  // This send's own counts: a failed request writes one with no figures, and a compaction inside the
+  // send one with none of input, and neither is a request.
+  let counts: Vec<&&Value> = send.iter().filter(|event| kind(event) == Some("token_count")).collect();
   let requests: Vec<RequestUsage> = counts
     .iter()
     .filter_map(|event| event.pointer("/info/last_token_usage"))
@@ -281,7 +281,7 @@ pub fn read_rollout(lines: &[Value], run: &Run, provider: &str) -> Reading {
   let read: i64 = requests.iter().map(|one| one.cache_read_tokens).sum();
   let write: i64 = requests.iter().map(|one| one.cache_write_tokens).sum();
   // Codex names its cache write only where it made one, so the kind stays none where no count of the
-  // turn names it.
+  // send names it.
   let write_reported = counts
     .iter()
     .filter_map(|event| event.pointer("/info/last_token_usage"))
@@ -374,45 +374,45 @@ fn program_of(command: ResidentCommand, restarts: bool) -> Program {
   }
 }
 
-/// One turn of the provider's Codex program, from standing it to its answer, its rollout handed to the
+/// One send of the provider's Codex program, from standing it to its answer, its rollout handed to the
 /// watch as it is written.
-pub async fn turn<W: Watch>(
+pub async fn send<W: Watch>(
   ground: &Ground,
   provider: &str,
   resident: &Resident,
-  turn: &SurfaceTurn,
+  send: &SurfaceSend,
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
   let homes = Homes::of(ground);
 
-  prepare_home(&turn.run.cwd, &homes).map_err(|why| format!("{}: {why}", homes.resident.display()))?;
+  prepare_home(&send.run.cwd, &homes).map_err(|why| format!("{}: {why}", homes.resident.display()))?;
 
-  let place = Place::of(&ground.roots.data, &turn.home.agent);
+  let place = Place::of(&ground.roots.data, &send.home.agent);
   // The program stands across many runs, so it is started without this run's own variables and with
   // the place its processes read them from; the run puts them there before its prompt.
-  let mut env = turn.command.env.clone();
+  let mut env = send.command.env.clone();
 
   env.insert("CODEX_HOME".to_owned(), homes.resident.to_string_lossy().into_owned());
 
   let standing = ResidentCommand {
     env: resident_environment(&env, &place.path),
-    ..turn.command.clone()
+    ..send.command.clone()
   };
-  let mut own = run_variables(&turn.run.env);
+  let mut own = run_variables(&send.run.env);
 
-  own.insert(RUN_NAME.to_owned(), turn.name.clone());
+  own.insert(RUN_NAME.to_owned(), send.name.clone());
 
-  let program = program_of(standing.clone(), turn.run.resume_session_id.is_some());
+  let program = program_of(standing.clone(), send.run.resume_session_id.is_some());
   let mut execution =
-    Execution::begin(ground, provider, turn, turn.run.resume_session_id.as_deref(), &standing.args).await?;
+    Execution::begin(ground, provider, send, send.run.resume_session_id.as_deref(), &standing.args).await?;
 
-  execution.save(ground, turn).await;
+  execution.save(ground, send).await;
   watch.opened(execution.row.id()).await;
 
-  let ended = put(ground, provider, resident, turn, &place, &program, own, &mut execution, watch).await;
+  let ended = put(ground, provider, resident, send, &place, &program, own, &mut execution, watch).await;
 
   let _ = end_run(&place.path, now_ms());
-  execution.close(ground, turn, ended.is_err()).await;
+  execution.close(ground, send, ended.is_err()).await;
   ended
 }
 
@@ -421,28 +421,28 @@ async fn put<W: Watch>(
   ground: &Ground,
   provider: &str,
   resident: &Resident,
-  turn: &SurfaceTurn,
+  send: &SurfaceSend,
   place: &Place,
   program: &Program,
   own: BTreeMap<String, String>,
   execution: &mut Execution,
   watch: &mut W,
 ) -> Result<SurfaceEnding, String> {
-  let herdr = &turn.home.herdr;
-  let every = turn.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_TURN.poll_ms));
+  let herdr = &send.home.herdr;
+  let every = send.clocks.poll.unwrap_or(Duration::from_millis(RESIDENT_RUN.poll_ms));
   let root = sessions_of(&Homes::of(ground).resident);
   let interrupt = interrupt_of(resident);
   let shared: &Execution = execution;
   let stood = match stand_resident(
     ground,
     place,
-    &turn.home,
+    &send.home,
     program,
-    &turn.run.env,
-    &turn.run.line,
-    Some((provider, turn.run.model.as_str())),
+    &send.run.env,
+    &send.run.line,
+    Some((provider, send.run.model.as_str())),
     every,
-    || shared.cancelled(ground, turn),
+    || shared.cancelled(ground, send),
   )
   .await
   {
@@ -458,18 +458,18 @@ async fn put<W: Watch>(
 
   execution.set("paneId", json!(pane));
 
-  // Ready once herdr reads its input box — idle, or done after a turn that ended, failed or was
+  // Ready once herdr reads its input box — idle, or done after a send that ended, failed or was
   // interrupted — and the screen is not the trust question herdr reads the same way. Waited for until
-  // then, the program stands at a question, its pane is gone or the turn is stopped.
+  // then, the program stands at a question, its pane is gone or the send is stopped.
   loop {
-    if execution.cancelled(ground, turn).await {
+    if execution.cancelled(ground, send).await {
       execution.ending = "cancelled";
 
-      return Ok(SurfaceEnding::Error("the turn was stopped before it went in".to_owned()));
+      return Ok(SurfaceEnding::Error("the send was stopped before it went in".to_owned()));
     }
 
     match status_of(herdr, &pane, GoneConfirm::default()).await {
-      Look::Gone => return Err("codex's pane went away before its turn".to_owned()),
+      Look::Gone => return Err("codex's pane went away before its send".to_owned()),
       // Herdr answering none of the looks says nothing of the program, and never that a person is asked
       // something: it is waited out.
       Look::Silent(_) => {}
@@ -505,7 +505,7 @@ async fn put<W: Watch>(
   }
 
   let started = place.running();
-  let mut path = turn.run.resume_session_id.as_deref().and_then(|thread| rollout_of(&root, thread));
+  let mut path = send.run.resume_session_id.as_deref().and_then(|thread| rollout_of(&root, thread));
   let held = path.as_deref().map(std::fs::read_to_string).and_then(Result::ok).unwrap_or_default();
   let mut from = read_lines(&held).len();
   // How many of the rollout's whole lines the watch has been handed, or stood before the prompt.
@@ -526,21 +526,21 @@ async fn put<W: Watch>(
     })
   };
 
-  if execution.cancelled(ground, turn).await {
+  if execution.cancelled(ground, send).await {
     execution.ending = "cancelled";
 
-    return Ok(SurfaceEnding::Error("the turn was stopped before it went in".to_owned()));
+    return Ok(SurfaceEnding::Error("the send was stopped before it went in".to_owned()));
   }
 
   execution.set("resident", resident_of(&path, from));
 
-  let _ = begin_run(&place.path, &turn.name, &turn.title, prompted_at, own);
+  let _ = begin_run(&place.path, &send.name, &send.title, prompted_at, own);
 
   if let Some(why) = prompt_refusal(&ground.machine()) {
     return Err(why);
   }
 
-  let text = format!("{}\n\n{}", run_header(&turn.name, &turn.title, prompted_at), turn.run.prompt);
+  let text = format!("{}\n\n{}", run_header(&send.name, &send.title, prompted_at), send.run.prompt);
 
   if let Err(fault) = herdr.call("agent.prompt", json!({ "target": pane, "text": text }), None).await {
     execution.ending = "cancelled";
@@ -552,20 +552,20 @@ async fn put<W: Watch>(
   }
 
   execution.set("state", json!("running"));
-  execution.save(ground, turn).await;
+  execution.save(ground, send).await;
 
   let reading = loop {
-    if execution.cancelled(ground, turn).await {
-      interrupt_program(place, &turn.home, &pane, &interrupt).await;
+    if execution.cancelled(ground, send).await {
+      interrupt_program(place, &send.home, &pane, &interrupt).await;
       execution.ending = "cancelled";
 
-      return Ok(SurfaceEnding::Error("the turn was stopped".to_owned()));
+      return Ok(SurfaceEnding::Error("the send was stopped".to_owned()));
     }
 
     let now = status_of(herdr, &pane, GoneConfirm::default()).await;
 
     if now == Look::Gone {
-      return Err("codex's pane went away during the turn".to_owned());
+      return Err("codex's pane went away during the send".to_owned());
     }
 
     // A herdr that does not answer is waited out while the rollout is read on, however long it is
@@ -577,17 +577,17 @@ async fn put<W: Watch>(
         .as_ref()
         .is_some_and(|started| alive.as_ref().is_some_and(|alive| alive.pid != started.pid))
     {
-      return Err("codex's program went away during the turn".to_owned());
+      return Err("codex's program went away during the send".to_owned());
     }
 
     if path.is_none() {
-      path = opened_rollout(&root, &before, &turn.run.cwd, prompted_at);
+      path = opened_rollout(&root, &before, &send.run.cwd, prompted_at);
       from = 0;
       fed = 0;
 
       if path.is_some() {
         execution.set("resident", resident_of(&path, from));
-        execution.save(ground, turn).await;
+        execution.save(ground, send).await;
       }
     }
 
@@ -595,7 +595,7 @@ async fn put<W: Watch>(
       let text = std::fs::read_to_string(path).unwrap_or_default();
       let written = whole_lines(&text);
 
-      // What the rollout gained since the last look is the turn's record as it goes.
+      // What the rollout gained since the last look is the send's record as it goes.
       if written.len() > fed {
         let gained: Vec<String> = written[fed..].iter().map(|line| (*line).to_owned()).collect();
 
@@ -603,7 +603,7 @@ async fn put<W: Watch>(
         fed = written.len();
       }
 
-      let reading = read_rollout(read_lines(&text).get(from..).unwrap_or_default(), &turn.run, provider);
+      let reading = read_rollout(read_lines(&text).get(from..).unwrap_or_default(), &send.run, provider);
 
       if reading.state != State::Working {
         break reading;
@@ -616,8 +616,8 @@ async fn put<W: Watch>(
   execution.ending = if reading.state == State::Interrupted { "cancelled" } else { "exited" };
 
   // A thread the program opened for itself is its thread from now on: the program standing is relabelled
-  // as the one on it, so the next turn resuming it finds it rather than restarting it.
-  if turn.run.resume_session_id.is_none()
+  // as the one on it, so the next send resuming it finds it rather than restarting it.
+  if send.run.resume_session_id.is_none()
     && let Some(thread) = &reading.reply.session_id
   {
     let on = program_of(resumed(&program.command, thread), true);
@@ -626,7 +626,7 @@ async fn put<W: Watch>(
   }
 
   Ok(if reading.state == State::Interrupted {
-    SurfaceEnding::Error("the turn was interrupted".to_owned())
+    SurfaceEnding::Error("the send was interrupted".to_owned())
   } else if let Some(error) = reading.error {
     SurfaceEnding::Error(error)
   } else if reading.reply.text.is_empty() {

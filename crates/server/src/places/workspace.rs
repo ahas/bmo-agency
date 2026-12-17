@@ -453,9 +453,9 @@ pub async fn clean(ground: &Ground, item: i64) -> Result<Vec<String>, Refusal> {
 // The setting a pair's overlap was told under, holding the files it was told with.
 const OVERLAP_TOLD_PREFIX: &str = "workspace-overlap-told:";
 
-/// Started once a job's turn has ended: each overlap between items at work told to the orderer of the later item,
+/// Started once a job's send has ended: each overlap between items at work told to the orderer of the later item,
 /// once for each set of files the pair shares. Only on agency's own data root and with a receiver to tell.
-pub fn after_turn(ground: &std::sync::Arc<Ground>) {
+pub fn after_send(ground: &std::sync::Arc<Ground>) {
   if !ground.roots.own_data_root() || crate::outbox::Receiver::of(ground.vars()).is_none() {
     return;
   }

@@ -60,9 +60,9 @@ pub async fn holds(db: &impl ConnectionTrait, name: &str) -> Result<bool, Refusa
   )
 }
 
-/// The chat turn's two parts as the gate declared them: its pre-gates and post-gates, each step holding
-/// the gates that start together. The off-turn gates are no part of a turn.
-pub fn turn(kinds: &[Kind]) -> policy::gates::TurnGates {
+/// The chat send's two parts as the gate declared them: its pre-gates and post-gates, each step holding
+/// the gates that start together. The off-send gates are no part of a send.
+pub fn send(kinds: &[Kind]) -> policy::gates::SendGates {
   let mut pre: Vec<(i64, Vec<policy::gates::Place>)> = Vec::new();
   let mut post: Vec<(i64, Vec<policy::gates::Place>)> = Vec::new();
 
@@ -88,7 +88,7 @@ pub fn turn(kinds: &[Kind]) -> policy::gates::TurnGates {
     steps.into_iter().map(|(_, places)| policy::gates::Step { places }).collect()
   };
 
-  policy::gates::TurnGates {
+  policy::gates::SendGates {
     pre: steps(pre),
     post: steps(post),
   }
@@ -198,7 +198,7 @@ impl Route for RegisterGateKinds {
       return Err(
         Refused::new(
           StatusCode::BAD_REQUEST,
-          format!("{} stands in no turn part: pre, post or apart", gate.part),
+          format!("{} stands in no send part: pre, post or apart", gate.part),
         )
         .with_code("bad-request"),
       );

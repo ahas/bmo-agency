@@ -1,4 +1,4 @@
-//! The gate (docs/api.md, 「Calls agency makes」) through the client it publishes: what the gate's turn
+//! The gate (docs/api.md, 「Calls agency makes」) through the client it publishes: what the gate's send
 //! reading attaches to a job's first prompt, read from the brain of the supervisor the envelope names —
 //! its sheets, its due rows and the sheet of the rows the services of the deployment left standing in
 //! that brain; it picks nothing, and a job's own memory tools are how its run reads that brain beyond
@@ -67,8 +67,8 @@ impl GateAddress {
 
 /// What agency asks the gate.
 pub trait Gate: Send + Sync {
-  /// What the gate's turn reading attaches for `supervisor`: the entries of that
-  /// brain's sheets and rows a turn is given with no pick, each with its path, text and source. The
+  /// What the gate's send reading attaches for `supervisor`: the entries of that
+  /// brain's sheets and rows a send is given with no pick, each with its path, text and source. The
   /// `lines` carry the job's instruction and choose nothing. Empty where the gate is undeployed or
   /// does not answer.
   fn reference<'a>(&'a self, supervisor: &'a str, lines: Vec<String>) -> Asking<'a, Vec<Entry>>;
@@ -160,7 +160,7 @@ impl PublishedGate {
     lines: Vec<String>,
   ) -> Result<Vec<Entry>, PeerFault> {
     // A job carries no room, no speakers and no situation: the envelope names the supervisor the
-    // turn belongs to, whose brain the road reads. What a turn is given attaches with no pick, so
+    // send belongs to, whose brain the road reads. What a send is given attaches with no pick, so
     // the instruction's lines ride along and choose nothing, and a job with no instruction hands none.
     let ask = ReferenceAsk {
       room_id: 0,
@@ -174,7 +174,7 @@ impl PublishedGate {
       people_spoke: false,
       answered: None,
       records: false,
-      // No room, so no audience: the gate reads it as the internal one a turn with no situation is.
+      // No room, so no audience: the gate reads it as the internal one a send with no situation is.
       audience: None,
     };
 

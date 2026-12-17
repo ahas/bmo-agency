@@ -1,9 +1,9 @@
 # Working in this repository
 
 This repository is agency: the service that supplies, delivers and controls agents. It starts agent
-sessions, carries turns into them, reads their state and output, interrupts, folds and ends them, keeps
+sessions, carries sends into them, reads their state and output, interrupts, folds and ends them, keeps
 the supervisors, the roles and their slots, the repositories, the accounts and logins, the model registry
-and the links to other machines. It decides nothing about a turn's content: no turn assembly, no room,
+and the links to other machines. It decides nothing about a send's content: no send assembly, no room,
 permission or rule judgement, no reference selection and no output check. Which role a piece of work runs
 as is the caller's decision; the provider and model it runs on are the role's order's, and agency supplies
 them.
@@ -20,8 +20,8 @@ them.
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
 - **herdr is one backend.** `crates/agent-session` declares the session contract, eleven operations:
-  start, switch a session's provider and model, send a turn, push words into a working turn, read state,
-  answer the question a turn stands on, read what the latest turn has written so far, interrupt, fold,
+  start, switch a session's provider and model, send a message, push words into a working send, read state,
+  answer the question a send stands on, read what the latest send has written so far, interrupt, fold,
   end, list. Every caller reaches agents through it. `crates/herdr` is only herdr's socket client; the
   herdr implementation of the contract is the server's `herdr_backend` module, since it is built over
   the server's door, places and lines.
@@ -29,7 +29,7 @@ them.
   the provider orders and the routes with the control routes, so a crate boundary between them would be a
   cycle.
 - **The job pipeline stands above the service, in bmo-pipeline,** which is built on agency's crates and reads the
-  store agency migrates; agency names nothing of it. What the service owes the pipeline, a moment of a job's turn or
+  store agency migrates; agency names nothing of it. What the service owes the pipeline, a moment of a job's send or
   a change of the agents, is told at a hook point of `job_listener`; what the service reads of the jobs stands in
   `job_facts`. A change of what the pipeline builds on is checked there too (`docs/api.md`, 「Sessions」, 「Keeping the
   pipeline in step」).
@@ -78,7 +78,7 @@ them.
   the suite's role need not hold, while the plain drop stops one itself. Before a harness process makes its
   first database it drops those of its own two names that no session is on and whose owner is gone (a claim
   no longer held, a process that no longer runs on this machine), and names on the error stream any it cannot;
-  it reads no other name. A test ends what it started on the store, a watch of a turn it took up among it,
+  it reads no other name. A test ends what it started on the store, a watch of a send it took up among it,
   before its copy is dropped.
 - **English only** in code, comments, strings, tests and documents, and in commit messages. Korean stands
   in `prompts/`, where it is what the agents are told and answer in, and in the README's language line and

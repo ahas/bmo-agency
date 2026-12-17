@@ -1,8 +1,8 @@
 //! A supervisor's session across rooms folded in the program standing on it (docs/sessions.md, 「Session
 //! compaction」; docs/agent-control.md, 「How a command of the program's own ends」): the fold word reaches that
-//! program bare and on the command it stands on, the turn ends on what the record says though the program closes
-//! no turn and fires no stop, the session keeps its id, and a fold that did not happen is a fault that leaves the
-//! context the session's last turn left. The program is played here as Claude Code 2.1.318 was measured to write.
+//! program bare and on the command it stands on, the send ends on what the record says though the program closes
+//! no send and fires no stop, the session keeps its id, and a fold that did not happen is a fault that leaves the
+//! context the session's last send left. The program is played here as Claude Code 2.1.318 was measured to write.
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ use agency_server::lines::place::Place;
 use agency_server::now_ms;
 use agency_server::places::{Ground, Places};
 use agent_host::identity::ProcessIdentity;
-use agent_session::{FaultKind, RoomBlock, Scope, SessionId, Sessions, Start, Turn, TurnContext};
+use agent_session::{FaultKind, RoomBlock, Scope, Send, SendContext, SessionId, Sessions, Start};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use serde_json::{Value, json};
@@ -81,7 +81,7 @@ struct Played {
   pane: String,
   compact: Arc<Mutex<Compact>>,
   stands: Arc<AtomicUsize>,
-  held_turn: Arc<Mutex<bool>>,
+  held_send: Arc<Mutex<bool>>,
 }
 
 impl Played {
@@ -128,7 +128,7 @@ impl Played {
     self.herdr.agent_status(&self.pane, "working");
     written(record, &[user(words)]);
 
-    while *self.held_turn.lock().unwrap() {
+    while *self.held_send.lock().unwrap() {
       tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
@@ -267,7 +267,7 @@ struct Stand {
   place: Place,
   compact: Arc<Mutex<Compact>>,
   stands: Arc<AtomicUsize>,
-  held_turn: Arc<Mutex<bool>>,
+  held_send: Arc<Mutex<bool>>,
   session: SessionId,
   _home: tempfile::TempDir,
 }
@@ -321,7 +321,7 @@ impl Stand {
     let (_, pane) = herdr.workspace("played", Value::Null, None);
     let compact = Arc::new(Mutex::new(Compact::Folds));
     let stands = Arc::new(AtomicUsize::new(0));
-    let held_turn = Arc::new(Mutex::new(false));
+    let held_send = Arc::new(Mutex::new(false));
 
     herdr.agent_status(&pane, "idle");
     std::fs::create_dir_all(&place.path).unwrap();
@@ -332,7 +332,7 @@ impl Stand {
         pane,
         compact: compact.clone(),
         stands: stands.clone(),
-        held_turn: held_turn.clone(),
+        held_send: held_send.clone(),
       }
       .run(),
     );
@@ -357,23 +357,23 @@ impl Stand {
       place,
       compact,
       stands,
-      held_turn,
+      held_send,
       session,
       _home: home,
     }
   }
 
-  fn turn(&self) -> Turn {
-    Turn {
+  fn send(&self) -> Send {
+    Send {
       session: self.session.clone(),
       prompt: "hello".into(),
-      context: TurnContext {
+      context: SendContext {
         room: Some(RoomBlock {
           chat_id: -5,
           text: "the room's block".into(),
           mark: "[a]".into(),
         }),
-        ..TurnContext::default()
+        ..SendContext::default()
       },
     }
   }
@@ -381,7 +381,7 @@ impl Stand {
   async fn fold(&self) -> Result<(), agent_session::Fault> {
     tokio::time::timeout(Duration::from_secs(60), self.sessions.fold(&self.session))
       .await
-      .expect("a fold's turn ends though the program closes no turn and fires no stop")
+      .expect("a fold's send ends though the program closes no send and fires no stop")
   }
 
   async fn context(&self) -> Option<agent_session::Context> {
@@ -403,7 +403,7 @@ impl Stand {
       .expect("the supervisor keeps its session")
   }
 
-  // Whether the place's own run of the fold's turn has ended, as every turn's does.
+  // Whether the place's own run of the fold's send has ended, as every send's does.
   fn run_ended(&self) -> bool {
     agency_server::door::place_run::read_run(&self.place.path).is_some_and(|run| run.ended_at.is_some())
   }
@@ -414,15 +414,15 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
  {
   let stand = Stand::up().await;
 
-  // A turn's end leaves the session with its context, on the provider's own road.
-  let ended = tokio::time::timeout(Duration::from_secs(60), stand.sessions.send_turn(stand.turn()))
+  // A send's end leaves the session with its context, on the provider's own road.
+  let ended = tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
     .await
-    .expect("the turn ends")
+    .expect("the send ends")
     .unwrap();
 
   assert_eq!(ended.outcome, agent_session::Outcome::Answered, "{ended:?}");
 
-  let left = stand.context().await.expect("the turn's end left its context");
+  let left = stand.context().await.expect("the send's end left its context");
   let held = stand.held().await;
   let standing = stand.place.program().unwrap();
   let pid = stand.place.running().unwrap().pid;
@@ -431,20 +431,20 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
 
   assert_eq!(session_named(&standing.command.args), Some(held.as_str()));
 
-  // While a turn goes, the fold is told so and nothing is typed.
-  *stand.held_turn.lock().unwrap() = true;
+  // While a send goes, the fold is told so and nothing is typed.
+  *stand.held_send.lock().unwrap() = true;
 
   let sending = stand.sessions.clone();
-  let turn = stand.turn();
-  let going = tokio::spawn(async move { sending.send_turn(turn).await });
+  let send = stand.send();
+  let going = tokio::spawn(async move { sending.send(send).await });
 
-  while stand.sessions.turn_run(&stand.session).is_none() {
+  while stand.sessions.session_run(&stand.session).is_none() {
     tokio::time::sleep(Duration::from_millis(20)).await;
   }
 
   assert_eq!(stand.fold().await.unwrap_err().kind, FaultKind::Busy);
   assert_eq!(stand.fold_words(), 0);
-  *stand.held_turn.lock().unwrap() = false;
+  *stand.held_send.lock().unwrap() = false;
   going.await.unwrap().unwrap();
 
   let left = stand.context().await.unwrap_or(left);
@@ -477,7 +477,7 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
   assert_eq!(stand.context().await, Some(left));
   keep_agent_session(stand.scratch.db(), AGENT, Some((held.as_str(), -5))).await.unwrap();
 
-  // The fold word goes in: bare, into the program standing, whose turn ends on its record.
+  // The fold word goes in: bare, into the program standing, whose send ends on its record.
   let mut folded = stand.ground.events.subscribe::<agency_server::worker_session::told::SessionFolded>();
 
   stand.compacts(Compact::Folds);
@@ -489,8 +489,8 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
     typed,
     "no lead stands before the word, which would make it words"
   );
-  assert!(stand.run_ended(), "the place's run of the fold's turn ended");
-  assert!(stand.sessions.turn_run(&stand.session).is_none());
+  assert!(stand.run_ended(), "the place's run of the fold's send ended");
+  assert!(stand.sessions.session_run(&stand.session).is_none());
   assert_eq!(stand.held().await, held, "the session keeps its id");
   assert_eq!(stand.place.program().unwrap().identity, standing.identity, "on the command it stood on");
   assert_eq!(stand.place.running().unwrap().pid, pid, "the program was not started again");
@@ -507,24 +507,24 @@ async fn a_session_across_rooms_folds_in_its_program_keeping_its_id_and_a_fold_t
     "the program keeps the token its place handed it"
   );
   assert_eq!(stand.stands.load(Ordering::SeqCst), stands);
-  assert_eq!(stand.context().await, None, "what its last turn left is no longer what it carries");
+  assert_eq!(stand.context().await, None, "what its last send left is no longer what it carries");
   assert_eq!(folded.ready().map(|told| told.session), Some(held.clone()));
 
   // Cut short the word stands back in the box, so the program is stood again on the same session and the next
-  // turn finds it empty.
+  // send finds it empty.
   stand.compacts(Compact::CutShort);
   assert_eq!(stand.fold().await.unwrap_err().kind, FaultKind::Refused);
   assert_eq!(stand.held().await, held);
 
-  let again = tokio::time::timeout(Duration::from_secs(60), stand.sessions.send_turn(stand.turn()))
+  let again = tokio::time::timeout(Duration::from_secs(60), stand.sessions.send(stand.send()))
     .await
-    .expect("the next turn is not held up")
+    .expect("the next send is not held up")
     .unwrap();
 
   assert_eq!(again.outcome, agent_session::Outcome::Answered, "{again:?}");
   assert!(stand.stands.load(Ordering::SeqCst) > stands, "the program stood again");
   assert_eq!(stand.held().await, held, "on the same session");
-  assert!(stand.context().await.is_some(), "the turn after a fold fills its context again");
+  assert!(stand.context().await.is_some(), "the send after a fold fills its context again");
 }
 
 #[test]

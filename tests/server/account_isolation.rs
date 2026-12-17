@@ -9,7 +9,7 @@
 //! copy into the node whose writing side ends early fails at once, which needs no user. The teardown takes such a
 //! user away again with its home, its processes and its firewall table, refuses any node that is no isolation node,
 //! and finds nothing to do where nothing stands (docs/account-isolation.md, 「Taking it down」). A room's file a
-//! turn names is laid on the node by the account's user, and its program there reads it (docs/account-isolation.md, 「A
+//! send names is laid on the node by the account's user, and its program there reads it (docs/account-isolation.md, 「A
 //! room's files on the node」).
 
 use std::net::{TcpListener, TcpStream};
@@ -413,7 +413,7 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
 
   assert_eq!(listed.stdout.split_whitespace().collect::<Vec<_>>(), [isolation.user.as_str()]);
 
-  // A room's file a turn names is laid on the node by the account's own user in the link's sandbox, and its program
+  // A room's file a send names is laid on the node by the account's own user in the link's sandbox, and its program
   // there reads it at the path the words now name (docs/account-isolation.md, 「A room's files on the node」).
   let ground = tempfile::tempdir().expect("a data root");
   let sent = ground.path().join("collected/42/Quarterly plan é.xlsx");
@@ -438,7 +438,7 @@ async fn an_isolated_account_reads_and_writes_inside_its_home_alone_while_the_ow
 
   let words = format!("[attached file saved at {}]", shown(&sent));
   let named =
-    agency_server::turn_files::laid(ground.path(), Some("account-check"), &words, &[shown(&sent)]).await;
+    agency_server::word_files::laid(ground.path(), Some("account-check"), &words, &[shown(&sent)]).await;
   let there = node_data.join("collected/42/Quarterly plan é.xlsx");
 
   assert_eq!(named, format!("[attached file saved at {}]", shown(&there)));

@@ -1,7 +1,7 @@
 // What a credential looks like, and how a line that carries one is written down without it.
 //
 // A tool call and what the tool handed back are written to the agent log, and the log is read on
-// the agent's own page, in a room's running turn and under a room's finished answer. Masking is
+// the agent's own page, in a room's running send and under a room's finished answer. Masking is
 // done once, where the line is written, so the archive never holds the value and no reader has to
 // remember to hide it.
 //

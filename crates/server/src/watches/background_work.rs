@@ -1,4 +1,4 @@
-//! A supervisor's background work after the turn that launched it (docs/agent-control.md, 「Background work on a
+//! A supervisor's background work after the send that launched it (docs/agent-control.md, 「Background work on a
 //! line that carries it apart」; docs/supervisors.md, 「A supervisor's long work」). Every place's background
 //! record is read as it grows: a task launched under a room is told to that room once, as an order for its
 //! supervisor through the outbox, when its notice ends it, when a stop ended it, or when its program is gone
@@ -285,8 +285,8 @@ pub fn order(task: &Task, came: &Came, cuts: &[String]) -> String {
 }
 
 /// The instruction the receiver is handed for a task told to its room: an order for the supervisor that
-/// launched it, in that room, opening a turn there. Work its program dropped is told nowhere: the program ended it
-/// itself, and the turn that did so is where it was said.
+/// launched it, in that room, opening a send there. Work its program dropped is told nowhere: the program ended it
+/// itself, and the send that did so is where it was said.
 pub fn instruction(task: &Task, came: &Came, cuts: &[String]) -> Option<Value> {
   let room = task.launch.room.as_deref()?;
   let words = &BACKGROUND_WORK.words;
@@ -581,7 +581,7 @@ async fn look_at(
       Some(came) => {
         let cuts = kept.cuts.get(id).cloned().unwrap_or_default();
 
-        // A task with no room is told nowhere: its notice opened a turn no round carries.
+        // A task with no room is told nowhere: its notice opened a send no round carries.
         if let Some(body) = instruction(task, &came, &cuts) {
           let agent = task.launch.agent.as_deref().unwrap_or_default();
           let notice = Notice::instruction(body, Keep::Once).keyed(format!("background:{agent}:{id}"));

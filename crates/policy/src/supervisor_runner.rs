@@ -1,9 +1,9 @@
-//! A supervisor's turn as its runner carries it (docs/supervisors.md): its guard's limits, its engine wait,
+//! A supervisor's send as its runner carries it (docs/supervisors.md): its guard's limits, its engine wait,
 //! how the room's words and its blocks are laid out, and the fixed lines of its log, refusals and cut.
 
 use serde::Deserialize;
 
-/// Where a turn going nowhere is cut short.
+/// Where a send going nowhere is cut short.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
@@ -15,7 +15,7 @@ pub struct Limits {
   pub minutes: i64,
 }
 
-/// How a room's words read in a turn.
+/// How a room's words read in a send.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Words {
@@ -23,7 +23,7 @@ pub struct Words {
   pub quiet_head: String,
 }
 
-/// The blocks a turn's words open with.
+/// The blocks a send's words open with.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Blocks {
@@ -33,15 +33,14 @@ pub struct Blocks {
   pub handoff_closing: String,
 }
 
-/// The runs a turn and a handoff are logged as.
+/// The runs a send and a handoff are logged as.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Runs {
-  pub turn: String,
   pub handoff: String,
 }
 
-/// The turn's log and the bot's events.
+/// The send's log and the bot's events.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Log {
@@ -61,7 +60,7 @@ pub struct Log {
   pub handoff_clean: String,
   /// A room session started clean: its generation opened with no note.
   pub started_clean: String,
-  /// A turn carrying the receiver's handoff, which asks for none of its own.
+  /// A send carrying the receiver's handoff, which asks for none of its own.
   pub handoff_inside: String,
   /// Why a handoff was not had where the receiver did not answer within the ceiling, {seconds} it.
   pub handoff_waited_out: String,
@@ -86,7 +85,7 @@ pub struct Answer {
   pub echoed_line: String,
 }
 
-/// Why a turn fails.
+/// Why a send fails.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Refused {
@@ -97,7 +96,7 @@ pub struct Refused {
   pub empty: String,
 }
 
-/// A turn its guard cut short.
+/// A send its guard cut short.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cut {
@@ -119,7 +118,6 @@ pub struct SupervisorRunner {
   pub engine_wait_ms: u64,
   pub tally_every_ms: u64,
   pub answer_stage: String,
-  pub turn_stage: String,
   pub no_note: String,
   pub own_room_idle_seconds: u64,
   pub limits: Limits,

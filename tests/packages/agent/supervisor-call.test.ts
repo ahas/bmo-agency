@@ -14,16 +14,16 @@ import type { HarnessRun } from "@agency/agent/harness";
 
 const archive = await scratchArchive();
 
-// The registration the turn goes out on, served at one address, as the owner registers one.
+// The registration the send goes out on, served at one address, as the owner registers one.
 await archive.modelRegistry().create({ name: "local-0-1", label: "Local", model: "local-0-1", contextTokens: 131_072, answerTokens: 8_192, thinking: false, walked: false, keepsResearch: false });
 await archive.modelRegistry().setAddress("local-0-1", { node: "able", url: "http://127.0.0.1:19001/v1/chat/completions", keyFile: null, keyOwned: false });
 installHarnessRegistry(archive);
 afterAll(() => installProviderSettings(null));
 
-// A turn that called tools has a result summing every request, and the road's stream counts none of
+// A send that called tools has a result summing every request, and the road's stream counts none of
 // its own, so what the session holds is read off its transcript against the registration's window
 // (docs/own-llm.md, 「How requests go」).
-describe("what a kept session on a registration holds after a turn", () => {
+describe("what a kept session on a registration holds after a send", () => {
   test("is its transcript's last request against the registration's window, whatever the result sums", async () => {
     const window = (await archive.modelRegistry().get("local-0-1"))!.contextTokens;
     const cwd = scratchDir("bmo-supervisor-held-");

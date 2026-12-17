@@ -1,5 +1,5 @@
 //! The cards the arbiter's master grants the runs on a registration naming a card service
-//! (docs/own-llm.md, 「An engine the arbiter stands」): a demand asked for every run and held for its turn,
+//! (docs/own-llm.md, 「An engine the arbiter stands」): a demand asked for every run and held for its send,
 //! waited on however long its grant takes; the run placed on the card granted once the gateway serves that
 //! card's entry; a demand asked within the run's own for work the run asks, and the run told where its own
 //! engine stood down for it; a card shared by the runs a caller has out at once on one registration, asked
@@ -48,19 +48,19 @@ pub struct Ask {
   pub terms: CardTerms,
 }
 
-/// The ending of a turn stopped because the demand it stood on lost its card (docs/api.md, 「sessions」).
+/// The ending of a send stopped because the demand it stood on lost its card (docs/api.md, 「sessions」).
 pub const CARD_TAKEN: &str = "card-taken";
 
-// Who took the card of each turn stopped for it, by the turn's run, until its end is told.
+// Who took the card of each send stopped for it, by the send's run, until its end is told.
 static TAKEN_FROM: std::sync::LazyLock<Mutex<HashMap<String, String>>> =
   std::sync::LazyLock::new(Mutex::default);
 
-/// Who took the card of the turn of this run, where it was stopped for that; told once.
+/// Who took the card of the send of this run, where it was stopped for that; told once.
 pub fn taken_from(run: &str) -> Option<String> {
   TAKEN_FROM.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run)
 }
 
-/// Whether the card of the turn of this run was taken and the turn stopped for it, its end not yet told.
+/// Whether the card of the send of this run was taken and the send stopped for it, its end not yet told.
 pub fn was_taken(run: &str) -> bool {
   TAKEN_FROM.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(run)
 }
@@ -82,7 +82,7 @@ pub async fn supervisor_rank<C: ConnectionTrait>(db: &C, name: &str) -> Option<u
     .and_then(|supervisor| supervisor.card_rank)
 }
 
-/// The supervisor the ledger names for a room: the one whose turns went into it, where exactly one's did.
+/// The supervisor the ledger names for a room: the one whose sends went into it, where exactly one's did.
 pub async fn only_supervisor_of_room<C: ConnectionTrait>(
   db: &C,
   room: i64,
@@ -102,7 +102,7 @@ pub async fn only_supervisor_of_room<C: ConnectionTrait>(
 }
 
 // The rank of the supervisor that ordered a job (docs/own-llm.md, 「An engine the arbiter stands」): the job's
-// item, its orderer's room, and the one supervisor whose turns went into that room. Anything short of that is no
+// item, its orderer's room, and the one supervisor whose sends went into that room. Anything short of that is no
 // answer, said in the log and never guessed.
 async fn job_rank(ground: &Ground, job: i64) -> Option<u32> {
   let item = crate::job_facts::item_of(&ground.db, job).await.ok()??;
@@ -124,17 +124,17 @@ async fn job_rank(ground: &Ground, job: i64) -> Option<u32> {
   supervisor_rank(&ground.db, &supervisor).await
 }
 
-/// A turn's watch on the demand it stands on: the turn stopped the moment a demand of a better rank takes its
+/// A send's watch on the demand it stands on: the send stopped the moment a demand of a better rank takes its
 /// card. A claim or a lower tier stops the engine under it, which cuts the request in hand and leaves the rest of
-/// the turn as it always has.
-pub struct TurnWatch {
+/// the send as it always has.
+pub struct RunWatch {
   run: String,
   taken: Arc<std::sync::atomic::AtomicBool>,
   watch: tokio::task::JoinHandle<()>,
 }
 
-impl TurnWatch {
-  /// The watch ended with the turn; the stop it raised over the run's name taken back, so the turn asked again
+impl RunWatch {
+  /// The watch ended with the send; the stop it raised over the run's name taken back, so the send asked again
   /// under that name is not stopped by it.
   pub async fn finish(self, ground: &Ground) {
     self.watch.abort();
@@ -145,8 +145,8 @@ impl TurnWatch {
   }
 }
 
-/// The turn of this run watched on the demand it holds (docs/own-llm.md, 「An engine the arbiter stands」).
-pub fn watch_turn(ground: &Ground, held: &Held, run: &str) -> TurnWatch {
+/// The send of this run watched on the demand it holds (docs/own-llm.md, 「An engine the arbiter stands」).
+pub fn watch_run(ground: &Ground, held: &Held, run: &str) -> RunWatch {
   let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
   let master = master_of(ground);
   let demand = held.demand;
@@ -164,11 +164,11 @@ pub fn watch_turn(ground: &Ground, held: &Held, run: &str) -> TurnWatch {
     raised.store(true, Ordering::Release);
 
     if let Err(why) = stops.cancel(&name).await {
-      eprintln!("cards: the turn {name} was not stopped as its card was taken: {why:?}");
+      eprintln!("cards: the send {name} was not stopped as its card was taken: {why:?}");
     }
   });
 
-  TurnWatch {
+  RunWatch {
     run: run.to_owned(),
     taken,
     watch,
@@ -213,7 +213,7 @@ impl CardWait {
   }
 }
 
-/// A card a run holds for its turn.
+/// A card a run holds for its send.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
   pub demand: i64,
@@ -635,8 +635,8 @@ pub async fn hold_shared(
   share(sharing, asking).await.map(Some)
 }
 
-/// A card held for a run whose log says each reason it waits on as it changes, and whose turn carries the wait
-/// as its typed state (docs/api.md, 「sessions」, a running turn's wait), so its room or its watcher reads why
+/// A card held for a run whose log says each reason it waits on as it changes, and whose send carries the wait
+/// as its typed state (docs/api.md, 「sessions」, a running send's wait), so its room or its watcher reads why
 /// the run has not begun; a job's run holds its job for the card meanwhile. The wait clears as the hold
 /// returns, granted or not, and the run's stop ends it; the same as `hold` otherwise.
 pub async fn hold_logged(
@@ -692,12 +692,12 @@ pub async fn hold_logged(
   held
 }
 
-/// A turn's card wait told as it begins, changes and clears: kept as the turn's `waiting` for its read,
-/// published as `turn.changed`, and, for a job's turn, held as its job's `heldFor`, the item's orderer told
+/// A send's card wait told as it begins, changes and clears: kept as the send's `waiting` for its read,
+/// published as `session.changed`, and, for a job's send, held as its job's `heldFor`, the item's orderer told
 /// once as the wait begins.
 pub struct WaitTold<'a> {
   pub ground: &'a Ground,
-  /// The turn the wait is of, where the run goes out for one.
+  /// The send the wait is of, where the run goes out for one.
   pub shown: Option<OutputWatch<'a>>,
   pub run: &'a str,
   pub job: Option<i64>,
@@ -745,11 +745,12 @@ impl WaitTold<'_> {
     let Some(shown) = self.shown else { return };
 
     shown.waiting(waiting.clone());
-    self.ground.events.publish(crate::herdr_backend::TurnChanged {
+    self.ground.events.publish(crate::herdr_backend::SessionChanged {
       session: shown.session.0.clone(),
-      turn_id: shown.turn,
       run: self.run.to_owned(),
+      at: now_ms(),
       waiting,
+      end: None,
     });
   }
 }
@@ -1016,7 +1017,7 @@ async fn served_at(
   }
 }
 
-/// A card given back once its run's turn has ended: a demand agency asked given back on the master and
+/// A card given back once its run's send has ended: a demand agency asked given back on the master and
 /// taken out of the ledger; one the caller handed in left to the caller. Where the run's own card was lent
 /// for it, the run's demand is read until it is granted again and its engine answers health, however long
 /// that takes, and the sentence telling the run so is answered.
@@ -1088,7 +1089,7 @@ async fn forget<C: ConnectionTrait>(db: &C, demand: i64) -> Result<(), Refusal> 
   Ok(())
 }
 
-/// The granted demand a holder's turn stands on now, the latest it asked with no lease of its own; none
+/// The granted demand a holder's send stands on now, the latest it asked with no lease of its own; none
 /// where it holds none.
 pub async fn holding<C: ConnectionTrait>(db: &C, holder: &str) -> Result<Option<i64>, Refusal> {
   Ok(
@@ -1206,7 +1207,7 @@ pub async fn seat_card_on(
   seat: &crate::order_run::dispatch::Request,
   ask: Ask,
 ) -> Result<Option<SeatCard>, Refusal> {
-  // A job's turns each hold their own card, so its seat asks none.
+  // A job's sends each hold their own card, so its seat asks none.
   if seat.provider != registry::PROVIDER || seat.source == crate::order_run::dispatch::JOB {
     return Ok(None);
   }

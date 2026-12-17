@@ -1,14 +1,14 @@
 //! The status-line command and the hooks of an agent's resident program (docs/agent-control.md, 「What
-//! a resident turn reads」). Claude Code runs it with what it has to say on standard input: the status
-//! line's running totals, or a hook's word that a prompt was submitted, a turn ended or failed, or a
+//! a resident send reads」). Claude Code runs it with what it has to say on standard input: the status
+//! line's running totals, or a hook's word that a prompt was submitted, a send ended or failed, or a
 //! session started. Each is written into the agent's place with the moment it came, and the status line is
 //! answered with the one line the program draws at the foot of its screen. Started with the hold flag, a
-//! turn's end is answered with a block while the turn's background work runs; started with the text-call
-//! flag, while the turn's final answer is a tool call written as text; started with the wording flag,
-//! while the turn's final answer uses a word `WORDING.md` bans. Started with the typed flag, a
+//! send's end is answered with a block while the send's background work runs; started with the text-call
+//! flag, while the send's final answer is a tool call written as text; started with the wording flag,
+//! while the send's final answer uses a word `WORDING.md` bans. Started with the typed flag, a
 //! person's submitted line is answered with the composition the service hands it. Started with the carry
 //! flag, a stop writes the background tasks it names running into the place's background record and a
-//! notice's submit is kept as the program's own turn (docs/agent-control.md, 「Background work on a line that
+//! notice's submit is kept as the program's own send (docs/agent-control.md, 「Background work on a line that
 //! carries it apart」). Started as the shell hook, with no place needed, it hands a shell call back with its
 //! command behind the line that closes the shell's standard input (docs/live-claude-guard.md, 「Agency's shell
 //! hook closes every command's standard input」); with its refusal flag it refuses one that starts Claude
@@ -32,11 +32,11 @@ use crate::command_reading::records::claude_launch;
 use crate::command_reading::{hook_input, hook_refusal};
 pub use crate::door::place_run::typed_submission;
 use crate::door::place_run::{
-  OpenHold, STOP_HOLDS, TASK_HOLDS, ends_turn, notice_submitted, open_hold, person_submits, read_hooks,
+  OpenHold, STOP_HOLDS, TASK_HOLDS, ends_send, notice_submitted, open_hold, person_submits, read_hooks,
   read_run, record_call, record_notice, status_line, stop_hold, write_launches,
 };
-use crate::door::record::{Notices, background_going, read_turn, turns_owed};
-use crate::door::turn::program_login;
+use crate::door::record::{Notices, background_going, read_send, sends_owed};
+use crate::door::resident::program_login;
 use crate::door::written_call::text_tool_call;
 use crate::lines::place::{FAILURE_KIND, RECALL_KIND, SHELL_KIND, TOOL_KIND};
 use crate::wording::{banned_terms_in, banned_terms_line, read_glossary};
@@ -54,7 +54,7 @@ pub struct Asked {
   pub hold_wording: bool,
   pub compose_typed: bool,
   /// Whether the program's background work is carried apart: a stop writes the tasks it names running into
-  /// the place's background record, a notice's submit is kept as the program's own turn, and a round reads
+  /// the place's background record, a notice's submit is kept as the program's own send, and a round reads
   /// its notices apart.
   pub carry_background: bool,
   /// What the shell hook refuses beside closing a shell command's standard input.
@@ -83,32 +83,32 @@ fn lines_since(payload: &Value, started_at: i64) -> Option<Vec<Value>> {
   crate::door::place_run::transcript_since(Path::new(transcript), started_at)
 }
 
-// A turn's end, a stop or a failure, closes agency's run unless the round still owes a turn: a word still
-// queued, one taken off the queue that opens a turn after this one, or, read with notices joined, work put in
-// the background whose notice is still to come and opens a turn of its own. The ends are counted by the hooks,
+// A send's end, a stop or a failure, closes agency's run unless the round still owes a send: a word still
+// queued, one taken off the queue that opens a send after this one, or, read with notices joined, work put in
+// the background whose notice is still to come and opens a send of its own. The ends are counted by the hooks,
 // since the program writes its own end line after this hook may already have run. Read with notices apart,
 // a notice owes the round nothing, so only a word handed over and still queued keeps the run open.
 fn round_owes_more(place: &Path, kind: &str, payload: &Value, notices: Notices) -> bool {
-  let Some(run) = read_run(place).filter(|run| ends_turn(kind) && !run.person && run.ended_at.is_none())
+  let Some(run) = read_run(place).filter(|run| ends_send(kind) && !run.person && run.ended_at.is_none())
   else {
     return false;
   };
   let Some(lines) = lines_since(payload, run.started_at) else { return false };
   let lines = from_its_prompt(place, run.started_at, lines);
-  let owed = turns_owed(&lines, notices);
+  let owed = sends_owed(&lines, notices);
 
   if notices == Notices::Apart {
     return owed.queued > 0;
   }
 
-  let ends = read_hooks(place, run.started_at).iter().filter(|hook| hook.ends_turn()).count() as u64 + 1;
+  let ends = read_hooks(place, run.started_at).iter().filter(|hook| hook.ends_send()).count() as u64 + 1;
 
   owed.queued > 0 || ends < owed.owed || background_going(&lines)
 }
 
 // The run's record from the prompt it was opened with: what the program took before that prompt — a notice of
-// work an earlier life of the session left, handed over as the program came up — belongs to no turn of this run,
-// and a prompt typed into a turn already working joins that turn rather than opening one of its own. The prompt
+// work an earlier life of the session left, handed over as the program came up — belongs to no send of this run,
+// and a prompt typed into a send already working joins that send rather than opening one of its own. The prompt
 // is the run's first submit, found by its words among the handed lines; where none is found the whole record
 // since the run began stands.
 fn from_its_prompt(place: &Path, started_at: i64, lines: Vec<Value>) -> Vec<Value> {
@@ -145,14 +145,14 @@ fn from_its_prompt(place: &Path, started_at: i64, lines: Vec<Value>) -> Vec<Valu
   }
 }
 
-// A turn's answer so far: the program's own last message where it hands one over, and the turn's text
+// A send's answer so far: the program's own last message where it hands one over, and the send's text
 // read off the session record otherwise.
 fn answer_so_far(payload: &Value, started_at: i64) -> String {
   let handed = payload.get("last_assistant_message").and_then(Value::as_str).unwrap_or_default();
 
   if handed.is_empty() {
     lines_since(payload, started_at)
-      .map(|lines| read_turn(&lines, 0).text)
+      .map(|lines| read_send(&lines, 0).text)
       .unwrap_or_default()
   } else {
     handed.to_owned()
@@ -162,7 +162,7 @@ fn answer_so_far(payload: &Value, started_at: i64) -> String {
 // A job's final answer is the report the owner reads, and a tool call written as text is no report: the
 // call never ran and the work never happened. A stop whose answer so far is such text is held with what
 // to do instead, within the holds a stop is given, so the program makes the call and writes the report in
-// the same turn.
+// the same send.
 fn text_tool_call_hold(place: &Path, payload: &Value) -> Option<String> {
   let OpenHold { started_at, .. } = open_hold(place, STOP_HOLDS)?;
 
@@ -171,7 +171,7 @@ fn text_tool_call_hold(place: &Path, payload: &Value) -> Option<String> {
   }
 
   Some(
-    "Not ended: this turn's final answer is a tool call written as text rather than a call made — the call \
+    "Not ended: this send's final answer is a tool call written as text rather than a call made — the call \
      never ran, and the answer would stand as the job's report. Make the call as a native tool call, do the \
      work, and then write the report as ordinary text."
       .to_owned(),
@@ -194,7 +194,7 @@ fn wording_hold(place: &Path, payload: &Value, code_tree: &Path) -> Option<Strin
 
   let mut said = vec![
     format!(
-      "Not ended: this turn's final answer is the job's report, and it uses words the owner has banned as purified coinages (WORDING.md): {}.",
+      "Not ended: this send's final answer is the job's report, and it uses words the owner has banned as purified coinages (WORDING.md): {}.",
       banned_terms_line(&terms)
     ),
     "Write the report again with each of them replaced, choosing among the words given by what the sentence means and fixing the particle after it; a wrong form named on purpose goes inside quotation marks.".to_owned(),
@@ -214,7 +214,7 @@ fn missing(text: &str, why: &str) -> String {
 
   policy::fill_marks(
     &policy::door_words::DOOR_WORDS.chat.typed,
-    &[("time", &crate::door::turn::line_time(crate::now_ms())), ("words", text.trim())],
+    &[("time", &crate::door::resident::line_time(crate::now_ms())), ("words", text.trim())],
   )
 }
 
@@ -235,7 +235,7 @@ pub async fn typed_hook_output(
     None => missing(text, &format!("the program has no {CONTROL_TOKEN} to ask agency with")),
     Some(token) => {
       let request = reqwest::Client::new()
-        .post(format!("http://127.0.0.1:{port}/turn-contexts"))
+        .post(format!("http://127.0.0.1:{port}/typed-line-contexts"))
         .json(&json!({ "text": text, "sessionId": session }));
       let asked = super::server_credential_beside(token, run, data_root).send(request).await;
 
@@ -268,7 +268,7 @@ pub async fn typed_hook_output(
   submit_output(&context)
 }
 
-// The submit hook's answer adding `context` to the turn.
+// The submit hook's answer adding `context` to the send.
 fn submit_output(context: &str) -> String {
   json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context } })
     .to_string()
@@ -313,7 +313,7 @@ pub struct Refuses {
 
 /// The shell hook's answer to a PreToolUse call: where `refuses` asks it, a refusal of a command that starts
 /// Claude Code in any form the job guard reads one; otherwise a shell call as it came, its command behind the
-/// line that closes the shell's standard input and, where the command is one that runs alongside its turn,
+/// line that closes the shell's standard input and, where the command is one that runs alongside its send,
 /// asked to run in the background; and nothing for any other call. Input it cannot read lets the call through as
 /// it is: one hook failing must not stop every call the agent makes.
 pub fn shell_guard(input: &str, refuses: Refuses) -> Option<String> {
@@ -376,8 +376,8 @@ pub async fn shell_hook(input: &str, refuses: Refuses, home: &str, job: &impl Jo
 
 // The call's whole input again, as the program takes a rewritten call: the whole input replaces the one it had.
 // Its command stands behind the line that closes the shell's standard input, and a command the owner's list
-// names as one that runs alongside its turn is asked to run in the background at once, whatever the call named
-// (docs/agent-control.md, 「A command runs alongside the turn」). A command that already opens on the closing
+// names as one that runs alongside its send is asked to run in the background at once, whatever the call named
+// (docs/agent-control.md, 「A command runs alongside the send」). A command that already opens on the closing
 // line is left as it is.
 fn rewritten_call(mut given: serde_json::Map<String, Value>, command: &str) -> String {
   if command.lines().next().map(str::trim) != Some(CLOSED_INPUT) {
@@ -445,11 +445,11 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
   // What was handed over is kept as it came where it is not the JSON the program promises.
   let payload = serde_json::from_str::<Value>(input).unwrap_or_else(|_| Value::String(input.to_owned()));
   // A person's line, on a line that composes typed lines: asked before the submit is recorded, since
-  // recording it opens the person's turn.
+  // recording it opens the person's send.
   let notices = if asked.carry_background { Notices::Apart } else { Notices::Joined };
   let notice = kind == "submit" && notice_submitted(&payload);
   // A background task's notice the program hands itself, on a line that carries its background apart: the
-  // program's own turn, written down as such and marked as the harness's word.
+  // program's own send, written down as such and marked as the harness's word.
   if notice && asked.carry_background {
     if let Err(why) = record_notice(place, &payload, ground.now_ms) {
       eprintln!("agent-status: {why}");
@@ -472,8 +472,8 @@ pub async fn agent_status(asked: &Asked, input: &str, ground: &Ground<'_>) -> Ve
     .then(|| typed_submission(&payload))
     .flatten();
   let mut printed = vec![];
-  // A stop the line asks to hold while the turn's background work runs is answered with a block and written
-  // as a hold: the program goes on in the same turn, and the run stays open.
+  // A stop the line asks to hold while the send's background work runs is answered with a block and written
+  // as a hold: the program goes on in the same send, and the run stays open.
   let tasks_held = (kind == "stop" && asked.hold_tasks)
     .then(|| stop_hold(place, &payload, TASK_HOLDS))
     .flatten();

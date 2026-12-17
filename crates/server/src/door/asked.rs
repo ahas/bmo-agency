@@ -1,6 +1,6 @@
-//! One turn asked of the door from outside the service: what the `resident-turn` verb reads, the turn
-//! in the TypeScript pane turn's own words for it (the agent package's `worker-pane.ts`), so a twin check
-//! can put the same turn through either side.
+//! One send asked of the door from outside the service: what the `resident-run` verb reads, the send
+//! in the TypeScript pane send's own words for it (the agent package's `worker-pane.ts`), so a twin check
+//! can put the same send through either side.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -11,12 +11,12 @@ use serde_json::Value;
 
 use super::execution::Identity;
 use super::looks::GoneConfirm;
+use super::resident::{AsideOutcome, ResidentRun, Seat, Timings, Watch, pasted_lead};
 use super::stand::Interrupt;
-use super::surface::{Clocks, Run, SurfaceTurn};
-use super::turn::{AsideOutcome, Seat, Timings, Turn, Watch, pasted_lead};
+use super::surface::{Clocks, Run, SurfaceSend};
 use crate::places::Ground;
 
-/// The turn as the TypeScript pane turn is handed it.
+/// The send as the TypeScript pane send is handed it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
@@ -50,7 +50,7 @@ pub struct Asked {
   pub redraw_ms: Option<u64>,
   #[serde(default)]
   pub submit_ms: Option<u64>,
-  /// Words said to the turn while it works, one at each look at a working program until none is left.
+  /// Words said to the send while it works, one at each look at a working program until none is left.
   #[serde(default)]
   pub words: Vec<String>,
 }
@@ -91,7 +91,7 @@ pub struct AskedIdentity {
   pub effort: Option<String>,
 }
 
-/// A turn of a surface that carries its own turns, as a TypeScript surface turn (`agents/agent`) is handed
+/// A send of a surface that carries its own sends, as a TypeScript surface send (`agents/agent`) is handed
 /// it, with the command its program stands on as the provider composed it for this run.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -110,23 +110,23 @@ pub struct SurfaceAsked {
   pub command: ResidentCommand,
   #[serde(default)]
   pub poll_ms: Option<u64>,
-  /// Words said to the turn while it works, where its surface takes them.
+  /// Words said to the send while it works, where its surface takes them.
   #[serde(default)]
   pub words: Vec<String>,
 }
 
 impl SurfaceAsked {
-  /// The turn on this ground, in the agent's home on the ground's herdr, with the caller that says its
+  /// The send on this ground, in the agent's home on the ground's herdr, with the caller that says its
   /// words.
-  pub async fn turn(self, ground: &Ground) -> Result<(SurfaceTurn, Scripted), String> {
+  pub async fn send(self, ground: &Ground) -> Result<(SurfaceSend, Scripted), String> {
     let run: Run = serde_json::from_value(self.run.clone()).map_err(|why| format!("the run: {why}"))?;
     let label = self.label.clone().unwrap_or_else(|| self.agent.clone());
     let home = ground
       .home_of(&self.agent, &label)
-      .ok_or_else(|| "this machine names no herdr for the turn's home".to_owned())?;
+      .ok_or_else(|| "this machine names no herdr for the send's home".to_owned())?;
 
     Ok((
-      SurfaceTurn {
+      SurfaceSend {
         run,
         given: self.run,
         home,
@@ -148,14 +148,14 @@ impl SurfaceAsked {
 }
 
 impl Asked {
-  /// The turn on this ground, in the agent's home on the ground's herdr, with the caller that says
+  /// The send on this ground, in the agent's home on the ground's herdr, with the caller that says
   /// its words.
-  pub async fn turn(self, ground: &Ground) -> Result<(Turn, Scripted), String> {
+  pub async fn send(self, ground: &Ground) -> Result<(ResidentRun, Scripted), String> {
     let line = self.line.clone().unwrap_or_else(|| "worker".to_owned());
     let label = self.label.clone().unwrap_or_else(|| self.agent.clone());
     let home = ground
       .home_of(&self.agent, &label)
-      .ok_or_else(|| "this machine names no herdr for the turn's home".to_owned())?;
+      .ok_or_else(|| "this machine names no herdr for the send's home".to_owned())?;
     let ms = |given: Option<u64>, otherwise: Duration| given.map_or(otherwise, Duration::from_millis);
     let base = Timings::default();
     let interrupt = match &self.interrupt {
@@ -170,7 +170,7 @@ impl Asked {
           .unwrap_or_default(),
       ),
       // The key Claude Code reads as an interruption, which leaves its session usable: the interrupt
-      // of a turn whose caller names none.
+      // of a send whose caller names none.
       _ => Interrupt::Keys(vec!["escape".to_owned()]),
     };
     let identity = self.identity.map_or_else(Identity::default, |given| Identity {
@@ -188,7 +188,7 @@ impl Asked {
     };
 
     Ok((
-      Turn {
+      ResidentRun {
         name: self.name,
         title: self.title,
         seat: Seat::Standing(home),

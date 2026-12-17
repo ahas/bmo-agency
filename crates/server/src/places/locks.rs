@@ -45,7 +45,7 @@ pub fn lock_path(data_root: &Path, name: &str) -> PathBuf {
   data_root.join("locks").join(lock_file_name(name))
 }
 
-/// The lock an agent's one program is held under while a turn or a stand-in of it runs.
+/// The lock an agent's one program is held under while a send or a stand-in of it runs.
 pub fn agent_lock_path(data_root: &Path, agent: &str) -> PathBuf {
   lock_path(data_root, &format!("agent:{agent}"))
 }

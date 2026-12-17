@@ -28,7 +28,7 @@ program is spoken to is `docs/agent-control.md`.
   model it may pin — and any role may run in any repository's path.
 - **A supervisor's name and a repository's are two name spaces.** A supervisor and a repository, or one of its
   checkouts, may stand under the same name and are two places all the same: every reader takes the kind the
-  work names — a room's turn a supervisor, a job a checkout — and looks that kind up alone, and everything a
+  work names — a room's send a supervisor, a job a checkout — and looks that kind up alone, and everything a
   place keeps under its name carries its kind (`docs/agent-control.md`, 「A place's key」). A supervisor's name
   is refused only where another supervisor holds it, a repository's only where another repository or a
   checkout does.
@@ -36,7 +36,7 @@ program is spoken to is `docs/agent-control.md`.
 ## A run
 
 - **A run is one piece of work of one role at one path,** on the road of the agent it is let in on
-  (`docs/provider-order.md`): a job's turn, a worker ask, a search, a
+  (`docs/provider-order.md`): a job's send, a worker ask, a search, a
   translation, a co-work branch.
 - **A run occupies one slot of its role while it goes** (`docs/role-slots.md`). The role's cap is the only
   bound on how many of its runs go at once; nothing bounds them per provider, and runs do not take turns at
@@ -50,8 +50,8 @@ program is spoken to is `docs/agent-control.md`.
 ## One interface
 
 - **Every agent is reached the same way:** its provider stands the program its line describes in a pane,
-  a turn is words put into that program, and the answer is read back out of the record the program writes
-  (`docs/agent-control.md`, 「What a resident turn reads」).
+  a send is words put into that program, and the answer is read back out of the record the program writes
+  (`docs/agent-control.md`, 「What a resident send reads」).
 
 ```mermaid
 flowchart TD
@@ -60,7 +60,7 @@ flowchart TD
   O[Its one road<br/>model, effort, account] --> C[The command its program<br/>stands on]
   L --> C
   C --> Pane[A pane<br/>interactive program]
-  T[A turn's words] --> Pane
+  T[A send's words] --> Pane
   Pane --> Rec[The program's record]
   Rec --> A[The answer]
 ```
@@ -82,8 +82,8 @@ flowchart TD
 ## No print mode
 
 - **No agent runs a program in print mode.** Every run is the interactive program, standing in a pane of
-  herdr where a person can watch it think and type into it; a turn is put into it and read back from its
-  record. A turn that finds no pane to stand its program in fails as a transport failure and is run in no
+  herdr where a person can watch it think and type into it; a send is put into it and read back from its
+  record. A send that finds no pane to stand its program in fails as a transport failure and is run in no
   other shape.
 - **No agent starts Claude Code itself.**
   - A supervisor's program carries a shell guard: a command that would start `claude` in any form the job
@@ -106,9 +106,8 @@ flowchart TD
 
 ## A run in a pane of its own
 
-Every run of a role is one run of its line that Claude Code carries in a pane of the run's own: a job's
-turn, a worker ask, a co-work branch, a search, a browse, a translation, the morning news page's
-writer, a tool probe, and the turn the usage reader asks on a login found expired so the CLI renews it
+Every run of a role is one run of its line that Claude Code carries in a pane of the run's own: a job's send, a worker ask, a co-work branch, a search, a browse, a translation, the morning news page's
+writer, a tool probe, and the send the usage reader asks on a login found expired so the CLI renews it
 (`docs/usage-windows.md`, 「The Claude account reader」).
 
 ```mermaid
@@ -131,9 +130,9 @@ flowchart TD
   session its role's setting gives it.
 - **Its role is the one the work names:** a job item's role, `worker` where the item names none; `worker`
   for a worker ask; the role a session's caller names. A run that stands for no
-  piece of anyone's work — the usage reader's renewal turn — holds no role, only its own line's name.
+  piece of anyone's work — the usage reader's renewal send — holds no role, only its own line's name.
 - **What goes in** is a typed lead saying the paste after it is the run's task, then the run's words
-  (`docs/agent-control.md`, 「The order for putting in one turn and waiting for it to end」).
+  (`docs/agent-control.md`, 「The order for putting in one send and waiting for it to end」).
 - **What comes back is read off the program's record:** the answer, the tokens and the money its account
   line settles as it ends, and the background work it left running. Every line the record gains is handed
   to the run as it is written — into its run log, and to a caller that reads the pages its run opened or
@@ -148,33 +147,32 @@ flowchart TD
   (`docs/agent-control.md`, 「Stopping, falling back and standing up again」); once the run has ended its
   pane is closed, its record standing for what it wrote, and its slot is freed. A run whose process went
   away before closing it — a server's restart, a verb's process stopped — has its pane closed by the pickup
-  that carries its turn on, or, where nothing carries it, by the sweep of herdr as the next server starts
+  that carries its send on, or, where nothing carries it, by the sweep of herdr as the next server starts
   and every ten minutes after (`docs/agent-control.md`, 「The whole of herdr is swept of what nothing
   stands for」).
 - **Its life is its program's:** the program is the process whose command line carries the run's
-  session, and the run ends `program-lost` once that process is gone with its record not closing the
-  turn, `vanished` once herdr says its pane is gone, and `silent-peer` where no such process can be found
+  session, and the run ends `program-lost` once that process is gone with its record not closing the send, `vanished` once herdr says its pane is gone, and `silent-peer` where no such process can be found
   and the pane shows none while nothing the program writes moves (`docs/agent-control.md`, 「Telling that
-  a turn's program is gone」). Its liveness row says which of these it last read.
+  a send's program is gone」). Its liveness row says which of these it last read.
 - **What it started ends with it:** its program runs in a run group of its own, and every process the run
   started — a dev server, a browser, the daemon driving it — is taken down once the program ends, whether
   the run finished, was stopped or was cut (`docs/run-groups.md`).
 - **Its tool token is its own,** issued as the run is composed and taken back once it ends.
-- **Its stops are held as its line asks:** a run of a line that holds a turn's end — the worker line's job
+- **Its stops are held as its line asks:** a run of a line that holds a send's end — the worker line's job
   among them — has its hooks write into a place of the run's own, made as its pane is opened and taken
   down with the run, so its stop is held as a standing program's is (`docs/agent-control.md`, 「What a
-  resident turn reads」).
+  resident send reads」).
 - **A run on a registration** is the same program on the gateway under the registration's name, its record
   under the registration's home (`docs/own-llm.md`, 「Claude Code in the pane」).
 - **A caller outside agency's server** runs its run through a verb of the `bmo-agency` binary, which asks
-  the slot, opens the pane, runs the turn and prints what came back.
-- **herdr down stops every run,** as it stops every supervisor's turn: with no pane to open, the run fails
+  the slot, opens the pane, runs the send and prints what came back.
+- **herdr down stops every run,** as it stops every supervisor's send: with no pane to open, the run fails
   as a transport failure.
 
 ## A supervisor's program stands
 
 - **A supervisor keeps one resident program,** in the head pane of its own workspace, started on the chat
-  line's command for the session its turn goes on in (`docs/supervisors.md`, 「One runner」). Its turns
+  line's command for the session its send goes on in (`docs/supervisors.md`, 「One runner」). Its sends
   follow one another on that program, and its keepalive pings and folds go into it.
 - **It is the only resident program agency keeps.** A role's runs are spawned per run, so nothing of a
   role stands between its runs and nothing of a role is warmed (`docs/keepalive-schedule.md`).

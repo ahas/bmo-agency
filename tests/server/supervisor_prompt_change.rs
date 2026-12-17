@@ -1,6 +1,6 @@
 //! A supervisor's session when the documents its prompt is composed from move (docs/supervisors.md, 「A
-//! session in each room」): the next turn is composed from the new documents, the session hands itself over
-//! and the room's turns and logs stay whole, and a supervisor whose documents did not change keeps its
+//! session in each room」): the next send is composed from the new documents, the session hands itself over
+//! and the room's sends and logs stay whole, and a supervisor whose documents did not change keeps its
 //! session.
 
 use std::collections::HashMap;
@@ -22,9 +22,9 @@ use agency_server::lines::Trees;
 use agency_server::lines::chat::{ChatDocuments, chat_system};
 use agency_server::places::{Ground, Places};
 use agency_server::seeds::deployment;
-use agency_server::supervisor_turn::sessions;
-use agency_server::supervisor_turn::sessions::prompt_moved;
-use agent_session::{RoomBlock, SessionId, Sessions, Turn, TurnContext};
+use agency_server::supervisor_run::sessions;
+use agency_server::supervisor_run::sessions::prompt_moved;
+use agent_session::{RoomBlock, Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
 
 fn hash(text: &str) -> String {
@@ -41,7 +41,7 @@ fn trees(dir: &std::path::Path) -> Trees {
 
   write("prompts/agents/chat/system.md", "the supervisor's page");
   write("prompts/agents/pieces/frame.md", "the frame\n\n{{tools}}");
-  write("prompts/agents/pieces/tools.md", "tools for the turn");
+  write("prompts/agents/pieces/tools.md", "tools for the send");
   write("prompts/rules/absolute-rules.md", "the absolute rules");
   for name in [
     "answer-content",
@@ -65,7 +65,7 @@ fn trees(dir: &std::path::Path) -> Trees {
 }
 
 #[test]
-fn the_next_turn_is_composed_from_the_document_that_moved() {
+fn the_next_send_is_composed_from_the_document_that_moved() {
   let dir = tempfile::tempdir().unwrap();
   let trees = trees(dir.path());
   let compose = || chat_system(&trees, &ChatDocuments::default(), None, None, None, None, None).unwrap();
@@ -164,20 +164,13 @@ async fn a_hand_over_keeps_the_rooms_conversation_and_logs_whole() {
   supervisor(
     scratch.db(),
     agent,
-    &[("session_scope", "room".into()), ("turn_shape", "pieces".into())],
+    &[("session_scope", "room".into()), ("prompt_shape", "pieces".into())],
   )
   .await;
   scratch
     .run(
       r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at", "harness_session", "harness_road", "system_hash")
          VALUES ($1, $2, 1, 1, 's-1', 'registered::m', 'old')"#,
-      vec![agent.into(), chat.into()],
-    )
-    .await;
-  scratch
-    .run(
-      r#"INSERT INTO "room_session_turns" ("agent", "chat_id", "generation", "position", "role", "text", "at")
-         VALUES ($1, $2, 1, 0, 'user', 'what the room said', 1), ($1, $2, 1, 1, 'assistant', 'what it answered', 2)"#,
       vec![agent.into(), chat.into()],
     )
     .await;
@@ -197,13 +190,7 @@ async fn a_hand_over_keeps_the_rooms_conversation_and_logs_whole() {
   assert!(handed.harness.is_none(), "a new generation holds no harness session yet");
   assert_eq!(handed.handoff.as_deref(), Some("the note the old session wrote"));
 
-  // Nothing of the room's conversation or logs was taken with it.
-  let turns = scratch
-    .count(
-      r#"SELECT COUNT(*) FROM "room_session_turns" WHERE "agent" = $1 AND "chat_id" = $2 AND "generation" = 1"#,
-      vec![agent.into(), chat.into()],
-    )
-    .await;
+  // Nothing of the room's logs was taken with it.
   let logs = scratch
     .count(
       r#"SELECT COUNT(*) FROM "agent_log" WHERE "agent" = $1 AND "chat_id" = $2"#,
@@ -211,7 +198,6 @@ async fn a_hand_over_keeps_the_rooms_conversation_and_logs_whole() {
     )
     .await;
 
-  assert_eq!(turns, 2);
   assert_eq!(logs, 1);
 }
 
@@ -231,7 +217,7 @@ async fn a_prompt_that_moved_lets_an_agents_one_session_go_and_keeps_its_logs() 
     )
     .await;
 
-  // What a turn whose prompt moved does to the session: it lets it go and records the prompt it will be
+  // What a send whose prompt moved does to the session: it lets it go and records the prompt it will be
   // sent with, leaving the room's logs where they stand.
   keep_agent_session(scratch.db(), agent, None).await.unwrap();
   sessions::mark_agent_system(scratch.db(), agent, "the new prompt").await.unwrap();
@@ -265,17 +251,17 @@ async fn a_supervisors_one_session_keeps_the_hash_its_prompt_was_sent_with() {
   );
 }
 
-// What the stand-in saw of one asking: whether the agency still named the session, whether every turn of the
+// What the stand-in saw of one asking: whether the agency still named the session, whether every send of the
 // handoff was let in, and why one was not.
 type Seen = Arc<Mutex<Vec<(bool, bool, Option<String>)>>>;
 
 // The receiver's ask, in the agency's own terms: it reads the state the agency answers for the agent's
-// session and then sends the handoff's turns into that same session, the note it owes and the handoff. What the stand-in records is what the
+// session and then puts the handoff's sends into that same session, the note it owes and the handoff. What the stand-in records is what the
 // receiver would find at the moment it is asked. Like the receiver, it lines asks for one agent up one behind
-// another, so a turn of the handoff that asked for a handoff of its own would wait on the very ask it answers
+// another, so a send of the handoff that asked for a handoff of its own would wait on the very ask it answers
 // (docs/sessions.md, 「A restart hands the session over」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stands_and_the_handoff_turn_is_let_in()
+async fn a_prompt_that_moved_is_settled_outside_any_send_while_the_session_stands_and_the_handoff_send_is_let_in()
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -307,7 +293,7 @@ async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stand
   let sessions = Arc::new(HerdrSessions::new(Places::new(ground, Arc::default())));
 
   // What the stand-in saw: whether the agency still named the session when it was asked, and whether the
-  // handoff turn the receiver sends into that session was let in.
+  // handoff send the receiver sends into that session was let in.
   let seen: Seen = Arc::default();
   let kept = seen.clone();
   let asking = sessions.clone();
@@ -333,16 +319,16 @@ async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stand
 
       for prompt in ["THE NOTE OWED.", "HANDOFF ASK."] {
         let sent = sessions
-          .send_turn(Turn {
+          .send(Send {
             session: SessionId(agent.clone()),
             prompt: prompt.into(),
-            context: TurnContext {
+            context: SendContext {
               room: Some(RoomBlock {
                 chat_id: -5,
                 text: "the room's block".into(),
                 mark: "[a]".into(),
               }),
-              ..TurnContext::default()
+              ..SendContext::default()
             },
           })
           .await;
@@ -362,21 +348,21 @@ async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stand
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-  // No turn asks for the handoff: the pass that runs while the agent is quiet finds the prompt its session was
+  // No send asks for the handoff: the pass that runs while the agent is quiet finds the prompt its session was
   // sent with moved, owes the replacement and makes it, asking the receiver while agency still names the
   // session (docs/sessions.md, 「Session replacement」).
   tokio::time::timeout(std::time::Duration::from_secs(30), sessions.settle_pass())
     .await
-    .expect("no turn of the handoff asks for a handoff of its own, so the replacement ends");
+    .expect("no send of the handoff asks for a handoff of its own, so the replacement ends");
 
   let seen = seen.lock().unwrap().clone();
 
   assert_eq!(seen.len(), 1, "the receiver was asked once: {seen:?}");
   assert!(seen[0].0, "the agency still names the session when the receiver asks for its handoff");
-  assert!(seen[0].1, "every turn of the handoff is let into the session: {:?}", seen[0].2);
+  assert!(seen[0].1, "every send of the handoff is let into the session: {:?}", seen[0].2);
   assert!(agent_session(scratch.db(), agent).await.unwrap().is_none(), "the old session is let go");
   assert_eq!(
-    agency_server::supervisor_turn::replacement::owed(scratch.db(), agent).await.unwrap(),
+    agency_server::supervisor_run::replacement::owed(scratch.db(), agent).await.unwrap(),
     None,
     "the debt is settled"
   );
@@ -384,7 +370,7 @@ async fn a_prompt_that_moved_is_settled_outside_any_turn_while_the_session_stand
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replacement_owed_is_kept_with_its_first_reason_until_it_is_settled() {
-  use agency_server::supervisor_turn::replacement::{owe, owed, settle};
+  use agency_server::supervisor_run::replacement::{owe, owed, settle};
 
   let scratch = Scratch::new().await;
   let db = scratch.db();
@@ -397,9 +383,9 @@ async fn a_replacement_owed_is_kept_with_its_first_reason_until_it_is_settled() 
   assert_eq!(owed(db, "chat-agent").await.unwrap(), None);
 }
 
-// A room's handover owed as a turn that found its room session's prompt moved writes it down.
-fn room_owed(session: &str, system: &str) -> agency_server::supervisor_turn::replacement::RoomOwed {
-  agency_server::supervisor_turn::replacement::RoomOwed {
+// A room's handover owed as a send that found its room session's prompt moved writes it down.
+fn room_owed(session: &str, system: &str) -> agency_server::supervisor_run::replacement::RoomOwed {
+  agency_server::supervisor_run::replacement::RoomOwed {
     supervisor: "chat-agent".into(),
     label: Some("the chat agent".into()),
     pinned_model: None,
@@ -409,15 +395,13 @@ fn room_owed(session: &str, system: &str) -> agency_server::supervisor_turn::rep
     generation: indexmap::IndexMap::from([("effort".to_owned(), json!("high"))]),
     session: session.into(),
     placement: None,
-    why: agency_server::supervisor_turn::handoff::Why::Documents,
+    why: agency_server::supervisor_run::handoff::Why::Documents,
   }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_room_s_handover_owed_is_written_down_read_back_whole_and_kept_until_it_is_settled() {
-  use agency_server::supervisor_turn::replacement::{
-    owe_room, room_owed as read, rooms_owing, settle_room,
-  };
+  use agency_server::supervisor_run::replacement::{owe_room, room_owed as read, rooms_owing, settle_room};
 
   let scratch = Scratch::new().await;
   let db = scratch.db();
@@ -427,7 +411,7 @@ async fn a_room_s_handover_owed_is_written_down_read_back_whole_and_kept_until_i
   owe_room(db, "chat-agent", 5, &room_owed("s-1", "the prompt last sent")).await.unwrap();
   owe_room(db, "chat-agent", -9, &room_owed("s-2", "another room")).await.unwrap();
 
-  // A later finding writes over the first, so the handoff turn goes out on the prompt last sent.
+  // A later finding writes over the first, so the handoff send goes out on the prompt last sent.
   let owed = read(db, "chat-agent", 5).await.unwrap().expect("owed");
 
   assert_eq!(owed, room_owed("s-1", "the prompt last sent"));
@@ -450,7 +434,7 @@ async fn a_room_s_handover_owed_is_written_down_read_back_whole_and_kept_until_i
 #[tokio::test(flavor = "multi_thread")]
 async fn a_room_s_handover_owed_before_a_restart_is_read_by_the_next_process_and_let_go_once_its_session_is_gone()
  {
-  use agency_server::supervisor_turn::replacement::{owe_room, room_owed as read};
+  use agency_server::supervisor_run::replacement::{owe_room, room_owed as read};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -482,7 +466,7 @@ async fn a_room_s_handover_owed_before_a_restart_is_read_by_the_next_process_and
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_room_s_handover_owed_before_a_restart_is_made_by_the_next_process_while_the_room_is_quiet() {
-  use agency_server::supervisor_turn::replacement::{owe_room, room_owed as read};
+  use agency_server::supervisor_run::replacement::{owe_room, room_owed as read};
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -500,7 +484,7 @@ async fn a_room_s_handover_owed_before_a_restart_is_made_by_the_next_process_whi
   supervisor(
     scratch.db(),
     agent,
-    &[("session_scope", "room".into()), ("turn_shape", "pieces".into())],
+    &[("session_scope", "room".into()), ("prompt_shape", "pieces".into())],
   )
   .await;
   scratch
@@ -511,8 +495,8 @@ async fn a_room_s_handover_owed_before_a_restart_is_made_by_the_next_process_whi
     )
     .await;
 
-  // The turn that found the room's prompt moved wrote the handover down on the session it went on, and the
-  // process went away before the turn's end could make it.
+  // The send that found the room's prompt moved wrote the handover down on the session it went on, and the
+  // process went away before the send's end could make it.
   owe_room(scratch.db(), agent, chat, &room_owed("s-1", "the prompt last sent"))
     .await
     .unwrap();
@@ -522,7 +506,7 @@ async fn a_room_s_handover_owed_before_a_restart_is_made_by_the_next_process_whi
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
   let sessions = HerdrSessions::new(Places::new(Ground::new(&service, &machine, None), Arc::default()));
 
-  // The next process's pass makes it while the room carries no turn: the old session is asked for its note,
+  // The next process's pass makes it while the room carries no send: the old session is asked for its note,
   // and with no program here to write one, the next generation opens all the same, holding no harness session.
   sessions.settle_pass().await;
 

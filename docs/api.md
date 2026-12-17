@@ -3,7 +3,7 @@
 This document is agency's boundary: every route it exposes, every event it publishes, every hook a
 consumer registers, and the tables whose shape a consumer reads or writes. A consumer reaches agency
 only across this boundary and never into a crate or a module behind it; agency reaches a consumer only
-by publishing an event or calling a hook the consumer registered. What a turn is told, whom an agent
+by publishing an event or calling a hook the consumer registered. What a send is told, whom an agent
 answers, which role a piece of work runs as, and whether an answer may go out are the
 consumer's, decided above this boundary and handed in; agency supplies, carries and controls, and judges
 none of it.
@@ -243,13 +243,13 @@ a field's exact shape matters, the OpenAPI document is the one to read.
 | GET | `/quiet` | The work the server holds that the next server could not pick up. |
 
 **The quiet** answers `Quiet`: `quiet`, true where the server holds no such work, and `work`, one entry for
-each turn it carries that is no job's, whose agent still stands, and that no program's record names yet, each
-with its `run`, `session`, `agent`, `turnId` and `since`, the moment the turn began, in epoch milliseconds
+each send it carries that is no job's, whose agent still stands, and that no program's record names yet, each
+with its `run`, `session`, `agent` and `since`, the moment the send began, in epoch milliseconds
 (`docs/sessions.md`, 「A restart hands the session over」). `bmo-agency quiet` reads it for the deployment.
 
 **The drain.** Asked to stop by `SIGTERM`, the server stops taking connections and answers any call that
 still reaches it `503` `stopping` with `Retry-After`; it ends every event stream with a `stopping` frame,
-answers a turn's send still waiting `503` `stopping` with the send's key, and lets every other call in hand
+answers a send still waiting `503` `stopping` with the send's key, and lets every other call in hand
 finish within the drain's span, `short_calls_seconds` in `policy/drain.toml`. It then writes every event it
 published to the store, given the same span again, and exits. A caller that reads `stopping` asks again once
 the server stands; nothing it was carried for is lost by the answer, and a reader resuming its stream there is
@@ -300,8 +300,8 @@ The hook points are `typed-line`, `room-title` and `road-verbs`, registered by t
 registered by the consumer that owns which panes it keeps standing, `supply`, registered by the consumer
 that answers who pays for a person's run, and `room-queue`, registered by the consumer that files a room's work in a
 queue of its own (「Hook points」).
-The job pipeline answers four more (`agency_server::job_listener`): `job-moment`, each moment of a job's turn, answered
-with the mark of a check going round in a loop or null; `job-road-left`, the prompt a job's turn goes out with on the
+The job pipeline answers four more (`agency_server::job_listener`): `job-moment`, each moment of a job's send, answered
+with the mark of a check going round in a loop or null; `job-road-left`, the prompt a job's send goes out with on the
 next login of its road; `job-session-handed-over`, asked before a job's session is closed; and `agents-changed`, told
 as an agent or a role changes. In the server's own process the pipeline registers them as it stands; a pipeline in a
 process of its own registers them by address, where each is asked at its `POST /job-hooks`, and each outlives a
@@ -323,9 +323,9 @@ performs.
 | GET | `/supervisors` | Every supervisor the caller reaches, each with the account that owns it. |
 | POST | `/supervisors` | Register a supervisor; it is given its brain. |
 | GET | `/supervisors/{supervisorName}` | One supervisor the caller reaches: its row, order, warming, threshold, gates, sampling, voice, and what it stands on now. |
-| GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's turns went into, each with its last run there. |
+| GET | `/supervisors/{supervisorName}/rooms` | The rooms a supervisor's sends went into, each with its last run there. |
 | GET | `/supervisors/{supervisorName}/reset-point` | A supervisor's reset point alone. |
-| GET | `/supervisors/{supervisorName}/road` | A supervisor's roads, the one its next turn goes out on, and whether it can take a turn now. |
+| GET | `/supervisors/{supervisorName}/road` | A supervisor's roads, the one its next send goes out on, and whether it can take a send now. |
 | POST | `/supervisors/{supervisorName}/roads` | Add one road to a supervisor's list, at a position. |
 | PATCH | `/supervisors/{supervisorName}/roads/{position}` | Change one road of a supervisor's list. |
 | DELETE | `/supervisors/{supervisorName}/roads/{position}` | Remove one road of a supervisor's list, never its last. |
@@ -335,7 +335,7 @@ performs.
 | PATCH | `/supervisors/{supervisorName}/settings` | Change a supervisor's reference switch, persona, generation settings, registration or thinking. |
 | GET | `/supervisors/{supervisorName}/sleep` | Whether a supervisor sleeps, at what hour, and its record. |
 | PUT | `/supervisors/{supervisorName}/sleep` | Set whether a supervisor sleeps and its own hour. |
-| GET | `/supervisors/{supervisorName}/typed-turn` | The turn a person typed into a supervisor's program that it is on now. |
+| GET | `/supervisors/{supervisorName}/typed-line` | The line a person typed into a supervisor's program that it is on now. |
 | POST | `/supervisors/{supervisorName}/resets` | Start a supervisor afresh in the ranges named; `dryRun` counts it first. |
 | PATCH | `/supervisors/{supervisorName}` | Change a supervisor's label, call names, road, warming, threshold, gates, sampling or voice, mark whether it serves the platform, or take its seeded mark off. |
 | DELETE | `/supervisors/{supervisorName}` | End a supervisor's registration; `forgetBrain` lets its brain go with it. |
@@ -344,7 +344,7 @@ performs.
   them alike.
 - **A supervisor is owned by a login account,** `ownerAccount`, the id of the user it belongs to, the same id
   an account's `owner_account` names (`docs/store.md`), and never by an organisation unit, which holds no agent
-  and declares agents for its people instead: a supervisor is always someone's, and a row that names no account is refused its turns, 422 `no-owner`. A member named
+  and declares agents for its people instead: a supervisor is always someone's, and a row that names no account is refused its sends, 422 `no-owner`. A member named
   on the call registers, changes, resets and ends the supervisors of their own account (「Who a caller acts
   for」); the platform's own call writes the owner it is handed and is refused one it names none of.
 - **A supervisor answers its row:** `name`, `label`, `ownerAccount`; `aliases`, its call names as one line
@@ -352,9 +352,9 @@ performs.
   words its answers carry in its owner's own account, or null for the default (`docs/supervisors.md`, 「Its name
   tag」); `icon`, its own icon, the role's where it holds none; `accounts`, its accounts on chat services, each `service`, `number` and `secret` (「Its accounts on chat
   services」); `sessionScope`,
-  `turnShape`, `brainFolder`, `repository`, the repository its TODO items go to; its road, `provider`, `model`, `effort`,
+  `promptShape`, `brainFolder`, `repository`, the repository its TODO items go to; its road, `provider`, `model`, `effort`,
   `thinking`, `thinkingBudget`, `answerTokens` and `advisor`, its first road's; `roads`, its roads by rank, and
-  `roadInUse`, the position in them of the road its turns try first (`docs/supervisors.md`, 「What a supervisor row
+  `roadInUse`, the position in them of the road its sends try first (`docs/supervisors.md`, 「What a supervisor row
   holds」); `cardRank`, the rank of the demands of
   the runs for it, or null; `researchRoad`, the road the researches it asks go out on (`docs/supervisors.md`,
   「The road its researches take」); `warming`, for each provider whether its prefix is kept warm there; `foldRatio`, its
@@ -364,24 +364,23 @@ performs.
   ended and registered again; `servesPlatform`, true for a supervisor serving the platform (`docs/supervisors.md`,
   「Serving the platform」), which the platform's own call or the administrator's alone sets with `PATCH`, any other
   caller refused 403 `forbidden`; and `resetPoint`, the moment in epoch milliseconds
-  its last reset cut its turns off at (`docs/supervisors.md`, 「What the reset cuts off」), or null where it
+  its last reset cut its sends off at (`docs/supervisors.md`, 「What the reset cuts off」), or null where it
   was never reset. The reset also publishes each move of the point as it makes it (「Events」), so a consumer
   that missed one reads the point again here or at `GET /supervisors/{supervisorName}/reset-point`.
-- **`GET /supervisors/{supervisorName}/road`** answers whether the supervisor's road can take a turn now, judged
-  as a turn's start judges it (`docs/provider-order.md`, 「Whether a road can answer」): `supervisor`, its
-  road's `provider`, `model`, `effort` and `thinking`, `answers`, true where a turn would go out on it now,
-  and `reason`, the sentence a turn would fail with where it cannot, null where it can. A supervisor of a person
-  other than the administrator is judged on the supply its turn would take, walked as a turn's start walks it but
+- **`GET /supervisors/{supervisorName}/road`** answers whether the supervisor's road can take a send now, judged
+  as a send's start judges it (`docs/provider-order.md`, 「Whether a road can answer」): `supervisor`, its
+  road's `provider`, `model`, `effort` and `thinking`, `answers`, true where a send would go out on it now,
+  and `reason`, the sentence a send would fail with where it cannot, null where it can. A supervisor of a person
+  other than the administrator is judged on the supply its send would take, walked as a send's start walks it but
   reserving nothing (`docs/supply.md`, 「Choosing a source as a run starts」): its road on Claude Code is open on
-  the logins that source carries alone, and where no source is left it answers false with the one sentence the
-  turn would end with (`docs/supply.md`, 「Why none is left」). A consumer that holds a
-  room's turn while Claude Code's accounts rest reads it before it lets the turn wait: a supervisor whose road
+  the logins that source carries alone, and where no source is left it answers false with the one sentence the send would end with (`docs/supply.md`, 「Why none is left」). A consumer that holds a
+  room's send while Claude Code's accounts rest reads it before it lets the send wait: a supervisor whose road
   is on another provider answers through the rest. 404 `not-found` for no supervisor of the name.
 - **`GET /supervisors/{supervisorName}/reset-point`** answers `supervisor` and `resetPoint` alone, the same point
-  the full read answers, for a consumer that reads it on every turn it sends; 404 `not-found` for no supervisor of
+  the full read answers, for a consumer that reads it on every send it sends; 404 `not-found` for no supervisor of
   the name. The point's one source is agency's store, which the reset writes; the event and both reads are views
   of it, and a consumer keeps no point of its own.
-- **`GET /supervisors/{supervisorName}/rooms`** answers `items`, every room the supervisor's turns went into, as
+- **`GET /supervisors/{supervisorName}/rooms`** answers `items`, every room the supervisor's sends went into, as
   the run ledger records them (`docs/run-records.md`, 「The run ledger」), the latest first: `roomId`; `runs`, how
   many of its runs the ledger holds there; and `lastRunId`, `lastRunUnit`, `lastStartedAt` and
   `lastFinishedAt` in epoch milliseconds, its latest run there, which a screen opens its log by. Which rooms a
@@ -446,19 +445,19 @@ performs.
   else refused 400 `bad-request` with `field` `aliases`. A body naming `order`, `quotaShare` or `active` is
   refused 400 with that field. A changed road — its provider, model, effort, thinking or the budget on it, or its
   answer ceiling —
-  reaches the supervisor's next turn, and what its sessions held is replaced on it through their handoff: the
+  reaches the supervisor's next send, and what its sessions held is replaced on it through their handoff: the
   one session across rooms is asked for its handoff through the receiver and let go, each room's own session
-  writes its note in one more turn on the road it was opened on and its next generation opens on it, and the
+  writes its note in one more send on the road it was opened on and its next generation opens on it, and the
   program standing on one of them ends with them so the pane no longer shows the old road. The replacement is
-  owed, not made under a turn: a turn already going finishes where it went out, and its end makes the
-  replacement while the agent is quiet (`docs/supervisors.md`, 「Where a supervisor's turn runs」). The route
+  owed, not made under a send: a send already going finishes where it went out, and its end makes the
+  replacement while the agent is quiet (`docs/supervisors.md`, 「Where a supervisor's send runs」). The route
   answers once the change is written and the replacement owed, never waiting for a handoff: the replacement
   is made behind the answer.
 - **`DELETE /supervisors/{supervisorName}` ends a registration,** taking `force`, `forgetBrain` and `rooms` in
   its query:
   - 404 `not-found` for no supervisor of the name;
   - 409 `seeded` for a supervisor the deployment seeds, whatever `force` says;
-  - 409 `running` for a supervisor a turn holds now, unless `force`, which ends it under the turn.
+  - 409 `running` for a supervisor a send holds now, unless `force`, which ends it under the send.
   - Its conversation is reset first (`docs/supervisors.md`, 「Starting it afresh」), each of the `rooms`
     named — a list of room numbers joined by commas — read as a room it shares, so the rooms keep their
     record; its person range is reset with it where `forgetBrain` is true.
@@ -469,15 +468,15 @@ performs.
   - The answer is 204.
 - **`GET /supervisors/{supervisorName}/settings`** answers a supervisor as its settings page shows it
   (`docs/supervisors.md`, 「Its settings」): `agent` and `label`; `icon`; `builtin`, whether the deployment
-  seeds it; `turnShape`; `provider` and `model`, its road; `registration`, the registration its road names
+  seeds it; `promptShape`; `provider` and `model`, its road; `registration`, the registration its road names
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
   `name` and `label`; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
   list of capabilities, or null for everything), `persona`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
-  file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next turn sends —
-  `characters`, `hash` and `text` — where its turn shape is `pieces`, and null for the `window` shape; and
+  file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next send carries —
+  `characters`, `hash` and `text` — where its prompt shape is `pieces`, and null for the `window` shape; and
   `sessions`, its room sessions, each `chatId`, the room's `title`, `generation`, `systemResetAt`,
   `resetWaiting` and `lastResetAt`. 404 `not-found` for no supervisor of the name.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
@@ -498,9 +497,9 @@ performs.
   tried, or null); a supervisor whose setting was never written answers `on` true and `hour` null. The setting
   takes `on`, required, and `hour`, a whole hour from 0 to 23 or null, each refused 400 otherwise, and answers the
   reading as it then stands. A supervisor the store does not hold is answered 404.
-- **`GET /supervisors/{supervisorName}/typed-turn`** answers `turn`: the turn a person typed into the
-  supervisor's program while the program is still on it (`docs/agent-control.md`, 「A person's typed turn, read」),
-  or null. A turn is `startedAt` and `typedBy`, the account that alone reaches the pane: the account the
+- **`GET /supervisors/{supervisorName}/typed-line`** answers `line`: the line a person typed into the
+  supervisor's program while the program is still on it (`docs/agent-control.md`, 「A person's typed send, read」),
+  or null. A line is `startedAt` and `typedBy`, the account that alone reaches the pane: the account the
   supervisor is filed under for a program on this machine, null on a node or for a supervisor of no account. It is read
   afresh on every call and states facts only; whether they open anything is the caller's. A supervisor the store
   does not hold is answered 404.
@@ -524,9 +523,9 @@ performs.
 - **A relay is one BMO's word to another** (`docs/relays.md`). The body is `from`, the sending BMO;
   `to`, the receiving BMO; `text`, the line; `room`, the room it is said in; and `person`, the receiving
   person's account id where the sender names one. The receiving BMO's own session is started or taken up and
-  the line goes into it as a turn, marked as another BMO's word.
+  the line goes into it as a send, marked as another BMO's word.
 - **The answer is the record,** `{ "relay": Relay, "answer": <the receiving BMO's answer or null> }`, 201
-  where the line was taken. A receiving BMO in a turn is answered 409 `relay-busy`, and a turn that failed 422 `relay-failed`; each is also recorded with the
+  where the line was taken. A receiving BMO in a send is answered 409 `relay-busy`, and a send that failed 422 `relay-failed`; each is also recorded with the
   state it came to. An unknown receiving BMO is 404 `unknown-supervisor`, an unknown sender 422
   `unknown-sender`, a line to itself 409 `relay-to-self`, a line to another supervisor of the same person 422
   `relay-to-supervisor` (the two meet in a room one of them answers, by the name that wakes the other), and a
@@ -676,7 +675,7 @@ performs.
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now or a seated run stands on it (`docs/role-agents.md`, 「When an agent is busy」), `busy`, whether it takes no other run now as a launch reads it, a
-  job of it standing in the machine's turn leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
+  job of it marked resting leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
   (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor`, an empty
   list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
   the same way. `POST /role-agents` takes `role` and
@@ -722,7 +721,7 @@ performs.
 - **`GET /roles/{roleName}/sessions` answers `items`,** the sessions the role's runs opened, newest first, a
   page asked with `before` and `limit`, each with its `sessionId`, `path`, `provider`, `model`, `effort`,
   `account` (null off a provider that holds logins), `openedAt` and `lastAnsweredAt` in epoch milliseconds,
-  `runs`, how many runs it carried, `context`, the tokens its last answered turn carried and the share of the
+  `runs`, how many runs it carried, `context`, the tokens its last answered send carried and the share of the
   window they filled, and `valid`, whether the next run of that key would resume it (`docs/sessions.md`,
   「The session history of a role」).
 
@@ -812,7 +811,7 @@ performs.
 - **A save** takes `text` of 1 to the bound the base prompts' policy states, and `by`, the caller's
   name; an empty or oversized text is refused 400. **A reset** takes no text and lets the file stand
   again.
-- **The chat line reads them afresh at every launch,** so a save reaches the next turn with no
+- **The chat line reads them afresh at every launch,** so a save reaches the next send with no
   restart; a save that changes the composed prompt hands the session over, as a changed document does
   (`docs/supervisors.md`, 「A session in each room」).
 
@@ -832,12 +831,11 @@ performs.
 | GET | `/sessions/{sessionId}/streaming` | The block the session's answer is writing right now, as the model gateway counts it. |
 | PATCH | `/sessions/{sessionId}` | Move a conversation's provider and model, or hand a role's kept session over. |
 | DELETE | `/sessions/{sessionId}` | End a session, or clear a room's session. |
-| POST | `/sessions/{sessionId}/turns` | Send a turn into a session. |
-| GET | `/sessions/{sessionId}/turns/{turnId}` | A turn and what it has written so far. |
-| PATCH | `/sessions/{sessionId}/turns/{turnId}` | Interrupt a turn. |
-| POST | `/sessions/{sessionId}/turns/{turnId}/inputs` | Push words into a working turn. |
-| POST | `/sessions/{sessionId}/words` | Say words to a run's session, offered to the turn it is working. |
-| POST | `/sessions/{sessionId}/answers` | Answer a question a turn asked. |
+| POST | `/sessions/{sessionId}/messages` | Send a message into a session and be answered with its end. |
+| GET | `/sessions/{sessionId}/output` | What the session's current or last run has written so far. |
+| POST | `/sessions/{sessionId}/interrupt` | Interrupt the run a session is carrying. |
+| POST | `/sessions/{sessionId}/words` | Push words into the session's working run. |
+| POST | `/sessions/{sessionId}/answers` | Answer a question a send asked. |
 | POST | `/sessions/{sessionId}/folds` | Fold a session, compacting its context. |
 | POST | `/session-reset` | Ask to clear one agent's session in a room — `agent`, `chatId?`, `by?`, `clean?` (`docs/session-resets.md`) — answered with the session as it stands after; the next round opens a new one. |
 
@@ -846,11 +844,10 @@ gateway holds of the answer the session's program is streaming now (`docs/own-ll
 `index`, `kind` (`thinking`, `text` or `tool`) and `bytes`, the bytes that block has written so far. It is read
 for a supervisor's session, by the program session the supervisor holds; it answers 204 with no body where
 the session is no supervisor's, its supervisor holds no program session, its road does not go through the
-gateway, or no block is being written now, and where the gateway does not answer. A turn's lines say a block
+gateway, or no block is being written now, and where the gateway does not answer. A send's lines say a block
 only once it has ended, so this is the one place a block still being written is read.
 
-**A question in the middle of a turn carries what the screen shows, never a choice among options.** A
-turn whose program holds the pane at a permission question, or at another screen the reading does not
+**A question in the middle of a send carries what the screen shows, never a choice among options.** A send whose program holds the pane at a permission question, or at another screen the reading does not
 know, carries the question on the session's state and publishes it as `question.created`;
 `POST /sessions/{sessionId}/answers` answers it with `allow`, `leave` or `refuse` (`Answer`), the
 question's `Asks` naming a permission question or an unknown screen. The CLI's own question tool puts
@@ -860,25 +857,25 @@ job asks its supervisor through the job service's question, which the supervisor
 
 A job's run is a role's run at its checkout. A session is started at one scope — `agent`, `room` or `own-room`
 for a supervisor, `role` for a role's run, or `conversation` — and the scope says what is kept. `own-room` names
-a room, `roomId`, whose turns stand on a program of their own beside the supervisor's other rooms, in the shape
+a room, `roomId`, whose sends stand on a program of their own beside the supervisor's other rooms, in the shape
 of the supervisor's own scope (`docs/supervisors.md`, 「A room with a program of its own」). Its id names its
 owner and the scope: the supervisor's name alone for its session, `<supervisor>@<room>` for a room's,
 `<supervisor>@own-<room>` for a room with a program of its own, and a
 number the service gives it for a role's run (`<role>@run:<n>`) and a conversation
 (`<supervisor>@conversation:<n>`), so every start of one of those is a session of its own; a number whose
-role's session's place the process before left standing for a turn picked up across a restart is passed over.
+role's session's place the process before left standing for a send picked up across a restart is passed over.
 A checkout on a node is a role's owner named `base@node` (`docs/worker-slots.md`), so its id holds two `@`;
 the scope marker is read after the LAST one — the owner runs up to it, and a room's id, being a number, never
 holds one.
 
 A conversation is the caller's: its start names the model, the provider (Claude Code where it names none) and,
-where it names one, the folder its turns go out on, and its turns are ordinary prompts with the context around
-them and no work parts. A provider whose program keeps a session continues the one its last answered turn left.
+where it names one, the folder its sends go out on, and its sends are ordinary prompts with the context around
+them and no work parts. A provider whose program keeps a session continues the one its last answered send left.
 The session stands in the server's memory from its start to its end.
 
 **There is no `worker` scope.** A run in a repository is a role's run at its checkout's path: its sender asks
 the slot and starts the role's session on it. A start naming `worker` is refused 400; no list names a
-`<repository>@worker` session, and its state, change, end and fold routes and a turn sent to it answer 404
+`<repository>@worker` session, and its state, change, end and fold routes and a send to it answer 404
 `unknown`.
 
 A role's session is the session of one run of a role (`docs/agents.md`, 「A run in a pane of its own」). It runs
@@ -914,10 +911,10 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
 - **The session still goes by its role's name.** An `agent` named on a start holding no slot names what the run
   goes out as, not what the session is known by: the start's answer, the session's state and every listing of
   sessions name the role as `agentName`, and the session carries the role as `role` and the role's `foldRatio`.
-  Its turns are composed as the seat, and stand where the seat's home node stands.
+  Its sends are composed as the seat, and stand where the seat's home node stands.
 - **A role the store does not hold** is refused 422 `unknown-role`; an `agent` that is none of that role's
   422 `unknown-agent`, the sentence naming the role's agents, and one the owner switched off 422 `agent-off`.
-- **`askedBy`** names the supervisor whose turn asked the run, which a caller learns from its own call, never from
+- **`askedBy`** names the supervisor whose send asked the run, which a caller learns from its own call, never from
   what a model wrote. The run is then that supervisor's ask as a slot's run is (「A run a supervisor asks」 below).
   A supervisor the store does not hold is refused 422 `unknown-supervisor`, and a value that is not a text that
   is not empty 400.
@@ -943,7 +940,7 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
   among those seats alone. A seat that follows its asker and is named with no road goes out on the supervisor's
   roads first, in their order, and on its own road after them; one naming no road goes out on the supervisor's
   roads alone, refused 422 with why where the supervisor names none. A run on one of the supervisor's roads takes
-  that road's effort; its turns take the supervisor's entry on that provider and the seat's own on any other; and
+  that road's effort; its sends take the supervisor's entry on that provider and the seat's own on any other; and
   its demand's rank, named by neither `cardRank` nor `cardPool`, is that supervisor's
   (`docs/role-agents.md`, 「An agent that follows its asker」).
 
@@ -956,8 +953,8 @@ which asks for the sessions its searches, browses, rounds and branches go out in
 start names `systemPrompt`, the instructions, and `line`, the runner line it goes out on — `search` or `browse`,
 whose system prompt is the platform's harness opening and then that text, with the line's standing MCP
 configuration and the tools it allows, or `plain`, whose system prompt is that text alone, with no tool and no MCP
-server (`docs/launch-lines.md`, 「Search runner」, 「Browse runner」 and 「Plain runner」). A turn into such a session goes out on the role's line whole, never in a
-standing branch checkout. Its prompt is the caller's, whole, and its answer is the run's reply text. Its turns
+server (`docs/launch-lines.md`, 「Search runner」, 「Browse runner」 and 「Plain runner」). A send into such a session goes out on the role's line whole, never in a
+standing branch checkout. Its prompt is the caller's, whole, and its answer is the run's reply text. Its sends
 carry no clock: each lasts until it ends or is stopped. A start that hands no instructions opens on the role's
 prompt. Beside them its road is checked, and the start may name the rest below:
 
@@ -966,11 +963,10 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   a conversation — the sentence saying which (`docs/launch-lines.md`, 「Providers and what a route may
   promise」).
 - **`demandId` and `within`:** on a registration naming a card service, a granted demand of the caller's
-  own that every turn of the session stands on, with no other asked, or the caller's granted demand each
-  turn's own is asked within (`docs/own-llm.md`, 「An engine the arbiter stands」); each a demand's id, a
+  own that every send of the session stands on, with no other asked, or the caller's granted demand each send's own is asked within (`docs/own-llm.md`, 「An engine the arbiter stands」); each a demand's id, a
   positive whole number, refused 400 otherwise. A start naming no `demandId` on a slot whose lease holds a
   demand stands on that demand.
-- **`cardRank` and `cardPool`:** the rank a demand its turns ask stands at, a whole number of zero or more, and
+- **`cardRank` and `cardPool`:** the rank a demand its sends ask stands at, a whole number of zero or more, and
   its pool, `key` and `cards`, a text that is not empty and a whole number of one or more; each refused 400
   otherwise (the arbiter's `docs/placement.md`, 「A demand's rank」, 「A pool」). Named by neither, the rank is that of
   the supervisor that asked the session's slot, its `askedBy`, or the one a start with no slot names as
@@ -983,26 +979,25 @@ prompt. Beside them its road is checked, and the start may name the rest below:
   the road the run goes out on.
 - **`toolsAllowed`:** the capabilities the record keeps, of those the line and the session's role give it; a
   record keeps them all where the start names none, and the list never widens them.
-- **`continues` and `continuesElse`:** the program's own session the session's turns continue, the
-  `harnessSession` an earlier turn's end named (below), and the words a turn goes out with instead where that
+- **`continues` and `continuesElse`:** the program's own session the session's sends continue, the
+  session an earlier send's end named as `continues` (below), and the words a send goes out with instead where that
   session cannot be resumed; each a text that is not empty, refused 400 otherwise, and `continuesElse` refused
-  400 without `continues`. The named session is resumed while its record stands under the login the turn goes
-  out on, whatever the agent's `sessions` setting and its cache's age; where it does not stand, the turn opens
+  400 without `continues`. The named session is resumed while its record stands under the login the send goes
+  out on, whatever the agent's `sessions` setting and its cache's age; where it does not stand, the send opens
   a new session on the `continuesElse` words, or on its own prompt where the start named none
-  (`docs/sessions.md`, 「A role's session」). A turn's own `resume` word stands over it: where a turn names a
-  session of its own or asks a fresh one, `continues` and the `continuesElse` that answers for it hold the
-  turns that name nothing (below).
+  (`docs/sessions.md`, 「A role's session」). A send's own `resume` word stands over it: where a send names a
+  session of its own or asks a fresh one, `continues` and the `continuesElse` that answers for it hold the sends that name nothing (below).
 - **`continuesPrefix`:** the key of the command the session `continues` names last went out under, a text that is not
-  empty, refused 400 without `continues`: a turn whose own command stands under another key is put back to its
+  empty, refused 400 without `continues`: a send whose own command stands under another key is put back to its
   caller before anything goes in, its prefix having moved under the session (`docs/sessions.md`, 「The handoff a
   job's session leaves」).
 - **`fresh`:** true where a start naming no session opens a new one rather than the one its agent kept, as a job's
-  first turn does; false where it names none, and refused 400 where it is no boolean.
-- **`road`:** the parts of its road the caller resolved for the session's turns — `answerTokens`, `thinking`,
-  `thinkingBudget` and `accounts`, each optional within and nothing else — which each turn then goes out on in
+  first send does; false where it names none, and refused 400 where it is no boolean.
+- **`road`:** the parts of its road the caller resolved for the session's sends — `answerTokens`, `thinking`,
+  `thinkingBudget` and `accounts`, each optional within and nothing else — which each send then goes out on in
   place of what the role's order holds for the session's provider and model; refused 400 otherwise.
 - **`bindSlot`:** false where the slot the start names stays unbound, so its lease outlives the session, as a job's
-  does across its turns; a start naming none binds it.
+  does across its sends; a start naming none binds it.
 - **`composed`:** true where the caller has composed the start itself, as the job pipeline does: no slot and no
   seat is laid on it, the session goes by the agent it names, its provider, model, folder and role are the
   body's own, and `effort`, a text that is not empty, is read with them. Named by the control token's holder
@@ -1013,7 +1008,7 @@ prompt. Beside them its road is checked, and the start may name the rest below:
 a request that matches none of its own routes there as it came, before judging its bearer, and hands back the answer
 as it comes, so the callers call the control port; the pipeline judges the caller as the control port does, and one
 that does not answer is refused 503 `job-pipeline-unanswered`. Agency asks it at `GET /jobs/{jobId}/carried` whether
-it carries a turn of an ended job before closing that job's open run as cut, reading the job as carried where no
+it carries a send of an ended job before closing that job's open run as cut, reading the job as carried where no
 answer comes. With the variable unset or empty, or holding any other value, which the server's log names, no job
 route is answered. The routes that define the pipelines a job runs, `/pipelines`, `/pipelines/{name}` and
 `/pipeline-default`, are among them: their graph format, checks and codes are bmo-pipeline's `docs/api.md`,
@@ -1029,65 +1024,65 @@ bmo-pipeline in the same job, whose checkout then builds against the job's agenc
 「The job's checkouts reach one another」), and runs its tests there:
 `bmo-testbed cargo test -p bmo-pipeline --test main`.
 
-**A role's session's turn goes out on the session's road.** Its provider, model and effort are the session's,
-its folder the session's `cwd`, and its instructions and bundles its role's; a turn's body adds only what is
-the turn's own, every part optional: `name`, the run's name, one agency gives where none is named; `title`,
+**A role's session's send goes out on the session's road.** Its provider, model and effort are the session's,
+its folder the session's `cwd`, and its instructions and bundles its role's; a send's body adds only what is
+the send's own, every part optional: `name`, the run's name, one agency gives where none is named; `title`,
 what a person watching reads over the run, the role's name where none is named; `chat`, the room its run's
 lines stand under, none where it names none; `unit`, the unit it runs under; `resume`, which session it goes
 on — `{ "kind": "auto" }` where it names none, `{ "kind": "fresh" }`, or `{ "kind": "session", "id": … }`
-with an `id` a text that is not empty, refused 400 otherwise. Where the turn's word names a session or asks
-a fresh one, it wins over the start's `continues`: a turn asked `fresh` goes on no session its agent kept and
-leaves no session a later run of that key resumes, whatever the agent's `sessions` setting; a turn naming a
+with an `id` a text that is not empty, refused 400 otherwise. Where the send's word names a session or asks
+a fresh one, it wins over the start's `continues`: a send asked `fresh` goes on no session its agent kept and
+leaves no session a later run of that key resumes, whatever the agent's `sessions` setting; a send naming a
 session goes on that one while its record stands and on a new session of its own words where it does not,
 taking none of the keeps; `auto`, or none, follows the agent's `sessions` as before
-(`docs/sessions.md`, 「A role's session」); `hearsWords`, whether words pushed into the turn reach it, true
+(`docs/sessions.md`, 「A role's session」); `hearsWords`, whether words pushed into the send reach it, true
 where it names none, so every run stands to be spoken to unless its caller says otherwise; `variables`,
 what its program is started with beside its own; and `orderer`, the supervisor the run works for, whose own
 variables its program holds beside the data root's, named by the control token's holder alone and refused 403
-otherwise. A turn's road is its session's: a turn body naming `provider`, `model`, `mapping`, `workKey` or `tier`
+otherwise. A send's road is its session's: a send body naming `provider`, `model`, `mapping`, `workKey` or `tier`
 is refused 400.
 
-Each turn of a role's session that asks nothing of its own goes out in a pane of its own, on the session the
+Each send of a role's session that asks nothing of its own goes out in a pane of its own, on the session the
 role gives it: the one kept
 for the role at the path on the provider and model where the role keeps sessions and it is valid, a new one
-otherwise (`docs/sessions.md`, 「A role's session」). Agency asks nothing of such a session after a turn's
-answer: any further turn, a round among them, is its caller's. A server that starts ends every role's session
+otherwise (`docs/sessions.md`, 「A role's session」). Agency asks nothing of such a session after a send's
+answer: any further send, a round among them, is its caller's. A server that starts ends every role's session
 the process before it left, since a role's session does not outlive the process that started it, except one
-carrying a turn in flight, a job's among them: that turn is picked up from the session's place and the
+carrying a send in flight, a job's among them: that send is picked up from the session's place and the
 session ends with it (`docs/sessions.md`, 「A restart hands the session over」). Before it takes one down it
 writes to its log what it found there — the program the place records, whether that process is alive, and
 what the pane's head was last answered — after closing the liveness rows that process left open and picking
-up the turns it left in flight. A thrown-away session one of those turns still runs on answers its state by
-its id while that turn goes on, and ends with it. The kept session it answered on stays for the next run of
+up the sends it left in flight. A thrown-away session one of those sends still runs on answers its state by
+its id while that send goes on, and ends with it. The kept session it answered on stays for the next run of
 its key.
 
-A turn's context may name `round`, the receiver's name for the round of the room the turn belongs to,
-which the turn's run keeps (「runs」 below).
+A send's context may name `round`, the receiver's name for the round of the room the send belongs to,
+which the send's run keeps (「runs」 below).
 
-**A turn names the files its words hand over.** Its context may name `files`, each a path on this machine its
+**A send names the files its words hand over.** Its context may name `files`, each a path on this machine its
 prompt names, a file of the room a person sent; none where it names none. Where the session's program stands on
 a node of this machine, an account's isolation node, each file the node's link would send along with a program
 that names it is laid on the node at the path the link reads it at, written by the account's own user, and the
 prompt names that path in its place (`docs/account-isolation.md`, 「A room's files on the node」). A file
 that is not there, that may not go or that could not be laid is left as the words name it. On a program of
-this machine, or on a node of another machine, the words go as they are. Words pushed into a working turn name
+this machine, or on a node of another machine, the words go as they are. Words pushed into a working send name
 their files the same way, as `files` beside `words`.
 
-A turn on the chat line ends its system prompt with the base persona: the base layer of the agent's own
-brain, read at the turn's launch (「Calls agency makes」). The turn context's `basePersona` is the fallback,
+A send on the chat line ends its system prompt with the base persona: the base layer of the agent's own
+brain, read at the send's launch (「Calls agency makes」). The send context's `basePersona` is the fallback,
 standing in that place only where the brain gives none (`docs/sessions.md`, 「Document reload」).
 
-A room's session is readable by its id from its start, before its first turn has opened a generation:
+A room's session is readable by its id from its start, before its first send has opened a generation:
 the read answers its supervisor's road and its place, at generation 0,
-and its first turn opens the first generation on that road. A start writes nothing of the session, so the
-list of sessions names a room's once its first turn has opened one. A supervisor's session is readable once
-the supervisor holds one; a supervisor whose provider's program carries its own turns, dsh's, holds no session
-id of its own, its turns going through its resident's inbox, so its session is readable from its start as a
+and its first send opens the first generation on that road. A start writes nothing of the session, so the
+list of sessions names a room's once its first send has opened one. A supervisor's session is readable once
+the supervisor holds one; a supervisor whose provider's program carries its own sends, dsh's, holds no session
+id of its own, its sends going through its resident's inbox, so its session is readable from its start as a
 room's is: its supervisor's road, its resident's context and its `foldRatio`.
 
 A conversation moves its provider and model on the change route, each left as it stands where the body
-names only the other, and starts its next turn on a fresh session where the road keeps one. A hand-over is a
-role's kept session's: where a job's turn last answered on the session, the session is asked for its handoff
+names only the other, and starts its next send on a fresh session where the road keeps one. A hand-over is a
+role's kept session's: where a job's send last answered on the session, the session is asked for its handoff
 first, noted on the job's item (「assignments and jobs」), and where the job pipeline registered by address does not
 answer that ask, the hand-over is refused 503 `job-pipeline-unanswered` with the session kept; it then closes the
 session kept for the role at that path on that provider and model and drops its record, and the holder the body
@@ -1096,178 +1091,162 @@ and its row is where that road is changed. `holder` and `prefixChangeReason` are
 it is listed or read.
 
 A supervisor's and a room's session carry `handoffLost`, true from the moment agency opened the session or its
-generation in place of one whose handoff was not had — the receiver's ask failed, or a room's handoff turn
-failed or wrote no note — until a turn of that session begun after it has answered, false otherwise. The receiver opens
-that first turn on what it keeps of the session's answers (`docs/sessions.md`, 「A restart hands the session
+generation in place of one whose handoff was not had — the receiver's ask failed, or a room's handoff send
+failed or wrote no note — until a send of that session begun after it has answered, false otherwise. The receiver opens
+that first send on what it keeps of the session's answers (`docs/sessions.md`, 「A restart hands the session
 over」).
 
 A session's state carries `foldRatio`: the share of its model's window its context may fill before the
-session is folded once the turn that crossed it is over, the compaction threshold of its supervisor or its
+session is folded once the send that crossed it is over, the compaction threshold of its supervisor or its
 role, read afresh with each read, so a change on the console reaches the next read of every session. A room's
-and a supervisor's session carry `context` beside it, the context their last turn left — `carried`, its
-tokens, and `window`, the model's window — or null where no turn has ended on it since agency's process
-started or since it last folded or ended; on a resident program that carries its own turns it is read off the
+and a supervisor's session carry `context` beside it, the context their last send left — `carried`, its
+tokens, and `window`, the model's window — or null where no send has ended on it since agency's process
+started or since it last folded or ended; on a resident program that carries its own sends it is read off the
 program's record (`docs/sessions.md`, 「Session compaction」). Beside it stands `foldsItself`: true for a
 room's or a supervisor's session on such a program, which compacts itself at the session's `foldRatio` and
 takes no fold call, and false for every other session. It carries `supervisor` or `role` beside them, the row
 the session runs for, so a consumer whose settings are kept per supervisor matches the session by it. It carries
-`turnGoing`, the `turnId` of the turn the session carries now and the `run` it goes out as, or null while it
-carries none; a caller outside agency's process reads there what words may be pushed into. A listing does not
+`runGoing`, the `run` the session carries now, or null while it carries none; a caller outside agency's process reads there what words may be pushed into. A listing does not
 say it.
 
-A turn sent is carried to its end whether or not its sender still waits on the send: a sender that lets
-go of the request, or goes down while the turn works, leaves the turn running, and the turn ends as it
-would have, its run closed and its end published as `turn.ended`. Agency's own restart is no end of a
-turn either: a turn whose program keeps its record in its place is picked up by the server that starts
-next, and its end is published as `turn.ended` under the same `turnId`, a job's turn ending its job; a
-turn no record names ends failed (`docs/sessions.md`, 「A restart hands the session over」). The progress
-read answers a turn picked up after a restart under its `turnId` as it answered it before.
+A send is carried to its end whether or not its sender still waits on the send: a sender that lets
+go of the request, or goes down while the send works, leaves the send running, and the send ends as it
+would have, its run closed and its end published as `session.changed`. Agency's own restart is no end of a send either: a send whose program keeps its record in its place is picked up by the server that starts
+next, and its end is published as `session.changed` under the same `run`, a job's send ending its job; a send no record names ends failed (`docs/sessions.md`, 「A restart hands the session over」). The output
+read answers a send picked up after a restart under its `run` as it answered it before.
 
-**A turn is re-attached to by its caller's key.** A send may name `key`, a text that is not empty and that
-its caller does not give to another turn of the session; anything else is refused 400. The key is kept with
-the turn while it goes and with its end once it has ended, and `turn.ended` carries it as `key`:
+**A send's body is `SendAsk`.** `POST /sessions/{sessionId}/messages` takes `prompt`, required, and every other part optional: `key`, the caller's key for a re-attachment below; its context parts — `room`, the room it answers (`chatId`, with `text` and `mark` where it carries them); `round`, the receiver's name for the round of the room the send belongs to; `via`, the road it answers on where it is not the room's own; `basePersona`; `answers`, the messages it answers; `began`, the moment it took its words; `files`, the paths of the room's files the prompt names; `job` and `item`, the job and item a worker's send is of; and, for a role's session's send, the parts it names of its own: `name`, `title`, `chat`, `unit`, `user`, `resume`, `hearsWords`, `variables` and `orderer`. It answers 201 with the send's `SendEnd`, and is refused 400 `bad-request` where the prompt is not text or a part does not read, 404 `unknown-session` where the id names no session, 409 `session-busy` where the session is in a run and takes no other send until it ends, and 503 `stopping` with `key` and `Retry-After` where the server drains. A repeat of a keyed send is answered `201` with its kept end as below.
 
-- **A repeat of the send with the same key on the same session** sends nothing: it attaches to the turn
+**A send is re-attached to by its caller's key.** A send may name `key`, a text that is not empty and that
+its caller does not give to another send of the session; anything else is refused 400. The key is kept with
+the send while it goes and with its end once it has ended:
+
+- **A repeat of the send with the same key on the same session** sends nothing: it attaches to the send
   standing under the key, the one this server sent or the one it picked up at its start, and is answered
-  with that turn's end as the first send would have been, its `prompt` and `context` the repeat's own.
-- **A repeat after the turn has ended** is answered at once with its end, as kept: its `id`, `state`,
-  `delivery`, `outcome`, `ending`, `reason`, `answer`, `answers`, `harnessSession` and `end`, `text` holding
-  the answer. An end is kept for
-  `kept_seconds` in `policy/turn-keys.toml`; a repeat after that, or one naming a key no turn of the
-  session stood under, is a send of a new turn.
-- **A send refused before its turn began** — the session in a turn, unknown, or the turn's body refused —
+  with that send's end as the first send would have been.
+- **A repeat after the send has ended** is answered at once with its end, as kept: its `delivery`, `run`,
+  `outcome`, `ending`, `answer`, `answers`, `reason`, `engineError`, `went_out`, `reply`, `failure`, `spans`,
+  `compacted` and `continues`, with `prefix` and `refused` where they stood. An end is kept for
+  `kept_seconds` in `policy/send-keys.toml`; a repeat after that, or one naming a key no send of the
+  session stood under, is a new send.
+- **A send refused before it began** — the session in a run, unknown, or the send's body refused —
   keeps nothing under its key, and a repeat is asked as a new send.
-- **A send that names no key** is carried as before: its caller follows it by the `turnId` on
-  `turn.created` and `turn.ended`.
+- **A send that names no key** is carried as before: its caller follows it by its answer and by the `run` on
+  `session.changed`.
 - **A send cut by the server's drain** is answered `503` `stopping` with `key`, the key it named, and
-  `Retry-After`: the turn goes on in its program and is kept in flight, and the caller sends again with
+  `Retry-After`: the send goes on in its program and is kept in flight, and the caller sends again with
   the same key once the server stands.
 
-A turn is named from its start: `turn.created` carries its `turnId`, and the send answers with that same
-id once the turn ends. The send's answer carries `harnessSession` beside it: the program's own session the turn
-answered on, where its road reads one, and null otherwise; a repeat of a keyed send answers it as kept. It also
-carries the whole end as `end`, in the shape `turn.ended` carries it with the command's `prefix` added, which
-the event never carries; a repeat of a keyed send answers that as kept too. A keyed turn refused after it began
-is answered with its failed end, and `end` names the fault's code as `refused`. The progress read answers the turn named, on every scope that carries turns, with
-its `id`, `sessionId`, `prompt`, `context`, `state` (`running` or `ended`), `delivery`, `outcome`,
-`answer`, `text`, the last holding every text block the turn has written so far, and `waiting`. The
-progress read answers the turn named while it runs, and the session's last turn once it has ended; the
-interrupt and the words pushed into a turn act on the turn going now. Each answers `unknown-turn` where the session
-carries no turn of that id.
+A send is named from its start: `session.changed` carries its `run`, and the send answers with that same
+run once the send ends. The send's answer is a `SendEnd`, as `session.changed` carries it, with the command's
+`prefix` added, which the event never carries; a repeat of a keyed send answers that as kept too. A keyed send
+refused after it began is answered with its failed end, and `refused` names the fault's code.
 
-**The interrupt of a job still at work ends no session.** The turn of a job not ended and with no stop marked
-on it is cut in a stop's place: a working turn is cut and read on, a resting one is told and goes on waiting, and
-the answer below then reads a turn still going as `202` (`docs/agent-control.md`, 「An interrupt ends no job's
+The output read, `GET /sessions/{sessionId}/output`, answers `RunOutput`: `run`, the run the session carries now
+or carried last; `running`, true while it goes; `text`, every text block it has written so far; and `waiting`,
+what it waits for while nothing holds it back but that wait, or null. The interrupt and the words pushed into a
+send act on the run going now; each answers `unknown-session` where the id names no session or no run it carries,
+`no-run` where no run goes in the session and `run-ended` where the run the session carried has ended.
+
+**The interrupt of a job still at work ends no session.** The send of a job not ended and with no stop marked
+on it is cut in a stop's place: a working send is cut and read on, a resting one is told and goes on waiting, and
+the answer below then reads a send still going as `202` (`docs/agent-control.md`, 「An interrupt ends no job's
 session」).
 
-**The interrupt says whether the turn has ended.** Any other turn gets a stop over its run, which the turn reads
+**The interrupt says whether the send has ended.** Any other send gets a stop over its run, which the send reads
 wherever it stands — waiting for its card or its node, in its program, or after its program's end while the
-reading of its price is waited on — and waits for the turn to end, up to
-the interrupt's bound (`policy/run-stop.toml`). A turn that has ended within it is answered `200` with `state`
-`interrupted` and `outcome` `stopped`; one still going is answered `202` with `state` `running`, `outcome` null
-and what it waits for in `waiting`: the stop still stands over it, and its end comes as `turn.ended`. So no
-answer says stopped of a turn that goes on. A session's turn that has ended keeps what it wrote until the session's next
-turn begins.
+reading of its price is waited on — and waits for the send to end, up to
+the interrupt's bound (`policy/run-stop.toml`). The answer is `RunInterrupted`: `run`, the run; `sessionId`; `state`,
+`interrupted` where it ended and `running` where it still goes; `waiting`, what it waits for while it still goes;
+`outcome`, `stopped` where it ended and null otherwise; and `ending`, that word where it ended and null otherwise. A
+send that has ended within it is answered `200` with `state` `interrupted` and `outcome` `stopped`; one still going
+is answered `202` with `state` `running`, `outcome` null and what it waits for in `waiting`: the stop still stands
+over it, and its end comes as `session.changed`. So no answer says stopped of a send that goes on. It is refused
+404 `unknown-session` where the id names no session or no run it carries, 409 `no-run` where no run goes in the
+session and 410 `run-ended` where the run the session carried has ended. A session's send that has ended keeps
+what it wrote until the session's next send begins.
 
-**Words said to a run.** `POST /sessions/{sessionId}/words` hands a paragraph, and any files with it, to a
-role's run by its session's id (`docs/agent-control.md`, 「Words that arrive while a turn is working」). Its
-body is `WordsAsk`: `words` (`text` accepted as its older name), `by`, and `files`, each `name`, `type` and
-`data`, the bytes base64-encoded; the files are written where the run's program can read them and named
-before the words as said. The answer is `WordsSent`: `said` — `delivered`, `waiting`, `kept`, `refused` or
-`started` — with the `sessionId`, `run` and `turnId` it went into or takes, `jobId` where the run is a job's,
-and `reason`, why it did not go in, where it did not.
+**Words pushed into a working run.** `POST /sessions/{sessionId}/words` offers words, and any files with
+them, to the send the session is working now (`docs/agent-control.md`, 「Words that arrive while a send is
+working」). Its body is `SendWords`: `words` and `files`, each a path on this machine its words name, laid on
+the node the session's program stands on as a send's files are. The answer is `WordsTaken`: `words` and `said` —
+`delivered`, where the working send took them; `waiting`, where its program stands on a person's answer; or
+`refused`, where it takes no words mid-send. It is refused 404 `unknown-session` where the id names no
+session, 409 `no-run` where no run goes in the session, and 410 `run-ended` where the run the session
+carried has ended.
 
-- **A session a job's turn ran in addresses the job** for as long as the job is `starting`, `running` or
-  `reviewing`: the `sessionId` the job answers, and any session an earlier turn of the same job ran in, whether
-  this process started that session or picked its turn up across a restart. Its words take the job's road
-  (「assignments and jobs」, 「Words and notes for a running job」): never refused as ended while the job runs,
-  and answered 410 `run-ended` only once the job has ended.
-- **Who may say:** the owner, `by` naming `owner` or nothing, and the supervisor that asked for the run, the
-  `askedBy` of the slot it runs on; for a job, the supervisor that ordered its item, whoever launched the job —
-  a launch the ordered take carried out names its seat as the job's holder, and the seat ordered nothing
-  (`docs/agent-control.md`, 「An item's change is told to its orderer」). A job whose item names no orderer stands
-  as its holder. A run started with no slot is its caller's, whose turns that caller composes whole, so the owner
-  alone may say words to it, whatever supervisor its start names as `askedBy`.
-  Any other name is refused 403 `not-the-sender`; the control port's own bearer is what stands behind a name.
-- **A run's session is a role's, never a supervisor's or a room's:** any other scope's session is refused 422
-  `not-a-run`. A room's words go by the room's own push (`POST /sessions/{sessionId}/turns/{turnId}/inputs`).
-- **The words are offered to the turn the run carries now,** and taken only where its provider declares it
-  takes words mid-turn (`docs/agent-control.md`, 「Words that arrive while a turn is working」). A job's turn
-  takes them while it works and while it rests on background work of its own round that still goes. A look
-  that cannot put them in answers at once — `waiting` where the turn stands on a person's answer, `kept` where
-  it does not — with when they will be taken; `reason` carries that line. For a run that is no job's, a turn
-  that ends before it took them answers them refused, and agency keeps nothing: they belong to whoever said
-  them, which may say them again as a turn.
-- **A run that is no job's, on a provider that takes no words mid-turn,** answers them refused, with `reason`
-  naming the provider; they are not kept for a later turn, since a run's next turn is its caller's to send.
-- **A session that is no job's and stands with no turn working** answers 409 `no-turn`; **one whose run has
-  ended** answers 410 `run-ended`; **an id no run stands on** answers 404 `unknown-session`.
+- **The words are offered to the run the session carries now,** and taken only where its provider declares it
+  takes words mid-send (`docs/agent-control.md`, 「Words that arrive while a send is working」). A job's run
+  takes them while it works and while it rests on background work of its own round that still goes. A provider
+  that takes no words mid-send, or a program that holds its pane on a person, answers them `refused` or
+  `waiting`; agency keeps nothing, and they belong to whoever said them.
 - **The run's record says what was sent and what became of it:** a `prompt` line named `word` under the
   run, and a `note` line under it saying what became of them. A job's report ends with the same words, read
-  off its run's log, so what a job was told mid-turn stands beside its answer (`docs/run-records.md`, 「The
+  off its run's log, so what a job was told mid-send stands beside its answer (`docs/run-records.md`, 「The
   run ledger」); each word is told in the first report after it was said, and in no later one.
+- **Words said to a job or a repository's worker** go by their own roads, `POST /jobs/{jobId}/words` and
+  `POST /repositories/{repositoryName}/words` (「assignments and jobs」, 「repositories, prefix-checks and
+  room-holdings」), which take `WordsAsk` and answer `WordsSent` with who may say checked.
 
-**A running turn says what it waits for.** `waiting` is null while nothing holds the turn back, and while
-the turn waits before its program is put to work it names the wait, typed: `for`, what it waits for —
+**A running send says what it waits for.** `waiting` is null while nothing holds the send back, and while
+the run waits before its program is put to work it names the wait, typed: `for`, what it waits for —
 `card`, a card the arbiter's master has not yet granted the run on a registration naming a card service
 (`docs/own-llm.md`, 「An engine the arbiter stands」), or `node-program`, a program on a node that has stood
-past its notice without taking the turn, or whose node's far end could not listen on a port the program reaches
+past its notice without taking the send, or whose node's far end could not listen on a port the program reaches
 home through (`docs/work-nodes.md`, 「When a node drops」), or `node-link`, a person's node whose link is not
-heard, on which a turn of its account waits before it starts (`docs/person-nodes.md`, 「Which node is a
+heard, on which a send of its account waits before it starts (`docs/person-nodes.md`, 「Which node is a
 person's」), or `server-concurrency`, a seat on the model server, whose registration already runs as many
-requests at once as it serves, so the gateway holds the turn's request in its line until one ends
+requests at once as it serves, so the gateway holds the send's request in its line until one ends
 (`docs/own-llm.md`, 「The gateway」); this one is shown while the program is already at work, looked at on the
 engine wait's clock and let go once the request is let in —, `service`, the card
 service, the node or the registration, `reason`, why it waits as it stands now — the master's reason, the master unreached, the
-gateway taking the granted card's entry into its table, or the program on the node not yet taking the turn, or the port its far end could not listen on, or the node's link not heard —,
+gateway taking the granted card's entry into its table, or the program on the node not yet taking the send, or the port its far end could not listen on, or the node's link not heard —,
 and `since`, the moment in epoch milliseconds the wait began. A `node-program` wait the bound overtakes ends
-the turn `unsubmitted`, its `reason` saying how long the program stood on which node, or which port its far end
-could not listen on; a `node-link` wait its bound overtakes ends the turn failed, its `reason` naming the node
+the send `unsubmitted`, its `reason` saying how long the program stood on which node, or which port its far end
+could not listen on; a `node-link` wait its bound overtakes ends the send failed, its `reason` naming the node
 and how long its link went unheard, and a stop standing over its run ends it `stopped`. The wait is
-published as `turn.changed` — `session`, `turnId`, `run` and `waiting` — as it begins, each time its reason
-changes, and once more with `waiting` null as it clears, on the grant or on the wait's end, so a consumer
-shows it on the room's working line from the event or from the read and never from the run's log. A turn
+published as `session.changed` — `session`, `run`, `at` and `waiting` — as it begins, each time its reason
+changes, and once more with `waiting` left out as it clears, on the grant or on the wait's end, so a consumer
+shows it on the room's working line from the event or from the read and never from the run's log. A send
 that ended waits for nothing.
 
-A turn's end — the send's answer and `turn.ended` alike — carries `ending` beside `outcome`: the word the
-turn's wait ended on, typed, and `reason`, why a turn with no answer has none, or null. A turn put into a
-program's pane ends `answered`, `silent` (back at rest, its record closing the turn with no answer),
-`errored` (the program's own error in the answer's place, or the failed request its program reported through its failure hook), `card-taken` (a demand of a better rank took the card of the demand the turn stood on, so the turn was stopped; what it wrote is unfinished and `reason` names who took it), `vanished` (herdr says its pane is gone),
-`program-lost` (the program's process is gone and its record never closed the turn), `silent-peer` (no
-program can be named for the turn, the pane shows none, and nothing the program writes moved between two
+A send's end — the send's answer and `session.changed` alike — carries `ending` beside `outcome`: the word the send's wait ended on, typed, and `reason`, why a send with no answer has none, or null. A send put into a
+program's pane ends `answered`, `silent` (back at rest, its record closing the send with no answer),
+`errored` (the program's own error in the answer's place, or the failed request its program reported through its failure hook), `card-taken` (a demand of a better rank took the card of the demand the send stood on, so the send was stopped; what it wrote is unfinished and `reason` names who took it), `vanished` (herdr says its pane is gone),
+`program-lost` (the program's process is gone and its record never closed the send), `silent-peer` (no
+program can be named for the send, the pane shows none, and nothing the program writes moved between two
 looks), `blocked`, `untrusted`, `unsubmitted`, `overran` or `stopped`
-(`docs/agent-control.md`, 「Telling that a turn's program is gone」); a turn that went out on a road with no
-such pane ends `answered`, `blocked`, `stopped` or `failed`, and a worker's turn put back before anything
-went in `reprepared`. A job's turn that agency's restart let go for the job to be launched again ends `let-go`
+(`docs/agent-control.md`, 「Telling that a send's program is gone」); a send that went out on a road with no
+such pane ends `answered`, `blocked`, `stopped` or `failed`, and a worker's send put back before anything
+went in `reprepared`. A job's send that agency's restart let go for the job to be launched again ends `let-go`
 for a send repeated under its key, its `continues` the session its program worked in, or null where no
-program took it. No turn whose program cannot answer is left waiting: each of these is an observed
-event, and none is a clock's. A role's session's turn cut because the slot its session is bound to was given
+program took it. No send whose program cannot answer is left waiting: each of these is an observed
+event, and none is a clock's. A role's session's send cut because the slot its session is bound to was given
 back — by its holder's finish or its owner's release (「slots, reservations and places」) — ends `stopped`
 with the reason `released`.
 
-A turn's end carries `answers` beside `answer`: the answer of each turn of its program the round spanned, in
-order, each `text`, that turn's last response, and `opened`, what opened that turn — `handed` for words handed
-over, the round's own prompt or words pushed into it, and `program` for a turn the program opened on its own, a
+A send's end carries `answers` beside `answer`: the answer of each send of its program the round spanned, in
+order, each `text`, that send's last response, and `opened`, what opened that send — `handed` for words handed
+over, the round's own prompt or words pushed into it, and `program` for a send the program opened on its own, a
 background task's notice. `answer` is the round's answer built from them (`docs/agent-control.md`, 「The round's
-answer」); agency judges none of them, and a consumer that weighs what a later turn answered against an earlier
-one reads them here. A turn whose road reads no such turns carries `answers` empty, and `answer` alone stands. A
-turn on a line that carries its background apart, the chat line, spans no turn the program opened on its own, so
+answer」); agency judges none of them, and a consumer that weighs what a later send answered against an earlier
+one reads them here. A send whose road reads no such sends carries `answers` empty, and `answer` alone stands. A send on a line that carries its background apart, the chat line, spans no send the program opened on its own, so
 its `answers` hold no `program` entry (`docs/agent-control.md`, 「Background work on a line that carries it
 apart」).
 
-A turn's end carries `compacted`, true where the program compacted its session while the turn ran, as its own
+A send's end carries `compacted`, true where the program compacted its session while the send ran, as its own
 record marks it: what the session was handed before then stands in it as a summary alone, so a consumer that
-keeps what it handed a session lets go of that record, as after a fold, rather than recording the turn's own as
+keeps what it handed a session lets go of that record, as after a fold, rather than recording the send's own as
 held (`docs/sessions.md`, 「Session compaction」). A road whose record marks no compaction carries it false.
 
 Every route that takes a body names the request type it reads, holding only the fields that route reads;
 `docs/openapi.json` names that type, and no route's request is a response type reused.
 
-### turn-contexts
+### typed-line-contexts
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/turn-contexts` | The context the submit hook would add to a typed line. |
+| POST | `/typed-line-contexts` | The context the submit hook would add to a typed line. |
 
 ### runs
 
@@ -1279,19 +1258,17 @@ Every route that takes a body names the request type it reads, holding only the 
 | PATCH | `/runs/{runId}` | Close a run, or stop it, or attach the message its answer went out as. |
 
 A run is a row of the ledger (`docs/run-records.md`, 「The run ledger」): a unit the job unit opens and
-closes, a job's turn, which agency's job runner opens and closes, and a chat turn's run and a role session's
-turn's run, which agency opens as the turn starts and closes as it ends. Each
-answers `title`, what the run was asked to do: a role session's turn's title, or the title the body opening
-it named, else null; `roomId`, the room it ran for; `round`, the round the receiver named in the turn's context; and
-`messageId`, the message its answer went out as once the receiver attaches it, the latest message the
-turn answers until then, or null where the turn named neither; and `stage`, the 1-upward stage of the item's
-work order a job turn's run works (`docs/run-records.md`, 「The run ledger」), null on every other kind of run
-and on a job's turn opened before the stage stood kept. A chat turn's, a role session's turn's and a
-job turn's run answer
-what the turn spent once it is closed: `usage`, its `inputTokens`, `outputTokens`, `cacheReadTokens` and
+closes, a job's send, which agency's job runner opens and closes, and a chat send's run and a role session's send's run, which agency opens as the send starts and closes as it ends. Each
+answers `title`, what the run was asked to do: a role session's send's title, or the title the body opening
+it named, else null; `roomId`, the room it ran for; `round`, the round the receiver named in the send's context; and
+`messageId`, the message its answer went out as once the receiver attaches it, the latest message the send answers until then, or null where the send named neither; and `stage`, the 1-upward stage of the item's
+work order a job send's run works (`docs/run-records.md`, 「The run ledger」), null on every other kind of run
+and on a job's send opened before the stage stood kept. A chat send's, a role session's send's and a
+job send's run answer
+what the send spent once it is closed: `usage`, its `inputTokens`, `outputTokens`, `cacheReadTokens` and
 `cacheWriteTokens` summed over the models that answered, each null where no model reported that kind, and
 `spentTokens`, the kinds reported together; both are null on a run whose road reported no figures, and on an
-open run. A kind no model reported is never answered as 0. Every turn of a round, each question,
+open run. A kind no model reported is never answered as 0. Every send of a round, each question,
 item and check of the draft process among them, is a run of its own under the round.
 
 The list answers the newest runs first, `limit` of them (50 where it names none, at most 500), and pages
@@ -1313,17 +1290,17 @@ lines held within its span as it closed; an open run's `counts` is empty.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/background-work` | The background work every supervisor's program still runs after the turn that launched it, oldest first; by room. |
+| GET | `/background-work` | The background work every supervisor's program still runs after the send that launched it, oldest first; by room. |
 | POST | `/background-work/{task}/stop` | Stop one task still running, and with it whatever its stop cannot leave running. |
 | GET | `/background-work/{task}/output` | What one task has written: its last lines, or the whole of it within a bound. |
 
 A supervisor's background work is a shell command or a subagent its program put in its own background and that
-outlived the turn that launched it (`docs/agent-control.md`, 「Background work on a line that carries it apart」).
+outlived the send that launched it (`docs/agent-control.md`, 「Background work on a line that carries it apart」).
 Each answers `task`, the program's id for it; `kind`, `shell` or `subagent`, or whatever else the program names
 it; `description`, what it was launched as; `command`, a shell's command, else null; `roomId`, the room the
-launching turn was in, null for work launched in no room; `agentName`, the supervisor whose program runs it, or
+launching send was in, null for work launched in no room; `agentName`, the supervisor whose program runs it, or
 null; `runName`, the run whose program launched it, which is how a consumer ties a task to the job of its own
-that rests on it; `launchedAt`, the moment its launch was written down, which is the stop of the turn that
+that rests on it; `launchedAt`, the moment its launch was written down, which is the stop of the send that
 launched it; and `status`, `running` on the list. The list holds the work still running and nothing that ended,
 was stopped, was lost with its program or was dropped by it, and nothing the background watch already settled;
 it narrows by `roomId`, and a value that does not read as a whole number is refused 400. It is read from every
@@ -1333,7 +1310,7 @@ submit, or work it dropped — leaves the list on the watch's look that settles 
 tasks of its own answers the same tasks, beside their moments and what their logs came to, under its own
 `jobWaiting` (「assignments and jobs」).
 
-`POST /background-work/{task}/stop` stops one task the list answers, in any room, outside any turn
+`POST /background-work/{task}/stop` stops one task the list answers, in any room, outside any send
 (`docs/agent-control.md`, 「Background work on a line that carries it apart」); a task the list does not answer is
 404 `not-found`. Its body is a JSON object, `{}` at the least, whose `reason`, a string, is optional and written to
 the server's log. A shell on a place standing on this machine is written down as stopped in its place's background
@@ -1341,14 +1318,14 @@ record and its own processes are ended, the program and its other work left stan
 subagent, a kind the program names otherwise, or any task on a place standing on a node — is reached only by
 ending the place's program, which ends every task of that place with it: every task of the place still running
 is written down as stopped first, the program is ended, and every process of its tree still standing after it is
-ended; the program's loop stands it again on the same session. While agency carries a turn in that agent's
-program — a room turn it marked, or a run of its own the place names still open — such a stop is refused 409
-`turn-working`, so no round is cut; a shell's stop is never refused for it. Every ending is a polite end and a
+ended; the program's loop stands it again on the same session. While agency carries a send in that agent's
+program — a room send it marked, or a run of its own the place names still open — such a stop is refused 409
+`run-working`, so no round is cut; a shell's stop is never refused for it. Every ending is a polite end and a
 kill past `stop_grace_ms`, within `stop_bound_seconds` (`policy/background-work.toml`). The answer is 200 with
 `ended`, every task the stop took, each as the list answers one under the status `stopped`, so a screen can say
 what went with it; `programEnded`, whether the place's program was ended; and `left`, the process ids still
 standing once the bound passed, empty where every process went. Each task taken is told to its room once as
-stopped, as a turn's stop tells it.
+stopped, as a send's stop tells it.
 
 `GET /background-work/{task}/output` reads what any task a background record launched has written, running or
 ended, by its id; 404 `not-found` for an id no record launched. A shell's output is the text of the output file the
@@ -1396,7 +1373,7 @@ that run's `roomId`, `round` and `messageId`, null where it holds none.
 
 A run's tool calls are its `tool` lines, each naming the tool and carrying a `ref`, and the `tool-result`
 line with the same `ref` saying how the call ended in its `state`, `succeeded` or `failed`. A run on a
-road whose program carries its own turns has them too, read off that program's record: there a call's
+road whose program carries its own sends has them too, read off that program's record: there a call's
 line carries no arguments and its result's text says how long the call ran (`docs/run-records.md`,
 「Agent log」).
 
@@ -1404,7 +1381,7 @@ A line's `metadata` is the JSON object the writer kept beside it, null where it 
 an assistant message of a Claude Code program's record carries `request` there, the message's `id` and the
 `usage` the provider stated for that request — `input_tokens`, `output_tokens`, `cache_read_input_tokens`
 and `cache_creation_input_tokens`, each where the record states it — so a reader of the run as it goes
-counts each request once by its `id` and needs no end of the turn for its figures. A job's lines
+counts each request once by its `id` and needs no end of the send for its figures. A job's lines
 keep the metadata their writer filed, and a pane program's shell call carries Claude Code's
 `toolUseResult.bashEditDiff` there, with the files, their hunks, the count of files whose hunks were left
 out and the paths the call changed. A `note` the call clock wrote about a job's tool call carries
@@ -1446,12 +1423,12 @@ it takes back the cancellations standing over them, naming them in `dropped`.
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/asides` | Offer words to a run's working turn. |
+| POST | `/asides` | Offer words to a run's working send. |
 
 It reads what only agency's server process holds, for a caller outside it.
 
-- **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working turn and
-  answers once a look of that turn says what became of them: `said` is `delivered`, `waiting` where the turn
+- **`POST /asides`** takes `run` and `words`, offers the words to the door of the run's working send and
+  answers once a look of that send says what became of them: `said` is `delivered`, `waiting` where the send
   stands on a person's answer, or `refused`. A run with no door listening is answered 409 `not-listening`.
 
 ### supply choices
@@ -1460,24 +1437,24 @@ It reads what only agency's server process holds, for a caller outside it.
 |---|---|---|
 | PUT | `/supply-choices/{agentName}` | Keep the supply a run was chosen. |
 
-A run's launch reads the source its turn was chosen from this server's memory. A job pipeline in a process of its
-own tells each choice here before the turn goes out, under the job's checkout and under `job:<id>`: the body is
+A run's launch reads the source its send was chosen from this server's memory. A job pipeline in a process of its
+own tells each choice here before the send goes out, under the job's checkout and under `job:<id>`: the body is
 the choice whole, `source.kind` being `deployment`, `personal`, `owned` or `organisation` with its `unit` and
 `reservation`. It is answered 204.
 
-### turn waits
+### run waits
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/turn-waits` | What each run's turn waits on. |
+| GET | `/run-waits` | What each run waits on. |
 
-The watches that read a turn keep what it waits on in agency's server process, and a caller outside it reads it
+The watches that read a send keep what it waits on in agency's server process, and a caller outside it reads it
 here, every run something waits for in one answer. An item of `items` names its `run`; `holding`, `work` where
-its program rests on its own background work, `command` where its turn waits on shell commands alone, else null,
+its program rests on its own background work, `command` where its run waits on shell commands alone, else null,
 beside `parked` and `inCommand` for each of the two; `restingSince`, when the present rest began; `answer`, the
-question of its own the turn was last seen waiting on and from when; `rests`, the shell commands it rests on;
-`logs`, what was last read of each of those commands' logs, by task; and `commandTurn`, the commands its turn
-stands in and when the oldest was made.
+question of its own the send was last seen waiting on and from when; `rests`, the shell commands it rests on;
+`logs`, what was last read of each of those commands' logs, by task; and `commandRun`, the shell commands its
+send stands in, `since` when the oldest of them was made and `commands`, each `command`, `description` and `at`.
 
 ### tool calls
 
@@ -1486,12 +1463,12 @@ stands in and when the oldest was made.
 | POST | `/tool-calls` | Call one tool under a worker session of a job's run. |
 
 A job pipeline in a process of its own holds no issuer token of the tool host, and a tool its graph names is to reach
-no further than a turn of the same job would. Only the deployment's own callers ask it: a run's session token is
+no further than a send of the same job would. Only the deployment's own callers ask it: a run's session token is
 refused.
 
 - **`POST /tool-calls`** takes `agent`, `role`, `checkout`, `run`, `namespace`, `name` and `input`, the tool's own
-  arguments as an object. It issues a session for the `worker` line, as the run's turn would hold, with the role's
-  bundles and `agent`, `role` and `run` named as the turn's own variables, calls the tool under that token and takes
+  arguments as an object. It issues a session for the `worker` line, as the run's send would hold, with the role's
+  bundles and `agent`, `role` and `run` named as the send's own variables, calls the tool under that token and takes
   the session back before it answers, whether the call went through or not. It answers the tool host's call whole:
   `namespace`, `name`, `result`, which is the tool's MCP result as it wrote it, `isError` among it, and `spentMs`.
 - A field left out or empty is answered 400. A line that grants the role no tool is 409 `no-tools`. A call the
@@ -1510,7 +1487,7 @@ refused.
 | Method | Path | Does |
 |---|---|---|
 | GET | `/stop-marks/{jobId}` | Why a job is to stop, if it is. |
-| PUT | `/stop-marks/{jobId}` | Mark a job to stop: its turn's end writes it `stopped` with the mark's reason, and it goes out on no further road. |
+| PUT | `/stop-marks/{jobId}` | Mark a job to stop: its send's end writes it `stopped` with the mark's reason, and it goes out on no further road. |
 | DELETE | `/stop-marks/{jobId}` | Clear a job's stop mark. |
 
 ### slots, reservations and places
@@ -1568,7 +1545,7 @@ provider has no quota, or null; `endedBy`, who gave it back — `holder`, `owner
 it stands; and `session`, the role session it is bound to or continues, or null. A request is asked for
 admission by a `PATCH` naming no `bound` or `finished` state, which answers `request`, `state`, `endedBy` and
 `outcome`: `request` is the request, `active`, where it is let in now or was already, and null otherwise;
-`state` is the request's state now, so `waiting` and `reserved` say its turn has not come or a reservation lets
+`state` is the request's state now, so `waiting` and `reserved` say its send has not come or a reservation lets
 it in rather than its token, and `released` or `cancelled` say it was given back, by `endedBy` and with
 `outcome`, the words it was given back with; a caller asks again only while it is `waiting`. A request's
 admissions are its owner asking: the
@@ -1581,7 +1558,7 @@ whether or not it was bound before; a later binding naming another child leaves 
 keeps the child as the run's name until the next start on the slot. A request is
 given back with `{ "state": "finished", "outcome": … }`, and cancelled, where it never ran, with `{ "state":
 "finished", "cancel": true, "outcome": … }`; either answers `{ "held": <bool>, "stoodDown": <bool>, "note":
-<text or null> }`. A request given back while bound to a role session ends that session, a turn running in it
+<text or null> }`. A request given back while bound to a role session ends that session, a send running in it
 cut first and the answer given once the session has ended (`docs/role-slots.md`, 「The line」).
 
 A slot on a registration naming a card service asks its demand once the line lets it in (`docs/own-llm.md`,
@@ -1591,7 +1568,7 @@ null until the card is granted, the caller asking again, with no clock of agency
 `cardRank` and `cardPool`, as a session's start names them, the demand a slot asks of its own; `demandId`, a granted demand of the caller's own the slot stands on, refused 400 `demand-gone` where the
 master no longer holds it; or `within`, the asking run's granted demand the slot's own is asked within. A
 demand the slot asked is given back as the slot is finished, or on the line's next minute whatever ended its
-lease. A job's slot, of source `job`, asks none: each of the job's turns holds its own.
+lease. A job's slot, of source `job`, asks none: each of the job's sends holds its own.
 
 A slot request may carry `title`, one line naming the work it is asked for, and `askedBy`, the supervisor
 that asked for it, each kept as given; a `PATCH` binding it may name the run its child is. Each is null where
@@ -1603,22 +1580,22 @@ or null for the deployment's own (`docs/role-slots.md`, 「Accounts」).
 `since` in epoch milliseconds; `agent`, the agent of the role it was let in on (`docs/role-agents.md`), or null
 where none is named; `place`, the place of that agent, or null where none is named or it is of no place;
 `session`, the role session it is bound to, or null; `runName`, the run a binding named where one did since the
-slot's last start, else for a slot bound to a role session the run name of that session's running turn, null
-while no turn runs, and for any other slot the child it is bound to, null until bound; `jobId`, the job whose run
+slot's last start, else for a slot bound to a role session the run name of that session's running send, null
+while no send runs, and for any other slot the child it is bound to, null until bound; `jobId`, the job whose run
 it is where its source is `job`, else null; and `title`. A screen opens a tile's log by its job's where `jobId`
 is named, else by its `runName` where it stands, else by its `session`. A seated run is a role session still open
 on a seat it was started on with no slot (`docs/role-agents.md`, 「When an agent is busy」), which `active` does
 not count: its `token`, `since`, `jobId` and `title` are null, its `source` is the line it stands on, `path` its
-working folder and `runName` the run of its running turn, null between turns.
+working folder and `runName` the run of its running send, null between sends.
 
 `DELETE /slot-requests` takes `owner` in its query and gives back everything that owner holds, each request
 and reservation kept with `outcome` where the query names one (`docs/role-slots.md`, 「An owner's release」):
 each of its requests that waits or stands reserved, cancelled; each that is let in, released; each reservation
-it holds, released; and each role session one of its leases is bound to, ended: a turn running in such a session is cut first, ending `stopped` with the reason `released`, and the
-session is ended once that turn has ended. Every one is given back as `owner`. It answers as soon as the
+it holds, released; and each role session one of its leases is bound to, ended: a send running in such a session is cut first, ending `stopped` with the reason `released`, and the
+session is ended once that send has ended. Every one is given back as `owner`. It answers as soon as the
 requests and reservations are given back, 200 with `cancelled`, `released` and `reservations`, the counts given
 back, and `sessionsEnded`, the ids of the bound sessions it ends; their ending is carried on by agency after
-the answer, whether or not the caller waits, since a turn's end is an event of its program and may be long in coming,
+the answer, whether or not the caller waits, since a send's end is an event of its program and may be long in coming,
 and the caller is never held on it. 400 where no owner is named. An owner holding nothing answers zero counts.
 
 A reservation is asked under a role, an owner, a key and a count, and answers its token and the requests that
@@ -1682,7 +1659,7 @@ advisor」): true for Claude Code on its own logins, false for every provider ca
 where it takes none. A provider that cannot answer now says why twice over (`docs/provider-presence.md`): `reason`, the English sentence, and
 `reasonCode`, its kebab-case code, both null on a provider that can answer. Each provider answers
 `foldRatioDefault` as well: the compaction threshold a supervisor or an agent whose road is on it is given
-where its add names none — the provider's own declaration, the general share `policy/resident-turn.toml` names (`fold_ratio`) where it declares none (`docs/supervisors.md`,
+where its add names none — the provider's own declaration, the general share `policy/resident-run.toml` names (`fold_ratio`) where it declares none (`docs/supervisors.md`,
 「What a provider declares for a conversation」) — so a screen marks the threshold equal to it as the default.
 A provider that reads its own key from a file answers `keyFile`, that file's name under the data root's `env/`
 (`docs/provider-presence.md`): OpenRouter's and DeepSeek's, null on every other, so a console that writes the
@@ -1854,7 +1831,7 @@ answers 204, and 404 `no-sign-in` for one that is none.
 A block is a resource with an id: its selection — `provider::model` — the moment it opens again in epoch
 milliseconds and the reason it was closed. A list returns the blocks whose moment is still ahead, narrowed to
 the roads a named model or a role's agents would take, and a deletion by that id opens the road again
-(`docs/provider-order.md`, 「A road that fails」). Agency writes a block itself as a job's turn leaves its
+(`docs/provider-order.md`, 「A road that fails」). Agency writes a block itself as a job's send leaves its
 road for its provider's failure, for the span the failure's kind holds or until the moment its words name, its reason
 naming the kind and the failure's words; a block written by the route and one written by a walk are one
 resource, listed and opened alike.
@@ -1867,20 +1844,20 @@ notice that holds nothing is withdrawn.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/gate-kinds` | The gate kinds the gate declared, each with the part of a turn it stands in and its step there. |
+| GET | `/gate-kinds` | The gate kinds the gate declared, each with the part of a send it stands in and its step there. |
 | PUT | `/gate-kinds` | The gate declares its kinds and their order, over the declaration standing. |
 
 - **The gate declares its kinds; agency keeps no copy of the gate order.** A gate kind is a judgement the
   gate service runs on its own, and its order — which of them stand before a reply, which after it and which
-  outside any turn — is the gate's own policy; agency runs no gate and holds no row for one. The agency reads `GET /gates` from the gate
+  outside any send — is the gate's own policy; agency runs no gate and holds no row for one. The agency reads `GET /gates` from the gate
   as it starts and once a minute after, and keeps what the gate answers; `PUT /gate-kinds` is the route the
   gate declares through when it has more to say than that page carries. The declaration is written over
-  the one standing whole: a kind the gate no longer names is no kind of a turn.
-- **What a turn reads.** A supervisor's gate switches (`GET /supervisors/{supervisorName}`) are read from the
-  declared kinds. Every supervisor's turn passes the declared kinds; agency keeps no subset of its own.
+  the one standing whole: a kind the gate no longer names is no kind of a send.
+- **What a send reads.** A supervisor's gate switches (`GET /supervisors/{supervisorName}`) are read from the
+  declared kinds. Every supervisor's send passes the declared kinds; agency keeps no subset of its own.
 - **A declaration names its gates,** each as the gate publishes it: `gateName`, `part` (`pre`, `post` or
   `apart`), `step`, `condition` or null, `switchable`, `layaProbe`, `defaultLayaMode` and `answerTokens`.
-  An empty declaration, or one whose kind stands in no turn part, is refused 400 `bad-request`.
+  An empty declaration, or one whose kind stands in no send part, is refused 400 `bad-request`.
 - **What a read keeps.** An empty order the gate answers through `GET /gates` is kept as one, so no kind
   stands and no supervisor shows a gate switch. A deployment that names no gate address, and a gate the
   address does not answer, leave the declaration already kept as it stands.
@@ -2025,8 +2002,8 @@ rest or the outage that closes the last open login, and otherwise on the rest po
 (`lift_check_seconds`), where the outage or a window read full closed it with nothing written. A silence held
 by refusals alone is never published as a limit; the login notice tells it.
 
-Usage groups the jobs whose turns started in the span by the key `groupBy` names, `model` where it names
-none: the model the job's turn went out on (`model`), the checkout it ran in (`agent`), the repository that
+Usage groups the jobs whose sends started in the span by the key `groupBy` names, `model` where it names
+none: the model the job's send went out on (`model`), the checkout it ran in (`agent`), the repository that
 checkout belongs to (`repository`), the job's holder (`user`), its room (`room`), or, over the runs of the
 ledger instead, the person a run was for, `none` for the deployment's own (`account`), or the supply source it
 went out on (`supply`). Another word is refused 400. Every group carries `costUsd`, what its jobs or runs cost,
@@ -2035,7 +2012,7 @@ support checkout or before `@<node>` for a node checkout (`docs/worker-slots.md`
 sums its base, support and node checkouts; a checkout no repository holds now is a group of its own under
 its own name. Each group carries `tokens`, what the jobs' models spent; `jobs`, how many jobs are behind the
 figure; `firstAt` and `lastAt`, the span they cover; `inputTokens`, `outputTokens`, `cacheReadTokens` and
-`cacheWriteTokens`, the spend apart summed over the jobs whose turns reported it apart, each null
+`cacheWriteTokens`, the spend apart summed over the jobs whose sends reported it apart, each null
 where no job of the group reported that kind; `unsplitJobs` and `unsplitTokens`, the jobs that spent tokens
 without reporting any kind apart and the `tokens` those jobs spent, a job that spent nothing counting in neither; and
 `contextTokens`, the tokens the roles' sessions answered in the span carry. A `model` group's are those of
@@ -2046,8 +2023,8 @@ standing at the same directory as another checkout carries the same sessions, an
 that directory once. It is null where no such session answered in the span, for a checkout that
 stands nowhere now, and for every `user` and `room` group, since a session records neither the holder nor
 the room of the jobs it served. `round` groups the
-chat turns' runs instead, those started in the span that name a round and report any kind apart, by that
-round: each group's `tokens` is what its turns spent, `turns` how many there were, a field only a round's
+chat sends' runs instead, those started in the span that name a round and report any kind apart, by that
+round: each group's `tokens` is what its sends spent, `sends` how many there were, a field only a round's
 group carries, the four kinds the spend apart, and `firstAt` and `lastAt` the span they cover; its `jobs`,
 `unsplitJobs` and `unsplitTokens` are 0 and its `contextTokens` null. Every group has the `UsageGroup` shape
 of `docs/openapi.json`. The span is two moments in epoch milliseconds, yesterday to now where none is given.
@@ -2204,7 +2181,7 @@ new login the same way where it names neither, a name another account here holds
 - **An account's kinds:**
   - `supervisors`: the supervisors filed under the account, each removed as `DELETE /supervisors/{supervisorName}`
     removes one with every room read as shared and its brain kept, since the brain's own removal takes it: its
-    conversation reset and its turns cut off, its rows, its program, workspace, place and folders, its execution
+    conversation reset and its sends cut off, its rows, its program, workspace, place and folders, its execution
     rows, its agent host records and lock, and its plugin of attached skills;
   - `slot-requests`: the role slot requests that belong to the account, each still open given back as an owner's
     release gives one back, the role session bound to it ended, and then every row of them;
@@ -2262,7 +2239,7 @@ new login the same way where it names neither, a name another account here holds
   them (below).
 - **`researchSupervisor`** names the supervisor whose brain a run of the search or browse line writes into
   (`docs/agent-roles.md`, 「The voyager and the seeker roles」), and the one whose brain a run of the worker
-  line that is no job's turn reads and writes its lessons into, a job's turn working for the supervisor that
+  line that is no job's send reads and writes its lessons into, a job's send working for the supervisor that
   ordered the job (「The bundles」 there), or null for none. The kind
   `agency.research-supervisor` stands at the platform and at units: for a run, the nearest link of the person
   the run stands for names the supervisor; the read here answers the platform's word. `PATCH /settings` takes a
@@ -2300,7 +2277,7 @@ new login the same way where it names neither, a name another account here holds
   - `waitRetellSeconds` and `waitRaiseSeconds`: how long a waiting job waits before it is told again, fifteen
     minutes by default, and before the owner is told as well, an hour by default.
   - `reviewRetellSeconds`, `reviewRaiseSeconds` and `reviewParkSeconds`: how long a job stands under review with
-    no turn running before its orderer is told again, ten minutes by default; before the owner's room is told as
+    no send running before its orderer is told again, ten minutes by default; before the owner's room is told as
     well, thirty minutes by default; and before it gives its checkout and its agent's seat up, an hour by
     default.
   - `startingSeconds`: how long a job stands starting before it is told once more, fifteen minutes by default.
@@ -2319,7 +2296,7 @@ new login the same way where it names neither, a name another account here holds
 | GET | `/repositories/{repositoryName}/definition` | The definitions a run there is handed: trailer and handoff. |
 | GET | `/repositories/{repositoryName}/workbench` | The repository's workbench and scratch folders. |
 | DELETE | `/repositories/{repositoryName}/servers` | Take down what the ended runs in the checkout left running (`docs/run-groups.md`). |
-| POST | `/repositories/{repositoryName}/words` | Say words to the worker at a repository's checkout, into its job's turn or a turn of its own. |
+| POST | `/repositories/{repositoryName}/words` | Say words to the worker at a repository's checkout, into its job's send or a send of its own. |
 | POST | `/prefix-checks` | Which of these files are in the prefix of a run at a repository's path. |
 | GET | `/room-holdings/{roomId}` | What the agency holds of a room. |
 | DELETE | `/room-holdings/{roomId}` | Let a room's data go; `dryRun` says what would go. |
@@ -2426,19 +2403,19 @@ changed by table, a table that had none counted as 0.
     (`message_id` and its kin) by `messages`, each number mapped once;
   - every session id of the form `<agent>@<room>` in a `session_id` column, exactly so ended;
   - the settings kept by a room or by a room's session: `room_handoff_owed:*`, `handoff_asked:*`, `handoff_lost:*`,
-    `session_holder:*` and `turn_end:*` (`docs/store.md`, 「The settings table」);
+    `session_holder:*` and `send_end:*` (`docs/store.md`, 「The settings table」);
   - the notices owed to the room: the body's `room`, and the row's key and the body's `kind` where they name it.
 - **What stays under the old number:** the run log (`docs/run-records.md`), the names of runs, rounds and slot
   requests, which other services hold too, the paths of the documents a session has loaded, and what is kept only
   as a record of what happened (the event stream, executions, the prefix changes, what started a run).
 - **An agent that already has a session in the new room keeps that one.** Its session in the old room stays under
-  the old number, with its turns, its reset asks, its loads and its settings. A settings row, a load or a notice whose
+  the old number, with its sends, its reset asks, its loads and its settings. A settings row, a load or a notice whose
   new key is taken stays under its old key, the notice told in the new room all the same.
 - **It is one transaction,** so a call that fails moves nothing. A call made again finds nothing to move and
   answers zeros, and the call with the rooms swapped and each pair inverted puts the move back where the new room
   held nothing of its own.
-- **A turn going in either room refuses the move,** 409 `conflict`, with nothing moved, as does a session there
-  being handed over or another move of the room; the caller asks again once it has ended. A turn sent into either
+- **A send going in either room refuses the move,** 409 `conflict`, with nothing moved, as does a session there
+  being handed over or another move of the room; the caller asks again once it has ended. A send into either
   room while the move goes is refused 409 `session-busy`. A job's or a role's run that only names the room does not
   hold the move, and what it writes after the move under the number it started with stays there.
 - **Refused 400 `bad-request`:** `fromRoomId` equal to `toRoomId`, a room numbered 0, and a `messages` that names one
@@ -2446,27 +2423,27 @@ changed by table, a table that had none counted as 0.
 
 **Words said to the worker at a repository's checkout.** `POST /repositories/{repositoryName}/words` hands a paragraph, and
 any files with it, to the worker of a repository (`docs/agent-control.md`, 「Words said to a worker」). Its
-body is the sessions road's `WordsAsk`, and `worker` may name one of the repository's checkouts; the answer is
-the same `WordsSent`, its `said` `started` where a turn of the worker's own was begun rather than taken.
+body is `WordsAsk`, and `worker` may name one of the repository's checkouts; the answer is
+the same `WordsSent`, its `said` `started` where a send of the worker's own was begun rather than taken.
 
 - **The owner's alone:** any `by` but `owner`, or none, is refused 403 `not-the-sender`.
 - **A job starting, running or reviewing in one of the repository's checkouts** takes the words by the job's
-  road (「assignments and jobs」, 「Words and notes for a running job」): into the turn it works now, or kept for
-  its next turn; the answer names its `sessionId`, `run`, `turnId` where a turn took them, and `jobId`, and its
-  report and log keep them. A checkout's job whose turn works is chosen before one whose turn does not.
-- **Where no job runs there** the words are carried in a turn of the worker's own on the session its role
+  road (「assignments and jobs」, 「Words and notes for a running job」): into the send it works now, or kept for
+  its next send; the answer names its `sessionId` and `run` where a send took them, and its `jobId`, and its
+  report and log keep them. A checkout's job whose send works is chosen before one whose send does not.
+- **Where no job runs there** the words are carried in a send of the worker's own on the session its role
   keeps at the checkout, under the checkout's own lock and the clock `policy/worker-words.toml` names, and the
-  answer is `started` before that turn ends; its answer, or what ended it, stands under the word's run in the
+  answer is `started` before that send ends; its answer, or what ended it, stands under the word's run in the
   worker's log.
 - **The checkout the words go to** is `worker` where it names one of the repository's, else the checkout of the
   job going in the repository, else its base. A checkout on a work node is refused 409 `worker-on-node` where
-  no turn of its own can stand here; a turn already working at it makes the words wait, answered `refused`.
+  no send of its own can stand here; a send already working at it makes the words wait, answered `refused`.
 - **A repository the store does not hold** answers 404 `unknown-repository`, and a worker no checkout of it
   is 422 `unknown-worker`. A file over the bound in `policy/worker-words.toml` is refused 413 `too-large`.
 
 `bmo-agency run say <target> --words <text> [--file <path>]… [--by <name>]` reaches these roads and a job's
 (「assignments and jobs」) from a shell, its target `session:<sessionId>`, `job:<jobId>`, `repository:<name>` or
-`worker:<checkout>`; its `by` is `BMO_TURN_AGENT`
+`worker:<checkout>`; its `by` is `BMO_RUN_AGENT`
 where the shell stands in an agent's program, else the owner.
 
 ### nodes
@@ -2831,15 +2808,15 @@ where the shell stands in an agent's program, else the owner.
 | GET | `/assignments/{assignmentId}` | One assignment. |
 | PATCH | `/assignments/{assignmentId}` | Release an assignment. |
 | POST | `/borrowings` | Lend a running job a checkout of another repository on its own machine, put on the job's branch and held in the job's name until the job gives its checkout up; with `wait`, wait for one to come free. |
-| POST | `/work-done` | Say, from a running job, that the step its turn works is done, naming the checks owed once the change is live and, from the investigation, the parts the work divides into: kept with where each checkout the job holds stands for the turn's end to take, and refused while a checkout holds files no commit took. |
+| POST | `/work-done` | Say, from a running job, that the step its send works is done, naming the checks owed once the change is live and, from the investigation, the parts the work divides into: kept with where each checkout the job holds stands for the send's end to take, and refused while a checkout holds files no commit took. |
 | GET | `/jobs` | Jobs newest first: by state or running, by item, room, repository, role or holder. |
-| POST | `/jobs` | Run an item in its repository: the harness hands over the item's content and the lease it holds, and agency launches the first stage, as the scout, once a seat of that role, a checkout and a checkout of every other repository its `repositories` label names are free; each later stage takes its own role's seat as its turn goes out, and the job is never refused for quota, it waits. With `resume` it takes the item's job that stopped past its first stage up again from the stage it stopped at, as the supervisor's own call. |
-| GET | `/jobs/{jobId}` | One job and what its turn spent, `usage`. |
-| PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its turn asked to end first; its assignment is released and its slot given back. |
+| POST | `/jobs` | Run an item in its repository: the harness hands over the item's content and the lease it holds, and agency launches the first stage, as the scout, once a seat of that role, a checkout and a checkout of every other repository its `repositories` label names are free; each later stage takes its own role's seat as its send goes out, and the job is never refused for quota, it waits. With `resume` it takes the item's job that stopped past its first stage up again from the stage it stopped at, as the supervisor's own call. |
+| GET | `/jobs/{jobId}` | One job and what its send spent, `usage`. |
+| PATCH | `/jobs/{jobId}` | End a job with its outcome, or stop it, its send asked to end first; its assignment is released and its slot given back. |
 | GET | `/jobs/{jobId}/prompt` | The prompt the job was launched with. |
-| GET | `/jobs/{jobId}/carried` | `carried`, whether the job pipeline carries a turn of the job now. |
+| GET | `/jobs/{jobId}/carried` | `carried`, whether the job pipeline carries a send of the job now. |
 | POST | `/job-hooks` | Ask the job pipeline at one of its hook points, `point` with its `ask`; answered `answer`. Refused `not-found` for a point the pipeline does not answer and `service-unavailable` where the process holds no pipeline. |
-| POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the turn it works now, or kept for its next turn. |
+| POST | `/jobs/{jobId}/words` | Say words to a job that is starting, running or reviewing: into the send it works now, or kept for its next send. |
 | POST | `/item-filings` | File an item in the job service as a supervisor asks: its goal and where it says one its background, the messages the request names as the item's conversation, the room the request names as the item's `scope` unless the room's owner answers a queue and scope of its own, the repository it names as its `assigneeName`, `ordered-by` its own name, the account its supervisor is filed under as its `account`, and raised as that person's own word, so it opens at once. |
 | POST | `/item-rewrites` | Put a further instruction on an item filed already: its background and goal rewritten, the messages the request names added to its conversation, and the steps the work has not begun written again, in one save of the job service's; answers what the item says now and what the orderer owes itself as a judgement. |
 | POST | `/job-stops` | Stop a job, by its id or by its item, as a supervisor asks. |
@@ -2859,17 +2836,17 @@ by `itemId`; by `roomId`; by `repositoryName`, the jobs in any checkout of that 
 the jobs in that one checkout; by `roleName`; and by `holderName`, every filter named holding at once. A query
 naming anything else, or a value that does not read as its filter's kind, is refused 400.
 
-- **A job names why its turn last ended short** as `endCause`, a code: the engine's error kind its turn ended on
+- **A job names why its send last ended short** as `endCause`, a code: the engine's error kind its send ended on
   (`rate_limit`, `overloaded`, `billing_error`, `authentication_error` and the like, as the engine names it), or
   `loop` for a job stopped for making the same call again and again (`docs/agent-control.md`, 「A call made again
-  and again is told in the turn」); none where its turns ended as they should. The job's end tells it to the
+  and again is told in the send」); none where its sends ended as they should. The job's end tells it to the
   orderer in a line of its own.
 - **A job names the job it took up again** as `resumedFrom`, the id of the job a launch with `resume` went on
   from (「A supervisor resumes a stopped job」 below); none for a job launched from its first
   stage.
 - **A job's `state` is one of five,** and every route that answers a job — the list, one job, a launch, a
-  change, a stop and a review — answers whichever it stands in: `starting`, launched and its turn not yet
-  going; `running`, a turn of its work going; `reviewing`, its turn answered and its report under the
+  change, a stop and a review — answers whichever it stands in: `starting`, launched and its send not yet
+  going; `running`, a send of its work going; `reviewing`, its send answered and its report under the
   orderer's review (`docs/job-review.md`); `ended`, finished with its outcome; and `stopped`, cut short by a stop,
   a bound or the loss of what ran it. `PATCH /jobs/{jobId}` takes only the two that end a job, `ended` and
   `stopped`, and refuses any other 400.
@@ -2877,7 +2854,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
 - **A job names the agent that does its work** as `agentName`, the agent the stage under way runs on: the one
   the item's `agent-<stage>` or `agent` label names, or the one its launch or stage took for its `model-<stage>`
   or `model` label, or a free agent of the stage's role where the item names neither; none for a job launched
-  before items named one. Its log's lines stand under the checkout the turn runs in, and each stage's report
+  before items named one. Its log's lines stand under the checkout the send runs in, and each stage's report
   names the agent it ran on (`docs/run-records.md`, 「Agent log」).
 - **A job and an assignment name where they run twice:** `workerName`, the checkout — the repository's base,
   a support checkout or a checkout on a node — and `repositoryName`, the repository that checkout is of, or
@@ -2924,8 +2901,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   this sense, on either side.
 - **A hold named for a session ends with it.** An assignment held under a session's id, or under the agent's
   own name where it keeps one session across its rooms, is released when that session ends — by its end
-  route, by a supervisor reset that takes it, or by a turn its guard cut — unless a `starting` or `running`
-  job owns it. So a hold a turn took and never started its job for does not outlive the session. An
+  route, by a supervisor reset that takes it, or by a send its guard cut — unless a `starting` or `running`
+  job owns it. So a hold a send took and never started its job for does not outlive the session. An
   assignment a job runs on is the job's: its end releases it.
 - **A job's own loan of a checkout is an assignment held in its name,** its `holderName` `job:<jobId>`
   (`docs/worker-slots.md`, 「A checkout lent to a job」). No job starts on it. Once that job gives its checkout
@@ -2938,7 +2915,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   repository holds 422 `unknown-repository`; a repository with no checkout on the machine the job's checkout
   stands on 422 `no-checkout-here`; more checkouts than `job_checkouts_most` (`policy/workers.toml`), the
   job's own among them, 422 `too-many-checkouts`; and a repository, the job's own or one it lends, of another
-  side than its holder's 403 `foreign-repository`. Before the job's first turn a checkout of each is lent
+  side than its holder's 403 `foreign-repository`. Before the job's first send a checkout of each is lent
   together, the job waiting `starting` with its `heldFor` naming them while any has none to give, and its
   prompt opens with each lent repository, its path and its branch (`docs/worker-slots.md`, 「A checkout lent
   to a job」). A checkout that cannot be put on the job's branch fails the job with what git said.
@@ -2966,7 +2943,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     assignment changes, for at most `borrow_wait_seconds` (`policy/workers.toml`), and answers 201 once one is
     lent, or 202 with `still-waiting` as its `code` and the sentence naming what holds every checkout, for the
     verb to ask again. Every other refusal stands as above.
-- **`POST /work-done` keeps a running job's word that the step its turn works is done,** the route under `bmo job
+- **`POST /work-done` keeps a running job's word that the step its send works is done,** the route under `bmo job
   done` (`docs/job-review.md`, 「The worker's word that the work is done」). Its body names the job by `runName`, the
   run it works in, `liveChecks`, the checks owed once the change is live, each a sentence, at most
   `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
@@ -2976,14 +2953,14 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
     starting or running job works in 404 `no-job`.
-  - **What it keeps:** where each checkout the job holds stands, beside the checks, for the turn's end to take; a
+  - **What it keeps:** where each checkout the job holds stands, beside the checks, for the send's end to take; a
     checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
-    close's turn 422 `close-names-no-check`. The checks go under the words wherever they are told to the orderer;
+    close's send 422 `close-names-no-check`. The checks go under the words wherever they are told to the orderer;
     where the stage ran on unexamined, they are kept on the job, each stage's latest whole word standing, and
     ride its final report (`docs/job-review.md`, 「A stage that is not examined runs on」). The parts are the
     investigation's alone: a word naming them at any other stage is refused 409 `not-investigation`, and an
     empty part or a part named twice 400 `bad-request`. `blocked` is the verification's alone, refused at any
-    other stage 409 `not-verification`; the turn's end then hands the work to the orderer at once instead of back
+    other stage 409 `not-verification`; the send's end then hands the work to the orderer at once instead of back
     to its implementation (`docs/job-review.md`, 「Stages」).
     It answers 201 with `jobId`, `heads`, each checkout's repository and commit, `liveChecks` and `parts`. On the
     verification stage the word is the verifier's ruling that the result passes; leaving it unsaid fails the stage
@@ -2996,7 +2973,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   verifier (`docs/job-review.md`, 「Parts」). Each stage's run holds a
   slot of that role keyed by the checkout, goes out on the stage's model, the repository's pin or the road of an
   agent of that role (「A job goes out on the road of an agent of its role」 below), in a session of that role's
-  started for each turn and ended with it, and resumes the session the role keeps at that checkout on that
+  started for each send and ended with it, and resumes the session the role keeps at that checkout on that
   provider and model where it keeps one (「sessions」 above; `docs/role-slots.md`, 「The line」).
 
 A job's `itemId` and `leaseId` are the harness's references, kept as given. The harness reads the job's
@@ -3161,8 +3138,8 @@ service.
     502 `upstream-failed`, with the job as it stood. A deployment naming no job service writes the job alone;
   - it answers 200 with `JobMoved`: the job, the item, the stage's `stage` key and `role`, the `agent` or `model`
     it names now, the `previousAgent` and `previousModel` it named, and `underWay`, whether the stage is the one
-    under way, and `runningWork`, `graceful-resume` where a turn carrying the stage was cut at once. The call
-    does not wait for that turn: it answers as the turn is cut, and the turn's end hands the same stage back on
+    under way, and `runningWork`, `graceful-resume` where a send carrying the stage was cut at once. The call
+    does not wait for that send: it answers as the send is cut, and the send's end hands the same stage back on
     the new seat (`docs/job-review.md`, 「A stage moved to another seat」, `docs/change-branches.md`). A stage not
     yet under way is asked on the new seat when it comes.
 
@@ -3180,12 +3157,12 @@ service.
     the parts, the finding and the live checks that job kept (`docs/job-review.md`, 「A stopped job resumed」).
   The answer is the new job's, 201.
 
-- **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's turn that
+- **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's send that
   ends answered does not end the job: its report is written onto the item's review in the job service, and where
   its stage is examined by the orderer the job stands `reviewing` and its orderer is told the check due now
-  (`job-review`). Where the stage's step is not examined, its turn ended with the mark that stage is asked for,
+  (`job-review`). Where the stage's step is not examined, its send ended with the mark that stage is asked for,
   and what its checkouts hold is that step's own committed work, no check comes due: the report stands on the
-  record with no verdict beside it, the stage's task is `done`, and the next stage's turn goes out in a new session
+  record with no verdict beside it, the stage's task is `done`, and the next stage's send goes out in a new session
   of its own, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
   investigation and the implementation name no examiner, so a coder's report runs on to the verification with its
   own words and the change's diff beside it, and the orderer reads no report of the work's stages. The
@@ -3210,33 +3187,33 @@ service.
   - it answers 200 with the move it made (`JobReviewed`): its `id`, `itemId` and the state the move left the job
     in, and `review`, its review's position as that one writing put it — `stage`, `stages` (how many there are),
     `round`, `check`, `rejections` and `question` as below — and nothing of its report, its steps or its spend,
-    which the review's instruction told or a read of the job answers; a turn the move asks for runs apart from the
-    answer, as a launch does, so what that turn brings back, or an end it came to, is told by the next instruction
+    which the review's instruction told or a read of the job answers; a send the move asks for runs apart from the
+    answer, as a launch does, so what that send brings back, or an end it came to, is told by the next instruction
     or by the job's own end and moves nothing of the answer already given.
   Every job answers `review`: `stages`, the steps it runs in order as its plan last stood, read again as each
   stage passes, a part's implementation and verification among them, empty for a job of one stage; `stageSeats`,
   each of those steps in the same order, each with the `role` it runs as and the `agent`, `provider` and `model`
-  its own turn went out on — `taken` says whether that turn has settled its seat, and where the investigation
+  its own send went out on — `taken` says whether that send has settled its seat, and where the investigation
   divided the work `parts` says how many parts there are, and on each part's implementation `part` names the one
   it works and `partIndex` its place among them (`docs/job-review.md`, 「Stages」); a
   stage the job has not reached answers with the role its plan names and `taken` false, and the array is empty
   for a job of one stage; `stage`, the stage under way counted from 1, or null for the final report; `round`;
-  `check`, the check due now, kept while a question of it is out and null while a work turn runs or its
+  `check`, the check due now, kept while a question of it is out and null while a work send runs or its
   examination has passed;
   `rejections`; `question`, the owner's question while the work waits on it, else null; and `parked`, whether
   the job gave its checkout up while that question waited.
-- **A job is stopped by cutting its turn at once.** `PATCH /jobs/{jobId}` with `state` `stopped` and
+- **A job is stopped by cutting its send at once.** `PATCH /jobs/{jobId}` with `state` `stopped` and
   `POST /job-stops` stop a job alike:
   - the reason, the `report` the stop names, is kept as the job's stop mark, and the job's run is cancelled:
-    the cancellation the turn's door reads in the run's program cuts the turn at once with the surface's
-    interrupt, working or resting, a turn picked up across a restart included; no stop's words go in, and the
+    the cancellation the send's door reads in the run's program cuts the send at once with the surface's
+    interrupt, working or resting, a send picked up across a restart included; no stop's words go in, and the
     job's handoff is written from its own record, noted on its item as above. A tool call blocked on a read or
-    a write is stopped on the stop, and a turn that has not ended within the stop's bound is likewise cut;
-  - the answer waits for that turn to end. The turn's end writes the job
+    a write is stopped on the stop, and a send that has not ended within the stop's bound is likewise cut;
+  - the answer waits for that send to end. The send's end writes the job
     `stopped`, outcome `stopped`, with the reason as its report, releases its assignment, gives its slot
     back, returns its lease and tells its room, so its slot and its checkout take the next launch as soon as
     the stop answers;
-  - a job no turn carries is written so at once, its assignment released and its slot given back alike, its
+  - a job no send carries is written so at once, its assignment released and its slot given back alike, its
     handoff written from its run log.
   A job's end never writes over a job already ended or stopped.
 
@@ -3270,7 +3247,7 @@ service.
   takes an item off its hold. `GET /item-states` answers it as the `waitReason` of an item in the queue with
   no job of it under way, deriving the same reason of the item's last ended job where no label stands
   (「item states」 above).
-- **A job's end reaches the room.** A job's answered turn ends it only once its review has taken the
+- **A job's end reaches the room.** A job's answered send ends it only once its review has taken the
   work (`docs/job-review.md`, 「The job's end」); however a job ends, agency queues the job's report
   for the item's orderer through the receiver's `POST /instructions`: an order under the sort `job`
   in the orderer's room, naming the supervisor that ordered the item the orderer was found on, and
@@ -3282,7 +3259,7 @@ service.
   instead (`docs/job-review.md`, 「The job's end」). Agency owes it in its outbox until the receiver
   takes it, and owes the end of a job whose notice a restart of agency cut off once the policy's
   grace has passed (`docs/agent-control.md`, 「An item's change is told to its orderer」); the
-  receiver keeps the instruction until a turn takes it, so a chat session being replaced when the
+  receiver keeps the instruction until a send takes it, so a chat session being replaced when the
   job ended loses nothing. The supervisor reads the report and relays the job's end in a few lines
   in that room, as its own manual says, the report itself staying whole on the item. The orderer is
   the item's room, else its parent's up the chain it was raised from, read from the job service
@@ -3293,32 +3270,31 @@ service.
   room other than the owner's private room is also queued as an instruction in the owner's private
   room, under the kind `job-failed:<item>`.
 
-- **A job whose turn goes on across agency's restart ends as its turn does.** Its turn is kept in flight
-  while it goes, and the server that starts next picks it up (「sessions」 above): a turn whose program's
-  record holds its end, or comes to hold it, ends the job `ended` with the turn's answer as its report,
+- **A job whose send goes on across agency's restart ends as its send does.** Its send is kept in flight
+  while it goes, and the server that starts next picks it up (「sessions」 above): a send whose program's
+  record holds its end, or comes to hold it, ends the job `ended` with the send's answer as its report,
   as its launch would have, its run closed, its assignment released, its slot given back, its lease kept for
-  the item's close and its end told to the room. The pass below leaves a job whose turn is kept in flight to
+  the item's close and its end told to the room. The pass below leaves a job whose send is kept in flight to
   it.
-- **A job whose turn had not gone out when agency restarted is launched again.** A job keeps the words of
-  the turn it carries until that turn comes back from its session: its first prompt once it is composed, a
-  turn its review asks for as the review asks it, and the words a turn carried onto the next road goes out
-  with. A server that starts, after it has picked up the turns in flight and before the
-  pass below, launches again every job this process does not carry and no turn kept in flight names that is
-  still `starting`, or that keeps the words of a turn while it is `running` — waiting for a road or a slot, or
-  between one road and the next — or `reviewing` with its review's turn still taking its checkout back. Each goes out as its launch would have, on the road its walk answers
+- **A job whose send had not gone out when agency restarted is launched again.** A job keeps the words of
+  the send it carries until that send comes back from its session: its first prompt once it is composed, a send its review asks for as the review asks it, and the words a send carried onto the next road goes out
+  with. A server that starts, after it has picked up the sends in flight and before the
+  pass below, launches again every job this process does not carry and no send kept in flight names that is
+  still `starting`, or that keeps the words of a send while it is `running` — waiting for a road or a slot, or
+  between one road and the next — or `reviewing` with its review's send still taking its checkout back. Each goes out as its launch would have, on the road its walk answers
   now, from the words it keeps; a first prompt not yet composed is composed again, its review opened only
   once. Its slot request still waiting in the line is taken up again rather than asked anew, so the job
   keeps its place, and a seat it was let in on stays its own; a request asked on another road than the one
-  the job now takes is cancelled and the job asks again. A job's turn the pickup finds no program took is
-  one such, its kept turn let go. So is a job's turn whose program the pickup finds gone with its round still
-  open: it goes out again as a turn its review asks for does, on the session that program was working in,
+  the job now takes is cancelled and the job asks again. A job's send the pickup finds no program took is
+  one such, its kept send let go. So is a job's send whose program the pickup finds gone with its round still
+  open: it goes out again as a send its review asks for does, on the session that program was working in,
   its words behind the resume words (`docs/sessions.md`, 「A restart hands the session over」). A `running`
-  job whose checkout stands on another machine is not launched again, since a turn that went out there is no
+  job whose checkout stands on another machine is not launched again, since a send that went out there is no
   record this machine keeps.
 - **A job left running with no live execution ends as stopped on the pass.** The process that ran it can
   go away with agency's own restart before the run writes its end, on a program that keeps no record the
-  next server can read it from. On start, after the turns in flight are picked up, and on the reconcile
-  pass that keeps the execution rows, a job still `starting` or `running` whose turn is not kept in flight
+  next server can read it from. On start, after the sends in flight are picked up, and on the reconcile
+  pass that keeps the execution rows, a job still `starting` or `running` whose send is not kept in flight
   and that the start did not launch again is read against the records the store already keeps: an open execution row of its run's on its role's line begun at the job's start is a live
   execution, and an open run in the ledger is a live run. A job with neither — or whose run is already
   closed — ends as `stopped` with a report saying the process that ran it went away, its open run is closed,
@@ -3336,38 +3312,42 @@ service.
   still closes onto its item.
 - **A job's prompt carries the item's goal,** under a heading of its own (`policy/job-prompt.toml`, `[texts]`):
   what its work is to reach, or the one text of an item raised before a goal was one of its fields. The
-  investigation stage's turn carries two words more of the item, each under its own heading: what stands around
+  investigation stage's send carries two words more of the item, each under its own heading: what stands around
   its work, and the words it was asked in. The stages after it are given the goal and the report of the stage
   before — each part's implementation the investigation's report, and the verification the last implementation's
   report with the investigation's report as the plan — and the verification the change's diff as well; the item's background and conversation reach no other
-  stage (`docs/job-review.md`, 「The turns the review asks for」 and 「Parts」). No work order is written into a prompt, and the
+  stage (`docs/job-review.md`, 「The sends the review asks for」 and 「Parts」). No work order is written into a prompt, and the
   item's rewrites and notes reach no launch. A note the item gains while its job runs is carried to the job by the
   road below, never by its prompt; the report trailer every job is held to is no part of the prompt and stands in
   the run's cached prefix (`docs/launch-lines.md`).
 - **Words and notes for a running job.** A job that is `starting`, `running` or `reviewing` takes words from
   outside it, and no word for it is lost (`docs/agent-control.md`, 「Words for a running job」):
-  - **They are said to the job,** `POST /jobs/{jobId}/words`, or to any session one of its turns ran in,
-    `POST /sessions/{sessionId}/words` (「sessions」 above); both take `WordsAsk`, answer `WordsSent` and hold
-    the same rules of who may say. A job that has ended answers 410 `run-ended`, and a job no row holds 404
+  - **Who may say:** the owner, `by` naming `owner` or nothing, and the supervisor that asked for the run, the
+    `askedBy` of the slot it runs on; for a job, the supervisor that ordered its item, whoever launched the job —
+    a launch the ordered take carried out names its seat as the job's holder, and the seat ordered nothing
+    (`docs/agent-control.md`, 「An item's change is told to its orderer」). A job whose item names no orderer stands
+    as its holder. A run started with no slot is its caller's, whose sends that caller composes whole, so the
+    owner alone may say words to it, whatever supervisor its start names as `askedBy`. Any other name is refused
+    403 `not-the-sender`; the control port's own bearer is what stands behind a name.
+  - **They are said to the job,** `POST /jobs/{jobId}/words`: it takes `WordsAsk`, answers
+    `WordsSent` and holds the rules of who may say. A job that has ended answers 410 `run-ended`, and a job no row holds 404
     `unknown-job`.
   - **A note added to the job's item while it runs is one of them.** Agency reads the job service's
     `note.created` events in its minute pass (`docs/agent-control.md`, 「An item's change is told to its
     orderer」) and hands each note on the item of a job that runs to that job, behind a paragraph naming it a
     note of the item, saying who added it and saying what it does not do: it widens no step of the plan the job
-    runs in, and the stage under way stands as it is (`policy/worker-words.toml`, `[job]`). A note the job's own
-    turn wrote, the job service's own record, a note the item held before the job launched (「assignments and
-    jobs」 above) and a handoff note, which the turn that goes on opens with already (below), are left out.
-  - **Each is kept on the job before it is offered,** in the store's `job_words`, so a word survives the turn
+    runs in, and the stage under way stands as it is (`policy/worker-words.toml`, `[job]`). A note the job's own send wrote, the job service's own record, a note the item held before the job launched (「assignments and
+    jobs」 above) and a handoff note, which the send that goes on opens with already (below), are left out.
+  - **Each is kept on the job before it is offered,** in the store's `job_words`, so a word survives the send
     it was said into ending, a review between stages and agency's own restart.
-  - **The turn the job works now takes them at its next look,** where its provider takes words mid-turn,
-    whether this process started that turn or picked it up across a restart; the answer is `delivered`, or
-    `waiting` where the turn waits on a person's answer.
-  - **Where no turn of the job takes them** — it is starting, waits for its seat or its road, stands under
-    review between stages, or its provider takes no words mid-turn — the answer is `kept`, and the job's next
-    turn carries every word kept for it behind its own prompt: the first turn, a stage handed over, a
-    question of its review or a rework. A turn that goes out on another road because its own stopped
+  - **The send the job works now takes them at its next look,** where its provider takes words mid-send,
+    whether this process started that send or picked it up across a restart; the answer is `delivered`, or
+    `waiting` where the run waits on a person's answer.
+  - **Where no send of the job takes them** — it is starting, waits for its seat or its road, stands under
+    review between stages, or its provider takes no words mid-send — the answer is `kept`, and the job's next send carries every word kept for it behind its own prompt: the first send, a stage handed over, a
+    question of its review or a rework. A send that goes out on another road because its own stopped
     answering carries them again.
-  - **The job's report ends with them,** as with any word said into its turn (「sessions」 above).
+  - **The job's report ends with them,** as with any word said into its send (「sessions」 above).
 - **A job's prompt opens on its item's handoff,** where the item holds one: the newest note the job service
   answers for the item labelled `kind` `handoff`, unless a job of the item ended answered after it was written,
   stands under the item's title, after the preamble bundle and the checkouts lent to the job where the prompt
@@ -3378,18 +3358,17 @@ service.
 - **A job's work that moves to another session leaves a handoff note on its item:** `POST
   /items/{itemId}/notes` of the job service with `text`, the handoff, `actorName` `agency`, and `labels`
   `kind` `handoff`, `job`, the job's id, and `source`, `session` where the session wrote it or `log` where it
-  was written from the job's run log. A turn of the job's review that goes out on another road, a turn whose
+  was written from the job's run log. A send of the job's review that goes out on another road, a send whose
   road stopped answering and went out on the next, a stop and a session handed over as the job ends each
-  leave one, and the turn that goes on opens with it; a note the job service does not take is said in the
+  leave one, and the send that goes on opens with it; a note the job service does not take is said in the
   job's log and stops nothing.
-- **A job's first prompt carries what the gate's reading attaches to a turn.** As the job is launched, while the
+- **A job's first prompt carries what the gate's reading attaches to a send.** As the job is launched, while the
   supervisor it works for — the one that ordered its item, whose account the item is filed under: an account's own
   supervisor for its jobs, the owner's supervisor for the owner's — stands with both the reference and the brain
-  switch on (`docs/supervisors.md`, 「Its settings」), an envelope is handed to the gate's turn reading
+  switch on (`docs/supervisors.md`, 「Its settings」), an envelope is handed to the gate's send reading
   (`POST /reference/selected` of the gate) with no room, no situation and `agent` naming that supervisor. The
-  gate picks nothing: what it answers is what attaches to a turn with no pick — the org sheet, the sheet of the rows the services of the deployment left standing in that supervisor's
-  brain, and any due or woken rows that brain holds (the gate's `docs/reference-selection.md`, 「What a
-  turn is given」) — attached to the prompt under a `## Reference` heading. The instruction's own lines
+  gate picks nothing: what it answers is what attaches to a send with no pick — the org sheet, the sheet of the rows the services of the deployment left standing in that supervisor's
+  brain, and any due or woken rows that brain holds (the gate's `docs/reference-selection.md`, 「What a send is given」) — attached to the prompt under a `## Reference` heading. The instruction's own lines
   ride in the envelope and choose nothing, so a job with no instruction takes what attaches just as a
   lineless round does. A job naming no such supervisor, one whose supervisor's switches close the reading, or a
   gate that answers nothing stands on its own words; beyond what the reading hands at its start, a job's run
@@ -3416,8 +3395,8 @@ service.
   `docs/agent-control.md`, 「An item's change is told to its orderer」), and the mark is let go as a job of the
   item is launched. A launch naming an agent that is busy (`docs/role-agents.md`, 「When an agent is busy」) is
   refused 409 `agent-busy` at once, its sentence naming the agent, the job or run it carries at work and the
-  rule with its limit, one run at work for each agent, an agent whose every job waits, under review or in the
-  machine's turn, being free, as the queue's standing and its notices read it: nothing is written,
+  rule with its limit, one run at work for each agent, an agent whose every job waits, under review or
+  marked resting, being free, as the queue's standing and its notices read it: nothing is written,
   the assignment stays held, and no request waits to start it later. The orderer is told once the agent is
   free (`item-awaits-launch`), and launches it then. An item's `model` label beside an `agent` label is not
   read. The job answers `chosenBy` `item`, its agent having
@@ -3436,56 +3415,54 @@ service.
   again as each usage reading, account change, rest or road fact comes in and on the policy's clock
   (`policy/roads.toml`, `[job]`), and goes out on the first road that can answer, `heldFor` then null. It
   holds no slot while it waits for a road (`docs/provider-order.md`, 「Whether a road can answer」): its slot
-  is asked as its first turn goes out, and once let in it keeps that seat through every later turn and its
-  review until the job ends (`docs/role-agents.md`, 「Which agent a run takes」). A job's turn not let in at its first ask for a slot of its role names that
+  is asked as its first send goes out, and once let in it keeps that seat through every later send and its
+  review until the job ends (`docs/role-agents.md`, 「Which agent a run takes」). A job's send not let in at its first ask for a slot of its role names that
   wait as its `heldFor` — the agent it waits for, where its item names one, else its role — until it is let
-  in, so a job with a `heldFor` — still `starting`, or `running` toward a turn its review asked for — waits for its
-  turn and works on nothing meanwhile. The slot of a job whose item named an agent belongs to that agent's
+  in, so a job with a `heldFor` — still `starting`, or `running` toward a send its review asked for — waits for its send and works on nothing meanwhile. The slot of a job whose item named an agent belongs to that agent's
   account and asks that agent alone (`docs/role-slots.md`, 「Accounts」); where that agent has left the register,
   stands under another role, or moved to an account the ask cannot belong to, the line can never open the seat
   and the job is ended `failed` at once, its report naming the agent and what became of it — a job is never left
-  waiting in `starting` on an impossible seat. A job's turn waiting for its card
+  waiting in `starting` on an impossible seat. A job's send waiting for its card
   names that wait as its `heldFor` until the
   card is granted (`docs/own-llm.md`, 「An engine the arbiter stands」). A job held so — for a road, for its
   card — or not let in at its first ask for a slot of its role, is told to its item's orderer once as the
   wait begins (`job-waiting`).
-- **A job whose turn makes no progress is told.** A running job's turn that has made no progress for the stall
+- **A job whose send makes no progress is told.** A running job's send that has made no progress for the stall
   span while it still works — no new line of the model's, no output grown with a new line, no processor time
   above the idle share — is told to its item's orderer once a stall through the receiver's `POST
   /instructions`, under the kind `job-stalled:<item>` and the event `job-stalled:#<item>`, naming what it waits
-  on; the instruction is withdrawn once the turn moves again or ends (`docs/agent-control.md`, 「A run's tool
+  on; the instruction is withdrawn once the send moves again or ends (`docs/agent-control.md`, 「A run's tool
   calls are held to a clock」).
 - **A job woken to take up its own background notice is told.** A running job's program that rests on a
-  background task's notice which never goes into a turn of its own is woken with agency's own words, and its
+  background task's notice which never goes into a send of its own is woken with agency's own words, and its
   orderer is told so through the receiver's `POST /instructions`, under the kind `job-woken:<item>` and the
   event `job-woken:#<item>`, naming how long it rested and what its record counted; where the session writes
-  nothing after that wake it is told again under the same kind, the program ended and the turn handed back as
-  one that did not end. The instruction is withdrawn once the turn ends (`docs/agent-control.md`, 「What a round
+  nothing after that wake it is told again under the same kind, the program ended and the send handed back as
+  one that did not end. The instruction is withdrawn once the send ends (`docs/agent-control.md`, 「What a round
   owes, read off the record」).
 - **A resting job whose background run keeps failing is told.** A running job whose round rests on a background
   command, and whose own log reports failures while that run goes, is told to its item's orderer once a command
   through the receiver's `POST /instructions`, under the kind `job-run-failing:<item>:<task>` and the event
   `job-run-failing:#<item>`, naming the command, how long it has run, which log says so and when it last grew, its
   last lines and what the runner counted; the resting program is put the same facts, while the run goes on until the
-  orderer or the job itself ends it. The instruction is withdrawn once the turn ends
+  orderer or the job itself ends it. The instruction is withdrawn once the send ends
   (`docs/agent-control.md`, 「A command the round rests on is held to the same clock」).
 - **A job that makes no progress says so.** Beside `jobWaiting`, every read of a live job and the item's state answer
   `jobStalled` and `jobLooping`, each null where none stands. `jobStalled` is `{ since }`: the epoch milliseconds
-  the turn's progress stopped, which its orderer was told as `job-stalled`; it clears once the turn moves or ends.
-  `jobLooping` marks a job whose turn holds its seat over one check failing again while no checkout it holds
+  the send's progress stopped, which its orderer was told as `job-stalled`; it clears once the send moves or ends.
+  `jobLooping` marks a job whose send holds its seat over one check failing again while no checkout it holds
   changed (`docs/agent-control.md`, 「A check run again over a checkout that did not change」): `command`, the
   check's command line before its first pipe; `runs`, how many failed runs of it stand together; `failed`, the
   cases the last of them counted failed, null where its runner counts none; `since`, when the first of those runs
   began; and `changedAt`, when a checkout last changed. Its orderer is told the standing notice `job-looping:<item>`
   with the event `job-looping:#<item>`; the mark and the notice clear once a checkout changes, the check passes or
-  the turn ends, and the job is never stopped for it.
-- **A job that will wait is written waiting.** `POST /jobs` judges, as it writes the job, the wait its first
-  turn will begin with, and writes that wait as its `heldFor` in the same write, so the `201` answer, the
+  the send ends, and the job is never stopped for it.
+- **A job that will wait is written waiting.** `POST /jobs` judges, as it writes the job, the wait its first send will begin with, and writes that wait as its `heldFor` in the same write, so the `201` answer, the
   `job.created` event and every read of the job carry it from the start: where no road of its walk answers,
   the road's sentence; where its road answers but its first ask for a slot of its role would not be let in,
   the agent it waits for. The ask is judged by the line's own rule (`docs/role-slots.md`, 「The line」) and
-  not made, so the job holds no place in the line before its first turn asks. Where the line has moved by
-  the time the turn asks and lets it in, its `heldFor` is cleared as the turn goes out.
+  not made, so the job holds no place in the line before its first send asks. Where the line has moved by
+  the time the send asks and lets it in, its `heldFor` is cleared as the send goes out.
 - **A job says what it waits on, as a kind and its facts.** Beside its `heldFor` sentence, which stays what the
   job's log and its orderer's notice carry and is never something a consumer reads a kind out of, every read of a
   job — the list, one job, the `POST /jobs` answer, and the `job.created` and `job.changed` events alike —
@@ -3496,66 +3473,66 @@ service.
   its item named, else its role, under `seat`, a role's beside `place`, the queue whose seat of it is waited for),
   `road`, `card` (the card service under `service`), `supply`
   and `checkout` (the repository under `checkout`); its `since` is the moment the hold was written,
-  where no wait stood. A review that gave its checkout up waits under a `checkout` hold too while its next turn
+  where no wait stood. A review that gave its checkout up waits under a `checkout` hold too while its next send
   takes the checkout again, so a rejected job never reads as a review while it waits for a place. Two more kinds are
-  read of what the machine's turn holds rather than of a hold: `background-work`, its round resting on the shell
+  read of what resting holds rather than of a hold: `background-work`, its round resting on the shell
   commands its own program left running, read off the round's record by the watch that holds them to the call
-  clock, and `command`, its turn standing in shell commands. Each answers `resting` (`true` for the round at
-  rest, `false` for the turn's own commands) and its `waits`, each with the `id` and `kind` of the task or command, its `description` in the words the program
+  clock, and `command`, its send standing in shell commands. Each answers `resting` (`true` for the round at
+  rest, `false` for the send's own commands) and its `waits`, each with the `id` and `kind` of the task or command, its `description` in the words the program
   gave it, its `command`, its own `since`, and, where the run says them, how far it has come (`passed` and
   `failed`, counted off the summary lines the lab's own runners print: a run that prints none is no run with
   nothing failing) and when its log last grew (`lastWroteAt`). A rest whose record names no command (a subagent,
   a workflow) answers no `waits` and the moment this server first read it resting as its `since`. A command is no
-  wait until it has stood as long as `command_wait_seconds` (`policy/machine-turn.toml`) asks, and a job whose
-  turn goes out on the model answers `jobWaiting` null; no other live job does, and none answers a null `since`.
+  wait until it has stood as long as `command_wait_seconds` (`policy/resting.toml`) asks, and a job whose
+  send goes out on the model answers `jobWaiting` null; no other live job does, and none answers a null `since`.
   `answer` is the one a person owes: the question under `question`, `parked` where the job gave its checkout up
   while that question waits, and `since` the moment the question was put. `review` is a report standing before
-  its orderer, or a turn the review owes of its own: the check under `check` and the supervisor that ordered the
-  item under `orderer`, or, where no check is due, the turn owed under `owes` (`close` or `live`); its `since` is
-  the moment the check came due or the turn became owed, and `parked` tells whether the job gave its checkout up
+  its orderer, or a send the review owes of its own: the check under `check` and the supervisor that ordered the
+  item under `orderer`, or, where no check is due, the send owed under `owes` (`close` or `live`); its `since` is
+  the moment the check came due or the send became owed, and `parked` tells whether the job gave its checkout up
   meanwhile. A job under review waits on its orderer's examination, which its `review` object says with `waits`: `close` where the
-  examination reached the close and the close's turn is owed, `live` where a stage that works on the live system
-  waits for its deployment, null at any other moment of the review (`docs/job-review.md`, 「The close's turn」).
-- **A job never moves to another road.** A turn that fails for its provider's availability — its quota,
+  examination reached the close and the close's send is owed, `live` where a stage that works on the live system
+  waits for its deployment, null at any other moment of the review (`docs/job-review.md`, 「The close's send」).
+- **A job never moves to another road.** A send that fails for its provider's availability — its quota,
   window, balance or credential refused, its last login closing under it, or its road found unable to answer
-  as the turn ends, a provider that answers it cannot serve now (a 5xx such as a service bench's 503, or a
+  as the send ends, a provider that answers it cannot serve now (a 5xx such as a service bench's 503, or a
   refused connection) among them — holds the job waiting for its agent's road with the reason while the road
   cannot answer, and is launched again on it once it can: the same job, item, lease and checkout, its prompt
   opened with a line saying it continues work already in the checkout; where the road answers again at once,
-  the job ends as that turn ended, but a provider that answered it cannot serve now is waited for, its
+  the job ends as that send ended, but a provider that answered it cannot serve now is waited for, its
   sentence in the job's `heldFor`, until the block that answer wrote opens, however long that takes, and the
   job goes out again on that road, its session kept across the wait where it had one
   (`docs/sessions.md`, 「The warm/cold criterion」).
-  A job answers `roads`, every road its turns went out on in
+  A job answers `roads`, every road its sends went out on in
   order — each `provider`, `model`, `account` (null off a provider that holds logins), `at` in epoch
   milliseconds and `reason`, why the road before it was left, null on the first — and its report ends
-  saying where it ran and why it moved. A turn that went on on the next road of its agent's list because the
+  saying where it ran and why it moved. A send that went on on the next road of its agent's list because the
   account before refused it (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」) adds that road,
   its `reason` the refused account and its own words. Where none of its role's agents has quota, the job stays `running`
   and answers `heldFor`, the reason it waits; it goes out again as soon as a provider has quota, and
-  `heldFor` is null whenever a turn is out and not waiting for its card. A job on its item's model or
+  `heldFor` is null whenever a send is out and not waiting for its card. A job on its item's model or
   a pinned model never moves: it waits for that one. A failure of the work itself moves nothing. A job
-  whose turn every Claude account refused, with no other provider to take it, ends `failed` on that login
+  whose send every Claude account refused, with no other provider to take it, ends `failed` on that login
   failure, naming each account a person must sign in to, rather than waiting.
-- **A job ends by itself as its turn ends.** A turn that answered ends the job `ended` with its answer as
-  the report: the answer of the last turn its round spanned, so the words a turn ended on while the job's own
+- **A job ends by itself as its send ends.** A send that answered ends the job `ended` with its answer as
+  the report: the answer of the last send its round spanned, so the words a send ended on while the job's own
   background work still ran, before that work's notice woke it, are no part of it. An answer that is a tool call written as text instead of a call made — tool-call markup or a
   model's control token outside the answer's quoted code, or a lone JSON object shaped like a call, as
-  docs/agent-control.md 「What a resident turn reads」 judges it — is no report: the call never ran, so the
-  job ends `ended`, outcome `failed`, with a report saying the turn stopped on a tool call written as text. A turn
+  docs/agent-control.md 「What a resident send reads」 judges it — is no report: the call never ran, so the
+  job ends `ended`, outcome `failed`, with a report saying the send stopped on a tool call written as text. A send
   that did not answer ends it `ended` with its outcome (`failed`, `blocked`, `stopped`
-  or `reprepared`) and the reason the turn gave as the report. A turn cut at the job's own bound — the
-  backstop for a turn its tool clock cannot see — ends it `stopped`, outcome `stopped`, with the bound's
+  or `reprepared`) and the reason the send gave as the report. A send cut at the job's own bound — the
+  backstop for a send its tool clock cannot see — ends it `stopped`, outcome `stopped`, with the bound's
   reason as the report, and its lease is given back so the item is open for a rerun. A launch that never
-  reached its turn — no session, no line, no herdr — ends it `stopped`, outcome `failed`, with why as the
+  reached its send — no session, no line, no herdr — ends it `stopped`, outcome `failed`, with why as the
   report. Every end that is not an answer is also written as a note into the job's log, so the job's lines
   say why it ended.
-- **A job's turn is a run of the ledger.** As the turn goes out, the job's runner opens a run under the
-  job's run name, its role, its repository and its room, and the job carries it as `runId`; as the turn
+- **A job's send is a run of the ledger.** As the send goes out, the job's runner opens a run under the
+  job's run name, its role, its repository and its room, and the job carries it as `runId`; as the send
   ends the run is closed with how it ended, the tokens its context held and what it spent. A job answers
-  `usage`, what its turns spent: `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`,
+  `usage`, what its sends spent: `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`,
   each summed over the models that answered them and null where none of them reported that kind, and
-  `tokenCount`, the kinds reported together. `usage` is null, and `tokenCount` 0, until a turn ends and where
+  `tokenCount`, the kinds reported together. `usage` is null, and `tokenCount` 0, until a send ends and where
   its road reported no figures.
 - **A job's end releases its assignment, its slot and its checkout,** whichever way it ended, so the next
   job can take them. Its slot is every request asked under the job's owner, `job-<id>`, given back as that
@@ -3589,7 +3566,7 @@ service said of it and which stands before every other reason of that item's own
 (`docs/agent-control.md`, 「A take that cannot work an item says so」); and, beside these, `paused`,
 `unlaunchable`, `role_unknown`, `agent_refused`, `no_checkout`, `could_start`, `agents_unusable`,
 `agents_busy`, `unusable`, `idle-for`, `at-rest` and `nothing-to-take`; and `job-resting`, a free seat holding a
-job of its own that stands in the machine's turn, whose `reason` names that job, its item and what it waits on
+job of its own that stands resting, whose `reason` names that job, its item and what it waits on
 (`docs/agent-control.md`, 「When an agent is idle with a job of its own resting」). A consumer never matches on
 `reason`, whose words are agency's sentence, and always on `code`.
 
@@ -3606,7 +3583,7 @@ the two labels that say what it was set to wait on and why, and the label that s
 service holds them; the job of it under way, its state, its review's stage, what that review waits on, and the
 state of its last ended job, from agency's own store; the stage of its plan that first works on the live
 system; and, in the deployment's own record, whether a run carries the commit that waits
-(`docs/job-review.md`, 「The close's turn」 and 「A stage that works on the live system」)
+(`docs/job-review.md`, 「The close's send」 and 「A stage that works on the live system」)
 — and answers one code per item, beside the facts that code needs. It answers no sentence of a person's
 language: as with a queue reason above, a consumer matches on the code and makes its own words, and the
 same answer serves the list, an item's page and a job's page, so the three cannot say different things
@@ -3634,7 +3611,7 @@ the state names none.
 has ended, whether it is carried by another item, whether it is set aside, whether it is still a draft, where
 its own change stands, and last what a job of it is doing. The change's place comes before the job because a
 close's commit is merged while the examination that follows the close is still going
-(`docs/job-review.md`, 「The close's turn」). It is one word for where the item stands, and it stays that word while
+(`docs/job-review.md`, 「The close's send」). It is one word for where the item stands, and it stays that word while
 a job of it waits: a job resting on its own background work, standing in a command, or held by a wait no place
 names is `working`, its report
 under examination is `reviewing`, and what each of those waits on is `jobWaiting` beside it, so a screen says the
@@ -3656,10 +3633,10 @@ stands behind either:
 | `awaiting-deploy` | its commit stands on its repository's main and waits for that repository's batch deployment |
 | `deploying` | a deployment run carrying that commit is under way |
 | `waiting-seat` | its job waits for the seat it runs on, or for a checkout of a repository its item lends |
-| `waiting-model` | its job waits for the engine its turn runs on: a road, the supply that road runs on, its card |
+| `waiting-model` | its job waits for the engine its send runs on: a road, the supply that road runs on, its card |
 | `starting` | its job is being launched |
 | `reviewing` | its report stands under its orderer's examination |
-| `working` | its job's turn goes on |
+| `working` | its job's send goes on |
 | `waiting` | in the queue with no job of it under way |
 
 An item carried by another is `merged` while its carrier still works and `done` once the carrier has ended.
@@ -3677,7 +3654,7 @@ The facts beside the code:
 - `stage` and `stages`, the stage of the item's plan that job stands in, counted from 1, and how many stages
   the plan holds — both null where the job runs no plan of stages;
 - `reviewWaits`, what a review under way waits on: `close` where the examination has reached the close and the
-  close's turn is owed, `live` where the stage that works on the live system waits for the deployment, and
+  close's send is owed, `live` where the stage that works on the live system waits for the deployment, and
   null at any other moment of the review;
 - `repository` and `commit`, where a close or a deployment stands: the repository the entry names, or the one
   the item is assigned to where its record names none, and the commit that state stands on;
@@ -3709,13 +3686,13 @@ The facts beside the code:
   kind of hold. It is the same object `GET /jobs` answers under the same key (「assignments and jobs」 below): the
   kind under `for`, the moment the wait began under `since`, the kind's own value under the key that names it, and
   each thing it stands on under `waits`. The kinds are `background-work`, its round resting on work its own
-  program left running; `command`, its turn holding nothing open but shell commands, told only once the oldest of
-  them has stood as long as `command_wait_seconds` (`policy/machine-turn.toml`) asks, since a short command is a
+  program left running; `command`, its send holding nothing open but shell commands, told only once the oldest of
+  them has stood as long as `command_wait_seconds` (`policy/resting.toml`) asks, since a short command is a
   step of the work going on and no wait; `answer`, the answer its own question or the owner's word still owes it;
-  `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a turn goes out; and `review`,
-  a report before its orderer or a turn the review owes (`check`, `orderer` and `owes` stand beside the key
-  of the other kinds). A job that stands under review with no turn going out never answers null. The
-  facts of a run standing in the machine's turn are read of agency's watches, so a wait held of a place on a node,
+  `seat`, `road`, `card`, `supply` and `checkout`, the five waits written before a send goes out; and `review`,
+  a report before its orderer or a send the review owes (`check`, `orderer` and `owes` stand beside the key
+  of the other kinds). A job that stands under review with no send going out never answers null. The
+  facts of a resting run are read of agency's watches, so a wait held of a place on a node,
   or of a mark no watch of agency's names, is answered with its kind alone and no items;
 - `jobStalled` and `jobLooping`, the two marks of the job of it under way that makes no progress, the same objects
   `GET /jobs` answers under the same keys (「assignments and jobs」 above) and null where none stands;
@@ -3740,12 +3717,12 @@ The facts beside the code:
 Agency publishes one stream, `GET /events`. The kinds are:
 
 `supervisor.changed`, `role.changed`, `session.created`, `session.changed`, `session.folded`, `session.deleted`,
-`turn.created`, `turn.changed`, `turn.ended`, `question.created`, `run.created`, `run.changed`, `run.stopped`,
-`execution.changed`, `slot-request.changed`, `reservation.changed`, `repository.changed`, `repository.deleted`,
+`question.created`, `run.created`, `run.changed`, `run.stopped`, `execution.changed`, `slot-request.changed`,
+`reservation.changed`, `repository.changed`, `repository.deleted`, `worker.changed`,
 `prompt-document.changed`, `document-move.created`, `overtime-request.created`,
 `overtime-request.changed`, `rest.changed`, `account.changed`, `usage.changed`,
 `road.changed`, `launch-room.changed`, `supervisor-reset.created`, `place.changed`, `assignment.created`,
-`assignment.changed`, `job.created`, `job.changed`, `job.ended`, `job.moment`, `worker.changed`, `road-walked`,
+`assignment.changed`, `job.created`, `job.changed`, `job.ended`, `job.moment`, `road-walked`,
 `supply.changed`, `background-work.created`, `background-work.ended`.
 
 A kind agency keeps to its own processes does not cross the stream. `events.missed` is the stream's own
@@ -3765,17 +3742,19 @@ notice to a reader resuming too late (「events」 above), never published as an
   lists the notice with the command off the account list.
 - **`supervisor-reset.created`** carries a supervisor's reset (`docs/supervisors.md`, 「Starting it afresh」) in
   two shapes: each move of its reset point, `agent` and `point` in epoch milliseconds, so the rooms' owner lets
-  go what waited for its turns; and the reset once agency's part is taken, `agent`, `ranges`, `alone` and
+  go what waited for its sends; and the reset once agency's part is taken, `agent`, `ranges`, `alone` and
   `shared`, the rooms, `runs`, the runs its own log lines went under, `by` and `at` in epoch seconds, so each
   unit takes its own rows.
 - **`background-work.created`** and **`background-work.ended`** carry one task of a supervisor's background
   work as `GET /background-work` answers it (「background-work」 above). The watch over the background records
   publishes `created` on the look that first reads the task running, a server started afresh reading it again,
   and `ended` once, on the look that finds it over, its `status` then the word its ending is told by: the word
-  its notice ended on (`completed`, `failed`, `killed` or `stopped`), `stopped` where a stop of the turn ended
+  its notice ended on (`completed`, `failed`, `killed` or `stopped`), `stopped` where a stop of the send ended
   it, `lost` where its program went without a notice, or `gone` where its program dropped it with none.
-- **`turn.changed`** carries what a running turn waits for (「sessions」 above): `session`, `turnId`, `run` and
-  `waiting`, null as the wait clears.
+- **`session.changed`** carries a send's change (「sessions」 above): `session`, the session; `run`, the run the
+  send carries; `at`, when it happened in epoch milliseconds; and, where one stands or the send ended,
+  `waiting`, what the run waits for, or `end`, the send's end as `SendEnd`. It is published when a send begins,
+  when its wait begins, changes or clears, and when it ends.
 - **`road.changed`** carries one fact of a role's road (`docs/provider-order.md`, 「The facts told」),
   published once per move, after the system has acted, and named in its `fact`; it names its row as `role`,
   and `supervisor` is null, since a supervisor's road never moves:
@@ -3799,16 +3778,15 @@ notice to a reader resuming too late (「events」 above), never published as an
   - `supply-closed`: `source`, the last source tried, `why`, the reason none is left as `docs/supply.md`,
     「Why none is left」, words it, `reason`, `reopensAt`, the epoch millisecond the hook named or null, and
     `sentence`, the one sentence the person is told.
-- **`road-walked`** carries the road a turn on a supervisor's line walked (`docs/run-records.md`, 「The roads a
-  turn walked」), published once as the turn ends: `stage`, `chatId`, `run`, `provider`, `model`, `outcome`,
+- **`road-walked`** carries the road a send on a supervisor's line walked (`docs/run-records.md`, 「The roads a send walked」), published once as the send ends: `stage`, `chatId`, `run`, `provider`, `model`, `outcome`,
   `answered` or `error`, `ms`, `inputTokens`, `outputTokens`, `cacheReadTokens` and `cacheWriteTokens`, each
   null where the road reported none, and `contextRatio`, or null. The unit that keeps the road records writes
   each one with its event number, reading on from the last number it wrote.
-- **`job.moment`** carries one moment of a job's turn that changes the job's state, `{ job, moment }`, published
+- **`job.moment`** carries one moment of a job's send that changes the job's state, `{ job, moment }`, published
   where the job pipeline does not stand in agency's own process (「Hook points」): `moment` is one of `stall`
   (`{ "stalled": { since, at, waits } }` or `"resumed"`), `runFailing`, `woken`, `killed`, `looped`, `waits`
   (`hold`, `begins`), `waitsNoMore`, `ended`, `resumes` (`worked`, `words`) and `pickedUpEnded` (`worked`, `end`,
-  the turn's end as `turn.ended` carries it, and `prefix`, the key of the command it went out under).
+  the send's end as `session.changed` carries it, and `prefix`, the key of the command it went out under).
 - **`worker.changed`** carries a job's run that answered on a lesser model than it went out on
   (`docs/cache-fallback.md`, 「Healing differs for a job」): `worker`, the checkout it ran in; `repository`, the
   repository that checkout is of, or null; `role`, the
@@ -3819,19 +3797,19 @@ notice to a reader resuming too late (「events」 above), never published as an
 ## Hook points
 
 - **`typed-line`**: asked as the program's submit hook hands a person's line typed into its pane to agency
-  (「turn-contexts」), its answer the round context the line goes on with, or null to leave the line as typed.
+  (「typed-line-contexts」), its answer the round context the line goes on with, or null to leave the line as typed.
   Each ask is `{ "point": "typed-line", "ask": { "text", "sessionId" } }`, the answer read from `answer`.
   The receiver owns it: its registration stands again as agency starts, since the line's round is the
   receiver's.
 - **`supply`**: asked as a person's run starts and as it spends (`docs/supply.md`, 「The supply hook」). Each ask
   is `{ "point": "supply", "ask": { "op", … } }`, the answer read from `answer`; amounts are US dollars, times
   epoch milliseconds, and `key` the idempotency key `<run>:<step>:<op>`. `run` is the run's supply key, a
-  string: its kind (`job` or `turn`), its number and the moment it chose its source in epoch milliseconds, joined
+  string: its kind (`job` or `send`), its number and the moment it chose its source in epoch milliseconds, joined
   by hyphens, so no two runs share one across kinds or restarts. `account`, `step`, `job` and `room` are numbers.
 
   | `op` | Ask | Answer |
   |---|---|---|
-  | `order` | `run`, `account`, `provider`, `model`, `kind` (`job` or `turn`), `job`, `supervisor`, `room` | `sources`: in order, each `personal` or `organisation`; agency passes any other word over |
+  | `order` | `run`, `account`, `provider`, `model`, `kind` (`job` or `send`), `job`, `supervisor`, `room` | `sources`: in order, each `personal` or `organisation`; agency passes any other word over |
   | `reserve` | `run`, `step`, `account`, `source`, `key` | `accepted`, `reservation`, `amountUsd`, `expiresAt`, and `reopensAt` where it refuses |
   | `extend` | `run`, `step`, `account`, `source`, `reservation`, `spentUsd`, `key` | `accepted`, `amountUsd` (the whole), `expiresAt` |
   | `capture` | `run`, `step`, `account`, `source`, `reservation`, `costUsd`, `key` | `taken` |
@@ -3844,7 +3822,7 @@ notice to a reader resuming too late (「events」 above), never published as an
   consumer let go at its expiry is taken as a charge of that amount.
 - **`room-queue`**: asked as an item is filed (「assignments and jobs」), after agency's own checks and before the
   item is raised. Each ask is `{ "point": "room-queue", "ask": { "room", "account", "repository",
-  "repositories" } }`: `room` the chat id of the turn's room, `account` the account the filing supervisor is filed
+  "repositories" } }`: `room` the chat id of the send's room, `account` the account the filing supervisor is filed
   under or null, `repository` the one the item goes to or null, `repositories` those its label `repositories`
   names. The answer, read from `answer`, is `{ "queueName", "scope" }` where the room has a queue of its owner's,
   `{ "code", "error", "next" }` where the owner refuses the filing, answered to the filer 422 under that `code`
@@ -3854,23 +3832,23 @@ notice to a reader resuming too late (「events」 above), never published as an
   stands there: an address registered at one of them, or a call to take it away, is refused `409` then, and a kept
   address is not registered again as the server starts. Each ask is `{ "point", "ask" }` in the boundary's camelCase,
   the answer read from `answer`. With the pipeline in a process of its own, a moment that changes a job's state is
-  published as `job.moment` (「Events」), stored before the turn goes on, and only `runFinished` is posted.
+  published as `job.moment` (「Events」), stored before the send goes on, and only `runFinished` is posted.
 
   | Point | Ask | Answer | Unanswered |
   |---|---|---|---|
-  | `job-moment` | `[job, { "runFinished": { command, startedAt, at, rested, errored, counts } }]`, the one moment posted | the mark of a check going round in a loop, `{ words, note }`, or null | null: the turn goes on as one whose moments nobody follows |
-  | `job-road-left` | `{ job, from, to, why, prompt }` | the prompt the turn goes out with on `to` | the carried prompt opened with the line saying it continues the work |
+  | `job-moment` | `[job, { "runFinished": { command, startedAt, at, rested, errored, counts } }]`, the one moment posted | the mark of a check going round in a loop, `{ words, note }`, or null | null: the send goes on as one whose moments nobody follows |
+  | `job-road-left` | `{ job, from, to, why, prompt }` | the prompt the send goes out with on `to` | the carried prompt opened with the line saying it continues the work |
   | `job-session-handed-over` | the session's id | `true` | the hand-over is refused 503 `job-pipeline-unanswered` |
   | `agents-changed` | nothing | nothing | nothing |
 
   A consumer in a process of its own reads `GET /events?kinds=job.moment` and resumes with `Last-Event-ID`, so
   it takes in order what was published while it was away. Past the newest 50,000 events kept it is told
-  `events.missed` and reads the job's state afresh, getting the turn's end by repeating its keyed send.
+  `events.missed` and reads the job's state afresh, getting the send's end by repeating its keyed send.
 
 ## Tables a consumer shares
 
 - **`room_windows`** is the receiver's: the rooms' listening windows, and agency keeps none.
-- **`run_records`** is the receiver's too: what a turn wrote down beside its run, and agency keeps
+- **`run_records`** is the receiver's too: what a send wrote down beside its run, and agency keeps
   none.
 - **`runs`, `agent_log`, `agent_executions`** carry a run's ledger, its log lines and the executions
   agency recorded.
@@ -3896,7 +3874,6 @@ input, so `bmo` finds it from any directory.
 | `dev-server` | `start`, `restart` or `stop <checkout>`; `list [--sweep]`, the checkouts' dev servers and the runs' records; `pane <checkout>` | the repository's workbench and the checkout's dev-server pane, the runs' records, and the store |
 | `dev-pane` | `<checkout>` | the checkout's dev-server pane, and the store |
 | `run-group` | `<run> --record <file> -- <program…>`, the launcher a run's pane starts on; not a verb a person runs | the machine's control groups and proc files, and the run's record |
-| `supervisor follow` | `<room> --agent <supervisor> [--version <version>]` | the store, as the room is kept and its turns are appended |
 | `supervisor reset` | `<supervisor>`, `--conversation`, `--person`, `--dry-run`, `--alone <rooms>` and `--shared <rooms>` | the service's `/supervisors/{supervisorName}/resets` route |
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
@@ -3991,11 +3968,11 @@ private room (`docs/agent-control.md`, 「An item's change is told to its ordere
 ends or is lost, that same route is handed, through the outbox, an order for the supervisor in the room the work
 was launched in, under the sort `background` (`docs/agent-control.md`, 「Background work on a line that carries it
 apart」); after a
-chat program's first turn, that same route is handed one fact for each of the session's servers its
-program did not attach (`docs/agent-control.md`, 「dsh's providers: OpenRouter and DeepSeek」); and before a supervisor's turn opens a fresh
+chat program's first send, that same route is handed one fact for each of the session's servers its
+program did not attach (`docs/agent-control.md`, 「dsh's providers: OpenRouter and DeepSeek」); and before a supervisor's send opens a fresh
 session in place of one it had, the receiver's `POST /handoffs/{sessionId}` is asked for the old session's
 handoff — the supervisor's name for its one session across rooms, `<supervisor>@own-<room>` for the session of
-a room with a program of its own — with `reason` and `room` where the turn names one, while agency still names the session, and
+a room with a program of its own — with `reason` and `room` where the send names one, while agency still names the session, and
 waited on (`docs/sessions.md`, 「A restart hands the session over」); and every minute the job service's `GET /queues`, `GET /items` with `state`
 `open`, `GET /items` with `state` `draft`, `GET /items` with `state` `held` and, for the item scratch sweep
 (`docs/worker-bench.md`, 「An item's scratch」), `GET /items` with `state` `draft,open,leased,held` are read, and its events as a page, `GET /events` with `Accept:
@@ -4046,7 +4023,7 @@ the service's own token as a call or a run is judged: `POST /relations/check` wi
 in the order asked; a platform administrator is one answered true for `admin` on `platform:root`. The owner
 relations of the rows agency files under an account or a unit are written with `PUT /relations` and removed with
 `DELETE /relations`, each one tuple and idempotent, after each change a route made, on a beat and as the server
-starts. The authority is asked, as a record is issued for a person's account and as a resident program's turn begins, for the
+starts. The authority is asked, as a record is issued for a person's account and as a resident program's send begins, for the
 declared kinds with `GET /chain/kinds` and for each app's two settings for that person with `GET
 /chain/kinds/{key}/resolve?person=` (`docs/tools.md`, 「The apps a person reaches」). As its server stands, and
 again where a resolution finds one undeclared, it declares the settings its prompt layers read with `PUT
@@ -4058,7 +4035,7 @@ documented route of the unit that holds what must reach it; agency keeps no clie
 store of their rows. A consumer registered at the `supply` hook is asked at the address it registered and never
 at one agency knows of itself (「Hook points」); as a person's run moves to another supply source or finds none
 left, the receiver's `POST /instructions` is handed, through the outbox, one fact for the supervisor in the
-room the run answers, marked `ridesForGood` so it opens no turn, no source left carrying the fixed line
+room the run answers, marked `ridesForGood` so it opens no send, no source left carrying the fixed line
 `supply-closed` as its `line` for the room to hear at once, and no source left is withdrawn with `DELETE
 /instructions/{instructionId}` once a run of that supervisor there goes out again (`docs/supply.md`, 「The facts
 told」).
@@ -4075,10 +4052,10 @@ status `active`). Of the tool host it asks, on its control socket
 with the issuer token, a session token for each program and run that holds a capability, which it takes
 back, the asynchronous calls still running (`GET /uses`, `state=running`) before it takes back a token a
 supervisor's replaced program carried, a namespace's facts, the paragraph on finding and using tools that a chat launch's
-system prompt carries, and, after a chat program's first turn, the servers its session token's clients
+system prompt carries, and, after a chat program's first send, the servers its session token's clients
 reached (`GET /tool-sessions/{token}`, its `connected`), where a host that saw none says nothing; and through
 `bmo-pocket`'s owner verbs it puts, takes and lists an account's personal tools (「personal-apps」). Of the gate it asks
-what the turn reading attaches for a job's first prompt, read over the brain of the supervisor the call names
+what the send reading attaches for a job's first prompt, read over the brain of the supervisor the call names
 in its `agent`, and attaches the entries it answers to that prompt; it asks `POST /translations` for the English of what a person wrote for a job's
 worker, the owner's part of its preamble and the words handed to a running job, waiting for the answer no longer
 than its own bound (`docs/worker-language.md`, 「What agency translates on the way in」); and it

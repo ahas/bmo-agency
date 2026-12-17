@@ -11,12 +11,12 @@ use crate::hooks::{HookPoint, Hooks};
 /// The supply hook's point.
 pub struct SupplyHook;
 
-/// Whether a run is a job's turn or a supervisor's.
+/// Whether a run is a job's or a supervisor's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
   Job,
-  Turn,
+  Send,
 }
 
 /// What a run asks for its order.

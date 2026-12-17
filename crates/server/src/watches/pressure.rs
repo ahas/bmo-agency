@@ -47,7 +47,7 @@ pub enum Told {
   Disk { free_gb: f64, limit_gb: f64 },
 }
 
-/// What one place holds, with the worker at work in it and the job and item its turn named.
+/// What one place holds, with the worker at work in it and the job and item its send named.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Holder {

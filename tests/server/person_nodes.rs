@@ -10,7 +10,7 @@ use std::time::Duration;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::places::Ground;
-use agency_server::supervisor_turn::run::placed;
+use agency_server::supervisor_run::run::placed;
 use agent_session::SessionId;
 use harness_providers::Machine;
 
@@ -550,7 +550,7 @@ async fn a_run_waits_on_its_node_no_longer_than_its_bound_the_reason_naming_the_
   assert_eq!(
     waited,
     Waited::Overdue(
-      "pc-7's link was not heard for 10 minutes, so the turn ends without starting".to_owned()
+      "pc-7's link was not heard for 10 minutes, so the send ends without starting".to_owned()
     )
   );
   assert_eq!(began.elapsed(), Duration::from_secs(600));
@@ -810,9 +810,9 @@ async fn an_account_s_caller_reaches_its_own_account_s_nodes_and_the_administrat
   assert_eq!(acting(true).grants(), ["node.admin", "platform.payment"]);
 }
 
-// "a role session's turn runs as the seat of the slot it was started on, one asked with no path among them"
+// "a role session's send runs as the seat of the slot it was started on, one asked with no path among them"
 #[tokio::test(flavor = "multi_thread")]
-async fn a_role_session_s_turn_runs_as_the_seat_of_its_slot_one_asked_with_no_path_among_them() {
+async fn a_role_session_s_send_runs_as_the_seat_of_its_slot_one_asked_with_no_path_among_them() {
   use agency_server::order_run::dispatch;
   use agency_server::order_run::dispatch::{Asked, Wanted};
   use agency_server::role_agents::session_seat;
@@ -866,7 +866,7 @@ async fn a_role_session_s_turn_runs_as_the_seat_of_its_slot_one_asked_with_no_pa
       account: Some("7".into()),
       node: Some("account-7".into()),
     },
-    "run as its slot's seat, the turn stands on that seat's account's isolation node"
+    "run as its slot's seat, the send stands on that seat's account's isolation node"
   );
 }
 

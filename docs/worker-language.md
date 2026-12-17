@@ -70,15 +70,15 @@ screens, the rooms — is read in the owner's language by the units that show it
 
 - **The job run, as it composes the prompt a fresh session opens on,** translates the item's title in
   the heading the prompt opens on and the owner's part of the worker's preamble (`docs/worker-bench.md`,
-  「Preamble」), both asked at once, before the prompt goes in: the job's first turn, and a turn carried
+  「Preamble」), both asked at once, before the prompt goes in: the job's first send, and a send carried
   into a fresh session. Agency's header under the title is English at its source and goes in as
   written. A title or a preamble that could not be rendered goes in under the mark (「When there is no
   translation」), and the job starts all the same.
 - **The job run, as it hands words to a running job,** translates them: a word said to the worker and
-  a note of its item alike, each as it is offered to the turn working now and as a later turn carries
+  a note of its item alike, each as it is offered to the send working now and as a later send carries
   it behind its own prompt. The word is kept and logged as said (`docs/agent-control.md`, 「Words for a
-  running job」); only what goes into the turn is the English. A rewrite of an item's own words is no word
-  handed to a job: it reaches the work as the head of its next turn says the goal, in the language the person
+  running job」); only what goes into the send is the English. A rewrite of an item's own words is no word
+  handed to a job: it reaches the work as the head of its next send says the goal, in the language the person
   asked in (`docs/job-review.md`, 「The head every word opens with」).
 - **An item's title is asked of the gate ahead of any job.** As the job service tells of an item raised,
   or of one changed with its state left where it stood, which is where a new title shows, agency asks the
@@ -92,7 +92,7 @@ screens, the rooms — is read in the owner's language by the units that show it
 - **A co-work step's prompt** is composed by the job unit, which translates what it carries before it
   enqueues the step; an earlier stage's result is a co-worker's own English and passes untouched.
 - **The worker ask translates the task it hands a run.** `bmo/worker_ask` asks the gate for the English of
-  its words, as the chat line's record names the gate, before the run's turn goes in, bounded at two minutes
+  its words, as the chat line's record names the gate, before the run's send goes in, bounded at two minutes
   since the gate's translator works through a queue; words in the Latin script ask nothing. A reading the gate
   rendered only in part goes in as it answered, and words it did not answer in time, or a record naming no
   gate, go in as written; each is told once on the tool's error stream, and the ask is never refused for its
@@ -153,7 +153,7 @@ screens, the rooms — is read in the owner's language by the units that show it
 ## What agency writes for a worker
 
 - **Text no person wrote for the moment is English at its source.** The preamble's header, the job's
-  trailer, the header over a job's turns, a co-worker place's instructions, and every answer and
+  trailer, the header over a job's sends, a co-worker place's instructions, and every answer and
   refusal of the worker's tools (`docs/worker-mcp.md`) are written in English where they are kept, so
   nothing waits on the translator and nothing is kept twice.
 - **The heading a job's prompt opens on names the item as the queue tools do:** its title in the

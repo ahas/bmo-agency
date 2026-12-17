@@ -60,8 +60,8 @@ fn run(release: &Path) -> (i32, String) {
 fn the_quiet_is_the_release_s_own_verb_its_code_and_its_lines_handed_on() {
   assert_eq!(quiet_over(&[], 0), (0, String::new()));
   assert_eq!(
-    quiet_over(&["agency carries turn chat:-5:1 of bmo"], 1),
-    (1, "agency carries turn chat:-5:1 of bmo\n".to_owned())
+    quiet_over(&["agency carries send chat:-5:1 of bmo"], 1),
+    (1, "agency carries send chat:-5:1 of bmo\n".to_owned())
   );
   assert_eq!(quiet_over(&["the quiet route refused"], 2), (2, "the quiet route refused\n".to_owned()));
 }

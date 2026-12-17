@@ -1,4 +1,4 @@
-//! The road of its agent a job moved onto, kept whole so its next turn goes out on it again (docs/role-agents.md,
+//! The road of its agent a job moved onto, kept whole so its next send goes out on it again (docs/role-agents.md,
 //! 「An agent's roads」).
 
 use sea_orm_migration::prelude::*;

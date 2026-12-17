@@ -1,5 +1,5 @@
 //! The supervisors' homes carried into `supervisor-homes/` as the server starts (docs/supervisors.md, 「Where a
-//! supervisor's turn runs」): each home moved with the session records every configuration keeps of it, a home
+//! supervisor's send runs」): each home moved with the session records every configuration keeps of it, a home
 //! the new folder already holds left where it stands.
 
 use agency_server::supervisor_homes::{FORMER_HOMES, carried};

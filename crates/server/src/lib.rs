@@ -32,7 +32,7 @@ pub mod supply;
 
 /// A supervisor's runs (docs/supervisors.md): its guard, its handoff, the point its reset cuts it off at, its
 /// runs going, its room sessions, and what its reset tells the units holding the rest of it.
-pub mod supervisor_turn {
+pub mod supervisor_run {
   pub mod going;
   pub mod guard;
   pub mod handoff;
@@ -62,15 +62,15 @@ pub mod job_hold;
 pub mod job_listener;
 pub mod label_values;
 
-/// What a job's Claude turn comes to (docs/run-records.md, 「Why a run died」), the walk of the logins that
-/// carries it and the renewal of a login near its end before a turn goes out on it, the reset a worker's
+/// What a job's Claude send comes to (docs/run-records.md, 「Why a run died」), the walk of the logins that
+/// carries it and the renewal of a login near its end before a send goes out on it, the reset a worker's
 /// sessions are carried out by, and the OpenRouter tap and what it read.
 pub mod job_run {
   pub mod claude {
     pub mod failure;
     pub mod renewal;
     pub mod reset;
-    pub mod turn;
+    pub mod send;
     pub mod walk;
   }
   pub mod openrouter;
@@ -113,9 +113,12 @@ pub mod run_clock;
 pub mod run_groups;
 pub mod run_ledger;
 pub mod run_log;
+pub mod run_pickup;
 pub mod run_sweep;
+pub mod run_waits;
 pub mod secret_spaces;
 pub mod seeds;
+pub mod send_keys;
 pub mod session_output;
 pub mod session_questions;
 pub mod session_tools;
@@ -129,12 +132,9 @@ pub mod supervisors;
 pub mod text;
 pub mod translate;
 pub mod transport_road;
-pub mod turn_files;
-pub mod turn_keys;
-pub mod turn_pickup;
-pub mod turn_waits;
 pub mod usage_sources;
 pub mod usage_windows;
+pub mod word_files;
 
 pub mod verbs;
 
@@ -288,9 +288,9 @@ pub fn archive_place(data_root: &Path) -> Option<String> {
   store::place::place(data_root)
 }
 
-/// Builds a future straight onto the heap, in a frame of its own that ends before it is polled. A turn's futures
+/// Builds a future straight onto the heap, in a frame of its own that ends before it is polled. A send's futures
 /// are large, and a caller that builds one in place, even to box it, keeps a stack slot its size in every poll of
-/// an unoptimised build, which a turn's nested callers add up past a test thread's stack.
+/// an unoptimised build, which a send's nested callers add up past a test thread's stack.
 #[inline(never)]
 pub(crate) fn on_heap<F: Future>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<F>> {
   Box::pin(make())

@@ -1,5 +1,5 @@
 //! A pressure the node service tells, published again with the worker at work in each place and the job
-//! and item its turn named.
+//! and item its send named.
 
 use agency_server::peers::node::{
   Alert, KernelReading, Largest, Machine, MachineKind, Pressure, PressureLine, ScopeUse, Standing,

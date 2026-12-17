@@ -286,7 +286,7 @@ struct Params {
   #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
   extra_headers: std::collections::BTreeMap<String, String>,
   /// Thinking off where a request names nothing: the template's own default thinks for minutes on a
-  /// slow card, even on a turn that asked for none. None for an Anthropic-compatible address, whose Messages
+  /// slow card, even on a request that asked for none. None for an Anthropic-compatible address, whose Messages
   /// API holds no chat template.
   #[serde(skip_serializing_if = "Option::is_none")]
   chat_template_kwargs: Option<TemplateSettings>,

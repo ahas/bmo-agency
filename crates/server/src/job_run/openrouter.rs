@@ -1,6 +1,6 @@
 //! What a run on the OpenRouter road spent, as the tap read it going by (docs/cache-fallback.md, 「The
 //! OpenRouter substitute is the dsh road」): dsh prints only the answer, so the figures the gateway reported
-//! are laid on its reply here. A job's own turn on the road is the job unit's.
+//! are laid on its reply here. A job's own send on the road is the job unit's.
 
 use super::openrouter_tap::Observation;
 use crate::door::record::{ModelSpend, Reply, RequestUsage};

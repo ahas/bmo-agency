@@ -1,7 +1,7 @@
-//! The routes a consumer holding the rooms asks beside a turn, asked of a running server in the shapes that
+//! The routes a consumer holding the rooms asks beside a send, asked of a running server in the shapes that
 //! consumer sends: a supervisor's row stood up and taken out with its reset point, a save of its
 //! settings naming a field none takes, agency's card and login settings kept and refused, why a rest that has just
-//! passed silenced the deployment, words pushed into a session's working turn, and a run of the ledger read
+//! passed silenced the deployment, words pushed into a session's working send, and a run of the ledger read
 //! by its id and listed by its search beside its opening and closing, on a store the server settled itself.
 
 use serde_json::{Value, json};
@@ -57,7 +57,7 @@ async fn post(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns() {
+async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -92,7 +92,7 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
     scratch
       .count(
         r#"SELECT count(*) FROM "supervisors" WHERE "name" = 'supervisor-a'
-           AND "session_scope" = 'room' AND "turn_shape" = 'pieces'
+           AND "session_scope" = 'room' AND "prompt_shape" = 'pieces'
            AND "provider" = 'claude-code' AND "model" = 'm'
            AND "repository" = 'helper' AND "brain_folder" = 'agents/supervisor-a' AND "builtin" = 0
            AND "owner_account" = 7"#,
@@ -128,7 +128,7 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
   let (status, settings) = get(port, token, "/supervisors/supervisor-a/settings").await;
 
   assert_eq!((status, settings["agent"].as_str()), (200, Some("supervisor-a")), "{settings}");
-  assert_eq!(settings["turnShape"], "pieces");
+  assert_eq!(settings["promptShape"], "pieces");
   assert_eq!(get(port, token, "/supervisors/nobody/settings").await.0, 404);
 
   // Agency's own settings naming the DeepSeek top-up's card and login secrets: none at first, a secret's name
@@ -251,15 +251,13 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_turns
     0
   );
 
-  // Words name the turn they are pushed into, and a turn the session carries none of is not there.
+  // Words name the send they are pushed into, and a send the session carries none of is not there.
   assert_eq!(
-    post(port, token, "/sessions/supervisor-a@-7/turns/1/inputs", json!({ "words": "more" })).await,
-    (404, json!({ "code": "unknown-turn", "error": "no turn 1 is going in supervisor-a@-7" }))
+    post(port, token, "/sessions/supervisor-a@-7/words", json!({ "words": "more" })).await,
+    (409, json!({ "code": "no-run", "error": "no run is going in supervisor-a@-7" }))
   );
   assert_eq!(
-    post(port, token, "/sessions/nobody@-7/turns/1/inputs", json!({ "words": "more" }))
-      .await
-      .1["code"],
+    post(port, token, "/sessions/nobody@-7/words", json!({ "words": "more" })).await.1["code"],
     "unknown-session"
   );
 

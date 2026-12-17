@@ -1,8 +1,8 @@
 //! What a resident program's session holds of its line's servers, and what its error stream said
 //! (docs/agent-control.md, 「dsh's providers: OpenRouter and DeepSeek」; docs/run-records.md, 「Agent log」):
-//! the lines a program's kept error stream gained since the last look, handed to the turn's run log, and,
+//! the lines a program's kept error stream gained since the last look, handed to the send's run log, and,
 //! once per program started, each server of a chat line that did not attach told to the session as a fact
-//! it reads in its next round and written into the run log beside it. Nothing here fails a turn.
+//! it reads in its next round and written into the run log beside it. Nothing here fails a send.
 
 use std::path::Path;
 
@@ -12,7 +12,7 @@ use policy::run_lines::RUN_LINES;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::door::turn::Watch;
+use crate::door::resident::Watch;
 use crate::lines::chat::LINE as CHAT;
 use crate::lines::place::{Place, stderr_file, token_of};
 use crate::lines::token;
@@ -68,7 +68,7 @@ pub fn error_news(place: &Path, most: usize) -> Vec<String> {
   lines
 }
 
-/// The line of a turn's run log that keeps one line of its program's error stream.
+/// The line of a send's run log that keeps one line of its program's error stream.
 pub fn error_line(line: &str) -> String {
   format!("the program's error stream: {line}")
 }
@@ -112,9 +112,9 @@ pub fn absent_instruction(agent: &str, room: i64, server: &str, why: &str) -> se
   }))
 }
 
-/// After a turn of a chat line's program: once per program started, each server it did not attach owed to
-/// its session in the turn's room in agency's outbox, keyed by its kind, the agent and the room, and written into
-/// the turn's run log. `inactive` is what the program's harness said of its servers in the error stream's lines
+/// After a send of a chat line's program: once per program started, each server it did not attach owed to
+/// its session in the send's room in agency's outbox, keyed by its kind, the agent and the room, and written into
+/// the send's run log. `inactive` is what the program's harness said of its servers in the error stream's lines
 /// just read.
 pub async fn look<W: Watch>(
   ground: &Ground,

@@ -1,8 +1,8 @@
-//! A turn's context as the turn route reads it from a body: every part optional, the room's block whole,
-//! the road and the persona trimmed and none where blank, a work turn's parts whole by the names a job's
+//! A send's context as the send route reads it from a body: every part optional, the room's block whole,
+//! the road and the persona trimmed and none where blank, a work send's parts whole by the names a job's
 //! runner sends, and a body that does not read refused. A start's scope, its seat and its slot, a question's
-//! answer, a session's state and a turn's end as the routes read and write them. A turn's work carried to
-//! its end though its caller lets go. The interrupt's answer says stopped only of a turn that ended. A
+//! answer, a session's state and a send's end as the routes read and write them. A send's work carried to
+//! its end though its caller lets go. The interrupt's answer says stopped only of a send that ended. A
 //! hand-over the job pipeline did not take is refused and leaves the role's session kept.
 
 use std::collections::BTreeMap;
@@ -18,8 +18,8 @@ use agency_server::control::{Front, router};
 use agency_server::places::Places;
 use agent_session::{
   AccountFailure, Answer, Apart, Asks, Context, Conversation, Failure, GateAsk, JobMark, Mapping, Outcome,
-  Question, Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SessionId, Span, Spend, State,
-  TurnContext, TurnEnd, WentOut, WorkParts,
+  Question, Reply, Resume, RoadParts, RoomBlock, RunEnding, Scope, SendContext, SendEnd, SessionId, Span,
+  Spend, State, WentOut, WorkParts,
 };
 use axum::Json;
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ use crate::support::scratch::Scratch;
 use crate::support::standing;
 
 #[test]
-fn a_gates_one_turn_reads_its_system_prompt_thinking_and_mapping() {
+fn a_gates_one_send_reads_its_system_prompt_thinking_and_mapping() {
   assert_eq!(
     context_read(&json!({
       "gate": {
@@ -53,8 +53,8 @@ fn a_gates_one_turn_reads_its_system_prompt_thinking_and_mapping() {
 }
 
 #[test]
-fn a_turns_context_reads_every_part_it_names_and_none_of_what_it_does_not() {
-  assert_eq!(context_read(&json!({ "session": "a", "prompt": "p" })).unwrap(), TurnContext::default());
+fn a_sends_context_reads_every_part_it_names_and_none_of_what_it_does_not() {
+  assert_eq!(context_read(&json!({ "session": "a", "prompt": "p" })).unwrap(), SendContext::default());
   assert_eq!(
     context_read(&json!({
       "room": { "chatId": -5, "text": "the room's block", "mark": "[a]" },
@@ -65,7 +65,7 @@ fn a_turns_context_reads_every_part_it_names_and_none_of_what_it_does_not() {
       "round": " round:-5:1000:1 ",
     }))
     .unwrap(),
-    TurnContext {
+    SendContext {
       key: None,
       room: Some(RoomBlock {
         chat_id: -5,
@@ -100,13 +100,13 @@ fn a_turns_context_reads_every_part_it_names_and_none_of_what_it_does_not() {
   assert_eq!(
     context_read(&json!({ "run": "a-run", "agent": "supervisor", "chatId": -7, "desk": "desk-1" }))
       .unwrap(),
-    TurnContext::default(),
-    "a turn carries no run parts"
+    SendContext::default(),
+    "a send carries no run parts"
   );
   assert!(context_read(&json!({ "answers": "7" })).is_err());
 }
 
-// A role's session's turn as its caller sends it, every part of its own named, beside a folder the turn does
+// A role's session's send as its caller sends it, every part of its own named, beside a folder the send does
 // not read.
 fn work_body() -> serde_json::Value {
   json!({
@@ -137,7 +137,7 @@ fn session_on_slot() -> Apart {
 }
 
 #[tokio::test]
-async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_turns_parts() {
+async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_sends_parts() {
   let scratch = Scratch::new().await;
   let apart = Apart {
     road: Some(RoadParts {
@@ -169,12 +169,12 @@ async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_turns_parts() {
   assert_eq!(
     work_asked(&json!({ "orderer": "agent-a" })).unwrap().orderer.as_deref(),
     Some("agent-a"),
-    "a turn's body names the supervisor it is run for, which the route lets the control token's holder alone name"
+    "a send's body names the supervisor it is run for, which the route lets the control token's holder alone name"
   );
 }
 
 #[tokio::test]
-async fn a_role_sessions_turn_goes_out_on_the_sessions_road_with_the_parts_it_names_of_its_own() {
+async fn a_role_sessions_send_goes_out_on_the_sessions_road_with_the_parts_it_names_of_its_own() {
   let scratch = Scratch::new().await;
   let asked = work_asked(&work_body()).unwrap();
   let work = work_of(scratch.db(), Path::new("/data"), "worker", &session_on_slot(), asked)
@@ -216,12 +216,12 @@ async fn a_role_sessions_turn_goes_out_on_the_sessions_road_with_the_parts_it_na
     "the road and the folder are the session's, whatever the body names"
   );
 
-  // A turn naming a road field is refused: its road is its session's.
+  // A send naming a road field is refused: its road is its session's.
   for field in ["provider", "model", "mapping", "workKey", "tier"] {
     let mut body = work_body();
 
     body[field] = json!("another");
-    assert!(work_asked(&body).is_err(), "a turn naming {field} is refused");
+    assert!(work_asked(&body).is_err(), "a send naming {field} is refused");
   }
 
   let least = work_of(
@@ -369,7 +369,7 @@ fn a_questions_answer_reads_as_allow_leave_or_a_refusal_with_its_words() {
 }
 
 #[test]
-fn a_sessions_state_names_its_turn_its_question_and_what_it_would_continue() {
+fn a_sessions_state_names_its_send_its_question_and_what_it_would_continue() {
   let mut state = State::standing(
     SessionId("worker-a@worker".into()),
     "claude-code".into(),
@@ -431,8 +431,8 @@ fn a_sessions_state_names_its_turn_its_question_and_what_it_would_continue() {
 }
 
 #[test]
-fn a_turns_end_writes_its_reply_in_camel_case_and_the_rest_in_snake_case() {
-  let answered = TurnEnd {
+fn a_sends_end_writes_its_reply_in_camel_case_and_the_rest_in_snake_case() {
+  let answered = SendEnd {
     went_out: Some(WentOut {
       provider: "claude-code".into(),
       model: "opus-5".into(),
@@ -476,7 +476,7 @@ fn a_turns_end_writes_its_reply_in_camel_case_and_the_rest_in_snake_case() {
       cache_write_tokens: None,
     }],
     compacted: true,
-    ..TurnEnd::answered("job-41", "done")
+    ..SendEnd::answered("job-41", "done")
   };
   let value = json!(answered);
 
@@ -489,9 +489,9 @@ fn a_turns_end_writes_its_reply_in_camel_case_and_the_rest_in_snake_case() {
   assert_eq!(value["compacted"], true);
 
   let failure = |failure: Failure| {
-    json!(TurnEnd {
+    json!(SendEnd {
       failure: Some(failure),
-      ..TurnEnd::of("r", Outcome::Failed)
+      ..SendEnd::of("r", Outcome::Failed)
     })["failure"]
       .clone()
   };
@@ -522,16 +522,16 @@ fn a_turns_end_writes_its_reply_in_camel_case_and_the_rest_in_snake_case() {
   );
   assert_eq!(failure(Failure::Person), json!({ "kind": "person" }));
 
-  let reprepared = TurnEnd {
+  let reprepared = SendEnd {
     continues: Some("harness-2".into()),
-    ..TurnEnd::of("job-41", Outcome::Reprepared)
+    ..SendEnd::of("job-41", Outcome::Reprepared)
   };
 
   assert_eq!(
     (json!(reprepared)["outcome"].as_str(), json!(reprepared)["continues"].as_str()),
     (Some("reprepared"), Some("harness-2"))
   );
-  assert_eq!(json!(TurnEnd::of("r", Outcome::Blocked))["delivery"], "blocked");
+  assert_eq!(json!(SendEnd::of("r", Outcome::Blocked))["delivery"], "blocked");
 }
 
 #[tokio::test]
@@ -596,7 +596,7 @@ async fn a_roles_start_runs_on_the_slot_it_names() {
   );
   assert_eq!(apart.effort, active.effort);
 
-  // A slot whose lease holds a demand has its session stand on that demand, so the turns ask none of their own.
+  // A slot whose lease holds a demand has its session stand on that demand, so the sends ask none of their own.
   sea_orm::ConnectionTrait::execute_unprepared(
     &ground.db,
     &format!(
@@ -1086,9 +1086,9 @@ async fn a_composed_start_stands_as_its_body_says_and_is_the_control_token_holde
   );
 }
 
-// "the interrupt answers stopped only of a turn that ended, and a turn still going as running with its wait"
+// "the interrupt answers stopped only of a send that ended, and a send still going as running with its wait"
 #[test]
-fn the_interrupt_answers_stopped_only_of_a_turn_that_ended_and_a_turn_still_going_as_running_with_its_wait()
+fn the_interrupt_answers_stopped_only_of_a_send_that_ended_and_a_send_still_going_as_running_with_its_wait()
 {
   let session = SessionId("actor@run:3".to_owned());
   let waiting = agent_session::Waiting {
@@ -1097,7 +1097,7 @@ fn the_interrupt_answers_stopped_only_of_a_turn_that_ended_and_a_turn_still_goin
     reason: "the link of pc-7 is not heard".to_owned(),
     since: 1,
   };
-  let (status, ended) = interrupted(&session, 9, true, None);
+  let (status, ended) = interrupted(&session, "run-9", true, None);
 
   assert_eq!(status, 200);
   assert_eq!(
@@ -1105,7 +1105,7 @@ fn the_interrupt_answers_stopped_only_of_a_turn_that_ended_and_a_turn_still_goin
     (Some("interrupted"), Some("stopped"))
   );
 
-  let (status, going) = interrupted(&session, 9, false, Some(&waiting));
+  let (status, going) = interrupted(&session, "run-9", false, Some(&waiting));
 
   assert_eq!(status, 202);
   assert_eq!(going["state"], "running");
@@ -1114,9 +1114,9 @@ fn the_interrupt_answers_stopped_only_of_a_turn_that_ended_and_a_turn_still_goin
   assert_eq!(going["waiting"]["service"], "pc-7");
 }
 
-// "the interrupt waits for the turn's end up to its bound, and no longer"
+// "the interrupt waits for the send's end up to its bound, and no longer"
 #[tokio::test(start_paused = true)]
-async fn the_interrupt_waits_for_the_turn_s_end_up_to_its_bound_and_no_longer() {
+async fn the_interrupt_waits_for_the_send_s_end_up_to_its_bound_and_no_longer() {
   let look = std::time::Duration::from_millis(200);
   let bound = std::time::Duration::from_secs(10);
   let began = tokio::time::Instant::now();

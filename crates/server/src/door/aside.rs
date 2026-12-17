@@ -1,7 +1,7 @@
-//! Words offered to a run's working turn from outside it (docs/agent-control.md, 「Words that arrive while a
-//! turn is working」): a session's push offers them under the run its turn carries, the door takes them at its
+//! Words offered to a run's working send from outside it (docs/agent-control.md, 「Words that arrive while a
+//! send is working」): a session's push offers them under the run its send carries, the door takes them at its
 //! next look at the working program while it listens for them, and the push is answered with what became of
-//! them. The words a run took are kept for any later run of the same turn until its session lets the run go.
+//! them. The words a run took are kept for any later run of the same send until its session lets the run go.
 //! The offers stand for as long as the process does, under the run's name.
 
 use std::collections::{HashMap, VecDeque};
@@ -9,7 +9,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use tokio::sync::oneshot;
 
-use super::turn::AsideOutcome;
+use super::resident::AsideOutcome;
 
 /// Words offered to a run, and where what became of them is answered.
 pub struct Offered {
@@ -35,7 +35,7 @@ fn asides() -> MutexGuard<'static, Asides> {
   ASIDES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// A run's door listening for offers while its turn works; every offer it did not take is answered refused
+/// A run's door listening for offers while its send works; every offer it did not take is answered refused
 /// as it stops.
 pub struct Listening {
   run: String,
@@ -65,14 +65,14 @@ impl Listening {
   /// The offer standing first for the run answered without going in, where this look cannot put it in: what
   /// is not taken stays where it belongs — a job's word kept on the job, a room's batch back in its buffer —
   /// and is offered again to the next look that can take it, so whoever said it is answered now rather than at
-  /// the turn's end.
+  /// the send's end.
   pub fn answer_standing(&self, outcome: AsideOutcome) {
     if let Some(offered) = self.take() {
       self.said(offered, outcome);
     }
   }
 
-  /// What became of an offer taken answered, and its words kept for a later run of the turn where they went
+  /// What became of an offer taken answered, and its words kept for a later run of the send where they went
   /// in.
   pub fn said(&self, offered: Offered, outcome: AsideOutcome) {
     if outcome == AsideOutcome::Delivered
@@ -102,7 +102,7 @@ impl Drop for Listening {
   }
 }
 
-/// An offer standing for a run's door, until a look takes it or the turn ends.
+/// An offer standing for a run's door, until a look takes it or the send ends.
 pub struct Offer {
   pub answer: oneshot::Receiver<AsideOutcome>,
 }
@@ -121,7 +121,7 @@ pub fn offer(run: &str, words: &str) -> Option<Offer> {
   Some(Offer { answer: answered })
 }
 
-/// The prompt a later run of the same turn goes in with: the turn's own, and behind it every word the turn
+/// The prompt a later run of the same send goes in with: the send's own, and behind it every word the send
 /// took so far.
 pub fn carried(run: &str, prompt: &str) -> String {
   let took = asides().runs.get(run).map(|run| run.took.clone()).unwrap_or_default();
@@ -129,7 +129,7 @@ pub fn carried(run: &str, prompt: &str) -> String {
   std::iter::once(prompt.to_owned()).chain(took).collect::<Vec<_>>().join("\n\n")
 }
 
-/// What the run's turn took let go, as its session lets the run go.
+/// What the run's send took let go, as its session lets the run go.
 pub fn forget(run: &str) {
   let mut asides = asides();
 

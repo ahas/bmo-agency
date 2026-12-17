@@ -132,7 +132,7 @@ async fn stood() -> Stood {
   scratch
     .run(
       &format!(
-        r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "session_scope", "turn_shape", "created_at", "updated_at")
+        r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "session_scope", "prompt_shape", "created_at", "updated_at")
            VALUES ('forty-bmo', 'Forty''s BMO', {ACCOUNT}, 'agent', 'pieces', 1, 1)"#
       ),
       vec![],

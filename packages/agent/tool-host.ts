@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { storeAddress } from "@agency/archive/archive-place";
 import { lineCapabilities, lineNamespaces, lineShown } from "./line-declarations";
 import { PLACE_VARIABLE, dataRoot, mcpHostPort, mcpHostSocket } from "@agency/support/roots";
-import { isTurnVariable } from "./agent-place";
+import { isRunVariable } from "./agent-place";
 
 /** The variable a run's program reads its session token from, which its configuration names. */
 export const MCP_TOKEN_VARIABLE = "BMO_MCP_TOKEN";
@@ -88,7 +88,7 @@ export const TOOL_HOST_AUTHORIZATION = `Bearer \${${MCP_TOKEN_VARIABLE}}`;
 /**
  * What a program is told it may wait on one call of the tool host, in seconds. A call is waited for until it
  * answers, but Codex and dsh give a call up after a minute unless told a wait, and a client that gave up
- * would lose a result the call had already taken from the next turn; so they are told the longest wait the
+ * would lose a result the call had already taken from the next send; so they are told the longest wait the
  * runtime's own timer holds, about twenty-four days, which no call reaches.
  */
 export const TOOL_HOST_WAIT_SECONDS = 2_147_483;
@@ -154,7 +154,7 @@ export async function toolSessionRecord(line: string, command: ToolRecordRun, de
   const withheld = new Set(own.withheld ?? []);
   const capabilities = [...new Set([...lineCapabilities(line), ...(own.granted ?? [])])].filter((one) => !withheld.has(one));
   const variables: Record<string, string> = Object.fromEntries(
-    Object.entries(env).filter((entry): entry is [string, string] => isTurnVariable(entry[0]) && entry[1] !== undefined),
+    Object.entries(env).filter((entry): entry is [string, string] => isRunVariable(entry[0]) && entry[1] !== undefined),
   );
   const root = present(env.BMO_DATA_DIR) ?? dataRoot();
   const place = present(env[PLACE_VARIABLE]);

@@ -159,7 +159,7 @@ async fn a_run_of_a_role_that_follows_its_supervisor_holds_a_slot_of_that_role_o
   deepseek_balance(&ground, 5.0).await;
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
            "created_at", "updated_at")
          VALUES ('chat', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0)"#,
       vec![],
@@ -554,7 +554,7 @@ async fn a_run_follows_its_supervisor_until_the_owner_sets_the_role_an_order() {
 
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
            "created_at", "updated_at")
          VALUES ('chat', 'agent', 'window', 'deepseek', 'deepseek-flash', 'max', 0, 0)"#,
       vec![],
@@ -573,7 +573,7 @@ async fn a_run_follows_its_supervisor_until_the_owner_sets_the_role_an_order() {
   assert_eq!(
     (followed.provider.as_str(), followed.model.as_str(), followed.effort.as_deref()),
     ("deepseek", "deepseek-flash", Some("max")),
-    "a supervisor with no turn yet goes by its order's first"
+    "a supervisor with no send yet goes by its order's first"
   );
 
   let nobody = dispatch::fixed_road(&ground.db, "coder", None).await;
@@ -583,7 +583,7 @@ async fn a_run_follows_its_supervisor_until_the_owner_sets_the_role_an_order() {
     "an empty order needs its asker"
   );
 
-  // The entry a turn of a following role goes out on, on any road, is the asking supervisor's for the
+  // The entry a send of a following role goes out on, on any road, is the asking supervisor's for the
   // provider; a run of a following role that names no supervisor is refused.
   let entry = agency_server::order::row_entry(&ground.db, "coder", "deepseek", Some("chat"))
     .await
@@ -614,7 +614,7 @@ async fn a_run_follows_its_supervisor_until_the_owner_sets_the_role_an_order() {
 }
 
 // A session started on a following role's slot carries the supervisor the slot names as asked by, and the step
-// each of its turns takes on a provider's road other than Claude Code is read from that supervisor's entry
+// each of its sends takes on a provider's road other than Claude Code is read from that supervisor's entry
 // (docs/role-slots.md, 「A role that follows its supervisor」).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_following_roles_session_goes_out_on_its_asking_supervisors_step_on_a_providers_road() {
@@ -630,7 +630,7 @@ async fn a_following_roles_session_goes_out_on_its_asking_supervisors_step_on_a_
   deepseek_balance(&ground, 5.0).await;
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
            "created_at", "updated_at")
          VALUES ('chat', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0)"#,
       vec![],
@@ -854,7 +854,7 @@ async fn a_role_of_both_kinds_of_agent_seats_a_supervisors_run_in_one_order() {
   deepseek_balance(&ground, 5.0).await;
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
            "created_at", "updated_at")
          VALUES ('chat', 'agent', 'window', 'deepseek', 'deepseek-flash', 'max', 0, 0)"#,
       vec![],
@@ -1041,7 +1041,7 @@ async fn an_accounts_runs_take_its_own_agents_and_count_against_its_own_cap() {
   deepseek_balance(&ground, 5.0).await;
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
            "created_at", "updated_at", "owner_account")
          VALUES ('secretary-a', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0, 7)"#,
       vec![],
@@ -1192,7 +1192,7 @@ async fn an_ask_is_judged_only_while_it_holds_its_role() {
 // following its asker, it goes out on its asking supervisor's road; on its agent's
 // own road where no supervisor asks or the asker's road cannot answer, as OpenRouter's, whose balance is spent,
 // cannot; and on its own road alone once the agent's own setting says it does not follow.
-// A turn's entry is the asker's on the asker's provider and the agent's own elsewhere.
+// A send's entry is the asker's on the asker's provider and the agent's own elsewhere.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_its_own() {
   let scratch = Scratch::new().await;
@@ -1217,7 +1217,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
   deepseek_balance(&ground, 5.0).await;
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "provider", "model", "effort",
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
            "created_at", "updated_at")
          VALUES ('chat', 'agent', 'window', 'deepseek', 'deepseek-other', 'high', 0, 0),
                 ('elsewhere', 'room', 'window', 'openrouter', 'paid', 'high', 0, 0)"#,
@@ -1515,12 +1515,12 @@ async fn a_run_past_its_registrations_most_runs_waits_in_its_line_and_goes_once_
   assert!(admitted(&ground, &second).await, "a run ended lets the next in");
 }
 
-// A registration's most runs at once count turns on the model: a job whose turn waits on a shell command, its
+// A registration's most runs at once count sends on the model: a job whose send waits on a shell command, its
 // check or its close, holds its lease and counts for none, so the next run is let in beside it; once the job's
-// turn is on the model again both go on and a third waits, the job's merged commit counting it all the same
+// send is on the model again both go on and a third waits, the job's merged commit counting it all the same
 // (docs/own-llm.md, 「What a registration holds」).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs_that_stand() {
+async fn a_registrations_most_runs_count_the_sends_on_the_model_and_not_the_jobs_that_stand() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
@@ -1557,11 +1557,11 @@ async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs
   };
   let job = enqueue(&ground, &job_asked, "job", async |_, _| Ok(())).await.unwrap();
 
-  assert!(admitted(&ground, &job).await, "the job's first turn is let in under the most");
+  assert!(admitted(&ground, &job).await, "the job's first send is let in under the most");
   scratch
     .run(
       r#"INSERT INTO "jobs" ("id", "item_id", "lease_id", "holder_name", "assignment_id", "worker_name",
-           "state", "started_at", "prompt", "run_name", "machine_turn")
+           "state", "started_at", "prompt", "run_name", "resting")
          VALUES (77, 7, 0, 'harness', 0, 'one', 'running', 0, 'work', 'job-77', TRUE)"#,
       vec![],
     )
@@ -1569,18 +1569,18 @@ async fn a_registrations_most_runs_count_the_turns_on_the_model_and_not_the_jobs
 
   let second = ask(&ground, "worker", "second").await;
 
-  assert!(admitted(&ground, &second).await, "a job in a shell command of its turn counts for none");
+  assert!(admitted(&ground, &second).await, "a job in a shell command of its send counts for none");
 
-  scratch.run(r#"UPDATE "jobs" SET "machine_turn" = FALSE WHERE "id" = 77"#, vec![]).await;
+  scratch.run(r#"UPDATE "jobs" SET "resting" = FALSE WHERE "id" = 77"#, vec![]).await;
 
   let third = ask(&ground, "worker", "third").await;
 
-  assert!(!admitted(&ground, &third).await, "two turns on the model meet the most of one");
+  assert!(!admitted(&ground, &third).await, "two sends on the model meet the most of one");
 
   scratch.run(r#"UPDATE "jobs" SET "close_merged" = TRUE WHERE "id" = 77"#, vec![]).await;
   assert!(
     !admitted(&ground, &third).await,
-    "a job whose commit is merged frees its seat, and its turn on the model still counts"
+    "a job whose commit is merged frees its seat, and its send on the model still counts"
   );
 
   for (held, whose) in [(&job, "the job"), (&second, "the second")] {

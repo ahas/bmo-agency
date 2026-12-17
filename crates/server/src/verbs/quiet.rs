@@ -28,7 +28,7 @@ pub enum Asked {
 /// The quiet's code and the lines it says, out of what the server answered.
 pub fn judged(asked: Asked) -> (u8, Vec<String>) {
   match asked {
-    Asked::Unreached => (QUIET, vec!["no agency server listens, so none carries a turn".to_owned()]),
+    Asked::Unreached => (QUIET, vec!["no agency server listens, so none carries a send".to_owned()]),
     Asked::Failed(why) => (UNTOLD, vec![format!("agency's quiet could not be asked: {why}")]),
     // A server whose build answers no quiet route holds no count to wait on.
     Asked::Answered(404, _) => (QUIET, vec!["the agency server serving answers no quiet route".to_owned()]),
@@ -55,7 +55,7 @@ fn said(work: &Value) -> String {
   let text = |field: &str| work.get(field).and_then(Value::as_str).unwrap_or("?").to_owned();
 
   format!(
-    "agency carries turn {} of {} in {} since {}, which no program has taken yet",
+    "agency carries send {} of {} in {} since {}, which no program has taken yet",
     text("run"),
     text("agent"),
     text("session"),

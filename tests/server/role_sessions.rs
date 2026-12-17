@@ -199,7 +199,7 @@ async fn a_kept_session_at_its_roles_compaction_threshold_is_taken_for_its_fold_
   assert!(fold_due(Some(0.5), 0.5) && fold_due(Some(0.9), 0.5));
   assert!(
     !fold_due(Some(0.49), 0.5) && !fold_due(None, 0.5),
-    "a turn under the threshold, or one reporting no share, is not due"
+    "a send under the threshold, or one reporting no share, is not due"
   );
 
   keep(

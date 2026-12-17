@@ -1,6 +1,6 @@
 //! A loopback tap dsh's OpenRouter route points at for the length of one run (docs/cache-fallback.md,
 //! 「OpenRouter warms only when the actual upstream it rode has a cache」). dsh reads the gateway's stream
-//! for the answer and prints only the answer, so which upstream took the turn and what the turn cost are
+//! for the answer and prints only the answer, so which upstream took the send and what the send cost are
 //! lost on its side; the tap hands every byte on unchanged, both ways, and reads the answer as it goes by.
 //! A pin writes one upstream into the request as the gateway's own provider preference. The key travels in
 //! the request's own header and is never read, kept or logged here.

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use super::{Stop, VerbError, ground};
 use crate::door::apart::{self, Apart, answered, new_session};
 use crate::door::record::Reply;
-use crate::door::turn::{Ending, Watch};
+use crate::door::resident::{Ending, Watch};
 use crate::lines::claude::Command;
 use crate::places::Ground;
 

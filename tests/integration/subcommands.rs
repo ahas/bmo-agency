@@ -23,7 +23,6 @@ const SUBCOMMANDS: &[&[&str]] = &[
   &["dev-server", "pane"],
   &["model"],
   &["reload"],
-  &["supervisor", "follow"],
   &["supervisor", "reset"],
   &["run", "list"],
   &["run", "stop"],

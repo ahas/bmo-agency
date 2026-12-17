@@ -21,8 +21,8 @@ export interface NewRun {
   // Who set it off: the console, or the chat whose session ran the launcher. A run launched
   // with nobody named belongs to the chat it will report to, which is that chat's own supervisor.
   startedBy?: string | null;
-  // The conversational agent whose turn set it off, which its result is queued for; none where no
-  // agent's turn did, and then the result goes to the room's voice.
+  // The conversational agent whose send set it off, which its result is queued for; none where no
+  // agent's send did, and then the result goes to the room's voice.
   askedBy?: string | null;
   // The process that is the run, named only by a run opening its own row: a launcher opening a row
   // for a unit it is about to start does not know that process yet.
@@ -211,7 +211,7 @@ export class RunStore {
   }
 
   // Every call the named runs of one agent made, oldest first, each beside the answer it got back.
-  // It is how a turn is asked what it wrote down: the calls are the record, and nothing the turn
+  // It is how a send is asked what it wrote down: the calls are the record, and nothing the send
   // said about them is.
   async runCalls(agent: string, runs: readonly string[]): Promise<RunCall[]> {
     if (runs.length === 0) {
@@ -228,7 +228,7 @@ export class RunStore {
          ORDER BY call.id`, await this.agents.canonicalAgent(agent), ...runs) as RunCall[];
   }
 
-  // How many times one run has been started. A process that keeps re-invoking its own turn writes
+  // How many times one run has been started. A process that keeps re-invoking its own send writes
   // a start for each, so this count is how far a run has drifted from the one start an ordinary
   // one has — the whole of what tells a spin apart from work in progress.
   //
@@ -252,7 +252,7 @@ export class RunStore {
   // version that agent's session runs on, and it is written again only when that version changes.
   //
   // Neither the count nor the bytes reaches a run that has not written its end. An agent's budget
-  // is shared by every run it makes — every room's turns are the one agent the supervisor answers as — so a
+  // is shared by every run it makes — every room's sends are the one agent the supervisor answers as — so a
   // run still going would otherwise lose its own opening lines to the rooms writing beside it, and
   // a reader asking for that run from its start would be handed a run that begins in the middle or
   // nothing at all. Such a run is neither counted nor taken, and what bounds it instead is the age:

@@ -71,7 +71,7 @@ ask_run_answer = "The answer you gave the seat's ask for Job#{item} stands for t
 ask_road_open = " The seat's run would go out now on {road}, which answers."
 ask_road_closed = " None of the seat's roads answers now: {why}"
 ask_running_job = "- job {job} on {agent} ({state})"
-# One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{wait}` is one of
+# One of those jobs that stands resting, so the seat asks while it holds it: `{wait}` is one of
 # the `[catalogue.why]` resting lines (docs/agent-control.md, 「When an agent is idle with a job of its own
 # resting」).
 ask_running_resting = "- job {job} on {agent} ({state}, {wait})"

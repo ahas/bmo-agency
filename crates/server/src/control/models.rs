@@ -824,7 +824,7 @@ crate::moved!(CatalogueChange);
 
 // A model changed, so every supervisor whose standing program names a model or an address its pin and its
 // registration no longer holds has its sessions replaced through their handoff while it is quiet
-// (docs/supervisors.md, 「Where a supervisor's turn runs」).
+// (docs/supervisors.md, 「Where a supervisor's send runs」).
 pub(super) fn roads_moved(call: &crate::control::Call) {
   if let Some(places) = call.places().cloned() {
     let sessions = call.sessions();

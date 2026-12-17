@@ -1,11 +1,11 @@
-//! What a Claude Code program's own record says about a turn (docs/agent-control.md, 「What a resident
-//! turn reads」, 「The session record and usage are not squeezed out of the screen」).
+//! What a Claude Code program's own record says about a send (docs/agent-control.md, 「What a resident
+//! send reads」, 「The session record and usage are not squeezed out of the screen」).
 //!
-//! A turn is not one line of the record, and a request is not one line either. A turn that uses a tool
+//! A send is not one line of the record, and a request is not one line either. A send that uses a tool
 //! makes a request for the call and another for the answer; a co-worker writes its own lines into the
 //! same file marked as a side chain; and the program writes one response as a line per content block —
 //! its thinking, its text, its tool call — with the same message id and the whole response's usage
-//! repeated on every one of them. So a turn's cost is every response it added, each counted once, and
+//! repeated on every one of them. So a send's cost is every response it added, each counted once, and
 //! its answer is the text of the last response that was not a side chain's.
 
 use std::collections::{HashMap, HashSet};
@@ -14,7 +14,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use agent_session::{Opened, TurnAnswer};
+use agent_session::{Opened, SpannedAnswer};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde::Serialize;
@@ -31,7 +31,7 @@ pub const CLAUDE_CODE: &str = "claude-code";
 const SEAM_BYTES: u64 = 64;
 
 /// A session's record read as it grows (docs/agent-control.md, 「A session record is read within a
-/// bound」). A turn in a pane is watched by looking at its record several times a second, and a
+/// bound」). A send in a pane is watched by looking at its record several times a second, and a
 /// session's record runs to tens of megabytes, so the lines already parsed are kept and each look reads
 /// only the bytes written since the last whole line it took, and hands back the lines it holds without
 /// copying them. What a look answers is what parsing the whole file would: every line that is JSON, in
@@ -270,9 +270,9 @@ impl Tail {
 pub const COST_STATE: &str = "cost-state";
 
 /// How a line before a reader's floor is kept, by what a reading of the whole record still reads of it:
-/// whether the foreground rests and what stands queued ([`rests_apart`], [`ends_on_turn_end`],
-/// [`turn_coming`]) turn on every queue operation, the last line of the conversation and the last turn's
-/// end, and a turn's spend is measured from the last account line before it.
+/// whether the foreground rests and what stands queued ([`rests_apart`], [`ends_on_send_end`],
+/// [`send_coming`]) depend on every queue operation, the last line of the conversation and the last send's
+/// end, and a send's spend is measured from the last account line before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
   /// Every such line, as its mark alone: a queue operation's operation, whether what it queued is a
@@ -288,7 +288,7 @@ pub enum Kept {
 pub enum Lasting {
   /// A prompt, an answer, or a tool's call or answer.
   Talk,
-  TurnEnd,
+  SendEnd,
   Account,
 }
 
@@ -298,8 +298,8 @@ impl Lasting {
 
 impl Kept {
   pub fn of(record: &Value) -> Self {
-    if is_turn_end(record) {
-      return Self::Last(Lasting::TurnEnd);
+    if is_send_end(record) {
+      return Self::Last(Lasting::SendEnd);
     }
 
     match kind(record) {
@@ -313,7 +313,7 @@ impl Kept {
 
 /// Every JSON line of a record, in order, handed over one at a time with its number among them as a
 /// [`Tail`] numbers them; nothing where there is no file. A record runs to tens of megabytes, so it is read
-/// a line at a time and no line is held past its turn here.
+/// a line at a time and no line is held past its send here.
 pub fn each_line(path: &Path, mut seen: impl FnMut(usize, Value)) {
   use std::io::BufRead as _;
 
@@ -386,7 +386,7 @@ fn number_of(value: Option<&Value>) -> Option<f64> {
   value.and_then(Value::as_f64).filter(|value| value.is_finite())
 }
 
-/// One model's share of what a turn spent: `tokens` the kinds it reported together, and each kind none
+/// One model's share of what a send spent: `tokens` the kinds it reported together, and each kind none
 /// where the model did not report it.
 #[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -407,14 +407,14 @@ pub struct ModelSpend {
   pub cost: f64,
 }
 
-/// Background work a turn launched and walked away from.
+/// Background work a send launched and walked away from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct LiveTask {
   pub id: String,
   pub description: String,
 }
 
-/// A Claude Workflow a turn launched: the call it went under, what it was launched as, and the word its
+/// A Claude Workflow a send launched: the call it went under, what it was launched as, and the word its
 /// ending carried, where one was reported.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct RunWorkflow {
@@ -442,7 +442,7 @@ pub struct SessionUsage {
   pub weekly_resets_at: Option<f64>,
 }
 
-/// A turn's answer in the one reply language every road hands back.
+/// A send's answer in the one reply language every road hands back.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reply {
@@ -461,23 +461,23 @@ pub struct Reply {
   /// Which registered login answered, where one is known.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub account: Option<String>,
-  /// What the last request of the turn carried, and every request in order, where the program's record
+  /// What the last request of the send carried, and every request in order, where the program's record
   /// counts them one by one.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub last_request_usage: Option<RequestUsage>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub request_usages: Option<Vec<RequestUsage>>,
-  /// The answer of each turn of the program the round spanned, in order, which `text` was built from;
-  /// none where the road reads no such turns.
+  /// The answer of each send of the program the round spanned, in order, which `text` was built from;
+  /// none where the road reads no such sends.
   #[serde(skip_serializing_if = "Vec::is_empty")]
-  pub answers: Vec<TurnAnswer>,
-  /// Whether the program compacted its session while the turn ran, as its own record marks it: what the session
+  pub answers: Vec<SpannedAnswer>,
+  /// Whether the program compacted its session while the send ran, as its own record marks it: what the session
   /// was handed before then stands in it as a summary alone (docs/sessions.md, 「Session compaction」).
   #[serde(skip_serializing_if = "std::ops::Not::not")]
   pub compacted: bool,
 }
 
-/// One of the account's windows a turn came back with: as Claude Code's status line hands it, or as a
+/// One of the account's windows a send came back with: as Claude Code's status line hands it, or as a
 /// program that names each window's length and its limit writes it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -572,27 +572,27 @@ pub struct RequestUsage {
   pub output_tokens: i64,
 }
 
-/// What a turn added to the record, read as a reply.
+/// What a send added to the record, read as a reply.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TurnRead {
+pub struct SendRead {
   pub text: String,
   pub model: Option<String>,
   pub effort: Option<String>,
   pub spend: Vec<ModelSpend>,
   pub context_tokens: Option<i64>,
-  /// The program's own error where the turn ended on one instead of an answer.
+  /// The program's own error where the send ended on one instead of an answer.
   pub error: Option<String>,
   /// That error's kind as the program names it — `rate_limit`, `server_error` and the rest of its list —
   /// where it names one.
   pub error_kind: Option<String>,
   pub live_tasks: Vec<LiveTask>,
   pub workflows: Vec<RunWorkflow>,
-  /// Whether the program wrote its compacted marker within the turn.
+  /// Whether the program wrote its compacted marker within the send.
   pub compacted: bool,
 }
 
-impl TurnRead {
-  /// The reply a turn read this way makes, on the session it went in on and with the spend given.
+impl SendRead {
+  /// The reply a send read this way makes, on the session it went in on and with the spend given.
   pub fn reply(&self, session_id: &str, spend: Vec<ModelSpend>) -> Reply {
     Reply {
       mode: CLAUDE_CODE.to_owned(),
@@ -619,14 +619,14 @@ impl TurnRead {
   }
 }
 
-/// The turn that begins at `from`: its cost is every response it added, side chains included, because
+/// The send that begins at `from`: its cost is every response it added, side chains included, because
 /// a co-worker's tokens are that run's tokens; its answer is the last response that was not a side
 /// chain's. A response is known by its message id, since the lines it was split into all carry it; a
 /// line with no id is a response of its own.
-pub fn read_turn(records: &[Value], from: usize) -> TurnRead {
-  let turn = records.get(from..).unwrap_or_default();
-  let assistants: Vec<&Value> = turn.iter().filter(|record| kind(record) == Some("assistant")).collect();
-  let (last, spoken) = last_answer(turn);
+pub fn read_send(records: &[Value], from: usize) -> SendRead {
+  let send = records.get(from..).unwrap_or_default();
+  let assistants: Vec<&Value> = send.iter().filter(|record| kind(record) == Some("assistant")).collect();
+  let (last, spoken) = last_answer(send);
   // One entry per response: the last of a response's lines is kept, since it is the one written once
   // the response was whole.
   let mut responses: IndexMap<String, &Value> = IndexMap::new();
@@ -670,7 +670,7 @@ pub fn read_turn(records: &[Value], from: usize) -> TurnRead {
     held.tokens += [input, output, read, write].into_iter().flatten().sum::<i64>();
   }
 
-  // How much the model was holding on its last request of the turn, which the fold's clock is read
+  // How much the model was holding on its last request of the send, which the fold's clock is read
   // against: the sum of what that request carried.
   let context_tokens = last.map(|last| {
     let usage = last.pointer("/message/usage");
@@ -681,7 +681,7 @@ pub fn read_turn(records: &[Value], from: usize) -> TurnRead {
   });
   let (live_tasks, workflows) = left_going(records, from);
 
-  TurnRead {
+  SendRead {
     model: last
       .and_then(|last| last.pointer("/message/model"))
       .and_then(Value::as_str)
@@ -701,17 +701,17 @@ pub fn read_turn(records: &[Value], from: usize) -> TurnRead {
   }
 }
 
-/// The answer of the turn that begins at `from` as it stands: [`read_turn`]'s text, read without the
+/// The answer of the send that begins at `from` as it stands: [`read_send`]'s text, read without the
 /// rest of that reading.
 pub fn answer_since(records: &[Value], from: usize) -> String {
   last_answer(records.get(from..).unwrap_or_default()).1
 }
 
-// The last response of the turn's own, not a side chain's, and its words: the text of every line that
+// The last response of the send's own, not a side chain's, and its words: the text of every line that
 // response was split into.
-fn last_answer(turn: &[Value]) -> (Option<&Value>, String) {
+fn last_answer(send: &[Value]) -> (Option<&Value>, String) {
   let mine = || {
-    turn
+    send
       .iter()
       .filter(|record| kind(record) == Some("assistant") && !is_true(record, "isSidechain"))
   };
@@ -743,14 +743,14 @@ pub fn answered_since(records: &[Value], from: usize) -> bool {
     .any(|record| kind(record) == Some("assistant") && !is_true(record, "isSidechain"))
 }
 
-/// Whether a turn begun at or after `from` wrote its end after an answer of the run's own: the round then holds a
-/// finished turn's answer, which a failed request reported after it takes nothing from. An answer the record holds
-/// with no end after it is a step of a turn still going or one a failed request ended, whose error the program
+/// Whether a send begun at or after `from` wrote its end after an answer of the run's own: the round then holds a
+/// finished send's answer, which a failed request reported after it takes nothing from. An answer the record holds
+/// with no end after it is a step of a send still going or one a failed request ended, whose error the program
 /// can write to its record only after its hook has reported the failure.
 pub fn answer_written(records: &[Value], from: usize) -> bool {
   let round = records.get(from..).unwrap_or_default();
 
-  round.iter().rposition(is_turn_end).is_some_and(|end| answered_since(&round[..end], 0))
+  round.iter().rposition(is_send_end).is_some_and(|end| answered_since(&round[..end], 0))
 }
 
 /// Whether the record holds a prompt put in after `from`: a user line of the main conversation
@@ -769,38 +769,38 @@ pub fn prompted_since(records: &[Value], from: usize) -> bool {
   })
 }
 
-/// Whether the record holds the line the program writes once a turn is over, after `from`.
-pub fn turn_closed_since(records: &[Value], from: usize) -> bool {
-  records.get(from..).unwrap_or_default().iter().any(is_turn_end)
+/// Whether the record holds the line the program writes once a send is over, after `from`.
+pub fn send_closed_since(records: &[Value], from: usize) -> bool {
+  records.get(from..).unwrap_or_default().iter().any(is_send_end)
 }
 
 /// Whether the last line of the conversation in these records — a prompt, an answer, words queued or a
-/// turn's end — is a turn's end: nothing was handed to the program or written by it after its last turn
+/// send's end — is a send's end: nothing was handed to the program or written by it after its last send
 /// closed.
-pub fn ends_on_turn_end(records: &[Value]) -> bool {
+pub fn ends_on_send_end(records: &[Value]) -> bool {
   records
     .iter()
     .rev()
     .find(|record| {
-      is_turn_end(record) || matches!(kind(record), Some("user" | "assistant" | "queue-operation"))
+      is_send_end(record) || matches!(kind(record), Some("user" | "assistant" | "queue-operation"))
     })
-    .is_some_and(is_turn_end)
+    .is_some_and(is_send_end)
 }
 
-/// Whether the turn begun at `from` is over on the program's own error: the line a turn ends with has
+/// Whether the send begun at `from` is over on the program's own error: the line a send ends with has
 /// come, and the last answer before it is an error the program wrote in the answer's place. The program
-/// can stand at a question of its own after such an end, which says nothing about the turn: the record
+/// can stand at a question of its own after such an end, which says nothing about the send: the record
 /// says it is over.
 pub fn ended_on_error(records: &[Value], from: usize) -> bool {
-  turn_closed_since(records, from)
+  send_closed_since(records, from)
     && last_answer(records.get(from..).unwrap_or_default())
       .0
       .is_some_and(|last| is_true(last, "isApiErrorMessage"))
 }
 
-/// Whether the turn begun at `from` stands on the program's own error with nothing after it: the last line
+/// Whether the send begun at `from` stands on the program's own error with nothing after it: the last line
 /// of the conversation is an error the program wrote in the answer's place. A program at rest on such a
-/// line has ended the turn even where it writes no closing line, as on a full window, where it opens its
+/// line has ended the send even where it writes no closing line, as on a full window, where it opens its
 /// own choice of what to do next instead. What the program writes beside the conversation — its own
 /// bookkeeping, a background task's notice it took up as a line, a tool's answer with no words of anyone's
 /// — says nothing after the error: the reading goes back past them to the last word of the conversation.
@@ -828,12 +828,12 @@ fn speaks_a_word(record: &Value) -> bool {
   !spoken.trim().is_empty() && !spoken.trim_start().starts_with(NOTICE_MARK)
 }
 
-/// The error a turn come back to rest ended on, with its kind, out of its reading and the failure its place
+/// The error a send come back to rest ended on, with its kind, out of its reading and the failure its place
 /// recorded for it (its words and kind): the program's own error in the answer's place, the kind the
 /// place's failure names where the record names none; else, where the record holds no answer yet, the
-/// place's failure; none where the turn answered.
-pub fn turn_error(
-  read: &TurnRead,
+/// place's failure; none where the send answered.
+pub fn send_error(
+  read: &SendRead,
   answered: bool,
   failure: Option<(String, Option<String>)>,
 ) -> Option<(String, Option<String>)> {
@@ -846,7 +846,7 @@ pub fn turn_error(
   }
 }
 
-fn is_turn_end(record: &Value) -> bool {
+fn is_send_end(record: &Value) -> bool {
   kind(record) == Some("system") && text_of(record, "subtype") == Some("turn_duration")
 }
 
@@ -909,7 +909,7 @@ pub fn compacted_since(records: &[Value], from: usize) -> bool {
     .any(|record| kind(record) == Some("system") && text_of(record, "subtype") == Some("compact_boundary"))
 }
 
-/// Whether the record holds a word pushed at `from`: queued by a working turn, or submitted straight as
+/// Whether the record holds a word pushed at `from`: queued by a working send, or submitted straight as
 /// a prompt by a program at rest.
 pub fn word_written_down(records: &[Value], from: usize) -> bool {
   prompted_since(records, from)
@@ -920,7 +920,7 @@ pub fn word_written_down(records: &[Value], from: usize) -> bool {
 
 const ACTIVITY_DETAIL_LIMIT: usize = 160;
 
-/// The last line a turn wrote to its record: when it was written, and what it was — the tool a
+/// The last line a send wrote to its record: when it was written, and what it was — the tool a
 /// response called with what it was given, words written, thinking, or a tool's answer coming back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Activity {
@@ -1057,7 +1057,7 @@ fn notification() -> &'static Regex {
 
 // Each task notification a line carries, handed over as its body. A notification reaches the record as a
 // queued prompt, an attachment or the user line it was taken up as, so every text the line holds is looked
-// in; the texts are read where they stand, since a line is read on every look of a turn and writing it out
+// in; the texts are read where they stand, since a line is read on every look of a send and writing it out
 // again to search it would cost its whole size each time.
 fn each_notification(record: &Value, found: &mut dyn FnMut(&str)) {
   match record {
@@ -1174,20 +1174,20 @@ pub fn task_notice(prompt: &str) -> Option<TaskNotice> {
   })
 }
 
-// The work a turn walked away from. Background work is launched by a call answered at once, with a
+// The work a send walked away from. Background work is launched by a call answered at once, with a
 // line saying it now runs in the background, and ends later in a task notification naming the call
-// and the status it ended with; so what was still going is a launch this turn made with no ending
+// and the status it ended with; so what was still going is a launch this send made with no ending
 // after it, and a Claude Workflow is one it walked away from unless its ending said it ran to the end.
-// A call that never got an answer was cut off in the middle, which is the same state. Only this turn's
+// A call that never got an answer was cut off in the middle, which is the same state. Only this send's
 // own launches count.
 fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow>) {
-  let turn = records.get(from..).unwrap_or_default();
+  let send = records.get(from..).unwrap_or_default();
   let mut asked: IndexMap<String, &Value> = IndexMap::new();
   let mut answers: HashMap<String, String> = HashMap::new();
   let mut calls = CallsByTask::default();
   let mut endings: HashMap<String, String> = HashMap::new();
 
-  for record in turn {
+  for record in send {
     for block in blocks_of(record) {
       if text_of(block, "type") == Some("tool_use")
         && let Some(id) = text_of(block, "id")
@@ -1251,7 +1251,7 @@ fn left_going(records: &[Value], from: usize) -> (Vec<LiveTask>, Vec<RunWorkflow
 
 /// Whether a subagent or a workflow the record launched in the background is still going: launched by a call
 /// answered at once with the line saying it now runs in the background, and no notice after it of its task or
-/// that call with the status it ended on. Its notice opens a turn of the program's own once it ends, which a
+/// that call with the status it ended on. Its notice opens a send of the program's own once it ends, which a
 /// round read with notices joined owes (docs/agent-control.md, 「What a round owes, read off the record」). A
 /// shell put in the background is none of them: [`shells_left`] reads those.
 pub fn branches_going(records: &[Value]) -> bool {
@@ -1336,8 +1336,8 @@ fn waits_on_own_work(body: &str) -> bool {
 }
 
 /// Whether any work the record put in the background still goes, a subagent, a workflow or a shell: each one's
-/// notice opens a turn of the program's own once it ends, which a round read with notices joined owes, so the
-/// round is not over while one goes (docs/agent-control.md, 「Words that arrive while a turn is working」).
+/// notice opens a send of the program's own once it ends, which a round read with notices joined owes, so the
+/// round is not over while one goes (docs/agent-control.md, 「Words that arrive while a send is working」).
 pub fn background_going(records: &[Value]) -> bool {
   branches_going(records) || !shells_left(records).is_empty()
 }
@@ -1490,11 +1490,11 @@ fn handed_words(record: &Value) -> bool {
   !text.is_empty() && !text.starts_with(NOTICE_MARK) && !text.starts_with(INTERRUPTED_MARK)
 }
 
-// Whether a line is a turn's own first line: the words handed over that opened the turn, or the background
-// task's notice the program took up as a turn of its own. A tool's answer, the program's own bookkeeping and an
-// interruption begin nothing. Where a taking off the queue opened a turn, this line is the record's mark that
-// the turn has begun, so a later taking off goes to a turn after it.
-fn opens_turn(record: &Value) -> bool {
+// Whether a line is a send's own first line: the words handed over that opened the send, or the background
+// task's notice the program took up as a send of its own. A tool's answer, the program's own bookkeeping and an
+// interruption begin nothing. Where a taking off the queue opened a send, this line is the record's mark that
+// the send has begun, so a later taking off goes to a send after it.
+fn opens_send(record: &Value) -> bool {
   if kind(record) != Some("user") || is_true(record, "isSidechain") || is_true(record, "isMeta") {
     return false;
   }
@@ -1505,20 +1505,20 @@ fn opens_turn(record: &Value) -> bool {
   !text.is_empty() && !text.starts_with(INTERRUPTED_MARK)
 }
 
-/// How a round reads the turns its program opens on its own, on a background task's finished notice
+/// How a round reads the sends its program opens on its own, on a background task's finished notice
 /// (docs/agent-control.md, 「The round's answer」, 「Background work on a line that carries it apart」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notices {
-  /// The round that launched the work waits for its notice's turn and adds that turn's answer to its own: a
-  /// job's turn, and a turn of every line that does not carry its background apart.
+  /// The round that launched the work waits for its notice's send and adds that send's answer to its own: a
+  /// job's send, and a send of every line that does not carry its background apart.
   Joined,
-  /// A notice's turn is no round's: the round owes it nothing, waits for none and takes nothing from it, and
+  /// A notice's send is no round's: the round owes it nothing, waits for none and takes nothing from it, and
   /// a notice still queued is not words the round handed over.
   Apart,
 }
 
 impl Notices {
-  /// How a turn of the line reads notices, as the line declares it.
+  /// How a send of the line reads notices, as the line declares it.
   pub fn of_line(line: &str) -> Self {
     if policy::run_lines::RUN_LINES.background_apart(line) {
       Self::Apart
@@ -1529,15 +1529,15 @@ impl Notices {
 }
 
 /// What a round of the program still has coming, out of the record it wrote since the round went in
-/// (docs/agent-control.md, 「Words that arrive while a turn is working」): the words it was handed and
-/// has not yet taken, and the turns the round owes — the one it opened with, one more for every taking
-/// off of the queue that opened a turn, and one more for every turn whose first words handed over came
-/// straight in as a prompt. Words that waited together are taken off together and answered in one turn,
-/// which the turn's own first line tells apart from a turn opened on its own taking off. A word taken
-/// inside a turn is removed rather than taken off, and opens nothing; words pulled back into the input
-/// leave nothing queued. A word pushed after the turn had ended is never queued: the program takes it
-/// straight as a prompt, so words handed over that open a turn nothing was taken off the queue for owe a
-/// turn of their own. Read with notices apart, a queued notice is no word handed over and one taken off the
+/// (docs/agent-control.md, 「Words that arrive while a send is working」): the words it was handed and
+/// has not yet taken, and the sends the round owes — the one it opened with, one more for every taking
+/// off of the queue that opened a send, and one more for every send whose first words handed over came
+/// straight in as a prompt. Words that waited together are taken off together and answered in one send,
+/// which the send's own first line tells apart from a send opened on its own taking off. A word taken
+/// inside a send is removed rather than taken off, and opens nothing; words pulled back into the input
+/// leave nothing queued. A word pushed after the send had ended is never queued: the program takes it
+/// straight as a prompt, so words handed over that open a send nothing was taken off the queue for owe a
+/// send of their own. Read with notices apart, a queued notice is no word handed over and one taken off the
 /// queue owes the round nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Owed {
@@ -1546,14 +1546,14 @@ pub struct Owed {
   /// How much of what stands queued is a background task's notice rather than words handed over, whatever
   /// reading the counts are taken for.
   pub queued_notices: u64,
-  /// How many turns a taking off of a queue that held one in opened. A taking off owes a turn, not every
-  /// entry: entries that went off together before the turn the first of them opened had begun are answered in
-  /// one turn. A taking off after that line opens a turn of its own, though no end line stands between the
-  /// two, since the program takes the next entries off its queue while the turn before them still works. A
-  /// taking off the reading saw no line queue is in none of them: it opens no turn, which is what a record
-  /// read from part of its way through holds. `owed` counts the same turns, beside the ones words handed
+  /// How many sends a taking off of a queue that held one in opened. A taking off owes a send, not every
+  /// entry: entries that went off together before the send the first of them opened had begun are answered in
+  /// one send. A taking off after that line opens a send of its own, though no end line stands between the
+  /// two, since the program takes the next entries off its queue while the send before them still works. A
+  /// taking off the reading saw no line queue is in none of them: it opens no send, which is what a record
+  /// read from part of its way through holds. `owed` counts the same sends, beside the ones words handed
   /// over opened straight as a prompt.
-  pub take_off_turns: u64,
+  pub take_off_sends: u64,
 }
 
 /// One entry standing in the program's queue.
@@ -1596,29 +1596,29 @@ impl Entry {
   }
 }
 
-pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
+pub fn sends_owed(records: &[Value], notices: Notices) -> Owed {
   // What stands queued, in order: the queue is taken off from its front.
   let mut queue: std::collections::VecDeque<Entry> = std::collections::VecDeque::new();
-  // The turns the round owes beside the one it opened with: those a taking off of the queue opened, and those
+  // The sends the round owes beside the one it opened with: those a taking off of the queue opened, and those
   // words handed over opened by coming straight in as a prompt.
-  let mut take_off_turns: u64 = 0;
-  let mut prompt_turns: u64 = 0;
-  // Whether a taking off since the last end line opened a turn that has written no end line yet, and whether
-  // the turn it opened has begun — its own first line written. Entries gone off before that line are answered
-  // in the one turn the first of them opened; a taking off after it goes to a turn of its own, since the
-  // program takes the next entries off its queue while the turn before them still works and answers them in
-  // the turn after it, so two takings off stand between one pair of end lines and owe two turns.
+  let mut take_off_sends: u64 = 0;
+  let mut prompt_sends: u64 = 0;
+  // Whether a taking off since the last end line opened a send that has written no end line yet, and whether
+  // the send it opened has begun — its own first line written. Entries gone off before that line are answered
+  // in the one send the first of them opened; a taking off after it goes to a send of its own, since the
+  // program takes the next entries off its queue while the send before them still works and answers them in
+  // the send after it, so two takings off stand between one pair of end lines and owe two sends.
   let mut opened = false;
   let mut begun = false;
-  // Right after an end line, until the next words handed over: whether the turn that follows was
+  // Right after an end line, until the next words handed over: whether the send that follows was
   // already counted by what was taken off the queue before the end.
   let mut after_end: Option<bool> = None;
   // The notices whose own line went into the main conversation since the last end line, by the task each
-  // names: a notice gone off the queue at rest opens a turn only where its line stands among them.
+  // names: a notice gone off the queue at rest opens a send only where its line stands among them.
   let mut notice_lines: Vec<Entry> = Vec::new();
 
   for record in records {
-    if is_turn_end(record) {
+    if is_send_end(record) {
       after_end = Some(opened);
       opened = false;
       begun = false;
@@ -1630,10 +1630,10 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
       notice_lines.push(line);
     }
 
-    // The record's mark that the turn a taking off opened has begun. It is written down here, before the
-    // accounting of the line, because the turn a taking off opened most often begins on words handed over,
+    // The record's mark that the send a taking off opened has begun. It is written down here, before the
+    // accounting of the line, because the send a taking off opened most often begins on words handed over,
     // which the accounting below passes over as already counted.
-    if opened && !begun && opens_turn(record) {
+    if opened && !begun && opens_send(record) {
       begun = true;
     }
 
@@ -1641,7 +1641,7 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
       && handed_words(record)
     {
       if !counted && !opened {
-        prompt_turns += 1;
+        prompt_sends += 1;
       }
 
       after_end = None;
@@ -1668,14 +1668,14 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
           .or_else(|| (!queue.is_empty()).then_some(0));
         let gone = at.and_then(|at| queue.remove(at));
 
-        // A background task's notice the program took off its queue while it rests opened the turn that notice
-        // woke: its own line went in ahead of this one, and the round owes and waits for that turn as it owes one
-        // a taking off opened. Read with notices apart a notice opens no turn of the round; a notice gone off
-        // while the round's own turn still works is answered inside it and opens none, which is what `opened`
-        // holds here. The notice's line stands before this one, so the turn it opened has begun. A removal at
+        // A background task's notice the program took off its queue while it rests opened the send that notice
+        // woke: its own line went in ahead of this one, and the round owes and waits for that send as it owes one
+        // a taking off opened. Read with notices apart a notice opens no send of the round; a notice gone off
+        // while the round's own send still works is answered inside it and opens none, which is what `opened`
+        // holds here. The notice's line stands before this one, so the send it opened has begun. A removal at
         // rest whose notice wrote no line of its own since the last end opened nothing: a subagent's background
-        // work goes off the main queue that way, and counting it would leave the round owing a turn that never
-        // comes, its job ended for silence after its last turn had ended.
+        // work goes off the main queue that way, and counting it would leave the round owing a send that never
+        // comes, its job ended for silence after its last send had ended.
         if notices == Notices::Joined
           && after_end.is_some()
           && !opened
@@ -1684,7 +1684,7 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
         {
           opened = true;
           begun = true;
-          take_off_turns += 1;
+          take_off_sends += 1;
         }
       }
       Some("popAll") => queue.clear(),
@@ -1692,17 +1692,17 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
         let taken = queue.pop_front();
         let notice_taken = taken.as_ref().is_some_and(Entry::notice);
 
-        // Read apart, a notice's taking off owes the round nothing, and it opens no turn of its counting.
+        // Read apart, a notice's taking off owes the round nothing, and it opens no send of its counting.
         if notices == Notices::Apart && notice_taken {
           continue;
         }
 
-        // A taking off of an entry the record never showed queued opens no turn, which is what a record read
-        // from part of its way through holds: the round is not left owing a turn none is coming for.
+        // A taking off of an entry the record never showed queued opens no send, which is what a record read
+        // from part of its way through holds: the round is not left owing a send none is coming for.
         if taken.is_some() && (!opened || begun) {
           opened = true;
           begun = false;
-          take_off_turns += 1;
+          take_off_sends += 1;
         }
       }
       _ => {}
@@ -1717,15 +1717,15 @@ pub fn turns_owed(records: &[Value], notices: Notices) -> Owed {
 
   Owed {
     queued,
-    owed: 1 + take_off_turns + prompt_turns,
+    owed: 1 + take_off_sends + prompt_sends,
     queued_notices,
-    take_off_turns,
+    take_off_sends,
   }
 }
 
 // The notice a line of the main conversation went in as, under the task it names: the program writes a
 // background task's notice it takes up as a user line of its own. A notice a subagent's own work raised goes off
-// the main queue too, but never goes into the main conversation as a line, and opens no turn there.
+// the main queue too, but never goes into the main conversation as a line, and opens no send there.
 fn notice_line(record: &Value) -> Option<Entry> {
   if kind(record) != Some("user") || is_true(record, "isSidechain") {
     return None;
@@ -1747,7 +1747,7 @@ fn holds_notice(record: &Value) -> bool {
 
 // What a queue operation put in the program's queue: a background task's notice, under the task it names, or
 // the words handed over. The task is all the queue reading asks of a notice and the only part of one taken
-// out, since a queue line is read on every look of a turn: it comes from the notice where the line still holds
+// out, since a queue line is read on every look of a send: it comes from the notice where the line still holds
 // its words, and from the mark a reader past its floor left, which keeps the task for just this.
 fn queued_entry(record: &Value) -> Entry {
   if !holds_notice(record) {
@@ -1769,7 +1769,7 @@ fn queued_task(content: &str) -> Option<String> {
   TASK.captures(content).map(|found| found[1].to_owned())
 }
 
-// A queue operation as a reading of the whole record reads it ([`turns_owed`], [`rests_apart`]): what it did
+// A queue operation as a reading of the whole record reads it ([`sends_owed`], [`rests_apart`]): what it did
 // to the queue, and for a background task's notice the task it names — the one thing of its words a reader
 // past its floor keeps, since the program keeps one notice of a task.
 fn queue_mark(record: &Value) -> Value {
@@ -1786,26 +1786,26 @@ fn queue_mark(record: &Value) -> Value {
   })
 }
 
-/// Whether the record says a turn the round owes is still coming that has written no end line
+/// Whether the record says a send the round owes is still coming that has written no end line
 /// (docs/agent-control.md, 「What a round owes, read off the record」): a background task's notice stands
-/// queued, which the program takes up as a turn of its own no sooner than its own turn has ended, or an entry
-/// gone off the queue opened a turn — a notice, or words handed over — and the end lines the record holds do
-/// not reach past the turns opened so far. Entries gone off before the turn the first of them opened had begun
-/// opened one turn, so the count is of entries gone off and not of every entry, and a round that is over holds
-/// one end line more than it holds goings off — the turn its prompt opened was opened by none of them — while a
-/// turn a going off opened is going the two stand equal. An entry the record never showed queued opens no turn
+/// queued, which the program takes up as a send of its own no sooner than its own send has ended, or an entry
+/// gone off the queue opened a send — a notice, or words handed over — and the end lines the record holds do
+/// not reach past the sends opened so far. Entries gone off before the send the first of them opened had begun
+/// opened one send, so the count is of entries gone off and not of every entry, and a round that is over holds
+/// one end line more than it holds goings off — the send its prompt opened was opened by none of them — while a
+/// send a going off opened is going the two stand equal. An entry the record never showed queued opens no send
 /// and holds nothing; where a word still stands queued beside it, the count is the one the rest rule passes
-/// over. Read with notices apart, a notice is no turn the round owes.
-pub fn turn_coming(records: &[Value], notices: Notices) -> bool {
-  let owed = turns_owed(records, notices);
-  let ends = records.iter().filter(|record| is_turn_end(record)).count() as u64;
+/// over. Read with notices apart, a notice is no send the round owes.
+pub fn send_coming(records: &[Value], notices: Notices) -> bool {
+  let owed = sends_owed(records, notices);
+  let ends = records.iter().filter(|record| is_send_end(record)).count() as u64;
   let queued_notice = notices == Notices::Joined && owed.queued_notices > 0;
 
-  queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_turns)
+  queued_notice || (owed.queued == 0 && ends > 0 && ends <= owed.take_off_sends)
 }
 
-/// Where the words given went into the record as a turn's own first line, at or after `from`: the last such
-/// place, which is where the round's answer is read from when a stop asked for a turn of its own
+/// Where the words given went into the record as a send's own first line, at or after `from`: the last such
+/// place, which is where the round's answer is read from when a stop asked for a send of its own
 /// (docs/sessions.md, 「The handoff a job's session leaves」).
 pub fn words_handed_over(records: &[Value], from: usize, said: &str) -> Option<usize> {
   let round = records.get(from..)?;
@@ -1818,16 +1818,16 @@ pub fn words_handed_over(records: &[Value], from: usize, said: &str) -> Option<u
     .map(|at| at + from)
 }
 
-/// Whether a turn wrote its end at or after `from`: the turn that began there is over, whatever else the round
-/// still owes. Where a stop asked for one turn of its own, that turn's end is what its waiter waits for, and a
-/// background notice that came after it is no reason to lose the answer the turn wrote
+/// Whether a send wrote its end at or after `from`: the send that began there is over, whatever else the round
+/// still owes. Where a stop asked for one send of its own, that send's end is what its waiter waits for, and a
+/// background notice that came after it is no reason to lose the answer the send wrote
 /// (docs/sessions.md, 「The handoff a job's session leaves」).
-pub fn turn_ended_since(records: &[Value], from: usize) -> bool {
-  records.get(from..).is_some_and(|rest| rest.iter().any(is_turn_end))
+pub fn send_ended_since(records: &[Value], from: usize) -> bool {
+  records.get(from..).is_some_and(|rest| rest.iter().any(is_send_end))
 }
 
-/// How many turns of the round wrote their `turn_duration` line, as the run log names the count: read
-/// narrower than a turn's end, which the stop a program writes also marks.
+/// How many sends of the round wrote their `turn_duration` line, as the run log names the count: read
+/// narrower than a send's end, which the stop a program writes also marks.
 pub fn duration_ends(records: &[Value]) -> usize {
   records
     .iter()
@@ -1836,24 +1836,24 @@ pub fn duration_ends(records: &[Value]) -> usize {
 }
 
 /// Whether the record's end is the end of a round read this way, for the rule that ends a wait a count
-/// would never finish ([`turns_owed`], [`turn_coming`], docs/agent-control.md, 「What a round owes, read off
-/// the record」): the last line of the conversation is a turn's end, and no turn the round owes stands
+/// would never finish ([`sends_owed`], [`send_coming`], docs/agent-control.md, 「What a round owes, read off
+/// the record」): the last line of the conversation is a send's end, and no send the round owes stands
 /// unwritten behind it.
 pub fn at_round_end(records: &[Value], notices: Notices) -> bool {
-  ends_on_turn_end(records) && !turn_coming(records, notices)
+  ends_on_send_end(records) && !send_coming(records, notices)
 }
 
 /// Whether the program's foreground is at rest, read off the record alone where a background task of its
 /// own keeps its screen reading as working: the last line of the conversation, notices queued or taken up
-/// inside a turn passed over, is a turn's end, and no word handed over still waits in its queue.
+/// inside a send passed over, is a send's end, and no word handed over still waits in its queue.
 pub fn rests_apart(records: &[Value]) -> bool {
   let last = records.iter().rev().find(|record| {
-    is_turn_end(record)
+    is_send_end(record)
       || matches!(kind(record), Some("user" | "assistant"))
       || (kind(record) == Some("queue-operation") && !holds_notice(record))
   });
 
-  last.is_some_and(is_turn_end) && turns_owed(records, Notices::Apart).queued == 0
+  last.is_some_and(is_send_end) && sends_owed(records, Notices::Apart).queued == 0
 }
 
 /// Where a round of the program stands.
@@ -1865,22 +1865,22 @@ pub enum RoundState {
 }
 
 /// A round of the program read out of what its record gained since it went in: where it stands, and
-/// the answer built turn by turn — a turn opened by words handed over writes the reply again whole and
-/// replaces it, and a turn the program opened on a background task's notice adds to it, or, read with
-/// notices apart, is passed over — with each turn's answer it was built from, in order. A round with an
+/// the answer built from its sends — a send opened by words handed over writes the reply again whole and
+/// replaces it, and a send the program opened on a background task's notice adds to it, or, read with
+/// notices apart, is passed over — with each send's answer it was built from, in order. A round with an
 /// error in the answer's place answers nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Round {
   pub state: RoundState,
   pub text: String,
-  pub answers: Vec<TurnAnswer>,
+  pub answers: Vec<SpannedAnswer>,
 }
 
 pub fn read_round(records: &[Value], notices: Notices) -> Round {
-  // A round read on every look of a turn is read for its answers alone: what else a turn's reading
-  // gathers, its spend and the work it left going, is read once, at the turn's end.
+  // A round read on every look of a send is read for its answers alone: what else a send's reading
+  // gathers, its spend and the work it left going, is read once, at the send's end.
   let errored = last_answer(records).0.is_some_and(|last| is_true(last, "isApiErrorMessage"));
-  let Owed { queued, owed, .. } = turns_owed(records, notices);
+  let Owed { queued, owed, .. } = sends_owed(records, notices);
   let mut ends: u64 = 0;
   let mut last_end: Option<usize> = None;
   let mut last_interrupt: Option<usize> = None;
@@ -1889,23 +1889,23 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   let mut from = 0;
 
   for (at, record) in records.iter().enumerate() {
-    if is_turn_end(record) {
+    if is_send_end(record) {
       last_end = Some(at);
       ends += 1;
 
-      let turn = &records[from..=at];
-      let text = answer_since(turn, 0);
+      let send = &records[from..=at];
+      let text = answer_since(send, 0);
 
-      let opened = if turn.iter().any(handed_words) { Opened::Handed } else { Opened::Program };
+      let opened = if send.iter().any(handed_words) { Opened::Handed } else { Opened::Program };
 
-      // Read with notices apart, a turn the program opened on its own is no round's.
+      // Read with notices apart, a send the program opened on its own is no round's.
       if !text.is_empty() && !(notices == Notices::Apart && opened == Opened::Program) {
         answer = if answer.is_empty() || opened == Opened::Handed {
           text.clone()
         } else {
           format!("{answer}\n\n{text}")
         };
-        answers.push(TurnAnswer { text, opened });
+        answers.push(SpannedAnswer { text, opened });
       }
 
       from = at + 1;
@@ -1920,8 +1920,8 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
     _ => false,
   };
   // Read with notices apart, the round is over once the last words it handed over are answered: every word
-  // taken, and the turn the last of them went into ended. Turns the program opened on its own are not counted.
-  // Read with notices joined, it also owes the turn each subagent, workflow or shell it put in the background
+  // taken, and the send the last of them went into ended. Sends the program opened on its own are not counted.
+  // Read with notices joined, it also owes the send each subagent, workflow or shell it put in the background
   // opens on its notice, so it is not over while one of them still goes.
   let ended = !interrupted
     && queued == 0
@@ -1930,7 +1930,7 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
       Notices::Apart => records
         .iter()
         .rposition(handed_words)
-        .is_some_and(|at| records[at..].iter().any(is_turn_end)),
+        .is_some_and(|at| records[at..].iter().any(is_send_end)),
     };
 
   Round {
@@ -1946,7 +1946,7 @@ pub fn read_round(records: &[Value], notices: Notices) -> Round {
   }
 }
 
-/// What the two status readings either side of a turn say about it: its money — the running total's
+/// What the two status readings either side of a send say about it: its money — the running total's
 /// difference, and nothing where the two are not of one session — and, from the reading after it, the
 /// account's windows, the context the model is holding, the model and the session.
 #[derive(Clone, Debug, PartialEq)]
@@ -2029,7 +2029,7 @@ pub struct ChildEvidence {
   pub evidence: String,
 }
 
-/// Claude Code's own evidence of the child runs a turn opens — a tool_use block, the structured result
+/// Claude Code's own evidence of the child runs a send opens — a tool_use block, the structured result
 /// beside a tool's return, the system lines a task writes. Plain tool text, an asynchronous launch's
 /// acknowledgement included, is not evidence that a child finished: only a structured result or a task
 /// notification says that. A task announces itself under a name of its own, and only the tool return

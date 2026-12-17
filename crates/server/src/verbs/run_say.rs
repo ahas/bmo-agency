@@ -1,7 +1,7 @@
 //! `bmo-agency run say`: words said to a run or to a repository's worker (docs/agent-control.md, 「Words
 //! said to a worker」). A run is named by its session, `session:<id>`; a job by its id, `job:<id>`; a worker by its repository, `repository:<name>`, or by its
-//! checkout, `worker:<name>`. The words are offered to the turn going now, kept for a job's next turn, or
-//! carried in a turn of the worker's own, and what became of them is printed.
+//! checkout, `worker:<name>`. The words are offered to the send going now, kept for a job's next send, or
+//! carried in a send of the worker's own, and what became of them is printed.
 
 use std::path::PathBuf;
 
@@ -66,7 +66,7 @@ fn bad_target(said: &str) -> VerbError {
 
 /// The supervisor whose program this shell stands in, where one does.
 fn speaker() -> String {
-  std::env::var("BMO_TURN_AGENT")
+  std::env::var("BMO_RUN_AGENT")
     .ok()
     .map(|agent| agent.trim().to_owned())
     .filter(|agent| !agent.is_empty())
@@ -134,18 +134,18 @@ fn spoken(said: &Value) -> Answer {
 
   match said.get("said").and_then(Value::as_str) {
     Some("delivered") => Answer {
-      lines: vec![format!("The turn took the words{run}.")],
+      lines: vec![format!("The send took the words{run}.")],
       code: 0,
     },
     Some("kept") => Answer {
       lines: vec![format!(
-        "No turn of the job took the words now, so they stay kept: the turn working now takes them as \
-         soon as it takes words, else its next turn{run}."
+        "No send of the job took the words now, so they stay kept: the send working now takes them as \
+         soon as it takes words, else its next send{run}."
       )],
       code: 0,
     },
     Some("started") => Answer {
-      lines: vec![format!("A turn of the worker's own was started{run}.")],
+      lines: vec![format!("A send of the worker's own was started{run}.")],
       code: 0,
     },
     Some("waiting") => Answer {

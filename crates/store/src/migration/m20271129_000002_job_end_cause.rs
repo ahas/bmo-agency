@@ -1,4 +1,4 @@
-//! Why a job's turn last ended short, as a code (docs/api.md, 「assignments and jobs」).
+//! Why a job's send last ended short, as a code (docs/api.md, 「assignments and jobs」).
 
 use sea_orm_migration::prelude::*;
 

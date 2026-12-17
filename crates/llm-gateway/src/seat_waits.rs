@@ -1,6 +1,6 @@
 //! The requests a program session has waiting past its registration's most runs at once (docs/own-llm.md, 「The
 //! gateway」): for each session that names itself on its request, the model it waits on and since when, held
-//! only while the request waits for its place in the line, so a turn can say it waits for the server's
+//! only while the request waits for its place in the line, so a send can say it waits for the server's
 //! concurrency rather than seeming slow.
 
 use std::collections::HashMap;

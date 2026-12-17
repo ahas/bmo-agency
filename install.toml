@@ -212,7 +212,7 @@ done = "sh deploy/first-lessons done"
 
 [[verify]]
 id = "chat-agent-road"
-what = "the first chat agent's road can take a turn now: Claude Code is installed and signed in"
+what = "the first chat agent's road can take a send now: Claude Code is installed and signed in"
 run = '''
 set -eu
 env="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/agency.env"

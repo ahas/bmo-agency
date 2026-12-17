@@ -1,6 +1,6 @@
-//! What a job's turn at a checkout leaves (docs/sessions.md, 「A role's session」): the session the next job of
+//! What a job's send at a checkout leaves (docs/sessions.md, 「A role's session」): the session the next job of
 //! the role at that checkout on that model resumes, kept as a role session; the heal of a session the
-//! account's safeguard answered on a lesser model; and a supervisor's last answer, in the store; the windows the turn read, kept (docs/usage-windows.md); and
+//! account's safeguard answered on a lesser model; and a supervisor's last answer, in the store; the windows the send read, kept (docs/usage-windows.md); and
 //! what it spent, published for the reader that keeps usage (docs/api.md, 「Events」).
 
 use cache_siren::Keeping;
@@ -94,7 +94,7 @@ pub struct WorkerSession {
   pub last_reply_at: i64,
   /// The model it answers on where that is not its own.
   pub answered_model: Option<String>,
-  /// The tokens its last answered turn carried, and the share of the window they filled.
+  /// The tokens its last answered send carried, and the share of the window they filled.
   pub context_tokens: Option<i64>,
   pub context_ratio: Option<f64>,
 }
@@ -128,7 +128,7 @@ pub async fn sessions(db: &impl ConnectionTrait, worker: &str) -> Result<Vec<Wor
   )
 }
 
-/// The context a kept session's answered turn carried, kept on its row.
+/// The context a kept session's answered send carried, kept on its row.
 pub async fn note_carried(
   db: &impl ConnectionTrait,
   worker: &str,
@@ -171,7 +171,7 @@ pub async fn generation(db: &impl ConnectionTrait, worker: &str, model: &str) ->
   Ok(u64::try_from(count).unwrap_or(0).max(1))
 }
 
-/// The checkout's session on a model and login a turn may resume: none where there is none, or where one
+/// The checkout's session on a model and login a send may resume: none where there is none, or where one
 /// idle past the life the configuration gives a session is retired.
 pub async fn resumable(
   db: &impl ConnectionTrait,
@@ -299,7 +299,7 @@ pub async fn record(
   Ok(())
 }
 
-/// The model a turn on a kept session goes out on: the one it fell to, where the repository's heal is off.
+/// The model a send on a kept session goes out on: the one it fell to, where the repository's heal is off.
 pub async fn launch_model(
   db: &impl ConnectionTrait,
   worker: &str,
@@ -460,7 +460,7 @@ pub async fn heal_role_run(
   Ok(())
 }
 
-/// What a kept session is marked with once a turn on it answered: the model it fell to now, or the
+/// What a kept session is marked with once a send on it answered: the model it fell to now, or the
 /// fallen model it was launched on, which it still answers on.
 pub fn fallen_model(model: &str, launched: &str, fell_to: &[String]) -> Option<String> {
   fell_to.first().cloned().or_else(|| (launched != model).then(|| launched.to_owned()))
@@ -507,7 +507,7 @@ pub fn note_spend(events: &Bus, agent: &str, spend: &[ModelSpend], account: &str
   }
 }
 
-/// What a turn's answer says about usage: the agent's last answer written, the windows the answer read
+/// What a send's answer says about usage: the agent's last answer written, the windows the answer read
 /// kept under the login that answered, and what it spent published.
 pub async fn note_usage(
   db: &impl ConnectionTrait,
@@ -537,7 +537,7 @@ pub fn slot_account(mode: &str, account: Option<&str>) -> String {
   }
 }
 
-/// What a job's turn says about usage under the job's run: the agent's last answer written, the windows
+/// What a job's send says about usage under the job's run: the agent's last answer written, the windows
 /// the answer read kept under the login that answered, and what it spent published, each row on its
 /// provider's slot.
 pub async fn note_job_usage(
@@ -554,7 +554,7 @@ pub async fn note_job_usage(
   note_answer(db, agent, &reply.mode, reply.model.as_deref(), reply.effort.as_deref()).await?;
   crate::usage_windows::keep_reply(windows, reply, at).await;
 
-  // A row its program named no provider for is the turn's own provider's.
+  // A row its program named no provider for is the send's own provider's.
   let spend: Vec<ModelSpend> = reply
     .spend
     .iter()

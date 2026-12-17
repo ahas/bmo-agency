@@ -1,12 +1,12 @@
 //! `relay`: a run hands a line to another person's BMO, or opens a chat into that person's room
-//! (docs/relays.md). The sender is the agent the calling turn belongs to, so a relay is always a BMO's
-//! word and never the person's: a call standing in no agent's turn is refused.
+//! (docs/relays.md). The sender is the agent the calling send belongs to, so a relay is always a BMO's
+//! word and never the person's: a call standing in no agent's send is refused.
 
 use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tool_call::{Answer, Asked, Control, Handed, Session, Turn};
+use tool_call::{Answer, Asked, Control, Handed, Run, Session};
 
 /// The tool's namespace and entries.
 pub const NAMESPACE: &str = "bmo";
@@ -14,7 +14,7 @@ pub const NAME: &str = "relay";
 pub const CHAT_NAME: &str = "chat";
 pub const TITLE: &str = "Relay to another person's BMO";
 pub const DESCRIPTION: &str =
-  "Hand a line to another person's BMO, in the room you name or the turn's own, recorded for both sides.";
+  "Hand a line to another person's BMO, in the room you name or the send's own, recorded for both sides.";
 pub const CHAT_TITLE: &str = "Open a chat with another person";
 pub const CHAT_DESCRIPTION: &str =
   "Open a chat into another person's room with a line, answered with that person's BMO's reply.";
@@ -34,7 +34,7 @@ pub struct RelayInput {
   /// The receiving BMO's name.
   pub to: String,
   pub text: String,
-  /// The room the line is said in; the turn's own room where none is named.
+  /// The room the line is said in; the send's own room where none is named.
   #[serde(default)]
   pub room: Option<i64>,
   /// The receiving person's account id, where the sender knows it.
@@ -60,7 +60,7 @@ impl Api {
     })
   }
 
-  // A call answered once agency answers, however long the receiving BMO's turn takes.
+  // A call answered once agency answers, however long the receiving BMO's send takes.
   async fn post(&self, path: &str, body: Value) -> Result<(reqwest::StatusCode, Value), String> {
     let request = reqwest::Client::new().post(format!("{}{path}", self.control.base())).json(&body);
     let answered = self
@@ -74,15 +74,15 @@ impl Api {
   }
 }
 
-/// The sender of a call, or the refusal saying the call stands in no agent's turn.
+/// The sender of a call, or the refusal saying the call stands in no agent's send.
 fn sender(session: &Session) -> Result<(String, Option<i64>), String> {
-  let turn = Turn::of(session);
-  let agent = turn
+  let run = Run::of(session);
+  let agent = run
     .agent
     .filter(|agent| !agent.trim().is_empty())
-    .ok_or_else(|| "a relay is a BMO's word, and this call stands in no agent's turn".to_owned())?;
+    .ok_or_else(|| "a relay is a BMO's word, and this call stands in no agent's send".to_owned())?;
 
-  Ok((agent, turn.chat))
+  Ok((agent, run.chat))
 }
 
 fn text(input: &RelayInput) -> Result<&str, String> {
@@ -160,7 +160,7 @@ pub async fn send_with(
       return Ok(Answer::failure("room names the person's room the chat is opened into"));
     }
     (false, None) => {
-      return Ok(Answer::failure("room names the room the line is said in, and this turn names none"));
+      return Ok(Answer::failure("room names the room the line is said in, and this send names none"));
     }
     (_, Some(room)) => room,
   };

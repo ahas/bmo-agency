@@ -10,7 +10,7 @@ description: "Changing what a running session holds as its cached prefix: a docu
 ## A document in a running session's system prompt
 
 - **It is expensive to edit.** The session holds it as a cached prefix, so writing it costs that
-  session its whole context on the next turn — for a chat room carrying hundreds of thousands of
+  session its whole context on the next send — for a chat room carrying hundreds of thousands of
   tokens, several dollars of re-prefill per write.
 - **So a job that changes such documents writes them once** — every edit together, in one pass, and
   the repository's reload for them run once at the end. Three edits over an evening buy three full

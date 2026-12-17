@@ -40,8 +40,8 @@ export interface JobSpan {
 //
 // The four kinds are kept apart because they are not one thing. What was sent in, what was
 // written out and what was written into the cache were burnt by this run; what came back out of
-// the cache is the prefix a resumed session sends again on every turn, and counting it as
-// spending makes the figure climb turn after turn while nothing new is being bought. The sum is
+// the cache is the prefix a resumed session sends again on every send, and counting it as
+// spending makes the figure climb send after send while nothing new is being bought. The sum is
 // kept beside them because it is what the whole of the traffic weighs, and because a row that
 // carries no division of its own has nothing else to say.
 export interface ModelSpend {

@@ -19,7 +19,7 @@ pub fn declaration(kind: &Kind) -> Value {
   crate::chain::declaration(kind)
 }
 
-// The last layers this process read off the chain for each account, which a turn stands on while the account
+// The last layers this process read off the chain for each account, which a send stands on while the account
 // service does not answer.
 static LAST_READ: LazyLock<Mutex<HashMap<i64, Layers>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -99,7 +99,7 @@ async fn installed<C: ConnectionTrait>(mut personal: Personal, db: &C, account: 
 /// administrator's as every other, has its organisation's instructions, its persona's choice and the person's own instructions,
 /// which each agent takes its part of, read off the chain for that person. Where the account service is named and
 /// does not answer, the layers this process last read for the account stand; with none read yet, the sentence of
-/// why is the error, so no turn goes out without its organisation's instructions.
+/// why is the error, so no send goes out without its organisation's instructions.
 pub async fn of<C: ConnectionTrait>(
   db: &C,
   service: &AccountService,

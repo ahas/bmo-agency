@@ -35,7 +35,7 @@ looping_dirty = "working tree changed"
 looping_unread = "not readable"
 looping_no_count = "no count"
 
-# What the job's own turn is told where it is marked, put into the working turn: `{command}`, `{runs}`, `{since}`
+# What the job's own send is told where it is marked, put into the working send: `{command}`, `{runs}`, `{since}`
 # and `{changed}`.
 looping_words = "You have run {command} {runs} times since {since}, and it failed every time while nothing in your checkouts changed since {changed}. Running it again will not change what it says. Read the last failure itself, find what the cause really is, change the code or the test, or say in one line what stops you."
 

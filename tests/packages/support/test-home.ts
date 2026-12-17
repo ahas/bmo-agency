@@ -141,7 +141,7 @@ for (const name of ["AGENCY_BRAIN_ROOT", "AGENCY_PERSONA_VALUES"]) {
   process.env[name] = "";
 }
 
-// The machine's turn for heavy commands is held by the run this file stands in, so a run, a close or a
+// The machine's lock for heavy commands is held by the run this file stands in, so a run, a close or a
 // testbed command a test starts takes its turn in this home instead and never waits on its own parent,
 // and the holder's mark the run handed down names nothing here.
 process.env.BMO_TESTBED_LOCK = join(home, "testbed.lock");

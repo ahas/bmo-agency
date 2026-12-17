@@ -328,7 +328,7 @@ describe("the command a run is carried on", () => {
     expect(command.stdin).toBeNull();
   });
 
-  test("continues the session a turn resumes, named on dsh's line", async () => {
+  test("continues the session a send resumes, named on dsh's line", async () => {
     const command = await dsh.command({ ...runFor(), resumeSessionId: "session-a" });
     const { dshArgs } = launched(command);
 
@@ -611,7 +611,7 @@ describe.skipIf(process.env[liveRunEnv] === undefined || process.env[openRouterK
         }
       }
 
-      // The word is only in the rules the line handed over, so an answer naming it is a turn that
+      // The word is only in the rules the line handed over, so an answer naming it is a send that
       // read them.
       expect(answered).toContain("KUMQUAT");
     },

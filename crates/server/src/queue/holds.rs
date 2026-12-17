@@ -19,7 +19,7 @@ use crate::queue::workers::{Worker, workers};
 pub const JOB_HOLDER: &str = "job:";
 
 // The checkouts a job is at work in, one row a job: starting, running, or under review with its checkout kept,
-// through every stage and round and the pauses between their turns. A macro, so the holding reading below is
+// through every stage and round and the pauses between their sends. A macro, so the holding reading below is
 // put together from it at compile time.
 macro_rules! at_work {
   () => {
@@ -227,7 +227,7 @@ pub async fn checkouts_at_work(db: &DatabaseConnection) -> Result<Vec<String>, R
 
 /// The checkouts whose open jobs all rest rather than go on now, by name (docs/agent-control.md, 「Room on the
 /// machine」): a job held waiting for a road, one waiting for a seat of its stage's role, one standing under
-/// review, one whose turn is its close and one whose item's close merged its commit. The machine's count of jobs
+/// review, one whose send is its close and one whose item's close merged its commit. The machine's count of jobs
 /// leaves them out; a checkout with any job going on is not among them.
 pub async fn checkouts_resting(db: &DatabaseConnection) -> Result<Vec<String>, Refusal> {
   let road = crate::job_hold::ROAD;
@@ -241,7 +241,7 @@ pub async fn checkouts_resting(db: &DatabaseConnection) -> Result<Vec<String>, R
          EXCEPT SELECT "worker_name" FROM "jobs"
            WHERE "state" IN ('starting', 'running') AND "held_kind" IS DISTINCT FROM '{road}'
              AND "held_kind" IS DISTINCT FROM '{seat}'
-             AND "review_turn" IS DISTINCT FROM '{close}' AND NOT "close_merged""#
+             AND "review_step" IS DISTINCT FROM '{close}' AND NOT "close_merged""#
     ),
   )
   .await
@@ -318,8 +318,8 @@ pub async fn unwire(db: &sea_orm::DatabaseConnection, name: &str) -> Result<(), 
   .map_err(Refused::failed)
 }
 
-/// A session ended: every hold it took that no running job owns is released, so a worker held for a turn
-/// that never started its job does not stay held once that turn's session is gone (docs/api.md,
+/// A session ended: every hold it took that no running job owns is released, so a worker held for a send
+/// that never started its job does not stay held once that send's session is gone (docs/api.md,
 /// 「assignments and jobs」). An assignment a job owns is left to that job's own end.
 pub async fn release_held(db: &sea_orm::DatabaseConnection, holder: &str) -> Result<u64, Refused> {
   Ok(

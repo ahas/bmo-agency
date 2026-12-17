@@ -14,14 +14,14 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 
 ## Closing the change
 
-- Every work turn ends with each change it made committed in the checkout it stands in (commits and reasons in
+- Every work send ends with each change it made committed in the checkout it stands in (commits and reasons in
   English), never pushed onto main, and its report names the commits. Before the commit, run the static check
   and the tests your change touched.
 - Only a commit merges. A pass over files no commit took is not taken: the review sends the work back, and no
-  later turn commits it for you. A job that ends holding no commit outside main merges nothing.
-- The close is a turn the review hands you once the work passed, and only for commits that stand outside main; a
+  later send commits it for you. A job that ends holding no commit outside main merges nothing.
+- The close is a send the review hands you once the work passed, and only for commits that stand outside main; a
   close asked earlier is refused. Finish the stage under way, report it, and ask nobody for leave.
-- On that turn, commit nothing new: run the document reload for any document a chat session relies on, then close
+- On that send, commit nothing new: run the document reload for any document a chat session relies on, then close
   the way the repository's documents give the command, naming every checkout the change spans. The close checks
   the change, pushes onto main and leaves the item waiting for the batch deployment; it runs no suite. A commit
   made after the review permitted one goes back to review.
@@ -65,7 +65,7 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 
 - Collect everything you started (a Workflow, a subagent, a unit you watch) and stop every helper you raised,
   a dev server above all.
-- Work still running in the background is waited for by ending the turn; its notice wakes you and the report
+- Work still running in the background is waited for by ending the send; its notice wakes you and the report
   follows. A report saying something is still going is refused.
 
 ## Checking the work

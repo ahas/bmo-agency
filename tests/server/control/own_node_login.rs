@@ -1,6 +1,6 @@
-//! A person's supervisor judged on its own supply, and a person's login on their own node that never takes a turn
+//! A person's supervisor judged on its own supply, and a person's login on their own node that never takes a send
 //! (docs/api.md, 「supervisors」; docs/supply.md, 「Signing a person's login in」 and 「Why none is left」): the road
-//! read refuses at once with the sentence a turn would end with where the person's supply holds nothing, however
+//! read refuses at once with the sentence a send would end with where the person's supply holds nothing, however
 //! many platform logins stand; a login on the person's node is counted signed in until a program on it is ended
 //! past its bound, which marks it waiting for its person, so the road and the supply test then refuse it and no
 //! file on this machine lifts the mark.
@@ -48,7 +48,7 @@ fn env_of(path: &str) -> BTreeMap<String, String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_never_takes_a_turn_waits_for_them()
+async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_never_takes_a_run_waits_for_them()
  {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
@@ -83,7 +83,7 @@ async fn a_person_s_road_holds_to_their_supply_and_a_login_on_their_node_that_ne
   let no_personal = Closed::of(Shortfall::NoPersonal, "personal", String::new(), None).sentence;
 
   // With no supply hook the order is personal supply alone: the platform's login carries none of it, so the road
-  // refuses at once with the sentence the turn would end with.
+  // refuses at once with the sentence the send would end with.
   assert_eq!(road(port).await, (false, json!(no_personal)));
   assert_eq!(tested().await, (false, Some("no-source".to_owned())));
 

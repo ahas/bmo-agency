@@ -1,21 +1,21 @@
 # The supervisors' settings (docs/supervisors.md, 「Its settings」), read by every side that saves them
 # or composes a supervisor's system prompt.
 
-# The role every turn of the pieces shape is given, after the rulebook against destroying the system, in its
-# fixed order; the persona follows it (docs/supervisors.md, 「What a turn is given」).
+# The role every send of the pieces shape is given, after the rulebook against destroying the system, in its
+# fixed order; the persona follows it (docs/supervisors.md, 「What a send is given」).
 pieces_role = ["absolute-rules", "frame", "page", "agent-words"]
 
 # The platform's rulebooks under prompts/platform/ a supervisor of no account, or one serving the platform, reads on
-# a turn of the pieces shape, after its harness and before its role (docs/prompt-layers.md), in the order it reads
+# a send of the pieces shape, after its harness and before its role (docs/prompt-layers.md), in the order it reads
 # them.
 pieces_platform = ["environment", "preservation"]
 
-# The rulebooks under prompts/rules/ any other supervisor of an account reads on a turn of the pieces shape in the
+# The rulebooks under prompts/rules/ any other supervisor of an account reads on a send of the pieces shape in the
 # platform's rulebooks' place (docs/prompt-layers.md): its work stands on its own node, and it answers about that
 # node alone.
 pieces_account = ["own-node"]
 
-# Whether the gate's reading of a supervisor's brain reaches its turns — the sheets, memories and rows
+# Whether the gate's reading of a supervisor's brain reaches its sends — the sheets, memories and rows
 # the gate picks in front of its words, and the index it reads the brain through — where its settings
 # never held the switch: a supervisor with no row, or a row older than the switch that its seed names
 # nothing for (docs/supervisors.md, 「Its settings」).

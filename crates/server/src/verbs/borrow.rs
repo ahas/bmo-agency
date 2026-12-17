@@ -22,7 +22,7 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
 /// waited for where `wait` says so.
 pub async fn run(repository: &str, wait: bool) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
-  let Some(run_name) = super::turn_variable("BMO_RUN_NAME") else {
+  let Some(run_name) = super::run_variable("BMO_RUN_NAME") else {
     return Err(refused("a checkout is lent to a job, and this is not run inside one"));
   };
   let Some(token) = control_or_run_token() else {

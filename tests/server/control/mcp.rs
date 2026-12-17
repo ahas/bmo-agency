@@ -143,7 +143,7 @@ async fn tool_through_the_plugin(
   std::fs::write(
     place.join("run.json"),
     json!({ "name": "chat:-7:1", "person": false, "startedAt": 1,
-      "env": { "BMO_TURN_CHAT": "-7", "BMO_TURN_MESSAGES": "11" } })
+      "env": { "BMO_RUN_CHAT": "-7", "BMO_RUN_MESSAGES": "11" } })
     .to_string(),
   )
   .unwrap();

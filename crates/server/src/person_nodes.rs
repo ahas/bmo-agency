@@ -1119,7 +1119,7 @@ pub async fn until_placed(
 
     if waited >= bound {
       let why = format!(
-        "{unheard}'s link was not heard for {}, so the turn ends without starting",
+        "{unheard}'s link was not heard for {}, so the send ends without starting",
         spoken(bound)
       );
 

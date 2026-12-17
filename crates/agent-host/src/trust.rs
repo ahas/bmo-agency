@@ -1,7 +1,7 @@
 //! A folder trusted in a login's configuration, the way the CLI itself keeps it (docs/agent-control.md,
 //! 「A first interactive run stops at the trust-this-folder check」): the folder's entry in the login's
 //! global configuration file, so an interactive program never stops on the question, and the CLI's plugin
-//! recommendation declined in the same file (「A turn's end stops at a plugin recommendation」).
+//! recommendation declined in the same file (「A send's end stops at a plugin recommendation」).
 //!
 //! The file is the CLI's own, so it is changed by that one entry and written back whole in its own key
 //! order, under the CLI's own lock — a directory beside it.
@@ -19,7 +19,7 @@ const CONFIG_NAME: &str = ".claude.json";
 const TRUST_KEY: &str = "hasTrustDialogAccepted";
 const ONBOARDED_KEY: &str = "hasCompletedOnboarding";
 // The CLI's own top-level mark declining its plugin recommendation for every session of the login
-// (docs/agent-control.md, 「A turn's end stops at a plugin recommendation」).
+// (docs/agent-control.md, 「A send's end stops at a plugin recommendation」).
 const DECLINED_KEY: &str = "lspRecommendationDisabled";
 
 // How old a lock may be before it is taken as one its holder left behind: the CLI's holder touches its

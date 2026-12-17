@@ -1,6 +1,6 @@
 //! The words the owner banned (`WORDING.md`, at the code tree's root), read out of the document and found
 //! in a text: the net a job's report is held to by its stop hook, outside the spans a text quotes
-//! (docs/agent-control.md, 「What a resident turn reads」). The document's lines are the deployment's own
+//! (docs/agent-control.md, 「What a resident send reads」). The document's lines are the deployment's own
 //! syntax, read here.
 
 use std::path::Path;

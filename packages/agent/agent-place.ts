@@ -8,12 +8,12 @@ import { dataRoot, deployedTree, PLACE_VARIABLE } from "@agency/support/roots";
 import type { ProgramLogin } from "./program-login";
 
 // An agent's place: what agency reads of its resident program while that program stays up
-// (docs/agent-control.md, 「What a resident turn reads」). The program itself writes into it through
+// (docs/agent-control.md, 「What a resident send reads」). The program itself writes into it through
 // the status-line command and the hooks its settings name, and the bot writes one thing into it — the
 // run it is putting in — so the line at the foot of the program's screen can say what is going on.
 //
 // Three files. The status readings, one line per call the program made, each with the moment it was
-// made. The hook calls, the same way. The run: the one the bot put in last, or a person's turn, with
+// made. The hook calls, the same way. The run: the one the bot put in last, or a person's send, with
 // when it started and when it ended. Beside them, while the bot is handing its run a word, a mark
 // saying so (`handPlaceRun`).
 
@@ -34,7 +34,7 @@ function statusScriptRoot(): string {
   return deployedTree(agentVerbs().statusLine[0]);
 }
 
-// The run standing in the place. A person's turn has no name of the bot's.
+// The run standing in the place. A person's send has no name of the bot's.
 export interface PlaceRun {
   name: string | null;
   title: string | null;
@@ -42,7 +42,7 @@ export interface PlaceRun {
   startedAt: number;
   endedAt: number | null;
   // The run's own variables, which a program standing across many runs cannot carry in its own
-  // environment (`turnVariables` below).
+  // environment (`runVariableNames` below).
   env?: Record<string, string>;
 }
 
@@ -55,12 +55,12 @@ export interface StatusRecord {
   login?: ProgramLogin;
 }
 
-// A `held` call is a stop the hook answered with a block: the program went on in the same turn. A
-// `failure` is the end a failed request gave a turn in place of its stop.
+// A `held` call is a stop the hook answered with a block: the program went on in the same send. A
+// `failure` is the end a failed request gave a send in place of its stop.
 export type HookKind = "stop" | "failure" | "submit" | "start" | "held";
 
-// Whether a hook call of this kind ends a turn: a stop, or the failure a failed request ended it with.
-export function endsTurn(kind: HookKind): boolean {
+// Whether a hook call of this kind ends a send: a stop, or the failure a failed request ended it with.
+export function endsSend(kind: HookKind): boolean {
   return kind === "stop" || kind === "failure";
 }
 
@@ -107,7 +107,7 @@ export function beginPlaceRun(place: string, name: string, title: string, at: nu
   writeRun(place, { name, title, person: false, startedAt: at, endedAt: null, env });
 }
 
-// The bot closes its run once it has read the turn's end — the only close an interrupted turn gets,
+// The bot closes its run once it has read the send's end — the only close an interrupted send gets,
 // since an Escape fires no hook.
 export function endPlaceRun(place: string, at: number = Date.now()): void {
   const run = readRun(place);
@@ -116,9 +116,9 @@ export function endPlaceRun(place: string, at: number = Date.now()): void {
 }
 
 // The bot marks its run as handed a word just before typing it into the program, and takes the mark
-// back where it does not type it after all (docs/agent-control.md, 「Words that arrive while a turn is
-// working」). The word can land after the turn's end has closed the run, and its submit is the bot's
-// all the same. The next submit takes the mark away; a person's turn is never marked. The mark is a
+// back where it does not type it after all (docs/agent-control.md, 「Words that arrive while a send is
+// working」). The word can land after the send's end has closed the run, and its submit is the bot's
+// all the same. The next submit takes the mark away; a person's send is never marked. The mark is a
 // file of its own, so the bot never writes the run while a hook may be writing its end.
 export function handPlaceRun(place: string, handing: boolean = true): void {
   if (!handing) {
@@ -138,11 +138,11 @@ function handedPending(place: string): boolean {
 }
 
 // One call of the program's, as its hook or status-line command receives it. A prompt submitted while
-// no run of the bot's is going, and no word of the bot's is still to arrive, is a person's turn; a
-// submit the bot marked for opens its run again where a turn's end had closed it, and takes the mark
-// away. A turn's end, a stop or a failure, closes whatever run is going, except a
-// bot's run whose round still owes a turn — a word handed to the program after its last tool call opens
-// a turn of its own, and the round is not over until that turn is (`keepsRun`). What the program handed
+// no run of the bot's is going, and no word of the bot's is still to arrive, is a person's send; a
+// submit the bot marked for opens its run again where a send's end had closed it, and takes the mark
+// away. A send's end, a stop or a failure, closes whatever run is going, except a
+// bot's run whose round still owes a send — a word handed to the program after its last tool call opens
+// a send of its own, and the round is not over until that send is (`keepsRun`). What the program handed
 // over is kept whole beside the moment it arrived: this writer stands in for the hook command in tests, and
 // the records a deployment keeps are that command's, which reads them for secrets (docs/agent-control.md,
 // 「A record holds no secret」).
@@ -169,7 +169,7 @@ export function recordCall(
     writeRun(place, { name: null, title: null, person: true, startedAt: at, endedAt: null });
   } else if (kind === "submit" && run !== null && !run.person && run.endedAt !== null) {
     writeRun(place, { ...run, endedAt: null });
-  } else if (endsTurn(kind) && run !== null && run.endedAt === null && !(options.keepsRun === true && !run.person)) {
+  } else if (endsSend(kind) && run !== null && run.endedAt === null && !(options.keepsRun === true && !run.person)) {
     writeRun(place, { ...run, endedAt: at });
   }
 
@@ -181,33 +181,33 @@ export function recordCall(
 export { PLACE_VARIABLE };
 
 // The variables that belong to one run rather than to the program: the run's name, the job runner's
-// marker, whether the run is a middle step of a work order, and every variable under the turn prefix,
+// marker, whether the run is a middle step of a work order, and every variable under the run prefix,
 // which is where a launch names what else its run is about. A resident program is started without
 // them, and what it runs finds them in its place under the run that is going.
-export const turnVariables = ["BMO_RUN_NAME", "BMO_TASK_LOCKED", "BMO_WORK_ORDER_STEP"] as const;
-export const turnPrefix = "BMO_TURN_";
+export const runVariableNames = ["BMO_RUN_NAME", "BMO_TASK_LOCKED", "BMO_WORK_ORDER_STEP"] as const;
+export const runVariablePrefix = "BMO_RUN_";
 
-export function isTurnVariable(name: string): boolean {
-  return (turnVariables as readonly string[]).includes(name) || name.startsWith(turnPrefix);
+export function isRunVariable(name: string): boolean {
+  return (runVariableNames as readonly string[]).includes(name) || name.startsWith(runVariablePrefix);
 }
 
 // Every variable of the run's own taken out of an environment.
-export function withoutTurnVariables<T extends string | undefined>(env: Record<string, T>): Record<string, T> {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !isTurnVariable(name)));
+export function withoutRunVariables<T extends string | undefined>(env: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !isRunVariable(name)));
 }
 
 type Env = Record<string, string | undefined>;
 
 // A process's environment with its run's own variables in it. A process a resident program started
-// takes them from the run its place says is going — none for a person's turn — and every other
+// takes them from the run its place says is going — none for a person's send — and every other
 // process has them in its own environment already.
-export function turnEnvironment(env: Env = process.env): Env {
+export function runProcessEnvironment(env: Env = process.env): Env {
   const place = env[PLACE_VARIABLE];
 
   if (place === undefined || place === "") return env;
 
   const run = readRun(place);
-  const own: Env = withoutTurnVariables(env);
+  const own: Env = withoutRunVariables(env);
 
   return run === null || run.person ? own : { ...own, ...(run.env ?? {}) };
 }
@@ -215,26 +215,26 @@ export function turnEnvironment(env: Env = process.env): Env {
 // A resident program's own environment: the pane's, without the variables of the run that happened
 // to start it, and with the place it answers to.
 export function residentEnvironment(env: Record<string, string>, place: string): Record<string, string> {
-  return { ...withoutTurnVariables(env), [PLACE_VARIABLE]: place };
+  return { ...withoutRunVariables(env), [PLACE_VARIABLE]: place };
 }
 
 // The run's own variables out of a pane's environment, for the place to hold while the run goes on.
 export function runVariables(env: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => isTurnVariable(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => isRunVariable(name)));
 }
 
-// The designated agent a process is working for, as the run that started it names it under the turn
+// The designated agent a process is working for, as the run that started it names it under the run
 // prefix: whose memories, notes, reminders and watches its writes are (docs/agent-ownership.md). Null
 // where no agent's run is going, which a writer refuses rather than filing under a default.
 export function runAgentOf(env: Env = process.env): string | null {
-  const named = turnEnvironment(env).BMO_TURN_AGENT?.trim();
+  const named = runProcessEnvironment(env).BMO_RUN_AGENT?.trim();
 
   return named === undefined || named === "" ? null : named;
 }
 
 // The name of the run a process is working for.
 export function runNameOf(env: Env = process.env): string | null {
-  const named = turnEnvironment(env).BMO_RUN_NAME;
+  const named = runProcessEnvironment(env).BMO_RUN_NAME;
 
   return named === undefined || named === "" ? null : named;
 }
@@ -247,13 +247,13 @@ export function readHooks(place: string): HookRecord[] {
   return readLines<HookRecord>(hooksFile(place));
 }
 
-// The two status readings either side of a turn: the last one made before it went in, and the first
+// The two status readings either side of a send: the last one made before it went in, and the first
 // one stamped after it ended, with the login of the program that made that one. A reading stamped in
-// the millisecond the turn ended may have been made before the end — the call as the program came
-// up, which the launcher waits for before putting the prompt in, or a call inside the turn — so it
+// the millisecond the send ended may have been made before the end — the call as the program came
+// up, which the launcher waits for before putting the prompt in, or a call inside the send — so it
 // is never the one after. The program makes the one after about a second after the end, so the
 // reader waits for it a bounded time and goes without where it does not come. Named a session, only that session's readings count: the place is the agent's, not
-// the session's, and a line another session wrote into it says nothing about this turn.
+// the session's, and a line another session wrote into it says nothing about this send.
 export interface StatusAround {
   before: unknown;
   after: unknown;
@@ -275,9 +275,9 @@ export function statusAround(records: readonly StatusRecord[], startedAt: number
   };
 }
 
-// The status-line readings around a turn, the one after its end waited for until it comes or the program
+// The status-line readings around a send, the one after its end waited for until it comes or the program
 // that would make it is no longer alive (`standing`), whichever is first.
-export async function statusAfterTurn(
+export async function statusAfterSend(
   place: string,
   startedAt: number,
   endedAt: number,
@@ -299,8 +299,8 @@ export async function statusAfterTurn(
 //
 // The command is the deployed tree's wherever one is set up, like a head's, so a program started from
 // a job's checkout and one started by the bot are handed the same settings. A line that asks for it has
-// its stop hook hold a turn's end while the turn's background work runs (`holdFlag`), while the
-// turn's final answer is a tool call written as text (`textToolCallHoldFlag`), or while the turn's
+// its stop hook hold a send's end while the send's background work runs (`holdFlag`), while the
+// send's final answer is a tool call written as text (`textToolCallHoldFlag`), or while the send's
 // final answer uses a word the glossary bans (`wordingHoldFlag`). A line that composes its
 // typed lines has its submit hook hand a person's line that composition (`typedFlag`), given the
 // time the composing takes.
@@ -317,7 +317,7 @@ export function writePlaceSettings(
     : { type: "command", command: call("submit") };
   const own: Record<string, unknown[]> = {
     Stop: [{ hooks: [{ type: "command", command: call("stop", ...(policy.holdForTasks === true ? [holdFlag] : []), ...(policy.holdForTextToolCall === true ? [textToolCallHoldFlag] : []), ...(policy.holdForWording === true ? [wordingHoldFlag] : [])) }] }],
-    // A turn a failed request ended fires this in place of the stop, and the program reads nothing it answers.
+    // A send a failed request ended fires this in place of the stop, and the program reads nothing it answers.
     StopFailure: [{ hooks: [{ type: "command", command: call("failure") }] }],
     UserPromptSubmit: [{ hooks: [submit] }],
     SessionStart: [{ hooks: [{ type: "command", command: call("start") }] }],
@@ -341,11 +341,11 @@ export function writePlaceSettings(
 // The word the stop hook is started with where its line asks for the hold.
 export const holdFlag = "--hold-tasks";
 
-// The word the stop hook is started with where its line holds a turn's final answer that is a tool call
+// The word the stop hook is started with where its line holds a send's final answer that is a tool call
 // written as text instead of a call made.
 export const textToolCallHoldFlag = "--hold-text-tool-call";
 
-// The word the stop hook is started with where its line holds a turn's final answer to the glossary.
+// The word the stop hook is started with where its line holds a send's final answer to the glossary.
 export const wordingHoldFlag = "--hold-wording";
 
 // The word the submit hook is started with where its line composes a person's typed line, and how
@@ -354,9 +354,9 @@ export const wordingHoldFlag = "--hold-wording";
 export const typedFlag = "--compose-typed";
 export const typedHookSeconds = 86_400;
 
-// Whether a submit opens a person's turn: no run of the bot's is going in the place, and the bot has
+// Whether a submit opens a person's send: no run of the bot's is going in the place, and the bot has
 // handed it no word still to arrive. Asked before the submit is recorded, since recording it opens
-// that turn.
+// that send.
 export function personSubmits(place: string): boolean {
   const run = readRun(place);
 

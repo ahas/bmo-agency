@@ -284,7 +284,7 @@ describe("a run of a standing agent", () => {
   });
 
   // A place whose label follows the run in it is revived under whichever label it was left on, which
-  // is the resting one once the turn that renamed it has ended.
+  // is the resting one once the send that renamed it has ended.
   test("a rebuilt workspace left on the resting label is the agent's, and is given the label it now stands under", async () => {
     const herdr = herdrLike("resting");
 
@@ -320,7 +320,7 @@ describe("a run of a standing agent", () => {
   });
 
   // A head pane's loop that ends between the two readings of a stand takes the workspace whose one pane it
-  // is with it; the stand looks again and makes the workspace anew rather than failing the turn.
+  // is with it; the stand looks again and makes the workspace anew rather than failing the send.
   test("a workspace gone between its finding and its head's is made again", async () => {
     const herdr = herdrLike("gone");
     const first = await standingWorkspace(home(), { socket: herdr.path });

@@ -13,9 +13,9 @@ import type { ControlBase } from "./control-contract-base";
 
 // A supervisor's reset by range (docs/supervisors.md, 「Starting it afresh」; docs/api.md, 「Agents」), through
 // agency's own server on a store of the test's. Each test stands a supervisor of its own: a room it
-// answers alone and a room it shares, its room sessions with their kept turns, its run log lines, and
+// answers alone and a room it shares, its room sessions, its run log lines, and
 // the records Claude Code keeps of the sessions run in its home and in its brain folder: under the registered
-// road's home, and under the home of a login the store holds, as a turn gone out on that login writes them. What
+// road's home, and under the home of a login the store holds, as a send gone out on that login writes them. What
 // it remembers is the brain's, the supervisor's own brain found by its key, so the brain is a stand-in that writes
 // down what it was asked.
 
@@ -23,7 +23,7 @@ const token = "secret";
 // The binary is read as the file loads, so no hook spends its own time on it.
 const binary = frontBinary();
 const brainRoot = join(dataRoot(), "brain");
-// The configuration home of the login the store holds, where a turn gone out on it keeps its records.
+// The configuration home of the login the store holds, where a send gone out on it keeps its records.
 const loginHome = join(dataRoot(), "env", "tester-login");
 const brainAsked: { method: string; path: string; query: string }[] = [];
 const counts = { brains: 1 };
@@ -129,11 +129,10 @@ async function stand(agent: string, rooms: number): Promise<Stood> {
   const run = (sql: string, ...args: (string | number)[]) => db.sql.run(sql, ...args);
 
   // A supervisor as one added on the console stands: the room scope, the pieces shape, its brain folder its own.
-  await run("INSERT INTO supervisors (name, label, session_scope, turn_shape, brain_folder, created_at, updated_at) VALUES (?, 'Tester', 'room', 'pieces', ?, 1, 1)", agent, `agents/${agent}`);
+  await run("INSERT INTO supervisors (name, label, session_scope, prompt_shape, brain_folder, created_at, updated_at) VALUES (?, 'Tester', 'room', 'pieces', ?, 1, 1)", agent, `agents/${agent}`);
 
   for (const chatId of [alone, shared]) {
     await run("INSERT INTO room_sessions (agent, chat_id, generation, opened_at, harness_session, harness_road) VALUES (?, ?, 1, 1, ?, 'registered::m')", agent, chatId, `s-${agent}-${chatId}`);
-    await run("INSERT INTO room_session_turns (agent, chat_id, generation, position, role, text, at) VALUES (?, ?, 1, 0, 'user', 'hi', 1), (?, ?, 1, 1, 'assistant', 'hello', 2)", agent, chatId, agent, chatId);
   }
 
   // Its own line in the lone room, another agent's line there, whose room's whole log goes with it, and
@@ -187,7 +186,7 @@ describe("POST /supervisors/{supervisorName}/resets", () => {
 
     expect([both.agent, both.label, both.ranges]).toEqual([stood.agent, "Tester", ["conversation", "person"]]);
     expect([both.alone, both.shared]).toEqual([[{ chatId: stood.alone, title: null }], [{ chatId: stood.shared, title: null }]]);
-    expect(rowsOf(both)).toEqual({ agent_log: 2, runs: 3, room_session_turns: 4, room_sessions: 2 });
+    expect(rowsOf(both)).toEqual({ agent_log: 2, runs: 3, room_sessions: 2 });
     expect(both.files.toSorted()).toEqual([...stood.home, ...stood.brainFolder].toSorted());
     expect(both.brain).toEqual({ took: counts, couldNot: [] });
     expect(brainAsked).toEqual([{ method: "GET", path: "/brains", query: `?kind=agent&agentKey=${stood.agent}&limit=1` }]);
@@ -208,9 +207,9 @@ describe("POST /supervisors/{supervisorName}/resets", () => {
 
     const done = await answered(reset({ agent: stood.agent, conversation: true, alone: [stood.alone], shared: [stood.shared] }));
 
-    expect(rowsOf(done)).toEqual({ agent_log: 2, runs: 3, room_session_turns: 4, room_sessions: 2 });
+    expect(rowsOf(done)).toEqual({ agent_log: 2, runs: 3, room_sessions: 2 });
     expect(done.failures).toEqual([]);
-    expect([await count("room_sessions WHERE agent = ?", stood.agent), await count("room_session_turns WHERE agent = ?", stood.agent)]).toEqual([0, 0]);
+    expect(await count("room_sessions WHERE agent = ?", stood.agent)).toBe(0);
     expect([await count("agent_log WHERE chat_id = ?", stood.alone), await count("agent_log WHERE chat_id = ?", stood.shared)]).toEqual([0, 1]);
     expect(await archive!.sql.all("SELECT agent, chat_id AS room FROM runs WHERE chat_id IN (?, ?)", stood.alone, stood.shared)).toEqual([{ agent: "other", room: stood.shared }]);
     expect([stood.home.some((path) => existsSync(path)), stood.brainFolder.every((path) => existsSync(path))]).toEqual([false, true]);
@@ -243,7 +242,7 @@ describe("POST /supervisors/{supervisorName}/resets", () => {
   test("refuses a supervisor whose memory folder is the brain root, a name no supervisor holds, an ask naming no range, and a caller without the token", async () => {
     const stood = await stand("tester-none", 740);
 
-    await archive!.sql.run("INSERT INTO supervisors (name, session_scope, turn_shape, brain_folder, created_at, updated_at) VALUES ('root-held', 'agent', 'window', '', 1, 1)");
+    await archive!.sql.run("INSERT INTO supervisors (name, session_scope, prompt_shape, brain_folder, created_at, updated_at) VALUES ('root-held', 'agent', 'window', '', 1, 1)");
 
     expect(await refusal(reset({ agent: "root-held", conversation: true }))).toEqual([400, "root-held's memory folder is the brain root, so it is not reset."]);
     expect(await refusal(reset({ agent: "nobody", conversation: true }))).toEqual([404, "There is no supervisor nobody."]);

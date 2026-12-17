@@ -134,7 +134,7 @@ async fn workers(scratch: &Scratch) {
 }
 
 #[tokio::test]
-async fn the_jobs_at_work_are_the_workers_here_with_a_run_open_each_with_the_job_its_turn_named() {
+async fn the_jobs_at_work_are_the_workers_here_with_a_run_open_each_with_the_job_its_send_named() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
@@ -189,7 +189,7 @@ async fn job_at(scratch: &Scratch, id: i64, item: i64, worker: &str, state: &str
     .await;
 }
 
-// An open execution naming its own place rather than a checkout, as a job's thrown-away turn, its native
+// An open execution naming its own place rather than a checkout, as a job's thrown-away send, its native
 // child, a room's daemon or a role's run write it.
 async fn apart_run(scratch: &Scratch, id: &str, place: &str, line: &str) {
   scratch
@@ -226,10 +226,10 @@ async fn a_job_the_queue_launched_is_at_work_by_its_own_row() {
   );
 }
 
-/// a job's thrown-away turn and its native child name the job's place, not its checkout: the job's own row
+/// a job's thrown-away send and its native child name the job's place, not its checkout: the job's own row
 /// counts that checkout once, and the machine counts one job, not two
 #[tokio::test]
-async fn a_job_s_apart_turn_and_its_native_child_count_its_checkout_once() {
+async fn a_job_s_apart_send_and_its_native_child_count_its_checkout_once() {
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
@@ -259,7 +259,7 @@ async fn a_job_s_apart_turn_and_its_native_child_count_its_checkout_once() {
 }
 
 /// the same job resting on a seat wait or a review counts no room: with only checkout names standing, the
-/// resting filter reaches the job however its turn runs
+/// resting filter reaches the job however its send runs
 #[tokio::test]
 async fn a_resting_job_under_an_apart_name_counts_no_room() {
   let scratch = Scratch::new().await;
@@ -286,7 +286,7 @@ async fn a_resting_job_under_an_apart_name_counts_no_room() {
   assert_eq!(
     room(db, &roomy).await.unwrap().jobs,
     0,
-    "a job waiting for a seat holds no room, thrown-away turn or not"
+    "a job waiting for a seat holds no room, thrown-away send or not"
   );
 
   scratch
@@ -420,7 +420,7 @@ async fn the_room_holds_on_the_machines_limits_and_then_on_agency_s_job_counts()
 }
 
 /// the job-count limit counts only the jobs going on now: one waiting for a road, one waiting for a seat, one
-/// under review, one on its close turn and one whose close merged hold no room, and the reason names the count of
+/// under review, one on its close send and one whose close merged hold no room, and the reason names the count of
 /// those going on
 #[tokio::test]
 async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_their_close() {
@@ -456,7 +456,7 @@ async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_
   for sql in [
     r#"UPDATE "jobs" SET "held_kind" = 'road', "held_for" = 'no road answers' WHERE "id" = 51"#,
     r#"UPDATE "jobs" SET "state" = 'reviewing' WHERE "id" = 52"#,
-    r#"UPDATE "jobs" SET "review_turn" = 'close' WHERE "id" = 53"#,
+    r#"UPDATE "jobs" SET "review_step" = 'close' WHERE "id" = 53"#,
   ] {
     scratch.run(sql, vec![]).await;
   }
@@ -466,7 +466,7 @@ async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_
   assert_eq!(
     (resting.jobs, resting.held.clone(), resting.browser_jobs),
     (2, vec![], 1),
-    "a road's wait, a review and a close turn hold no room, though a resting job's browser still counts"
+    "a road's wait, a review and a close send hold no room, though a resting job's browser still counts"
   );
 
   scratch.run(r#"UPDATE "jobs" SET "close_merged" = true WHERE "id" = 54"#, vec![]).await;
@@ -488,7 +488,7 @@ async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_
   assert_eq!(room(db, &roomy).await.unwrap().jobs, 1, "a wait of another kind still counts the job");
 
   // A job waiting for a seat of its stage's role rests too: a checkout whose only open job waits for a seat holds
-  // no room, whether its first turn or a later stage waits for it.
+  // no room, whether its first send or a later stage waits for it.
   repository(db, "w6", "/checkouts/w6", &[]).await;
   repository(db, "w7", "/checkouts/w7", &[]).await;
   job_at(&scratch, 56, 1906, "w6", "starting").await;
@@ -506,7 +506,7 @@ async fn the_job_count_leaves_out_the_jobs_waiting_on_a_road_a_seat_a_review_or_
   assert_eq!(
     room(db, &roomy).await.unwrap().jobs,
     1,
-    "a wait for a stage seat holds no room, at the first turn or a later stage"
+    "a wait for a stage seat holds no room, at the first send or a later stage"
   );
 
   // A checkout with any job going on counts again: the one waiting for a seat in it is counted with it.

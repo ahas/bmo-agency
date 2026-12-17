@@ -77,7 +77,7 @@ fn a_command_opening_its_session_is_compared_by_the_form_that_resumes_it() {
   let place = Path::new("/data/agent-places/worker");
   let env = BTreeMap::from([
     ("BMO_RUN_NAME".to_owned(), "bmo-job-41".to_owned()),
-    ("BMO_TURN_ROOM".to_owned(), "5".to_owned()),
+    ("BMO_RUN_ROOM".to_owned(), "5".to_owned()),
     ("PATH".to_owned(), "/bin".to_owned()),
   ]);
   let opening = ["claude".to_owned(), "--session-id".to_owned(), "s1".to_owned()];
@@ -98,7 +98,7 @@ fn a_command_opening_its_session_is_compared_by_the_form_that_resumes_it() {
     Some("/data/agent-places/worker")
   );
   assert!(!program.command.env.contains_key("BMO_RUN_NAME"));
-  assert!(!program.command.env.contains_key("BMO_TURN_ROOM"));
+  assert!(!program.command.env.contains_key("BMO_RUN_ROOM"));
   assert_eq!(program.opened, Some(Some(PathBuf::from("/fixture/home/.claude/projects/-w/s1.jsonl"))));
   assert_eq!(resumed.opened, Some(None));
 }
@@ -318,7 +318,7 @@ fn a_supervisor_s_place_guards_its_shell_and_carries_its_background_on_its_stop_
   assert!(!carries_background(dir.path()), "a place with no settings carries nothing");
 }
 
-// A pieces-shaped supervisor's turn goes out on the chat line too, so its background work's end is carried to its
+// A pieces-shaped supervisor's send goes out on the chat line too, so its background work's end is carried to its
 // room as a window-shaped one's is, while a typed line stays as typed.
 #[test]
 fn a_pieces_supervisor_s_place_carries_its_background_and_composes_no_typed_line() {

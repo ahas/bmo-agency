@@ -1,5 +1,5 @@
 //! The handoff a supervisor's session going away is asked for (docs/sessions.md, 「A restart hands the session
-//! over」), against a stand-in receiver: a turn that resumes its session asks nothing, one that replaces a
+//! over」), against a stand-in receiver: a send that resumes its session asks nothing, one that replaces a
 //! session asks once and waits for the answer up to the policy's ceiling, a handoff under way is waited on and
 //! asked again, and a receiver that refuses the connection or never answers is let go so the fresh session
 //! still opens. Each ask carries the cause its room line names, a clean reset says so, and a handover no session
@@ -74,7 +74,7 @@ fn plain(reason: &str, room: Option<i64>) -> Asking<'_> {
 
 #[test]
 fn only_a_fresh_session_in_place_of_one_the_agent_had_asks() {
-  assert!(!replaces(true, true, true), "a turn that resumes its session asks nothing");
+  assert!(!replaces(true, true, true), "a send that resumes its session asks nothing");
   assert!(!replaces(false, false, false), "an agent that never had a session asks nothing");
   assert!(replaces(false, false, true), "a fresh session in place of a standing program asks");
   assert!(replaces(true, false, false), "a kept session gone asks");
@@ -146,7 +146,7 @@ async fn a_deployment_that_names_no_receiver_asks_nothing() {
 }
 
 // A receiver that takes the ask and never answers it: the ask as the policy bounds it ends at the ceiling,
-// saying so, so the turn waiting on it goes on and the fresh session opens all the same.
+// saying so, so the send waiting on it goes on and the fresh session opens all the same.
 #[tokio::test(start_paused = true)]
 async fn an_ask_the_receiver_never_answers_ends_at_the_ceiling() {
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

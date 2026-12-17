@@ -355,7 +355,12 @@ async fn a_repository_chooses_under_its_checkout_key_alone() {
   assert_eq!(refused["error"], "This agent does not choose a base prompt: checkout_nowhere");
 
   // A pieces-shape supervisor of the one name chooses under its bare name, beside the repository's row.
-  supervisor(scratch.db(), "w", &[("session_scope", "room".into()), ("turn_shape", "pieces".into())]).await;
+  supervisor(
+    scratch.db(),
+    "w",
+    &[("session_scope", "room".into()), ("prompt_shape", "pieces".into())],
+  )
+  .await;
 
   let (status, answer) = choose(port, token, "other-base", "w", json!("other-base")).await;
 

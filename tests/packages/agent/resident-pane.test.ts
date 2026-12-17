@@ -59,7 +59,7 @@ function herdr(name: string) {
   return { path, model, stop: () => server.stop(true) };
 }
 
-// A check that lets the wait go on for a while and then throws, as a turn cancelled meanwhile does.
+// A check that lets the wait go on for a while and then throws, as a send cancelled meanwhile does.
 function stoppedAfter(ms: number): () => void {
   const by = Date.now() + ms;
 
@@ -68,8 +68,8 @@ function stoppedAfter(ms: number): () => void {
   };
 }
 
-describe("the launcher before a turn", () => {
-  test("a program that has not come up is waited on until the turn is stopped, with no clock ending the wait", async () => {
+describe("the launcher before a send", () => {
+  test("a program that has not come up is waited on until the send is stopped, with no clock ending the wait", async () => {
     const socket = herdr("never");
 
     try {
@@ -82,7 +82,7 @@ describe("the launcher before a turn", () => {
   });
 
   // A head stood up on a PATH without the CLI on it can never start its program; it says why through
-  // the place, and the turn ends on it at once.
+  // the place, and the send ends on it at once.
   test("a program whose executable is not on its PATH ends the wait at once, naming both", async () => {
     const agent = "missing";
     const place = agentPlace(agent);
@@ -126,7 +126,7 @@ describe("starting again is bounded", () => {
 });
 
 describe("a place that will not stand", () => {
-  test("the turn's words go to the pane holding the program, not to the first head listed", async () => {
+  test("the send's words go to the pane holding the program, not to the first head listed", async () => {
     const agent = "held-pane";
     const place = agentPlace(agent);
     const socket = herdr("held-pane");
@@ -146,7 +146,7 @@ describe("a place that will not stand", () => {
     }
   });
 
-  test("a program in a start loop has its place rebuilt before the turn, once, and a loop after that is not up", async () => {
+  test("a program in a start loop has its place rebuilt before the send, once, and a loop after that is not up", async () => {
     const agent = "crash-looping";
     const place = agentPlace(agent);
     const socket = herdr("crash-looping");
@@ -160,7 +160,7 @@ describe("a place that will not stand", () => {
       await Bun.write(join(place, "program.json"), JSON.stringify(program("L", "unused", null)));
       recordStarted(place, { identity: "L", pid: running.pid, birth, loop: { pid: process.pid, birth: "x" }, starts: 40, startedAt: now, paneId: "w9:p3", recent: [1, 2, 3, 4, 5, 6].map((at) => now - at * 10_000) });
 
-      // Nothing runs the stand-in's panes, so the program never comes back: the turn waits on it until
+      // Nothing runs the stand-in's panes, so the program never comes back: the send waits on it until
       // it is stopped.
       const stood = standResident({
         place, home: home(agent), program: program("L", "unused", null), socket: socket.path, pollMs: 10,
@@ -176,7 +176,7 @@ describe("a place that will not stand", () => {
       expect(readRunning(place)?.recent).toEqual([]);
       expect(readRunning(place)?.starts).toBe(40);
 
-      // Looping again within the minute, the place is not rebuilt a second time, and the turn ends on
+      // Looping again within the minute, the place is not rebuilt a second time, and the send ends on
       // a program that is not up.
       const looping = readRunning(place)!;
       recordStarted(place, { ...looping, recent: [1, 2, 3, 4, 5, 6].map((at) => Date.now() - at * 10_000) });

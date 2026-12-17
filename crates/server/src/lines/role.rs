@@ -1,4 +1,4 @@
-//! A role session's turn on a road other than Claude Code's own, as its line is composed before the road's
+//! A role session's send on a road other than Claude Code's own, as its line is composed before the road's
 //! program is stood (docs/api.md, 「sessions」; docs/launch-lines.md, 「What a line's program is allowed, by
 //! road」): the runner line it names with the instructions its caller handed in, or else the worker line whole —
 //! its prompt, rules, settings, plugin, co-workers and MCP configuration — which a program that is Claude Code
@@ -36,7 +36,7 @@ pub struct RoleLine {
   pub worker: Option<Box<WorkerRun>>,
 }
 
-/// The line a role's session's turn goes out on (docs/api.md, 「sessions」): the runner line the session names
+/// The line a role's session's send goes out on (docs/api.md, 「sessions」): the runner line the session names
 /// with the instructions its caller handed in, or else the worker line opening on the platform's harness and the
 /// role's prompt, with the repository's own where its folder is a repository's checkout.
 pub async fn compose(
@@ -109,14 +109,14 @@ pub async fn compose(
   })
 }
 
-/// The turn's own parts a role's run is composed with beside its line.
-pub struct Turned {
+/// The send's own parts a role's run is composed with beside its line.
+pub struct Sent {
   /// The place the run stands in, whose name its work key, lock and records stand under.
   pub place: String,
   pub model: String,
   pub prompt: String,
   pub resume: Option<String>,
-  /// The words the turn goes out with instead where the session `resume` names stands on no record its road
+  /// The words the send goes out with instead where the session `resume` names stands on no record its road
   /// can read, which the road takes over where it drops that resume.
   pub resume_else: Option<String>,
   pub env: BTreeMap<String, String>,
@@ -124,19 +124,19 @@ pub struct Turned {
 }
 
 impl RoleLine {
-  /// The run the line makes of a turn: no room's block and no persona, the line's tools and configuration, and
+  /// The run the line makes of a send: no room's block and no persona, the line's tools and configuration, and
   /// the worker line whole where the run is on it.
-  pub fn run(self, turned: Turned) -> ChatRun {
+  pub fn run(self, sent: Sent) -> ChatRun {
     let system_hash = std::fs::read_to_string(&self.system_path)
       .map(|text| format!("{:x}", Sha256::digest(text.as_bytes())))
       .unwrap_or_default();
 
     ChatRun {
       line: self.line,
-      agent: turned.place.clone(),
-      place: turned.place,
+      agent: sent.place.clone(),
+      place: sent.place,
       advisor: None,
-      model: turned.model,
+      model: sent.model,
       effort: self.effort,
       tier: self.tier,
       reasoning: self.reasoning,
@@ -157,16 +157,16 @@ impl RoleLine {
       mcp_config: self.mcp_config,
       plugin_dir: None,
       mcp_tools: None,
-      prompt: turned.prompt,
+      prompt: sent.prompt,
       persona_unused: None,
       fold: false,
       ping: false,
-      resume: turned.resume,
-      resume_else: turned.resume_else,
+      resume: sent.resume,
+      resume_else: sent.resume_else,
       opens: None,
       cwd: self.cwd,
-      env: turned.env,
-      cards: turned.cards,
+      env: sent.env,
+      cards: sent.cards,
       worker: self.worker,
     }
   }

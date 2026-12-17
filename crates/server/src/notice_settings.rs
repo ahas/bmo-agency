@@ -56,7 +56,7 @@ pub const WAIT_RAISE_SECONDS: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
-/// How long a job may stand under review with no turn running before its orderer is told again, in seconds.
+/// How long a job may stand under review with no send running before its orderer is told again, in seconds.
 pub const REVIEW_RETELL_SECONDS: NoticeSetting = NoticeSetting {
   field: "reviewRetellSeconds",
   row: "review_retell_seconds",
@@ -64,7 +64,7 @@ pub const REVIEW_RETELL_SECONDS: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
-/// How long a job may stand under review with no turn running before the owner's room is told as well, in
+/// How long a job may stand under review with no send running before the owner's room is told as well, in
 /// seconds.
 pub const REVIEW_RAISE_SECONDS: NoticeSetting = NoticeSetting {
   field: "reviewRaiseSeconds",
@@ -73,7 +73,7 @@ pub const REVIEW_RAISE_SECONDS: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
-/// How long a job may stand under review with no turn running before it gives its checkout and seat up, in
+/// How long a job may stand under review with no send running before it gives its checkout and seat up, in
 /// seconds.
 pub const REVIEW_PARK_SECONDS: NoticeSetting = NoticeSetting {
   field: "reviewParkSeconds",

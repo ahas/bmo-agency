@@ -70,12 +70,12 @@ Each repository holds three things beside the work of its jobs:
   the repository row and the checkout at that moment and composes the bundle anew. A support worktree
   not made yet is made before it is read (`docs/worker-slots.md`, 「Names and places」), so the header
   tells the checkout the job's program is stood in. It is read for:
-  - the job's first turn;
-  - a turn of the job's review carried into a fresh session, because the session it answered on cannot
+  - the job's first send;
+  - a send of the job's review carried into a fresh session, because the session it answered on cannot
     be continued (`docs/job-review.md`), which opens on the job's prompt again.
-- **Every job in a repository's checkout gets it,** whatever its role. A turn said to a session that
+- **Every job in a repository's checkout gets it,** whatever its role. A send said to a session that
   holds the prompt already carries no bundle of its own: a later stage of the work order, or a rework.
-  The turn a road that stopped answering hands to the next road repeats the words that went out, the
+  The send a road that stopped answering hands to the next road repeats the words that went out, the
   bundle with them where they carried it.
 - **The owner's text goes in English.** Each time the bundle is composed, the preamble is translated into
   the worker's language, or goes in as written under a mark where no translation came back in time
@@ -100,7 +100,7 @@ Each repository holds three things beside the work of its jobs:
 
 ### What it is not attached to
 
-- **Two kinds of added words:** added words pushed into a running turn, and added words asked after an
+- **Two kinds of added words:** added words pushed into a running send, and added words asked after an
   answer, are said to a session that already has the job prompt.
 - **So neither** carries the preamble.
 
@@ -203,7 +203,7 @@ Each repository holds three things beside the work of its jobs:
   off its own item.
 - **A large change is handed to a job's verification there:** `items/<item number>/change/<repository>.diff`,
   each repository's whole diff, emptied and written anew whenever the verification's instruction is made
-  (`docs/job-review.md`, 「The turns the review asks for」).
+  (`docs/job-review.md`, 「The sends the review asks for」).
 - **It is one of the job's own places,** so a confirmation on a command that stays inside it is
   answered by the job's runner, never put to the owner (`docs/agent-control.md`, 「A command the runner allows
   itself」).
@@ -269,11 +269,11 @@ Each repository holds three things beside the work of its jobs:
     of memory with five of them standing.
 - **What counts as a job running:** a job at work in the checkout, read as a checkout's hold reads one
   (`docs/api.md`, 「assignments and jobs」): a job of that checkout `starting` or `running`, or `reviewing`
-  unparked. So it counts through every stage and every review round, the pauses between their turns
+  unparked. So it counts through every stage and every review round, the pauses between their sends
   included, and stops counting once the job ends or gives its checkout up while the owner's word is awaited
   (`docs/job-review.md`, 「The owner's word」). A job whose execution went away is ended stopped by agency
   (`docs/api.md`, 「assignments and jobs」), and then counts no more.
-- **Why not a lock:** a job's turns run in sessions of their own, one after another, with no process
+- **Why not a lock:** a job's sends run in sessions of their own, one after another, with no process
   standing for the whole job, and the checkout's job lock is taken by a fold and a worker ask too, which
   never look at what a dev server serves.
 - **The job ends, the server ends:** once no job is at work in the checkout, the pane stops the server,

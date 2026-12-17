@@ -340,7 +340,7 @@ async fn rows(scratch: &Scratch, home: &std::path::Path) {
 async fn supervisor(scratch: &Scratch, name: &str, account: Option<i64>) {
   scratch
     .run(
-      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "turn_shape", "owner_account",
+      r#"INSERT INTO "supervisors" ("name", "label", "session_scope", "prompt_shape", "owner_account",
            "created_at", "updated_at")
          VALUES ($1, $1, 'room', 'pieces', $2, 0, 0)"#,
       vec![name.into(), account.into()],
@@ -890,9 +890,9 @@ async fn a_model_the_chain_withholds_closes_the_walk_the_road_judgement_and_the_
   assert_eq!(closed.why.word(), "model-withheld");
   assert!(closed.reason.contains("deepseek-flash"), "{}", closed.reason);
 
-  // A supervisor's road is judged by the same reading, so its turn passes to its next road.
+  // A supervisor's road is judged by the same reading, so its send passes to its next road.
   let asked = supply::Asked {
-    kind: supply::Kind::Turn,
+    kind: supply::Kind::Send,
     id: 1,
     agent: "agent-a",
     account: Some(MEMBER),
@@ -1274,13 +1274,13 @@ async fn a_member_s_usage_stands_over_only_the_work_they_reach() {
     .await;
   let window = "&after=0&before=4000000000000";
 
-  // The head of unit 5: their own account's turns, the unit's under the platform-named key, and no others'.
+  // The head of unit 5: their own account's sends, the unit's under the platform-named key, and no others'.
   stub.head(&[(MEMBER, 5)]);
 
   let (status, body) = member_get(port, &format!("/usage?groupBy=account{window}")).await;
   assert_eq!(status, 200, "{body}");
   assert_eq!(group_keys(&body), names(&["7", "none"]), "{body}");
-  assert_eq!(group(&body, "none")["turns"], 1, "the unit's run alone stands in it: {body}");
+  assert_eq!(group(&body, "none")["sends"], 1, "the unit's run alone stands in it: {body}");
 
   let (status, body) = member_get(port, &format!("/usage?groupBy=model{window}")).await;
   assert_eq!(status, 200, "{body}");
@@ -1298,7 +1298,7 @@ async fn a_member_s_usage_stands_over_only_the_work_they_reach() {
 
   // The deployment's own call stands over everything.
   let (_, body) = keyless(port, &format!("/usage?groupBy=account{window}")).await;
-  assert_eq!(group(&body, "none")["turns"], 2, "the unit's and the platform's run together: {body}");
+  assert_eq!(group(&body, "none")["sends"], 2, "the unit's and the platform's run together: {body}");
 
   let (_, body) = keyless(port, &format!("/usage?groupBy=model{window}")).await;
   assert_eq!(group(&body, "g-test")["tokens"], 1000, "{body}");

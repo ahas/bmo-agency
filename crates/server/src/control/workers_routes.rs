@@ -394,7 +394,7 @@ pub struct UsageRoute;
 
 /// What a usage query groups the jobs by (docs/api.md, 「accounts, rest and usage」).
 enum Grouping {
-  /// The model the job's turn went out on, matched to the roles' sessions on that model.
+  /// The model the job's send went out on, matched to the roles' sessions on that model.
   Model,
   /// A column of the job no session records, so its groups carry no context.
   Column(&'static str),
@@ -675,7 +675,7 @@ impl JobSpend {
       key: self.key,
       tokens: self.tokens,
       jobs: self.jobs,
-      turns: None,
+      sends: None,
       first_at: self.first_at,
       last_at: self.last_at,
       input_tokens: self.input_tokens,
@@ -773,7 +773,7 @@ async fn owner_pairs_in_span(
     .map_err(Refused::from)
 }
 
-// What the chat turns' runs started in a span spent, a group to a round (docs/run-records.md, 「The run
+// What the chat sends' runs started in a span spent, a group to a round (docs/run-records.md, 「The run
 // ledger」), the span in epoch milliseconds as the route's, kept down to a member's owners where the read is a
 // member's.
 async fn by_round(
@@ -792,7 +792,7 @@ async fn by_round(
         key: round.round.clone(),
         tokens: round.spent.total(),
         jobs: 0,
-        turns: Some(round.turns),
+        sends: Some(round.sends),
         first_at: round.first_at,
         last_at: round.last_at,
         input_tokens: round.spent.input_tokens,
@@ -855,7 +855,7 @@ async fn by_runs(
   let rows = store::all(
     db,
     &format!(
-      r#"SELECT {key} AS "key", COUNT(*) AS "turns",
+      r#"SELECT {key} AS "key", COUNT(*) AS "sends",
                 COALESCE(SUM(COALESCE("r"."input_tokens", 0) + COALESCE("r"."output_tokens", 0)
                   + COALESCE("r"."cache_read_tokens", 0) + COALESCE("r"."cache_write_tokens", 0)), 0)::bigint
                   AS "tokens",
@@ -888,7 +888,7 @@ async fn by_runs(
         key: row.try_get("", "key")?,
         tokens: figure("tokens")?,
         jobs: 0,
-        turns: Some(figure("turns")?),
+        sends: Some(figure("sends")?),
         first_at: figure("first")?,
         last_at: figure("last")?,
         input_tokens: kind("input")?,

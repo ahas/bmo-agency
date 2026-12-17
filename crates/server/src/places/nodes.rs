@@ -28,11 +28,11 @@ impl Event for NodesMoved {
 }
 
 /// What the node workspaces keep across their passes for as long as the process stands: the list's shape
-/// as the last pass saw it, and the turn that keeps two passes from running at once.
+/// as the last pass saw it, and the send that keeps two passes from running at once.
 #[derive(Default)]
 pub struct NodeList {
   shape: Mutex<Option<String>>,
-  turn: tokio::sync::Mutex<()>,
+  pass: tokio::sync::Mutex<()>,
 }
 
 impl NodeList {
@@ -255,7 +255,7 @@ pub async fn stand_workspaces(herdr: &Herdr, ground: &Ground, nodes: &[NodeRow])
 /// the list's shape moved since the last pass, one pass at a time. A node service that cannot be asked
 /// changes nothing.
 pub async fn settle(ground: &Ground, list: &NodeList) {
-  let _turn = list.turn.lock().await;
+  let _lock = list.pass.lock().await;
   let nodes = match ground.peers.node.node_rows().await {
     Ok(nodes) => nodes,
     Err(fault) => return eprintln!("node workspaces: {fault}"),

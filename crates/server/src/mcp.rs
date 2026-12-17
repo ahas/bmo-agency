@@ -132,13 +132,13 @@ where
 }
 
 /// The room and the messages the calling program's run answers, read off the run standing in its place now
-/// (`door::place_run::turn_environment`): none where the program stands in no place, or its run is a person's.
+/// (`door::place_run::run_environment`): none where the program stands in no place, or its run is a person's.
 fn answered_messages() -> (Option<i64>, Vec<i64>) {
   let own = std::env::vars().collect::<std::collections::BTreeMap<String, String>>();
-  let env = crate::door::place_run::turn_environment(&own);
-  let room = env.get("BMO_TURN_CHAT").and_then(|room| room.trim().parse().ok());
+  let env = crate::door::place_run::run_environment(&own);
+  let room = env.get("BMO_RUN_CHAT").and_then(|room| room.trim().parse().ok());
   let messages = env
-    .get("BMO_TURN_MESSAGES")
+    .get("BMO_RUN_MESSAGES")
     .map(|messages| messages.split(',').filter_map(|number| number.trim().parse().ok()).collect())
     .unwrap_or_default();
 

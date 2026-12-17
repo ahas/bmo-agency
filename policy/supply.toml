@@ -42,9 +42,9 @@ moved_told = "A run moved from {from} to {to}: {why}."
 # The console section a person opens to change their supply.
 settings_section = "settings → supply"
 
-# The one sentence a supervisor's turn ends with, and a job waits with, where no source is left: one to each reason
+# The one sentence a supervisor's send ends with, and a job waits with, where no source is left: one to each reason
 # the last source tried could not take the run, each saying what the person can do (docs/supply.md, 「Running out
-# mid-turn」). With {source}, {reopens} and {settings}.
+# mid-send」). With {source}, {reopens} and {settings}.
 [words.closed]
 # The order named no source.
 no_order = "No supply is left for this run: none is set for it. Add a login or key of your own in your settings ({settings}), or ask the platform's administrator."

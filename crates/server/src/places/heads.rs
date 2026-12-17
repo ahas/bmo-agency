@@ -1,7 +1,7 @@
 //! Every supervisor's head, standing (docs/agent-control.md, 「One standing pane per supervisor」). A head is
-//! the supervisor's one pane — its program where a turn has written one into its place, the view of it
+//! the supervisor's one pane — its program where a send has written one into its place, the view of it
 //! otherwise — and it is the only place its state is shown while nothing of it runs, so it is stood up
-//! rather than left to the first turn that needs it.
+//! rather than left to the first send that needs it.
 //!
 //! A renamed agent's old workspace is closed first, head and all: nothing answers to its old name any
 //! more, and the new name stands its own. Then each supervisor's home is stood, a head of the other kind in

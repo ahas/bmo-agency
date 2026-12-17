@@ -1,7 +1,7 @@
 //! The worker's run on OpenRouter, as a job's walk sends it there (docs/cache-fallback.md, 「The OpenRouter
 //! substitute is the dsh road」): how dsh takes the run; and the resident pane program every provider whose
-//! turns go through dsh stands — OpenRouter's and DeepSeek's alike — which keeps a dsh session on the Agent
-//! Client Protocol, its turns put in through its inbox and read back out of its record.
+//! sends go through dsh stands — OpenRouter's and DeepSeek's alike — which keeps a dsh session on the Agent
+//! Client Protocol, its sends put in through its inbox and read back out of its record.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use agent_host::place::ResidentCommand;
 use harness_providers::Machine;
 
 use super::dsh::{self, Composed};
-use super::place::{CARRY_VARIABLE, SHELL_START, carry_script, is_turn_variable, stderr_file};
+use super::place::{CARRY_VARIABLE, SHELL_START, carry_script, is_run_variable, stderr_file};
 use super::stand_in::Taking;
 use crate::Refusal;
 use crate::places::Ground;
@@ -24,8 +24,8 @@ pub const TAKING: Taking = Taking {
   keep_session: false,
 };
 
-/// The variable the address a turn's tap stands at is handed to a headless dsh in, which travels with the
-/// turn rather than the loop.
+/// The variable the address a send's tap stands at is handed to a headless dsh in, which travels with the
+/// send rather than the loop.
 pub const LOCAL_URL: &str = "BMO_DSH_LOCAL_URL";
 
 /// The program a provider declares for its pane, as this machine stands it: the path its PATH finds, or
@@ -43,7 +43,7 @@ pub fn choice(provider: &str, model: &str) -> String {
 
 /// The command a provider's pane program stands on in an agent's place: the terminal client on its `dsh` subcommand,
 /// the harness at `--profile acp`, the agent's place, the line's model choice and the overlay dsh reads,
-/// under the process's own variables less any one turn's, with the key the provider's dsh route reads from
+/// under the process's own variables less any one send's, with the key the provider's dsh route reads from
 /// the data root's env directory put into the program's environment alone.
 #[allow(clippy::too_many_arguments)]
 pub fn resident_command(
@@ -59,7 +59,7 @@ pub fn resident_command(
 ) -> Result<ResidentCommand, Refusal> {
   let mut env = env
     .iter()
-    .filter(|(name, _)| name.as_str() != LOCAL_URL && !is_turn_variable(name))
+    .filter(|(name, _)| name.as_str() != LOCAL_URL && !is_run_variable(name))
     .map(|(name, value)| (name.clone(), value.clone()))
     .collect::<BTreeMap<_, _>>();
 

@@ -9,7 +9,7 @@ import type { UsageWindowReading } from "./agent-reply";
 // the two homes, where the threads' rollouts are written, and the account windows a rollout carries.
 
 // The Codex home the interactive program runs under. The program has no flag that shuts the user's
-// configuration out (docs/agent-control.md, 「What a resident turn reads」), so it is given a home of
+// configuration out (docs/agent-control.md, 「What a resident send reads」), so it is given a home of
 // Agency's own whose configuration is agency's alone. The login and the threads are the user's: the login
 // file and the sessions directory are links into the user's home, so the program goes out on the
 // same login `exec` does and resumes the same threads, whose rollouts stay where every reader of
@@ -71,7 +71,7 @@ function trustedIn(config: string, cwd: string): boolean {
 }
 
 // The account windows a rollout's token count carries, named the way the account reading names
-// them, so a window read from a turn and one read from the account are the same window.
+// them, so a window read from a send and one read from the account are the same window.
 export function codexRolloutWindows(limits: unknown): (UsageWindowReading & { mode: "codex"; durationMinutes: number | null; limitName: string | null })[] {
   if (typeof limits !== "object" || limits === null) return [];
 

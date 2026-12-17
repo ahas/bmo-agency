@@ -76,7 +76,7 @@ fn a_server_is_absent_where_dsh_says_so_or_the_host_saw_other_servers_reached_bu
 }
 
 #[test]
-fn an_absent_server_is_one_fact_for_the_session_in_the_turns_room_of_its_own_kind() {
+fn an_absent_server_is_one_fact_for_the_session_in_the_sends_room_of_its_own_kind() {
   let body = absent_instruction("agent-a", -7, "web", "it would not open");
 
   assert_eq!(body["agentName"], "agent-a");

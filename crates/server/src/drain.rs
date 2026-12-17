@@ -1,7 +1,7 @@
 //! The server draining on its stop (docs/sessions.md, 「A restart hands the session over」; docs/api.md,
 //! 「health」, the drain): one mark, set once at the server's `SIGTERM`, that every part holding a caller
 //! reads. While it stands the front takes no new call, an event stream ends with its `stopping` frame, a
-//! turn's send still waiting is answered so its caller re-attaches, and the calls in hand are given the
+//! send still waiting is answered so its caller re-attaches, and the calls in hand are given the
 //! policy's span before the process exits.
 
 use std::sync::Arc;

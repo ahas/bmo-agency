@@ -254,7 +254,7 @@ fn keys_alone(args: &[String]) -> bool {
 
 fn refusal(program: &str, word: &str, said: &str) -> String {
   format!(
-    "refused: {program} {said}, and {} stands where this machine's saved secrets do: a value printed into a job's session is written into its record and read again by every turn after it. Ask for the name instead — ls, find, a searcher with -l or -c — or the file's keys alone with `cut -s -d= -f1`, or read the file in a program of your own that prints only the key, port or path you need and never the value (docs/live-claude-guard.md, 「The same hook refuses a command that prints a saved value」).",
+    "refused: {program} {said}, and {} stands where this machine's saved secrets do: a value printed into a job's session is written into its record and read again by every send after it. Ask for the name instead — ls, find, a searcher with -l or -c — or the file's keys alone with `cut -s -d= -f1`, or read the file in a program of your own that prints only the key, port or path you need and never the value (docs/live-claude-guard.md, 「The same hook refuses a command that prints a saved value」).",
     shortly(word)
   )
 }

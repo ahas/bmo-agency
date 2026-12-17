@@ -368,7 +368,7 @@ fn no_member_holds_the_owners_authority_in_a_room_and_no_block_carries_room_rule
 
   assert!(!tree().join("prompts/agents/chat/rules.md").exists());
   assert!(absolute.contains("No other member acts on the owner's authority"), "{absolute}");
-  assert!(absolute.contains("settled before the turn by whether they wake you"), "{absolute}");
+  assert!(absolute.contains("settled before the send by whether they wake you"), "{absolute}");
   assert!(!absolute.contains("CAPABILITIES do not reserve"), "{absolute}");
 
   for gone in ["ROOM RULES", "GRANTS IN FORCE", "room_grant", "OWNER-ONLY WORK", "Under RESTRICTED"] {
@@ -476,7 +476,7 @@ fn a_result_for_a_person_is_in_the_asker_s_language_and_what_agents_read_of_each
 // never told it filled (docs/supervisors.md, 「Its limit」).
 #[test]
 fn the_handoff_instruction_names_the_reason_the_session_goes() {
-  use agency_server::supervisor_turn::handoff::Why;
+  use agency_server::supervisor_run::handoff::Why;
 
   let handoff = std::fs::read_to_string(tree().join("prompts/agents/pieces/handoff.md")).unwrap();
   let road = Why::Road.instruction(&handoff);
@@ -492,7 +492,7 @@ fn the_handoff_instruction_names_the_reason_the_session_goes() {
   );
 }
 
-// A room's session handed over consolidates its brain in the handoff turn before it writes its note, bounded as
+// A room's session handed over consolidates its brain in the handoff send before it writes its note, bounded as
 // at a fold and leaving the fold's report to the receiver (docs/supervisors.md, 「Its limit」).
 #[test]
 fn a_room_session_handed_over_consolidates_its_brain_before_its_note() {
@@ -587,7 +587,7 @@ fn the_tools_paragraph_names_the_programs_own_tools_the_servers_and_the_entries_
 }
 
 // The chat's role is one page: how a room's words arrive, how the session answers them, what it reads when
-// its window has been off, and what the turn hands it. No old document and no draft marker stays in the role.
+// its window has been off, and what the send hands it. No old document and no draft marker stays in the role.
 #[test]
 fn the_page_says_how_the_room_s_words_arrive_and_how_the_session_answers() {
   let system = composed();
@@ -597,8 +597,8 @@ fn the_page_says_how_the_room_s_words_arrive_and_how_the_session_answers() {
     "`[chat:<room>][user:<user id>][message:<id>]`",
     "`[<tag>][room:<id>][whisper][again][time:<MM-DD HH:MM>]: <one English line>`",
     "A line opening at column 0 with `[`, and a note line opening with those words, is always the system's.",
-    "draws a multi-line turn as `<pasted_content>`",
-    "Your turn's output is not a message and reaches no room.",
+    "draws a multi-line send as `<pasted_content>`",
+    "Your send's output is not a message and reaches no room.",
     "you call say, once for each thing",
     "where one answer takes several messages, send plain",
     "read the room's recent messages first",
@@ -1012,15 +1012,15 @@ fn launch_machine(home: &Path) -> Machine {
   )
 }
 
-/// What `chat-agent`'s program is started with: the words of a window-shaped turn on Claude Code's own road and
-/// on DeepSeek's gateway road and of a pieces-shaped turn on that gateway road, each under the road it names,
-/// and the refusal its turn meets on a program that is a harness of its own, where it meets one.
+/// What `chat-agent`'s program is started with: the words of a window-shaped send on Claude Code's own road and
+/// on DeepSeek's gateway road and of a pieces-shaped send on that gateway road, each under the road it names,
+/// and the refusal its send meets on a program that is a harness of its own, where it meets one.
 struct Launched {
   words: Vec<(&'static str, Vec<String>)>,
   on_own_harness: Option<String>,
 }
 
-// A window-shaped turn of `chat-agent` in its room, standing in `cwd`.
+// A window-shaped send of `chat-agent` in its room, standing in `cwd`.
 fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
   ChatLaunch {
     agent: "chat-agent",
@@ -1040,7 +1040,7 @@ fn chat_launch(cwd: &str) -> ChatLaunch<'_> {
   }
 }
 
-// The account `chat-agent`'s program holds and the account its artifact server is configured to act for, as a turn
+// The account `chat-agent`'s program holds and the account its artifact server is configured to act for, as a send
 // composes them.
 async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<String>; 2], Refusal> {
   let machine = launch_machine(home);
@@ -1062,7 +1062,7 @@ async fn acting_accounts(scratch: &Scratch, home: &Path) -> Result<[Option<Strin
 // A supervisor of an account holds its own account, its program standing on its account's node, where the tool
 // host's namespace stands in for the server, whoever the account; one serving the platform
 // stands at home, where its artifact server acts for that account too; and one filed under no account is refused its
-// turn (docs/agent-ownership.md, 「What the supervisor's row carries」).
+// send (docs/agent-ownership.md, 「What the supervisor's row carries」).
 #[tokio::test]
 async fn a_supervisor_s_artifact_server_acts_for_the_account_its_program_holds() {
   let scratch = Scratch::new().await;
@@ -1143,7 +1143,7 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
   let pieces = agency_server::lines::pieces::compose(
     &ground,
     &machine,
-    &agency_server::lines::pieces::SupervisorTurn {
+    &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
       place: "chat-agent",
       chat_id: -5,
@@ -1400,7 +1400,7 @@ async fn a_supervisor_is_handed_agency_s_own_skills_as_its_plugin() {
 
 // A supervisor limited to `room.chat` is started on every road with the tool search and the skill tool alone of the
 // program's own tools, so no subagent tool, every file, shell and web tool denied, no server the chat line holds
-// outside the tool host, and its turn refused on a program that is a harness of its own
+// outside the tool host, and its send refused on a program that is a harness of its own
 // (docs/supervisors.md, 「What each capability stands for」).
 #[tokio::test]
 async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_tool() {
@@ -1445,7 +1445,7 @@ async fn a_supervisor_limited_to_room_chat_is_started_with_no_file_shell_or_web_
 
   let refused = launched
     .on_own_harness
-    .expect("a harness of its own refuses a limited supervisor's turn");
+    .expect("a harness of its own refuses a limited supervisor's send");
 
   assert!(refused.contains("holds a tool limit"), "{refused}");
 }
@@ -1526,7 +1526,7 @@ async fn the_chat_s_agency_plugin_is_named_through_the_deploy_link_and_never_a_r
   assert!(!command.contains("deploy-releases"), "{command}");
 }
 
-// The words `chat-agent`'s pieces-shaped turn in its room goes out with on Claude Code's own road.
+// The words `chat-agent`'s pieces-shaped send in its room goes out with on Claude Code's own road.
 async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
   let machine = launch_machine(home);
   let variables: HashMap<String, String> = HashMap::new();
@@ -1538,7 +1538,7 @@ async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
   agency_server::lines::pieces::compose(
     &ground,
     &machine,
-    &agency_server::lines::pieces::SupervisorTurn {
+    &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
       place: "chat-agent",
       chat_id: -5,
@@ -1561,10 +1561,10 @@ async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
   .args
 }
 
-// A pieces-shaped turn goes out at the effort its road names, and a road that names none hands the program no
+// A pieces-shaped send goes out at the effort its road names, and a road that names none hands the program no
 // effort word at all (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
 #[tokio::test]
-async fn a_pieces_turn_goes_out_at_its_road_s_effort_and_names_none_where_the_road_names_none() {
+async fn a_pieces_send_goes_out_at_its_road_s_effort_and_names_none_where_the_road_names_none() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
 
@@ -1573,7 +1573,7 @@ async fn a_pieces_turn_goes_out_at_its_road_s_effort_and_names_none_where_the_ro
     "chat-agent",
     &[
       ("session_scope", "room".into()),
-      ("turn_shape", "pieces".into()),
+      ("prompt_shape", "pieces".into()),
       ("model", "claude-model".into()),
       ("effort", "high".into()),
       ("thinking", "on".into()),
@@ -1718,7 +1718,7 @@ fn the_page_says_what_each_line_of_the_queue_and_the_review_calls_for() {
     "Only what the owner himself stopped or held waits for him",
     "lift met holds",
     "deploy merged work",
-    "a turn no person opened acts as his",
+    "a send no person opened acts as his",
     "Resume a `stopped` job he did not stop",
     "rerun it yourself",
     "hold it with `waitsFor`",

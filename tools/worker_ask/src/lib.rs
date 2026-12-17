@@ -10,7 +10,7 @@ use credential::Credential;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tool_call::account_service::identity_key;
-use tool_call::{Answer, Asked, Control, Handed, Session, Turn};
+use tool_call::{Answer, Asked, Control, Handed, Run, Session};
 
 pub mod ground;
 
@@ -125,7 +125,7 @@ impl Api {
     Ok((status, answered.json().await.unwrap_or(Value::Null)))
   }
 
-  // A send answered once agency answers, a turn's once the turn has ended, however long that takes.
+  // A request answered once agency answers, a send's once it has ended, however long that takes.
   async fn post(&self, path: &str, body: Value) -> Result<(reqwest::StatusCode, Value), String> {
     self.send(reqwest::Method::POST, path, body).await
   }
@@ -171,7 +171,7 @@ fn workspace(session: &Session, folder: Option<&str>, reach: Option<&Reach>) -> 
   made_plainly(&path.to_string_lossy())
 }
 
-/// Every file path a run's log lines name as changed, under the folder the turn worked in.
+/// Every file path a run's log lines name as changed, under the folder the run worked in.
 fn changed(lines: &[Value], folder: &Path) -> Vec<String> {
   let mut found = BTreeSet::new();
   let prefix = folder.to_string_lossy().into_owned();
@@ -346,13 +346,13 @@ pub async fn ask_with(api: &Api, environment: &Environment, session: &Session, i
   let turned = ok(
     api
       .post(
-        &format!("/sessions/{run_session}/turns"),
+        &format!("/sessions/{run_session}/messages"),
         json!({
           "prompt": prompt,
           "resume": { "kind": "auto" },
           "name": run,
           "title": format!("asked by {asker}"),
-          "chat": Turn::of(session).chat.unwrap_or_default(),
+          "chat": Run::of(session).chat.unwrap_or_default(),
           "hearsWords": true,
           "variables": {},
         }),
@@ -495,9 +495,9 @@ fn first_line(words: &str) -> String {
   words.trim().lines().next().unwrap_or_default().chars().take(120).collect()
 }
 
-// The supervisor the asking turn is, else the record's own, else the chat supervisor.
+// The supervisor the asking send is, else the record's own, else the chat supervisor.
 fn asker(session: &Session) -> String {
-  Turn::of(session)
+  Run::of(session)
     .agent
     .or_else(|| session.variables.get(tool_call::AGENT_VARIABLE).cloned())
     .map(|agent| agent.trim().to_owned())

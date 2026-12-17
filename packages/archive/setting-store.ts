@@ -166,8 +166,8 @@ export class SettingStore {
     return Number.isFinite(value) ? value : null;
   }
 
-  // An agent's own switch for one gate its turns pass:
-  // `off` keeps the gate out of that agent's turns, and anything else — the row missing included —
+  // An agent's own switch for one gate its sends pass:
+  // `off` keeps the gate out of that agent's sends, and anything else — the row missing included —
   // leaves it in.
   async agentGateOn(agent: string, gate: string): Promise<boolean> {
     return await this.getSetting(agentGateKey(agent, gate)) !== "off";

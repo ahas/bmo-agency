@@ -1,9 +1,9 @@
-//! Words offered to a run's working turn: taken only while its door listens, answered with what became of
+//! Words offered to a run's working send: taken only while its door listens, answered with what became of
 //! them, standing until a look takes them or the door stops listening, which refuses them, and carried by a
-//! later run of the same turn until its session lets the run go.
+//! later run of the same send until its session lets the run go.
 
 use agency_server::door::aside;
-use agency_server::door::turn::AsideOutcome;
+use agency_server::door::resident::AsideOutcome;
 
 #[tokio::test]
 async fn an_offer_is_taken_while_the_door_listens_and_answered_with_its_outcome() {
@@ -18,12 +18,12 @@ async fn an_offer_is_taken_while_the_door_listens_and_answered_with_its_outcome(
   listening.said(taken, AsideOutcome::Delivered);
 
   assert_eq!(offer.answer.await.unwrap(), AsideOutcome::Delivered);
-  assert_eq!(aside::carried("aside-heard", "the turn"), "the turn\n\nmore words");
+  assert_eq!(aside::carried("aside-heard", "the send"), "the send\n\nmore words");
 
   drop(listening);
-  assert_eq!(aside::carried("aside-heard", "the turn"), "the turn\n\nmore words", "kept for a rerun");
+  assert_eq!(aside::carried("aside-heard", "the send"), "the send\n\nmore words", "kept for a rerun");
   aside::forget("aside-heard");
-  assert_eq!(aside::carried("aside-heard", "the turn"), "the turn");
+  assert_eq!(aside::carried("aside-heard", "the send"), "the send");
 }
 
 #[tokio::test]

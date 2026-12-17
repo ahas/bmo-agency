@@ -8,25 +8,25 @@ carries both.
   accumulated context as material it must refuse. The demotion happens at the provider's side, at run
   time, with no advance signal; agency catches it after the fact by comparing the model a run reported
   against the model it launched.
-- When a login answers nothing at all, the same turn is carried by the next login its road offers: the
+- When a login answers nothing at all, the same send is carried by the next login its road offers: the
   accounts its row's consecutive roads on one provider and model name, or, on a road naming none, the logins
   of the person the run is for in the order their supply gives them. Once none of those can answer, the run
-  goes on on the next road of its row's list (「The accounts are registered; a road's logins carry a turn」;
+  goes on on the next road of its row's list (「The accounts are registered; a road's logins carry a send」;
   `docs/provider-order.md`, 「A row's roads, in their order」).
 
 No sanitiser reads the words that cross a session boundary agency owns
 (「No sanitiser stands on a session's boundary」 below), so a passage the safeguard catches is answered
 after the fact, by the demotion detection and its heal (「Demotion detection and self-healing」).
 
-None of this is a turn-content decision. Which words a turn carries, which room or rule governs it,
+None of this is a send-content decision. Which words a send carries, which room or rule governs it,
 which references it loads, and whether an answer is acceptable are the caller's (`docs/api.md`).
 Agency's part is the boundary those words cross on the way into and out of the session it owns, the
 model it launched, and the account the run went out on.
 
 ## No sanitiser stands on a session's boundary
 
-- **Words go in as handed.** A round's new messages, the past-record block a first turn reloads, the
-  reference attached to a turn or to a job's first prompt, the instructions a search or browse run
+- **Words go in as handed.** A round's new messages, the past-record block a first send reloads, the
+  reference attached to a send or to a job's first prompt, the instructions a search or browse run
   passes with someone else's page, and the prompt a job worker is handed enter the session context as
   their caller handed them or agency composed them, translated where `docs/worker-language.md` says.
 - **Nobody on the way asks a sanitiser to read them.** Agency runs no sanitising of its own, the job
@@ -37,8 +37,8 @@ model it launched, and the account the run went out on.
 - **No verdict travels with the words.** No memo of read texts is kept, and a text carries no mark of
   having been read.
 - **What this leaves to the safeguard:** the safeguard rereads a session's whole accumulated context on
-  every run, so a passage that caught once stays in the record and can catch again on later turns. The
-  demotion detection reads each such fall, and its heal discards the fallen session so the next turn
+  every run, so a passage that caught once stays in the record and can catch again on later sends. The
+  demotion detection reads each such fall, and its heal discards the fallen session so the next send
   opens on a context with nothing carried over (「Demotion detection and self-healing」).
 
 ## Demotion detection and self-healing
@@ -51,7 +51,7 @@ model it launched, and the account the run went out on.
   with a lower same-family sibling instead. There is no flag that turns this off, and the run stream
   carries no advance signal.
 - **So a demotion is caught after the fact:** if a run reports having spent tokens on a same-family
-  sibling of the model it was launched on, that turn was demoted. The comparison target is the launched
+  sibling of the model it was launched on, that send was demoted. The comparison target is the launched
   model itself, read from the same entry the run was launched on, so a model the owner changes on the
   console moves the check with it.
 - **Not a demotion:** the small model a CLI uses for its own chores — titles, summaries — is a
@@ -64,10 +64,10 @@ When a demotion first catches — when a healthy session first drops — two thi
 
 - **Notify:** the owner's private chat is told which room dropped to which model. The room itself is
   not told. (Agency raises the fact; the supervisor is what tells the owner.)
-- **Heal:** that room's session is discarded so the next turn opens a new one, which opens with
+- **Heal:** that room's session is discarded so the next send opens a new one, which opens with
   nothing carried over and so restarts on a context the safeguard does not catch.
-- **Once only:** the notice and heal happen on the turn a room started dropping, not on every turn it
-  stays dropped, or a room that keeps touching the safeguard would be reset every turn to no effect.
+- **Once only:** the notice and heal happen on the send a room started dropping, not on every send it
+  stays dropped, or a room that keeps touching the safeguard would be reset every send to no effect.
 - **The latch:** once dropped and then cleared, the latch releases, so the next fresh drop notifies
   again.
 
@@ -111,13 +111,13 @@ When a demotion first catches — when a healthy session first drops — two thi
   safeguard allows.
 - **The record says it fell:** the kept session's record stays under the model it was launched on — the
   key every later run asks for — and carries beside it the model that actually answered.
-- **A turn on it goes out on the fallen model:** every later turn that resumes that session — the next
+- **A send on it goes out on the fallen model:** every later send that resumes that session — the next
   job, the next stage of a co-work, a fold — is launched on the model that answered, not the one its
   road or its repository's pin names, since launching that model again only puts the same
-  context back in front of the same safeguard. A turn that answers on the fallen model
+  context back in front of the same safeguard. A send that answers on the fallen model
   keeps the mark; one that falls further marks the lower model.
 - **The session's held state follows it:** the model and prefix held for the session are those of the
-  model that answered, so the next turn on the fallen model is read as the same road and resumes rather
+  model that answered, so the next send on the fallen model is read as the same road and resumes rather
   than being replaced.
 - **A fresh session carries no mark:** where a session is opened anew — a job's handover, a lost or
   expired record, a prefix that moved — it is launched on its own model again and falls only if the
@@ -154,7 +154,7 @@ When a demotion first catches — when a healthy session first drops — two thi
   misread costs only one new session — the answer is not wrong — where a job quietly answering on a
   lower model and ending costs more.
 
-## The accounts are registered; a road's logins carry a turn
+## The accounts are registered; a road's logins carry a send
 
 - **Above demotion, one more layer.** Demotion is an account still answering, at a lower sibling. This layer is
   a login answering nothing at all, which the run's Claude walk carries past
@@ -163,9 +163,9 @@ When a demotion first catches — when a healthy session first drops — two thi
     accounts the next roads of its row's list name on the same provider and model; a person's run on a road that
     names no account is offered that person's own logins, in the order their supply gives them
     (`docs/supply.md`, 「The sources a run walks」). A login that cannot answer now is never offered.
-  - **A turn that fails on its login is carried by the next login of that walk,** the same turn on that login's
+  - **A send that fails on its login is carried by the next login of that walk,** the same send on that login's
     own session; one that fails on the work moves nothing. The login passed over is rested or marked as its
-    failure says (「The account judgement」), and the turn hears of every login passed over.
+    failure says (「The account judgement」), and the send hears of every login passed over.
   - **Once no login of the walk can answer,** the run goes on on the next road of its row's list
     (`docs/provider-order.md`, 「A row's roads, in their order」), and once no road of the list can answer, it fails
     or waits as its line says. The walk never reaches a login its road does not offer: not another person's, and
@@ -268,7 +268,7 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **An account whose login is near its end is renewed before a run goes out on it, never during the run,**
   unless the run goes out on its token for the work nodes, which renews nothing. As a run's road reaches such an
   account, the run renews the login in a short step of its own: the one run that takes the account's lock renews
-  it with one run of the CLI and lets the lock go before its turn goes out, and every other run on the account
+  it with one run of the CLI and lets the lock go before its send goes out, and every other run on the account
   waits only for that step, saying so in its log as it starts waiting and as it goes out. A renewal refused on the
   login is that account's refusal for each of those runs, so each goes on on the next road of its list as above
   (「A login that is about to end」).
@@ -324,13 +324,13 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **A renewal is timed against the CLI's own margin.** The CLI renews a token only as a run goes out
   inside the last minutes before the moment its file states, and passes it by before them, so a login
   counts as near its end only inside that margin, which the provider's usage declaration names.
-- **One renewal, not several, and never across a turn.** Runs of one account share that account's
+- **One renewal, not several, and never across a send.** Runs of one account share that account's
   configuration directory, and two of them renewing at once would leave each holding a credential the
   other has replaced. So a run going out on a login near its end renews it first, in a short step of its
-  own and not in its turn. The run that takes the account's own lock renews the login with one run of the
+  own and not in its send. The run that takes the account's own lock renews the login with one run of the
   CLI on it whose only purpose is that renewal, the same run the usage reader asks for
-  (`docs/usage-windows.md`, 「The Claude account reader」), and lets the lock go before its turn goes out.
-  No run holds the lock across a turn, so a run that finds the lock held waits for a renewal of seconds,
+  (`docs/usage-windows.md`, 「The Claude account reader」), and lets the lock go before its send goes out.
+  No run holds the lock across a send, so a run that finds the lock held waits for a renewal of seconds,
   never for another run's work.
 - **A waiting run waits for its event, not for a span:** it goes out once the credential file shows the
   renewal written or the holder lets the lock go, the holder's process ending among the ways. A run that
@@ -342,14 +342,14 @@ When a demotion first catches — when a healthy session first drops — two thi
   end as that login's failure without another renewal: the login is marked, the owner told once, and each
   run goes on on the next road of its list. A credential written since, by a person signing in again,
   states another moment, and the record no longer holds. A renewal that meets a full window rests the
-  login as a turn would. A renewal that fails any other way is said, and the run goes out regardless, its
+  login as a send would. A renewal that fails any other way is said, and the run goes out regardless, its
   own CLI renewing as it goes out.
 - **A long-lived token removes the renewal:** an account pointed at one needs no browser for a year, so
   none of the above happens for it; it is warned about before that year is out like any other account. A
   run that goes out on a directory account's token for the work nodes (below) renews nothing either.
 - **A renewal run that the login refuses marks it.** The run the usage reader asks for, refused on its
-  login, marks the account as waiting for a person and tells the owner once, as a turn's refusal does, so a
-  sign-in that ended before its stated moment is found by the reader's next ask and not only by a turn;
+  login, marks the account as waiting for a person and tells the owner once, as a send's refusal does, so a
+  sign-in that ended before its stated moment is found by the reader's next ask and not only by a send;
   a login already marked or past its end is not run on for a renewal at all.
 - **An endpoint account has no login to end.** Its key states no ending and is renewed by nobody, so it
   takes no renewal lock, is never warned about, and is marked as waiting for a person only when the
@@ -395,21 +395,21 @@ When a demotion first catches — when a healthy session first drops — two thi
   Its login here cannot be counted on at three moments: it has ended, past the end its file states; it is
   marked as waiting for a person, by a run's or a renewal's refusal or by the watch; or it is within the span
   before that end the Claude Code provider's policy names (`policy/providers/claude-code.toml`, `[login]`), so
-  no turn goes out on a login that would end under it. At each of them, where this machine holds that
+  no send goes out on a login that would end under it. At each of them, where this machine holds that
   account's token for the work nodes (`docs/work-nodes.md`, 「The logins on a node」) and that token is not
-  marked gone, every run here on the account — a supervisor's program, a job's turn, a role's run — is handed
+  marked gone, every run here on the account — a supervisor's program, a job's send, a role's run — is handed
   the token beside the account's configuration directory.
 - **Beside the directory, never in place of it.** A program handed `CLAUDE_CODE_OAUTH_TOKEN` signs in with it
   ahead of any login its configuration directory holds and writes no login there, so the account's sessions,
   transcripts and settings stay where they are, and a session kept under the account resumes on the token. A
-  program standing on the login is another program than one on the token, so the next turn into a standing
-  program stands it again, between turns, on what the account is handed then, as any change of its login does.
+  program standing on the login is another program than one on the token, so the next send into a standing
+  program stands it again, between sends, on what the account is handed then, as any change of its login does.
 - **The account stays open.** The account judgement counts an account that carries on by its token as a
   login that answers, mark and all; its windows and rests close it as they close any other account. A refusal
   on its login here writes no rest for it, and the run that met the refusal goes out again on the same
   account, on the token, rather than on the next account.
 - **A token that fails here is the token's failure.** A run here handed the token that fails on its login — a
-  job's turn, a supervisor's turn into its program — has found that token gone, as a run on a node does: the token is marked gone, for here and the nodes alike, the
+  job's send, a supervisor's send into its program — has found that token gone, as a run on a node does: the token is marked gone, for here and the nodes alike, the
   owner is told once with the command that makes it again, and the run is carried on as a node token's
   failure is.
 - **It goes back to the login by itself.** A person signing in again writes a credential, after the mark,
@@ -419,9 +419,9 @@ When a demotion first catches — when a healthy session first drops — two thi
   login does without it meanwhile:
   - **the usage read** (`docs/usage-windows.md`, 「The Claude account reader」): the provider's usage endpoint
     refuses the token for its scope, and the login here is not renewed for the reader once it has ended or is
-    marked, so the reader cannot ask for the account's windows. They come instead from each turn's answer:
+    marked, so the reader cannot ask for the account's windows. They come instead from each send's answer:
     the status line of a program on the token carries the account's `rate_limits` as one on the login does,
-    and they are kept under the account as any turn's are;
+    and they are kept under the account as any send's are;
   - **the renewal step** before a run (above): a run on the token renews nothing, so it neither takes the
     account's renewal lock nor waits for it;
   - **remote control and the browser-driving surface** of the CLI refuse the token. No line here asks for
@@ -494,7 +494,7 @@ When a demotion first catches — when a healthy session first drops — two thi
 ### The road judgement
 
 - **One place judges a run's road:** the road judgement (`docs/provider-order.md`, 「Whether a road can
-  answer」). It is asked for a supervisor's turn or a role's run as the run starts, and answers whether that
+  answer」). It is asked for a supervisor's send or a role's run as the run starts, and answers whether that
   run goes out now on the first road of its row's list that can take it — the provider, the account where the
   provider holds logins, the model, the effort and the thinking the road names — or why none can, each road with
   its reason: no quota left, or unable to answer now (「Availability: whether a provider can answer now」).
@@ -506,10 +506,10 @@ When a demotion first catches — when a healthy session first drops — two thi
   model — are `docs/provider-order.md`'s, 「Runs on another's road」; a run there on Claude Code goes out on the
   account the borrowed road names, or, where a caller names a provider and a model alone, on the first open
   account registered.
-- **Every line asks it, and none keeps a judgement of its own:** a supervisor's turn, a job's launch and its
+- **Every line asks it, and none keeps a judgement of its own:** a supervisor's send, a job's launch and its
   relaunch, every other role's run, and the warming, which warms no provider that cannot answer now. The
   judgement knows no provider by name: every provider's answer is its own member's.
-- **A road that cannot answer is said, never stood in for.** A supervisor's turn fails at once with the
+- **A road that cannot answer is said, never stood in for.** A supervisor's send fails at once with the
   sentence; a job waits, held with it, and goes out once the road can (`docs/provider-order.md`, 「Whether a
   road can answer」). The sentence names what a person must do where only a person can reopen the road: an
   account waiting for a person, the sign-in command with that account's own configuration directory in front of
@@ -519,7 +519,7 @@ When a demotion first catches — when a healthy session first drops — two thi
 ### The account judgement
 
 - **One judgement says whether a login answers now, and every Claude run is offered a login by it** —
-  every supervisor's turn, fold and warm ping, and every role's run, search and browse among them. No line
+  every supervisor's send, fold and warm ping, and every role's run, search and browse among them. No line
   keeps a judgement of its own, and none falls back to the machine's own login in place of one.
 - **A login is open while all four hold:** it is on; it holds a login on this machine; no window of its own
   is full (neither a rest standing under it, a limit's or a refusal's, nor a reading of its own windows showing
@@ -613,33 +613,33 @@ When a demotion first catches — when a healthy session first drops — two thi
   in a room itself.
 - **A supervisor's program left on a closed login is taken down.** The loop in a supervisor's pane starts
   the program its place holds again on the login written into it, so the login watch takes down every
-  supervisor's program whose login the judgement closes, unless a turn is in it; the supervisor's next turn
+  supervisor's program whose login the judgement closes, unless a send is in it; the supervisor's next send
   stands its program again on the account its first open road names then. A program that names no login of its own is
   the machine's and is left alone. A role's run keeps no program between runs, so nothing of a role is
   left standing on a closed login.
 - **Which of the two a failure is, is one judgement,** read off the run's ending through the program's
   own failure reading, in one place every run asks, so no two lines read the same failure differently.
 - **A line that spawns once takes the account of its first open road.** Search and browse runs are each one
-  process given the account their run's road names, and a pieces-shaped turn on Claude Code takes it the same
+  process given the account their run's road names, and a pieces-shaped send on Claude Code takes it the same
   way.
 - **Never off the list:** a run none of whose roads has quota left or can answer now goes out on no road its
   row's list does not hold (`docs/provider-order.md`, 「A road that fails」). With Claude Code off, a supervisor
-  all of whose roads are on it fails its turns and a job on it waits.
+  all of whose roads are on it fails its sends and a job on it waits.
 - **Who receives that failure, each in its own place:**
-  - **A supervisor's turn** ends failed with the failure, naming its road (`docs/supervisors.md`, 「Where a
-    supervisor's turn runs」); a failure that is the work's own — the provider refusing the request for its
-    shape — ends it failed alike. A turn stopped from outside ends with the stop, a wait for a card included.
-  - **A job waits for its road rather than failing.** A job whose turn fails for its provider's availability —
+  - **A supervisor's send** ends failed with the failure, naming its road (`docs/supervisors.md`, 「Where a
+    supervisor's send runs」); a failure that is the work's own — the provider refusing the request for its
+    shape — ends it failed alike. A send stopped from outside ends with the stop, a wait for a card included.
+  - **A job waits for its road rather than failing.** A job whose send fails for its provider's availability —
     the provider refusing its quota, its window, its balance or its credential, its last open login closing
-    under it, or the provider it went out on found unable to answer as the turn ends — waits for its agent's
+    under it, or the provider it went out on found unable to answer as the send ends — waits for its agent's
     road, held with the reason, and goes out again on it once it can: the same job, item and lease, in the same
     checkout, its prompt opened with a line saying it continues work already in the checkout. A provider that
     answered it cannot serve now — a 5xx such as a service bench's 503, or a refused connection — has its
     answer kept as the road's block, and the job waits for that block to open, its sentence in `heldFor`,
     however long that takes, then goes out again, keeping the session it had, and no other provider or model is
-    tried. It is never failed for that, a turn picked up across agency's restart included. A failure of the work itself moves nothing and ends the job as it stands.
+    tried. It is never failed for that, a send picked up across agency's restart included. A failure of the work itself moves nothing and ends the job as it stands.
   - **A job its fallback road cannot carry waits for its road too.** A job that moved onto a fallback road of its
-    agent and whose turn there ends on a question nobody is coming to answer, or whose road there stops
+    agent and whose send there ends on a question nobody is coming to answer, or whose road there stops
     answering with no road below it that answers, is never ended for it: it leaves that road, goes out on its
     agent's first road where that answers, and otherwise waits for it held with the road wait, then goes out
     again once it opens (`docs/role-agents.md`, 「An agent's roads」).
@@ -647,7 +647,7 @@ When a demotion first catches — when a healthy session first drops — two thi
     on its account's refusal, the job ends failed with that failure,
     naming each account a person must sign in to, rather than holding its seat and its checkout until the
     refusals' rests end.
-  - **A blocked road stays passed over for a while.** A road a job's turn leaves for its provider's failure is
+  - **A blocked road stays passed over for a while.** A road a job's send leaves for its provider's failure is
     blocked, and the harness blocks one through the boundary (`docs/api.md`, 「road-blocks and launch-room」);
     a run of a role that could take any free agent passes a blocked agent's road over while another agent's
     road can answer (`docs/provider-order.md`, 「A road that fails」) — a minute for an outage, five for a
@@ -655,11 +655,11 @@ When a demotion first catches — when a healthy session first drops — two thi
     a block.
     On a provider whose models are services of their own, that road is the one registration that did not
     answer, and one registration going quiet leaves the others open (`docs/own-llm.md`).
-    - **A turn stopped from outside closes no road:** a turn that ends without an answer while its job has
+    - **A send stopped from outside closes no road:** a send that ends without an answer while its job has
       been stopped is the stop, on every road.
-    - **A request the road refused closes no road:** a registered model's turn that ends on a 400, 413 or
+    - **A request the road refused closes no road:** a registered model's send that ends on a 400, 413 or
       422 — a conversation grown past the registration's window among them — is the backend answering the
-      request, not the road gone (`docs/own-llm.md`, 「A turn at the input limit」).
+      request, not the road gone (`docs/own-llm.md`, 「A send at the input limit」).
     - **A registration closed for an outage is asked again before it is passed over:** a run's judgement asks
       the engine behind the registration for its health, and an engine that answers opens the road again
       at once, while a registration whose engine gives no health waits out its minute.
@@ -675,27 +675,27 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **A co-work order's stages** each go out on the road of the agent they are let in on like any role's run,
   and the next stage's reservation holds slots of its own role (`docs/role-slots.md`, 「Reserving slots」).
 
-### How a supervisor's turn and a role's run cross over
+### How a supervisor's send and a role's run cross over
 
-- **A supervisor's turn** carries the request its caller assembled with recent conversation, and its tool
+- **A supervisor's send** carries the request its caller assembled with recent conversation, and its tool
   presence and write rights, as a common run contract, on its road.
 - **A role's run** carries its whole prompt — the platform's harness opening, the role's prompt and what
   the work hands in — its path, the tools and MCP configuration its line shows, and, in a repository's
   checkout, the repository's instructions and rules (`docs/repositories.md`, 「What a run in a repository
   is handed」). The rules go where each program keeps them beside its own default prompt
   (`docs/launch-lines.md`).
-  - **A job's turn goes out on its agent's road.** The launch asks the road judgement as the job's work parts
-    are read (`docs/api.md`, 「assignments and jobs」), and the turn goes on in the role's session kept at that
+  - **A job's send goes out on its agent's road.** The launch asks the road judgement as the job's work parts
+    are read (`docs/api.md`, 「assignments and jobs」), and the send goes on in the role's session kept at that
     path on that provider and model where one is valid (`docs/sessions.md`, 「A role's session」).
 - **A search or a browse run goes out on the road of its role's agent** like any role's run, on whichever
   provider that road names (`docs/agent-roles.md`, 「The voyager and the seeker roles」).
 
 ### A turned-off provider is not used
 
-- **What is skipped:** no run goes out on a turned-off provider — a supervisor's turn, a role's run, a job
+- **What is skipped:** no run goes out on a turned-off provider — a supervisor's send, a role's run, a job
   in a repository that pins one of its models, a session whose caller names it — and its sessions are not
   warmed, since turning off is the owner saying not to use that provider and no row overrides that. A
-  turned-off provider is one that cannot answer now, so a supervisor's turn on it fails and a job on it waits
+  turned-off provider is one that cannot answer now, so a supervisor's send on it fails and a job on it waits
   (`docs/repositories.md`, 「A pinned model」).
 - **A turned-off account is closed the same way:** no road naming it goes out and its sessions are not warmed.
 - **No per-model off:** turning off a provider closes every road on it, and changing a row's model is done on
@@ -750,8 +750,8 @@ When a demotion first catches — when a healthy session first drops — two thi
   (`docs/usage-windows.md`, 「What reads a provider's quota」). The members the deployment names for the road
   carry its key file, `env/deepseek.key`, and its window, answer ceiling, thinking default and request wait.
 - **How a run goes out.** Claude Code on the gateway under the member the run names: a supervisor or a
-  role's run stands it in its pane, its turns put into the program and read back out of its transcript.
-  The session is kept and resumed like any Claude Code session, and what a turn spent is reported off the
+  role's run stands it in its pane, its sends put into the program and read back out of its transcript.
+  The session is kept and resumed like any Claude Code session, and what a send spent is reported off the
   transcript.
 - **Thinking and effort.** The provider's words are `none`, `low`, `medium`, `high` and `max`. `none` is a run
   without thinking, and so is a road with thinking turned off. The word goes out in the effort
@@ -803,30 +803,30 @@ When a demotion first catches — when a healthy session first drops — two thi
     another provider.
 - **A role's kept session follows the same record lifetime,** so a session idle longer than that is not
   resumed but opened anew. Every ping obeys the supervisor's switch for the provider it stands on, skips a
-  supervisor standing on an own LLM service, and, if a real turn is running in the same scope, skips that
+  supervisor standing on an own LLM service, and, if a real send is running in the same scope, skips that
   round without waiting.
 
-### A supervisor's turn on a road other than Claude Code
+### A supervisor's send on a road other than Claude Code
 
 - **A rest is one Claude account's,** so it closes only a road on Claude Code. A supervisor whose road is on
   another provider keeps taking its rooms while every Claude account rests, and the room holder asks
   agency whether a supervisor's road answers now rather than judging it (`GET /supervisors/{supervisorName}/road`,
   `docs/api.md`, 「supervisors」); a login is closed for it exactly as the account judgement closes it
   (「The account judgement」).
-- **How the turn goes out.** The turn takes the supervisor's road (`docs/provider-order.md`, 「Whether a road
+- **How the send goes out.** The send takes the supervisor's road (`docs/provider-order.md`, 「Whether a road
   can answer」), on the model and effort it names; on Claude Code it goes out on Claude Code's own session.
   On another provider the program stands in the supervisor's own pane as that provider's program, on the
   chat line's system prompt, tools and MCP configuration:
   - **Codex** on the supervisor's kept thread for that model and effort, opened afresh where Codex no longer
-    holds it, and the thread that answered kept for the next turn;
+    holds it, and the thread that answered kept for the next send;
   - **OpenRouter and DeepSeek** as Claude Code on the gateway, the member's model and key, on the supervisor's
     kept session as a Claude road's is (「The DeepSeek road is a member of the gateway」);
   - **a registered model** as Claude Code on the gateway, the registration first held to the gateway's
     list, on a session of its own placed where the registration places it.
 
-  A turn whose road does not answer ends failed with why; no other provider is tried. A turn whose words
-  never became a turn — a pane left in a dialog somebody opened, the words unsubmitted — is not a road that
-  did not answer: nothing is read as closed, and the session the turn would have gone on is left as it
+  A send whose road does not answer ends failed with why; no other provider is tried. A send whose words
+  never became a send — a pane left in a dialog somebody opened, the words unsubmitted — is not a road that
+  did not answer: nothing is read as closed, and the session the send would have gone on is left as it
   stands.
 
 ### The response options each road receives
@@ -836,7 +836,7 @@ the same. "None" means that program has no such concept, with the reason.
 
 | Option | Claude Code | Codex | OpenRouter · DeepSeek (Claude Code on the gateway) | Registered models |
 |---|---|---|---|---|
-| Process time limit | None: a supervisor's turn and a role's run each run until they end | Same | Same | None: a request with no tools waits for its answer; a run with tools is Claude Code on a registered model |
+| Process time limit | None: a supervisor's send and a role's run each run until they end | Same | Same | None: a request with no tools waits for its answer; a run with tools is Claude Code on a registered model |
 | Cache lifetime · ping interval | 1 hour · 40 minutes | 30 minutes · 20 minutes for models that announce it, else none | Follows the answering upstream, none if not listed | None. No announced lifetime |
 | Ping time limit | None: a ping goes until it answers or fails on its own | Same | Same | No ping |
 | Keepalive switch · rest | Warms a supervisor only where its switch for the provider is on, pauses during its own account's rest | Obeys the switch but warms during a rest, since a rest is one Claude account's affair | As Codex | Not applicable |

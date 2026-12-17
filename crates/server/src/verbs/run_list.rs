@@ -4,7 +4,7 @@
 //! machine's own load and memory. It only reads and changes nothing.
 //!
 //! Every row prints what a stop of it is aimed at, written `<kind>:<id>`: `unit:` for a run in a unit of
-//! its own, `execution:` for a chat turn or a gate, `item:` for a work order. The same word is what
+//! its own, `execution:` for a chat send or a gate, `item:` for a work order. The same word is what
 //! `bmo-agency run stop` takes, so a person reads one report and hands a row back to the other.
 
 use std::path::Path;

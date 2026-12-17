@@ -188,7 +188,7 @@ async fn a_store_holding_no_account_is_given_the_seed_again() {
   );
 }
 
-// A supervisor filed under no owner stays as it is, its turns refused, and is marked as serving no platform: no account
+// A supervisor filed under no owner stays as it is, its sends refused, and is marked as serving no platform: no account
 // stands as the platform's to file it under; one of an account keeps its owner.
 #[tokio::test]
 async fn a_supervisor_of_no_owner_is_left_unfiled_by_the_settling() {
@@ -199,7 +199,7 @@ async fn a_supervisor_of_no_owner_is_left_unfiled_by_the_settling() {
   for (name, account) in [("orphan", None), ("theirs", Some(8i64))] {
     scratch
       .run(
-        r#"INSERT INTO "supervisors" ("name", "session_scope", "turn_shape", "owner_account", "created_at",
+        r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "owner_account", "created_at",
              "updated_at") VALUES ($1, 'room', 'pieces', $2, 0, 0)"#,
         vec![name.into(), account.into()],
       )

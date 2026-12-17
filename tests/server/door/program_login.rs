@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use agency_server::control::claude_accounts::{Account, Credential};
-use agency_server::door::turn::{account_of_login, program_login};
+use agency_server::door::resident::{account_of_login, program_login};
 use node_link::bridge::NODE_CONFIG_DIR;
 
 const MACHINE_HOME: &str = "/machine/.claude";

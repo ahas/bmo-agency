@@ -1,14 +1,14 @@
 # bmo/relay, bmo/chat
 
-Both hand a line from you to another person's BMO. The sender is always the agent whose turn makes the call; no
-argument names it. The receiving BMO reads the line as another agent's word, never its person's, and may decline it in its answer. Every line is recorded for both sides, whatever came of it. A call waits until the receiving BMO's turn ends. Neither reaches another
+Both hand a line from you to another person's BMO. The sender is always the agent whose send makes the call; no
+argument names it. The receiving BMO reads the line as another agent's word, never its person's, and may decline it in its answer. Every line is recorded for both sides, whatever came of it. A call waits until the receiving BMO's send ends. Neither reaches another
 supervisor of your own person: say the line in a room it answers, by the name that wakes it.
 
 ## bmo/relay
 
 - `to` (required): the other person's BMO, by its name.
 - `text` (required): the line, as it is to be said.
-- `room`: the room the line is said in; default: the room this turn answers.
+- `room`: the room the line is said in; default: the room this send answers.
 - `person`: the receiving person's account id. Pass it only where you know it; it must be the account the
   receiving BMO belongs to.
 
@@ -39,9 +39,9 @@ An answer with `isError: true` is a refusal; its text says why.
 
 | Refusal | What to do |
 |---|---|
-| `this call stands in no agent's turn` | Call from within your own turn; nothing was sent. |
+| `this call stands in no agent's send` | Call from within your own send; nothing was sent. |
 | `to names the other BMO` / `text must not be empty` | Pass the missing argument. |
-| `room names ...` | Pass `room`: for `bmo/chat` always, for `bmo/relay` where the turn answers no room. |
+| `room names ...` | Pass `room`: for `bmo/chat` always, for `bmo/relay` where the send answers no room. |
 | `A BMO does not relay to itself` | Name the other person's BMO in `to`. |
 | `<BMO> is another supervisor of the same person` | Say the line in a room that supervisor answers, by the name that wakes it, instead. |
 | `No supervisor named <BMO> is held` | Check the BMO's name and call again with the exact name. |

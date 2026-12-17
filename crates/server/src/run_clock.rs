@@ -5,7 +5,7 @@
 //! verdict cuts it. A run that ends while asked closes its ask as ended.
 //!
 //! A job's tool call gone silent and idle is asked about the same way (docs/agent-control.md, 「A job
-//! turn's tool calls are held to a clock」): each such call is a clocked run of its own under the turn's
+//! send's tool calls are held to a clock」): each such call is a clocked run of its own under the send's
 //! run, opened when the call clock first hands it over.
 
 use std::collections::BTreeMap;
@@ -21,8 +21,8 @@ use serde_json::json;
 use store::{all, one, run};
 
 use crate::door::confirm::{Asking, Confirmation};
+use crate::door::resident::{AsideOutcome, Overrun, Overtime, Watch};
 use crate::door::tool_clock::{CallVerdict, SilentCall};
-use crate::door::turn::{AsideOutcome, Overrun, Overtime, Watch};
 use crate::events::{Bus, Event};
 use crate::queue::orderer::JobService;
 use crate::{Refusal, now_ms};
@@ -553,7 +553,7 @@ impl<W: Watch + Send> Watch for Asked<'_, W> {
   }
 }
 
-/// The question a picked-up job's call may wait on, read through the job's asks; a turn of no job asks none.
+/// The question a picked-up job's call may wait on, read through the job's asks; a send of no job asks none.
 pub struct PickedUpQuestion<'a> {
   pub asks: Option<&'a mut CallAsks>,
   pub db: &'a DatabaseConnection,
@@ -568,13 +568,13 @@ impl crate::door::tool_clock::QuestionWait for PickedUpQuestion<'_> {
   }
 }
 
-/// The asks a job's turn opens on its tool calls gone silent and idle: each call a clocked run of its own,
-/// named for the call under the turn's run, its clock the call clock's silent window. The call clock hands a
+/// The asks a job's send opens on its tool calls gone silent and idle: each call a clocked run of its own,
+/// named for the call under the send's run, its clock the call clock's silent window. The call clock hands a
 /// call over when it goes silent and idle and on each read while its ask stands; a call that ends, and the
-/// turn's end, close the asks on it as ended. While the job's item holds a question still waiting for its
+/// send's end, close the asks on it as ended. While the job's item holds a question still waiting for its
 /// answer, a call handed over is not asked about: it waits on that question.
 pub struct CallAsks {
-  turn: String,
+  run: String,
   agent: String,
   job: i64,
   // The job service the item's questions are read from; none where the deployment names none.
@@ -589,7 +589,7 @@ pub struct CallAsks {
 
 // What an ask on a command the round rests on adds of that command's own log: which file holds the run, when it
 // was last seen growing and what the runner counted, which is what the supervisor weighs before it keeps or cuts.
-// Nothing where the command's tree writes no log, and none for a call the turn works, which has no log of its own.
+// Nothing where the command's tree writes no log, and none for a call the send works, which has no log of its own.
 fn log_of(call: &SilentCall, silent: &SilentCallClock) -> String {
   let Some(log) = call.log.as_ref() else {
     return String::new();
@@ -606,9 +606,9 @@ fn log_of(call: &SilentCall, silent: &SilentCallClock) -> String {
 }
 
 impl CallAsks {
-  pub fn new(turn: &str, agent: &str, job: i64, questions: Option<JobService>) -> Self {
+  pub fn new(run: &str, agent: &str, job: i64, questions: Option<JobService>) -> Self {
     Self {
-      turn: turn.to_owned(),
+      run: run.to_owned(),
       agent: agent.to_owned(),
       job,
       questions,
@@ -620,7 +620,7 @@ impl CallAsks {
 
   /// The name a call's clock runs under.
   pub fn run_of(&self, call: &str) -> String {
-    format!("{}/call/{call}", self.turn)
+    format!("{}/call/{call}", self.run)
   }
 
   /// The policy's answer on a call handed over: an ask opened where none stands, else the verdict on the
@@ -691,7 +691,7 @@ impl CallAsks {
     let what = fill_marks(said, &marks);
     let clocked = Clocked {
       run: self.run_of(&call.id),
-      parent: Some(self.turn.clone()),
+      parent: Some(self.run.clone()),
       work_key: crate::queue::routes::JOB_WORK_KEY.to_owned(),
       agent: Some(self.agent.clone()),
       what,
@@ -725,7 +725,7 @@ impl CallAsks {
     let item = match self.item(db).await {
       Ok(item) => item,
       Err(why) => {
-        eprintln!("{}: the job's item was not read: {}", self.turn, why.detail);
+        eprintln!("{}: the job's item was not read: {}", self.run, why.detail);
 
         return false;
       }
@@ -756,14 +756,14 @@ impl CallAsks {
         .find(|question| matches!(question["state"].as_str(), Some("open" | "paused")))
         .and_then(|question| question["id"].as_i64()),
       Err(why) => {
-        eprintln!("{}: the questions of item {item} were not read: {why}", self.turn);
+        eprintln!("{}: the questions of item {item} were not read: {why}", self.run);
 
         None
       }
     };
 
     if let Some(question) = waiting {
-      crate::turn_waits::note_answer(&self.turn, question, crate::now_ms());
+      crate::run_waits::note_answer(&self.run, question, crate::now_ms());
     }
 
     waiting
@@ -808,7 +808,7 @@ impl CallAsks {
     Ok(item)
   }
 
-  /// A call asked about has ended, or with none every call of the turn: its clock closes, and an ask still
+  /// A call asked about has ended, or with none every call of the send: its clock closes, and an ask still
   /// standing on it closes as ended and is withdrawn.
   pub async fn ended(&mut self, db: &DatabaseConnection, events: &Bus, call: Option<&str>) {
     match call {
@@ -827,7 +827,7 @@ impl CallAsks {
       self.calls.remove(&call);
 
       if let Err(why) = close(db, events, &self.run_of(&call)).await {
-        eprintln!("{}: the clock of the call {call} was not closed: {}", self.turn, why.detail);
+        eprintln!("{}: the clock of the call {call} was not closed: {}", self.run, why.detail);
       }
     }
   }

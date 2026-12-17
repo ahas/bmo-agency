@@ -1,5 +1,5 @@
 //! A room's session read from its start: the state the start answers and the state a read answers at
-//! once, before any turn has opened a generation, the same session read after one has, and the supervisor's
+//! once, before any send has opened a generation, the same session read after one has, and the supervisor's
 //! compaction threshold named on it.
 
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ async fn post(port: u16, token: &str, path: &str, body: Value) -> (u16, Value) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_room_session_is_readable_from_its_start_before_any_turn() {
+async fn a_room_session_is_readable_from_its_start_before_any_send() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let data = home.path().join("data");
@@ -85,9 +85,9 @@ async fn a_room_session_is_readable_from_its_start_before_any_turn() {
   assert_eq!(state["model"], json!("opus"), "{state}");
   assert_eq!(state["generation"], json!(0), "{state}");
   assert!(state["place"].as_str().is_some_and(|place| !place.is_empty()), "{state}");
-  assert_eq!(state["context"], Value::Null, "no turn has left it a context: {state}");
+  assert_eq!(state["context"], Value::Null, "no send has left it a context: {state}");
 
-  // Reading it wrote nothing of the room's session: the first turn still opens the first generation.
+  // Reading it wrote nothing of the room's session: the first send still opens the first generation.
   assert_eq!(
     scratch
       .count(r#"SELECT count(*) FROM "room_sessions" WHERE "agent" = 'supervisor-a'"#, vec![])
@@ -95,7 +95,7 @@ async fn a_room_session_is_readable_from_its_start_before_any_turn() {
     0
   );
 
-  // A generation the first turn opened is what the read answers after it.
+  // A generation the first send opened is what the read answers after it.
   scratch
     .run(
       r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at", "harness_session", "harness_road")

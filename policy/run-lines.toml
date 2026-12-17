@@ -1,20 +1,20 @@
 # The lines agency runs, named for what the run is for rather than for the program that carries it: a
-# room's turn of any conversational agent, a judgement, a job, a search, a browse
+# room's send of any conversational agent, a judgement, a job, a search, a browse
 # (docs/launch-lines.md, docs/agents.md). One table to a line, read by every side that composes a run of it.
 #
 # needs: what its program has to offer for the line to go out as written. The runners' tools are agency's own
 #   MCP servers and the co-worker gate; every line goes out on whatever program its road names.
-# keeps_session: whether its turns follow one another in one program standing in the agent's pane; a line that
+# keeps_session: whether its sends follow one another in one program standing in the agent's pane; a line that
 #   stands none runs each run apart, whose session, a new one or a kept one, is its role's setting
 #   (docs/agents.md, 「Runs apart」).
 # composes_typed_lines: whether a line a person types into the line's standing program is handed, by
-#   the place's submit hook, the composition a turn the deployment puts in would carry.
-# holds_stops: whether the place's stop hook holds a bot's turn's end while its background work runs, while
+#   the place's submit hook, the composition a send the deployment puts in would carry.
+# holds_stops: whether the place's stop hook holds a bot's send's end while its background work runs, while
 #   its final answer is a tool call written as text, or while that answer uses a word the glossary bans
-#   (docs/agent-control.md, 「What a resident turn reads」), on every road its Claude Code program goes.
-# background_apart: whether a bot's turn ends at its stop while its program's own background work still runs,
-#   that work's finished notice carried to the room the turn was in as a wake of that room's own, rather than
-#   taken into a turn (docs/agent-control.md, 「Background work on a line that carries it apart」).
+#   (docs/agent-control.md, 「What a resident send reads」), on every road its Claude Code program goes.
+# background_apart: whether a bot's send ends at its stop while its program's own background work still runs,
+#   that work's finished notice carried to the room the send was in as a wake of that room's own, rather than
+#   taken into a send (docs/agent-control.md, 「Background work on a line that carries it apart」).
 # guards_job_shell: whether the line's programs are jobs', whose shell hook refuses what the job guard refuses of
 #   a job's shell command: print mode, a removal the CLI would stop on, the shell habits that stall a job, a write
 #   into another worker's checkout, a heavy command outside the testbed, and a live Claude session the job has not
@@ -69,12 +69,12 @@ shown = [
 # The one restriction on a supervisor's program, which runs in bypass-permissions mode on every road
 # (docs/launch-lines.md, 「What a line's program is allowed, by road」): the CLI's own web search and fetch and
 # its Artifact tools, since explorer and artifact are the chat line's own servers; the claude.ai Docs
-# connector, named by its server; the tools that bring a session back after its turn has ended, since a
-# supervisor's turns are the ones its runner puts in; and the job plugin's own item creation, since an item is
-# filed through the agency's file_item, which reads the turn's room and whether the owner asked it
+# connector, named by its server; the tools that bring a session back after its send has ended, since a
+# supervisor's sends are the ones its runner puts in; and the job plugin's own item creation, since an item is
+# filed through the agency's file_item, which reads the send's room and whether the owner asked it
 # (docs/api.md, 「assignments and jobs」). The job plugin is started without each of its own tools named here,
 # so no program lists it. Its own subagent tool stands: a subagent reads and searches inside the
-# supervisor's turn (docs/supervisors.md, 「A supervisor's long work」). The program's own tools no supervisor
+# supervisor's send (docs/supervisors.md, 「A supervisor's long work」). The program's own tools no supervisor
 # is asked to use stand there too: its design sync, plan mode, phone notifications, remote triggers, findings
 # report, feedback and the sends to its own projects.
 tools_denied = [
@@ -161,7 +161,7 @@ carries.subagents = []
 
 # tools_denied: what its program is never shown — the CLI's web tools, its Artifact tools, the
 #   claude.ai Docs connector, named by its server so every tool it serves is covered, the tools that
-#   bring a session back after its turn has ended, which a job, whose turn's end is its answer, has no
+#   bring a session back after its send has ended, which a job, whose send's end is its answer, has no
 #   use for, and the CLI's own question tool, whose choice among options the session contract cannot
 #   answer and a job's pane has nobody to answer; a job asks its supervisor through bmo job ask; the program's
 #   worktree tools, since a job works in the checkout it was handed and a worktree of its own would take its work
@@ -217,7 +217,7 @@ carries.subagents = []
 # the research unit's rulebook reader where its record holds web.rulebooks. The eye namespace and the
 # room.tools capability its entries ask for give a run its look at a picture, eye/see. The brain tools it
 # holds are the supervisor's own memory (docs/agent-roles.md, 「The voyager and the seeker roles」): the
-# record names the supervisor, the default answerer, as the turn its brain tools write, so a run
+# record names the supervisor, the default answerer, as the send its brain tools write, so a run
 # establishes what it found in the same brain the supervisor reads.
 [search]
 needs = ["tool-gate", "mcp-only-tools"]

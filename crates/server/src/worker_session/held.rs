@@ -67,7 +67,7 @@ pub struct Held {
   pub at: i64,
   #[serde(default)]
   pub missed: bool,
-  /// The share of its model's window the session's last answered turn filled.
+  /// The share of its model's window the session's last answered send filled.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub context_ratio: Option<f64>,
 }
@@ -176,7 +176,7 @@ async fn must_replace(ground: &Ground, held: Option<&Held>, run: &SessionRun) ->
     return Ok(true);
   }
 
-  // A session whose last answered turn filled its model's context is replaced, as a session past its cache
+  // A session whose last answered send filled its model's context is replaced, as a session past its cache
   // lifetime is.
   if held.context_ratio.is_some_and(|ratio| ratio >= 1.0) {
     return Ok(true);
@@ -395,7 +395,7 @@ pub async fn remember(
 
   let scope = scope_of(worker);
   let answering = provider(&reply.mode);
-  // What the turn read of the cache and sent fresh: its last request alone on a provider that counts its
+  // What the send read of the cache and sent fresh: its last request alone on a provider that counts its
   // requests one by one, all it spent on any other.
   let (reads, fresh) = if answering.is_some_and(|provider| provider.spends_by_last_request()) {
     reply
@@ -415,7 +415,7 @@ pub async fn remember(
   };
   let answered = reply.model.clone().unwrap_or_else(|| run.line.model.clone());
   // A session the safeguard answered on another model stands on that model now, and the prefix held
-  // for it is that model's, so the next turn on it does not read as a moved prefix.
+  // for it is that model's, so the next send on it does not read as a moved prefix.
   let mut standing = run.line.clone();
 
   standing.model.clone_from(&answered);

@@ -52,7 +52,7 @@ fn a_new_account_s_directory_is_named_by_its_name_under_the_env_directory() {
 }
 
 // A person's login signed in on a node is named under this machine's data root, apart from `env`, and the node
-// holds it under its own data root, so its transcripts land here where the turn reads them.
+// holds it under its own data root, so its transcripts land here where the send reads them.
 #[test]
 fn a_person_s_node_login_is_named_here_and_held_under_the_node_s_data_root() {
   let here = Path::new("/data");

@@ -19,7 +19,7 @@ Restart=always
 RestartSec=2
 # A process the kernel's OOM killer takes costs its own pane and nothing else. The kernel takes
 # the largest process when the machine runs out, which is often one in here though something else
-# ate the memory, and systemd's default then stops the whole unit: every pane and every turn
+# ate the memory, and systemd's default then stops the whole unit: every pane and every run
 # with it (docs/agent-control.md).
 OOMPolicy=continue
 # What the panes start — the programs, the development servers and browsers their runs stand up — is held

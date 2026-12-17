@@ -1,4 +1,4 @@
-//! The agents' places in herdr: every supervisor's head and its room panes, a repository's checkouts'
+//! The agents' places in herdr: every supervisor's head, a repository's checkouts'
 //! workbenches, folder trust and dev panes, the nodes' workspaces and a renamed repository's checkout, each
 //! stood against a herdr of the test's own and agency's ground on a store of the test's own.
 
@@ -9,9 +9,8 @@ use std::sync::{Arc, Mutex};
 
 use agency_server::peers::Asking;
 use agency_server::peers::node::{NodeKind, NodeRow, NodeService};
-use agency_server::places::follow::FollowTurns;
 use agency_server::places::nodes::{NodeList, NodesMoved};
-use agency_server::places::{Ground, Places, checkout_key, checkouts, dev, follow, heads, locks, nodes};
+use agency_server::places::{Ground, Places, checkout_key, checkouts, dev, heads, locks, nodes};
 use common::Scratch;
 use common::herdr::HerdrModel;
 
@@ -243,77 +242,6 @@ async fn every_head_on_the_hosts_is_stood_and_a_head_of_the_other_kind_replaced_
   assert_eq!(herdr.workspaces().iter().filter(|one| one.label == "New supervisor").count(), 1);
 }
 
-// The follow pane each room session of a supervisor stands in.
-#[tokio::test]
-async fn each_room_session_has_its_follow_pane_named_by_its_room_an_older_one_replaced() {
-  let bench = Bench::new().await;
-  let herdr = &bench.herdr;
-
-  supervisor(
-    bench.scratch.db(),
-    "pal",
-    &[
-      ("label", "Pal".into()),
-      ("session_scope", "room".into()),
-      ("turn_shape", "pieces".into()),
-      ("serves_platform", 1i64.into()),
-    ],
-  )
-  .await;
-  bench
-    .scratch
-    .run(
-      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at") VALUES ('pal', 7, 1, 1), ('pal', 9, 1, 1)"#,
-      vec![],
-    )
-    .await;
-
-  // A follow pane of an older version, beside the head.
-  let head = bench.head("pal");
-  let (home, _) = herdr.workspace("Pal", json!({ "agent": "pal" }), Some(&as_words(&head)));
-
-  herdr.tab(
-    &home,
-    Some(&[
-      "/bin/sh",
-      "-c",
-      r#"exec "$@""#,
-      "bmo-standing-follow",
-      "/old/bin/bmo",
-      "supervisor",
-      "follow",
-      "7",
-      "--agent",
-      "pal",
-      "--version=old",
-    ]),
-  );
-  follow::stand_all(bench.ground(), &FollowTurns::default()).await;
-
-  let version = bench.version(&["bin/bmo-agency"]);
-  let binary = bench.deploy().join("bin/bmo-agency").to_string_lossy().into_owned();
-  let follow = |chat: &str| {
-    words(&[
-      "/bin/sh",
-      "-c",
-      r#"exec "$@""#,
-      "bmo-standing-follow",
-      &binary,
-      "supervisor",
-      "follow",
-      chat,
-      "--agent",
-      "pal",
-      &format!("--version={version}"),
-    ])
-  };
-
-  assert_eq!(herdr.commands_of("agent", "pal"), [head.clone(), follow("7"), follow("9")]);
-
-  follow::stand_all(bench.ground(), &FollowTurns::default()).await;
-  assert_eq!(herdr.commands_of("agent", "pal"), [head, follow("7"), follow("9")]);
-}
-
 // A repository's checkout's dev pane, and its folder trusted as `agents/agent/claude-trust.test.ts` holds it
 // for the TypeScript side; a support checkout runs its repository's command.
 #[tokio::test]
@@ -470,23 +398,15 @@ async fn every_pane_starts_in_the_data_root_and_none_in_the_release_the_deploy_l
   let data = bench.data().to_string_lossy().into_owned();
 
   bench.supervisor("pal", "Pal").await;
-  bench
-    .scratch
-    .run(
-      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at") VALUES ('pal', 7, 1, 1)"#,
-      vec![],
-    )
-    .await;
   *bench.listed.0.lock().unwrap() = vec![node("pc", "home pc", "connected")];
 
   heads::stand_all(&bench.places).await;
-  follow::stand_all(bench.ground(), &FollowTurns::default()).await;
   nodes::settle(bench.ground(), &NodeList::default()).await;
 
   let pal = herdr.folders_of("agent", "pal");
   let pc = herdr.folders_of("node", "pc");
 
-  assert_eq!(pal.len(), 2, "the head and the room's follow pane");
+  assert_eq!(pal.len(), 1, "the head");
   assert_eq!(pc.len(), 1, "the node's pane");
 
   for folder in pal.iter().chain(&pc) {
@@ -497,8 +417,8 @@ async fn every_pane_starts_in_the_data_root_and_none_in_the_release_the_deploy_l
   }
 }
 
-// A head and a follow pane an earlier deployment started inside its release are replaced, the head once
-// nothing runs on it; one at work keeps its pane.
+// A head an earlier deployment started inside its release is replaced once nothing runs on it; one at
+// work keeps its pane.
 #[tokio::test]
 async fn a_pane_standing_in_a_release_is_replaced_and_a_head_at_work_keeps_its_pane() {
   let bench = Bench::new().await;
@@ -508,15 +428,7 @@ async fn a_pane_standing_in_a_release_is_replaced_and_a_head_at_work_keeps_its_p
 
   bench.supervisor("pal", "Pal").await;
   bench.supervisor("busy", "Busy").await;
-  bench
-    .scratch
-    .run(
-      r#"INSERT INTO "room_sessions" ("agent", "chat_id", "generation", "opened_at") VALUES ('pal', 7, 1, 1)"#,
-      vec![],
-    )
-    .await;
   heads::stand_all(&bench.places).await;
-  follow::stand_all(bench.ground(), &FollowTurns::default()).await;
 
   let in_workspace = |agent: &str| {
     let workspace = herdr
@@ -546,15 +458,11 @@ async fn a_pane_standing_in_a_release_is_replaced_and_a_head_at_work_keeps_its_p
     )
     .await;
   heads::stand_all(&bench.places).await;
-  follow::stand_all(bench.ground(), &FollowTurns::default()).await;
 
   let now = in_workspace("pal");
 
-  assert_eq!(now.len(), 2);
-  assert!(
-    now.iter().all(|pane| !old.contains(&pane.id)),
-    "both of the release's panes are replaced"
-  );
+  assert_eq!(now.len(), 1);
+  assert!(now.iter().all(|pane| !old.contains(&pane.id)), "the release's pane is replaced");
   assert!(now.iter().all(|pane| pane.cwd.as_deref() == Some(data.as_str())));
   assert_eq!(in_workspace("busy").iter().map(|pane| pane.id.clone()).collect::<Vec<_>>(), [busy]);
 }

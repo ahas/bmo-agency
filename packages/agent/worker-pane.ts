@@ -2,7 +2,7 @@ import { keptThroughLock, throughLock } from "@agency/archive/archive-lock";
 import { NativeExecutions } from "./native-execution";
 import { beginExecution, executionCancelled, executionRoot, type ExecutionIdentity } from "./execution-identity";
 import { providerSettingsArchive } from "./provider-order";
-// A job's turn, run where it can be watched and read back out of the record it wrote.
+// A job's send, run where it can be watched and read back out of the record it wrote.
 //
 // A run that prints its answer and a run that is watched while it works are not the same run, and
 // this is where the second one lives. The first is a process on a pipe: it is spawned, its stream
@@ -17,11 +17,11 @@ import { providerSettingsArchive } from "./provider-order";
 // closed. The account's own windows are in neither the record nor anywhere else a run like this can
 // reach, and are named as absent rather than guessed at.
 //
-// A turn is not one line of that record, and a request is not one line either. A turn that uses a
+// A send is not one line of that record, and a request is not one line either. A send that uses a
 // tool makes a request for the call and another for the answer; a co-worker writes its own lines
 // into the same file marked as a side chain; and the CLI writes one response as a line per content
 // block — its thinking, its text, its tool call — with the same message id and the whole
-// response's usage repeated on every one of them. So a turn's cost is every response it added,
+// response's usage repeated on every one of them. So a send's cost is every response it added,
 // each counted once, and its answer is the text of the last response that was not a side chain's.
 
 import { guardClaudeLaunch, guardPanePrompt } from "./live-claude-guard";
@@ -34,15 +34,15 @@ import { transcriptRecords } from "./transcript-tail";
 
 import { herdrCall, isBlocked } from "./herdr";
 import { closePane, openPane, relabelHome, stopInstruction, type AgentHome } from "./herdr-run";
-import { agentPlace, beginPlaceRun, endPlaceRun, endsTurn, handPlaceRun, readHooks, readRun, residentEnvironment, runVariables, statusAfterTurn } from "./agent-place";
+import { agentPlace, beginPlaceRun, endPlaceRun, endsSend, handPlaceRun, readHooks, readRun, residentEnvironment, runVariables, statusAfterSend } from "./agent-place";
 import type { ProcessIdentity } from "./agent-host";
 import { interruptProgram, placeAlive, programAlive, programDrawn, readRunning, standResident, type ResidentProgram, type RunningProgram } from "./resident-pane";
 import { commandDigest } from "./resident";
-import declaredTurn from "@agency/policy/resident-turn.toml";
-import turnWords from "@agency/policy/door-words.toml";
+import declaredRun from "@agency/policy/resident-run.toml";
+import doorWords from "@agency/policy/door-words.toml";
 import { fillMarks } from "@agency/support/marks";
 import { choiceKeys, confirmationKey, confirmationOf, type ConfirmAnswer, type PaneConfirmation } from "./pane-confirm";
-import { readClaudeResidentTurn, recordsDirIn, residentTurnsOwed, statusFigures } from "./claude-code";
+import { readClaudeResidentSend, recordsDirIn, residentSendsOwed, statusFigures } from "./claude-code";
 import { claudeAccounts } from "./claude-account";
 import { claudeConfigFile, trustFolder, type FolderTrust } from "./claude-trust";
 import { accountOfLogin, programLogin } from "./program-login";
@@ -58,36 +58,36 @@ import { claudeSpendOf } from "./spend";
 
 import type { ClaudeModelUsage, ModelSpend } from "./spend";
 
-// How often the agent is asked what it is doing. A turn runs for minutes or hours, so this is
+// How often the agent is asked what it is doing. A send runs for minutes or hours, so this is
 // paced for the watching rather than for the answer.
-const pollMs: number = declaredTurn.poll_ms;
+const pollMs: number = declaredRun.poll_ms;
 
 // How often `enter` is pressed again while a prompt that went in is not yet seen submitted. A
-// submitted prompt shows within a second or two, so this paces the presses; it never ends the turn.
-const submitMs: number = declaredTurn.submit_ms;
+// submitted prompt shows within a second or two, so this paces the presses; it never ends the send.
+const submitMs: number = declaredRun.submit_ms;
 
-// The program a standing agent's turn goes into: the turn's own command where the program has to be
+// The program a standing agent's send goes into: the send's own command where the program has to be
 // started for it, and the same command resuming the session for every start after that. Its
-// environment is the pane's without the turn's own variables, which go into the place instead, so a
+// environment is the pane's without the send's own variables, which go into the place instead, so a
 // program started for one run is the program every run after it finds (docs/agent-control.md,
-// 「The keepalive ping goes into the same program as the turns」). It is compared by the resuming
-// form, which is the same for the turn that opened the session and for every turn that continues it.
-export function residentOf(home: AgentHome, turn: { cwd: string; command: readonly string[]; env: Record<string, string>; sessionId: string }): { place: string; program: ResidentProgram } {
+// 「The keepalive ping goes into the same program as the sends」). It is compared by the resuming
+// form, which is the same for the send that opened the session and for every send that continues it.
+export function residentOf(home: AgentHome, send: { cwd: string; command: readonly string[]; env: Record<string, string>; sessionId: string }): { place: string; program: ResidentProgram } {
   const place = agentPlace(home.agent);
-  const env = residentEnvironment(turn.env, place);
-  const restart = resumedCommand(turn.command, turn.sessionId);
+  const env = residentEnvironment(send.env, place);
+  const restart = resumedCommand(send.command, send.sessionId);
   // A command that opens its session is started again on the resume only once that session's record
   // exists (「A session is resumed only once it exists」).
-  const opened = turn.command.includes("--session-id") ? transcriptPath(turn.cwd, turn.sessionId, cliProjectsRoot(recordsDirIn(env))) : null;
+  const opened = send.command.includes("--session-id") ? transcriptPath(send.cwd, send.sessionId, cliProjectsRoot(recordsDirIn(env))) : null;
   const login = loginFileOf(env);
   const handed = login === null ? {} : { login_file: login };
 
   return {
     place,
     program: {
-      identity: commandDigest({ args: restart, cwd: turn.cwd, env }),
-      command: { args: [...turn.command], cwd: turn.cwd, env, ...handed },
-      restart: { args: restart, cwd: turn.cwd, env, ...handed },
+      identity: commandDigest({ args: restart, cwd: send.cwd, env }),
+      command: { args: [...send.command], cwd: send.cwd, env, ...handed },
+      restart: { args: restart, cwd: send.cwd, env, ...handed },
       opened,
     },
   };
@@ -103,13 +103,13 @@ export function loginFileOf(env: Record<string, string | undefined>): string | n
   return named === undefined || named === "" ? null : claudeConfigFile(env);
 }
 
-// A person's turn working in the place's program, waited out: while the place names a person's turn
-// still open and the pane reads working or waiting on a question, a turn of the bot's neither stands,
-// replaces nor resets the program nor puts words in. A person's turn cut short by an Escape never has
+// A person's send working in the place's program, waited out: while the place names a person's send
+// still open and the pane reads working or waiting on a question, a send of the bot's neither stands,
+// replaces nor resets the program nor puts words in. A person's send cut short by an Escape never has
 // its end recorded, and its end is the pane come to rest, so the wait lasts until the record or the
-// pane says the turn is over. `onWait` is told once, as the wait begins. Answers whether there was one
+// pane says the send is over. `onWait` is told once, as the wait begins. Answers whether there was one
 // to wait for.
-export async function personTurnDone(
+export async function personSendDone(
   place: string,
   options: { everyMs?: number; socket?: string; check?: () => void | Promise<unknown>; onWait?: () => void | Promise<unknown>; alive?: Parameters<typeof programAlive>[1] } = {},
 ): Promise<boolean> {
@@ -123,7 +123,7 @@ export async function personTurnDone(
 
     const status = await statusOf(pane, { socket: options.socket });
 
-    // A herdr that did not answer has not said the person's turn is over.
+    // A herdr that did not answer has not said the person's send is over.
     if (status !== "working" && status !== "blocked" && status !== herdrSilent) return waited;
 
     await options.check?.();
@@ -157,22 +157,22 @@ export function lineTime(at: number): string {
   return new Date(at + 9 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
 }
 
-// Words the door puts into a chat's working turn, as the one line the chat's page reads: whispered under the
+// Words the door puts into a chat's working send, as the one line the chat's page reads: whispered under the
 // session tag, with the moment they went in (the door's `chat_line`); words on several lines are joined into one.
 export function chatLine(words: string, at: number): string {
   const one = words.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "").join(" ");
 
-  return fillMarks(turnWords.chat.line, { time: lineTime(at), words: one });
+  return fillMarks(doorWords.chat.line, { time: lineTime(at), words: one });
 }
 
 // What the typed lead says about the paste after it. Claude Code records what arrives by paste as
 // pasted material and, on its default system prompt, acts on an instruction inside it only where the
 // person's own words ask it to; typed text is cut once it is long, so the words go in pasted behind a
-// typed line that is those words (docs/agent-control.md, 「The order for putting in one turn」).
-export const pastedLead: string = declaredTurn.pasted_lead;
+// typed line that is those words (docs/agent-control.md, 「The order for putting in one send」).
+export const pastedLead: string = declaredRun.pasted_lead;
 // What it says about a room's round pasted after it: nothing. The program's own instructions say how a
 // round is read, and a round grants nothing, so its head line alone is typed before the paste.
-export const roundLead: string = declaredTurn.round_lead;
+export const roundLead: string = declaredRun.round_lead;
 
 // Words put into a Claude Code program as one message: the lead typed, then the words pasted after it
 // and submitted with it. A round's lead is nothing, and nothing is typed before its paste.
@@ -187,32 +187,32 @@ export async function promptWithLead(pane: string, lead: string, text: string, w
 }
 
 // A round of a resident program read out of what its record gained since it went in: where it stands
-// and the answer built out of every turn it spanned.
+// and the answer built out of every send it spanned.
 function residentReading(records: TranscriptRecord[], execution: { model?: string | null; effort?: string | null }) {
-  return readClaudeResidentTurn({ lines: records }, { model: execution.model ?? "", effort: execution.effort ?? "", account: null } as HarnessRun);
+  return readClaudeResidentSend({ lines: records }, { model: execution.model ?? "", effort: execution.effort ?? "", account: null } as HarnessRun);
 }
 
 // The key Claude Code reads as an interruption, which leaves its session usable (「What a resident
-// turn reads」): the interrupt of a turn whose caller named none.
+// send reads」): the interrupt of a send whose caller named none.
 const escapeInterrupt: ResidentInterrupt = { keys: ["escape"] };
 // How long a question just answered may still stand on the screen before its answer is read as not
 // taken and typed again. The CLI redraws within a poll or two of the keys.
-const redrawMs: number = declaredTurn.redraw_ms;
+const redrawMs: number = declaredRun.redraw_ms;
 // How many times one wait answers a question the line answers itself, the folder-trust question and the
 // plugin offer together, where an answer typed did not take and the question still stands.
-const screenAnswers: number = declaredTurn.screen_answers;
+const screenAnswers: number = declaredRun.screen_answers;
 
-// What one turn in a pane came to.
+// What one send in a pane came to.
 //
 // `answered` is the ordinary ending. `blocked` means the CLI is asking a person something and
 // nothing was delivered — the folder-trust confirmation on a directory nobody has accepted yet is
 // the case that arrives at launch — and it is not a failed run. `vanished` is the pane going away
-// under the run: herdr died, or somebody closed it. `overran` is a turn whose clock's policy answered
-// cut once its clock had passed, and which was interrupted on that call. `silent` is a turn that came
-// back to rest with no answer in its record. `errored` is a turn whose last word was the CLI's own
+// under the run: herdr died, or somebody closed it. `overran` is a send whose clock's policy answered
+// cut once its clock had passed, and which was interrupted on that call. `silent` is a send that came
+// back to rest with no answer in its record. `errored` is a send whose last word was the CLI's own
 // error in the place of an answer — a usage limit, an overloaded API, a refused request, a lost login —
 // and what it carries is that error's wording, which is what a limit is recognised by.
-export type PaneTurn =
+export type PaneSend =
   | { outcome: "answered"; reply: AgentReply; records: number }
   | { outcome: "blocked"; screen: string }
   // The program would not get past the folder-trust question, for a run that trusts its folder: the
@@ -226,22 +226,22 @@ export type PaneTurn =
   // What it carries is that error as the record holds it, which is the run's own words and not a
   // screen at all: the CLI wrote it where the answer would have gone. So it is the one payload here
   // a caller may hand on, and it is also what a limit and an outage are recognised by — a judgement
-  // a screen must never reach (`docs/agent-control.md`, 「What a failed turn may say」).
+  // a screen must never reach (`docs/agent-control.md`, 「What a failed send may say」).
   | { outcome: "errored"; error: string }
-  // The prompt never became a turn: the call putting it in was refused twice, or it stood in the input
+  // The prompt never became a send: the call putting it in was refused twice, or it stood in the input
   // box and `enter` did not send it either. Nothing of the work began. The screen is what the box held.
   | { outcome: "unsubmitted"; screen: string }
   // Ended from outside while it was running: a cancellation stood over this run's own name or its
-  // root, and the turn ended itself on meeting it. It is its own ending rather than a failure,
+  // root, and the send ended itself on meeting it. It is its own ending rather than a failure,
   // because nothing about the work went wrong and nothing is to be retried on another road.
   | { outcome: "stopped"; screen: string }
-  // The program's process the turn was put into is gone, or its place stands another in its stead, and its
-  // record never closed the turn (`docs/agent-control.md`, 「Telling that a turn's program is gone」).
+  // The program's process the send was put into is gone, or its place stands another in its stead, and its
+  // record never closed the send (`docs/agent-control.md`, 「Telling that a send's program is gone」).
   | { outcome: "program-lost"; screen: string };
 
 const activityDetailLimit = 160;
 
-// The last line a turn wrote to its record, read for when it was written and what it was: the tool a
+// The last line a send wrote to its record, read for when it was written and what it was: the tool a
 // response called with what it was given, words written, thinking, or a tool's answer coming back.
 export function lastActivityOf(records: readonly TranscriptRecord[], from: number): { at: number | null; what: string | null } {
   const last = records.slice(from).findLast((record) => record.type === "assistant" || record.type === "user");
@@ -271,7 +271,7 @@ export function lastActivityOf(records: readonly TranscriptRecord[], from: numbe
 
 interface TranscriptRecord {
   type?: string;
-  // What kind of a system line it is; `turn_duration` is the one the CLI writes once a turn is over.
+  // What kind of a system line it is; `turn_duration` is the one the CLI writes once a send is over.
   subtype?: string;
   // What a queue line did with a word handed over: `enqueue` the moment it arrived.
   operation?: string;
@@ -316,26 +316,26 @@ const count = (usage: Record<string, unknown> | undefined, name: string): number
   return typeof value === "number" ? value : 0;
 };
 
-// What a turn added to the record, read as a reply.
+// What a send added to the record, read as a reply.
 //
-// Given the record and how much of it had already been read, this is the turn: its cost is every
+// Given the record and how much of it had already been read, this is the send: its cost is every
 // response it added, side chains included, because a co-worker's tokens are that run's tokens; its
 // answer is the last response that was not a side chain's, because a side chain answers the agent
 // and not the caller. A response is known by its message id, since the lines it was split into all
 // carry it; a line with no id is a response of its own.
-export function readTurn(records: TranscriptRecord[], from: number): {
+export function readSend(records: TranscriptRecord[], from: number): {
   text: string;
   model: string | null;
   effort: string | null;
   spend: ModelSpend[];
   contextTokens: number | null;
-  // The CLI's own error where the turn ended on one instead of an answer, and nothing otherwise.
+  // The CLI's own error where the send ended on one instead of an answer, and nothing otherwise.
   error: string | null;
   liveTasks: LiveTask[];
   workflows: RunWorkflow[];
 } {
-  const turn = records.slice(from);
-  const assistants = turn.filter((record) => record.type === "assistant");
+  const send = records.slice(from);
+  const assistants = send.filter((record) => record.type === "assistant");
   const mine = assistants.filter((record) => record.isSidechain !== true);
   const last = mine[mine.length - 1];
   const lastResponse =
@@ -381,7 +381,7 @@ export function readTurn(records: TranscriptRecord[], from: number): {
     .map((block) => block.text ?? "")
     .join("")
     .trim();
-  // How much the model was holding on its last request of the turn, which is what the fold's
+  // How much the model was holding on its last request of the send, which is what the fold's
   // clock is read against. The record states it per request rather than as a window, so it is the
   // sum of what that request carried.
   const contextTokens =
@@ -402,7 +402,7 @@ export function readTurn(records: TranscriptRecord[], from: number): {
   };
 }
 
-// Whether the record holds an answer written after the point a turn began: an assistant line of the
+// Whether the record holds an answer written after the point a send began: an assistant line of the
 // run's own, not a co-worker's.
 export function answeredSince(records: TranscriptRecord[], from: number): boolean {
   return records.slice(from).some((record) => record.type === "assistant" && record.isSidechain !== true);
@@ -420,12 +420,12 @@ export function promptedSince(records: TranscriptRecord[], from: number): boolea
   });
 }
 
-// Whether the record holds the line the CLI writes once a turn is over, written after that point.
-export function turnClosedSince(records: TranscriptRecord[], from: number): boolean {
+// Whether the record holds the line the CLI writes once a send is over, written after that point.
+export function sendClosedSince(records: TranscriptRecord[], from: number): boolean {
   return records.slice(from).some((record) => record.type === "system" && record.subtype === "turn_duration");
 }
 
-// Whether the last line of the main conversation in these records is the one the CLI writes once a turn
+// Whether the last line of the main conversation in these records is the one the CLI writes once a send
 // is over: of the conversation's own lines — a person's, the program's and its system lines, never a
 // co-worker's — the newest is that closing line.
 export function closesOnEnd(records: readonly TranscriptRecord[]): boolean {
@@ -434,13 +434,13 @@ export function closesOnEnd(records: readonly TranscriptRecord[]): boolean {
   return last !== undefined && last.type === "system" && last.subtype === "turn_duration";
 }
 
-// The code a push answers with where the turn it was meant for has already ended: a refusal like any
+// The code a push answers with where the send it was meant for has already ended: a refusal like any
 // other, so its words go back to wait for the next round.
-export const turnEndedCode = "turn_ended";
+export const sendEndedCode = "send_ended";
 
-// Waits until the record holds a word pushed at the point it stood — queued by a working turn, or
-// submitted straight as a prompt by a program at rest — or until `over` says the turn it was pushed into
-// has ended, after which the word belongs to the next turn.
+// Waits until the record holds a word pushed at the point it stood — queued by a working send, or
+// submitted straight as a prompt by a program at rest — or until `over` says the send it was pushed into
+// has ended, after which the word belongs to the next send.
 async function wordWrittenDown(path: string, from: number, timing: { over: () => boolean; everyMs: number }): Promise<void> {
   for (;;) {
     const records = lines(path);
@@ -457,10 +457,10 @@ async function wordWrittenDown(path: string, from: number, timing: { over: () =>
 // A run's background work — a Claude Workflow, a co-worker sent off on its own, a shell command left going
 // — is launched by a call that is answered at once, with a line saying the work is now running in the
 // background, and it ends later in a task notification naming the call it was launched by and the status it
-// ended with. So what was still going when the turn stopped is a launch this turn made with no ending
+// ended with. So what was still going when the send stopped is a launch this send made with no ending
 // anywhere after it, and a Claude Workflow is one it walked away from unless its ending said it ran to the
 // end. A call that never got an answer at all was cut off in the middle, which is the same state. Only this
-// turn's own launches are counted: a session carries every earlier turn too, and a launch some earlier run
+// send's own launches are counted: a session carries every earlier send too, and a launch some earlier run
 // abandoned is that run's to have been judged by.
 //
 // The launch line stands where the program writes it: a call sent to the background is answered with it
@@ -493,12 +493,12 @@ function isLaunch(answer: string): boolean {
 const notification = /<task-notification>([\s\S]*?)<\/task-notification>/g;
 
 function leftGoing(records: TranscriptRecord[], from: number): { liveTasks: LiveTask[]; workflows: RunWorkflow[] } {
-  const turn = records.slice(from);
+  const send = records.slice(from);
   const asked = new Map<string, ContentBlock>();
   const answers = new Map<string, string>();
   const endings = new Map<string, string>();
 
-  for (const record of turn) {
+  for (const record of send) {
     for (const block of blocksOf(record)) {
       if (block.type === "tool_use" && block.id !== undefined) {
         asked.set(block.id, block);
@@ -616,7 +616,7 @@ function settledChoiceKeys(choice: SettledChoice, screen: string): string[] | nu
 const folderTrust: SettledChoice = { heading: null, offered: "No, exit", chosen: "Yes, I trust this folder" };
 
 // The CLI's offer of a code-intelligence plugin, declined for every plugin so it is never offered again
-// (`docs/agent-control.md`, 「A turn's end stops at a plugin recommendation」).
+// (`docs/agent-control.md`, 「A send's end stops at a plugin recommendation」).
 const pluginOffer: SettledChoice = {
   heading: "LSP plugin recommendation",
   offered: "Yes, install",
@@ -640,19 +640,19 @@ function flagValue(command: readonly string[], flag: string): string | null {
   return command.includes(flag) ? command[command.indexOf(flag) + 1] ?? null : null;
 }
 
-// One turn, start to finish, in a pane of its own.
+// One send, start to finish, in a pane of its own.
 //
 // The order is the measured one and every step of it is there for a reason. The pane comes up
 // with no work in it, because a run told its work on the command line cannot be told a second
 // thing; it is waited for until it is ready, because a prompt pushed at an agent that is not
 // ready is refused; the prompt goes in without a wait attached, because a wait would hold this
-// call for the whole length of the turn; and the turn is over when the agent has been seen
+// call for the whole length of the send; and the send is over when the agent has been seen
 // working and has stopped, because the idle it starts in looks exactly like the idle it ends in.
-export async function runTurnInPane(options: {
+export async function runSendInPane(options: {
   identity?: ExecutionIdentity;
   name: string;
-  // What the turn is, for a person watching herdr, and the standing agent whose workspace it opens
-  // in — none for a turn that is nobody's standing session.
+  // What the send is, for a person watching herdr, and the standing agent whose workspace it opens
+  // in — none for a send that is nobody's standing session.
   title: string;
   home?: AgentHome | null;
   cwd: string;
@@ -660,7 +660,7 @@ export async function runTurnInPane(options: {
   env: Record<string, string>;
   prompt: string;
   sessionId: string;
-  // Where the record already stood, so the answer read back is this turn's and not the session's.
+  // Where the record already stood, so the answer read back is this send's and not the session's.
   from: number;
   log?: RunLog | null;
   // Anything to say to the run while it is still working, asked on every look. It is handed the
@@ -669,9 +669,9 @@ export async function runTurnInPane(options: {
   //
   // This is the whole reason a job holds a terminal instead of a pipe: a word can reach it while
   // it works. Measured: a word pushed at an agent that is `working` is accepted and acted on
-  // inside the turn it is already in, not held over to the next one.
+  // inside the send it is already in, not held over to the next one.
   aside?: (say: (text: string) => Promise<HerdrAnswer<unknown>>) => Promise<void>;
-  // How often the pane is asked what it is doing. Nothing about the turn is bounded by a clock: it
+  // How often the pane is asked what it is doing. Nothing about the send is bounded by a clock: it
   // waits for the program to come up, to take its prompt and to come to rest however long each takes,
   // and whatever is holding this run owns its lifetime, exactly as it did when the run was a process on
   // a pipe.
@@ -682,23 +682,23 @@ export async function runTurnInPane(options: {
   submitMs?: number;
   // The run's clock: how long before its caller's overtime policy is asked about it, a run such as a
   // word said to a worker. It is read only with a policy beside it; a run handed none carries no clock,
-  // and a job's turn and a chat round carry none.
-  turnMs?: number;
+  // and a job's send and a chat round carry none.
+  sendMs?: number;
   // What is asked each time the clock passes: the caller's policy, which answers cut — the caller's
-  // own call, on which the turn is interrupted — or the next moment to ask again, while the turn goes on
-  // being watched. A policy that fails or says nothing leaves the turn going, asked again after the
+  // own call, on which the send is interrupted — or the next moment to ask again, while the send goes on
+  // being watched. A policy that fails or says nothing leaves the send going, asked again after the
   // clock's own length (docs/agent-control.md, 「A clock asks, it never cuts」).
   overtime?: Overtime;
   // Whether the run trusts the directory it works in. A CLI brought up in a directory nobody has
   // accepted sits on that one question before it will take anything, and a run whose caller says
   // the place is its own answers it and goes on; any other question is still a person's. It is
   // the caller's to say, because whether a place is trusted is a decision about the place and not
-  // about how a turn is run.
+  // about how a send is run.
   trustsFolder?: boolean;
-  // What to do about a question the CLI puts to a person in the middle of the turn — a safety check
-  // that asks even in bypass mode. Asked once per question while the turn goes on being watched,
+  // What to do about a question the CLI puts to a person in the middle of the send — a safety check
+  // that asks even in bypass mode. Asked once per question while the send goes on being watched,
   // and the answer is applied only if the pane still shows that question; the signal is aborted
-  // when the pane stops asking first — a person answering it in herdr — or the turn ends. A turn given none
+  // when the pane stops asking first — a person answering it in herdr — or the send ends. A send given none
   // leaves such a question for a person.
   confirm?: (asked: PaneConfirmation, answeredElsewhere: AbortSignal) => Promise<ConfirmAnswer>;
   // Which herdr. Named only where it is not the machine's own — a test drives a herdr of its own
@@ -706,40 +706,40 @@ export async function runTurnInPane(options: {
   socket?: string;
   // How a pane found missing is confirmed gone; a test shortens it.
   goneConfirm?: { looks?: number; gapMs?: number };
-  // Every line the record gains while the turn runs, as it is read.
+  // Every line the record gains while the send runs, as it is read.
   onLine?: (line: string) => void;
-  // How the resident program's working turn is cut short: its surface's own interrupt.
+  // How the resident program's working send is cut short: its surface's own interrupt.
   interrupt?: ResidentInterrupt;
-  // The line the turn runs on, for its execution row: a job's by default, a room's round where the
+  // The line the send runs on, for its execution row: a job's by default, a room's round where the
   // chat's own resident program takes it.
   line?: RunLine;
-  // The provider the turn goes out on, for its execution row: Claude Code's own by default, or the
+  // The provider the send goes out on, for its execution row: Claude Code's own by default, or the
   // road the program is pointed at.
   provider?: AgentProviderName;
-  // What the typed lead says the pasted words are. A job's and an upkeep turn's are the owner's own
+  // What the typed lead says the pasted words are. A job's and an upkeep send's are the owner's own
   // words; a room's round says what it is and grants nothing, since what a room says is not the owner's.
   lead?: string;
-}): Promise<PaneTurn> {
+}): Promise<PaneSend> {
   // A home on a work node names its own herdr (docs/work-nodes.md).
   const where = { socket: options.socket ?? options.home?.socket };
   const lead = options.lead ?? pastedLead;
   const everyMs = options.pollMs ?? pollMs;
   const goneConfirm = options.goneConfirm ?? {};
-  // Since when herdr has answered none of the turn's looks, while it goes on answering none.
+  // Since when herdr has answered none of the send's looks, while it goes on answering none.
   let silentSince: number | null = null;
   // A pane that will hold a Claude Code session is a session opened, and one opened from inside a
   // job or a test is asked about first (docs/live-claude-guard.md).
   const archive = providerSettingsArchive();
   if (!archive) throw new Error("execution archive unavailable");
-  // Which registered login answered the turn: the one its status reading names where there is one,
+  // Which registered login answered the send: the one its status reading names where there is one,
   // and otherwise the one the pane was launched on, as the environment it was handed names it. Left
-  // out where neither is a registered login, so the one who launched the turn says.
+  // out where neither is a registered login, so the one who launched the send says.
   const loginAnswered = async (named: ClaudeAccount | null): Promise<{ account?: string }> => {
     const account = named ?? accountOfLogin(await claudeAccounts(archive), programLogin(options.env));
 
     return account === null ? {} : { account: account.id };
   };
-  // The row the turn is, and the one write it cannot go on without: a lock refusing it is waited
+  // The row the send is, and the one write it cannot go on without: a lock refusing it is waited
   // out rather than read as a failure to launch.
   const execution = await throughLock(async () => beginExecution(archive, options.provider ?? "claude-code", options.line ?? "worker", {
     root: executionRoot(options.name), parent: options.name, sessionId: options.sessionId,
@@ -748,22 +748,22 @@ export async function runTurnInPane(options: {
     // What the caller names stands over what the command and the run's name say; what it leaves
     // unnamed keeps them.
     ...Object.fromEntries(Object.entries(options.identity ?? {}).filter((entry) => entry[1] !== undefined)),
-    // The pane is this turn's own process, whatever else the caller said about who it is. Written
+    // The pane is this send's own process, whatever else the caller said about who it is. Written
     // by the insert rather than by a later save, so a collector killed before its first save still
     // leaves a row that says which evidence ends it.
     panePath: true,
   }));
   const owner = { pid: process.pid, birth: processBirth(process.pid) };
-  // The turn's own record-keeping, and a lock another writer holds is not the turn's to die of:
+  // The send's own record-keeping, and a lock another writer holds is not the send's to die of:
   // what the caller is owed is the answer, so a row the lock never lets through is said in the
   // journal and left as it stood.
   const recorded = async (what: string, work: () => Promise<void>): Promise<void> => {
     await keptThroughLock(`${options.name}: ${what}`, work);
   };
   const saveRow = () => recorded(`the execution row (${execution.state})`, () => archive.executions().saveExecution(execution));
-  // Closing the row with how the turn ended: the envelope first, so a collector killed before the
+  // Closing the row with how the send ended: the envelope first, so a collector killed before the
   // archive's write still leaves the cause behind.
-  const closeRow = async (state: PaneTurnEnd | "launch-error"): Promise<void> => {
+  const closeRow = async (state: PaneSendEnd | "launch-error"): Promise<void> => {
     publishEnvelope(execution.id, { owner, cause: state });
     execution.state = state;
     execution.endedAt = Date.now();
@@ -778,8 +778,8 @@ export async function runTurnInPane(options: {
     // not close it; an endpoint account's program writes one and is closed with Claude.
     await guardPanePrompt({ claude: !registeredRoad(options.env) });
   };
-  // An agent with a standing workspace takes its turn in the program standing in its pane, which is
-  // stood up or replaced first where it is not the program this turn needs; a turn that is nobody's
+  // An agent with a standing workspace takes its send in the program standing in its pane, which is
+  // stood up or replaced first where it is not the program this send needs; a send that is nobody's
   // standing session opens a pane of its own for as long as it runs (docs/agent-control.md, 「One
   // standing pane per agent」).
   const resident = options.home === undefined || options.home === null ? null : residentOf(options.home, options);
@@ -802,26 +802,26 @@ export async function runTurnInPane(options: {
       trust = String(error);
     }
 
-    if (trust === "written") await options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.trust_written, { config: trustConfig, cwd: options.cwd }) });
-    else if (trust !== "trusted") await options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.trust_unwritten, { config: trustConfig, cwd: options.cwd, why: trust }) });
+    if (trust === "written") await options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.trust_written, { config: trustConfig, cwd: options.cwd }) });
+    else if (trust !== "trusted") await options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.trust_unwritten, { config: trustConfig, cwd: options.cwd, why: trust }) });
   };
   let opened: Awaited<ReturnType<typeof openPane>>;
   try {
     await checkLaunch();
     await trustHere();
     if (resident !== null) {
-      await personTurnDone(resident.place, {
+      await personSendDone(resident.place, {
         everyMs: options.pollMs,
         socket: where.socket,
         check: checkLaunch,
-        onWait: () => options.log?.write({ kind: "note", text: turnWords.notes.person_turn }),
+        onWait: () => options.log?.write({ kind: "note", text: doorWords.notes.person_send }),
       });
       const stood = await standResident({ place: resident.place, home: options.home as AgentHome, program: resident.program, line: options.line ?? "worker", socket: where.socket, check: checkLaunch });
 
       opened = stood.ok ? { ok: true, result: { workspaceId: "", paneId: stood.result.paneId } } : stood;
     } else {
       opened = await openPane(
-        { name: execution.id, title: fillMarks(turnWords.notes.title, { title: options.title, model: execution.model ?? "claude-code", attempt: String(execution.attempt) }), home: options.home, cwd: options.cwd, command: options.command, env: options.env },
+        { name: execution.id, title: fillMarks(doorWords.notes.title, { title: options.title, model: execution.model ?? "claude-code", attempt: String(execution.attempt) }), home: options.home, cwd: options.cwd, command: options.command, env: options.env },
         where,
       );
     }
@@ -841,8 +841,8 @@ export async function runTurnInPane(options: {
   const path = transcriptPath(options.cwd, options.sessionId, cliProjectsRoot(recordsDirIn(options.env)));
   // Everything the record has gained since a point, handed on as it is read; answers where it now ends.
   const readOn = async (at: number): Promise<number> => report(path, at, options.log ?? null, options.onLine);
-  // A turn of a resident program says so on its row, with where its program's record is read from
-  // and which process the program was, since the pane outlives the turn and cannot be what closes it.
+  // A send of a resident program says so on its row, with where its program's record is read from
+  // and which process the program was, since the pane outlives the send and cannot be what closes it.
   if (resident !== null) {
     const running = readRunning(resident.place);
 
@@ -850,9 +850,9 @@ export async function runTurnInPane(options: {
   }
   const native = new NativeExecutions(archive, execution);
   let observed = options.from;
-  // Where this turn's own lines begin in the record. It is read again as the prompt goes in: a program
-  // started again for this turn writes lines of its own on the way up, and an earlier turn's lines —
-  // an upkeep ping that went in just before — are not this turn's either.
+  // Where this send's own lines begin in the record. It is read again as the prompt goes in: a program
+  // started again for this send writes lines of its own on the way up, and an earlier send's lines —
+  // an upkeep ping that went in just before — are not this send's either.
   let from = options.from;
   const recordChildren = async () => {
     const records = lines(path);
@@ -862,9 +862,9 @@ export async function runTurnInPane(options: {
     observed = records.length;
   };
 
-  // A screen is evidence and never words to hand on (`docs/agent-control.md`, 「What a failed turn
-  // may say」). Every screen this turn captures is written to the run's log where it is taken, so a
-  // person has the whole of it to read, and what the turn itself says names the state instead.
+  // A screen is evidence and never words to hand on (`docs/agent-control.md`, 「What a failed send
+  // may say」). Every screen this send captures is written to the run's log where it is taken, so a
+  // person has the whole of it to read, and what the send itself says names the state instead.
   const keptScreen = async (why: string, screen: string): Promise<string> => {
     await options.log?.write({ kind: "note", text: screen === "" ? why : `${why}\n\n${screen}` });
 
@@ -873,44 +873,44 @@ export async function runTurnInPane(options: {
 
   let attemptedPrompt = false;
   let promptedAt = Date.now();
-  // The process the turn's words went into, named by its place as they go in, and whether a wait after rest
-  // ended on its going (`docs/agent-control.md`, 「Telling that a turn's program is gone」).
-  let turnProgram: RunningProgram | null = null;
+  // The process the send's words went into, named by its place as they go in, and whether a wait after rest
+  // ended on its going (`docs/agent-control.md`, 「Telling that a send's program is gone」).
+  let sendProgram: RunningProgram | null = null;
   let lostAfterRest = false;
   // Whether that process is gone: no longer alive, or its place stands another in its stead.
   const programGone = (): boolean => {
-    if (resident === null || turnProgram === null) return false;
+    if (resident === null || sendProgram === null) return false;
 
     const now = readRunning(resident.place);
 
-    if (now !== null && now.pid > 0 && now.pid !== turnProgram.pid) return true;
+    if (now !== null && now.pid > 0 && now.pid !== sendProgram.pid) return true;
 
-    return !placeAlive(resident.place)({ pid: turnProgram.pid, birth: turnProgram.birth } as ProcessIdentity);
+    return !placeAlive(resident.place)({ pid: sendProgram.pid, birth: sendProgram.birth } as ProcessIdentity);
   };
-  const lostProgram = async (): Promise<PaneTurn> => {
-    const why = `program-lost: the program ${turnProgram?.pid ?? "?"} the turn was put into is gone, and its record never closed the turn`;
+  const lostProgram = async (): Promise<PaneSend> => {
+    const why = `program-lost: the program ${sendProgram?.pid ?? "?"} the send was put into is gone, and its record never closed the send`;
 
     return { outcome: "program-lost", screen: await keptScreen(why, await screenOf(pane, where)) };
   };
   let stopAskedAt: number | null = null;
-  // The questions the pane puts to the caller while the turn is watched. Held out here so a turn
+  // The questions the pane puts to the caller while the send is watched. Held out here so a send
   // that ends while one is out withdraws it.
   const questions = new PaneQuestions(pane, where, options.log ?? null, options.confirm, options.redrawMs ?? redrawMs);
-  // How the turn ended, for its execution row. A turn the collector gave up on is cancelled, one
+  // How the send ended, for its execution row. A send the collector gave up on is cancelled, one
   // past its time timed out; every other ending is the CLI's own and it exited.
-  let ending: PaneTurnEnd = "exited";
+  let ending: PaneSendEnd = "exited";
   // Bringing a wedged program back to rest: it is ended, its loop starts it again on the same
   // session with an empty input box — the same reset an unsubmitted prompt makes below — and the
   // place is watched until the program standing is a different one, because until its record says
-  // so a prompt put in would go into the program just ended. A turn with no resident program has
-  // none of this: nothing of it outlives the turn and there is nothing standing to reset
+  // so a prompt put in would go into the program just ended. A send with no resident program has
+  // none of this: nothing of it outlives the send and there is nothing standing to reset
   // (`docs/agent-control.md`, 「When a program will not come to rest」).
   const standAgain = async (why: string): Promise<boolean> => {
     if (resident === null || await cancelled()) return false;
 
     const was = readRunning(resident.place);
 
-    await options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.stand_again, { why }) });
+    await options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.stand_again, { why }) });
     await interruptProgram(resident.place, pane, { endProgram: true }, where);
 
     return programStoodAgain(resident.place, was, { everyMs, stop: cancelled });
@@ -918,51 +918,51 @@ export async function runTurnInPane(options: {
 
   try {
     await saveRow();
-    // One reset and one retry per turn, never a loop. A turn given up here leaves the program as it
+    // One reset and one retry per send, never a loop. A send given up here leaves the program as it
     // stands, and the same wedge meets the next round, and the one after that, until the room has
     // gone quiet with nothing in the record saying why.
     let reset = false;
 
     for (;;) {
       // Ready is the program at its input box: idle when it has just come up, and done once it has
-      // finished a turn, which is how herdr reads a resident program between its turns (measured).
+      // finished a send, which is how herdr reads a resident program between its sends (measured).
       const ready = await settled(pane, {
         check: checkLaunch,
         until: ["idle", "done"],
         everyMs,
         socket: where.socket,
         confirm: goneConfirm,
-        // A resident program started again for this turn reads at rest from the one before it until it
+        // A resident program started again for this send reads at rest from the one before it until it
         // is up, and words put in meanwhile are lost whole.
         drawn: resident === null ? undefined : () => programDrawn(resident.place),
         answer: (screen) => answerOwn(pane, screen, options.trustsFolder === true, where, options.log ?? null),
         answerAgainMs: options.redrawMs,
         // A herdr answering none of the looks is waited out; the silence is written down where it begins.
-        onSilent: () => options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.herdr_silent, { cause: String(silenceCause) }) }),
+        onSilent: () => options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.herdr_silent, { cause: String(silenceCause) }) }),
       });
 
       if (ready.status === "gone") {
         // Gone before it was ever ready, and what it said on the way out is the whole of why.
         ending = "cancelled";
-        return { outcome: "vanished", screen: await keptScreen(turnWords.screens.vanished, ready.screen) };
+        return { outcome: "vanished", screen: await keptScreen(doorWords.screens.vanished, ready.screen) };
       }
 
       if (ready.status !== "idle" && ready.status !== "done") {
         // A question a person must answer (`docs/agent-control.md`, 「blocked before the prompt is an
         // end in itself」); the screen the pane stood at goes to the log, where it is evidence.
         //
-        // A question is left standing for whoever is to answer it, and only a turn that can put one
+        // A question is left standing for whoever is to answer it, and only a send that can put one
         // to somebody has such a question: a chat round is given no way to ask, so a pane blocked in
         // front of one is a question nobody is coming to answer, which is a wedge like any other.
         // Everything that is not a question is a wedge outright. The folder-trust question in a run that
         // trusts its folder is nobody's to answer: the trust is written again and the program stood up
-        // again, which reads it afresh, and where even that leaves it standing the turn names it. A plugin
+        // again, which reads it afresh, and where even that leaves it standing the send names it. A plugin
         // offer its answers did not clear is nobody's either: a wedge like any other.
         const untrusted = options.trustsFolder === true && ready.status === "blocked" && folderTrustKeys(ready.screen) !== null;
         const offered = ready.status === "blocked" && pluginOfferKeys(ready.screen) !== null;
         const asksSomebody = ready.status === "blocked" && options.confirm !== undefined && !untrusted && !offered;
         const screen = await keptScreen(
-          turnWords.screens.not_ready,
+          doorWords.screens.not_ready,
           ready.screen === "" ? await screenOf(pane, where) : ready.screen,
         );
 
@@ -970,7 +970,7 @@ export async function runTurnInPane(options: {
           reset = true;
 
           if (untrusted) await trustHere();
-          if (await standAgain(untrusted ? turnWords.notes.untrusted : turnWords.notes.not_ready)) continue;
+          if (await standAgain(untrusted ? doorWords.notes.untrusted : doorWords.notes.not_ready)) continue;
         }
 
         ending = "cancelled";
@@ -980,7 +980,7 @@ export async function runTurnInPane(options: {
       if (await cancelled()) throw new Error("execution cancelled");
       await checkLaunch();
       attemptedPrompt = true;
-      // A resident program stands across many runs, so the run this turn is — its name, what it is,
+      // A resident program stands across many runs, so the run this send is — its name, what it is,
       // its own variables — goes into the place before the prompt, and the prompt's first line names
       // it where the screen shows it (「Runs and sessions in one pane」). A command of the program's own
       // — the fold word — is the whole of what it is told, since the program reads it as a command only
@@ -988,12 +988,12 @@ export async function runTurnInPane(options: {
       promptedAt = Date.now();
       if (resident !== null) beginPlaceRun(resident.place, options.name, options.title, promptedAt, runVariables(options.env));
       // The program the words go into is the one standing now, a reset before them included.
-      turnProgram = resident === null ? null : programAlive(resident.place);
+      sendProgram = resident === null ? null : programAlive(resident.place);
       from = Math.max(from, lines(path).length);
       if (execution.resident !== undefined && execution.resident !== null) execution.resident.from = from;
       const header = runHeader(options.name, options.title, promptedAt);
       // A round's lead is nothing and it has no head line either: nothing is typed before its lines, each of
-      // which opens with its own tag. Any other turn's lead follows the head line where the program stands,
+      // which opens with its own tag. Any other send's lead follows the head line where the program stands,
       // and is the whole of the typed line where it does not.
       const typed = resident === null ? lead : lead === "" ? "" : `${header} ${lead}`;
       const sent = options.prompt.startsWith("/")
@@ -1001,11 +1001,11 @@ export async function runTurnInPane(options: {
         : await promptWithLead(pane, typed, options.prompt, where);
 
       if (!sent.ok) {
-        // Nothing of the turn went in, and a program that will not take the words stands in a state
+        // Nothing of the send went in, and a program that will not take the words stands in a state
         // it should not be in. It is the same wedge and takes the same one reset — unless the refusal
         // is a question somebody is to be asked, which is left standing like the one above.
         const screen = await keptScreen(
-          fillMarks(turnWords.screens.not_taken, { code: String(sent.error.code), message: sent.error.message }),
+          fillMarks(doorWords.screens.not_taken, { code: String(sent.error.code), message: sent.error.message }),
           await screenOf(pane, where),
         );
 
@@ -1017,10 +1017,10 @@ export async function runTurnInPane(options: {
         if (!reset) {
           reset = true;
 
-          if (await standAgain(turnWords.notes.not_taken)) continue;
+          if (await standAgain(doorWords.notes.not_taken)) continue;
         }
 
-        // Refused twice, the words never became a turn, and nothing asks anybody anything. The lead
+        // Refused twice, the words never became a send, and nothing asks anybody anything. The lead
         // typed before the refusal is still in the box, so a resident program is started again with
         // it empty, as it is for words that stood there unsent.
         if (resident !== null) await interruptProgram(resident.place, pane, { endProgram: true }, where);
@@ -1034,8 +1034,8 @@ export async function runTurnInPane(options: {
     // Accepted is not submitted: pasted words can stand in the input box unsent, and a program at rest
     // with words in its box reads exactly like one that has finished (「The measured, fixed order」).
     // `enter` is pressed again at the submit pace until the words are seen submitted; the box standing
-    // unsent never ends the turn. Stopped meanwhile, the words left in the box would go out in front of
-    // the next turn's prompt, so a resident program is started again on its session with the box empty.
+    // unsent never ends the send. Stopped meanwhile, the words left in the box would go out in front of
+    // the next send's prompt, so a resident program is started again on its session with the box empty.
     const taking = { waitMs: options.submitMs ?? submitMs, everyMs };
     let taken = await promptTaken(pane, path, from, where, taking);
     let pressed = false;
@@ -1044,10 +1044,10 @@ export async function runTurnInPane(options: {
       if (await cancelled()) {
         if (resident !== null) await interruptProgram(resident.place, pane, { endProgram: true }, where);
         ending = "cancelled";
-        return { outcome: "stopped", screen: await keptScreen(turnWords.screens.stopped, await screenOf(pane, where)) };
+        return { outcome: "stopped", screen: await keptScreen(doorWords.screens.stopped, await screenOf(pane, where)) };
       }
 
-      if (!pressed) await options.log?.write({ kind: "note", text: turnWords.notes.enter_pressed });
+      if (!pressed) await options.log?.write({ kind: "note", text: doorWords.notes.enter_pressed });
       pressed = true;
       await sendKeys(pane, ["enter"], where);
       taken = await promptTaken(pane, path, from, where, taking);
@@ -1056,19 +1056,19 @@ export async function runTurnInPane(options: {
     execution.state = "running"; await saveRow();
     let seen = from;
     // A look that saw the program at work while the prompt was being seen submitted is a look of this
-    // turn's.
+    // send's.
     let worked = taken === "working";
-    // The answers typed to a plugin offer while the turn is watched, and when the last went in.
+    // The answers typed to a plugin offer while the send is watched, and when the last went in.
     const offers: { typed: number; at: number | null } = { typed: 0, at: null };
-    // When the caller's overtime policy is next asked about the turn: its clock first, then the moment
-    // each answer names. A turn handed no policy carries no clock.
-    let askAt = options.turnMs === undefined || options.overtime === undefined ? null : Date.now() + options.turnMs;
-    // Where this turn's answer is looked for. It moves when the run is told something more after a
-    // refusal, since whatever it had written before that is not the end of the turn.
+    // When the caller's overtime policy is next asked about the send: its clock first, then the moment
+    // each answer names. A send handed no policy carries no clock.
+    let askAt = options.sendMs === undefined || options.overtime === undefined ? null : Date.now() + options.sendMs;
+    // Where this send's answer is looked for. It moves when the run is told something more after a
+    // refusal, since whatever it had written before that is not the end of the send.
     let answerFrom = from;
-    // A word pushed into the working turn (docs/agent-control.md, 「Words that arrive while a turn is
-    // working」). Herdr's working can trail the turn's real end by a look, and making the push takes
-    // seconds more, so whether the turn still works is read again just before the keys go: off the
+    // A word pushed into the working send (docs/agent-control.md, 「Words that arrive while a send is
+    // working」). Herdr's working can trail the send's real end by a look, and making the push takes
+    // seconds more, so whether the send still works is read again just before the keys go: off the
     // place, whose stop hook closes the run at the end, and off the record. The run is marked as
     // handed the word first, so an end landing between that reading and the keys still finds the
     // word the bot's; a push that does not go in takes the mark back. One that does is waited on
@@ -1079,7 +1079,7 @@ export async function runTurnInPane(options: {
       const run = resident === null ? null : readRun(resident.place);
       const over = (run !== null && (run.person || run.endedAt !== null)) || residentReading(lines(path).slice(from), execution).state !== "working";
       const at = lines(path).length;
-      const said: HerdrAnswer<unknown> = over ? { ok: false, error: { code: turnEndedCode, message: "the turn ended before the words could go in" } } : await promptWithLead(pane, lead, text, where);
+      const said: HerdrAnswer<unknown> = over ? { ok: false, error: { code: sendEndedCode, message: "the send ended before the words could go in" } } : await promptWithLead(pane, lead, text, where);
 
       if (!said.ok) {
         if (resident !== null) handPlaceRun(resident.place, false);
@@ -1093,12 +1093,12 @@ export async function runTurnInPane(options: {
     };
 
     for (;;) {
-      // Stopped from outside while the turn was running. The marker by itself only refuses the
-      // next launch, so a turn already under way would go on for as long as its CLI kept working
+      // Stopped from outside while the send was running. The marker by itself only refuses the
+      // next launch, so a send already under way would go on for as long as its CLI kept working
       // — alive, and unable to take any step that needs a launch. It ends here instead, by its own
       // collector, which closes the pane in the ending below and hands its caller a stop to report.
       if (await cancelled()) {
-        // A resident program is not closed to stop its turn. A job is asked to end the work first —
+        // A resident program is not closed to stop its send. A job is asked to end the work first —
         // commit, report, exit — and is waited on until it comes to rest, however long its ending
         // takes, with nothing cut behind the words; a chat round has no work of its own to wind down and
         // is cut short at once with the surface's interrupt, then waited on until the program writes
@@ -1127,8 +1127,8 @@ export async function runTurnInPane(options: {
             if (standing === null || standing === "idle" || standing === "done") break;
             if (!asksFirst && residentReading(lines(path).slice(from), execution).state !== "working") break;
 
-            // A question the winding down puts is put to whoever answers this turn's questions, as
-            // during the turn.
+            // A question the winding down puts is put to whoever answers this send's questions, as
+            // during the send.
             if (asksFirst && standing !== herdrSilent) await questions.look(standing);
 
             seen = await readOn(seen);
@@ -1139,17 +1139,17 @@ export async function runTurnInPane(options: {
         await readOn(seen);
 
         ending = "cancelled";
-        return { outcome: "stopped", screen: await keptScreen(turnWords.screens.stopped, await screenOf(pane, where)) };
+        return { outcome: "stopped", screen: await keptScreen(doorWords.screens.stopped, await screenOf(pane, where)) };
       }
 
-      // Past its clock the turn's caller is asked about it, and only the caller's cut ends it; a policy
-      // that fails or says nothing leaves the turn going, asked again after the clock's own length.
-      if (askAt !== null && Date.now() >= askAt && options.overtime !== undefined && options.turnMs !== undefined) {
+      // Past its clock the send's caller is asked about it, and only the caller's cut ends it; a policy
+      // that fails or says nothing leaves the send going, asked again after the clock's own length.
+      if (askAt !== null && Date.now() >= askAt && options.overtime !== undefined && options.sendMs !== undefined) {
         seen = await readOn(seen);
         const last = lastActivityOf(lines(path), from);
-        const clockMs = options.turnMs;
+        const clockMs = options.sendMs;
         const answer = await options.overtime({ startedAt: promptedAt, boundMs: clockMs, lastActivityAt: last.at, lastActivity: last.what }).catch(async (error: unknown): Promise<OvertimeAnswer> => {
-          await options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.overrun_unasked, { why: error instanceof Error ? error.message : String(error) }) });
+          await options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.overrun_unasked, { why: error instanceof Error ? error.message : String(error) }) });
 
           return { cut: false, askAgainAt: Date.now() + clockMs };
         });
@@ -1160,16 +1160,16 @@ export async function runTurnInPane(options: {
           if (resident !== null) await interruptProgram(resident.place, pane, options.interrupt ?? escapeInterrupt, where);
 
           ending = "timeout";
-          return { outcome: "overran", screen: await keptScreen(turnWords.screens.overran, await screenOf(pane, where)) };
+          return { outcome: "overran", screen: await keptScreen(doorWords.screens.overran, await screenOf(pane, where)) };
         }
 
         askAt = Math.max(answer.askAgainAt, Date.now() + 1);
       }
 
-      // The program is read before herdr, so a program gone ends the turn while herdr does not answer as
-      // well; a record that closed the turn meanwhile is read as it stands.
+      // The program is read before herdr, so a program gone ends the send while herdr does not answer as
+      // well; a record that closed the send meanwhile is read as it stands.
       if (programGone()) {
-        if (turnClosedSince(lines(path), answerFrom)) break;
+        if (sendClosedSince(lines(path), answerFrom)) break;
 
         await readOn(seen);
 
@@ -1180,12 +1180,12 @@ export async function runTurnInPane(options: {
       const now = await statusOf(pane, where, goneConfirm);
 
       if (now === null) {
-        // Gone mid-turn, as herdr has said look after look, which is somebody closing it rather than
+        // Gone mid-send, as herdr has said look after look, which is somebody closing it rather than
         // anything the run said. What it had written is already in the record and in the log.
         await readOn(seen);
 
         ending = "cancelled";
-        return { outcome: "vanished", screen: "the pane went away while the turn was running" };
+        return { outcome: "vanished", screen: "the pane went away while the send was running" };
       }
 
       // Herdr said nothing either way: the record is read on and herdr asked again, here and on a work
@@ -1194,7 +1194,7 @@ export async function runTurnInPane(options: {
       if (now === herdrSilent) {
         if (silentSince === null) {
           silentSince = Date.now();
-          await options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.herdr_silent, { cause: String(silenceCause) }) });
+          await options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.herdr_silent, { cause: String(silenceCause) }) });
         }
 
         seen = await readOn(seen);
@@ -1206,7 +1206,7 @@ export async function runTurnInPane(options: {
       // saying herdr is silent (`docs/agent-control.md`, 「A silence is written down where it begins
       // and where it ends」).
       if (silentSince !== null) {
-        await options.log?.write({ kind: "note", text: fillMarks(turnWords.notes.herdr_back, { seconds: String(Math.round((Date.now() - silentSince) / 1_000)), state: String(now) }) });
+        await options.log?.write({ kind: "note", text: fillMarks(doorWords.notes.herdr_back, { seconds: String(Math.round((Date.now() - silentSince) / 1_000)), state: String(now) }) });
         silentSince = null;
       }
 
@@ -1219,7 +1219,7 @@ export async function runTurnInPane(options: {
         worked = true;
       }
 
-      // The plugin offer is no question of the turn's: it is declined from the screen ahead of any
+      // The plugin offer is no question of the send's: it is declined from the screen ahead of any
       // question put to a person, and the watching waits for its answer to clear it. One its answers did
       // not clear is left to the questions.
       if (now === "blocked" && offers.typed < screenAnswers) {
@@ -1239,13 +1239,13 @@ export async function runTurnInPane(options: {
       await questions.look(now);
 
       // Words owed after a refusal the screen could not carry go in once the run is back at rest,
-      // and the turn goes on: what it does with them is still this turn's work.
+      // and the send goes on: what it does with them is still this send's work.
       if ((now === "idle" || now === "done") && questions.owed !== null) {
         await checkLaunch();
         // Typed into a program at rest, the words are a prompt of their own, and the run's all the same.
         if (resident !== null) handPlaceRun(resident.place);
-        // A chat's turn is told the refusal as its one line; a job's keeps the words as they were given.
-        const owed = options.line === "chat" ? chatLine(fillMarks(turnWords.chat.refused, { what: questions.owed }), Date.now()) : questions.owed;
+        // A chat's send is told the refusal as its one line; a job's keeps the words as they were given.
+        const owed = options.line === "chat" ? chatLine(fillMarks(doorWords.chat.refused, { what: questions.owed }), Date.now()) : questions.owed;
         const told = await promptWithLead(pane, lead, owed, where);
 
         questions.paid();
@@ -1261,24 +1261,24 @@ export async function runTurnInPane(options: {
       }
 
       // Over when it has come back to rest having done something. Seeing it at work is one way to
-      // know that, and the record is the other: a turn short enough to start and finish between
+      // know that, and the record is the other: a send short enough to start and finish between
       // two looks is never seen working, but it has written its answer, and an answer after the
-      // point this turn began is not something the idle before the prompt can have.
+      // point this send began is not something the idle before the prompt can have.
       if ((now === "idle" || now === "done") && (worked || answeredSince(lines(path), answerFrom))) {
         break;
       }
 
       // Back at rest, never seen at work and with no answer: a prompt the program took and closed with
-      // nothing to say is over once the record closes a turn after it, and a command of the program's own
+      // nothing to say is over once the record closes a send after it, and a command of the program's own
       // once the record has grown past it. Until then it is waited on, since a look can read the program
       // at rest before it has started on the words.
-      if ((now === "idle" || now === "done") && !worked && (options.prompt.startsWith("/") ? lines(path).length > answerFrom : turnClosedSince(lines(path), answerFrom))) {
+      if ((now === "idle" || now === "done") && !worked && (options.prompt.startsWith("/") ? lines(path).length > answerFrom : sendClosedSince(lines(path), answerFrom))) {
         break;
       }
 
       // Only while it is working. A word pushed at an agent that has not started is a word the
-      // turn's own prompt has not reached yet, and one pushed after it has stopped belongs to the
-      // next turn rather than this one.
+      // send's own prompt has not reached yet, and one pushed after it has stopped belongs to the
+      // next send rather than this one.
       if (options.aside !== undefined && now === "working") {
         await options.aside(async (text) => {
           await guardPanePrompt();
@@ -1290,12 +1290,12 @@ export async function runTurnInPane(options: {
       await Bun.sleep(everyMs);
     }
 
-    // At rest is not over. The record says when a turn is: its closing line comes after the last of
-    // the answer's words, and an answer read before it can be missing all of them. The turn is waited on
+    // At rest is not over. The record says when a send is: its closing line comes after the last of
+    // the answer's words, and an answer read before it can be missing all of them. The send is waited on
     // until that line, or the marker of an interruption, is in the record; a command of the program's own
     // writes no such line.
     if (!options.prompt.startsWith("/")) {
-      while (!turnClosedSince(lines(path), answerFrom) && residentReading(lines(path).slice(answerFrom), execution).state !== "interrupted" && !await cancelled()) {
+      while (!sendClosedSince(lines(path), answerFrom) && residentReading(lines(path).slice(answerFrom), execution).state !== "interrupted" && !await cancelled()) {
         // A program gone before the line comes writes nothing more.
         if (programGone()) {
           lostAfterRest = true;
@@ -1309,22 +1309,22 @@ export async function runTurnInPane(options: {
       }
     }
 
-    // A program gone with nothing of an answer written is the turn's ending; one that answered is read as
+    // A program gone with nothing of an answer written is the send's ending; one that answered is read as
     // its record stands.
-    if (lostAfterRest && !answeredSince(lines(path), answerFrom) && !turnClosedSince(lines(path), answerFrom)) {
+    if (lostAfterRest && !answeredSince(lines(path), answerFrom) && !sendClosedSince(lines(path), answerFrom)) {
       await readOn(seen);
 
       ending = "exited";
       return lostProgram();
     }
 
-    // A resident program holds on to what it was handed and takes it as a turn of its own once the
-    // turn it was in has ended, so the round is over only once nothing it was handed is still queued
-    // and every turn it owes has written its end (「Words that arrive while a turn is working」).
-    // A turn that answered nothing owes nothing more, and is read below as the silent turn it is.
-    // The count can expect a turn the program will never write — a notice it kept once of two queued —
+    // A resident program holds on to what it was handed and takes it as a send of its own once the
+    // send it was in has ended, so the round is over only once nothing it was handed is still queued
+    // and every send it owes has written its end (「Words that arrive while a send is working」).
+    // A send that answered nothing owes nothing more, and is read below as the silent send it is.
+    // The count can expect a send the program will never write — a notice it kept once of two queued —
     // so the round is also over where the program reads at rest on two looks in a row, its record
-    // unchanged between them and its last line of the main conversation the line that closes a turn;
+    // unchanged between them and its last line of the main conversation the line that closes a send;
     // the wait ends there and says what the count still expected.
     if (resident !== null && answeredSince(lines(path), from)) {
       let restingAt: number | null = null;
@@ -1343,12 +1343,12 @@ export async function runTurnInPane(options: {
         const resting = (now === "idle" || now === "done") && closesOnEnd(round);
 
         if (resting && restingAt === round.length) {
-          const { queued, owed } = residentTurnsOwed(round);
+          const { queued, owed } = residentSendsOwed(round);
           const ended = round.filter((record) => record.type === "system" && record.subtype === "turn_duration").length;
 
           await options.log?.write({
             kind: "note",
-            text: fillMarks(turnWords.notes.quiet, { queued: String(queued), owed: String(owed), ended: String(ended) }),
+            text: fillMarks(doorWords.notes.quiet, { queued: String(queued), owed: String(owed), ended: String(ended) }),
           });
           break;
         }
@@ -1367,15 +1367,15 @@ export async function runTurnInPane(options: {
     const records = lines(path);
 
     // Back at rest with nothing written: whatever it did, there is no answer here to read, and a
-    // turn counted as answered on that would record a session that does not exist. The screen goes
+    // send counted as answered on that would record a session that does not exist. The screen goes
     // with it, since the likeliest reason is something the CLI is saying there — a transcript it
     // was told not to keep, most of all.
     if (!answeredSince(records, from)) {
-      return { outcome: "silent", screen: await keptScreen(turnWords.screens.silent, await screenOf(pane, where)) };
+      return { outcome: "silent", screen: await keptScreen(doorWords.screens.silent, await screenOf(pane, where)) };
     }
 
     await recordChildren();
-    const read = readTurn(records, from);
+    const read = readSend(records, from);
 
     // The CLI writes its own error into the record in the answer's place, so an answer that is one
     // is not an answer: a usage limit read as a job's report would close the job on it.
@@ -1384,12 +1384,12 @@ export async function runTurnInPane(options: {
     }
 
     if (resident !== null) {
-      // The program stays up, so what the turn cost is its status line's running total after the
-      // turn less the total before it, with the account's windows beside it (「What a resident turn
+      // The program stays up, so what the send cost is its status line's running total after the
+      // send less the total before it, with the account's windows beside it (「What a resident send
       // reads」). A reading that does not come keeps what the record says, with no price.
-      // The turn ended where its Stop hook says, and the reading that follows comes about a second after.
-      const stoppedAt = readHooks(resident.place).findLast((hook) => endsTurn(hook.kind) && hook.at >= promptedAt)?.at ?? Date.now();
-      const around = await statusAfterTurn(resident.place, promptedAt, stoppedAt, {
+      // The send ended where its Stop hook says, and the reading that follows comes about a second after.
+      const stoppedAt = readHooks(resident.place).findLast((hook) => endsSend(hook.kind) && hook.at >= promptedAt)?.at ?? Date.now();
+      const around = await statusAfterSend(resident.place, promptedAt, stoppedAt, {
         standing: () => programAlive(resident.place) !== null,
         pollMs: everyMs,
         sessionId: options.sessionId,
@@ -1400,7 +1400,7 @@ export async function runTurnInPane(options: {
       const wrote = around.login === null ? null : accountOfLogin(await claudeAccounts(archive), around.login);
       const figures = statusFigures(around.before, around.after);
       const spend = figures.money !== null && read.spend.length === 1 ? read.spend.map((row) => ({ ...row, cost: figures.money as number })) : read.spend;
-      // The answer is built out of every turn the round spanned.
+      // The answer is built out of every send the round spanned.
       const round = residentReading(records.slice(from), execution).reply;
       const spanned = round.text;
 
@@ -1435,7 +1435,7 @@ export async function runTurnInPane(options: {
       records: records.length,
     };
   } catch (error) {
-    // A turn thrown out of is not a turn that exited: whatever it was doing was cut off, and the
+    // A send thrown out of is not a send that exited: whatever it was doing was cut off, and the
     // row must not read as a clean ending because the throw happened to arrive first.
     ending = "cancelled";
     throw error;
@@ -1444,7 +1444,7 @@ export async function runTurnInPane(options: {
     questions.withdraw();
 
     if (resident !== null) {
-      // The program and its pane stay for the next turn; the run it was ends here, and the place
+      // The program and its pane stay for the next send; the run it was ends here, and the place
       // says so to the program's status line.
       endPlaceRun(resident.place);
 
@@ -1462,10 +1462,10 @@ export async function runTurnInPane(options: {
     // Close before archive writes: a broken archive must not strand the CLI.
     await closePane(pane, where);
     if (execution.endedAt === null) {
-      // The pane is the CLI, so what herdr says about the pane is what it says about the turn's
+      // The pane is the CLI, so what herdr says about the pane is what it says about the send's
       // process — asked here for its own answer rather than inferred from the close above, since a
       // close herdr refused and a close herdr never heard look the same from this side.
-      const settled = paneTurnEnding(attemptedPrompt, ending, attemptedPrompt ? await paneStanding(pane, where) : "absent");
+      const settled = paneSendEnding(attemptedPrompt, ending, attemptedPrompt ? await paneStanding(pane, where) : "absent");
       execution.state = settled.state;
       // The durable half goes down before the archive's, so a collector killed between the two
       // leaves the reconciler the cause rather than only the absence.
@@ -1478,10 +1478,10 @@ export async function runTurnInPane(options: {
   }
 }
 
-export type PaneTurnEnd = "exited" | "timeout" | "cancelled";
+export type PaneSendEnd = "exited" | "timeout" | "cancelled";
 
 /**
- * What herdr says about a pane when its turn is over. Three answers, not two: the pane is gone,
+ * What herdr says about a pane when its send is over. Three answers, not two: the pane is gone,
  * the pane is still there, or herdr said nothing at all. Only the first is a process gone. The
  * other two both leave the row open, and they are kept apart because they are different facts —
  * one is a run that may still be working, the other is a question nobody answered.
@@ -1489,12 +1489,12 @@ export type PaneTurnEnd = "exited" | "timeout" | "cancelled";
 export type PaneEvidence = "absent" | "present" | "unanswered";
 
 /**
- * What a pane turn's execution row says once its own collector has closed the pane. A turn that
+ * What a pane send's execution row says once its own collector has closed the pane. A send that
  * never got its prompt did not launch; one whose pane herdr answers is gone has ended the way the
  * collector read; one whose pane herdr still holds, and one herdr does not answer about, stay
  * unknown and keep their owner alive.
  */
-export function paneTurnEnding(attemptedPrompt: boolean, ending: PaneTurnEnd, pane: PaneEvidence): { state: PaneTurnEnd | "launch-error" | "unknown"; ended: boolean } {
+export function paneSendEnding(attemptedPrompt: boolean, ending: PaneSendEnd, pane: PaneEvidence): { state: PaneSendEnd | "launch-error" | "unknown"; ended: boolean } {
   if (!attemptedPrompt) return { state: "launch-error", ended: true };
   return pane === "absent" ? { state: ending, ended: true } : { state: "unknown", ended: false };
 }
@@ -1512,18 +1512,18 @@ async function paneStanding(pane: string, where: { socket?: string } = {}): Prom
   }
 }
 
-// The envelope a pane turn keeps beside the supervised path's, under the same executions root.
+// The envelope a pane send keeps beside the supervised path's, under the same executions root.
 //
 // A collector cannot write anything at the moment it is killed, so what a killed collector leaves
 // behind has to have been written before it died. This is that: one file, written when the pane
-// opens with the identity of the collector that owns the row, and written again when the turn ends
+// opens with the identity of the collector that owns the row, and written again when the send ends
 // with how it ended. The reconciler reads both halves — the owner to say whose death left the row
 // standing, the cause to close it with what the collector actually read rather than with a guess
-// drawn from the pane's absence. It carries no exit code, because a pane turn's CLI is the pane's
+// drawn from the pane's absence. It carries no exit code, because a pane send's CLI is the pane's
 // own process and its collector never sees one.
-export interface PaneTurnEnvelope {
+export interface PaneSendEnvelope {
   owner: { pid: number; birth: string | null };
-  cause?: PaneTurnEnd | "launch-error";
+  cause?: PaneSendEnd | "launch-error";
 }
 
 /** The envelope's file, named where it is written so that whatever reads it reads one name. */
@@ -1535,7 +1535,7 @@ function processBirth(pid: number): string | null {
 
 // Written whole or not at all: a reader that catches this half-way through must see the old file
 // or no file, never half a JSON document.
-export function publishEnvelope(id: string, value: PaneTurnEnvelope): void {
+export function publishEnvelope(id: string, value: PaneSendEnvelope): void {
   const directory = join(dataRoot(), "executions", id);
   const path = join(directory, PANE_ENVELOPE);
   try {
@@ -1543,8 +1543,8 @@ export function publishEnvelope(id: string, value: PaneTurnEnvelope): void {
     writeFileSync(`${path}.new`, JSON.stringify(value), { mode: 0o600 });
     renameSync(`${path}.new`, path);
   } catch (error) {
-    // The envelope is evidence for afterwards, never the turn's own path. A machine that cannot
-    // write it still runs the turn; what it loses is the account of an abnormal death.
+    // The envelope is evidence for afterwards, never the send's own path. A machine that cannot
+    // write it still runs the send; what it loses is the account of an abnormal death.
     console.error("pane execution envelope:", error);
   }
 }
@@ -1575,7 +1575,7 @@ async function report(path: string, from: number, log: RunLog | null, onLine?: (
   const records = lines(path);
 
   // What the record gained is handed on line by line in the stream's own shape, which is the shape a
-  // record line has, so whoever draws a run's progress reads a turn in a pane as it reads a stream.
+  // record line has, so whoever draws a run's progress reads a send in a pane as it reads a stream.
   if (onLine !== undefined) {
     for (const record of records.slice(from)) onLine(JSON.stringify(record));
   }
@@ -1596,7 +1596,7 @@ async function report(path: string, from: number, log: RunLog | null, onLine?: (
 // The line states the whole session's running total — a resumed session's line carries every
 // process before it — so what this run spent is its line less the last one written before the run
 // began. A model whose total did not move was not used by this run. A process is one pane and a pane
-// is one turn, so the difference is the turn's. Nothing is returned where no line was written after
+// is one send, so the difference is the send's. Nothing is returned where no line was written after
 // the run began, or where it names no model at all.
 export function spendSince(records: TranscriptRecord[], from: number): ModelSpend[] | null {
   const accounts = records.map((record, at) => ({ record, at })).filter((one) => one.record.type === "cost-state");
@@ -1642,31 +1642,31 @@ async function accountOf(path: string, from: number, standing: () => Promise<boo
   }
 }
 
-function replyOf(turn: ReturnType<typeof readTurn>, sessionId: string, spend: ModelSpend[]): AgentReply {
+function replyOf(send: ReturnType<typeof readSend>, sessionId: string, spend: ModelSpend[]): AgentReply {
   return {
     mode: "claude-code",
-    model: turn.model,
-    effort: turn.effort,
-    text: turn.text,
+    model: send.model,
+    effort: send.effort,
+    text: send.text,
     sessionId,
     // A record states what one request carried, never a share of a window, so the ratio is left
     // to whoever knows the window rather than worked out from a number that is not one.
     contextRatio: null,
-    contextTokens: turn.contextTokens,
+    contextTokens: send.contextTokens,
     // The account's windows are nowhere in a record. Absent is the truthful answer; a zero here
     // would read as a quota that is empty.
     sessionUsage: null,
     windows: [],
     spend,
-    liveTasks: turn.liveTasks,
-    workflows: turn.workflows,
+    liveTasks: send.liveTasks,
+    workflows: send.workflows,
   };
 }
 
 // Whether a program ended for a reset is standing again: its place's record naming a different
 // process from the one just ended. The record is what says so, since a pane whose program is gone
 // can still read as it did a moment before, and a prompt put in then would reach nothing. It is waited
-// for until the place names the new process, and a turn cancelled while it waits stops here.
+// for until the place names the new process, and a send cancelled while it waits stops here.
 async function programStoodAgain(
   place: string,
   was: { pid: number; startedAt: number } | null,
@@ -1683,12 +1683,12 @@ async function programStoodAgain(
 }
 
 // Whether a prompt put into a pane was submitted: the program's record gained a prompt of a person's
-// after the point the turn began, or the pane went to work, within one submit span; `unsent` says the
+// after the point the send began, or the pane went to work, within one submit span; `unsent` says the
 // span passed without either, and is the pace for pressing `enter` again. Any other line is not the
 // prompt — a program resuming its session writes lines of its own as it comes up, and a pane that has
 // only just come up can still read at rest from the program before it. `working` says the pane was seen
-// at work, which the turn's watching counts as its own look. A pane that has gone, or one stopped on a
-// question, counts as taken, so the turn's own watching reads what it is doing and says so.
+// at work, which the send's watching counts as its own look. A pane that has gone, or one stopped on a
+// question, counts as taken, so the send's own watching reads what it is doing and says so.
 async function promptTaken(
   pane: string,
   path: string,
@@ -1717,11 +1717,11 @@ async function promptTaken(
 export const herdrSilent = "herdr-silent";
 
 // How a pane found missing is confirmed gone: looks in a row, each herdr answering without it.
-const goneLooks: number = declaredTurn.gone_looks;
-const goneGapMs: number = declaredTurn.gone_gap_ms;
+const goneLooks: number = declaredRun.gone_looks;
+const goneGapMs: number = declaredRun.gone_gap_ms;
 
 // Why herdr last failed to answer a look, as its call said — a socket it would not take, a connection
-// that closed — so a turn that meets the silence can write down what it was.
+// that closed — so a send that meets the silence can write down what it was.
 let silenceCause = "";
 
 // One look: what the agent in the pane is doing, null where herdr answered that the pane is not
@@ -1802,7 +1802,7 @@ function sendKeys(pane: string, keys: string[], where: { socket?: string }): Pro
 //
 // Nothing else ends the wait: a program that has not drawn itself yet, and a herdr that answers none
 // of the looks, are waited out until the program is at rest, its pane is gone, or `check` throws for a
-// turn cancelled meanwhile. `onSilent` is told where a silence begins.
+// send cancelled meanwhile. `onSilent` is told where a silence begins.
 async function settled(
   pane: string,
   options: {
@@ -1884,13 +1884,13 @@ async function answerOwn(pane: string, screen: string, trustsFolder: boolean, wh
   const sent = (await sendKeys(pane, keys, where)).ok;
 
   if (sent) {
-    await log?.write({ kind: "note", text: trust !== null ? turnWords.notes.trusted_folder : turnWords.notes.declined_offer });
+    await log?.write({ kind: "note", text: trust !== null ? doorWords.notes.trusted_folder : doorWords.notes.declined_offer });
   }
 
   return sent;
 }
 
-// A question put to a turn's caller, and the answer once it has come.
+// A question put to a send's caller, and the answer once it has come.
 interface PendingConfirmation {
   asked: PaneConfirmation;
   stop: AbortController;
@@ -1898,7 +1898,7 @@ interface PendingConfirmation {
 }
 
 // Answering a question in the pane the way the caller decided (`docs/agent-control.md`, 「A
-// confirmation in the middle of a turn」), and the words still owed to the run where the screen could
+// confirmation in the middle of a send」), and the words still owed to the run where the screen could
 // not carry them. The log is told either way, since a question answered by somebody other than the
 // person watching is something whoever reads the run afterwards should find written down.
 async function answerConfirmation(
@@ -1914,7 +1914,7 @@ async function answerConfirmation(
 
   if ("leave" in answer) {
     left.add(confirmationKey(asked));
-    await log?.write({ kind: "note", text: turnWords.confirm.left_to_person });
+    await log?.write({ kind: "note", text: doorWords.confirm.left_to_person });
     return null;
   }
 
@@ -1923,12 +1923,12 @@ async function answerConfirmation(
 
     if (moves === null) {
       left.add(confirmationKey(asked));
-      await log?.write({ kind: "note", text: turnWords.confirm.no_allow });
+      await log?.write({ kind: "note", text: doorWords.confirm.no_allow });
       return null;
     }
 
     await keys([...moves, "enter"]);
-    await log?.write({ kind: "note", text: turnWords.confirm.allowed });
+    await log?.write({ kind: "note", text: doorWords.confirm.allowed });
     return null;
   }
 
@@ -1936,16 +1936,16 @@ async function answerConfirmation(
 
   if (moves !== null && asked.amendable) {
     // The refusal row takes words of its own once `tab` opens it, and those words reach the run in
-    // the refused command's place, inside the same turn. A line break would send them half typed.
+    // the refused command's place, inside the same send. A line break would send them half typed.
     await keys([...moves, "tab"]);
     await herdrCall("pane.send_text", { pane_id: pane, text: answer.reason.replace(/\s*\n\s*/g, " ") }, where);
     await keys(["enter"]);
-    await log?.write({ kind: "note", text: turnWords.confirm.refused_with_reason });
+    await log?.write({ kind: "note", text: doorWords.confirm.refused_with_reason });
     return null;
   }
 
   await keys(moves === null ? ["esc"] : [...moves, "enter"]);
-  await log?.write({ kind: "note", text: moves === null ? turnWords.confirm.closed : turnWords.confirm.refused });
+  await log?.write({ kind: "note", text: moves === null ? doorWords.confirm.closed : doorWords.confirm.refused });
   return answer.reason;
 }
 
@@ -1953,14 +1953,14 @@ async function answerConfirmation(
 // question is left for a person.
 const answerTries = 3;
 
-// The questions a turn's pane puts to its caller while the turn is watched: the one out now, the
+// The questions a send's pane puts to its caller while the send is watched: the one out now, the
 // ones left for a person, the answer each question already had, the one last typed in and not yet
 // seen gone, and the words a refusal still owes the run where the screen could not carry them. A
-// turn given no way to ask leaves every question for a person.
+// send given no way to ask leaves every question for a person.
 class PaneQuestions {
   private asking: PendingConfirmation | null = null;
   private readonly left = new Set<string>();
-  // Every answer given in this turn, by its question: the same question again is answered with it
+  // Every answer given in this send, by its question: the same question again is answered with it
   // and never put to the caller a second time.
   private readonly decided = new Map<string, ConfirmAnswer>();
   private typed: { key: string; at: number; tries: number } | null = null;
@@ -2024,7 +2024,7 @@ class PaneQuestions {
     if (typed.tries >= answerTries) {
       this.left.add(key);
       this.typed = null;
-      await this.log?.write({ kind: "note", text: fillMarks(turnWords.confirm.tries, { tries: String(answerTries) }) });
+      await this.log?.write({ kind: "note", text: fillMarks(doorWords.confirm.tries, { tries: String(answerTries) }) });
       return false;
     }
 
@@ -2035,13 +2035,13 @@ class PaneQuestions {
       return true;
     }
 
-    await this.log?.write({ kind: "note", text: turnWords.confirm.again });
+    await this.log?.write({ kind: "note", text: doorWords.confirm.again });
     await this.answer(screen, asked, answer, typed.tries + 1);
     return false;
   }
 
   private async typedGone(): Promise<void> {
-    await this.log?.write({ kind: "note", text: turnWords.confirm.answered });
+    await this.log?.write({ kind: "note", text: doorWords.confirm.answered });
     this.typed = null;
   }
 
@@ -2064,7 +2064,7 @@ class PaneQuestions {
         if (asked !== null && key === askedKey) {
           await this.answer(screen, asked, asking.answer, 1);
         } else {
-          await this.log?.write({ kind: "note", text: turnWords.confirm.changed });
+          await this.log?.write({ kind: "note", text: doorWords.confirm.changed });
         }
 
         return;
@@ -2077,7 +2077,7 @@ class PaneQuestions {
       const given = this.decided.get(key);
 
       if (given !== undefined) {
-        await this.log?.write({ kind: "note", text: turnWords.confirm.repeated });
+        await this.log?.write({ kind: "note", text: doorWords.confirm.repeated });
         await this.answer(screen, asked, given, 1);
         return;
       }
@@ -2093,7 +2093,7 @@ class PaneQuestions {
     if (this.asking !== null) {
       // The pane stopped asking before the answer came: a person answered it where it stands.
       this.asking.stop.abort();
-      await this.log?.write({ kind: "note", text: turnWords.confirm.closed_early });
+      await this.log?.write({ kind: "note", text: doorWords.confirm.closed_early });
       this.asking = null;
     }
   }
@@ -2109,15 +2109,15 @@ class PaneQuestions {
       kind: "note",
       text:
         asked.kind === "permission"
-          ? fillMarks(turnWords.confirm.stopped_at, { question: asked.text.split("\n").find((row) => row.trim() !== "")?.trim() ?? "" })
-          : fillMarks(turnWords.screens.unknown_window, { screen }),
+          ? fillMarks(doorWords.confirm.stopped_at, { question: asked.text.split("\n").find((row) => row.trim() !== "")?.trim() ?? "" })
+          : fillMarks(doorWords.screens.unknown_window, { screen }),
     });
     confirm(asked, entry.stop.signal).then(
       (answer) => {
         entry.answer = answer;
       },
       async (error: unknown) => {
-        await this.log?.write({ kind: "note", text: fillMarks(turnWords.confirm.unasked, { why: error instanceof Error ? error.message : String(error) }) });
+        await this.log?.write({ kind: "note", text: fillMarks(doorWords.confirm.unasked, { why: error instanceof Error ? error.message : String(error) }) });
         entry.answer = { leave: true };
       },
     );

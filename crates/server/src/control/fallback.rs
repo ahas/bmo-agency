@@ -131,11 +131,11 @@ pub(super) async fn account_balance(windows: &Keeping, account: &Account) -> Res
   ))
 }
 
-/// The supervisor whose turn went out last and what it has used: the provider its road answers on, the login
+/// The supervisor whose send went out last and what it has used: the provider its road answers on, the login
 /// it walks to where the provider holds logins, that slot's two headline windows and its balance.
 pub(super) async fn active_agent_usage(judging: Judging<'_>) -> Result<Value, Refused> {
   let db = judging.db;
-  // The provider the latest turn went out on, else the road of the first supervisor that names one.
+  // The provider the latest send went out on, else the road of the first supervisor that names one.
   let latest = store::one(
     db,
     r#"SELECT COALESCE("last_mode", "provider") AS "provider", "owner_account" FROM "supervisors"
@@ -150,7 +150,7 @@ pub(super) async fn active_agent_usage(judging: Judging<'_>) -> Result<Value, Re
   let latest = latest.map(|row| row.try_get::<String>("", "provider")).transpose()?;
   let name = latest.unwrap_or_else(|| "claude-code".to_owned());
   let provider = named(&name)?;
-  // The login the supervisor's next turn walks to is its owner's.
+  // The login the supervisor's next send walks to is its owner's.
   let account = if provider.holds_logins() {
     walk_for_user(judging, owner, None).await?.into_iter().next()
   } else {

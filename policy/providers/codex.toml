@@ -52,7 +52,7 @@ models = [
 [usage]
 # The subscription's windows, read on a clock where Codex is installed (docs/usage-windows.md, 「The Codex
 # reader」): how often, and for how many passes a reading stands. The newest rollout's reading is taken
-# where a turn wrote it within rollout_fresh_seconds, the newest rollout_days day folders searched for it
+# where a send wrote it within rollout_fresh_seconds, the newest rollout_days day folders searched for it
 # (a thread resumed today still writes into the day it began on); otherwise the app-server is started with
 # app_server_args and asked, and its answer or its closed output waited for. The
 # app-server starts its sandbox host as it boots, which this machine's sandbox setup cannot make a user
@@ -72,18 +72,18 @@ app_server_args = [
 ]
 
 [resident]
-# The keys typed into the pane of its standing program, Claude Code, that cut a working turn short
+# The keys typed into the pane of its standing program, Claude Code, that cut a working send short
 # (docs/agent-control.md, 「Stopping」).
 interrupt = ["escape"]
-# Its surface carries its own turns: put into Claude Code's transcript door and read back out of its record.
-turns = "endpoint"
-# Words put in while a turn works are taken into that turn.
-words_mid_turn = true
-# A conversation grown to its mark is handed over by a turn asking it for its note, which a new session
+# Its surface carries its own sends: put into Claude Code's transcript door and read back out of its record.
+sends = "endpoint"
+# Words put in while a send works are taken into that send.
+words_mid_send = true
+# A conversation grown to its mark is handed over by a send asking it for its note, which a new session
 # opens with.
 handover = "handoff"
-# A conversation's turn is watched for going nowhere and cut at the conversation limits.
-turn_limits = true
+# A conversation's send is watched for going nowhere and cut at the conversation limits.
+send_limits = true
 # No engine of its own holds a slot; every request goes to the member's API.
 waits_for_engine = false
 

@@ -1,4 +1,4 @@
-//! A resident turn's execution row (docs/agent-control.md, 「Completion, cancellation and loss」): the
+//! A resident send's execution row (docs/agent-control.md, 「Completion, cancellation and loss」): the
 //! row it is in the archive's `agent_executions`, the envelope its collector keeps under the executions
 //! root, the cancellation that ends it, and the rows of the child runs its program opens. The row's body
 //! is one shape, field for field, since every reader of the row reads it: the reconciler, the web console
@@ -22,12 +22,12 @@ use crate::{Refusal, now_ms};
 /// The envelope's file, beside the supervised path's under the same executions root.
 pub const ENVELOPE: &str = "collector.json";
 
-/// Who the turn's row says it is: the agent it is for, the work it belongs to, the work key it runs for and
+/// Who the send's row says it is: the agent it is for, the work it belongs to, the work key it runs for and
 /// what it runs on, set by the caller over what the run's name and the command name.
 #[derive(Clone, Debug, Default)]
 pub struct Identity {
-  /// The agent whose program the turn goes into (docs/agent-control.md, 「Identity and launch
-  /// handshake」): a standing seat's own where the caller names none, and none for a pane of the turn's
+  /// The agent whose program the send goes into (docs/agent-control.md, 「Identity and launch
+  /// handshake」): a standing seat's own where the caller names none, and none for a pane of the send's
   /// own.
   pub agent: Option<String>,
   /// The root its executions are counted under and the run it is a child of, where the caller names
@@ -186,7 +186,7 @@ impl Row {
     self.body.get("endedAt").is_some_and(|ended| !ended.is_null())
   }
 
-  /// A pane turn's row begun: its attempt counted under its root and the row written in one
+  /// A pane send's row begun: its attempt counted under its root and the row written in one
   /// transaction.
   pub async fn begin(
     db: &DatabaseConnection,
@@ -228,7 +228,7 @@ impl Row {
     body.insert("startedAt".into(), json!(now_ms()));
     body.insert("endedAt".into(), Value::Null);
     body.insert("exitCode".into(), Value::Null);
-    // The pane is the turn's own process, whatever else the caller said about who it is; written by
+    // The pane is the send's own process, whatever else the caller said about who it is; written by
     // the insert, so a collector killed before its first save still leaves a row that says which
     // evidence ends it.
     body.insert("panePath".into(), json!(true));
@@ -303,10 +303,10 @@ impl Row {
   }
 }
 
-/// The collector's envelope: written when the turn opens with the identity of the collector that owns
+/// The collector's envelope: written when the send opens with the identity of the collector that owns
 /// the row, and again when it ends with how it ended. A collector cannot write anything at the moment it
 /// is killed, so what a killed one leaves behind has to have been written before it died. Written whole
-/// or not at all; a machine that cannot write it still runs the turn.
+/// or not at all; a machine that cannot write it still runs the send.
 pub fn publish_envelope(data_root: &Path, id: &str, cause: Option<&str>) {
   let pid = std::process::id() as i32;
   let mut value = json!({ "owner": { "pid": pid, "birth": process_birth(pid) } });
@@ -325,7 +325,7 @@ pub fn publish_envelope(data_root: &Path, id: &str, cause: Option<&str>) {
   }
 }
 
-/// The rows of the child runs a turn's program opens, out of its own evidence alone: a tool finishing
+/// The rows of the child runs a send's program opens, out of its own evidence alone: a tool finishing
 /// is not evidence that its child finished.
 #[derive(Debug, Default)]
 pub struct Children {
@@ -403,7 +403,7 @@ impl Children {
 }
 
 /// A child's row: its parent's, under an id of its own made of the parent's and the provider's word for
-/// the child, which is opaque data and never a path. A child of a pane turn has no pane of its own to be
+/// the child, which is opaque data and never a path. A child of a pane send has no pane of its own to be
 /// absent from, so the evidence that ends it is its parent's ending and never a pane's.
 pub fn native_child(parent: &Row, native: &str) -> Row {
   let mut body = parent.body.clone();

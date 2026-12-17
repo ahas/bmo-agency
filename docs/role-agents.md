@@ -3,7 +3,7 @@
 A role says what a kind of work is: its prompt, its tools, its skills, its line and how its sessions are kept.
 An agent is one seat of a role: a row that names its role and the one road its runs go out on. This document
 states what an agent holds, how a run comes to an agent, and how the agents are changed. What a role itself
-holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots.md`.
+holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots.md`.
 
 ## What an agent is
 
@@ -129,7 +129,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   among them, has its run go out on the agent's own road.
 - **A research a supervisor asks walks that supervisor's research setting first** (`docs/supervisors.md`, 「The
   road its researches take」); where the setting takes the research agents' own, following is as above.
-- **What a run of such an agent goes out with on each turn** is the asking supervisor's entry on that
+- **What a run of such an agent goes out with on each send** is the asking supervisor's entry on that
   supervisor's provider and the agent's own entry on any other, so a run that fell back to its own road keeps
   that road's model, effort and thinking.
 - **A job of a role whose agents follow their asker** walks the asking supervisor's road first and its agents'
@@ -149,7 +149,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   provider can answer now」 in `docs/cache-fallback.md`): the owner's switch on the provider off; no credential
   for it on this machine; its balance spent; the road's account closed by the account judgement; its program not
   carrying the run's line; or a block standing on the road whose kind is `access` or `limit`
-  (`docs/provider-order.md`, 「A road that fails」). Nothing a run met on its way is one: a turn that ended on an
+  (`docs/provider-order.md`, 「A road that fails」). Nothing a run met on its way is one: a send that ended on an
   error, a request the provider refused, an answer that never came, a block of the kind `outage`, `retry-after` or of none, a
   node not heard from, an engine stopped that starts on demand. A road refused for any of these is waited for as
   it always is, never left for the next.
@@ -165,13 +165,13 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A job whose stage names no agent takes as its fallbacks the roads of every seat of its role it may be let in
   on,** every seat's first road before any seat's second; where its item names a model, it goes out first on the
   first of those roads on that model.
-- **A job that went out on a road stays on it to its end,** turn after turn and through its review; the agent's
+- **A job that went out on a road stays on it to its end,** send after send and through its review; the agent's
   next run asks its list from the top again. A job whose road can no longer answer for a clear reason when its
-  next turn is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,
+  next send is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,
   and its next session opens on the handoff of the one it left (`docs/sessions.md`, 「The handoff a job's session
   leaves」), so it goes on with the work where that session stopped.
 - **A job whose fallback road cannot carry it goes back to the top of the list, never to its end.** Where the road
-  a job moved onto cannot carry its turn — its turn ends on a question nobody is coming to answer, or its road
+  a job moved onto cannot carry its send — its send ends on a question nobody is coming to answer, or its road
   stops answering with no road below it that answers — the job leaves that road and asks the list from the top
   again, the road it left passed over. Where none answers, it waits for its road, held with the road wait and the
   reason, and goes out on the first road that answers once one opens, on the same agent, seat, checkout and item,
@@ -179,7 +179,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A run on a road below the first is never hidden.** A run let in on one logs which road it took and the reason
   each road above it gave. A job that moves onto one says so in a line of its run log and in the handoff note on
   its item, its row names that road's provider, account and model as the road it stands on, and its roads list
-  each road a turn went out on with why it moved (`docs/api.md`, 「assignments and jobs」).
+  each road a send went out on with why it moved (`docs/api.md`, 「assignments and jobs」).
 - **They are added, changed, removed and moved one at a time,** never written whole: `POST
   /role-agents/{name}/roads` adds one at a position, last where none is named; `PATCH
   /role-agents/{name}/roads/{position}` changes one's fields; `DELETE /role-agents/{name}/roads/{position}`
@@ -193,10 +193,10 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 ## What a run reads off its agent
 
-- **A run finds its agent by the slot it holds, or by the seat its start named.** A turn of a role's session
+- **A run finds its agent by the slot it holds, or by the seat its start named.** A send of a role's session
   takes the seat of the slot its session was started on or, the session having been started with no slot, the
   seat that start named or its road was taken from (`docs/api.md`, 「sessions」), whatever folder it works in, so
-  a slot asked with no path still runs as its seat, on its seat's account and node; everything the turn reads off
+  a slot asked with no path still runs as its seat, on its seat's account and node; everything the send reads off
   its agent, below, reads that seat. Any other run takes the seat of the slot request of its role that stands
   active at the folder the run works in — a job's checkout, a worker ask's folder, a place — the newest
   where more than one stands there. A run that names no folder, a translation among them, takes the seat of
@@ -244,7 +244,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   project's seats; where the queue holds none of its role that the run's account may take, the run waits for one
   and never takes a global seat.
 - **A seat of no place takes only the runs that name it.** It asks for nothing and is no launch's candidate; a
-  start, a job or a turn naming it by its key is let in on it. That is what a personal seat, a supervisor's own
+  start, a job or a send naming it by its key is let in on it. That is what a personal seat, a supervisor's own
   coder, and every seat somebody keeps back are.
 - **Where the place comes from.** The store's own default for the column is the global place, so every seat written
   without one — added on the console, by the command or by a tool, or seeded for a role on an install — stands in
@@ -330,30 +330,29 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   launch asks so, and so does every stage that names an agent or a model, the agent its launch took for a model
   as much as one its item names; a job's launch is refused while its agent is busy (「Agency starts no job by
   itself」 below). A stage that names neither asks for a free seat of its role instead, and is let in on the first
-  of them that is free and whose road answers now at its turn's start.
+  of them that is free and whose road answers now at its send's start.
 - **A job that moves to another agent, model or session carries its handoff.** The session it leaves writes
   what is done, found, under way and left, and the next session, a relaunch of its item on another agent
   included, opens on it (`docs/sessions.md`, 「The handoff a job's session leaves」).
-- **A job keeps the agent of its stage from that stage's first turn to its pass.** The seat a stage's first
-  turn is let in on stays the job's through every turn of the stage and every wait between them, and is given
+- **A job keeps the agent of its stage from that stage's first send to its pass.** The seat a stage's first send is let in on stays the job's through every send of the stage and every wait between them, and is given
   back only as the job ends, stopped, failed or done, as its review pauses it (`docs/job-review.md`, 「The
   owner's word」), or as the next stage runs as another role or on another road; a job that asks the role it left
   again goes back to that agent before the requests that waited longer (`docs/role-slots.md`, 「The line」). A stage naming no agent of its
-  own names none on the job either: as its turn begins the job asks the line for a free seat of the stage's role,
+  own names none on the job either: as its send begins the job asks the line for a free seat of the stage's role,
   and the seat it is let in on, with the provider and model it goes out on, is written on the job for that stage.
   The first of the role's seats that is free and whose road answers is given, so a stage is never held to one
   seat while another of its role stands empty. The stage before gives its seat back where the role or the road
-  differs, and the turn opens a fresh session on the handoff, since the road it leaves is not the one it goes on
+  differs, and the send opens a fresh session on the handoff, since the road it leaves is not the one it goes on
   (`docs/sessions.md`, 「The handoff a job's session leaves」). An agent that names no road follows the road of
   the supervisor that ordered the job, which asks the stage (`docs/repositories.md`, 「An agent an item names」).
   The seats are fixed only until the owner moves one: on his word a supervisor's `move_job` (`POST /job-moves`)
   changes the agent or model one stage names, a stage the job has not passed, judged as a launch judges a seat
-  and of the stage's own role, and that stage goes on at it: a stage under way has its turn cut at once and
-  carries on at the new seat from the words the turn went out with (`docs/job-review.md`, 「A stage moved to
+  and of the stage's own role, and that stage goes on at it: a stage under way has its send cut at once and
+  carries on at the new seat from the words the send went out with (`docs/job-review.md`, 「A stage moved to
   another seat」), a stage to come is asked on it when it comes.
 - **Agency starts no job by itself.** A launch naming an agent that is busy, or naming a model whose every
   candidate is busy, is refused at once (`docs/repositories.md`, 「An agent an item names」), never queued to
-  start later, and no turn of work goes out unless a supervisor's launch or review move asks for it now. When
+  start later, and no send of work goes out unless a supervisor's launch or review move asks for it now. When
   the agent, or one of the candidates, comes free its supervisor is told, and the supervisor launches
   (`docs/agent-control.md`, 「An item's change is told to its orderer」).
 - **A run that names no agent is let in on a free seat of its role that is switched on, that its account may
@@ -365,7 +364,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   A run no supervisor asks passes the agents that hold no road over and takes one that follows its asker on that
   agent's own roads.
 - **One rule says which seats take a run that names no agent.** Every run is for one place: an item's launch,
-  its review and each of its turns are for the place the item stands in, and every other run — a session
+  its review and each of its sends are for the place the item stands in, and every other run — a session
   started with no slot, a run that carries no item, a translation — is for the global place. A seat takes such
   a run only where it belongs to the run's own place. So a seat never answers a run of another queue, and a seat
   of no place answers none (「The place a seat belongs to」). The line's ask, a start naming no seat and the candidates an item's
@@ -404,17 +403,17 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 
 ## When an agent is busy
 
-- **An agent carries one job at a time, from its start until it ends:** while its turn is on the model, while it
-  rests on its own background work, while it waits in a shell command or for the machine's turn, and while it
+- **An agent carries one job at a time, from its start until it ends:** while its send is on the model, while it
+  rests on its own background work or on a shell command, and while it
   stands under review. A launch onto an agent that carries one is refused 409 `agent-busy` with a sentence naming
   the rule and what it carries, and the item waits for a free agent, so how many jobs run at once is the number
   of agents switched on.
 - **Two jobs hold no agent:** one whose review is parked — while the owner's question waits past its due time,
-  or with no turn running past the review's park span (`docs/job-review.md`, 「The checks」) — since what it waits
+  or with no send running past the review's park span (`docs/job-review.md`, 「The checks」) — since what it waits
   for may need the agent, and one whose item carries a close that merged its commit (its record entry at
   `waiting-batch`, no close of it
   testing), whose verifying, live checks and rework until its next close starts testing go on beside a new job.
-  Their turns still count against their registration's most runs at once (`docs/own-llm.md`, 「What a
+  Their sends still count against their registration's most runs at once (`docs/own-llm.md`, 「What a
   registration holds」).
 - **One reading answers every place that asks:** the queue's standing and a seat's ask (`docs/agent-control.md`,
   「A free seat asks for the top item of its place」), a job's launch (`docs/repositories.md`, 「An agent an item
@@ -423,29 +422,27 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
 - **A run that holds no lease makes no agent busy.** A run started on its role's configuration with no slot leaves
   the agent free, and any number of them go out on one agent at once (`docs/api.md`, 「sessions」;
   `docs/role-slots.md`, 「The cap」).
-- **A seat carries a session started without a slot while that session stands,** whether or not a turn is going
+- **A seat carries a session started without a slot while that session stands,** whether or not a send is going
   in it, and it shows: the agent reads as carrying, its role counts it as running and `GET /slots` lists it. It
   holds no lease, so it takes nothing off the cap and makes no agent busy.
-- **Which jobs wait is read, never assumed.** A job under review is read by its state. The machine's turn is
-  read every few seconds (`policy/machine-turn.toml`): the runs resting on their own background work, as each
-  round's watch names them, and the runs whose every open call is a shell command, as the turn's watch reads
-  its open calls off the turn's record, a picked-up turn's included. A merged close is read at the same beat
+- **Which jobs wait is read, never assumed.** A job under review is read by its state. The resting mark is
+  read every few seconds (`policy/resting.toml`): the runs resting on their own background work, as each
+  round's watch names them, and the runs whose every open call is a shell command, as the send's watch reads
+  its open calls off the send's record, a picked-up send's included. A merged close is read at the same beat
   off the job service's items whose record of closes stands at `waiting-batch` in any repository, and a reading
-  of them that fails marks no job merged. Each job's mark is kept on its row until the next reading, and every
-  turn of a mark is told in one line of the service's log, naming the job, its item, its run and the part of
+  of them that fails marks no job merged. Each job's mark is kept on its row until the next reading, and every change of a mark is told in one line of the service's log, naming the job, its item, its run and the part of
   the reading that holds it, so the journal alone answers why an agent stood free or busy at a moment. A job
-  no reading names is at work, and a job that is not running is never marked. Every turn of a mark is
+  no reading names is at work, and a job that is not running is never marked. Every change of a mark is
   published as that job's own change (`job.changed`), so a screen follows the wait with no reload of its own.
-- **The same reading keeps what each wait is made of.** Beside which part holds a run, it keeps the commands a
-  turn holds open, each with the moment its call was made and the words its program gave it for what it is,
+- **The same reading keeps what each wait is made of.** Beside which part holds a run, it keeps the commands a send holds open, each with the moment its call was made and the words its program gave it for what it is,
   what the rest's watch last read of each background command's log, and the question a call was seen standing
   on. A read of where an item stands, or of the job itself, is worded from those facts as one kind and its own
   values and never out of a sentence (`docs/api.md`, 「assignments and jobs」, 「item states」). A command younger
-  than `command_wait_seconds` (`policy/machine-turn.toml`) is told as the work going on rather than as a wait,
-  though all the while it holds the seat its turn holds. What a place standing on another machine runs is out
+  than `command_wait_seconds` (`policy/resting.toml`) is told as the work going on rather than as a wait,
+  though all the while it holds the seat its send holds. What a place standing on another machine runs is out
   of this reading, and such a wait is told as holding no facts rather than as holding no wait.
 - **A seat whose job waits is told with that job:** wherever the queue tells the seat, the telling names the job,
-  its item and which part of the machine's turn holds it (`docs/agent-control.md`, 「When an agent is idle with a
+  its item and which part of its rest holds it (`docs/agent-control.md`, 「When an agent is idle with a
   job of its own resting」).
 - **An item carries the record of its closes** (the job service's `docs/api.md`, 「Where its closes stand」): one
   entry per repository its work was closed in, each `repository`, `phase` and `commit`, in the order the change
@@ -455,7 +452,7 @@ holds is `docs/agent-roles.md`; how a run waits for its turn is `docs/role-slots
   batch deployment; an entry reaches `waiting-batch` only through the `open` the review wrote, so the record is
   its own proof that what merged was examined. An entry reading `waiting-batch` marks its job merged, and one
   reading `testing` keeps it unmarked whatever the others read; the close itself, while it runs, is a shell
-  command of the job's turn and is read as one.
+  command of the job's send and is read as one.
 
 ## Changing the agents
 

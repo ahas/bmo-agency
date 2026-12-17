@@ -86,7 +86,7 @@ fn done_word(action: &str) -> &'static str {
   }
 }
 
-// What a call that went through answers: the version in place, the entries reached from the next turn, and what the
+// What a call that went through answers: the version in place, the entries reached from the next send, and what the
 // host and the build said.
 fn said(action: &str, name: &str, body: &Value) -> String {
   let mut text = match (action, body.get("version").and_then(Value::as_str)) {
@@ -105,7 +105,7 @@ fn said(action: &str, name: &str, body: &Value) -> String {
     .collect();
 
   if !entries.is_empty() {
-    text.push_str(&format!(" From the next turn its sessions reach {}.", entries.join(", ")));
+    text.push_str(&format!(" From the next send its sessions reach {}.", entries.join(", ")));
   }
 
   let lines: Vec<&str> = body

@@ -86,7 +86,7 @@ pub trait Above: Send + Sync {
     Box::pin(async { Ok(()) })
   }
 
-  /// Whether it carries a turn of this job now.
+  /// Whether it carries a send of this job now.
   fn carries<'a>(&'a self, _job: i64) -> Asked<'a, bool> {
     Box::pin(async { false })
   }
@@ -119,7 +119,7 @@ impl Above for PipelineApart {
         Err(late) => late.to_string(),
       };
 
-      // A run cut under a turn that still goes is not taken back, while the next pass asks again.
+      // A run cut under a send that still goes is not taken back, while the next pass asks again.
       eprintln!("agency: job {job} is read as carried, the job pipeline not saying: {why}");
       true
     })
@@ -175,7 +175,7 @@ pub async fn apart_ground(data_root: &Path) -> Result<Arc<Ground>, String> {
 pub async fn run(above: Arc<dyn Above>) -> ExitCode {
   match serve(Args::parse(), above).await {
     // Drained: the process ends now, with nothing left of it waited on (docs/sessions.md, 「A restart hands
-    // the session over」); the turns it carried stay kept in flight for the next server.
+    // the session over」); the sends it carried stay kept in flight for the next server.
     Ok(()) => {
       println!("agency: drained");
       std::process::exit(0)
@@ -237,7 +237,7 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
     }
   };
 
-  // What stands above answers its points before any turn is taken up, so no moment of one goes unheard.
+  // What stands above answers its points before any send is taken up, so no moment of one goes unheard.
   above.stand(&ground);
 
   // A stop drains the server rather than ending it where it stands.
@@ -250,22 +250,22 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
   // The gate's kinds read before the routes stand, so an agent's switches list its gates from the
   // gate's own declaration and not from a copy agency would keep.
   crate::gate_kinds::refresh(&ground).await;
-  // Every turn's liveness row the last process left open is closed with what is found of its program now,
+  // Every send's liveness row the last process left open is closed with what is found of its program now,
   // and the same written to the log, before anything that process left is picked up or taken down
-  // (docs/agent-control.md, 「Telling that a turn's program is gone」).
+  // (docs/agent-control.md, 「Telling that a send's program is gone」).
   if let Err(why) = crate::door::liveness::close_left_open(&ground.db).await {
-    eprintln!("agency: the turns' liveness rows the last process left open: {why:?}");
+    eprintln!("agency: the sends' liveness rows the last process left open: {why:?}");
   }
 
-  // A turn the last process left in flight is handed back where its program's record holds its end, and
+  // A send the last process left in flight is handed back where its program's record holds its end, and
   // waited on where the program goes on with it, before anything else reads what that process left.
-  if let Err(why) = crate::turn_pickup::at_start(&ground).await {
-    eprintln!("agency: the turns left in flight: {}", why.detail);
+  if let Err(why) = crate::run_pickup::at_start(&ground).await {
+    eprintln!("agency: the sends left in flight: {}", why.detail);
   }
 
   // A thrown-away session does not outlive the process that started it, so the places such sessions on a
-  // road carrying its own turns left are ended, but for one carrying a turn just picked up, which ends with
-  // that turn.
+  // road carrying its own sends left are ended, but for one carrying a send just picked up, which ends with
+  // that send.
   let ended = crate::apart_places::sweep(&ground).await;
 
   if ended > 0 {
@@ -305,10 +305,10 @@ async fn serve(args: Args, above: Arc<dyn Above>) -> Result<(), String> {
   // What stands above takes up what the last process left of its own before the routes stand.
   above.take_up(&ground, &front).await;
 
-  // A run whose turn ended without closing it is closed as cut; the same pass runs on the executions' clock.
+  // A run whose send ended without closing it is closed as cut; the same pass runs on the executions' clock.
   match crate::run_sweep::pass(&ground, above.as_ref()).await {
     Ok(0) => {}
-    Ok(closed) => println!("agency: {closed} runs left open by turns that had ended closed as cut"),
+    Ok(closed) => println!("agency: {closed} runs left open by sends that had ended closed as cut"),
     Err(why) => eprintln!("agency: the runs left open: {}", why.detail),
   }
 
@@ -541,7 +541,7 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
   let background_watch =
     Arc::new(tokio::sync::Mutex::new(crate::watches::background_work::Watch::default()));
 
-  // Every supervisor's background work after the turn that launched it: told to its room as it ends or is lost,
+  // Every supervisor's background work after the send that launched it: told to its room as it ends or is lost,
   // and held to the call clock while it runs.
   tokio::spawn(async move {
     let period = Duration::from_secs(policy::background_work::BACKGROUND_WORK.look_seconds);
@@ -618,8 +618,8 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
             refusal.detail
           );
         }
-        crate::turn_pickup::reap_dead(&ground).await;
-        crate::turn_keys::prune(&ground.db).await;
+        crate::run_pickup::reap_dead(&ground).await;
+        crate::send_keys::prune(&ground.db).await;
         above.reconciled(&ground).await?;
         crate::run_sweep::pass(&ground, above.as_ref())
           .await

@@ -1,7 +1,7 @@
 //! The supervisors' settings as a caller reads and changes them: what each one's system prompt is made of,
-//! its persona, whether its turns are given their reference, how its answers are generated and the
+//! its persona, whether its sends are given their reference, how its answers are generated and the
 //! registration it is pinned to, a save checked whole before anything is written and overwriting what it
-//! changes. The prompt its next turn sends is composed by the harness-machine crate
+//! changes. The prompt its next send carries is composed by the harness-machine crate
 //! (docs/harness-machine.md, 「A supervisor's system prompt」), its persona read from the prompt folder its
 //! row names.
 
@@ -26,7 +26,7 @@ use super::{Call, Refused, Route, answer};
 use crate::conversational::{Settings as Conversation, Shape, prompt_folder};
 use crate::hooks::Hooks;
 use crate::now_ms;
-use crate::places::follow::RoomTitle;
+use crate::places::RoomTitle;
 use crate::text::{grouped, length};
 use store::{all, one, run};
 
@@ -55,12 +55,12 @@ const BODY_FIELDS: [&str; 10] = [
 #[derive(Clone, Debug)]
 pub struct Settings {
   agent: String,
-  /// Whether the gate's reading of the supervisor's brain reaches its turns (docs/supervisors.md, 「Its
+  /// Whether the gate's reading of the supervisor's brain reaches its sends (docs/supervisors.md, 「Its
   /// settings」).
   pub reference_on: bool,
-  /// Whether the supervisor's brain reaches its turns (docs/supervisors.md, 「Its settings」).
+  /// Whether the supervisor's brain reaches its sends (docs/supervisors.md, 「Its settings」).
   pub brain_on: bool,
-  /// Whether the supervisor's brain is asked again after each step of its turns (docs/supervisors.md, 「Its
+  /// Whether the supervisor's brain is asked again after each step of its sends (docs/supervisors.md, 「Its
   /// settings」).
   pub loop_recall_on: bool,
   /// The capabilities its sessions keep, or none for everything they are given.
@@ -172,7 +172,7 @@ async fn supervisor_row<C: ConnectionTrait>(db: &C, agent: &str) -> Result<Query
   }
 }
 
-// Whether a supervisor's turns are of the pieces shape, the one whose system prompt its settings compose.
+// Whether a supervisor's sends are of the pieces shape, the one whose system prompt its settings compose.
 fn pieces(row: &QueryResult) -> bool {
   Conversation::of(row)
     .is_ok_and(|settings| settings.is_some_and(|settings| settings.shape == Shape::Pieces))
@@ -284,7 +284,7 @@ pub fn roots(call: &Call) -> Roots {
   }
 }
 
-/// The system prompt a supervisor's next turn sends on the provider and model named, or an empty one where it
+/// The system prompt composed for a supervisor's next send on the provider and model named, or an empty one where it
 /// cannot be composed: its persona read out of the prompt folder its row names, never by its name, and its layers
 /// as its account's standing and the delegation chain give them (docs/prompt-layers.md).
 async fn system<C: ConnectionTrait>(
@@ -476,7 +476,7 @@ async fn view(
     "personaFile": roots.persona(prompts.as_deref(), None).unwrap_or_default(),
     "basePrompt": base_prompt,
     "basePrompts": base_prompts,
-    "turnShape": if pieces(&row) { Shape::Pieces.word() } else { Shape::Window.word() },
+    "promptShape": if pieces(&row) { Shape::Pieces.word() } else { Shape::Window.word() },
     "system": text.map(|text| json!({
       "characters": length(&text),
       "hash": format!("{:x}", Sha256::digest(text.as_bytes())),
@@ -678,7 +678,7 @@ pub struct Saved {
 /// A checked save written in one transaction: the pin, the thinking, and the settings, each overwriting the
 /// value it held with the names of those it changed marked as saved, and a reset of every room where it
 /// changed how answers are generated. A pin or a thinking it moves moves the road, as the row's route moves it
-/// (docs/supervisors.md, 「Where a supervisor's turn runs」).
+/// (docs/supervisors.md, 「Where a supervisor's send runs」).
 async fn write(
   db: &DatabaseTransaction,
   row: &QueryResult,
@@ -911,8 +911,8 @@ impl Route for SupervisorSettingsChange {
     written.commit().await?;
 
     // A pin or a thinking moved replaces what the supervisor's sessions held through their handoff, made while
-    // it is quiet, so the next turn stands the road the row names now (docs/supervisors.md, 「Where a
-    // supervisor's turn runs」).
+    // it is quiet, so the next send stands the road the row names now (docs/supervisors.md, 「Where a
+    // supervisor's send runs」).
     if made.road_moved
       && let Some(sessions) = call.sessions()
     {

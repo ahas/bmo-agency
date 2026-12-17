@@ -7,13 +7,13 @@ about a message is not agency's: the judgement records belong to the units that 
 
 - Every agent's own internal log, one line per thing it did, written to agency's store as it happens
   (`packages/agent/runlog.ts`).
-- Whoever reads a run's stream writes it — the bot for a supervisor's turn, the runner of a role's run
-  for that run — so a supervisor's turn and every role's whole stream land in one table under the name
+- Whoever reads a run's stream writes it — the bot for a supervisor's send, the runner of a role's run
+  for that run — so a supervisor's send and every role's whole stream land in one table under the name
   of the supervisor or the role the run is for. A job's lines stand under its agent, the one its item names or its
   launch took for its item's model, the one that did the work (`docs/repositories.md`, 「An agent an item names」), never under the checkout it ran in, and a role's
   log is read with its agents': the lines under the role's name and the lines of every agent of that role, so a
   role's screen shows the job its agent is running.
-- **A line says what kind of place its name is,** in `agent_kind`: `supervisor` for a supervisor's turn,
+- **A line says what kind of place its name is,** in `agent_kind`: `supervisor` for a supervisor's send,
   `checkout` for a job's line under the checkout it was opened in and for a checkout's own line outside a job,
   `role` once a job's line stands under the agent its item names, and none where its writer named none — a
   gate's work key, a thrown-away run's own name, a line written across the boundary, a job's line filed before
@@ -34,11 +34,11 @@ about a message is not agency's: the judgement records belong to the units that 
 - That last part arrives when the Claude Workflow ends rather than as it goes, since nothing of it
   is in the stream before then, and one branch is held to a few hundred lines so a fanned-out job
   cannot crowd out its own log.
-- **A pane program's record is filed as its lines are.** A provider whose turns go through its own
-  pane program (`docs/agent-control.md`, 「What a resident turn reads」) reports what the turn is
+- **A pane program's record is filed as its lines are.** A provider whose sends go through its own
+  pane program (`docs/agent-control.md`, 「What a resident send reads」) reports what the send is
   doing in the record it writes: a `progress` line carries the phase, the tool being called and how
-  full the session stands, and the `answer` line carries the turn's usage beside its words. Each is
-  filed as the line it is, so a room reading the run as it goes sees the turn's progress and its
+  full the session stands, and the `answer` line carries the send's usage beside its words. Each is
+  filed as the line it is, so a room reading the run as it goes sees the send's progress and its
   spend without waiting for the end.
   - **Its tool calls are filed as a stream's are.** A `progress` line saying a call began is filed
     beside itself as a `tool` line under the tool's name, its text the summary of the call's arguments
@@ -53,12 +53,12 @@ about a message is not agency's: the judgement records belong to the units that 
     first line opens it, a later one of the same id that is not a settling changes nothing, and its
     settling answers it, whatever else is open; the two lines share the id as their reference. A record
     that names no call by an id is matched first in, first out: each settling answers the oldest call
-    still open, the two sharing a reference made of the turn's id and the call's place in the turn, and
+    still open, the two sharing a reference made of the send's id and the call's place in the send, and
     a call reported as asked and then as under way is one call.
 - **A pane program's error stream is filed too.** Where the program's command keeps its error stream in
-  its place, as the terminal client's does (`docs/agent-control.md`, 「What a resident turn reads」),
-  the lines the file gained since the last look are written into the run log of the turn that just
-  ended, each a note, at most the number `policy/resident-turn.toml` names a turn; and where a chat
+  its place, as the terminal client's does (`docs/agent-control.md`, 「What a resident send reads」),
+  the lines the file gained since the last look are written into the run log of the send that just
+  ended, each a note, at most the number `policy/resident-run.toml` names a send; and where a chat
   session's server did not attach, one note naming the server and why.
 - A line is committed the moment it arrives, so a run killed from outside leaves everything up to
   the kill, and the ids run forward, so a finished run is scrolled back rather than only tailed.
@@ -68,8 +68,8 @@ about a message is not agency's: the judgement records belong to the units that 
   `metadata`, the JSON object itself or null where none was kept; a pane program's shell call carries
   Claude Code's `toolUseResult.bashEditDiff` there (`docs/api.md`, 「log-lines」).
 - **Every line read off an assistant message keeps the request it answers,** whoever's line it is: a
-  supervisor's turn and a role's run keep `request` alone of what their writer filed beside a line, so a room
-  reading a turn as it goes counts what each request spent without waiting for the turn's end, and the rest of
+  supervisor's send and a role's run keep `request` alone of what their writer filed beside a line, so a room
+  reading a send as it goes counts what each request spent without waiting for the send's end, and the rest of
   a writer's metadata stays a job's.
 - It is bounded three ways — a per-line cut, the last few thousand lines per supervisor or role, and
   an age —
@@ -87,32 +87,32 @@ about a message is not agency's: the judgement records belong to the units that 
 - The console reads the log through agency's run-log route, by supervisor or role and from an id onward
   (`docs/api.md`, 「log-lines」), so a finished run is scrolled back page by page.
 - **A job's lines are numbered in order within the job,** whichever of its writers files them, in the server or
-  in agency's TypeScript programs: the turn's own log, the lines of a word said to the job, a note in the bot's
+  in agency's TypeScript programs: the send's own log, the lines of a word said to the job, a note in the bot's
   own words. Each line's number is read and the
   line filed under a lock of the job's own, so two writers of one job never take the same number and no line is
-  lost to a word said into the job while its turn writes.
+  lost to a word said into the job while its send writes.
 - **A job's line carries the stage of the item's work order it was written under,** in `stage`: the number the
-  ledger keeps on that turn's run (「The run ledger」), read once by the line's writer before its first line, so a
+  ledger keeps on that send's run (「The run ledger」), read once by the line's writer before its first line, so a
   stage sent back and run again keeps its own lines apart from those of the stages between. A line that is no
   job's, or whose job stood at no stage, has none. The log-lines route reads one stage of a job by it
   (`docs/api.md`, 「log-lines」).
-- **A job's lines are read by the job,** across every run its turns were logged under: its last line,
+- **A job's lines are read by the job,** across every run its sends were logged under: its last line,
   and its top-level tool calls and their results with how many model requests it made and how often
   its context was compacted, which is what the job unit's figures and its watch on a running job are
   made of.
 - **A note in the bot's own words** is written into a run's log across the boundary by whoever carries
-  the run, such as the job unit telling which road a turn went out on or why the run ended. It stands
+  the run, such as the job unit telling which road a send went out on or why the run ended. It stands
   beside the run's own lines, under the run's supervisor or role, room and job, and is kept whole.
 - **A job never stands running with an empty log.** Whatever its run waits on before its program
   starts, it says in one note of its log as the wait starts and in another as it goes out: a road to
-  open, a slot of its role or the agent its item names, another turn in the standing program it goes into,
+  open, a slot of its role or the agent its item names, another send in the standing program it goes into,
   and the renewal of its login by another run (`docs/cache-fallback.md`, 「A login that is about to end」),
   as well as its own renewal of that login.
-- **A job's log names every Claude account its turn was passed over on,** refusing it or with a window full, in a
-  note written as the walk passes it over: the account, its own words, and the account the turn goes out on
+- **A job's log names every Claude account its send was passed over on,** refusing it or with a window full, in a
+  note written as the walk passes it over: the account, its own words, and the account the send goes out on
   next, or that none is left
   (`docs/cache-fallback.md`, 「The Claude Code provider's accounts」).
-- **A room forgotten takes its lines with it,** but a job's: a job's turns are logged under its room
+- **A room forgotten takes its lines with it,** but a job's: a job's sends are logged under its room
   and belong to the job, which outlives the room (`docs/api.md`, 「sessions」, forgetting a room).
 - **A room moved to another number leaves its lines under the old one** (`docs/api.md`, 「repositories,
   prefix-checks and room-holdings」, a room moved): a room's log runs to millions of lines and no index finds them by
@@ -123,7 +123,7 @@ about a message is not agency's: the judgement records belong to the units that 
 ## The run ledger
 
 - **A run of the ledger is one row of `runs`:** its supervisor or role, its `work_unit` — the name its log
-  lines are written under, a job's run name or a turn's unit, which names work and is no organisation's unit —,
+  lines are written under, a job's run name or a send's unit, which names work and is no organisation's unit —,
   its title where its opener names one, its room, its depth, when it started and finished in epoch
   milliseconds, its outcome, the tokens its context carried as it ended, how many tool calls its log lines
   held under its unit within its own span as it closed, every `tool` line under that name written between the
@@ -131,10 +131,9 @@ about a message is not agency's: the judgement records belong to the units that 
   a closed run standing at nought while `tool` lines of its unit stand within its span was counted under its
   agent's name alone, which a job's lines never stand under, and the store's migration counts it again by its
   span, so a real nought alone stays nought;
-  the stage of the item's work order its turn works where the run is a job's turn, and whether it
-  is the run of a turn agency carries. A run keeps the first closing it was given (`docs/api.md`, 「runs」).
-- **A run says what kind of place its agent is,** in `agent_kind`, as a log line does: `supervisor` for a chat
-  turn into a room, `checkout` for a job's run, `role` for a translation, none for a run opened across the
+  the stage of the item's work order its send works where the run is a job's send, and whether it
+  is the run of a send agency carries. A run keeps the first closing it was given (`docs/api.md`, 「runs」).
+- **A run says what kind of place its agent is,** in `agent_kind`, as a log line does: `supervisor` for a chat send into a room, `checkout` for a job's run, `role` for a translation, none for a run opened across the
   boundary or a role session's. What reads a supervisor's runs — its rooms, the room's own supervisor, the
   owners a usage figure is put under — leaves every `checkout` run of its name out.
 - **A run stands under its agent's owners:** the account the supervisor's row is filed under, or the account or
@@ -142,10 +141,10 @@ about a message is not agency's: the judgement records belong to the units that 
   a run of the platform's own agents nor for a checkout's, whatever name it shares. The reads of the ledger narrow by these (`docs/api.md`, 「Who a caller
   acts for」); a run opened before the columns stood names neither and stands with the platform's.
 - **A run's cost and its source are kept beside its tokens:** what it cost in millionths of a US dollar, summed
-  over the models that answered — a Claude Code turn's the status line's `total_cost_usd` the turn added, a
+  over the models that answered — a Claude Code send's the status line's `total_cost_usd` the send added, a
   gateway road's the sum of the gateway's request records of the run's program while the run went — or none where its road reported none;
   and the supply source it went out on, `personal`, `organisation`, or `platform`
-  (`docs/supply.md`, 「The ledger」). A job keeps the sum over its turns and the source its last turn took.
+  (`docs/supply.md`, 「The ledger」). A job keeps the sum over its sends and the source its last send took.
 - **The job unit's runs** are opened and closed by the job unit across the boundary.
 - **A translation through the gateway is a run of the translator role,** opened by agency as the request goes
   out and closed as it is answered or fails: its unit is the name its log lines are written under, it names
@@ -153,67 +152,65 @@ about a message is not agency's: the judgement records belong to the units that 
   counts. Its log lines are its start, naming the registration it went out on; one note, naming the purpose,
   the target language and how many characters went in and came back; and its end, with why it failed where
   it did. They hold none of the text translated.
-- **A chat turn's run is opened by agency** as a turn into a room's or a supervisor's session starts, the
-  turn naming its room and carrying no work parts: its unit is the name the turn's log lines are written
-  under, its room the room the turn answers, its round the round the turn's context names, and its message
-  the latest message the turn answers. It is closed as the turn ends — by the server that picks the turn
+- **A chat send's run is opened by agency** as a send into a room's or a supervisor's session starts, the send naming its room and carrying no work parts: its unit is the name the send's log lines are written
+  under, its room the room the send answers, its round the round the send's context names, and its message
+  the latest message the send answers. It is closed as the send ends — by the server that picks the send
   up where agency restarted while it went (`docs/sessions.md`, 「A restart hands the session over」),
-  which also files the lines of the program's record the log does not yet hold — with how the turn ended,
-  the tokens its context carried and what the turn spent: its input, output, cache-read and cache-write
+  which also files the lines of the program's record the log does not yet hold — with how the send ended,
+  the tokens its context carried and what the send spent: its input, output, cache-read and cache-write
   tokens, each summed over the models that answered it and none where no model reported that kind, and none
   at all where its road reported no figures. A kind a road does not report is kept as none, never as 0.
-- **A job's turn is a run opened by agency's job runner** (`docs/api.md`, 「assignments and jobs」) as the
-  turn goes out: its role the job's role, its unit the job's run name, the one its log lines are written
-  under, its room the job's, and its `stage`, the stage of the item's work order the turn works as the job's
+- **A job's send is a run opened by agency's job runner** (`docs/api.md`, 「assignments and jobs」) as the send goes out: its role the job's role, its unit the job's run name, the one its log lines are written
+  under, its room the job's, and its `stage`, the stage of the item's work order the send works as the job's
   row stands at it, counted from 1 (the same number the item's review writes its entries under,
   `docs/job-review.md`, 「The record」). The rework a rejection asks for, the answer to a question, the
-  correction's work and the close's turn keep the stage the row stands at; the final report's turn, which
+  correction's work and the close's send keep the stage the row stands at; the final report's send, which
   the review runs past every stage, keeps the plan's last one, or its one where the item holds no plan of
   steps; a run opened before the stage stood kept names none, and no other kind of run names one. It is
-  closed as the turn ends, with how it ended, the tokens its context
-  carried and what it spent, as a chat turn's is, and the job keeps the run and the same four figures.
-- **A role session's turn is a run opened by agency** as the turn goes out, wherever the turn is no job's
-  and no gate's: a worker ask and any other turn a caller sends into a role's session. Its role
-  is the session's agent; its unit the name its log lines are written under, the turn's unit where it names
-  one and its run name otherwise; its title the turn's title; its room the room the turn names, none where it
-  names none; and its round the round the turn's context names. It is closed as the turn ends, with how it
-  ended, the tokens its context carried and what it spent, as a chat turn's is, and by the server that picks
-  the turn up where agency restarted while it went.
-- **A job's report ends with the words said into its turn while it ran,** read off its run's log lines named
-  `word`, each with what became of it (`docs/agent-control.md`, 「Words that arrive while a turn is
+  closed as the send ends, with how it ended, the tokens its context
+  carried and what it spent, as a chat send's is, and the job keeps the run and the same four figures.
+- **A role session's send is a run opened by agency** as the send goes out, wherever the send is no job's
+  and no gate's: a worker ask and any other send a caller sends into a role's session. Its role
+  is the session's agent; its unit the name its log lines are written under, the send's unit where it names
+  one and its run name otherwise; its title the send's title; its room the room the send names, none where it
+  names none; and its round the round the send's context names. It is closed as the send ends, with how it
+  ended, the tokens its context carried and what it spent, as a chat send's is, and by the server that picks
+  the send up where agency restarted while it went.
+- **A job's report ends with the words said into its send while it ran,** read off its run's log lines named
+  `word`, each with what became of it (`docs/agent-control.md`, 「Words that arrive while a send is
   working」), so what a job was told mid-run stands beside what it came to.
-- **A run whose turn has ended without closing it is closed as `cut`.** A turn can end with nothing left to
-  close its run: a job ended or stopped from outside while its turn went, its turn then lost to agency's
-  restart, or a turn agency carries whose process went away before a server picked turns up again. A pass at
+- **A run whose send has ended without closing it is closed as `cut`.** A send can end with nothing left to
+  close its run: a job ended or stopped from outside while its send went, its send then lost to agency's
+  restart, or a send agency carries whose process went away before a server picked sends up again. A pass at
   agency's start and on the executions' clock closes every such run, writing in its log the line that says
-  why: a job's run whose job has ended, no turn of it carried by this process nor kept in flight; and the run
-  of a turn agency carries, a chat turn's or a role session's, begun more than two minutes ago and carried by
-  no turn kept in flight, which every turn going is; and a translation's run begun more than two minutes ago that
+  why: a job's run whose job has ended, no send of it carried by this process nor kept in flight; and the run
+  of a send agency carries, a chat send's or a role session's, begun more than two minutes ago and carried by
+  no send kept in flight, which every send going is; and a translation's run begun more than two minutes ago that
   no translation of this process still goes under, its request having been let go or its process gone. Any other
   run is left as it stands.
-- **Every turn of a round is a run of its own:** the round's own turn and each question, item and
-  check of the receiver's draft process go out as turns naming the same round, so each opens its run
+- **Every send of a round is a run of its own:** the round's own send and each question, item and
+  check of the receiver's draft process go out as sends naming the same round, so each opens its run
   under that round and keeps its own spend. A round's usage is the sum of its runs', and how it divides
   among the questions is read run by run.
 - **The message its answer went out as** is attached by the receiver once it files the answer, which
-  replaces the message the turn answered; an attach leaves the closing as it stands.
+  replaces the message the send answered; an attach leaves the closing as it stands.
 - **What reads it:** the console's chip line under a message finds the round's runs by the round and
-  reads each run's log lines by the run's id: what the turn spent, the tools it called and what it wrote.
-  The usage records group the chat turns' spend by round (`docs/api.md`, 「accounts, rest and usage」),
+  reads each run's log lines by the run's id: what the send spent, the tools it called and what it wrote.
+  The usage records group the chat sends' spend by round (`docs/api.md`, 「accounts, rest and usage」),
   beside the jobs' grouping by model, role, repository, holder and room.
 
-## The roads a turn walked
+## The roads a send walked
 
-- **Each turn the session contract carries on a supervisor's line walked one road:** the
+- **Each send the session contract carries on a supervisor's line walked one road:** the
   provider and model it went out on, how it ended, how long it held the run and what it spent. The road
   records are the gate unit's table, so agency writes none of them: it publishes each road as
-  `road-walked` as the turn ends (`docs/api.md`, 「Events」), and the unit that keeps the road records
+  `road-walked` as the send ends (`docs/api.md`, 「Events」), and the unit that keeps the road records
   writes the line.
-- **What a road carries:** its stage, `chat`, the stage a conversational turn's run is written down at
-  (`policy/supervisor-runner.toml`), the room, the run, the provider and the model, its outcome, `answered`
-  or `error`, how long it held the run in milliseconds, its tokens summed over the models that answered,
-  none where the road reported none, and how full the session's context window stood once it ended.
-- **A turn a reset overtook walked no road,** and none is published for it.
+- **What a road carries:** its stage, `chat`, the stage a conversational send's run is written down at,
+  the room, the run, the provider and the model, its outcome, `answered` or `error`, how long it held
+  the run in milliseconds, its tokens summed over the models that answered, none where the road reported
+  none, and how full the session's context window stood once it ended.
+- **A send a reset overtook walked no road,** and none is published for it.
 
 ## What a failed run leaves behind
 

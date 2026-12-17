@@ -26,7 +26,7 @@ export function runLineDeclarations(): readonly RunLineDeclaration[] {
   return composed();
 }
 
-// Whether a line's turns follow one another on one session. A line the deployment never declared
+// Whether a line's sends follow one another on one session. A line the deployment never declared
 // keeps none.
 export function lineKeepsSession(line: string): boolean {
   return runLineDeclarations().some((one) => one.name === line && one.keepsSession);
@@ -60,12 +60,12 @@ function declared(line: string): RunLineDeclaration | undefined {
 }
 
 // Whether a line's standing program hands a person's typed line the composition the deployment's
-// own turns carry. A line the deployment never declared hands it none.
+// own sends carry. A line the deployment never declared hands it none.
 export function lineComposesTypedLines(line: string): boolean {
   return runLineDeclarations().some((one) => one.name === line && one.composesTypedLines === true);
 }
 
-// Whether a line's place holds a bot's turn's end on its background work, a tool call written as text or a
+// Whether a line's place holds a bot's send's end on its background work, a tool call written as text or a
 // banned word. A line the deployment never declared holds none.
 export function lineHoldsStops(line: string): boolean {
   return runLineDeclarations().some((one) => one.name === line && one.holdsStops === true);

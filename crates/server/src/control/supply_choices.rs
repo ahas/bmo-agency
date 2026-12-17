@@ -1,4 +1,4 @@
-//! The supply a job's turn was chosen, told by a keeper outside this server's process (docs/api.md, 「supply
+//! The supply a job's send was chosen, told by a keeper outside this server's process (docs/api.md, 「supply
 //! choices」): the launch reads it from this server's memory.
 
 use axum::http::{Method, StatusCode};

@@ -1,9 +1,9 @@
 //! A room with a program of its own (docs/supervisors.md, 「A room with a program of its own」): its session id
 //! names the room apart from the supervisor's main sessions, its place is keyed apart from the main one and
 //! holds a lock of its own, and a room that moves between the two marks its session row and stands where it
-//! moved to. Its turns reach the room's own place on every road: the settings, the status line and the hooks
+//! moved to. Its sends reach the room's own place on every road: the settings, the status line and the hooks
 //! name that place, so the door sees the program drawn and takes its prompt, and a replacement the lane owes
-//! is settled before a waiting turn goes out, so the turn stands the road the row names now.
+//! is settled before a waiting send goes out, so the send stands the road the row names now.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -25,14 +25,14 @@ use agency_server::lines::place::{Place, Program};
 use agency_server::now_ms;
 use agency_server::places::locks::{agent_lock_path, try_hold};
 use agency_server::places::{Ground, Places};
-use agency_server::supervisor_turn::own_rooms::{
+use agency_server::supervisor_run::own_rooms::{
   Lane, held_rooms, mark, moved_to, place_key, place_named, places_of, room_place, supervisor_of,
 };
-use agency_server::supervisor_turn::replacement;
-use agency_server::supervisor_turn::sessions::open_generation;
+use agency_server::supervisor_run::replacement;
+use agency_server::supervisor_run::sessions::open_generation;
 use agent_host::identity::ProcessIdentity;
 use agent_host::place::ResidentCommand;
-use agent_session::{Outcome, RoomBlock, Scope, SessionId, Sessions, Turn, TurnContext};
+use agent_session::{Outcome, RoomBlock, Scope, Send, SendContext, SessionId, Sessions};
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 
@@ -83,8 +83,8 @@ fn a_rooms_own_place_names_its_supervisor_and_room_and_no_other_name_reads_as_on
   }
 }
 
-// Two programs of one supervisor stand at once: the room's own place keeps a lock of its own, so a turn holding
-// the main program's lock never holds a turn of that room, and the supervisor's places are listed from disk.
+// Two programs of one supervisor stand at once: the room's own place keeps a lock of its own, so a send holding
+// the main program's lock never holds a send of that room, and the supervisor's places are listed from disk.
 #[test]
 fn a_rooms_own_program_takes_a_lock_the_main_program_does_not_hold() {
   let data = tempfile::tempdir().unwrap();
@@ -111,7 +111,7 @@ async fn a_room_that_comes_to_keep_a_program_of_its_own_is_marked_and_stands_in_
   let ground = ground(&scratch, data.path());
   let db = scratch.db();
 
-  // A room with no session yet stands where its turn says and marks nothing.
+  // A room with no session yet stands where its send says and marks nothing.
   assert_eq!(moved_to(&ground, "supervisor-a", 7, true).await, place_key("supervisor-a", "7"));
   assert_eq!(room_place(db, "supervisor-a", 7).await.unwrap(), "supervisor-a");
 
@@ -161,10 +161,10 @@ async fn a_rooms_own_lane_keeps_its_session_and_its_road_apart_from_another_room
 
 // --- The room's own program through a road move and an owed replacement.
 //
-// The door reads a room's own place for its turn: the program is drawn by the status line its settings name,
-// its turn ends by the stop hook they name, and its words go in once it is drawn. So the settings, the status
-// line and the hooks must name the room's own place, not the supervisor's main one (where another room's turn
-// would show and this room's program would read as never drawn, leaving its prompt unsubmitted); and a turn
+// The door reads a room's own place for its send: the program is drawn by the status line its settings name,
+// its send ends by the stop hook they name, and its words go in once it is drawn. So the settings, the status
+// line and the hooks must name the room's own place, not the supervisor's main one (where another room's send
+// would show and this room's program would read as never drawn, leaving its prompt unsubmitted); and a send
 // that finds its lane owing a replacement must settle it before going out, so it stands the road the row
 // names now rather than resuming the session that just went (docs/sessions.md, 「Session replacement」).
 
@@ -449,7 +449,7 @@ impl OwnProgram {
   }
 }
 
-// The program as the door's place sees it before any turn stood it: the old road's, resuming the session the
+// The program as the door's place sees it before any send stood it: the old road's, resuming the session the
 // lane still held.
 fn old_program(home: &Path) -> Program {
   let command = |resume: bool| ResidentCommand {
@@ -475,26 +475,26 @@ fn old_program(home: &Path) -> Program {
   }
 }
 
-fn turn(prompt: &str) -> Turn {
-  Turn {
+fn send(prompt: &str) -> Send {
+  Send {
     session: SessionId(format!("{AGENT}@own-{CHAT}")),
     prompt: prompt.into(),
-    context: TurnContext {
+    context: SendContext {
       room: Some(RoomBlock {
         chat_id: CHAT,
         text: "the room's block".into(),
         mark: "[a]".into(),
       }),
-      ..TurnContext::default()
+      ..SendContext::default()
     },
   }
 }
 
-// After its supervisor's road moved, the room's first turn stands a fresh program in the room's own place:
+// After its supervisor's road moved, the room's first send stands a fresh program in the room's own place:
 // the settings, the status line and the hooks name that place, so the door sees the program drawn, puts the
 // prompt in and reads the answer — never leaving the words unsubmitted on a place the door does not read.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_rooms_first_turn_after_a_road_move_stands_its_program_in_its_own_place() {
+async fn a_rooms_first_send_after_a_road_move_stands_its_program_in_its_own_place() {
   let stand = stand(None).await;
   let lane = Lane::Own {
     agent: AGENT,
@@ -526,9 +526,9 @@ async fn a_rooms_first_turn_after_a_road_move_stands_its_program_in_its_own_plac
     .run(),
   );
 
-  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send_turn(turn("hello")))
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
     .await
-    .expect("the turn ends")
+    .expect("the send ends")
     .unwrap();
 
   assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
@@ -555,12 +555,12 @@ async fn a_rooms_first_turn_after_a_road_move_stands_its_program_in_its_own_plac
   assert!(!main.path.join("hooks.jsonl").exists(), "no hook of the room reached the main place");
 }
 
-// A turn that finds its lane owing a replacement — its road moved while the turn was still to come — settles
-// it before going out: the handoff is asked, the old session let go and its program taken down, and the turn
+// A send that finds its lane owing a replacement — its road moved while the send was still to come — settles
+// it before going out: the handoff is asked, the old session let go and its program taken down, and the send
 // stands the road the row names now on a session of its own rather than resuming the one that just went, so
 // what the receiver queued behind it is consumed rather than sent back pending.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_on_a_lane_owing_its_replacement_settles_it_before_going_out() {
+async fn a_send_on_a_lane_owing_its_replacement_settles_it_before_going_out() {
   let (heard, port) = receiver().await;
   let stand = stand(Some(port)).await;
   let lane = Lane::Own {
@@ -580,8 +580,8 @@ async fn a_turn_on_a_lane_owing_its_replacement_settles_it_before_going_out() {
     .await
     .unwrap();
 
-  // The old session's record stands where its program kept it, so a turn that resumed it would find a session
-  // to resume: only the replacement going first keeps the turn off the road that moved.
+  // The old session's record stands where its program kept it, so a send that resumed it would find a session
+  // to resume: only the replacement going first keeps the send off the road that moved.
   let folder = harness_machine::supervisor_prompt::folder(
     &harness_machine::supervisor_prompt::Roots {
       assets: stand.ground.code_root(),
@@ -604,33 +604,33 @@ async fn a_turn_on_a_lane_owing_its_replacement_settles_it_before_going_out() {
     .run(),
   );
 
-  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send_turn(turn("hello")))
+  let ended = tokio::time::timeout(Duration::from_secs(90), stand.sessions.send(send("hello")))
     .await
-    .expect("the turn ends")
+    .expect("the send ends")
     .unwrap();
 
   assert_eq!(ended.outcome, Outcome::Answered, "{ended:?}");
 
-  // The replacement went before the turn: the receiver was asked for the handoff, the debt is settled, and
-  // the program the turn stood resumes no session of the road that moved off — it opened one of its own.
+  // The replacement went before the send: the receiver was asked for the handoff, the debt is settled, and
+  // the program the send stood resumes no session of the road that moved off — it opened one of its own.
   assert_eq!(heard.lock().unwrap().as_slice(), [lane.session()], "the handoff was asked once");
   assert!(
     replacement::owed(stand.scratch.db(), &lane.session()).await.unwrap().is_none(),
-    "the replacement the turn found owed is settled"
+    "the replacement the send found owed is settled"
   );
-  let program = own.program().expect("the turn stands its program");
+  let program = own.program().expect("the send stands its program");
 
   assert_ne!(program.identity, "old-road", "the old program went with the replacement");
   for command in std::iter::once(&program.command).chain(program.restart.as_ref()) {
     assert!(
       !command.args.iter().any(|arg| arg == OLD_SESSION),
-      "the turn resumed the session that went: {:?}",
+      "the send resumed the session that went: {:?}",
       command.args
     );
   }
   assert_ne!(
     lane.held(stand.scratch.db()).await.unwrap().as_deref(),
     Some(OLD_SESSION),
-    "the lane holds the session the turn opened, not the one that went"
+    "the lane holds the session the send opened, not the one that went"
   );
 }

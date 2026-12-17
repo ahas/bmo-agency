@@ -1,7 +1,7 @@
 # Office files
 
-A person hands a room a workbook or a deck as often as a picture. The agent the room's turn reaches reads it in its
-own shell, at the path the turn names, as markdown.
+A person hands a room a workbook or a deck as often as a picture. The agent the room's send reaches reads it in its
+own shell, at the path the send names, as markdown.
 
 ## The reader
 
@@ -34,8 +34,8 @@ own shell, at the path the turn names, as markdown.
 - **The supervisor's manual names the command** beside the rule that a file a room's message carries is read where
   it stands and never asked for again, so every supervisor reads it, a platform administrator's and every account's
   alike.
-- **The file is where the turn says,** on an account's isolation node too: agency lays a room's files the turn names
-  on that node before the turn goes in (`docs/account-isolation.md`, 「A room's files on the node」).
+- **The file is where the send says,** on an account's isolation node too: agency lays a room's files the send names
+  on that node before the send goes in (`docs/account-isolation.md`, 「A room's files on the node」).
 
 ## The install's weight
 

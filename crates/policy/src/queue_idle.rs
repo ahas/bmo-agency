@@ -67,7 +67,7 @@ pub struct QueueIdle {
   pub ask_road_closed: String,
   /// One job of the same repository already running, as `{running}` lists it: `{job}`, `{agent}` and `{state}`.
   pub ask_running_job: String,
-  /// One of those jobs that stands in the machine's turn, so the seat asks while it holds it: `{job}`,
+  /// One of those jobs that stands resting, so the seat asks while it holds it: `{job}`,
   /// `{agent}`, `{state}` and `{wait}`, the last one of the `[reasons.why]` resting lines.
   pub ask_running_resting: String,
   /// The ask's two answers, as the notice gives them.

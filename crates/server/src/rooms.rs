@@ -17,7 +17,7 @@ use store::{all, one, run};
 
 use crate::Refusal;
 use crate::queue::settings;
-use crate::supervisor_turn::sessions;
+use crate::supervisor_run::sessions;
 
 /// Rows of a swept table that stay as its room is forgotten: those matching `stays`, a condition on the
 /// table's own columns, for the reason given.
@@ -304,7 +304,7 @@ where
   }
 
   let settings = move_keys(&transaction, from, to, &staying).await?
-    + crate::turn_keys::move_room(&transaction, from, to, &staying).await?;
+    + crate::send_keys::move_room(&transaction, from, to, &staying).await?;
 
   moved.insert("settings".to_owned(), settings);
   moved.insert("notices".to_owned(), crate::outbox::move_room(&transaction, from, to).await?);

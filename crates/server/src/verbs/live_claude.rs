@@ -7,7 +7,7 @@
 
 use sea_orm::DatabaseConnection;
 
-use super::{VerbError, turn_variable};
+use super::{VerbError, run_variable};
 use store::{all, one};
 
 /// The verb's two forms.
@@ -21,12 +21,12 @@ const JOB_RUNNER_MARKER: &str = "BMO_TASK_LOCKED";
 /// neither.
 pub fn inside_job() -> bool {
   std::env::var("CLAUDECODE").is_ok_and(|mark| !mark.is_empty())
-    && turn_variable(JOB_RUNNER_MARKER).is_some()
+    && run_variable(JOB_RUNNER_MARKER).is_some()
 }
 
 /// The run this process works for, where it is a job's.
 pub fn job_run() -> Option<String> {
-  inside_job().then(|| turn_variable("BMO_RUN_NAME")).flatten()
+  inside_job().then(|| run_variable("BMO_RUN_NAME")).flatten()
 }
 
 fn ended(said: String) -> VerbError {

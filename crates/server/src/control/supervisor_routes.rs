@@ -1,6 +1,6 @@
 //! The supervisors' routes (docs/api.md, 「supervisors」; docs/supervisors.md): every supervisor read, one
 //! registered on its one road and given its brain, changed — its label, call names, road, warming, threshold,
-//! repository, gates, sampling and voice — its road judged for a turn now, and its registration ended with
+//! repository, gates, sampling and voice — its road judged for a send now, and its registration ended with
 //! everything of its own but its brain where the caller keeps it.
 
 use std::collections::BTreeMap;
@@ -43,7 +43,7 @@ const ICON_MOST: usize = 80;
 static NAME: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(&SUPERVISORS.name_pattern).expect("the supervisor name pattern reads"));
 
-// The line every supervisor's turns go out on.
+// The line every supervisor's sends go out on.
 const CHAT_LINE: &str = "chat";
 
 fn bad(field: &str, error: impl Into<String>) -> Refused {
@@ -63,13 +63,13 @@ fn not_found(name: &str) -> Refused {
   Refused::new(StatusCode::NOT_FOUND, format!("There is no supervisor {name}."))
 }
 
-/// The gates a supervisor's turn passes, once each with the first part it stands in, with its own switch, on
+/// The gates a supervisor's send passes, once each with the first part it stands in, with its own switch, on
 /// unless it holds off.
 async fn gates_view(db: &DatabaseConnection, name: &str) -> Result<Value, Refused> {
-  let turn = crate::gate_kinds::turn(&crate::gate_kinds::declared(db).await?);
+  let send = crate::gate_kinds::send(&crate::gate_kinds::declared(db).await?);
   let mut views = vec![];
 
-  for (part, key) in turn.gates() {
+  for (part, key) in send.gates() {
     let on = setting(db, &format!("agent_gate:{name}:{key}")).await?.as_deref() != Some("off");
 
     views.push(json!({ "part": part, "key": key, "on": on }));
@@ -94,7 +94,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "accounts": accounts,
     "icon": supervisor.icon.as_deref().or(ROLES.icon("supervisor")),
     "sessionScope": supervisor.session_scope,
-    "turnShape": supervisor.turn_shape,
+    "promptShape": supervisor.prompt_shape,
     "brainFolder": supervisor.brain_folder,
     "repository": supervisor.repository,
     "provider": road.map(|road| &road.provider),
@@ -116,7 +116,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "sampling": sampling,
     "seeded": supervisor.builtin,
     "servesPlatform": supervisor.serves_platform,
-    "resetPoint": crate::supervisor_turn::overtaken::point(db, &supervisor.name).await,
+    "resetPoint": crate::supervisor_run::overtaken::point(db, &supervisor.name).await,
   }))
 }
 
@@ -200,7 +200,7 @@ impl Route for SupervisorResetPoint {
       return Err(not_found(&name));
     }
 
-    let point = crate::supervisor_turn::overtaken::point(call.store(), &name).await;
+    let point = crate::supervisor_run::overtaken::point(call.store(), &name).await;
 
     Ok(answer(StatusCode::OK, json!({ "supervisor": name, "resetPoint": point })))
   }
@@ -208,8 +208,8 @@ impl Route for SupervisorResetPoint {
 
 crate::moved!(SupervisorResetPoint);
 
-/// `GET /supervisors/{supervisorName}/road`: the supervisor's one road and whether a turn would go out on it now,
-/// judged as a turn's start judges it, with the sentence a turn would fail with where it cannot
+/// `GET /supervisors/{supervisorName}/road`: the supervisor's one road and whether a send would go out on it now,
+/// judged as a send's start judges it, with the sentence a send would fail with where it cannot
 /// (docs/provider-order.md, 「Whether a road can answer」).
 pub struct SupervisorRoad;
 
@@ -224,13 +224,13 @@ impl Route for SupervisorRoad {
     let mut ask = Ask::of(Row::Supervisor(&name), CHAT_LINE, &order)
       .carrying(crate::control::claude_accounts::Carrying::of_owner(supervisor.owner_account, None));
     // A person's supervisor is judged on the logins its supply would carry, and where none is left, by the one
-    // sentence its turn would end with (docs/api.md, 「supervisors」).
+    // sentence its send would end with (docs/api.md, 「supervisors」).
     let running = supervisor.road();
     let closed = match &running {
       None => None,
       Some(first) => {
         let asked = crate::supply::Asked {
-          kind: crate::supply::Kind::Turn,
+          kind: crate::supply::Kind::Send,
           id: now_ms(),
           agent: &name,
           account: crate::supply::payer_of_supervisor(&supervisor),
@@ -262,7 +262,7 @@ impl Route for SupervisorRoad {
     let resolution = road::resolve(call.ground(), &ask).await.map_err(Refused::failed)?;
     let answers = closed.is_none() && resolution.road().is_some();
     let reason = closed.or_else(|| (!answers).then(|| resolution.sentence()));
-    // The road its next turn goes out on: the first of its walk that can answer, else the one it runs on now.
+    // The road its next send goes out on: the first of its walk that can answer, else the one it runs on now.
     let going = resolution.going().map(|(_, entry)| entry.clone()).or_else(|| running.clone());
     let road = going.as_ref();
 
@@ -286,7 +286,7 @@ impl Route for SupervisorRoad {
 
 crate::moved!(SupervisorRoad);
 
-/// `GET /supervisors/{supervisorName}/rooms`: every room the supervisor's turns went into, as the run ledger
+/// `GET /supervisors/{supervisorName}/rooms`: every room the supervisor's sends went into, as the run ledger
 /// records them, each with its latest run there, the latest first.
 pub struct SupervisorRooms;
 
@@ -579,7 +579,7 @@ impl Route for SupervisorCreate {
     run(
       call.store(),
       r#"INSERT INTO "supervisors" ("name", "label", "owner_account", "icon", "brain_folder", "session_scope",
-           "turn_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
+           "prompt_shape", "repository", "provider", "model", "effort", "thinking", "answer_tokens", "warming",
            "fold_ratio", "created_at", "updated_at", "advisor", "thinking_budget")
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17, $18)"#,
       vec![
@@ -701,7 +701,7 @@ impl Route for SupervisorChange {
     }
     // Where the body moves the road it runs on — another provider, model, effort, thinking or answer ceiling — the
     // supervisor's sessions go, as the settings route's moved thinking does (docs/supervisors.md, 「Where a
-    // supervisor's turn runs」). An advisor alone moves no session: the program takes it as it is started again on
+    // supervisor's send runs」). An advisor alone moves no session: the program takes it as it is started again on
     // its own session (docs/provider-order.md, 「The advisor」).
     let written = Supervisor {
       road: road.clone(),
@@ -850,10 +850,10 @@ impl Route for SupervisorChange {
       .await?;
     }
 
-    // A road moved under a standing program reaches the supervisor's next turn: what its sessions held is
-    // handed over and let go, and the program ends with them, so the next turn stands the model the row
-    // names now; a supervisor carrying a turn keeps its session and its end makes the replacement
-    // (docs/api.md, 「supervisors」; docs/supervisors.md, 「Where a supervisor's turn runs」).
+    // A road moved under a standing program reaches the supervisor's next send: what its sessions held is
+    // handed over and let go, and the program ends with them, so the next send stands the model the row
+    // names now; a supervisor carrying a send keeps its session and its end makes the replacement
+    // (docs/api.md, 「supervisors」; docs/supervisors.md, 「Where a supervisor's send runs」).
     if moved && let Some(sessions) = call.sessions() {
       // Made behind the answer: a handoff takes as long as a session's note does, and the save waits on none.
       let name = name.clone();
@@ -1116,7 +1116,7 @@ impl Route for SupervisorDelete {
     }
 
     let data_root = call.data_root();
-    let running = crate::supervisor_turn::own_rooms::places_of(&data_root, &name)
+    let running = crate::supervisor_run::own_rooms::places_of(&data_root, &name)
       .iter()
       .any(|key| held(&agent_lock_path(&data_root, key)));
 
@@ -1127,7 +1127,7 @@ impl Route for SupervisorDelete {
     }
 
     // A supervisor's conversation is reset first, so the rooms it answered keep their record and only its own
-    // rows go; the reset cuts off a turn still holding it.
+    // rows go; the reset cuts off a send still holding it.
     let reset = reset_whole(&call, &name, rooms, &asked_by(&Value::Null), forget_brain);
     let left = Left::of(&call, &name);
 

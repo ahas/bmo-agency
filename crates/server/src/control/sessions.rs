@@ -3,7 +3,7 @@
 //! row and carried out by the session's own holder. A checkout's is carried out here once the ask is written,
 //! where no job of it runs, and otherwise by the next run that takes a kept session at its folder once the jobs
 //! begun before the ask have ended (`job_run::claude::reset`); a supervisor's has the program standing on its
-//! room's session taken down here, and the session itself opened afresh by the room's next turn.
+//! room's session taken down here, and the session itself opened afresh by the room's next send.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -28,7 +28,7 @@ use crate::conversational::Scope;
 use crate::hooks::Hooks;
 use crate::now_ms;
 use crate::places::Ground;
-use crate::places::follow::RoomTitle;
+use crate::places::RoomTitle;
 use crate::queue::{holds, workers};
 
 /// Which workers have a job running now, or none where nobody could say: then every worker counts as
@@ -91,16 +91,16 @@ pub struct AgentSession {
   title: Option<String>,
   generation: Option<i64>,
   models: Vec<Value>,
-  // Whether a turn or a job of it is known to be running now, which a reset waits for.
+  // Whether a send or a job of it is known to be running now, which a reset waits for.
   running: bool,
 }
 
 /// How a holder carries out a reset it was asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Clearing {
-  /// By the session's next turn or run, which settles the ask.
+  /// By the session's next send or run, which settles the ask.
   Waits,
-  /// Here once the ask is written, as far as nothing of it runs, and the rest by its next turn or run.
+  /// Here once the ask is written, as far as nothing of it runs, and the rest by its next send or run.
   AtOnce,
 }
 
@@ -119,7 +119,7 @@ trait SessionHolder: Sync {
   fn clear<'a>(&'a self, db: &'a DatabaseTransaction, session: &'a AgentSession) -> Holding<'a, Clearing>;
 
   /// Its waiting asks carried out as far as they can be here, with nothing of theirs running; a holder
-  /// whose sessions are cleared by their next turn alone has nothing to do.
+  /// whose sessions are cleared by their next send alone has nothing to do.
   fn carry_out<'a>(&'a self, _places: &'a crate::places::Places, _running: &'a Running) -> Holding<'a, ()> {
     Box::pin(async { Ok(()) })
   }
@@ -210,7 +210,7 @@ impl SessionHolder for Worker {
   }
 }
 
-/// A supervisor's session in one room, cleared by the next turn there (docs/supervisors.md, 「Clearing
+/// A supervisor's session in one room, cleared by the next send there (docs/supervisors.md, 「Clearing
 /// it」).
 struct Supervisor;
 
@@ -267,7 +267,7 @@ impl SessionHolder for Supervisor {
 
   // A waiting ask is carried out by the session's handover, which the session carrier makes once the asks are
   // written (`carry_out_waiting`), and the program goes with it (docs/supervisors.md, 「Clearing it」); nothing is
-  // taken down ahead of it, since the handoff turn goes on in that very session.
+  // taken down ahead of it, since the handoff send goes on in that very session.
   fn carry_out<'a>(&'a self, _places: &'a crate::places::Places, _running: &'a Running) -> Holding<'a, ()> {
     Box::pin(async { Ok(()) })
   }
@@ -479,7 +479,7 @@ async fn ask(
 }
 
 /// Every waiting ask carried out as far as its holder carries one out here; the rest wait for their
-/// session's next turn, or until nothing of their holder runs and a later pass takes them up. A list of what runs that cannot be read counts every worker as running. What
+/// session's next send, or until nothing of their holder runs and a later pass takes them up. A list of what runs that cannot be read counts every worker as running. What
 /// it stands on is taken off the call before anything is awaited, so no route holds the call across a wait.
 pub fn carry_out_waiting(call: &Call) -> impl Future<Output = ()> + Send + use<> {
   let places = call.places().cloned();

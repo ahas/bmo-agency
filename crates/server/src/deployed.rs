@@ -14,7 +14,7 @@ const DECLARATION: &str = "testbed.toml";
 
 const DEPLOYED: &str = "deployed.json";
 
-/// The testbed declaration at a checkout's root, as far as the machine's turn reads it: the repository's name and
+/// The testbed declaration at a checkout's root, as far as the rest reads it: the repository's name and
 /// its deploy root.
 #[derive(Deserialize)]
 struct Declaration {

@@ -25,14 +25,13 @@ pub mod redact_records;
 pub mod reload;
 pub mod repair_record_digests;
 pub mod repository;
+pub mod resident_run;
 pub mod run_list;
 pub mod run_say;
 pub mod run_stop;
 pub mod step_recall;
-pub mod supervisor_follow;
 pub mod supervisor_reset;
 pub mod tool_brief;
-pub mod turns;
 pub mod work_node;
 pub mod work_node_hub;
 pub mod work_node_isolated;
@@ -220,8 +219,8 @@ pub fn code_tree() -> PathBuf {
 
 /// One of the variables of the run a process works for, where an agent's place hands it the run's own
 /// (docs/agent-ownership.md); none where it is unset or empty.
-pub fn turn_variable(name: &str) -> Option<String> {
-  crate::door::place_run::turn_environment(&std::env::vars().collect())
+pub fn run_variable(name: &str) -> Option<String> {
+  crate::door::place_run::run_environment(&std::env::vars().collect())
     .remove(name)
     .map(|value| value.trim().to_owned())
     .filter(|value| !value.is_empty())

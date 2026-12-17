@@ -3,8 +3,7 @@
 How a run gets its provider and its model. Every supervisor and every agent of a role stands on one road: a
 provider, one model of it, the effort and the thinking its runs go out with there, the advisor its program may
 consult where the provider takes one and, on the registry's provider, the answer ceiling. Its runs go out on that road and on no other. No row holds an order of
-providers, nothing is forced over a road, and nothing stands in for a road that cannot answer: a supervisor's
-turn on such a road fails and says why, and a job waits for its agent's road. A supervisor's roads are set on its
+providers, nothing is forced over a road, and nothing stands in for a road that cannot answer: a supervisor's send on such a road fails and says why, and a job waits for its agent's road. A supervisor's roads are set on its
 row (`docs/supervisors.md`), an agent's on the agent (`docs/role-agents.md`), each a list in the order a person
 sets (「A row's roads, in their order」). There is no road shared by
 everything, no level of work standing between a role and its model, and no limit on how many runs go out on
@@ -18,14 +17,14 @@ person's run goes out inside its road is `docs/supply.md`.
   credential, their organisation's that the supply hook reserves, or none (`docs/supply.md`). The source never moves a
   run to another provider or model: a source holding no credential for the road's provider is passed over, and
   one that runs out hands the run to the next source on the same road.
-- **A source with nothing left is a road that cannot take the run:** a supervisor's turn fails with the
+- **A source with nothing left is a road that cannot take the run:** a supervisor's send fails with the
   sentence naming the source, and a job waits for supply as it waits for its road.
 
 ## What a road is
 
 - **A road names one provider and what the row runs on there:**
   - the credential it goes out on, or none: on a provider that holds logins one account of the provider's
-    registered accounts by its id (`docs/cache-fallback.md`, 「The accounts are registered; a road's logins carry a turn」); on a
+    registered accounts by its id (`docs/cache-fallback.md`, 「The accounts are registered; a road's logins carry a send」); on a
     gateway road one key of that road, a row of personal supply, by `key:<row>` (`docs/supply.md`, 「A road naming
     a credential」); none on the registry's provider;
   - the model, one the provider holds (「Models a provider holds」 below);
@@ -53,19 +52,18 @@ person's run goes out inside its road is `docs/supply.md`.
   judged from the top as the run starts. A supervisor's list is walked from its road in use and then from the top
   (`docs/supervisors.md`, 「What a supervisor row holds」). A road that cannot take it for a clear reason — read
   before anything
-  goes out, or a turn its provider refused for the credential or a limit (「A road that fails」) — is passed
+  goes out, or a send its provider refused for the credential or a limit (「A road that fails」) — is passed
   over for the next; a road that cannot take it for anything else is waited for, never left
   (`docs/role-agents.md`, 「An agent's roads」).
 - **The list is the whole of what moves a run.** A run walks only the logins its roads offer: a run on a login
   that stops answering is carried by the next login its road offers — on a road naming no account, the next of
   its person's own logins in their supply's order (`docs/cache-fallback.md`, 「The accounts are registered; a
-  road's logins carry a turn」) — then by the next road of its list that can, and where none can, it fails or
+  road's logins carry a send」) — then by the next road of its list that can, and where none can, it fails or
   waits as its row's line says.
 - **Roads that follow each other on one provider and model are one run's to walk.** A run goes out on a road and,
   where its account fails under it for a clear reason, goes out again at once on the next road of its list where
   that road names the same provider, model, effort, thinking and advisor on another account, as a list of logins
-  and keys of one provider is meant to be walked. A road of another provider or model is taken by a job's next
-  turn (「A road that fails」), never inside the same run. A supervisor's turn walks none: its next turn stands on
+  and keys of one provider is meant to be walked. A road of another provider or model is taken by a job's next send (「A road that fails」), never inside the same run. A supervisor's send walks none: its next send stands on
   the first road of its walk that answers (`docs/supervisors.md`).
 - **The list is judged from the top every time,** so a row returns to the head of its walk — its first road, or a
   supervisor's road in use — as soon as that road can answer again, and a supervisor's session moves back through
@@ -124,11 +122,11 @@ person's run goes out inside its road is `docs/supply.md`.
   default of the gateway member or the registration the model is, which is read beside the model
   (「Models a provider holds」); a model of the Claude CLI's catalogue states none, and its thinking is the
   line's own.
-- **A supervisor's turn goes out on the first road of its walk that can take it,** and where none can it fails at
-  once and says why. The turn ends failed with one sentence for each road of its list: the road, its reason, the moment it reopens where a window names one, and what a person does
+- **A supervisor's send goes out on the first road of its walk that can take it,** and where none can it fails at
+  once and says why. The send ends failed with one sentence for each road of its list: the road, its reason, the moment it reopens where a window names one, and what a person does
   where only a person can reopen it — an account waiting for a person with the sign-in command and that
   account's own configuration directory, a spent balance where its provider's member says it is topped up.
-  Nothing is stood in its place and nothing waits: the supervisor's next turn judges the road again.
+  Nothing is stood in its place and nothing waits: the supervisor's next send judges the road again.
 - **A job waits while no road of its agent's list can take it,** held with the same sentence, and goes out
   once one can; it is never refused for that, and holds no slot while it waits (`docs/role-slots.md`, 「The
   line」). A job every road of whose list refused it for its credential ends instead, on the login failure naming
@@ -138,18 +136,18 @@ person's run goes out inside its road is `docs/supply.md`.
 
 - **A run that fails for its provider fails on its road.** A failure for the provider is a limit met, a quota
   or balance refused, a credential refused, the road's account closing under it, or the provider found unable
-  to answer as the turn ends; it is read off the run's ending by the one failure reading every run asks
-  (`docs/cache-fallback.md`, 「A run goes out on one road's account」). A supervisor's turn ends failed with it,
-  naming the road and the failure, and its next turn judges its list from the top again; a job's turn ends, and
+  to answer as the send ends; it is read off the run's ending by the one failure reading every run asks
+  (`docs/cache-fallback.md`, 「A run goes out on one road's account」). A supervisor's send ends failed with it,
+  naming the road and the failure, and its next send judges its list from the top again; a job's send ends, and
   the job goes on on the next road of its agent's list that can take it where the failure is a clear reason
-  (「A row's roads, in their order」), or waits for the road to answer again otherwise. A role session's turn
-  ends failed with it too, and its caller is told the same words: nothing stands in for the turn inside the
+  (「A row's roads, in their order」), or waits for the road to answer again otherwise. A role session's send
+  ends failed with it too, and its caller is told the same words: nothing stands in for the send inside the
   session, and the caller's own work judges its order again when it next goes out. A provider that answered
   it cannot serve now has that answer kept as its block, and a job on that road waits for the block to open,
   its `heldFor` naming the answer, rather than ending on it.
-- **A request failure the run's program reports is one of these.** A program that gives a turn up on a
+- **A request failure the run's program reports is one of these.** A program that gives a send up on a
   failed request says so itself — Claude Code through its `StopFailure` hook, with the error's kind — and
-  the turn ends `errored` on it at once (`docs/agent-control.md`, 「Telling that a turn's program is
+  the send ends `errored` on it at once (`docs/agent-control.md`, 「Telling that a send's program is
   gone」). The failure reading reads it as the provider's where the provider could not answer: a server
   error (a 5xx status, the kinds `server_error` and `overloaded`, under which Claude Code reports a
   connection lost — the model gateway's cut of a streamed answer whose bytes have stopped among them,
@@ -163,8 +161,8 @@ person's run goes out inside its road is `docs/supply.md`.
 - **No account outside the road is walked:** a run that fails on its road's account rests that account as the
   failure says (`docs/cache-fallback.md`, 「The account judgement」) and is carried by the next login the road
   offers, then by the next road of its list, never by an account the road does not offer.
-- **A road a turn left for its provider's failure is blocked for a while,** with the failure's kind and words:
-  a job's turn leaves the road it moved off as it goes on to the next, and a role session's turn leaves the one
+- **A road a send left for its provider's failure is blocked for a while,** with the failure's kind and words:
+  a job's send leaves the road it moved off as it goes on to the next, and a role session's send leaves the one
   it went out on. A minute for an outage — a server error, a refused connection, or a failure no kind is read off —,
   five for a refused access — a refused credential —, six hours for a balance refused as spent, which nothing
   but its owner topping it up opens again, so the runs between start on the next road of their list rather than
@@ -182,7 +180,7 @@ person's run goes out inside its road is `docs/supply.md`.
   A failure of the work itself blocks nothing, and a road on a provider that holds logins is blocked by no
   failure: a failure there is its account's, which rests that account alone. A failure on a person's own key blocks nothing
   either: the key waits for its person and the run takes its next source (`docs/supply.md`, 「Running out
-  mid-turn」). The harness blocks a road the same way through
+  mid-send」). The harness blocks a road the same way through
   `POST /road-blocks` (`docs/api.md`, 「road-blocks and launch-room」). A registration blocked for an outage is
   asked for its health before it is passed over, and one whose engine answers and is not set aside is opened
   again at once, once agency's model gateway answers too. A road through the gateway stays closed to a waiting
@@ -222,7 +220,7 @@ person's run goes out inside its road is `docs/supply.md`.
   A run answering on one walk never tells another walk's road back, and a model that fails on one walk closes
   that walk alone.
 - **What is kept is read and written by one run at a time,** so runs that answer together tell the same fact once.
-- **A supervisor's road never moves,** so none of these is told of a supervisor: its turns that cannot go out
+- **A supervisor's road never moves,** so none of these is told of a supervisor: its sends that cannot go out
   fail and say why (「Whether a road can answer」 above).
 - **The consumer holding the owner's chat tells the owner each once.** A road that reopens on its own is
   never said as the end of the matter: each fact names what the system moved to, or the moment and what a
@@ -286,7 +284,7 @@ person's run goes out inside its road is `docs/supply.md`.
   | Registered models | none | effort `no-thinking` | effort `thinking` |
 
 - **A road's own thinking switch reaches its provider as an agent's choice does,** in a supervisor's step, a
-  pieces-shaped turn and a role's run alike, so the row above is the word the run goes out with: a DeepSeek road
+  pieces-shaped send and a role's run alike, so the row above is the word the run goes out with: a DeepSeek road
   that turns thinking off goes out at `none`, a Codex one at `low`, a registered one at `no-thinking` and one that
   turns it on at `thinking`; on Claude Code the switch is the program's environment, whatever the word.
 - **A road may cap the tokens its thinking spends** with `thinkingBudget`, a whole number above zero; none

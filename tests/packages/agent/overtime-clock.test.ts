@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import { watchClock } from "@agency/agent/overtime-clock";
 
-import type { OvertimeAnswer, TurnOverdue } from "@agency/agent/overtime-clock";
+import type { OvertimeAnswer, SendOverdue } from "@agency/agent/overtime-clock";
 
 // Clocks of a few milliseconds, so the clock passes at once and only the order of what it does is
 // looked at.
@@ -15,7 +15,7 @@ function cutWithin(clock: { cut: Promise<void> }, ms = 2_000): Promise<boolean> 
   return Promise.race([clock.cut.then(() => true), Bun.sleep(ms).then(() => false)]);
 }
 
-function watched(overtime: (overdue: TurnOverdue) => Promise<OvertimeAnswer>) {
+function watched(overtime: (overdue: SendOverdue) => Promise<OvertimeAnswer>) {
   let cut!: () => void;
   const done = new Promise<void>((resolve) => {
     cut = resolve;
@@ -27,7 +27,7 @@ function watched(overtime: (overdue: TurnOverdue) => Promise<OvertimeAnswer>) {
 
 describe("a clock on a run of its own", () => {
   test("asks its policy with what the run says of itself, runs on while it keeps, and cuts on its cut", async () => {
-    const asked: TurnOverdue[] = [];
+    const asked: SendOverdue[] = [];
     const clock = watched(async (overdue) => {
       asked.push(overdue);
 

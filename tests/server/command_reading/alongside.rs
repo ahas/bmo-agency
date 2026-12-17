@@ -1,4 +1,4 @@
-//! The commands the owner's list runs alongside the turn that started them, and the commands the list leaves
+//! The commands the owner's list runs alongside the send that started them, and the commands the list leaves
 //! where the call put them.
 
 use agency_server::command_reading::alongside::runs_alongside;
