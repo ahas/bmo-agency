@@ -12,3 +12,8 @@ kill_wait_ms = 5000
 
 # How often the run's processes are read again while they are waited on.
 look_ms = 100
+
+# How long a shell a job left running is kept past its job's end, for the job that takes the work up to wait
+# on and read, before the sweep ends it. As long as a job's send may take (tool-clock.toml, `[send]`), so
+# the next job has its whole bound to wait in.
+kept_minutes = 240

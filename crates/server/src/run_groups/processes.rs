@@ -9,7 +9,7 @@ use agent_host::identity::clock_ticks;
 use procfs::process::{Process, Stat};
 use procfs::{Current as _, ProcError, ProcResult};
 
-use super::{Mark, PLACE_VARIABLE, RUN_NAME};
+use super::{Mark, PLACE_VARIABLE, RUN_NAME, Spared};
 
 // Where the unified control-group hierarchy is mounted.
 const HIERARCHY: &str = "/sys/fs/cgroup";
@@ -147,6 +147,8 @@ fn seen(row: &Row) -> Seen {
 pub struct Members {
   pub seen: Vec<Seen>,
   pub whole: bool,
+  /// Whether a process the mark spares stands in the mark's group.
+  pub spares: bool,
 }
 
 impl Members {
@@ -156,69 +158,118 @@ impl Members {
   }
 }
 
-/// Every process the mark finds now, never `own` and never the machine's first process: the group's, the
-/// ones marked inside the window, and every member of a marked process's session whose leader is marked
-/// or gone.
-pub fn members(mark: &Mark, own: i32) -> Members {
-  let Table { rows, mut whole } = table();
-  let (from, until) = match mark {
-    Mark::Run { from, until, .. } => (*from, *until),
-    Mark::Place { from, .. } => (*from, None),
-  };
-  let inside =
-    |row: &Row| row.stat.starttime >= from && until.is_none_or(|until| row.stat.starttime < until);
-  let grouped = match mark {
-    Mark::Run {
-      group: Some(group), ..
-    } => {
-      let (grouped, read) = in_group(group);
+// The kept processes among those read: each one named, every member of its session, that of a named leader
+// since gone included, and every process any of those began.
+fn kept_among(rows: &[Row], kept: &Spared) -> HashSet<i32> {
+  if kept.is_empty() {
+    return HashSet::new();
+  }
 
-      whole &= read;
-      grouped
-    }
-    _ => HashSet::new(),
-  };
-  let marked: HashSet<i32> = rows
+  let present: HashSet<i32> = rows.iter().map(|row| row.stat.pid).collect();
+  let named: Vec<&Row> =
+    rows.iter().filter(|row| kept.contains(&(row.stat.pid, row.stat.starttime))).collect();
+  let sessions: HashMap<i32, u64> = named
     .iter()
-    .filter(|row| inside(row))
-    .filter(|row| match mark {
-      Mark::Run { name, .. } => names(row, RUN_NAME, name),
-      Mark::Place {
-        place,
-        program_session,
-        ..
-      } => names(row, PLACE_VARIABLE, place) && row.stat.session != *program_session,
-    })
+    .map(|row| (row.stat.session, 0))
+    .chain(kept.iter().filter(|(pid, _)| !present.contains(pid)).copied())
+    .filter(|(session, _)| *session > 1)
+    .collect();
+  let mut among: HashSet<i32> = rows
+    .iter()
+    .filter(|row| sessions.get(&row.stat.session).is_some_and(|since| row.stat.starttime >= *since))
+    .chain(named.iter().copied())
     .map(|row| row.stat.pid)
     .collect();
+
+  loop {
+    let began: Vec<i32> = rows
+      .iter()
+      .filter(|row| among.contains(&row.stat.ppid) && !among.contains(&row.stat.pid))
+      .map(|row| row.stat.pid)
+      .collect();
+
+    if began.is_empty() {
+      return among;
+    }
+
+    among.extend(began);
+  }
+}
+
+// The processes the environment marks inside the window, and every member of a marked process's session
+// whose leader is marked or gone, never this process's own session nor the one `apart`.
+fn marked_among(
+  rows: &[Row],
+  own: i32,
+  (from, until): (u64, Option<u64>),
+  named: impl Fn(&Row) -> bool,
+  apart: Option<i32>,
+) -> HashSet<i32> {
+  let inside =
+    |row: &Row| row.stat.starttime >= from && until.is_none_or(|until| row.stat.starttime < until);
+  let marked: HashSet<i32> =
+    rows.iter().filter(|row| inside(row) && named(row)).map(|row| row.stat.pid).collect();
   let present: HashSet<i32> = rows.iter().map(|row| row.stat.pid).collect();
   let own_session = session_of(own).unwrap_or(0);
   let sessions: HashSet<i32> = rows
     .iter()
     .filter(|row| marked.contains(&row.stat.pid))
     .map(|row| row.stat.session)
-    .filter(|session| *session > 1 && *session != own_session)
+    .filter(|session| *session > 1 && *session != own_session && Some(*session) != apart)
     .filter(|session| marked.contains(session) || !present.contains(session))
-    .filter(|session| match mark {
-      Mark::Place {
-        program_session, ..
-      } => session != program_session,
-      Mark::Run { .. } => true,
-    })
     .collect();
 
+  rows
+    .iter()
+    .filter(|row| marked.contains(&row.stat.pid) || (sessions.contains(&row.stat.session) && inside(row)))
+    .map(|row| row.stat.pid)
+    .collect()
+}
+
+/// Every process the mark finds now, never `own`, never the machine's first process and none the mark
+/// spares: the group's, and those of the run's name, of the place or of the kept shells.
+pub fn members(mark: &Mark, own: i32) -> Members {
+  let Table { rows, mut whole } = table();
+  let grouped = match mark.group() {
+    Some(group) => {
+      let (grouped, read) = in_group(group);
+
+      whole &= read;
+      grouped
+    }
+    None => HashSet::new(),
+  };
+  let chosen = match mark {
+    Mark::Run {
+      name, from, until, ..
+    } => marked_among(&rows, own, (*from, *until), |row| names(row, RUN_NAME, name), None),
+    Mark::Place {
+      place,
+      from,
+      program_session,
+      ..
+    } => marked_among(
+      &rows,
+      own,
+      (*from, None),
+      |row| names(row, PLACE_VARIABLE, place) && row.stat.session != *program_session,
+      Some(*program_session),
+    ),
+    Mark::Kept { processes, .. } => kept_among(&rows, processes),
+  };
+  let spared = mark.spare().map(|spare| kept_among(&rows, spare)).unwrap_or_default();
   let found = rows
     .iter()
-    .filter(|row| row.stat.pid > 1 && row.stat.pid != own)
-    .filter(|row| {
-      grouped.contains(&row.stat.pid)
-        || marked.contains(&row.stat.pid)
-        || (sessions.contains(&row.stat.session) && inside(row))
-    })
+    .filter(|row| row.stat.pid > 1 && row.stat.pid != own && !spared.contains(&row.stat.pid))
+    .filter(|row| grouped.contains(&row.stat.pid) || chosen.contains(&row.stat.pid))
     .map(seen)
     .collect();
 
-  Members { seen: found, whole }
+  Members {
+    seen: found,
+    whole,
+    spares: !spared.is_disjoint(&grouped),
+  }
 }
 
 /// The control group this process stands in, as a whole path, where the machine has the unified

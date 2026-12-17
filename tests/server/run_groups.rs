@@ -5,15 +5,16 @@
 
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use agency_server::door::place_run::{begin_run, end_run};
+use agency_server::now_ms;
 use agency_server::run_groups::{
-  LAUNCH_VERB, Mark, PLACE_VARIABLE, RUN_NAME, Record, StandingRun, Timing, end_record, keep_standing_run,
-  record_path, take_down, ticks_now,
+  KeptShell, LAUNCH_VERB, Mark, PLACE_VARIABLE, RUN_NAME, Record, StandingRun, Timing, end_of_standing_run,
+  end_record, keep, keep_standing_run, kept_path, record_path, sweep, take_down, ticks_now,
 };
 use agent_host::identity::ProcessIdentity;
 
@@ -159,6 +160,7 @@ fn a_run_is_taken_down_by_its_name_inside_its_window_and_what_ignores_the_ask_is
       from: 0,
       until: Some(until),
       group: None,
+      spare: Default::default(),
     },
     SHORT,
   );
@@ -191,6 +193,7 @@ fn a_standing_programs_run_takes_down_only_what_began_since_outside_the_programs
       place: place.clone(),
       from,
       program_session: program as i32,
+      spare: Default::default(),
     },
     SHORT,
   );
@@ -406,4 +409,143 @@ fn a_run_hung_up_on_as_a_stop_closes_its_pane_leaves_nothing_running() {
 #[test]
 fn a_run_whose_program_is_killed_leaves_nothing_running() {
   a_launched_run_leaves_nothing(Ending::Killed);
+}
+
+// A shell kept as a job's end keeps it: `pid` its one recorded process.
+fn kept_shell(pid: u32, group: Option<PathBuf>, kept_at: i64) -> KeptShell {
+  KeptShell {
+    job: 1,
+    run: "job-1".to_owned(),
+    task: "shell-1".to_owned(),
+    command: "a build".to_owned(),
+    description: None,
+    backgrounded_at: 0,
+    kept_at,
+    processes: vec![ProcessIdentity::of(pid as i32).unwrap()],
+    output: "/tasks/shell-1.output".to_owned(),
+    log: None,
+    cwd: "/checkouts/web".to_owned(),
+    group,
+  }
+}
+
+#[tokio::test]
+async fn a_kept_shell_outlives_its_runs_take_down_and_the_sweep_ends_it_past_its_bound() {
+  let data = tempfile::tempdir().unwrap();
+  let name = unique("run-kept");
+  let execution = unique("bmo-execution");
+  let mut marked = Marked::new(RUN_NAME, name.clone());
+  let record = record_path(data.path(), &execution);
+  let said = data.path().join("kept-pid");
+  let script = "setsid sh -c 'echo $$ > \"$SAID\"; sleep 600 & wait' & \
+    sh -c \"trap '' TERM; exec sleep 600\" & exec sleep 600";
+  let mut program = Command::new(binary::path("bmo-agency"))
+    .args([LAUNCH_VERB, &name, "--record"])
+    .arg(&record)
+    .args(["--", "sh", "-c", script])
+    .env(RUN_NAME, &name)
+    .env("SAID", &said)
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .spawn()
+    .unwrap();
+  let pid = program.id();
+  let mut kept = 0;
+
+  wait_until("the kept shell's pid", || {
+    kept = std::fs::read_to_string(&said)
+      .ok()
+      .and_then(|said| said.trim().parse().ok())
+      .unwrap_or(0);
+    kept > 0
+  });
+  wait_until("the run's processes", || named(RUN_NAME, &name).len() >= 4);
+  wait_until("the launcher's record with its reaper", || {
+    Record::read(&record).is_some_and(|written| written.reaper.is_some())
+  });
+
+  let written = Record::read(&record).unwrap();
+  let reaper = written.reaper.clone().unwrap().pid as u32;
+  let group = written.group.clone();
+
+  keep(data.path(), &execution, &[kept_shell(kept, group.clone(), now_ms())]).unwrap();
+  end_record(data.path(), &record, &written, SHORT);
+
+  let _ = program.wait();
+
+  marked.children.push(program);
+  wait_until("the reaper gone", || !runs(reaper));
+
+  let mut standing = named(RUN_NAME, &name);
+
+  standing.sort_unstable();
+  assert!(!runs(pid), "the run's program still runs");
+  assert_eq!(standing.len(), 2, "only the kept shell and what it began stand: {standing:?}");
+  assert!(standing.contains(&(kept as i32)), "the kept shell was taken");
+  assert!(!record.exists(), "the record of a run with nothing but kept work was left");
+
+  if let Some(group) = &group {
+    assert!(group.exists(), "the group holding the kept shell was removed");
+  }
+
+  assert_eq!(sweep(data.path(), None).await, Vec::<String>::new());
+  assert!(runs(kept), "a kept shell inside its bound was ended");
+
+  keep(data.path(), &execution, &[kept_shell(kept, group.clone(), 0)]).unwrap();
+
+  let lines = sweep(data.path(), None).await;
+
+  assert_eq!(named(RUN_NAME, &name), Vec::<i32>::new(), "the kept shell outran its bound");
+  assert!(
+    lines.iter().any(|line| line.starts_with("kept run job-1 in /checkouts/web")),
+    "{lines:?}"
+  );
+  assert!(!kept_path(data.path(), &execution).exists());
+
+  if let Some(group) = &group {
+    assert!(!group.exists(), "the kept shell's group was left");
+  }
+
+  let log = std::fs::read_to_string(data.path().join("run-groups.log")).unwrap();
+
+  assert!(log.contains("kept run job-1 in /checkouts/web"), "{log}");
+}
+
+#[tokio::test]
+async fn a_record_of_kept_shells_that_have_ended_is_removed_with_its_empty_group() {
+  let data = tempfile::tempdir().unwrap();
+  let group = data.path().join("group");
+  let mut ended = Command::new("true").spawn().unwrap();
+  let shell = kept_shell(ended.id(), Some(group.clone()), now_ms());
+
+  ended.wait().unwrap();
+  std::fs::create_dir(&group).unwrap();
+  keep(data.path(), "bmo-execution-ended", &[shell]).unwrap();
+
+  assert_eq!(sweep(data.path(), None).await, Vec::<String>::new());
+  assert!(!kept_path(data.path(), "bmo-execution-ended").exists());
+  assert!(!group.exists());
+}
+
+#[tokio::test]
+async fn a_standing_programs_run_end_passes_over_a_kept_shell() {
+  let mut run = PutRun::new();
+  let place = run.place.to_string_lossy().into_owned();
+  let kept = run.marked.start("exec sleep 600", &place);
+  let server = run.marked.start("exec sleep 600", &place);
+
+  wait_until("both shells", || named(PLACE_VARIABLE, &place).len() >= 4);
+  keep(run.data.path(), "bmo-execution-kept", &[kept_shell(kept, None, now_ms())]).unwrap();
+
+  let execution = run.record.file_stem().unwrap().to_string_lossy().into_owned();
+  let from = run.read().standing.unwrap().from;
+  let program = Some(run.program as i32);
+
+  end_of_standing_run(run.data.path(), &execution, "job-1", &run.place, from, program).await;
+  run.marked.reap();
+
+  assert!(!runs(server), "what the run started still runs");
+  assert!(runs(kept), "the kept shell was taken");
+  assert!(!run.record.exists());
 }

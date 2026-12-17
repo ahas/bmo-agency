@@ -3,7 +3,8 @@
 A run starts processes of its own beside its program: a dev server it checks a screen against, a browser
 and the test-browser daemon driving it, a watcher, a build it put in the background. None of them outlives
 the run. When the run ends, however it ends, every process it started ends with it, and a run that needs a
-server again starts it again.
+server again starts it again. The one exception is a job's background work recorded as kept (「A job's
+background work kept past its end」).
 
 ## Which runs
 
@@ -69,12 +70,14 @@ So what is taken down is keyed on the program ending, never on which of the ways
 ## Taking it down
 
 1. **Every member is asked to end:** the processes in the group and every escaped process the record
-   finds, each sent TERM.
+   finds, each sent TERM. A kept shell's processes are no member.
 2. **They are given the grace** the run-groups policy names to end by themselves.
 3. **Whatever still stands is killed:** the group killed whole and every escaped process still standing
-   sent KILL, then waited on for the bound the policy names.
+   sent KILL, then waited on for the bound the policy names. A group that holds a kept process is not
+   killed whole; its other members are killed one by one.
 4. **The group and the record are removed** once nothing of the run is left. Where something still
-   stands past the bound, the record stays and the sweep takes the run down again.
+   stands past the bound, the record stays and the sweep takes the run down again. A group that still
+   holds kept processes stays, and is removed with their record.
 5. **One line is written for each run that held anything,** to `run-groups.log` in the data root, and
    to agency's journal as well where the door or the sweep took it down: the run, its folder, how many
    processes ended, the memory they held and their commands.
@@ -107,6 +110,23 @@ group or record already removed is not an error.
   standing program's run whose end the door never saw.
 - **An agency server on a copy of the data root** sweeps nothing and answers the route with nothing: the
   machine is not the copy's.
+
+## A job's background work kept past its end
+
+A shell a job left running in the background can be kept past the job's end, so that the job that takes the
+work up waits on it and reads its result.
+
+- **One record per execution** stands in the data root's `run-groups/kept/`, holding one entry per shell:
+  the job, the run's name, the background task, the command and its description, when it went to the
+  background and when it was kept, its processes with their starts, the task's output file, the command's
+  log where one was found, the folder and the run's group.
+- **Every take-down passes over them** — the reaper's, the door's and the sweep's, of a grouped run or of one
+  in a standing program: each recorded process, every member of its session, and every process any of those
+  began.
+- **The sweep ends the record.** Once none of its processes runs, whatever else stands in the run's group is
+  taken down, and the group and the record are removed. Work still running `kept_minutes` (the run-groups
+  policy) after it was kept is taken down the same way: TERM, the grace, then KILL, with a line in
+  `run-groups.log` that opens `kept run`.
 
 ## A run in a standing program
 

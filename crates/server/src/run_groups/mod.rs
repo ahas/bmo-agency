@@ -2,6 +2,7 @@
 //! writes, the marks a run's processes are found by, the take-down every one of the run's reaper, the
 //! door and the sweep runs alike, and the sweep and the listing over the records.
 
+mod kept;
 mod launcher;
 mod processes;
 
@@ -14,6 +15,7 @@ use agent_host::identity::ProcessIdentity;
 use policy::run_groups::RUN_GROUPS;
 use serde::{Deserialize, Serialize};
 
+pub use kept::{KeptShell, Spared, keep, kept_path, kept_records, spared};
 pub use launcher::{LAUNCH_VERB, REAP_VERB, launch, launch_line, reap};
 use processes::Members;
 pub use processes::{Seen, ticks_now};
@@ -75,16 +77,8 @@ impl Record {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
   }
 
-  /// Written whole or not at all, so a reader never meets half of it.
   pub fn write(&self, path: &Path) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-      std::fs::create_dir_all(dir)?;
-    }
-
-    let partial = path.with_extension("partial");
-
-    std::fs::write(&partial, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
-    std::fs::rename(&partial, path)
+    write_whole(self, path)
   }
 
   fn birth(&self) -> u64 {
@@ -93,8 +87,9 @@ impl Record {
 
   /// What the run's processes are found by: a grouped run's group, and its name over the window that runs
   /// from its program's start to the start of the next grouped record of the same name; a standing
-  /// program's run's place, from its window's opening, outside the program's session while it runs.
-  pub fn mark(&self, others: &[Record]) -> Mark {
+  /// program's run's place, from its window's opening, outside the program's session while it runs; neither
+  /// finds what is spared.
+  pub fn mark(&self, others: &[Record], spare: Spared) -> Mark {
     if let Some(standing) = &self.standing {
       return Mark::Place {
         place: standing.place.clone(),
@@ -104,6 +99,7 @@ impl Record {
           .then(|| processes::session_of(self.program.pid))
           .flatten()
           .unwrap_or(0),
+        spare,
       };
     }
 
@@ -121,6 +117,7 @@ impl Record {
       from,
       until,
       group: self.group.clone(),
+      spare,
     }
   }
 
@@ -140,6 +137,18 @@ impl Record {
       && crate::door::place_run::read_run(Path::new(&standing.place))
         .is_some_and(|run| !run.person && run.ended_at.is_none() && run.started_at == standing.began_at)
   }
+}
+
+// Written whole or not at all, so a reader never meets half of it.
+fn write_whole(value: &(impl Serialize + ?Sized), path: &Path) -> std::io::Result<()> {
+  if let Some(dir) = path.parent() {
+    std::fs::create_dir_all(dir)?;
+  }
+
+  let partial = path.with_extension("partial");
+
+  std::fs::write(&partial, serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?)?;
+  std::fs::rename(&partial, path)
 }
 
 /// Every record under the data root, with the path each stands in.
@@ -168,6 +177,7 @@ pub enum Mark {
     from: u64,
     until: Option<u64>,
     group: Option<PathBuf>,
+    spare: Spared,
   },
   /// A run of a standing program: every process whose environment names the place, which began since the
   /// run did and stands outside the program's own session.
@@ -175,7 +185,30 @@ pub enum Mark {
     place: String,
     from: u64,
     program_session: i32,
+    spare: Spared,
   },
+  /// Kept shells: the processes named, every member of their sessions and every process they began, with
+  /// whatever stands in their run's group.
+  Kept {
+    processes: Spared,
+    group: Option<PathBuf>,
+  },
+}
+
+impl Mark {
+  fn group(&self) -> Option<&PathBuf> {
+    match self {
+      Mark::Run { group, .. } | Mark::Kept { group, .. } => group.as_ref(),
+      Mark::Place { .. } => None,
+    }
+  }
+
+  fn spare(&self) -> Option<&Spared> {
+    match self {
+      Mark::Run { spare, .. } | Mark::Place { spare, .. } => Some(spare),
+      Mark::Kept { .. } => None,
+    }
+  }
 }
 
 /// How a take-down waits.
@@ -259,10 +292,7 @@ fn wait_out(mark: &Mark, own: i32, bound: Duration, look: Duration, sent: i32) -
 pub fn take_down(mark: &Mark, timing: Timing) -> TakenDown {
   let own = std::process::id() as i32;
   let first = first_look(mark, own, timing.grace, timing.look);
-  let group = match mark {
-    Mark::Run { group, .. } => group.clone(),
-    Mark::Place { .. } => None,
-  };
+  let group = mark.group();
 
   if !first.none_left() {
     for seen in &first.seen {
@@ -272,7 +302,10 @@ pub fn take_down(mark: &Mark, timing: Timing) -> TakenDown {
     let standing = wait_out(mark, own, timing.grace, timing.look, libc::SIGTERM);
 
     if !standing.none_left() {
-      if let Some(group) = &group {
+      // A group killed whole would take the spared processes in it too.
+      if let Some(group) = group
+        && !standing.spares
+      {
         let _ = std::fs::write(group.join("cgroup.kill"), "1");
       }
 
@@ -282,7 +315,7 @@ pub fn take_down(mark: &Mark, timing: Timing) -> TakenDown {
 
   let left = !processes::members(mark, own).none_left();
 
-  if let Some(group) = &group
+  if let Some(group) = group
     && !left
   {
     processes::remove_group(group);
@@ -298,7 +331,7 @@ pub fn take_down(mark: &Mark, timing: Timing) -> TakenDown {
 /// where it held anything; answers the line.
 pub fn end_record(data: &Path, path: &Path, record: &Record, timing: Timing) -> Option<String> {
   let others: Vec<Record> = records(data).into_iter().map(|(_, other)| other).collect();
-  let taken = take_down(&record.mark(&others), timing);
+  let taken = take_down(&record.mark(&others, spared(data)), timing);
 
   if !taken.left {
     let _ = std::fs::remove_file(path);
@@ -416,6 +449,7 @@ pub async fn end_of_standing_run(
       place: place.clone(),
       from,
       program_session,
+      spare: spared(&data),
     };
     let taken = take_down(&mark, Timing::policy());
 
@@ -436,18 +470,22 @@ pub async fn end_of_standing_run(
 }
 
 /// Every record of a run that no longer goes taken down, of the runs that worked in `within` where it is named;
-/// answers one line for each run that still held anything.
+/// answers one line for each run that still held anything. Their kept shells are ended here too, once they
+/// have ended or outrun their bound.
 pub async fn sweep(data: &Path, within: Option<&Path>) -> Vec<String> {
   let data = data.to_path_buf();
   let within = within.map(Path::to_path_buf);
 
   tokio::task::spawn_blocking(move || {
-    records(&data)
+    let mut lines: Vec<String> = records(&data)
       .into_iter()
       .filter(|(_, record)| within.as_ref().is_none_or(|within| Path::new(&record.cwd).starts_with(within)))
       .filter(|(_, record)| !record.goes())
       .filter_map(|(path, record)| end_record(&data, &path, &record, Timing::policy()))
-      .collect()
+      .collect();
+
+    lines.extend(kept::sweep_kept(&data, within.as_deref(), Timing::policy()));
+    lines
   })
   .await
   .unwrap_or_default()
@@ -469,13 +507,14 @@ pub async fn standing(data: &Path) -> Vec<Standing> {
   tokio::task::spawn_blocking(move || {
     let all: Vec<Record> = records(&data).into_iter().map(|(_, record)| record).collect();
     let own = std::process::id() as i32;
+    let spare = spared(&data);
 
     all
       .iter()
       .map(|record| Standing {
         record: record.clone(),
         goes: record.goes(),
-        holds: processes::members(&record.mark(&all), own).seen,
+        holds: processes::members(&record.mark(&all, spare.clone()), own).seen,
       })
       .collect()
   })
