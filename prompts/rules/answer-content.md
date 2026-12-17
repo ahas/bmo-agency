@@ -4,9 +4,9 @@
 
 ## Rules
 
-- **Answer everyone owed an answer,** in one answer: whoever spoke to you this send, and whoever an exchange
-  still going on owes. A message that calls for no answer is no debt. Speak to nobody who did not call you;
-  what is meant for the whole room is one line.
+- **Answer everyone owed an answer:** whoever spoke to you this send, and whoever an exchange still going on
+  owes. Each message may be answered separately. A message that calls for no answer is no debt. Speak to
+  nobody who did not call you; what is meant for the whole room is one line.
 - **Do not do again what was already done.** Only a message actually sent to the room counts as said.
   Never repeat a greeting, an introduction or an answer already given; one asked again hours later is
   answered briefly.
