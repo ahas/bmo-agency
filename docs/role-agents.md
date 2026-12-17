@@ -154,7 +154,8 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   node not heard from, an engine stopped that starts on demand. A road refused for any of these is waited for as
   it always is, never left for the next.
 - **Where it applies:** every run let in on the agent — a role's run and a job alike. A run of an agent that
-  follows its asker asks the asker's roads, then the agent's. A run that names no agent asks every candidate
+  follows its asker asks the asker's roads, then the agent's. A role's session started with no slot that names
+  its seat walks that list too (`docs/api.md`, 「sessions」). A run that names no agent asks every candidate
   agent's first road before any agent's second, and so on down the lists, so a later road is taken only where no
   agent of the role can take the run on an earlier one. Its candidates are the seats it may be let in on alone, of
   its account, its node and its place, so it never walks another owner's seat or login. A supervisor holds a list the same way
@@ -378,12 +379,13 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   taken by its key and switched on, or the start is refused (`docs/api.md`, 「sessions」). The start is no
   launch: nothing asks whose seat it is and no candidate list is walked, so a seat of no place is taken here for
   the very reason that it has none — this start names it — and one switched off is refused,
-  never waited for. Naming the seat fixes its road: the run goes out on that road alone or is refused, and never
-  moves to another; a seat that names no road follows the supervisor that asks the run, and a run started with
-  no slot asks no supervisor unless its start names `askedBy`, so such a seat answers no start that names none.
+  never waited for. Naming the seat fixes its list of roads: the run goes out on the first of them that answers
+  (「An agent's roads」) or is refused, and never moves to another agent's; a seat that names no road follows the
+  supervisor that asks the run, and a run started with no slot asks no supervisor unless its start names
+  `askedBy`, so such a seat answers no start that names none.
   A start naming `askedBy` takes only a seat that supervisor's account may take, and a seat that follows its asker
-  goes out on that supervisor's roads first and its own after them, or on the one of them the start names. Where the start names no agent, the seat is the agent the road the
-  run goes out on was taken from, its role's order walked in its own order, of the place that start is for —
+  goes out on that supervisor's roads first and its own after them, from the one of them the start names. Where
+  the start names no agent, the seat is the agent the road the run goes out on was taken from, its role's order walked in its own order, of the place that start is for —
   a start is no item's launch, so the global place — and a seat of another place, or of none, answers no run
   that names none. The seat holds nothing against another run: no lease stands on it
   (「When an agent is busy」 below).

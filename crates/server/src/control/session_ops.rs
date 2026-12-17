@@ -934,7 +934,7 @@ pub async fn on_slot(
 /// holds no seat against any other run and counts against no cap: what it waits on is the road it goes out on,
 /// which the one road resolution answers for it now, and the card the arbiter grants where the engine watch
 /// stands one. `role` is required, `agent` and a road named outright are not; a seat named by the start is
-/// that seat alone, and its road is walked alone, waited on and never left.
+/// that seat alone, and its roads are walked in their order, from the one the start names where it names one.
 pub async fn on_seat(
   db: &sea_orm::DatabaseConnection,
   ground: &crate::places::Ground,
@@ -975,6 +975,12 @@ pub async fn on_seat(
   let on_asker = asker_roads
     .iter()
     .find(|road| road.provider == apart.provider && road.model == apart.model);
+  let seat_roads = seat.map(crate::role_agents::RoleAgent::roads);
+  // Whether a road is on every part of one the start names.
+  let carries = |road: &crate::order::Entry| {
+    (apart.provider.is_empty() || road.provider == apart.provider)
+      && (apart.model.is_empty() || road.model == apart.model)
+  };
 
   if let Some(seat) = seat {
     if !seat.enabled {
@@ -996,16 +1002,12 @@ pub async fn on_seat(
       );
     }
 
-    for (field, named, own) in [
-      ("provider", &apart.provider, seat.provider.as_deref().unwrap_or_default()),
-      ("model", &apart.model, seat.model.as_deref().unwrap_or_default()),
-    ] {
-      if !named.is_empty() && named.as_str() != own && on_asker.is_none() {
-        return Err(contradicts_seat(format!(
-          "The seat {seat} goes out on the {field} {own}, not {named}",
-          seat = seat.name
-        )));
-      }
+    if (road_named || !apart.model.is_empty())
+      && !asker_roads.iter().chain(seat_roads.iter().flatten()).any(carries)
+    {
+      let named = [apart.provider.as_str(), apart.model.as_str()].join(" ");
+
+      return Err(contradicts_seat(format!("The seat {} holds no road on {}", seat.name, named.trim())));
     }
   }
 
@@ -1013,11 +1015,9 @@ pub async fn on_seat(
   // that asks the run (docs/role-slots.md, 「A role that follows its supervisor」) — and a run that holds no
   // slot asks no supervisor unless its start names one, so where it names none and no road either it has no
   // road to go out on.
-  let own = seat.and_then(crate::role_agents::RoleAgent::entry);
-
   if !road_named
     && asker_roads.is_empty()
-    && (own.is_none() && seat.is_some() || seat.is_none() && held.order.follows_supervisor())
+    && seat_roads.as_ref().map_or_else(|| held.order.follows_supervisor(), Vec::is_empty)
   {
     let why = match &asker {
       Some(asker) => format!("the supervisor {} that asks it names no road", asker.name),
@@ -1030,10 +1030,10 @@ pub async fn on_seat(
     ));
   }
 
-  // The road the run goes out on, answered now by the one road resolution: the road the start names — the asking
-  // supervisor's own where it is one of the roads the run follows — or the seat's own road where it names none;
-  // else the asking supervisor's roads the run follows and then the seat's own, or the role's order, each walked
-  // in its own order.
+  // The road the run goes out on, answered now by the one road resolution. A run of a seat walks the asking
+  // supervisor's roads it follows and then the seat's own, from the road the start names where it names one. A
+  // run naming no seat goes out on the road it names alone, else walks the supervisor's roads it follows and then
+  // the role's order.
   let named_road = road_named.then(|| crate::order::Entry {
     provider: apart.provider.clone(),
     account: None,
@@ -1050,10 +1050,9 @@ pub async fn on_seat(
     (Some(asker), None) => asker.research_road_on(&apart.provider, &apart.model).cloned(),
     _ => None,
   };
-  let fixed = match (on_asker, &own) {
-    (Some(asked), _) => Some(asked.clone()),
-    (None, Some(own)) if road_named || asker_roads.is_empty() => Some(own.clone()),
-    (None, _) => on_research.clone().or(named_road),
+  let fixed = match seat {
+    Some(_) => None,
+    None => on_asker.cloned().or_else(|| on_research.clone()).or(named_road),
   };
   // A run naming no seat walks the roads of the seats its asker's account may take alone, the deployment's own where
   // no supervisor asks it, so it goes out on no other owner's login (docs/role-agents.md, 「Which agent a run takes」).
@@ -1063,21 +1062,27 @@ pub async fn on_seat(
   let same = |one: &crate::order::Entry, other: &crate::order::Entry| {
     (&one.provider, &one.model, &one.account) == (&other.provider, &other.model, &other.account)
   };
+  let mut entries: Vec<_> = asker_roads
+    .iter()
+    .cloned()
+    .chain(
+      seat_roads
+        .clone()
+        .unwrap_or_else(|| own_order.entries.clone())
+        .into_iter()
+        .filter(|road| !asker_roads.iter().any(|asked| same(asked, road))),
+    )
+    .collect();
+
+  if seat.is_some() {
+    entries.drain(..entries.iter().position(carries).unwrap_or_default());
+  }
+
   let followed = crate::order::Order {
-    entries: asker_roads
-      .iter()
-      .cloned()
-      .chain(
-        own
-          .iter()
-          .cloned()
-          .chain(seat.map_or_else(|| own_order.entries.clone(), |_| Vec::new()))
-          .filter(|road| !asker_roads.iter().any(|asked| same(asked, road))),
-      )
-      .collect(),
+    entries,
     forced: None,
   };
-  let order = if asker_roads.is_empty() { &own_order } else { &followed };
+  let order = if seat.is_none() && asker_roads.is_empty() { &own_order } else { &followed };
   // The run is its seat's owner's where it names a seat, else its asking supervisor's owner's, and walks their logins.
   let user = match (&seat, &asker) {
     (Some(seat), _) => crate::supply::seat_logins(ground, seat).await,
@@ -1130,10 +1135,10 @@ pub async fn on_seat(
   apart.asked_by = asker.map(|asker| asker.name);
   apart.provider = road.provider.clone();
   apart.model = road.model.clone();
-  // A run on its asker's road takes that road's effort; any other the seat's, else the road's.
+  // A run on its asker's road takes that road's effort; any other the road's, else the seat's.
   apart.effort = match on_asker_road {
     true => entry.effort.clone(),
-    false => seat.and_then(|agent| agent.effort.clone()).or_else(|| entry.effort.clone()),
+    false => entry.effort.clone().or_else(|| seat.and_then(|agent| agent.effort.clone())),
   };
   apart.seat = seat.map(|agent| agent.name.to_owned());
 
@@ -1155,7 +1160,7 @@ async fn asker_named(
   }
 }
 
-/// Why a start naming a road of its own names one other than the seat it named has that seat's own.
+/// Why a start naming a road beside its seat names one that seat's run does not walk.
 fn contradicts_seat(why: String) -> Refused {
   Refused::new(StatusCode::UNPROCESSABLE_ENTITY, why).with_code("contradicts-seat")
 }

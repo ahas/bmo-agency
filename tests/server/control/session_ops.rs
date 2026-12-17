@@ -1346,6 +1346,45 @@ async fn a_hand_over_the_job_pipeline_did_not_take_is_refused_and_the_session_st
   assert!(kept(scratch.db(), "kept-1").await.unwrap().unwrap().dropped);
 }
 
+// A Claude login of `owner`'s beside the seeded one, signed in under the home.
+async fn claude_login(scratch: &Scratch, home: &std::path::Path, place: i64, id: &str, owner: i64) {
+  let folder = home.join(id);
+
+  crate::support::grounds::signed_in(&folder);
+  scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ($1, $1, $2, 1, 'directory', $3, 0, $4)"#,
+      vec![id.into(), place.into(), folder.to_string_lossy().into_owned().into(), owner.into()],
+    )
+    .await;
+}
+
+// The login's weekly window used up, reopening in an hour.
+async fn weekly_full(ground: &agency_server::places::Ground, account: &str) {
+  let now = agency_server::now_ms() / 1000;
+
+  ground
+    .windows
+    .replace(
+      cache_siren::Slot {
+        mode: "claude-code",
+        account,
+      },
+      &[cache_siren::Window {
+        name: "seven_day".into(),
+        utilization: 1.0,
+        resets_at: Some(now + 3_600),
+        duration_minutes: Some(10_080),
+        limit_name: None,
+      }],
+      now,
+    )
+    .await
+    .unwrap();
+}
+
 // A role's run naming no seat that its asker's roads lead walks, after the asker's road, the roads of the seats the
 // asker's account may take: another login of the asker's model among them, never another owner's seat and its open
 // login, so it waits once its own logins are at their weekly limit (docs/role-agents.md, 「An agent that follows its
@@ -1361,17 +1400,7 @@ async fn a_roles_run_naming_no_seat_goes_on_to_its_owners_next_login_and_never_t
   let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
 
   for (place, id, owner) in [(2i64, "second", OWNER), (3, "theirs", OTHER)] {
-    let folder = home.path().join(id);
-
-    crate::support::grounds::signed_in(&folder);
-    scratch
-      .run(
-        r#"INSERT INTO "claude_accounts"
-             ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
-           VALUES ($1, $1, $2, 1, 'directory', $3, 0, $4)"#,
-        vec![id.into(), place.into(), folder.to_string_lossy().into_owned().into(), owner.into()],
-      )
-      .await;
+    claude_login(&scratch, home.path(), place, id, owner).await;
   }
 
   crate::support::rows::seats(scratch.db(), "worker", &[("claude-code", OPUS), ("claude-code", OPUS)])
@@ -1400,34 +1429,7 @@ async fn a_roles_run_naming_no_seat_goes_on_to_its_owners_next_login_and_never_t
   )
   .await;
 
-  let weekly_full = |account: &'static str| {
-    let ground = &ground;
-
-    async move {
-      let now = agency_server::now_ms() / 1000;
-
-      ground
-        .windows
-        .replace(
-          cache_siren::Slot {
-            mode: "claude-code",
-            account,
-          },
-          &[cache_siren::Window {
-            name: "seven_day".into(),
-            utilization: 1.0,
-            resets_at: Some(now + 3_600),
-            duration_minutes: Some(10_080),
-            limit_name: None,
-          }],
-          now,
-        )
-        .await
-        .unwrap();
-    }
-  };
-
-  weekly_full("default").await;
+  weekly_full(&ground, "default").await;
 
   let next = started_without_a_slot(&ground, start(json!({ "askedBy": "a-supervisor" })))
     .await
@@ -1439,7 +1441,7 @@ async fn a_roles_run_naming_no_seat_goes_on_to_its_owners_next_login_and_never_t
     "the run goes on to its owner's next login, as the seat that holds it"
   );
 
-  weekly_full("second").await;
+  weekly_full(&ground, "second").await;
 
   let refused = started_without_a_slot(&ground, start(json!({ "askedBy": "a-supervisor" })))
     .await
@@ -1449,6 +1451,88 @@ async fn a_roles_run_naming_no_seat_goes_on_to_its_owners_next_login_and_never_t
   assert!(
     !refused.error.contains("theirs"),
     "another owner's login is no road of it: {}",
+    refused.error
+  );
+}
+
+// A role's run naming its seat walks that seat's roads in their order, from the one its start names: the next login
+// of the first road's model, then another provider, each at its own road's effort, and it waits only once none of
+// them can carry it (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_roles_run_naming_its_seat_goes_on_down_that_seats_roads_past_the_ones_that_cannot_carry_it() {
+  const OPUS: &str = "claude-opus-5-5";
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+  claude_login(&scratch, home.path(), 2, "second", crate::support::grounds::SEED_OWNER).await;
+  crate::support::rows::seats(scratch.db(), "worker", &[("claude-code", OPUS)]).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "account" = 'default', "effort" = 'max', "follows_asker" = 0,
+           "fallbacks" = '[{"provider":"claude-code","account":"second","model":"claude-opus-5-5","effort":"low"},
+                           {"provider":"deepseek","model":"deepseek-flash","effort":"high"}]'
+         WHERE "name" = 'worker-01'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::supervisor(scratch.db(), "a-supervisor", &[]).await;
+
+  let asks = |provider: &str, model: &str| {
+    start(json!({
+      "agentName": "worker-01",
+      "askedBy": "a-supervisor",
+      "provider": provider,
+      "model": model,
+    }))
+  };
+  let goes_out = async |provider: &str, model: &str| {
+    let apart = started_without_a_slot(&ground, asks(provider, model)).await.unwrap();
+
+    (
+      apart.provider,
+      apart.model,
+      apart.effort.unwrap_or_default(),
+      apart.seat.unwrap_or_default(),
+    )
+  };
+  let on = |provider: &str, model: &str, effort: &str| {
+    (provider.to_owned(), model.to_owned(), effort.to_owned(), "worker-01".to_owned())
+  };
+
+  assert_eq!(goes_out("claude-code", OPUS).await, on("claude-code", OPUS, "max"));
+  assert_eq!(
+    goes_out("deepseek", "deepseek-flash").await,
+    on("deepseek", "deepseek-flash", "high"),
+    "a start naming a later road of its seat goes out from that road"
+  );
+
+  weekly_full(&ground, "default").await;
+  assert_eq!(
+    goes_out("claude-code", OPUS).await,
+    on("claude-code", OPUS, "low"),
+    "the next login of the same model, at that road's effort"
+  );
+
+  weekly_full(&ground, "second").await;
+  assert_eq!(goes_out("claude-code", OPUS).await, on("deepseek", "deepseek-flash", "high"));
+
+  provider_switch(scratch.db(), "deepseek", false).await;
+
+  let refused = started_without_a_slot(&ground, asks("claude-code", OPUS)).await.unwrap_err();
+
+  assert_eq!(
+    (refused.status.as_u16(), refused.code.as_deref()),
+    (409, Some("road-closed")),
+    "{}",
+    refused.error
+  );
+  assert_eq!(
+    (refused.error.matches("claude-code").count(), refused.error.contains("deepseek")),
+    (2, true),
+    "each road it walked is named: {}",
     refused.error
   );
 }

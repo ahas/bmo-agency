@@ -899,11 +899,12 @@ in on, on the role's line. A start naming no `slot` goes out on a seat of the ro
 **A start naming no `slot` goes out on a seat of its role.** Only its `role` is required, and a start naming
 none is refused 400. The run goes out as one of that role's agents, its seat, on that seat's road, effort and
 home node, read from the role's own configuration (`docs/role-agents.md`, 「Which agent a run takes」). The seat
-is the agent the start names as `agent` (`agentName`), by its key, and that agent's own road is then walked
-alone and never left for another; where the start names no agent, the role's own order is walked, the roads of
-its agents carrying no run first, and the seat is the agent the road the run goes out on was taken from, of the
-place the start is for — a start is no item's launch, so the global place — and never a seat of another place,
-or of none, which take only the runs that name them. Such a run asks no place in the role's line and binds no
+is the agent the start names as `agent` (`agentName`), by its key, and that agent's list of roads is then walked
+in its order (`docs/role-agents.md`, 「An agent's roads」), from the road the start names where it names one; where
+the start names no agent, the role's own order is walked, the roads of its agents carrying no run first, and the
+seat is the agent the road the run goes out on was taken from, of the place the start is for — a start is no
+item's launch, so the global place — and never a seat of another place, or of none, which take only the runs that
+name them. Such a run asks no place in the role's line and binds no
 lease: it is counted against no cap and makes no agent busy, and what bounds it is its road and the cards the
 arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The cap」; `docs/role-agents.md`,
 「When an agent is busy」; `docs/own-llm.md`, 「An engine the arbiter stands」).
@@ -918,16 +919,17 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
   what a model wrote. The run is then that supervisor's ask as a slot's run is (「A run a supervisor asks」 below).
   A supervisor the store does not hold is refused 422 `unknown-supervisor`, and a value that is not a text that
   is not empty 400.
-- **`provider` and `model`**, where a start naming an `agent` names them with it, are that seat's own, or, on a
-  start naming `askedBy` whose seat follows its asker, one of that supervisor's roads; anything else is refused
-  422 `contradicts-seat`, so such a start never moves a run off the roads its seat stands on. A start naming no
+- **`provider` and `model`**, where a start naming an `agent` names them with it, are those of one of that seat's
+  roads, or, on a start naming `askedBy` whose seat follows its asker, of one of that supervisor's roads; anything
+  else is refused 422 `contradicts-seat`, so such a start never moves a run off the roads its seat holds. A start
+  naming no
   `agent` may name a road of its own, `provider` and `model` together, and goes out on exactly that, as the
   research setting of the supervisor its `askedBy` names holds it where it names that road.
 - **A run the role seats no agent on** — its road one none of the role's agents stands on, or one only an agent
   held for the runs that name it stands on — goes out all the same, composed as its role's preset alone and
   keeping no session (`docs/role-agents.md`, 「What a run reads off its agent」; `docs/agent-roles.md`,
   「A role's sessions」).
-- **A start whose road cannot be answered now** — its seat's own, the one it names, or its role's order walked —
+- **A start whose road cannot be answered now** — its seat's roads, the one it names, or its role's order walked —
   is refused 409 `road-closed`, the sentence naming each road and why it cannot (`docs/provider-order.md`,
   「Whether a road can answer」). The start is answered at once: a run that holds no slot stands in no line, so
   nothing waits there for a road to reopen.
@@ -938,7 +940,7 @@ arbiter grants where the engine watch stands one (`docs/role-slots.md`, 「The c
 - **A run a supervisor asks** (`askedBy`) is let in only on a seat that supervisor's account may take, a seat
   of another account refused 422 `other-account`, and where the start names no agent its role's order is walked
   among those seats alone. A seat that follows its asker and is named with no road goes out on the supervisor's
-  roads first, in their order, and on its own road after them; one naming no road goes out on the supervisor's
+  roads first, in their order, and on its own roads after them; one naming no road goes out on the supervisor's
   roads alone, refused 422 with why where the supervisor names none. A run on one of the supervisor's roads takes
   that road's effort; its sends take the supervisor's entry on that provider and the seat's own on any other; and
   its demand's rank, named by neither `cardRank` nor `cardPool`, is that supervisor's
