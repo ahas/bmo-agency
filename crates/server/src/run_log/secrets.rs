@@ -6,11 +6,13 @@
 //! before or after a match, which this process's pattern reader does not, so each such shape is a plain
 //! pattern with what it looks at checked beside it.
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
 use super::json::Json;
+use super::lines::Line;
 
 /// What stands where a credential stood.
 pub const MASKED_VALUE: &str = "«masked value»";
@@ -269,4 +271,28 @@ pub fn reads_secret_file(arguments: &str) -> bool {
         && word.encode_utf16().count() <= LONGEST_PATH
         && is_secret_path(&word)
     })
+}
+
+/// A line's text with no credential left in it: a tool's arguments and what a tool handed back are the two that
+/// carry one, and a result of a call that opened a file of credentials keeps nothing at all. `opened` holds the
+/// references of such calls, across the lines of one record.
+pub fn mask_line(line: &Line, opened: &mut HashSet<String>) -> String {
+  if line.kind == "tool" {
+    if let Some(reference) = &line.reference
+      && reads_secret_file(&line.text)
+    {
+      opened.insert(reference.clone());
+    }
+
+    return mask_secrets(&line.text);
+  }
+
+  if line.kind != "tool-result" {
+    return line.text.clone();
+  }
+
+  match &line.reference {
+    Some(reference) if opened.contains(reference) => MASKED_VALUE.to_owned(),
+    _ => mask_secrets(&line.text),
+  }
 }

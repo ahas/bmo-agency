@@ -2,6 +2,8 @@
 //! docs/agent-control.md, 「Background work on a line that carries it apart」): a stop goes through the ending a
 //! send's stop uses, and what a task wrote is read back from the end of its own file.
 
+use std::collections::HashSet;
+use std::io::{BufRead, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use bmo_agency_client::{BackgroundWorkOutput, BackgroundWorkStopped};
@@ -11,8 +13,12 @@ use serde_json::Value;
 use crate::door::background_end::end_tasks;
 use crate::door::place_run::{Launch, read_run};
 use crate::lines::place::Place;
+use crate::run_log::json::Json;
+use crate::run_log::lines::{Line, record_lines};
+use crate::run_log::secrets::{MASKED_VALUE, mask_line};
+use crate::run_log::{MAX_TOOL_CHARS, preview, request_only};
 use crate::watches::background_work::{
-  Came, Task, ending_word, find_task, member, running_tasks, subagent_record,
+  Came, Found, Task, ending_word, find_task, member, running_tasks, subagent_record,
 };
 
 /// Why a stop of one task was refused.
@@ -270,4 +276,155 @@ pub fn read_output(
     more: read.more,
     running: found.running,
   })
+}
+
+/// Why a read of a subagent's log lines was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinesRefused {
+  /// No background record launched a task of the id.
+  NotFound,
+  /// Its record cannot be reached from here: its place stands on a node, or the file is not there.
+  NoOutput,
+  /// The task is no subagent, so it keeps no record.
+  NotSubagent,
+}
+
+/// Which lines of a record a read asks for; none asks for its last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cursor {
+  /// The last lines below the id.
+  Before(i64),
+  /// The first lines above the id.
+  After(i64),
+}
+
+/// One line of a subagent's record as the run log would keep it: its text masked and cut to its preview.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordLine {
+  /// Where its record line starts in the file and its place among that record line's lines, so it stays as the
+  /// file grows.
+  pub id: i64,
+  pub at: i64,
+  pub truncated: bool,
+  pub line: Line,
+}
+
+/// A page of a subagent's record, oldest first, with the task it was read for.
+pub struct RecordPage {
+  pub found: Found,
+  pub lines: Vec<RecordLine>,
+  /// Whether more lines wait past the page: newer ones where it was read after an id, older ones otherwise.
+  pub more: bool,
+}
+
+// The ids one record line's lines are numbered within.
+const LINES_PER_RECORD_LINE: i64 = 1024;
+
+// Every complete line of the record within `bytes` of its end, rendered as log lines.
+fn record_window(path: &Path, bytes: u64, launched_at: i64) -> std::io::Result<Vec<RecordLine>> {
+  let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
+  let mut offset = file.get_ref().metadata()?.len().saturating_sub(bytes);
+  let mut record = vec![];
+
+  if offset > 0 {
+    // From one byte early, so a window that starts on a line's first byte keeps that line.
+    file.seek(SeekFrom::Start(offset - 1))?;
+    offset = offset - 1 + file.read_until(b'\n', &mut record)? as u64;
+  }
+
+  let mut lines = vec![];
+  let mut called = HashSet::new();
+  let mut opened = HashSet::new();
+
+  loop {
+    record.clear();
+
+    let read = file.read_until(b'\n', &mut record)?;
+
+    // A line with no newline yet is still being written.
+    if !record.ends_with(b"\n") {
+      return Ok(lines);
+    }
+
+    let start = offset;
+
+    offset += read as u64;
+
+    let Some(event) = Json::parse(String::from_utf8_lossy(&record).trim()) else {
+      continue;
+    };
+    let at = event
+      .get("timestamp")
+      .and_then(Json::as_str)
+      .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+      .map_or(launched_at, |stamp| stamp.timestamp_millis());
+
+    for (index, line) in record_lines(&event).into_iter().enumerate() {
+      if line.kind == "tool"
+        && let Some(reference) = &line.reference
+      {
+        called.insert(reference.clone());
+      }
+
+      // A result whose call stands before the window may be a credential file's, so it keeps nothing.
+      let unseen = line.kind == "tool-result"
+        && line.reference.as_ref().is_none_or(|reference| !called.contains(reference));
+      let text = if unseen { MASKED_VALUE.to_owned() } else { mask_line(&line, &mut opened) };
+      let cap = matches!(line.kind, "tool" | "tool-result").then_some(MAX_TOOL_CHARS);
+      let (text, truncated) = preview(&text, cap);
+      let metadata = line.metadata.as_ref().and_then(request_only);
+
+      lines.push(RecordLine {
+        id: start as i64 * LINES_PER_RECORD_LINE + index as i64,
+        at,
+        truncated,
+        line: Line {
+          text,
+          metadata,
+          ..line
+        },
+      });
+    }
+  }
+}
+
+/// A subagent's own record as log lines, at most `limit` of them, as `cursor` asks: the paging the agent log's
+/// lines are read by (docs/api.md, 「log-lines」).
+pub fn read_lines(
+  data_root: &Path,
+  id: &str,
+  cursor: Option<Cursor>,
+  limit: usize,
+) -> Result<RecordPage, LinesRefused> {
+  let found = find_task(data_root, id).ok_or(LinesRefused::NotFound)?;
+
+  if found.place.node().is_some() {
+    return Err(LinesRefused::NoOutput);
+  }
+
+  let launch = &found.task.launch;
+
+  if launch.kind != "subagent" {
+    return Err(LinesRefused::NotSubagent);
+  }
+
+  let path = subagent_record(launch).ok_or(LinesRefused::NoOutput)?;
+  let mut lines =
+    record_window(&path, BACKGROUND_WORK.lines_bytes, launch.at).map_err(|_| LinesRefused::NoOutput)?;
+
+  match cursor {
+    Some(Cursor::After(after)) => lines.retain(|line| line.id > after),
+    Some(Cursor::Before(before)) => lines.retain(|line| line.id < before),
+    None => {}
+  }
+
+  let more = lines.len() > limit;
+
+  if matches!(cursor, Some(Cursor::After(_))) {
+    lines.truncate(limit);
+  } else {
+    lines.drain(..lines.len().saturating_sub(limit));
+  }
+
+  Ok(RecordPage { found, lines, more })
 }

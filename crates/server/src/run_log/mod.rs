@@ -24,7 +24,7 @@ use self::codex::rollout_lines;
 use self::json::Json;
 use self::lines::{Line, record_lines};
 use self::pane_calls::PaneCalls;
-use self::secrets::{MASKED_VALUE, mask_secrets, reads_secret_file};
+use self::secrets::mask_line;
 use self::spans::{JobSpan, SpanTally};
 use crate::rooms::{Stays, Unmoved};
 use crate::{Refusal, now_ms};
@@ -234,7 +234,7 @@ impl RunLog {
     } else {
       own
     };
-    let text = self.without_secrets(line);
+    let text = mask_line(line, &mut self.opened_secrets);
     let (clipped, cut) = preview(&text, cap);
     let keeps_detail = job_id.is_some();
     let detail = (keeps_detail && cut).then(|| text.clone());
@@ -298,29 +298,6 @@ impl RunLog {
     held.commit().await.map_err(store::Fault::from)?;
 
     Ok(id)
-  }
-
-  // A line's text with no credential left in it: a tool's arguments and what a tool handed back are the
-  // two that carry one, and a result of a call that opened a file of credentials keeps nothing at all.
-  fn without_secrets(&mut self, line: &Line) -> String {
-    if line.kind == "tool" {
-      if let Some(reference) = &line.reference
-        && reads_secret_file(&line.text)
-      {
-        self.opened_secrets.insert(reference.clone());
-      }
-
-      return mask_secrets(&line.text);
-    }
-
-    if line.kind != "tool-result" {
-      return line.text.clone();
-    }
-
-    match &line.reference {
-      Some(reference) if self.opened_secrets.contains(reference) => MASKED_VALUE.to_owned(),
-      _ => mask_secrets(&line.text),
-    }
   }
 
   /// The record lines a send wrote, each read as the stream event it is — or, out of a Codex rollout, as the
@@ -497,7 +474,7 @@ impl RunLog {
 
 // What a line that is no job's keeps of its writer's metadata: the request its message answers, which a reader of
 // the run as it goes counts its spend by (docs/run-records.md, 「Agent log」); none where the line names none.
-fn request_only(metadata: &Json) -> Option<Json> {
+pub(crate) fn request_only(metadata: &Json) -> Option<Json> {
   let request = metadata.get("request")?;
 
   Some(Json::Object(vec![("request".to_owned(), request.clone())]))

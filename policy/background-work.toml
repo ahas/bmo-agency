@@ -23,6 +23,8 @@ output_lines = 40
 output_most_lines = 5000
 output_all_lines = 20000
 output_bytes = 2097152
+# How many bytes back from the end of a subagent's record a read of its log lines goes at most.
+lines_bytes = 8388608
 # How much of what a subagent's call names its line of the output keeps, in characters.
 output_call_chars = 200
 

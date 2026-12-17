@@ -23,6 +23,8 @@ pub struct BackgroundWork {
   pub output_all_lines: usize,
   /// How many bytes back from the end of its file a read of a task's output goes at most.
   pub output_bytes: u64,
+  /// How many bytes back from the end of a subagent's record a read of its log lines goes at most.
+  pub lines_bytes: u64,
   /// How much of what a subagent's call names its output line keeps, in characters.
   pub output_call_chars: usize,
   pub words: BackgroundWords,
