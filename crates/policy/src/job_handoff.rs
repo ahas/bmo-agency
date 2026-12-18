@@ -103,6 +103,7 @@ pub struct Why {
   pub stopped_idle: String,
   pub failed: String,
   pub record_gone: String,
+  pub no_session: String,
 }
 
 crate::part!(pub JOB_HANDOFF: JobHandoff = "job-handoff.toml");

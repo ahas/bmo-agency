@@ -155,8 +155,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the implementation's report and the diff of the job's branch against its main, whole or
   as files (「The sends the review asks for」). The
-  item's conversation is given to the investigation alone, and no stage's session is carried into the next
-  (「The sends the review asks for」 below).
+  item's conversation is given to the investigation alone, and no stage's session is carried into the next but a
+  part's into the part directly after it (「Parts」, 「The sends the review asks for」 below).
 - **The investigation and the implementation are not examined:** each send saying with `bmo job done` that its step
   is done whole hands the next stage over — the investigation the implementation, or the first part's
   implementation where its report divided the work, and the implementation the verification, carrying its own
@@ -216,7 +216,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   most the policy's `parts_most`, each at most `part_chars`. One part, or none, is the work as one line. The parts
   are the investigation's alone; no later stage names or changes one. Each part may name the repository it is meant
   for with `--part-in '<repository>'`, once for each part in the order of `--part`; the job keeps the list beside
-  the parts, so the next part in the same repository can go on in the session of the one before it. The report the parts were named with is kept
+  the parts, so the next part in the same repository can go on in the session of the one before it. A job whose
+  parts name no repository takes them all for the same target. The report the parts were named with is kept
   on the job as its finding.
 - **The plan then runs the investigation, one implementation for each part in the order they were named, and one
   verification of the whole work.** A job of n parts runs n + 2 stages. Each part's implementation runs on as
@@ -224,6 +225,17 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the verification after the last. The verifier rules once, after the last part, on the implementation's report
   and the diff of the whole change: its fail sends the last part's
   implementation the work again with its grounds, and its pass hands over the close.
+- **A part goes on in the session of the part directly before it.** The part before is the implementation one run
+  earlier of the same repeated node, and it stands directly before when only review and tool nodes lie between the
+  two; a node that works a send of its own, such as the verification, breaks it. Where the part before left a
+  session, the next part's send goes on in it, on the head, its step and the word it is asked for, and neither the
+  job's prompt nor the investigation's report is sent again, since that session holds them. That holds where the
+  report ran on and where the orderer passed it. The first send of a part opens a new session instead, on the
+  handoff the session before it writes when asked (`docs/sessions.md`, 「The handoff a job's session leaves」),
+  where the two parts name different repositories or ran on different seats; that session's first prompt carries the
+  investigation's report beside the handoff. A part with no session before it to ask opens on the handoff its job's
+  run log composes, and a rework inside a part goes on in the part's own session and asks no handoff again. The
+  investigation's run-on to the first part and the last part's run-on to the verification open a new session.
 - **What a part's sends are given:** each implementation the investigation's report and its part's step; the
   verification the report of the last implementation, the investigation's report as the plan, and the diff of the
   job's checkouts against their mains. A part may change any repository the job holds, its own and those lent to
@@ -243,8 +255,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   job holds is clean of uncommitted files, and every commit those checkouts hold stands in the repository
   the step names — or the step names none, and no commit stands outside the checkout the job was launched on
   — then the report is written onto the item's review as any report is, with no verdict beside it since none
-  was given, the stage's task is `done`, and the next stage is handed over in a new session of its own at
-  once. No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
+  was given, the stage's task is `done`, and the next stage is handed over at once, in a new session of its own or,
+  for a part directly after another, in that part's session (「Parts」). No check comes due, no instruction goes to the orderer, and no wait is written: the job goes on
   running while nobody is told of it. A plan never ends on a step that is not examined, so a stage running
   on always has a stage behind it to hand over.
 - **The checks its word named ride the final report.** The checks owed once the change is live that the word
@@ -546,8 +558,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 - **A stage handed over opens a new session of its own,** on the job's prompt, the head naming where the work
   stands, the content that stage is given and its step (`policy/job-review.toml`, `[texts]`, `stage_report` and
-  `stage_diff`). The session of the stage before is never continued: what a stage is to know of the stage before it
-  is that stage's report, and nothing else of it. The investigation is given its item's goal, background, what was
+  `stage_diff`). The session of the stage before is not continued: what a stage is to know of the stage before it
+  is that stage's report, and nothing else of it. The one exception is a part directly after another part of the
+  same work, in the sense of 「Parts」, which goes on in the session of the part before it. The investigation is given its item's goal, background, what was
   found before filing it, under a heading saying to start from it, and conversation; the implementation its goal and the investigation's report, or its own part of it; the
   verification its goal, the report of the implementation it checks, the investigation's report as the plan the
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it

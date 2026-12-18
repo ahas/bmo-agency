@@ -26,6 +26,7 @@ no_answer = "it answered nothing"
 stopped_idle = "no send of the job was running when it was stopped"
 failed = "the ask failed"
 record_gone = "its session's record is gone"
+no_session = "the part before it left no session to go on in"
 
 # What the log handoff says, and how much of each part. Every bound is in characters unless it says otherwise;
 # the whole is cut to `total_chars`, the parts later in the order first.

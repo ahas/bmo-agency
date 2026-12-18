@@ -2984,7 +2984,7 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
   the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
   characters, `partRepositories`, the repository each part is meant for in the order of `parts`, empty or as many as
-  `parts`, and `blocked`, a verification's word that no change to the code makes the work pass, naming what
+  `parts` and each one a repository agency knows, else 400 `bad-request`, and `blocked`, a verification's word that no change to the code makes the work pass, naming what
   stands in its way, given with no check and no part and never empty, else 400 `bad-request`.
   - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
@@ -3206,7 +3206,8 @@ service.
   「The checks」). Where the stage's step is not examined, its send ended with the mark that stage is asked for,
   and what its checkouts hold is that step's own committed work, no check comes due: the report stands on the
   record with no verdict beside it, the stage's task is `done`, and the next stage's send goes out in a new session
-  of its own, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
+  of its own, or in the session of the part before it for a part directly after another, with nothing told to the
+  orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
   investigation and the implementation name no examiner, so a coder's report runs on to the verification with its
   own words and the change's diff beside it, and the orderer reads no report of the work's stages. The
   verification stage is ruled on by the verifier itself: a pass hands the close over, and a fail sends the
@@ -3936,7 +3937,7 @@ input, so `bmo` finds it from any directory.
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
-| `job done` | `[--live-check <what>]…`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
+| `job done` | `[--live-check <what>]… [--part <steps>]… [--part-in <repository>]…`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
 | `repository` | `list`, `show <name>`, `set <name> --set field=value …`, `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN`; it is refused where it holds neither | the service's `/repositories` and `/repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
 | `run list` | `--json`, or `--full` for every row whole | the store, herdr, and the machine's proc files |
 | `run say` | `<kind>:<id>` — `session:`, `job:`, `repository:` or `worker:` — `--words <text>`, `--file <path>` repeated, `--by <name>` | the server's words routes |

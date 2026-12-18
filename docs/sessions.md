@@ -614,7 +614,8 @@ statements below about either are kept for a rollback to the road a deployment l
   session has moved off is put to the runner again before anything goes in, since its prompt was composed
   for what that session has read.
 - **A send a job's review asks for continues the job's own session** (`docs/job-review.md`, 「The sends the
-  review asks for」): the session the job's last send answered on, named by the job and resumed whatever its
+  review asks for」), a part of the work directly after another part of the same repository and seat among them
+  (`docs/job-review.md`, 「Parts」): the session the job's last send answered on, named by the job and resumed whatever its
   agent's `sessions` setting and its cache's age, while its record stands and the road and the prefix are the
   ones it was opened on.
 - **What a job's change moved of the prefix is read by the files a session's prefix is built from:** the
