@@ -3719,7 +3719,9 @@ The facts beside the code:
   never come, false where it has yet to, and null where the read could not tell, where the kind is unknown, or
   where the seat whose own ask carried the wait could not be read. Whether a part has come is judged by the take's
   own rule and no other (`docs/agent-control.md`, 「A seat asks for an item and is answered」), so a screen never
-  reads the difference out of `named` again. A consumer words a wait off these parts and of the orderer's own
+  reads the difference out of `named` again. Where a job of the item waits for a seat and its stage's `wait` answer
+  carries a reason, that reason, its conditions and the seat asked are what `wait` answers, ahead of the labels, judged
+  from the moment the answer was given. A consumer words a wait off these parts and of the orderer's own
   words, and never of the item's labels;
 - `waitReason`, the reason an item in the queue with no job of it under way waits, answered beside `waiting`
   alone: one code, each screen having fixed words of its own for it. The code stands on the item under the

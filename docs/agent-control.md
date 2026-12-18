@@ -3962,8 +3962,16 @@ them run a browser, and whose a place is.
   stage key and the role, and carries the two answers
   `start` and `wait` as an item's ask does. `start` gives the stage that seat's agent through the move a
   supervisor makes, records the ask as `seated`, and forgets the wait; a move refused is refused as any answer
-  that could not be taken is. `wait` closes the ask `waiting`, records when it was given and leaves the stage
-  waiting, writing no label on the item, and the stage is asked about again once `ask_again_seconds` has passed.
+  that could not be taken is. `wait` is read by the rule an item's `wait` answer is (below): the first line is the reason, the second what it
+  waits for, split by commas or spaces. The ask closes `waiting`, and the stage's wait row keeps when it was given, the
+  reason, the conditions as written and the seat that was asked, with no label written on the item. The stage is asked
+  about again only once every named condition has come, or at once where one can never come, by the same rule as
+  an item's; a wait naming nothing ends when another job of the job's repository ends, and is refused where none
+  stands. The job the stage belongs to is not counted. A wait that names the job itself, no reason, a thing that
+  has come, or an item that does not exist is refused, and a refused stage is asked about again only once
+  `ask_again_seconds` has passed since. A wait naming the asking seat holds that seat off while a job of another item
+  stands on it. The reason and conditions are shown on the job in the item's states (`docs/api.md`, 「item states」),
+  and the answer publishes `job.changed`.
   A stage ask whose wait is gone or whose seat no longer serves it is taken back. Waits of ended jobs are
   forgotten. One seat holds one ask and one item stands one ask, so a job's stage and its item never hold two open
   asks at once.
@@ -4103,6 +4111,7 @@ them run a browser, and whose a place is.
   item still carries. An answer naming some other seat holds nothing off: that wait belongs to the item, and any
   seat free of its place may ask for the items behind it. A wait naming the seat that no ask of that seat's own
   was answered with holds nothing off either: a seat is held off only by a wait it was answered with itself.
+- **A stage's wait answered so holds the seat off the same way,** the seat it names being the one that was asked.
 - **The ask says so in its own words,** and the seat's row of the item says the whole reason at once: what the
   `waiting-for` label waits for, in the form `@<seat>` the answer gave, and the `waiting-why` reason written under
   it. One reading words both the ask and the row, so a supervisor is never told two different things about one

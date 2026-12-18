@@ -109,7 +109,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   `stage_seat_wait:<job>:<key>`, and is held at its seat while the queue's take asks a free seat that may take it
   about the stage (`docs/agent-control.md`, 「A free seat asks for the top item of its place」). The supervisor
   answers `start`, giving the stage the asking seat's agent through the same move a supervisor's `POST /job-moves`
-  makes, or `wait`, leaving it waiting until it is asked about again; a move of the stage on its judgement names
+  makes, or `wait` with the reason on the first line and what it waits for on the second, leaving it waiting until
+  every condition has come, and asked about again at once where one can never come; a move of the stage on its judgement names
   the agent as well. Once an agent stands on the stage's seat the wait is forgotten, the stage's send asks the line
   for that agent by name, and the seat it is let in on is written on the job, kept to that stage's pass
   (`docs/role-agents.md`, 「Which agent a run takes」). The wait is read from the store, so it stands across a
