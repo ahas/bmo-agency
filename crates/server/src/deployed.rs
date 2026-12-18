@@ -49,18 +49,22 @@ fn stand_of(path: &Path) -> Option<Stand> {
   })
 }
 
-type Held = HashMap<PathBuf, (Stand, Option<Arc<Declaration>>)>;
+type Held = HashMap<PathBuf, (Stand, Arc<Declaration>)>;
 
 /// The declaration at `checkout`'s root, parsed again only where its file's modification time, length or inode
-/// changed since it was last read; none where the file is absent or does not read.
+/// changed since it was last read; none where the file is absent or does not read. What did not read is never
+/// kept: the next call reads the file again.
 fn declaration(checkout: &Path) -> Option<Arc<Declaration>> {
   static HELD: OnceLock<Mutex<Held>> = OnceLock::new();
 
   let path = checkout.join(DECLARATION);
   let held = HELD.get_or_init(Mutex::default);
+  let forget = |path: &Path| {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(path);
+  };
 
   let Some(stand) = stand_of(&path) else {
-    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&path);
+    forget(&path);
 
     return None;
   };
@@ -68,20 +72,25 @@ fn declaration(checkout: &Path) -> Option<Arc<Declaration>> {
   if let Some((was, declaration)) = held.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&path)
     && *was == stand
   {
-    return declaration.clone();
+    return Some(declaration.clone());
   }
 
   let declaration = std::fs::read_to_string(&path)
     .ok()
     .and_then(|text| toml::from_str::<Declaration>(&text).ok())
     .map(Arc::new);
+  let Some(declaration) = declaration else {
+    forget(&path);
+
+    return None;
+  };
 
   held
     .lock()
     .unwrap_or_else(|poisoned| poisoned.into_inner())
     .insert(path, (stand, declaration.clone()));
 
-  declaration
+  Some(declaration)
 }
 
 /// The name the testbed declaration in `checkout` gives its repository.

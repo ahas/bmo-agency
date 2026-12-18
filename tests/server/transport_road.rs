@@ -85,9 +85,9 @@ async fn an_interrupt_answered_for_a_run_still_going_reads_as_the_run() {
 async fn the_client_follows_the_socket_that_appears_and_the_address_once_it_is_gone() {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
-  if let Some(standing) = bmo_app_transport::path_for(&base) {
-    let _ = std::fs::remove_file(standing);
-  }
+  let standing = bmo_app_transport::path_for(&base).expect("the socket path beside the loopback port");
+  std::fs::create_dir_all(standing.parent().expect("the socket's folder")).unwrap();
+  let _ = std::fs::remove_file(&standing);
   let over_address = tokio::spawn(async move { axum::serve(listener, road("address")).await });
   let ask = || async {
     agency_server::transport_road::client(&base)
@@ -103,40 +103,24 @@ async fn the_client_follows_the_socket_that_appears_and_the_address_once_it_is_g
       .to_owned()
   };
 
-  assert_eq!(ask().await, "address");
+  assert_eq!(ask().await, "address", "with no socket the address carries the call");
 
-  let on_the_same_port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let socket_base = format!("http://{}", on_the_same_port.local_addr().unwrap());
-  let standing = bmo_app_transport::beside(&on_the_same_port)
-    .into_iter()
-    .next()
-    .expect("the socket beside the port");
-  let (on_socket, held) = standing.into_parts();
+  // The unit stands its socket beside the very port the first call went to: the next call takes it.
+  let on_socket = tokio::net::UnixListener::bind(&standing).unwrap();
   let over_socket = tokio::spawn(async move { axum::serve(on_socket, road("socket")).await });
-  let over_other = tokio::spawn(async move { axum::serve(on_the_same_port, road("address")).await });
-  let ask_socket = || async {
-    agency_server::transport_road::client(&socket_base)
-      .get(format!("{socket_base}/health"))
-      .send()
-      .await
-      .expect("the call was answered")
-      .json::<serde_json::Value>()
-      .await
-      .unwrap()["version"]
-      .as_str()
-      .unwrap()
-      .to_owned()
-  };
 
-  assert_eq!(ask_socket().await, "socket", "the socket that appeared carries the next call");
-  assert_eq!(ask_socket().await, "socket", "and the client kept for that road carries the one after");
+  assert_eq!(
+    ask().await,
+    "socket",
+    "the socket that appeared beside the same port carries the next call"
+  );
+  assert_eq!(ask().await, "socket", "and the client kept for that road carries the one after");
 
   over_socket.abort();
-  drop(held);
-  let _ = std::fs::remove_file(bmo_app_transport::path_for(&socket_base).unwrap());
+  let _ = over_socket.await;
+  let _ = std::fs::remove_file(&standing);
 
-  assert_eq!(ask_socket().await, "address", "with the socket gone the address carries the call");
+  assert_eq!(ask().await, "address", "with the socket gone the address carries the call");
 
   over_address.abort();
-  over_other.abort();
 }

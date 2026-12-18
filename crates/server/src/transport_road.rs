@@ -16,11 +16,13 @@ pub fn client(url: &str) -> reqwest::Client {
   let mut held = HELD.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
   held
-    .entry(road)
-    .or_insert_with_key(|road| {
+    .entry(road.clone())
+    .or_insert_with(|| {
       let builder = reqwest::Client::builder().pool_max_idle_per_host(0);
-      let builder = match road {
-        Some(_) => bmo_app_transport::apply(builder, url),
+      // The road is looked up once and the client is built for that very road, so a socket gone between the
+      // look-up and the build leaves no address client kept under the socket's name.
+      let builder = match &road {
+        Some(socket) => builder.unix_socket(socket.as_path()),
         None => builder,
       };
 
