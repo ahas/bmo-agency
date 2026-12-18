@@ -27254,6 +27254,12 @@
             "description": "its roads in order, a later one asked only where those above it cannot answer for a clear reason\n(docs/role-agents.md, 「An agent's roads」)",
             "default": []
           },
+          "roadInUse": {
+            "type": "integer",
+            "format": "int64",
+            "description": "the position in `roads` of the road its runs go out on now, which a run tries first and passes to the next\nwhere it cannot answer for a clear reason (docs/role-agents.md, 「An agent's roads」)",
+            "default": 0
+          },
           "askerRoads": {
             "type": [
               "array",
@@ -27307,7 +27313,8 @@
           "followsAsker",
           "followsSupervisor",
           "carries",
-          "roads"
+          "roads",
+          "roadInUse"
         ],
         "description": "RoleAgent: one agent of a role as its row holds it (docs/role-agents.md): one seat of the role, on the one\nroad its runs go out on."
       },

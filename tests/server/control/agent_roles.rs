@@ -668,6 +668,45 @@ async fn an_agent_s_roads_are_added_changed_moved_and_removed_one_at_a_time() {
   assert_eq!(status, 404, "{unknown}");
 }
 
+// An agent's road in use stays on its road through every road write: changing it moves the mark, removing it clears
+// it (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_s_road_in_use_follows_its_road_through_the_road_writes() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+  let at = "/role-agents/worker-01/roads";
+  let (status, shown) = ask(reqwest::Method::GET, port, "/role-agents/worker-01", None).await;
+
+  assert_eq!((status, &shown["roadInUse"]), (200, &json!(0)), "{shown}");
+
+  let (status, changed) =
+    ask(reqwest::Method::PATCH, port, &format!("{at}/0"), Some(json!({}))).await;
+  assert_eq!((status, &changed["roadInUse"]), (200, &json!(0)), "{changed}");
+
+  let (status, added) = ask(
+    reqwest::Method::POST,
+    port,
+    at,
+    Some(json!({ "provider": "claude-code", "model": "claude-opus-4-6", "position": 0 })),
+  )
+  .await;
+  assert_eq!((status, &added["roadInUse"]), (200, &json!(1)), "the mark stays on its road: {added}");
+
+  let (status, moved) =
+    ask(reqwest::Method::POST, port, &format!("{at}/1/move"), Some(json!({ "to": 0 }))).await;
+  assert_eq!((status, &moved["roadInUse"]), (200, &json!(0)), "{moved}");
+
+  let (status, removed) = ask(reqwest::Method::DELETE, port, &format!("{at}/0"), None).await;
+  assert_eq!((status, &removed["roadInUse"]), (200, &json!(0)), "its mark cleared: {removed}");
+  assert_eq!(removed["roads"].as_array().unwrap().len(), 1, "{removed}");
+}
+
 // "a unit declares a role of its own, takes over one nobody declared, is refused another unit's, and takes every role
 // it declared away with their agents as it is removed"
 #[tokio::test(flavor = "multi_thread")]

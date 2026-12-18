@@ -8405,6 +8405,13 @@ export interface components {
              */
             roads: components["schemas"]["AgentRoad"][];
             /**
+             * Format: int64
+             * @description the position in `roads` of the road its runs go out on now, which a run tries first and passes to the next
+             *     where it cannot answer for a clear reason (docs/role-agents.md, 「An agent's roads」)
+             * @default 0
+             */
+            roadInUse: number;
+            /**
              * @description on a role read for a supervisor (`askedBy`), that supervisor's roads a run it asks goes out on before this
              *     agent's own: all of them where the agent follows its asker, none where it does not
              */
