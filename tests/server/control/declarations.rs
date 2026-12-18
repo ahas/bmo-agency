@@ -606,3 +606,53 @@ async fn the_seat_of_a_service_declaration_is_made_once_follows_it_and_is_remove
     "a link's declaration stays"
   );
 }
+
+// A declaration's change laid on the agent given of it reaches the project copies of that agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declaration_laid_on_a_given_agent_goes_on_to_its_project_copies() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let port = front(ground(&scratch, home.path()).await).await;
+  let (status, made) = call(
+    port,
+    reqwest::Method::POST,
+    "/declarations",
+    None,
+    Some(json!({ "role": "making", "prompt": "Declared words.", "editable": false })),
+  )
+  .await;
+
+  assert_eq!(status, 201, "{made}");
+
+  let given = RoleAgent {
+    name: "making-u7".to_owned(),
+    owner_account: Some(7),
+    declared: false,
+    declared_from: Some("making-p".to_owned()),
+    copied_from: None,
+    enabled: true,
+    place: Some("todo".to_owned()),
+    project_use: true,
+    prompt: Some("Declared words.".to_owned()),
+    ..role_agents::named(scratch.db(), "making-p").await.unwrap().unwrap()
+  };
+
+  role_agents::write(scratch.db(), &given).await.unwrap();
+
+  let (copy, _) = role_agents::copy_alone(scratch.db(), &given, "project-3").await.unwrap().unwrap();
+  let (status, changed) = call(
+    port,
+    reqwest::Method::PATCH,
+    "/declarations/making-p",
+    None,
+    Some(json!({ "provider": "claude-code", "model": "claude-opus-5" })),
+  )
+  .await;
+
+  assert_eq!(status, 200, "{changed}");
+
+  let followed = role_agents::named(scratch.db(), &copy.name).await.unwrap().unwrap();
+
+  assert_eq!(followed.model.as_deref(), Some("claude-opus-5"));
+  assert_eq!(followed.provider.as_deref(), Some("claude-code"));
+}
