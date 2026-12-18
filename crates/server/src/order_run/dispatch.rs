@@ -920,6 +920,9 @@ async fn seats_on(
     let mut chosen: Option<Entry> = None;
     let mut fell_back: Option<String> = None;
     let mut before: Option<(String, String)> = None;
+    let mut moved: Option<(Option<crate::road::Road>, Entry)> = None;
+    let mut in_use_spent = false;
+    let in_use = agent.road();
 
     for (at, road) in own.iter().enumerate() {
       match answers_now(ground, role, road, carrying, &mut judged).await? {
@@ -931,6 +934,10 @@ async fn seats_on(
               road.model,
               one_line(why)
             ));
+
+            if in_use_spent {
+              moved = Some((agent.road_in_use.clone(), road.clone()));
+            }
           }
 
           chosen = Some(road.clone());
@@ -938,6 +945,14 @@ async fn seats_on(
         }
         Err(refused) => {
           let clear = refused.clear;
+
+          if at == 0 {
+            in_use_spent = refused.spent
+              && in_use.as_ref().is_some_and(|in_use| {
+                (&in_use.provider, &in_use.model, &in_use.account)
+                  == (&road.provider, &road.model, &road.account)
+              });
+          }
 
           before = Some((format!("{}/{}", road.provider, road.model), refused.why.clone()));
           refusals.push(refused.why);
@@ -954,7 +969,7 @@ async fn seats_on(
       road: chosen.ok_or_else(|| refusals.join("; on its own road, ")),
       passed_over: None,
       fell_back,
-      moved: None,
+      moved,
     });
   }
 

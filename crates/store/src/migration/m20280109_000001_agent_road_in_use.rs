@@ -2,7 +2,7 @@
 
 use sea_orm_migration::prelude::*;
 
-pub const NAME: &str = "m20280107_000001_agent_road_in_use";
+pub const NAME: &str = "m20280109_000001_agent_road_in_use";
 
 pub struct Migration;
 

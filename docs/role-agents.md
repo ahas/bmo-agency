@@ -169,14 +169,14 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   on,** every seat's first road before any seat's second; where its item names a model, it goes out first on the
   first of those roads on that model.
 - **A job that went out on a road stays on it to its end,** send after send and through its review; the agent's
-  next run asks its list from the top again. A job whose road can no longer answer for a clear reason when its
+  next run asks its list from the road in use. A job whose road can no longer answer for a clear reason when its
   next send is due moves to the next road of the list that answers, on the same agent, seat, checkout and item,
   and its next session opens on the handoff of the one it left (`docs/sessions.md`, 「The handoff a job's session
   leaves」), so it goes on with the work where that session stopped.
 - **A job whose fallback road cannot carry it goes back to the top of the list, never to its end.** Where the road
   a job moved onto cannot carry its send — its send ends on a question nobody is coming to answer, or its road
-  stops answering with no road below it that answers — the job leaves that road and asks the list from the road in
-  use again, the road it left passed over. Where none answers, it waits for its road, held with the road wait and the
+  stops answering with no road below it that answers — the job leaves that road and asks the list from the top
+  again, the road it left passed over. Where none answers, it waits for its road, held with the road wait and the
   reason, and goes out on the first road that answers once one opens, on the same agent, seat, checkout and item,
   its next session opening on the handoff of the one it left.
 - **A run on a road below the first is never hidden.** A run let in on one logs which road it took and the reason

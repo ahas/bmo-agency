@@ -1452,10 +1452,7 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
   // A block an outage left is no clear reason: the run stays on its own road and waits there as it always does.
   provider_balance(&ground, "openrouter", 5.0).await;
   scratch
-    .run(
-      r#"UPDATE "role_agents" SET "road_in_use" = NULL WHERE "role" = 'transliterator'"#,
-      vec![],
-    )
+    .run(r#"UPDATE "role_agents" SET "road_in_use" = NULL WHERE "role" = 'own-road'"#, vec![])
     .await;
   agency_server::queue::routes::block_route(
     &ground.db,
@@ -1489,6 +1486,7 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
 
   openrouter_road(home.path(), &[("paid", "vendor/a-model", None)]);
   deepseek_balance(&ground, 5.0).await;
@@ -1497,7 +1495,7 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
       r#"UPDATE "role_agents" SET "provider" = 'openrouter', "model" = 'paid', "effort" = 'low', "enabled" = 1,
            "follows_asker" = 0, "road_in_use" = NULL,
            "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash","effort":"high"}]'
-         WHERE "role" = 'transliterator'"#,
+         WHERE "role" = 'own-road'"#,
       vec![],
     )
     .await;
@@ -1507,7 +1505,7 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
       request_key: format!("in-use:{key}"),
       owner: format!("in-use:{key}"),
       wanted: Wanted {
-        role: "transliterator",
+        role: "own-road",
         path: None,
         fixed: None,
         agent: None,
@@ -1522,7 +1520,7 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
 
     assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
 
-    let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+    let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
     let in_use = role
       .agents
       .iter()
@@ -1560,6 +1558,92 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
     (own.clone(), Some(own.clone())),
     "the road in use spent in turn comes round to the first"
   );
+}
+
+// A request that names its road still moves the road in use of an agent whose list holds that road on another
+// login: the login in use spent, the run goes out on the next login and the mark follows it (docs/role-agents.md,
+// 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_s_road_in_use_moves_on_a_request_that_names_its_road() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
+
+  let now = agency_server::now_ms() / 1000;
+  let slot = |account| cache_siren::Slot {
+    mode: "claude-code",
+    account,
+  };
+  let full = cache_siren::Window {
+    name: "seven_day".into(),
+    utilization: 1.0,
+    resets_at: Some(now + 3_600),
+    duration_minutes: None,
+    limit_name: None,
+  };
+
+  scratch.run(r#"DELETE FROM "claude_accounts""#, vec![]).await;
+
+  for id in ["main", "sub"] {
+    let login = home.path().join(id);
+
+    crate::support::grounds::signed_in(&login);
+    scratch
+      .run(
+        r#"INSERT INTO "claude_accounts"
+             ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+           VALUES ($1, $1, 1, 1, 'directory', $2, 0, $3)"#,
+        vec![
+          id.into(),
+          login.to_string_lossy().into_owned().into(),
+          crate::support::grounds::SEED_OWNER.into(),
+        ],
+      )
+      .await;
+  }
+
+  ground.windows.replace(slot("main"), &[full], now).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'claude-haiku-4-5-20251001',
+           "account" = 'main', "effort" = NULL, "enabled" = 1, "owner_account" = 1, "follows_asker" = 0, "road_in_use" = NULL,
+           "fallbacks" = '[{"provider":"claude-code","model":"claude-haiku-4-5-20251001","account":"sub"}]'
+         WHERE "role" = 'own-road'"#,
+      vec![],
+    )
+    .await;
+
+  let asked = Asked {
+    request_key: "named:spent".into(),
+    owner: "named:spent".into(),
+    account: Some("1"),
+    wanted: Wanted {
+      role: "own-road",
+      path: None,
+      fixed: Some(agency_server::order::Entry {
+        account: None,
+        provider: "claude-code".into(),
+        model: "claude-haiku-4-5-20251001".into(),
+        effort: None,
+        thinking: None,
+        thinking_budget: None,
+        answer_tokens: None,
+        advisor: None,
+        subagent_model: None,
+      }),
+      agent: None,
+    },
+    ..Asked::default()
+  };
+  let held = enqueue(&ground, &asked, "voice", async |_, _| Ok(())).await.unwrap();
+
+  assert!(admitted(&ground, &held).await, "let in on the next login");
+
+  let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
+  let on = role.agents.iter().find_map(|agent| agent.road()).unwrap();
+
+  assert_eq!(on.account.as_deref(), Some("sub"), "the road in use moved to the login that answered");
 }
 
 // A registration's most runs at once hold back the next run on it at admission, a clear reason it waits out in
@@ -1626,6 +1710,7 @@ async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
   let data = home.path().join("data");
   let save = serde_json::json!({
     "action": "save", "name": "a-registration", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
@@ -1658,7 +1743,7 @@ async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
       r#"UPDATE "role_agents" SET "provider" = 'registered', "model" = 'a-registration', "enabled" = 1,
            "follows_asker" = 0, "road_in_use" = NULL,
            "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash","effort":"high"}]'
-         WHERE "role" = 'transliterator'"#,
+         WHERE "role" = 'own-road'"#,
       vec![],
     )
     .await;
@@ -1674,7 +1759,7 @@ async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
       request_key: format!("most:{key}"),
       owner: format!("most:{key}"),
       wanted: Wanted {
-        role: "transliterator",
+        role: "own-road",
         path: None,
         fixed: None,
         agent: None,
@@ -1693,7 +1778,7 @@ async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
     "the run goes to the next road while the registration is at its most"
   );
 
-  let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+  let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
 
   assert!(
     role.agents.iter().all(|agent| agent.road_in_use.is_none()),
