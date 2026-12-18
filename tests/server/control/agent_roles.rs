@@ -692,15 +692,32 @@ async fn an_agent_s_road_in_use_follows_its_road_through_the_road_writes() {
     Some(json!({ "provider": "claude-code", "model": "claude-opus-4-6", "position": 0 })),
   )
   .await;
-  assert_eq!((status, &added["roadInUse"]), (200, &json!(1)), "the mark stays on its road: {added}");
+  assert_eq!(
+    (status, &added["roadInUse"]),
+    (200, &json!(0)),
+    "no mark: the first road is in use: {added}"
+  );
+
+  let (status, changed) =
+    ask(reqwest::Method::PATCH, port, &format!("{at}/0"), Some(json!({ "effort": "low" }))).await;
+  assert_eq!((status, &changed["roadInUse"]), (200, &json!(0)), "{changed}");
+
+  let (status, first) = ask(
+    reqwest::Method::POST,
+    port,
+    at,
+    Some(json!({ "provider": "claude-code", "model": "claude-sonnet-4-6", "position": 0 })),
+  )
+  .await;
+  assert_eq!((status, &first["roadInUse"]), (200, &json!(1)), "the mark stays on its road: {first}");
 
   let (status, moved) =
-    ask(reqwest::Method::POST, port, &format!("{at}/1/move"), Some(json!({ "to": 0 }))).await;
-  assert_eq!((status, &moved["roadInUse"]), (200, &json!(0)), "{moved}");
+    ask(reqwest::Method::POST, port, &format!("{at}/1/move"), Some(json!({ "to": 2 }))).await;
+  assert_eq!((status, &moved["roadInUse"]), (200, &json!(2)), "{moved}");
 
-  let (status, removed) = ask(reqwest::Method::DELETE, port, &format!("{at}/0"), None).await;
+  let (status, removed) = ask(reqwest::Method::DELETE, port, &format!("{at}/2"), None).await;
   assert_eq!((status, &removed["roadInUse"]), (200, &json!(0)), "its mark cleared: {removed}");
-  assert_eq!(removed["roads"].as_array().unwrap().len(), 1, "{removed}");
+  assert_eq!(removed["roads"].as_array().unwrap().len(), 2, "{removed}");
 }
 
 // "a unit declares a role of its own, takes over one nobody declared, is refused another unit's, and takes every role
