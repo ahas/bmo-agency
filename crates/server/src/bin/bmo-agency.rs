@@ -317,6 +317,10 @@ enum JobVerb {
     /// each part's own implementation, the whole verified once after the last.
     #[arg(long = "part", value_name = "what", allow_hyphen_values = true)]
     parts: Vec<String>,
+    /// The repository a part is meant for, the one its change touches most; given once for each part, in the order
+    /// of `--part`, so a part in the repository of the one before it goes on in that one's session.
+    #[arg(long = "part-in", value_name = "repository", allow_hyphen_values = true)]
+    part_repositories: Vec<String>,
     /// A verification's word that the work cannot pass by any change to its code, in a sentence naming what stands
     /// outside the code in its way: the work goes to the supervisor at once instead of back to its implementation.
     #[arg(long = "blocked", value_name = "what", allow_hyphen_values = true)]
@@ -777,12 +781,14 @@ async fn run(verb: Verb) -> ExitCode {
       what: JobVerb::Borrow { repository, wait },
     } => ended(borrow::run(&repository, wait).await.map(Answer::from)),
     Verb::Job {
-      what: JobVerb::Done {
-        live_checks,
-        parts,
-        blocked,
-      },
-    } => ended(job_done::run(live_checks, parts, blocked).await.map(Answer::from)),
+      what:
+        JobVerb::Done {
+          live_checks,
+          parts,
+          part_repositories,
+          blocked,
+        },
+    } => ended(job_done::run(live_checks, parts, part_repositories, blocked).await.map(Answer::from)),
     Verb::Repository { what } => match what {
       RepositoryVerb::Add {
         name,

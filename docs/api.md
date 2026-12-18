@@ -2983,7 +2983,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   run it works in, `liveChecks`, the checks owed once the change is live, each a sentence, at most
   `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
   the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
-  characters, and `blocked`, a verification's word that no change to the code makes the work pass, naming what
+  characters, `partRepositories`, the repository each part is meant for in the order of `parts`, empty or as many as
+  `parts`, and `blocked`, a verification's word that no change to the code makes the work pass, naming what
   stands in its way, given with no check and no part and never empty, else 400 `bad-request`.
   - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no

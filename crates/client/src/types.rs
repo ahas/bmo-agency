@@ -3489,6 +3489,9 @@ pub struct WorkDoneAsk {
   /// the parts an investigation divides its work into, each in a sentence; two or more split the work
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub parts: Vec<String>,
+  /// the repository each part is meant for, in the order of `parts`; empty where the parts name none
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub part_repositories: Vec<String>,
   /// a verification's word that the work cannot pass by any change to its code, and what stands outside the code
   /// in its way; the work goes to the supervisor at once instead of back to its implementation
   #[serde(default, skip_serializing_if = "Option::is_none")]

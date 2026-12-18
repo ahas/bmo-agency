@@ -30,6 +30,10 @@ for something else, the plan is the whole of your work: you change no repository
   better than a long one. Where the list is more than one coder send carries well — more than about five steps, or
   steps across several modules or repositories — group consecutive steps into parts, each a piece the coder carries
   out and commits on its own, as your step's closing words tell how. Each part is one coder send.
+- **Each part names its repository** with `--part-in`, once for each part in the order of `--part`: the one repository
+  holding most of its change. Keep a part to one repository where you can, and put the parts of one repository next
+  to each other. A part in the repository of the one before it goes on in that coder's session, which spares the
+  tokens of a new one; a part in another repository opens a new session that is handed what the one before it left.
 - **A piece that has to be live before the rest can start goes live on its own,** so it is an item of its own: put
   that to the supervisor with `bmo job ask`, naming the piece, and plan the rest.
 

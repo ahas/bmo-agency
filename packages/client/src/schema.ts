@@ -7407,6 +7407,8 @@ export interface components {
             liveChecks?: string[];
             /** @description the parts an investigation divides its work into, each in a sentence; two or more split the work */
             parts?: string[];
+            /** @description the repository each part is meant for, in the order of `parts`; empty where the parts name none */
+            partRepositories?: string[];
             /**
              * @description a verification's word that the work cannot pass by any change to its code, and what stands outside the code
              *     in its way; the work goes to the supervisor at once instead of back to its implementation

@@ -77,6 +77,7 @@ mod m20280106_000001_subagent_model;
 mod m20280108_000001_transliterator_gone;
 mod m20280109_000001_agent_road_in_use;
 mod m20280110_000001_agent_follows_source;
+mod m20280111_000001_job_review_part_repositories;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -258,6 +259,8 @@ pub const TRANSLITERATOR_GONE: &str = m20280108_000001_transliterator_gone::NAME
 /// The migration that keeps the road of its list a role agent runs on now.
 pub const AGENT_ROAD_IN_USE: &str = m20280109_000001_agent_road_in_use::NAME;
 pub const AGENT_FOLLOWS_SOURCE: &str = m20280110_000001_agent_follows_source::NAME;
+/// The migration that keeps the repository each part of a job's work order is meant for.
+pub const JOB_REVIEW_PART_REPOSITORIES: &str = m20280111_000001_job_review_part_repositories::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -546,6 +549,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280108_000001_transliterator_gone::Migration),
       Box::new(m20280109_000001_agent_road_in_use::Migration),
       Box::new(m20280110_000001_agent_follows_source::Migration),
+      Box::new(m20280111_000001_job_review_part_repositories::Migration),
     ]
   }
 

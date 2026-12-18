@@ -214,7 +214,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   instruction better than a long one, so an investigation whose list is more than one coder send carries well
   divides it into parts: its send names each with `bmo job done --part '<the steps it covers>'`, two or more, at
   most the policy's `parts_most`, each at most `part_chars`. One part, or none, is the work as one line. The parts
-  are the investigation's alone; no later stage names or changes one. The report the parts were named with is kept
+  are the investigation's alone; no later stage names or changes one. Each part may name the repository it is meant
+  for with `--part-in '<repository>'`, once for each part in the order of `--part`; the job keeps the list beside
+  the parts, so the next part in the same repository can go on in the session of the one before it. The report the parts were named with is kept
   on the job as its finding.
 - **The plan then runs the investigation, one implementation for each part in the order they were named, and one
   verification of the whole work.** A job of n parts runs n + 2 stages. Each part's implementation runs on as

@@ -22,6 +22,7 @@ fn refused(why: impl std::fmt::Display) -> VerbError {
 pub async fn run(
   live_checks: Vec<String>,
   parts: Vec<String>,
+  part_repositories: Vec<String>,
   blocked: Option<String>,
 ) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
@@ -35,6 +36,7 @@ pub async fn run(
     run_name,
     live_checks,
     parts,
+    part_repositories,
     blocked,
   };
   let body = serde_json::to_value(&ask).map_err(refused)?;

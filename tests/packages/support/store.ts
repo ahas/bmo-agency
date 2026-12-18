@@ -43,6 +43,7 @@ const MIGRATIONS: readonly string[] = [
   "support_paths.sql", "declaration_terms.sql", "builtin_holds.sql", "thinking_budget.sql",
   "agent_copied_from.sql", "agent_project_use.sql", "turn_gone.sql", "subagent_model.sql",
   "transliterator_gone.sql", "agent_road_in_use.sql", "agent_follows_source.sql",
+  "job_review_part_repositories.sql",
 ];
 
 let swept: Promise<void> | null = null;

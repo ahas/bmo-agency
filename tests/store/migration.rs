@@ -6,20 +6,21 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
-  ACCOUNT_NAMES_PER_OWNER, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_FOLLOWS_SOURCE,
-  AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE, AGENT_ROAD_IN_USE, BASELINE,
-  BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDER_HEADERS,
-  CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY, DECLARATION_EDITABLE,
-  DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE,
-  JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS, JOB_REVIEW_NODES, JOB_REVIEW_PARTS,
-  JOB_STAGE_SEATS, JOB_STAGE_TAKEN, JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, MIGRATIONS_TABLE,
-  Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PIPELINES,
-  PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
-  REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
-  ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
-  SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
-  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
+  Migrator, ACCOUNT_NAMES_PER_OWNER, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
+  AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE,
+  AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES,
+  CUSTOM_PROVIDERS, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, DECLARATION_DECLARED_BY,
+  DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
+  JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
+  JOB_REVIEW_NODES, JOB_REVIEW_PARTS, JOB_REVIEW_PART_REPOSITORIES, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
+  JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, MIGRATIONS_TABLE, NODE_OWNERS, OWNERSHIP,
+  OWNER_RELATIONS, OWN_ROOMS, OWN_TABLES, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE,
+  PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER, REPOSITORY_HOST,
+  REVIEW_WAITS, REVIEW_WAIT_CLOCK, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED,
+  SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISORS_NO_UNIT, SUPERVISOR_ACCOUNTS,
+  SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
+  SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD,
+  TURN_GONE, UNIT_REACH, USAGE_SOURCES,
 };
 
 use crate::support::scratch::Scratch;
@@ -97,6 +98,8 @@ const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migrati
 const AGENT_FOLLOWS_SOURCE_SQL: &str =
   include_str!("../../crates/store/src/migration/agent_follows_source.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
+const JOB_REVIEW_PART_REPOSITORIES_SQL: &str =
+  include_str!("../../crates/store/src/migration/job_review_part_repositories.sql");
 const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
 const TRANSLITERATOR_GONE_SQL: &str =
   include_str!("../../crates/store/src/migration/transliterator_gone.sql");
@@ -395,6 +398,7 @@ fn every_run() -> Vec<String> {
       TRANSLITERATOR_GONE.to_owned(),
       AGENT_ROAD_IN_USE.to_owned(),
       AGENT_FOLLOWS_SOURCE.to_owned(),
+      JOB_REVIEW_PART_REPOSITORIES.to_owned(),
     ])
     .collect()
 }
@@ -500,6 +504,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(TRANSLITERATOR_GONE_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_ROAD_IN_USE_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_FOLLOWS_SOURCE_SQL).await.unwrap();
+  laid.db().execute_unprepared(JOB_REVIEW_PART_REPOSITORIES_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -507,8 +512,8 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
 }
 
 #[tokio::test]
-async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_rewritten_and_gains_the_migrations_since()
- {
+async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_rewritten_and_gains_the_migrations_since(
+) {
   let scratch = installed(BEFORE.len()).await;
   let db = scratch.db();
   let current = {
@@ -549,8 +554,8 @@ async fn an_install_short_of_the_last_release_before_the_baseline_is_refused() {
 // "the node owners migration keeps every account's records, the co-owned mark under its new name, and marks each
 // account's own node, else its newest record, its default"
 #[tokio::test]
-async fn the_node_owners_migration_keeps_every_record_and_marks_the_node_that_placed_each_account_its_default()
- {
+async fn the_node_owners_migration_keeps_every_record_and_marks_the_node_that_placed_each_account_its_default(
+) {
   let laid = Scratch::blank().await;
   let db = laid.db();
 
@@ -967,15 +972,13 @@ async fn the_supervisors_no_unit_migration_files_a_units_supervisor_under_the_ad
     .await,
     ["persons 8", "units 7"]
   );
-  assert!(
-    texts(
-      db,
-      r#"SELECT "column_name"::text AS "text" FROM "information_schema"."columns"
+  assert!(texts(
+    db,
+    r#"SELECT "column_name"::text AS "text" FROM "information_schema"."columns"
          WHERE "table_name" = 'supervisors' AND "column_name" = 'owner_unit'"#
-    )
-    .await
-    .is_empty()
-  );
+  )
+  .await
+  .is_empty());
 }
 
 // "the setting that named the platform's administrator goes, and the table of the owner relations written stands"

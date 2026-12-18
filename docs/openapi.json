@@ -24793,6 +24793,13 @@
             },
             "description": "the parts an investigation divides its work into, each in a sentence; two or more split the work"
           },
+          "partRepositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the repository each part is meant for, in the order of `parts`; empty where the parts name none"
+          },
           "blocked": {
             "type": [
               "string",
