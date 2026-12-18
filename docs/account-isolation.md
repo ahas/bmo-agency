@@ -66,7 +66,8 @@ every node shares are `docs/work-nodes.md`.
   written and the repair of one the account service did not take. A run of no account has no tuple.
 - **A run's token is judged by that tuple** on the routes that take it, `POST /borrowings`, `POST /work-done` and
   `DELETE /repositories/{name}`: the run must be open, its tuple must stand, and its owner must hold what the route
-  needs (`editor` on the repository, `editor` on the job's holder, `admin` on the platform for a removal). The run of
+  needs (`editor` on the repository, `editor` on the job's holder, or on the agent its send works on where the holder is
+  no longer registered, `admin` on the platform for a removal). The run of
   an agent no account owns stands for the platform instead, which must own the object as `system:root`. A run that
   has ended is refused 403, an account service that does not answer or, in console mode, is not named 503; standalone
   mode, which judges no permission, takes the token as it always did.

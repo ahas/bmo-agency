@@ -2985,7 +2985,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   stands in its way, given with no check and no part and never empty, else 400 `bad-request`.
   - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
-    starting or running job works in 404 `no-job`.
+    starting or running job works in 404 `no-job`. The run's owner must edit the job's holder, or the agent its
+    send works on where the holder is no longer registered (`docs/account-isolation.md`, 「Relations」).
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the send's end to take; a
     checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
     close's send 422 `close-names-no-check`. The checks go under the words wherever they are told to the orderer;
