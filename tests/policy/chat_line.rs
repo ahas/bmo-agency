@@ -31,3 +31,18 @@ fn the_chat_line_denies_the_cli_s_web_its_wake_ups_and_the_job_plugin_s_item_cre
     assert!(!denied.contains(&tool.to_owned()), "{tool}: {denied:?}");
   }
 }
+
+// The program's own tools a supervisor never uses are denied, so their descriptions are not carried by every call.
+#[test]
+fn the_chat_line_denies_the_workflow_question_worktree_and_notebook_tools_but_not_the_ones_it_works_through()
+ {
+  let denied = &RUN_LINES.line("chat").unwrap().tools_denied;
+
+  for tool in ["Workflow", "AskUserQuestion", "EnterWorktree", "ExitWorktree", "NotebookEdit"] {
+    assert!(denied.contains(&tool.to_owned()), "{tool}: {denied:?}");
+  }
+
+  for tool in ["Agent", "SendMessage", "Edit", "Write", "Read", "EndConversation"] {
+    assert!(!denied.contains(&tool.to_owned()), "{tool}: {denied:?}");
+  }
+}

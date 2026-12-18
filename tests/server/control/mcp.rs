@@ -50,7 +50,7 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
       input.flush().expect("the request is flushed");
     }
 
-    let mut names = Vec::new();
+    let mut tools = Vec::new();
 
     for _ in 0..20 {
       let mut line = String::new();
@@ -61,12 +61,7 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
       let Ok(answer) = serde_json::from_str::<Value>(&line) else { continue };
 
       if answer["id"] == json!(2) {
-        names = answer["result"]["tools"]
-          .as_array()
-          .expect("tools are listed")
-          .iter()
-          .map(|tool| tool["name"].as_str().expect("a tool has a name").to_owned())
-          .collect();
+        tools = answer["result"]["tools"].as_array().expect("tools are listed").clone();
         break;
       }
     }
@@ -74,13 +69,21 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
     let _ = child.kill();
     let _ = child.wait();
 
-    names
+    tools
   });
 
-  let names = tokio::time::timeout(Duration::from_secs(30), listed)
+  let tools = tokio::time::timeout(Duration::from_secs(30), listed)
     .await
     .expect("the plugin answers")
     .expect("the reader runs");
+  let names: Vec<&str> =
+    tools.iter().map(|tool| tool["name"].as_str().expect("a tool has a name")).collect();
+
+  for tool in &tools {
+    for side in ["inputSchema", "outputSchema"] {
+      assert_definitions_are_used(tool["name"].as_str().unwrap(), side, &tool[side]);
+    }
+  }
 
   // A server started for an agent files that agent's items.
   assert_eq!(
@@ -104,6 +107,51 @@ async fn the_mcp_server_starts_and_lists_exactly_the_document_s_tools() {
       "run_job"
     ]
   );
+}
+
+// A listed schema carries the definitions it refers to and no other: each `$defs` name is reached by a `$ref`
+// from outside `$defs`, followed through the definitions it reaches, and every `$ref` finds its definition.
+fn assert_definitions_are_used(tool: &str, side: &str, schema: &Value) {
+  let definitions = schema.get("$defs").and_then(Value::as_object).cloned().unwrap_or_default();
+  let mut outside = schema.clone();
+
+  if let Some(object) = outside.as_object_mut() {
+    object.remove("$defs");
+  }
+  let mut reached = std::collections::BTreeSet::new();
+  let mut pending = references(&outside);
+
+  while let Some(name) = pending.pop() {
+    if !reached.insert(name.clone()) {
+      continue;
+    }
+    let definition = definitions
+      .get(&name)
+      .unwrap_or_else(|| panic!("{tool} {side}: {name} has no definition"));
+    pending.extend(references(definition));
+  }
+  let kept: std::collections::BTreeSet<String> = definitions.keys().cloned().collect();
+
+  assert_eq!(kept, reached, "{tool} {side}: the definitions kept and the ones reached differ");
+}
+
+fn references(value: &Value) -> Vec<String> {
+  let mut found = Vec::new();
+  let mut stack = vec![value];
+
+  while let Some(value) = stack.pop() {
+    match value {
+      Value::Object(object) => {
+        if let Some(Value::String(reference)) = object.get("$ref") {
+          found.push(reference.strip_prefix("#/$defs/").unwrap_or(reference).to_owned());
+        }
+        stack.extend(object.values());
+      }
+      Value::Array(values) => stack.extend(values),
+      _ => {}
+    }
+  }
+  found
 }
 
 // What a plugin started for `chat-agent` with `plugin_args` beside its own answers to a `name` call on `route`

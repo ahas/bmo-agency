@@ -76,13 +76,15 @@ shown = [
 # so no program lists it. Its own subagent tool stands: a subagent reads and searches inside the
 # supervisor's send (docs/supervisors.md, 「A supervisor's long work」). The program's own tools no supervisor
 # is asked to use stand there too: its design sync, plan mode, phone notifications, remote triggers, findings
-# report, feedback and the sends to its own projects.
+# report, feedback and the sends to its own projects. Its workflow, question, worktree and notebook tools are
+# denied because no supervisor uses them and each one's description is carried by every call.
 tools_denied = [
   "WebSearch", "WebFetch", "Artifact", "ArtifactCheck", "ArtifactComments", "ArtifactData",
   "mcp__claude_ai_Claude_Docs", "Monitor", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
   "mcp__job__job_item_create",
   "DesignSync", "EnterPlanMode", "ExitPlanMode", "PushNotification", "RemoteTrigger", "ReportFindings",
   "SendFeedback", "SendToProject", "SendToProjectContext",
+  "Workflow", "AskUserQuestion", "EnterWorktree", "ExitWorktree", "NotebookEdit",
 ]
 # The gate's address and the path of its token file, which the gate's translate tool calls it with.
 variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]
@@ -133,8 +135,7 @@ tools = ["Bash", "BashOutput", "KillShell"]
 [[chat.held]]
 capability = "program.files"
 tools = [
-  "Read", "Grep", "Glob", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "NotebookRead", "EnterWorktree",
-  "ExitWorktree",
+  "Read", "Grep", "Glob", "LS", "Write", "Edit", "MultiEdit", "NotebookRead",
 ]
 
 [gate]

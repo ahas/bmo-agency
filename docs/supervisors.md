@@ -192,7 +192,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   | `web.pages` | `explorer` | the tool host's `web` namespace | the tool host's `web` namespace | none |
   | `documents.file` | `artifact` | the tool host's `artifact` namespace | none | none |
   | `program.shell` | none | none | none | `Bash`, `BashOutput`, `KillShell` |
-  | `program.files` | none | none | none | `Read`, `Grep`, `Glob`, `LS`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `NotebookRead`, `EnterWorktree`, `ExitWorktree` |
+  | `program.files` | none | none | none | `Read`, `Grep`, `Glob`, `LS`, `Write`, `Edit`, `MultiEdit`, `NotebookRead` |
 
   A supervisor whose program stands on a node is handed, for each capability the limit keeps, the namespace of
   the third column in place of the servers of the second, its record holding the capabilities those entries ask
@@ -209,7 +209,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   others, `bmo/worker_ask` and `bmo/app_put`; `web.read` is the tool host's web search and page fetch.
 - **The program's own web search and fetch, its subagents and its schedulers stand under no capability.** The
   chat line denies the web tools and the schedulers to every supervisor (`WebSearch`, `WebFetch`, `Monitor`,
-  the cron and wake-up tools) and leaves it its subagents (`Agent`, `Task`), for reading and searching
+  the cron and wake-up tools), and with them `Workflow`, `AskUserQuestion`, `EnterWorktree`, `ExitWorktree` and
+  `NotebookEdit`, which no supervisor uses, and leaves it its subagents (`Agent`, `Task`), for reading and searching
   inside its send and for work in its own background that ends within the session (「A supervisor's long
   work」 below). A limited supervisor's program is started with none
   of them, nor with `Workflow`, `SendMessage` or any built-in tool the table does not name.

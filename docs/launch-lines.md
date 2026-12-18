@@ -221,7 +221,8 @@
   session cron tools, since a supervisor's sends are the ones its runner puts into its program — and the
   job plugin's own item creation — and the program's own tools no supervisor is asked to use: its design
   sync, plan mode, phone notifications, remote triggers, findings report, feedback and the sends to its own
-  projects. The CLI's own subagent tool stands, for reading and searching inside the supervisor's send
+  projects — and the ones nothing a supervisor does uses, `Workflow`, `AskUserQuestion`, `EnterWorktree`,
+  `ExitWorktree` and `NotebookEdit`, whose descriptions every call would otherwise carry. The CLI's own subagent tool stands, for reading and searching inside the supervisor's send
   (`docs/supervisors.md`, 「A supervisor's long work」), with the subagent types the line's carries keep and
   no other (「What a line carries」 below). The program is
   shown every other tool of its own, no `--tools` list

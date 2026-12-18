@@ -500,16 +500,20 @@ impl AgencyServer {
 }
 
 fn listed(tool: &AgencyTool) -> Tool {
+  let mut listed = Tool::new(tool.name, tool.description, generated(|generator| tool.input(generator)));
+  listed.output_schema = Some(Arc::new(generated(|generator| tool.output(generator))));
+  listed
+}
+
+/// The schema `make` writes in a generator of its own, so the definitions beside it are the ones it refers to.
+fn generated(make: impl FnOnce(&mut SchemaGenerator) -> Schema) -> JsonObject {
   let mut generator = SchemaSettings::draft2020_12()
     .for_serialize()
     .with(|settings| settings.meta_schema = None)
     .into_generator();
-  let input = tool.input(&mut generator);
-  let output = tool.output(&mut generator);
+  let schema = make(&mut generator);
   let definitions = generator.take_definitions(true);
-  let mut listed = Tool::new(tool.name, tool.description, standing_alone(input, &definitions));
-  listed.output_schema = Some(Arc::new(standing_alone(output, &definitions)));
-  listed
+  standing_alone(schema, &definitions)
 }
 
 /// A schema made to stand on its own: an object at its root, with every definition it refers to beside it.
