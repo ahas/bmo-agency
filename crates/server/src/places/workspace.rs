@@ -469,8 +469,8 @@ pub fn after_send(ground: &std::sync::Arc<Ground>) {
   });
 }
 
-/// Each overlap between items at work told once for each set of files the pair shares, to the orderer of the later
-/// item.
+/// Each overlap between items at work that git cannot merge cleanly, told once for each set of files the pair shares
+/// and clashes on, to the orderer of the later item. An overlap that merges cleanly is told to no one.
 pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
   use policy::job_notices::JOB_NOTICES;
 
@@ -482,16 +482,20 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
     let key = format!("{OVERLAP_TOLD_PREFIX}{}:{item}:{other}", overlap.repository);
     let files = overlap.files.join(", ");
 
+    if overlap.clash.is_empty() {
+      crate::queue::settings::forget(db, &key).await.map_err(|why| why.detail)?;
+      continue;
+    }
+
+    let told = format!("{files}|{}", overlap.clash.join(", "));
+
     if crate::queue::settings::get(db, &key).await.map_err(|why| why.detail)?.as_deref()
-      == Some(files.as_str())
+      == Some(told.as_str())
     {
       continue;
     }
 
-    let clash = match overlap.clash.is_empty() {
-      true => JOB_NOTICES.overlap_no_clash.clone(),
-      false => policy::fill_marks(&JOB_NOTICES.overlap_clash, &[("files", &overlap.clash.join(", "))]),
-    };
+    let clash = policy::fill_marks(&JOB_NOTICES.overlap_clash, &[("files", &overlap.clash.join(", "))]);
     let order = policy::fill_marks(
       &JOB_NOTICES.overlap_order,
       &[
@@ -515,7 +519,7 @@ pub async fn tell_overlaps(ground: &Ground) -> Result<(), String> {
     crate::outbox::owe(db, vars, crate::outbox::Notice::instruction(notice, crate::outbox::Keep::Once))
       .await
       .map_err(|why| why.to_string())?;
-    crate::queue::settings::set(db, &key, &files).await.map_err(|why| why.detail)?;
+    crate::queue::settings::set(db, &key, &told).await.map_err(|why| why.detail)?;
     println!(
       "workspace: items #{item} and #{other} change the same files in {}, owed to the orderer",
       overlap.repository

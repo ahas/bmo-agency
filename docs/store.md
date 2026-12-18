@@ -338,7 +338,7 @@ seeds. The other crates and the server reach the store only through it.
     (`docs/agent-control.md`, 「The deploy queue is flushed every hour」);
   - the machine's room: its seven limits, `machine_limit:<name>`, the launcher's notice of launches held,
     `machine_launch_held`, its `at` and `held` as JSON, and the last state of the room told to the owner,
-    `machine_room_told`, `held` or `free`; and the job and item a job's run named while it
+    `machine_room_told`, `held`, `free` or `short:<epoch ms>`; and the job and item a job's run named while it
     goes, `worker_job:*` by the checkout, as JSON (`docs/agent-control.md`, 「Room on the machine」);
   - the rest: `rest_until`, `rest_until:*`, each a moment in epoch seconds, `rest_kind`, and `rest_told`, the
     kind of the silence told as it began, kept until its end is answered; and one model's rest on one login,

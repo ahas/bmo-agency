@@ -1,0 +1,83 @@
+//! The outbox's notices: one that rides, one first sent after a wait, and one written as told by another line.
+
+use agency_server::outbox::{Keep, Notice, let_go, owe, owe_told, send_due};
+use serde_json::{Value, json};
+
+use crate::support::peers::stand;
+use crate::support::scratch::Scratch;
+
+fn notice(kind: &str) -> Notice {
+  Notice::instruction(json!({ "kind": kind, "room": 5, "summary": "s" }), Keep::Kept)
+}
+
+async fn due_at(scratch: &Scratch, key: &str) -> Option<i64> {
+  use sea_orm::{ConnectionTrait, Statement};
+
+  let row = scratch
+    .db()
+    .query_one(Statement::from_sql_and_values(
+      scratch.db().get_database_backend(),
+      r#"SELECT "due_at", "told_at" FROM "notices" WHERE "key" = $1"#,
+      [key.into()],
+    ))
+    .await
+    .unwrap()
+    .unwrap();
+
+  row.try_get("", "due_at").unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_riding_notice_carries_the_mark_that_opens_no_send() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+
+  owe(scratch.db(), &vars, notice("a:1").riding()).await.unwrap();
+  owe(scratch.db(), &vars, notice("b:1")).await.unwrap();
+
+  let said: Vec<Value> = peers.lock().unwrap().instructed();
+
+  assert_eq!(said.len(), 2, "{said:?}");
+  assert_eq!(said[0]["ridesForGood"], true);
+  assert!(said[1].get("ridesForGood").is_none(), "{said:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notice_owed_after_a_wait_is_not_sent_before_its_time() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+
+  owe(scratch.db(), &vars, notice("later:1").after(600_000)).await.unwrap();
+
+  assert!(peers.lock().unwrap().instructed().is_empty());
+  assert_eq!(send_due(scratch.db(), &vars).await.unwrap(), 0, "not due yet");
+  assert!(peers.lock().unwrap().instructed().is_empty());
+  assert!(due_at(&scratch, "later:1").await.is_some_and(|due| due > agency_server::now_ms()));
+
+  scratch.run(r#"UPDATE "notices" SET "due_at" = 0"#, vec![]).await;
+
+  assert_eq!(send_due(scratch.db(), &vars).await.unwrap(), 1);
+  assert_eq!(peers.lock().unwrap().instructed().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notice_written_as_told_is_neither_sent_nor_withdrawn() {
+  let scratch = Scratch::new().await;
+  let (peers, vars) = stand().await;
+
+  owe(scratch.db(), &vars, notice("told:1")).await.unwrap();
+  assert_eq!(peers.lock().unwrap().instructed().len(), 1);
+
+  owe_told(scratch.db(), &vars, notice("told:1")).await.unwrap();
+
+  assert_eq!(due_at(&scratch, "told:1").await, None);
+  assert_eq!(send_due(scratch.db(), &vars).await.unwrap(), 0);
+  assert_eq!(peers.lock().unwrap().instructed().len(), 1, "nothing more went out");
+
+  let_go(scratch.db(), &vars, "told:1").await.unwrap();
+
+  assert!(
+    peers.lock().unwrap().withdrawn().is_empty(),
+    "a row never carried by a send has nothing to withdraw"
+  );
+}

@@ -390,13 +390,14 @@ pub async fn watch_held(
   Ok(true)
 }
 
-/// The settings row the last state of the room told to the owner stands in, `held` or `free`.
+/// The settings row the last state of the room told to the owner stands in: `held`, `free`, or `short:<epoch ms>`
+/// while a shortage has lasted since that moment and not yet long enough to be told.
 pub const ROOM_TOLD: &str = "machine_room_told";
 
-/// One pass of the room's watch for the owner (docs/agent-control.md, 「A launch waits for room」): the machine read,
-/// and a change from the state last told owed once to the owner's private room, `machine-room-held` with each reason
-/// or `machine-room-returned`. The first read with no state kept tells only a machine that is short; a deployment
-/// that names no receiver keeps and tells nothing. Answers the state read.
+/// One pass of the room's watch for the owner (docs/agent-control.md, 「A launch waits for room」): the machine read.
+/// A shortage that has lasted `held_long_seconds` is owed once to the owner's private room as `machine-room-held`
+/// with each reason, and its end after that as `machine-room-returned`; a shortage that ends before is told to no
+/// one. A deployment that names no receiver keeps and tells nothing. Answers the state read.
 pub async fn watch_room(
   db: &DatabaseConnection,
   nodes: &dyn NodeService,
@@ -415,26 +416,49 @@ pub async fn watch_room(
   }
 
   let kept = settings::get(db, ROOM_TOLD).await.map_err(fault)?;
+  let now = crate::now_ms();
+  let since = kept
+    .as_deref()
+    .and_then(|word| word.strip_prefix("short:"))
+    .and_then(|at| at.parse::<i64>().ok());
 
-  if kept.as_deref() == Some(state) || (kept.is_none() && state == "free") {
-    if kept.is_none() {
-      settings::set(db, ROOM_TOLD, state).await.map_err(fault)?;
+  let told_held = kept.as_deref() == Some("held");
+  let (event, summary, order) = if state == "free" {
+    if !told_held {
+      if kept.as_deref() != Some("free") {
+        settings::set(db, ROOM_TOLD, "free").await.map_err(fault)?;
+      }
+
+      return Ok(state);
     }
 
-    return Ok(state);
-  }
-
-  let (event, summary, order) = match state {
-    "held" => (
-      "machine-room-held",
-      "The machine is short of room",
-      fill_marks(&JOB_NOTICES.machine_held_order, &[("reasons", &held.join("; "))]),
-    ),
-    _ => (
+    (
       "machine-room-returned",
       "The machine has room again",
       JOB_NOTICES.machine_returned_order.clone(),
-    ),
+    )
+  } else {
+    if told_held {
+      return Ok(state);
+    }
+
+    let since = since.unwrap_or(now);
+    let long =
+      i64::try_from(MACHINE_ROOM.clocks.held_long_seconds.saturating_mul(1000)).unwrap_or(i64::MAX);
+
+    if now - since < long {
+      if kept.as_deref() != Some(&format!("short:{since}")) {
+        settings::set(db, ROOM_TOLD, &format!("short:{since}")).await.map_err(fault)?;
+      }
+
+      return Ok(state);
+    }
+
+    (
+      "machine-room-held",
+      "The machine is short of room",
+      fill_marks(&JOB_NOTICES.machine_held_order, &[("reasons", &held.join("; "))]),
+    )
   };
   let body = crate::watches::availability::owner_instruction(event, event, summary.to_owned(), order, None);
 

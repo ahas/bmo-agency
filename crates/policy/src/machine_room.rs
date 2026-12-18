@@ -30,6 +30,7 @@ pub struct CountLimit {
 #[serde(deny_unknown_fields)]
 pub struct MachineClocks {
   pub held_watch_seconds: u64,
+  pub held_long_seconds: u64,
   pub pressure_reopen_seconds: u64,
   pub item_sweep_seconds: u64,
 }

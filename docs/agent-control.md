@@ -3916,15 +3916,16 @@ them run a browser, and whose a place is.
   is the one the queue stands by: while it is held a checkout asked for is refused `machine-room-held` and no seat
   puts an ask, and this is the queue's one reason of room; a repository's checkouts never stand in for it, since
   each launch is given a checkout of its own (`docs/worker-slots.md`, 「A checkout for every launch」).
-- **The machine's room is told to the owner as it changes.** The same watch reads the room every
-  `held_watch_seconds` whether or not a launcher held anything. A machine whose limits come to be met is told
-  once to the owner's private room as `machine-room-held`, with each reason and its figure; one whose limits
-  are all clear again after that is told once as `machine-room-returned`. Neither carries the queue's standing:
-  the room's own change is the whole of what they tell, and nothing is launched by hand once the room returns —
-  each free seat asks for the top item of its place again on its own, and the items that waited say themselves
-  on the next ask (「A free seat asks for the top item of its place」). The last state told is kept as the settings row
-  `machine_room_told`, so a restart tells neither again, and the first read after none was kept tells only a
-  machine that is short.
+- **The machine's room is told to the owner only when a shortage lasts.** The same watch reads the room every
+  `held_watch_seconds` whether or not a launcher held anything. A machine whose limits stay unmet for
+  `held_long_seconds` (900) is told once to the owner's private room as `machine-room-held`, with each reason and
+  its figure; a shortage that ends before that is told to no one. Once a shortage was told, the limits being all
+  clear again is told once as `machine-room-returned`. Neither carries the queue's standing: the room's own change
+  is the whole of what they tell, and nothing is launched by hand once the room returns — each free seat asks for
+  the top item of its place again on its own, and the items that waited say themselves on the next ask (「A free
+  seat asks for the top item of its place」). The state is kept as the settings row `machine_room_told`: `free`,
+  `held` once told, or `short:<epoch ms>` while a shortage has lasted since then and not yet been told, so a
+  restart tells neither again, and the first read after none was kept tells nothing.
 - **The start of a work order is held the same way;** the stages its runner launches after it are
   the runner's own.
 
@@ -4505,7 +4506,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A deployment of any repository, whoever started it, first seen running | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-started:<unit>`, `deploy-started:#<item>` for each item it carries, `deploy-started` where it carries none |
 | A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to its owner」) | the owning account's private room | instruction, from the minute pass, once for each change | `model-state:<registration>` |
 | A node's link lost or heard again, for a node an agent names as its home or a registration names an address on | the private room of the account the node is the machine of | instruction, from the minute pass, once for each change | `node-link:<node>` |
-| The machine's room short or returned (「A launch waits for room」) | the owner's private room | instruction, from the machine watch, once for each change | `machine-room-held`, `machine-room-returned` |
+| The machine's room short or returned (「A launch waits for room」) | the owner's private room | instruction, from the machine watch, once a shortage has lasted `held_long_seconds` and once at its return | `machine-room-held`, `machine-room-returned` |
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |

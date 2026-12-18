@@ -47,10 +47,8 @@ pub struct JobNotices {
   /// An item whose paused queue gives leases again: `{item}` and `{queue}`.
   pub resumed_order: String,
   /// Two items at work changing the same files in one repository: `{item}`, `{other}`, `{repository}`, `{files}`
-  /// and `{clash}`, `overlap_clash` or `overlap_no_clash`.
+  /// and `{clash}`, the files git cannot merge.
   pub overlap_order: String,
-  /// What `{clash}` says where git merges the two branches cleanly.
-  pub overlap_no_clash: String,
   /// What `{clash}` says of the files git cannot merge: `{files}`.
   pub overlap_clash: String,
   /// A registration's change: `{name}`, `{was}`, `{now}` and `{agents}`.

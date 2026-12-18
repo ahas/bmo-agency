@@ -34,6 +34,8 @@ held = "browser jobs {jobs} >= {limit}"
 [clocks]
 # How often the room is read again while a held launch's notice stands, in seconds.
 held_watch_seconds = 60
+# How long the machine stays short of room before the owner is told, in seconds; a shortage over before is told to no one.
+held_long_seconds = 900
 # How long after the node service's event stream drops, or cannot be opened, it is opened again, in
 # seconds.
 pressure_reopen_seconds = 10

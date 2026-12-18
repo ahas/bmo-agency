@@ -693,8 +693,8 @@ pub async fn hold_logged(
 }
 
 /// A send's card wait told as it begins, changes and clears: kept as the send's `waiting` for its read,
-/// published as `session.changed`, and, for a job's send, held as its job's `heldFor`, the item's orderer told
-/// once as the wait begins.
+/// published as `session.changed`, and, for a job's send, held as its job's `heldFor`, told to the item's orderer
+/// only as a wait that lasts.
 pub struct WaitTold<'a> {
   pub ground: &'a Ground,
   /// The send the wait is of, where the run goes out for one.
@@ -708,7 +708,6 @@ pub struct WaitTold<'a> {
 impl WaitTold<'_> {
   /// The run waits for its card, for the reason given.
   pub async fn waits(&mut self, wait: &CardWait) {
-    let first = self.since.is_none();
     let since = *self.since.get_or_insert_with(now_ms);
 
     self.told(Some(agent_session::Waiting {
@@ -721,7 +720,7 @@ impl WaitTold<'_> {
     if let Some(job) = self.job {
       let waits = Moment::Waits {
         hold: crate::job_hold::Hold::naming(crate::job_hold::CARD, wait.service.clone(), wait.sentence()),
-        begins: first,
+        begins: false,
       };
 
       job_listener::tell(self.ground, Some(job), waits).await;

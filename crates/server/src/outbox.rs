@@ -312,6 +312,8 @@ pub struct Notice {
   pub body: Value,
   pub keep: Keep,
   pub mark: String,
+  /// How long after it is owed it first goes out, in milliseconds.
+  pub after_ms: i64,
 }
 
 impl Notice {
@@ -323,6 +325,21 @@ impl Notice {
       body,
       keep,
       mark: String::new(),
+      after_ms: 0,
+    }
+  }
+
+  /// The same notice told as one that rides with the next round instead of opening one.
+  pub fn riding(mut self) -> Self {
+    self.body["ridesForGood"] = Value::Bool(true);
+    self
+  }
+
+  /// The same notice, first sent `ms` milliseconds after it is owed.
+  pub fn after(self, ms: i64) -> Self {
+    Self {
+      after_ms: ms.max(0),
+      ..self
     }
   }
 
@@ -359,9 +376,9 @@ fn fault(why: Fault) -> String {
   why.detail
 }
 
-/// The notice owed: written over any row of its key and due at once, then tried once. Nothing is owed where the
-/// deployment names no receiver. Fails only where the store would not take the row; a try that fails leaves the
-/// row to the sender.
+/// The notice owed: written over any row of its key and due after its own wait, none by default, then tried once
+/// where it is due at once. Nothing is owed where the deployment names no receiver. Fails only where the store
+/// would not take the row; a try that fails leaves the row to the sender.
 pub async fn owe(
   db: &DatabaseConnection,
   vars: &BTreeMap<String, String>,
@@ -370,31 +387,63 @@ pub async fn owe(
   let Some(receiver) = Receiver::of(vars) else { return Ok(()) };
   let now = crate::now_ms();
 
+  write(db, &notice, now, Some(now + notice.after_ms), None).await?;
+
+  if notice.after_ms == 0 {
+    tried(db, &receiver, &notice.key, now).await;
+  }
+
+  Ok(())
+}
+
+/// The notice written as told already, by another line: it is sent to no one and no withdrawal of it is ever
+/// sent, and a row of its key owed before is replaced.
+pub async fn owe_told(
+  db: &DatabaseConnection,
+  vars: &BTreeMap<String, String>,
+  notice: Notice,
+) -> Result<(), String> {
+  if Receiver::of(vars).is_none() {
+    return Ok(());
+  }
+
+  let now = crate::now_ms();
+
+  write(db, &notice, now, None, Some(now)).await
+}
+
+async fn write(
+  db: &DatabaseConnection,
+  notice: &Notice,
+  now: i64,
+  due_at: Option<i64>,
+  told_at: Option<i64>,
+) -> Result<(), String> {
   run(
     db,
-    r#"INSERT INTO "notices" ("key", "route", "body", "keep", "mark", "owed_at", "due_at")
-       VALUES ($1, $2, $3, $4, $5, $6, $6)
+    r#"INSERT INTO "notices" ("key", "route", "body", "keep", "mark", "owed_at", "due_at", "told_at")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT ("key") DO UPDATE SET "route" = excluded."route", "body" = excluded."body",
          "keep" = excluded."keep", "mark" = excluded."mark", "version" = nextval('notice_versions'),
-         "due_at" = excluded."due_at", "tries" = 0, "failure" = NULL, "confirming" = false, "taken_at" = NULL,
-         "resends" = 0,
+         "due_at" = excluded."due_at", "told_at" = excluded."told_at", "tries" = 0, "failure" = NULL,
+         "confirming" = false, "taken_at" = NULL, "resends" = 0,
          "owed_at" = CASE WHEN "notices"."route" = 'withdrawal' THEN excluded."owed_at" ELSE "notices"."owed_at" END,
-         "instruction_id" = CASE WHEN "notices"."route" = 'withdrawal' THEN NULL ELSE "notices"."instruction_id" END"#,
+         "instruction_id" = CASE WHEN "notices"."route" = 'withdrawal' OR excluded."told_at" IS NOT NULL
+           THEN NULL ELSE "notices"."instruction_id" END"#,
     vec![
       notice.key.clone().into(),
       notice.route.word().into(),
       notice.body.to_string().into(),
       notice.keep.word().into(),
-      notice.mark.into(),
+      notice.mark.clone().into(),
       now.into(),
+      due_at.into(),
+      told_at.into(),
     ],
   )
   .await
-  .map_err(fault)?;
-
-  tried(db, &receiver, &notice.key, now).await;
-
-  Ok(())
+  .map(|_| ())
+  .map_err(fault)
 }
 
 /// The rows owed under a prefix of their key, by what follows the prefix; a withdrawal is no notice owed.
@@ -487,6 +536,7 @@ async fn withdrawn(
           body: json!({ "id": id }),
           keep: Keep::Once,
           mark: String::new(),
+          after_ms: 0,
         },
       )
       .await

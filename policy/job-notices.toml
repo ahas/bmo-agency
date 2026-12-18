@@ -26,10 +26,9 @@ lease_taken_order = "Job#{item} leased by {by}"
 lease_given_order = "Job#{item} lease given back by {by}, open again"
 lease_expired_order = "Job#{item} lease run out, open again"
 resumed_order = "Job#{item} in queue {queue}, which gives leases again"
-# Two items at work changing the same files in one repository: `{clash}` is the files git cannot merge, else
-# `overlap_no_clash`.
+# Two items at work changing the same files in one repository, told only where git cannot merge them: `{clash}` is
+# the files it cannot merge.
 overlap_order = "Job#{item} and Job#{other} change the same files in {repository} ({files}); {clash}"
-overlap_no_clash = "they merge cleanly"
 overlap_clash = "git cannot merge {files}"
 # A registration's or a node's change, told to the owner: `{name}`, `{was}`, `{now}` and `{agents}`, the agents whose
 # road or home it is, joined by a comma, or `none_named`.

@@ -4,6 +4,7 @@ mod account_isolation;
 mod account_mark;
 mod deployed;
 mod one_road_send;
+mod outbox;
 mod pin_model;
 mod prompt_layers;
 mod relays;

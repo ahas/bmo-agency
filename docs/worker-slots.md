@@ -240,8 +240,9 @@
   The console's item page shows it with the item's jobs, each saying whether it stands under review at its last
   stage (`GET /items/{itemId}/workspace`).
 - **The files two items at work change alike** in one repository are named per pair, with those `git merge-tree`
-  cannot merge (`GET /workspace-overlaps`). After every job send each pair is told to the later item's orderer
-  (`workspace-overlap`), once for each set of files it shares, so the orderer holds one back or has the later job
+  cannot merge (`GET /workspace-overlaps`). After every job send a pair whose branches git cannot merge cleanly is told to the later item's
+  orderer (`workspace-overlap`), once for each set of files it shares and clashes on; a pair that merges cleanly is
+  told to no one and stays readable there. So the orderer holds one back or has the later job
   rebase before its close.
 - **The clean takes an item's workspace down once no job of it is at work** (`POST /items/{itemId}/workspace/clean`,
   refused `job-at-work` before): in each support checkout on the branch that nothing holds, its dev server taken

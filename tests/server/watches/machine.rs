@@ -8,12 +8,13 @@ use agency_server::peers::node::{
 };
 use agency_server::peers::{Asking, PeerFault};
 use agency_server::watches::machine::{
-  AtWork, LaunchHeld, MachineRoomReturned, at_work, keep_worker_job, launch_held, room, tell_launch_held,
-  watch_held,
+  AtWork, LaunchHeld, MachineRoomReturned, ROOM_TOLD, at_work, keep_worker_job, launch_held, room,
+  tell_launch_held, watch_held, watch_room,
 };
 use agent_session::JobMark;
 use serde_json::json;
 
+use crate::support::peers::stand;
 use crate::support::rows::{repository, supervisor};
 use crate::support::scratch::Scratch;
 
@@ -569,4 +570,76 @@ async fn a_held_launch_is_let_go_and_its_return_told_once_nothing_holds_and_a_wi
   assert_eq!(launch_held(db).await.unwrap(), None);
   assert!(!watch_held(db, &roomy(), &bus).await.unwrap());
   assert!(returned.ready().is_none(), "a withdrawn notice is let go without a word");
+}
+
+// The machine short of room, and the room's own state kept as the watch last left it.
+async fn watching(
+  scratch: &Scratch,
+  short: bool,
+  kept: Option<String>,
+) -> (Vec<serde_json::Value>, Option<String>) {
+  let (peers, vars) = stand().await;
+  let machine = Machine {
+    standing: standing(if short {
+      reading(Some(1.0), 1.0, 10.0, 100.0)
+    } else {
+      reading(Some(1.0), 12.0, 10.0, 100.0)
+    }),
+    down: false,
+  };
+
+  if let Some(kept) = kept {
+    agency_server::queue::settings::set(scratch.db(), ROOM_TOLD, &kept).await.unwrap();
+  }
+
+  watch_room(scratch.db(), &machine, &vars).await.unwrap();
+
+  let said = peers.lock().unwrap().instructed();
+
+  (said, agency_server::queue::settings::get(scratch.db(), ROOM_TOLD).await.unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shortage_of_room_is_told_to_no_one_before_it_has_lasted() {
+  let scratch = Scratch::new().await;
+  let (said, kept) = watching(&scratch, true, None).await;
+
+  assert!(said.is_empty(), "{said:?}");
+  assert!(kept.as_deref().is_some_and(|kept| kept.starts_with("short:")), "{kept:?}");
+
+  let recent = format!("short:{}", agency_server::now_ms() - 60_000);
+  let (said, kept) = watching(&scratch, true, Some(recent.clone())).await;
+
+  assert!(said.is_empty(), "{said:?}");
+  assert_eq!(kept, Some(recent), "the moment it began stands");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shortage_that_ends_before_it_is_told_is_told_to_no_one() {
+  let scratch = Scratch::new().await;
+  let began = format!("short:{}", agency_server::now_ms() - 60_000);
+  let (said, kept) = watching(&scratch, false, Some(began)).await;
+
+  assert!(said.is_empty(), "no hold and no return: {said:?}");
+  assert_eq!(kept.as_deref(), Some("free"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shortage_that_lasted_is_told_once_and_its_end_after_it() {
+  let scratch = Scratch::new().await;
+  let began = format!("short:{}", agency_server::now_ms() - 3_600_000);
+  let (said, kept) = watching(&scratch, true, Some(began)).await;
+
+  assert_eq!(said.len(), 1, "{said:?}");
+  assert_eq!(said[0]["kind"], "machine-room-held");
+  assert_eq!(kept.as_deref(), Some("held"));
+
+  let (said, kept) = watching(&scratch, false, None).await;
+
+  assert_eq!(
+    (said.len(), kept.as_deref()),
+    (1, Some("free")),
+    "the return is told once the hold was told: {said:?}"
+  );
+  assert_eq!(said[0]["kind"], "machine-room-returned");
 }
