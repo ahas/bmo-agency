@@ -2,7 +2,7 @@
 
 use sea_orm_migration::prelude::*;
 
-pub const NAME: &str = "m20280106_000001_transliterator_gone";
+pub const NAME: &str = "m20280108_000001_transliterator_gone";
 
 pub struct Migration;
 
