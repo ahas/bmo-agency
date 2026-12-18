@@ -411,8 +411,8 @@ platform pays for takes it.
   (`policy/gateway.toml`, `own_key_only`) and the road's words that no login of the provider is carried for the run
   (`policy/roads.toml`, `reasons.none_carried`) are also what a send that went out with no choice comes back with,
   a choice living in this server's memory alone (「Choosing a source as a run starts」). The job pipeline answers
-  either once by sending the job's own prompt again on the same account, which tells the choice here as the seat is
-  given; a send answering so a second time goes the way above.
+  either once by going out again on the same account with the prompt the failed send carried, handoff line and all,
+  which tells the choice here as the seat is given; a send answering so a second time goes the way above.
 - **A reservation whose extension is refused** hands the run to no other source: the run goes on for one more reservation unit, the amount its last reservation
   answered, and then its send is interrupted through the session contract:
   - a job waits for supply, as it waits for a road, holding no slot, and asks its order again on each beat of
