@@ -1452,7 +1452,10 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
   // A block an outage left is no clear reason: the run stays on its own road and waits there as it always does.
   provider_balance(&ground, "openrouter", 5.0).await;
   scratch
-    .run(r#"UPDATE "role_agents" SET "road_in_use" = NULL WHERE "role" = 'transliterator'"#, vec![])
+    .run(
+      r#"UPDATE "role_agents" SET "road_in_use" = NULL WHERE "role" = 'transliterator'"#,
+      vec![],
+    )
     .await;
   agency_server::queue::routes::block_route(
     &ground.db,
@@ -1520,7 +1523,10 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
     assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
 
     let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
-    let in_use = role.agents.iter().find_map(|agent| agent.road().map(|road| (road.provider, road.model)));
+    let in_use = role
+      .agents
+      .iter()
+      .find_map(|agent| agent.road().map(|road| (road.provider, road.model)));
 
     ((running.provider, running.model), in_use)
   };
@@ -1528,7 +1534,11 @@ async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
   let fallback = ("deepseek".to_owned(), "deepseek-flash".to_owned());
 
   provider_balance(&ground, "openrouter", 5.0).await;
-  assert_eq!(run("first").await, (own.clone(), Some(own.clone())), "its first road answers and stays in use");
+  assert_eq!(
+    run("first").await,
+    (own.clone(), Some(own.clone())),
+    "its first road answers and stays in use"
+  );
 
   provider_balance(&ground, "openrouter", 0.0).await;
   assert_eq!(
@@ -1626,8 +1636,14 @@ async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
     "url": "http://[::1]:9/v1/chat/completions", "key": null,
   });
 
-  agency_server::control::registry::change(scratch.db(), &data, &save).await.unwrap().unwrap();
-  agency_server::control::registry::change(scratch.db(), &data, &address).await.unwrap().unwrap();
+  agency_server::control::registry::change(scratch.db(), &data, &save)
+    .await
+    .unwrap()
+    .unwrap();
+  agency_server::control::registry::change(scratch.db(), &data, &address)
+    .await
+    .unwrap()
+    .unwrap();
   deepseek_balance(&ground, 5.0).await;
   scratch
     .run(
@@ -1671,7 +1687,11 @@ async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
     taken.push(dispatch::request(&ground.db, &held.token).await.unwrap().unwrap().provider);
   }
 
-  assert_eq!(taken, ["deepseek"], "the run goes to the next road while the registration is at its most");
+  assert_eq!(
+    taken,
+    ["deepseek"],
+    "the run goes to the next road while the registration is at its most"
+  );
 
   let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
 

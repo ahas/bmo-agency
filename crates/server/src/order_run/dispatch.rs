@@ -1018,7 +1018,11 @@ async fn answers_in_list(
     && at + 1 < roads.len()
     && let Some(why) = clear_block(ground, &roads[at]).await
   {
-    return Ok(Err(Refused { why, clear: true, spent: true }));
+    return Ok(Err(Refused {
+      why,
+      clear: true,
+      spent: true,
+    }));
   }
 
   Ok(answered)
@@ -1067,9 +1071,13 @@ async fn answers_now(
   }
 
   let answers = match judged_entry(ground, Some(road), role, &role.order, user).await? {
-    Ok(_) => most_runs_met(&ground.db, road)
-      .await?
-      .map_or(Ok(()), |why| Err(Refused { why, clear: true, spent: false })),
+    Ok(_) => most_runs_met(&ground.db, road).await?.map_or(Ok(()), |why| {
+      Err(Refused {
+        why,
+        clear: true,
+        spent: false,
+      })
+    }),
     Err(refused) => Err(refused),
   };
 
@@ -1195,13 +1203,15 @@ pub async fn acquire(ground: &Ground, held: &Request) -> Result<Option<Request>,
 
     // The road in use of the agent a request is let in on moves to the road it went out on only where the one it
     // was read from is spent, and only from that road, so requests let in together never move it back.
-    if let Some((agent, from, to)) = moved.iter().find(|(agent, ..)| request.seat.as_deref() == Some(agent)) {
-      if crate::role_agents::road_moved(&ground.db, agent, from.as_ref(), to).await.map_err(faulted)? {
-        eprintln!(
-          "{} slot {}: {agent}'s road in use moved to {}/{}",
-          request.role, request.token, to.provider, to.model
-        );
-      }
+    if let Some((agent, from, to)) = moved.iter().find(|(agent, ..)| request.seat.as_deref() == Some(agent))
+      && crate::role_agents::road_moved(&ground.db, agent, from.as_ref(), to)
+        .await
+        .map_err(faulted)?
+    {
+      eprintln!(
+        "{} slot {}: {agent}'s road in use moved to {}/{}",
+        request.role, request.token, to.provider, to.model
+      );
     }
   }
 

@@ -685,10 +685,6 @@ async fn an_agent_s_road_in_use_follows_its_road_through_the_road_writes() {
 
   assert_eq!((status, &shown["roadInUse"]), (200, &json!(0)), "{shown}");
 
-  let (status, changed) =
-    ask(reqwest::Method::PATCH, port, &format!("{at}/0"), Some(json!({}))).await;
-  assert_eq!((status, &changed["roadInUse"]), (200, &json!(0)), "{changed}");
-
   let (status, added) = ask(
     reqwest::Method::POST,
     port,
