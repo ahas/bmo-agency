@@ -27,16 +27,14 @@ language of the people it is written for, never translated; the diagram rule und
 - Divide the document into short sections, so a reader finds one thing fast and reads only that.
 - Make the top-level sections broad, self-contained units that could each stand as a tab.
 - Write bullet-style: short, clipped statements, never long paragraphs.
-- Write the words plainly, free of the habits `plain-writing.md` lists: no dash between words, no
-  bold scattered through sentences, no bullet opening on a bold label and a colon, no filler
-  sentence a reader would not miss.
+- Write the words plainly, as `plain-writing.md` says, with no bold scattered through sentences.
 - List facts as numbered or bulleted items, one thing per item.
 - Give a long item a short summary title with its body under it, so the title alone tells a
   reader whether to read on.
 - Draw structure rather than tell it: how parts connect, the order something flows in, its stages
   and what depends on what are a diagram, with a line beside it for what the picture cannot say.
   - Draw it top to bottom (`flowchart TD`), never left to right (`flowchart LR`). A document is read
-    in a narrow column, where a wide picture cannot be read on any screen at any size.
+    in a narrow column, where a wide picture cannot be read.
   - Keep a box to a few words, so it reads on a phone. What a box has to explain stands in the line
     beside the diagram, never inside the box: two lines of words in a box means they belong outside.
   - Split a chain of more than about five boxes into two diagrams, or give each section of the
@@ -54,7 +52,7 @@ language of the people it is written for, never translated; the diagram rule und
 
 ## The detailed habits of plain writing
 
-Every habit below is avoided in a stored document, beside the rules of `plain-writing.md`.
+Avoid these in a stored document, beside the rules of `plain-writing.md`.
 
 ### Marks
 
@@ -73,8 +71,7 @@ Every habit below is avoided in a stored document, beside the rules of `plain-wr
 - The empty first sentence: "that is a good question", "let us look into X", "In today's fast-paced
   world".
   - Delete it and start from the second sentence.
-- The closing maxim: "in the end what matters is X", "wobbling is not failure but evidence of change", "a balanced
-  view is needed".
+- The closing maxim: "in the end what matters is X", "a balanced view is needed".
   - Delete it. Where a conclusion is due, write the judgement and what it rests on ("for a beginner this
     order is less confusing").
 - Stock connectives: in conclusion, all told, to summarize, above all, also at the head of every
@@ -87,6 +84,5 @@ Every habit below is avoided in a stored document, beside the rules of `plain-wr
   - State it plainly.
 - Even rhythm: every sentence and every paragraph the same length.
   - Let length follow content: long where there is much to say, short where there is little.
-- Chatbot leftovers: "I hope this helped", "let me know if you have any more questions", "Certainly!", "I
-  hope this helps".
+- Chatbot leftovers: "I hope this helped", "let me know if you have any more questions", "Certainly!".
   - Never written.
