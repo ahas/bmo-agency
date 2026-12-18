@@ -44,7 +44,7 @@ pub struct Entry {
   pub provider: String,
   /// The account it goes out on, where the provider holds logins; none on a provider that holds none, and on a
   /// person's or a unit's road whose supply chooses it (docs/provider-order.md, 「What a road is」).
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[serde(default)]
   pub account: Option<String>,
   pub model: String,
   #[serde(default)]
@@ -64,7 +64,7 @@ pub struct Entry {
   pub advisor: Option<String>,
   /// The model the run's subagents run on, a model of the provider or a family word its program takes; none
   /// for the program's own choice (docs/provider-order.md, 「The subagent model」).
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  #[serde(default)]
   pub subagent_model: Option<String>,
 }
 

@@ -406,7 +406,15 @@ impl Provider for ClaudeCode {
       let read = config_dir.and_then(|dir| catalogue(dir).ok())?;
 
       (!read.models.iter().any(|one| one.id == model))
-        .then(|| format!("Claude Code holds no model {model} to run subagents on."))
+        .then(|| {
+          let ids: Vec<&str> = read.models.iter().map(|one| one.id.as_str()).collect();
+
+          format!(
+            "Claude Code holds no model {model} to run subagents on; use a family word ({}) or a model id ({}).",
+            CLAUDE_CODE.subagent.aliases.join(", "),
+            ids.join(", ")
+          )
+        })
     })
   }
 

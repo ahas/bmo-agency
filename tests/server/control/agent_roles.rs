@@ -563,7 +563,13 @@ async fn an_agent_s_roads_are_added_changed_moved_and_removed_one_at_a_time() {
       .as_array()
       .unwrap()
       .iter()
-      .map(|road| road["model"].as_str().unwrap().to_owned())
+      .map(|road| {
+        for key in ["account", "subagentModel"] {
+          assert!(road.as_object().unwrap().contains_key(key), "{key} is answered even when empty: {road}");
+        }
+
+        road["model"].as_str().unwrap().to_owned()
+      })
       .collect::<Vec<_>>()
   };
   let (status, shown) = ask(reqwest::Method::GET, port, "/role-agents?role=worker", None).await;

@@ -35,6 +35,7 @@ async fn claude_code_takes_a_family_word_and_a_model_its_catalogue_holds() {
   let unheld = refusal(&ClaudeCode, Some(dir.path()), "claude-haiku-9").await.unwrap();
 
   assert!(unheld.contains("claude-haiku-9"), "{unheld}");
+  assert!(unheld.contains("haiku") && unheld.contains("claude-haiku-5-5"), "{unheld}");
   assert_eq!(
     refusal(&ClaudeCode, None, "claude-haiku-9").await,
     None,

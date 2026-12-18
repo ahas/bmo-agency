@@ -479,7 +479,13 @@ async fn the_road_in_use_goes_first_without_changing_the_rank_and_follows_every_
       .as_array()
       .unwrap()
       .iter()
-      .map(|road| road["model"].as_str().unwrap().to_owned())
+      .map(|road| {
+        for key in ["account", "subagentModel"] {
+          assert!(road.as_object().unwrap().contains_key(key), "{key} is answered even when empty: {road}");
+        }
+
+        road["model"].as_str().unwrap().to_owned()
+      })
       .collect()
   };
   let written = async |method: reqwest::Method, path: &str, body: Value| {

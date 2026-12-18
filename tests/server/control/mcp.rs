@@ -466,6 +466,58 @@ async fn the_supervisor_account_tools_list_add_change_and_remove_through_a_runni
   drop(server);
 }
 
+// An answer a road tool gives stands in the shape its own output schema declares, a road without an account or a
+// subagent model among the roads.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_agent_road_tools_answer_in_the_shape_their_output_schema_declares() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let client =
+    bmo_agency_client::AgencyClient::new(&format!("http://127.0.0.1:{}", server.port), token).unwrap();
+  let listed = agency_server::mcp::AgencyServer::new(client.clone(), None).listed();
+  let tools = agency_server::mcp::tools(None);
+  let call = async |name: &str, arguments: Value| {
+    let tool = tools.iter().find(|tool| tool.name == name).expect("the tool is listed");
+    let answer = tool.call(client.clone(), arguments).await.unwrap();
+    let schema = listed.iter().find(|one| one.name == name).unwrap().output_schema.clone().unwrap();
+    let schema = Value::Object((*schema).clone());
+    let validator = jsonschema::validator_for(&schema).unwrap();
+
+    if let Err(error) = validator.validate(&answer) {
+      panic!("{name} answered {answer} against its schema: {error}");
+    }
+
+    answer
+  };
+
+  call(
+    "agent_road_add",
+    json!({ "agent": "worker-01", "provider": "claude-code", "model": "claude-opus-4-6", "subagentModel": "haiku" }),
+  )
+  .await;
+  call("agent_road_set", json!({ "agent": "worker-01", "position": 1, "effort": "high" })).await;
+  call("agent_road_move", json!({ "agent": "worker-01", "position": 1, "to": 0 })).await;
+
+  let removed = call("agent_road_remove", json!({ "agent": "worker-01", "position": 0 })).await;
+
+  assert!(
+    removed["roads"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .all(|road| road.get("subagentModel").is_some()),
+    "{removed}"
+  );
+
+  drop(server);
+}
+
 // A server started before a deployment asks a server of the next one: the save is made, and its answer stands in a
 // shape this build's type of it does not read, a field it requires gone and one it never knew added. The tool
 // answers the save as the server gave it rather than failing on the shape.
