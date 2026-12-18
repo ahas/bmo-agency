@@ -1456,10 +1456,11 @@ It reads what only agency's server process holds, for a caller outside it.
 |---|---|---|
 | PUT | `/supply-choices/{agentName}` | Keep the supply a run was chosen. |
 
-A run's launch reads the source its send was chosen from this server's memory. A job pipeline in a process of its
-own tells each choice here before the send goes out, under the job's checkout and under `job:<id>`: the body is
-the choice whole, `source.kind` being `deployment`, `personal`, `owned` or `organisation` with its `unit` and
-`reservation`. It is answered 204.
+A run's launch reads the source its send was chosen from this server's memory, which a restart of this server
+takes with it. A job pipeline in a process of its own tells each choice here once the job's seat is given and
+before the send goes out, under the job's checkout and under `job:<id>`, so the choice stands here whenever a
+launch reads it: the body is the choice whole, `source.kind` being `deployment`, `personal`, `owned` or
+`organisation` with its `unit` and `reservation`. It is answered 204.
 
 ### run waits
 
