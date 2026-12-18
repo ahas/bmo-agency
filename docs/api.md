@@ -3191,7 +3191,9 @@ service.
   - the launch is the same as any other, but its seat is the one the item's labels name now for the stage the
     job taken up stood at (the verification for one past it), so changing `agent-<stage>` or `model-<stage>` before the call moves the stage to
     another seat; the job's `resumedFrom` is that job's id and its review opens at that stage with the plan,
-    the parts, the finding and the live checks that job kept (`docs/job-review.md`, 「A stopped job resumed」).
+    the parts, the finding and the live checks that job kept; the stage's first send is given, under the words
+    that it goes on, the sendings back the jobs it is resumed from left unmended — none to the stage the
+    verifier rules on (`docs/job-review.md`, 「A stopped job resumed」).
   The answer is the new job's, 201.
 
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's send that

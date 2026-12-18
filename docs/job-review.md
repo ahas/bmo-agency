@@ -641,6 +641,19 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as
   the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
   request the stage's step ends with. The investigation is not done again.
+- **A stage that goes on is given, between the words that it goes on and the request the stage's step ends with,
+  the sendings back its earlier jobs left unmended,** so it mends what was sent back before it says its step is
+  done; the stage the verifier rules on reads the record to judge and is handed none.
+  - **Which stand owed:** the `rejection` and `correction` entries that come after the last point the joined
+    record went on to a later stage — a `pass`, or a `report` labelled `ran_on` — or from its start where it
+    holds neither, in the order they came. A `correction` labelled `corrects` `report` only rewrote a report and
+    is no sending back.
+  - **How they are read:** along the `resumedFrom` chain back to the first job, oldest first, each job's record
+    read by its own `ref`, so a job that stopped before its own report still hands on what its earlier jobs
+    owed. Nothing where this job took none up, or nothing stands owed.
+  - **How each is told:** in the words it first went out on — a `rejection` labelled `check` in the rejection
+    ask, one also labelled `uncommitted` in the uncommitted ask, a `rejection` without `check` (the verifier's)
+    as its body whole, and a `correction` in the correction ask.
 - **The seat is the stage's seat as the item's labels name it now.** Changing the stage's `agent-<stage>` or
   `model-<stage>` label before the call resumes the stage on another seat.
 - **The record opens with an entry of its own,** which names the stopped job, the stage and the plan.
