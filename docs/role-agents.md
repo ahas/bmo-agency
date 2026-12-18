@@ -276,7 +276,12 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   copy held lists its name in `overrides`, so only the settings never changed follow. A change to the value it
   already holds marks nothing. `PATCH /role-agents/{agentName}` with `follow`, a list of setting names, hands them
   back to the source's value (422 on a name that is none of the twelve or on an agent that is no copy), and the copy
-  follows them again. A copy is never copied again (422).
+  follows them again. `own`, a list of the same names, marks each as the copy's own at the value it has once the
+  request's other fields are laid; a setting named in both `follow` and `own` is refused (422), as are an unknown
+  name and an agent that is no copy. Marking `enabled` as own while the copy is off is taken whatever its source's
+  project use says and for a copy whose source is gone, so a project is archived by switching its copies off with
+  `own` and never by switching one on. A copy is never copied again (422). A new copy starts with no road in use:
+  that is the agent's own state, followed and marked by no setting.
 - **A copy's switch is read by the first rule that holds:** off where the copy is ending; off where its source's
   project use is off, which drops the mark of a switch on and keeps the mark of a switch off; its own where
   `enabled` is among `overrides`; else its source's.

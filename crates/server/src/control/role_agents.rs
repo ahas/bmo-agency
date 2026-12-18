@@ -852,6 +852,7 @@ impl Route for RoleAgentChange {
     }
 
     let follow = follow_asked(&held, &body)?;
+    let own = own_asked(&held, &body, &follow)?;
     let before = held.clone();
     let mut agent = judged(call.ground(), held, &body).await?;
 
@@ -859,6 +860,13 @@ impl Route for RoleAgentChange {
     home_judged(call.ground(), &mut agent).await?;
     agent.hold_changes(&before);
     agent.overrides.retain(|held| !follow.contains(held));
+
+    for setting in own {
+      if !agent.overrides_setting(&setting) {
+        agent.overrides.push(setting);
+      }
+    }
+
     written_alone(call.ground(), &agent, false).await?;
     let agent = as_written(db, agent).await?;
 
@@ -881,28 +889,53 @@ impl Route for RoleAgentChange {
   }
 }
 
-// The settings a body's `follow` hands back to the source, each a name of `role_agents::FOLLOWED` of a copy.
-fn follow_asked(held: &RoleAgent, body: &Value) -> Result<Vec<String>, Refused> {
-  let Some(asked) = body.get("follow") else {
+// The names a body gives under `key`, each a name of `role_agents::FOLLOWED` of a copy.
+fn settings_asked(held: &RoleAgent, body: &Value, key: &str, what: &str) -> Result<Vec<String>, Refused> {
+  let Some(asked) = body.get(key) else {
     return Ok(Vec::new());
   };
   let names = asked
     .as_array()
     .map(|names| names.iter().map(|name| name.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>())
     .unwrap_or(None)
-    .ok_or_else(|| unprocessable("follow: a list of the settings handed back to the source's value."))?;
+    .ok_or_else(|| unprocessable(format!("{key}: a list of the settings {what}.")).with_field(key))?;
 
   if held.copied_from.is_none() {
-    return Err(unprocessable(format!("follow: {} is no copy, which has no source to follow.", held.name)));
+    return Err(
+      unprocessable(format!("{key}: {} is no copy, which has no source to follow.", held.name))
+        .with_field(key),
+    );
   }
 
   if let Some(unknown) = names.iter().find(|name| !role_agents::FOLLOWED.contains(&name.as_str())) {
     return Err(
       unprocessable(format!(
-        "follow: {unknown} is no setting a copy follows; they are {}.",
+        "{key}: {unknown} is no setting a copy follows; they are {}.",
         role_agents::FOLLOWED.join(", ")
       ))
-      .with_field("follow"),
+      .with_field(key),
+    );
+  }
+
+  Ok(names)
+}
+
+// The settings a body's `follow` hands back to the source.
+fn follow_asked(held: &RoleAgent, body: &Value) -> Result<Vec<String>, Refused> {
+  settings_asked(held, body, "follow", "handed back to the source's value")
+}
+
+// The settings a body's `own` marks as the copy's own at the value they have once the request's other fields are
+// laid, a setting `follow` names too refused.
+fn own_asked(held: &RoleAgent, body: &Value, follow: &[String]) -> Result<Vec<String>, Refused> {
+  let names = settings_asked(held, body, "own", "marked as the copy's own")?;
+
+  if let Some(both) = names.iter().find(|name| follow.contains(name)) {
+    return Err(
+      unprocessable(format!(
+        "own: {both} is named in follow too; a setting is handed back or held, not both."
+      ))
+      .with_field("own"),
     );
   }
 

@@ -990,6 +990,7 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
     declared_by: None,
     withdrawn: false,
     added_at: crate::now_ms(),
+    road_in_use: None,
     overrides: Vec::new(),
     ending: false,
     ..source.clone()

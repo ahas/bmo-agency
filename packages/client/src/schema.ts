@@ -8765,6 +8765,11 @@ export interface components {
              *     `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
+            /**
+             * @description for a copy, the settings marked as the copy's own at the value they have once the request's other fields
+             *     are laid, by the same names; none is named in `follow` too
+             */
+            own?: string[] | null;
         };
         /**
          * @description RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an
@@ -8825,6 +8830,11 @@ export interface components {
              *     `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
+            /**
+             * @description for a copy, the settings marked as the copy's own at the value they have once the request's other fields
+             *     are laid, by the same names; none is named in `follow` too
+             */
+            own?: string[] | null;
         };
         /** @description DeclarationSeatAsk: the account a service's declaration is given a seat for, or null for a run of no account. */
         DeclarationSeatAsk: {
@@ -8923,6 +8933,11 @@ export interface components {
              *     `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
+            /**
+             * @description for a copy, the settings marked as the copy's own at the value they have once the request's other fields
+             *     are laid, by the same names; none is named in `follow` too
+             */
+            own?: string[] | null;
         };
         /** @description RoleAgentCopyAsk: the body that copies a seat into a place. */
         RoleAgentCopyAsk: {

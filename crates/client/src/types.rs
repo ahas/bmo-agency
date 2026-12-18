@@ -5772,6 +5772,10 @@ pub struct RoleAgentChange {
   /// `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follow: Option<Vec<String>>,
+  /// for a copy, the settings marked as the copy's own at the value they have once the request's other fields
+  /// are laid, by the same names; none is named in `follow` too
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub own: Option<Vec<String>>,
 }
 
 /// RoleSession: one session a role's runs opened, and whether the next run of its key would resume it.

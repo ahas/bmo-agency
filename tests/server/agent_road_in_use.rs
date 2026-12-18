@@ -61,6 +61,8 @@ fn agent(name: &str, roads: &[&str], mark: Option<&str>) -> RoleAgent {
     follows_asker: None,
     fallbacks: roads[1..].iter().map(|model| entry(model)).collect(),
     road_in_use: mark.map(|model| Road::of(&entry(model))),
+    overrides: Vec::new(),
+    ending: false,
   }
 }
 
