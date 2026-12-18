@@ -81,6 +81,10 @@ pub struct JobNotices {
   /// An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and
   /// `{merged}`, each waiting commit as `merged_commit` gives it.
   pub deploy_order: String,
+  /// The line of a job's end carrying the merge: `{done}`, the end's own line, and `{merged}`.
+  pub done_merged: String,
+  /// How long a commit's notice is held while a job is at work on its item, in seconds.
+  pub deploy_hold_seconds: u64,
   /// A deployment that ended without going live: `{repository}`, `{commit}`, `{stage}`, `{reason}` and
   /// `{items}`.
   pub deploy_failed_order: String,
@@ -112,8 +116,6 @@ pub struct JobNotices {
   /// A deployment that laid nothing down, the commit live already containing its own: the same marks and
   /// `{live}`, the commit live.
   pub deploy_unchanged_order: String,
-  /// A deployment first seen running: the same marks.
-  pub deploy_started_order: String,
   /// What a notice of an item's job adds where the orderer keeps memories about the item: `{item}` and
   /// `{memories}`, each as `after_work_memory` gives it.
   pub after_work_order: String,
@@ -182,6 +184,9 @@ pub struct JobNotices {
   pub starting_unsaid: String,
   /// An ended job's item still leased: `{item}` and `{lease}`.
   pub close_order: String,
+  /// How long an ended job's item stays leased with no commit waiting for a deployment before it is told, in
+  /// seconds.
+  pub close_wait_seconds: u64,
   /// A job's send that has made no progress for its stall span: `{item}`, `{minutes}`, `{since}` and
   /// `{waiting}`, what it waits on.
   pub stalled_order: String,

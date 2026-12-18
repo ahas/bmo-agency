@@ -3269,9 +3269,10 @@ service.
   writes the final report and moves the item to `done`, which ends the lease (the job service's 「States and
   moves」), or, where the item is not to close, gives that lease back itself, and the next renewal finds it
   gone and stops. A lease the job service no longer holds is not taken again for an ended job. An item the
-  lease pass still finds leased at the pass after the one that first found its job ended is owed to its
-  orderer once for that lease and kept until the lease ends (`job-awaits-close`), unless its commit waits for
-  its repository's batch deployment, which the notice of that commit tells instead.
+  lease pass still finds leased `close_wait_seconds` (`policy/job-notices.toml`) after the pass that first found its job
+  ended is owed to its orderer once for that lease and kept until the lease ends (`job-awaits-close`); while its
+  commit waits for its repository's batch deployment, which the notice of that commit tells instead, the span is
+  counted afresh, so it runs from the moment the commit goes live.
 - **An item whose commit waits to go live stays leased while it waits.** Where the job's close handed a commit
   over, the item's labels say so (the job service's `docs/cli.md`, 「`bmo-job job close`」), and the requester
   does not move it to `done` at the job's end: it puts the commit live, and closes the item once the deployment
@@ -4058,7 +4059,7 @@ kind, event and code); the question a reply settled on its recommendation is rea
 `POST /items`, `POST /items/{itemId}/notes` and `PATCH /items/{itemId}`; every few seconds, for the jobs whose
 item's close merged its commit (`docs/role-agents.md`, 「When an agent is busy」), the job service's `GET /items`
 with `close` `waiting-batch` and every state not ended; every few seconds, for a deployment that did not go live
-(`docs/agent-control.md`, 「A deployment's start and its end are told」), the progress record under the deploy
+(`docs/agent-control.md`, 「A deployment's end is told」), the progress record under the deploy
 root of every repository agency holds on this machine, the user manager's `systemctl --user is-active` for a
 run's unit, and that unit's journal through `journalctl --user`, the testbed's event line
 for an event no hook took, and, for a run that went live, the deployment record `deployed.json` beside it; at

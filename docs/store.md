@@ -324,12 +324,12 @@ seeds. The other crates and the server reach the store only through it.
     sentence said of it and the moment it was kept, as one JSON record; let go when that road is worked for the
     item, or the item leaves the queue — never by a look that did not reach it: 「A take that cannot work an item
     says so」 in `docs/agent-control.md`),
-    `job_moved_told:*` and `job_close_mark:*`; the moment an agent was first seen idle with nothing to take,
+    `job_moved_told:*` and `job_close_mark:*` (the moment the item was found left leased, renewed while its commit waits for a deployment); the moment an agent was first seen idle with nothing to take,
     `queue_agent_unused:*` by the agent; the last state told of each registration and each node,
     `model_state:*` and `node_link:*`; the job service's event cursor,
     `job_events_after`, past which no event's notice is left unwritten; and the deployment watch's
     `deploy_watch`, as JSON, the unit last judged for each deploy root under `judged` and the units seen
-    running and not yet judged, each with its deploy root, under `running` (`docs/agent-control.md`, 「A
+    running and not yet judged, each with its deploy root, under `running`, and the items each carried when first seen, under `carried` (`docs/agent-control.md`, 「A
     deployment that did not go live is told」); and the deploy queue's flush's: `deploy_flush_last`, the epoch
     milliseconds of the last flush, and `deploy_stalls`, as JSON, the moment each waiting commit was first read waiting under
     `since`, keyed by its repository, item and commit, those told as waiting too long under `stale` with how many

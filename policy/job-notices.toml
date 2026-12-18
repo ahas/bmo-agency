@@ -52,6 +52,11 @@ wait_outcome = { met = "it came", unreachable = "it can no longer come: that ite
 # An item whose closes merged commits that wait for their repositories' batch deployments: `{item}` and `{merged}`,
 # each waiting commit as `merged_commit` gives it with `{commit}`, twelve characters, and `{repository}`.
 deploy_order = "Job#{item} merged {merged}, waits for batch deploy"
+# The same merge added to the line of the job's end where the end is told first or in the same moment: `{merged}`
+# as above. A commit's notice is held `deploy_hold_seconds` while a job is at work on the item, so the end of that
+# job can carry it in one line instead.
+done_merged = "{done}; merged {merged}, waits for batch deploy"
+deploy_hold_seconds = 120
 merged_commit = "{commit} into {repository} main"
 # The deploy queue's flush (docs/agent-control.md, 「The deploy queue is flushed every hour」): how many minutes pass
 # between two flushes, unless the owner's own settings row `deploy_flush_minutes` names another; how often the
@@ -67,7 +72,6 @@ deploy_flush_item = "Job#{item}"
 # nothing down names `{live}`, the commit live that already holds its own.
 deploy_live_order = "{repository} {commit} live: {items}"
 deploy_unchanged_order = "{repository} {commit} laid nothing down, {live} live already holds it: {items}"
-deploy_started_order = "{repository} {commit} started: {items}"
 # What is owed once an item's job ends, added to the notice of its end, its close and its going live: the active
 # memories the orderer's brain links to the subject of type `item` and the item's number, `{memories}`, each as
 # `after_work_memory` gives it with `{id}` and `{text}`; `after_work_unread` where the brain did not answer.
@@ -152,6 +156,9 @@ failing_order = "Job#{item} run failing: {command}, {minutes}m, {failed} failed,
 woken_order = "Job#{item} woken after {minutes}m on a background notice no send took: sends owed {owed}, queued {queued}"
 wake_unanswered_order = "Job#{item} silent {minutes}m since its wake: sends owed {owed}, queued {queued}"
 close_order = "Job#{item} job ended, still leased under lease {lease}"
+# How long after a job's end its item is still leased and no commit of it waits for a deployment before the
+# lease is told, in seconds; the wait is counted from the moment the commit went live.
+close_wait_seconds = 900
 # A question the supervisor holds, its wait passed once: `{question}`; a person's question still open past its due
 # time: `{question}` and `{item}`; a question its due time passed on with no answer, settled by the job service on
 # its recommendation: `{question}` and `{answer}`.

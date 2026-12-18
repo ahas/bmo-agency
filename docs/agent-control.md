@@ -4500,10 +4500,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
 | An item moved to `done` by a caller other than its orderer, or by its orderer where it keeps something to do after it | the orderer | instruction, from the events; it rides with the next round where nothing is kept to do after it, or where a job of agency's worked the item | `item-closed:<item>`, `item-closed:#<item>` |
-| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told once for each set of waiting commits and kept until no entry of the item waits, then withdrawn, whether or not a job of agency's still runs on it; another item's change, a restart or a later event of the item naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
-| A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's start and its end are told」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
-| A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
-| A deployment of any repository, whoever started it, first seen running | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-started:<unit>`, `deploy-started:#<item>` for each item it carries, `deploy-started` where it carries none |
+| A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told afresh only where a commit is added to those told and kept until no entry of the item waits, then withdrawn; held `deploy_hold_seconds` while a job of agency's is at work on the item, and written as told, never sent, where that job's end carries the merge in its own line (`Job#N done; merged …, waits for batch deploy`); some of the commits going live, another item's change, a restart or a later event naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
+| A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's end is told」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
+| A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment; it rides with the next round where every item it carries still waits for a commit in another repository, or it carries none, and wakes where one item has none left or the items could not be read | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
 | A registration's state changed: added, removed, switched on or off, its card service held or open again, its engine aside or back (「A registration's and a node's change are told to its owner」) | the owning account's private room | instruction, from the minute pass, once for each change | `model-state:<registration>` |
 | A node's link lost or heard again, for a node an agent names as its home or a registration names an address on | the private room of the account the node is the machine of | instruction, from the minute pass, once for each change | `node-link:<node>` |
 | The machine's room short or returned (「A launch waits for room」) | the owner's private room | instruction, from the machine watch, once a shortage has lasted `held_long_seconds` and once at its return | `machine-room-held`, `machine-room-returned` |
@@ -4525,7 +4524,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |
 | A job ended `failed` or `blocked`, a dead pane's among them, whose orderer is a room other than the private room of the ordering supervisor's account | that account's private room, beside the orderer's `job-ended` | instruction | `job-failed:<item>`, `job-failed:#<item>` |
-| An ended job's item still leased at the lease pass after the one that first found it so, unless its commit waits for its repository's batch deployment | the orderer | instruction, from the lease pass, told once for each lease and kept until the lease ends or the commit waits for its deployment | `job-awaits-close:<item>`, `job-awaits-close:#<item>` |
+| An ended job's item still leased `close_wait_seconds` after the lease pass first found it so, counted from the moment its commit went live where one waited for its repository's batch deployment | the orderer | instruction, from the lease pass, told once for each lease and kept until the lease ends or the commit waits for its deployment | `job-awaits-close:<item>`, `job-awaits-close:#<item>` |
 
 - **An item's after-work memories stand on its notices.** The `job-ended`, `job-failed`, `item-closed` and
   `deploy-live` notices carry the live memories the ordering supervisor's brain links to the item (subject type
@@ -4721,7 +4720,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     offers a repository for an item only where every repository standing before it in that item's own record is
     live, so a change spanning repositories is never half-live at one flush; the deployment watch that reads a run
     ended live takes that entry back at once and the next repository of the same item is offered by the same read,
-    without waiting for the hour (「A deployment's start and its end are told」). A deployment that ends without
+    without waiting for the hour (「A deployment's end is told」). A deployment that ends without
     going live holds the repositories after it back, and is told once (`deploy_failures`).
   - **What it starts.** For each repository with a commit waiting, in the base checkout agency holds of it on
     this machine, agency asks git for the commit its remote's `main` stands on and starts the testbed's
@@ -4739,7 +4738,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     is written to agency's log, and told only as a repository nothing deploys or a commit that waits too long
     (below): no deployment stands for it, so the deployment watch has no run to tell, and the next flush asks again, the other repositories of the same flush started all the same.
   - **What comes of it.** The deployment watch tells a flushed deployment's start and outcome as it tells every
-    deployment's (「A deployment's start and its end are told」), the flush named in its order where the deployment
+    deployment's (「A deployment's end is told」), the flush named in its order where the deployment
     record under its root names the run's commit with a reason beginning with the words `deploy_flush_why` holds
     before its list of items. A flushed run whose record a later run wrote over is told only where it failed, and
     the later run's own outcome then tells what went live.
@@ -4770,7 +4769,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     deployment the flush asked (its words), or the flush asks its deployment and none has put the commit live
     yet. How many times each commit was told stands beside its moment in `deploy_stalls`. A commit that no longer
     waits leaves the row, and one that waits again is timed afresh.
-- **A deployment's start and its end are told.** A deployment is told whoever started it: the supervisor's
+- **A deployment's end is told.** A deployment is told whoever started it: the supervisor's
   own deploy tool, a script, the console or a shell. A supervisor's own call answers it as well, but that
   answer is lost where the call ends first, as a call whose session ended does, while the deployment goes on.
   The testbed tells a deployment's outcome to an event hook only where the deployment's caller names one, so
@@ -4779,9 +4778,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     `deploy-progress.json`, under the deploy root of every repository it holds on this machine, as the testbed
     declaration in the repository's checkout names it (the testbed's `docs/deploy.md`, 「Progress record」).
     The record names the run's unit, its repository, its commit, the stages it entered and, once it ended, its
-    outcome and why. A run first seen running is told as started (`deploy-started`), with its repository, its
-    commit, its unit and the items it carries. A run whose outcome is `live` is told as live (`deploy-live`), with
-    the same, so the supervisor closes each item whose every commit is now live. A run whose record names the
+    outcome and why. A run first seen running tells nothing; it is remembered with the items it carries. A run whose outcome is
+    `live` is told as live (`deploy-live`), with its repository, its commit, its unit and the items it carries, so the supervisor closes each item whose every commit is now live. A run whose record names the
     live commit as `containedIn` laid nothing down, since the commit live already contains the one it was asked
     for: it is told under the same event, since its commit is served and the items it carries close alike, but
     never as having gone live: it says that nothing was laid down, which commit is live and already contains
@@ -4803,13 +4801,14 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     the failed commit is or holds, as git answers in the repository's checkout: the commit of the entry
     `waiting-batch` of that repository in the item's record of closes, the repository named as the record names
     it, else as the testbed declaration in its checkout does, else by its row; on an item whose entry names no
-    repository, that entry's commit (`docs/role-agents.md`, 「When an agent is busy」); for a start or a live run, the
-    run's commit read the same way. Each instruction goes to each such item's orderer, one instruction a room
+    repository, that entry's commit (`docs/role-agents.md`, 「When an agent is busy」); for a live run, the
+    run's commit read the same way, and the items remembered from its start besides, since the flush's follow-on
+    takes an item's entry back as its commit goes live, before the run's end is read. Each instruction goes to each such item's orderer, one instruction a room
     naming the items of that room; one that carries none, or one read while the job service does not answer, goes
     to the owner's private room. A failure's next step says to name the commit that broke it and send that item
     back to be mended.
   - **Once each.** What has been read is kept as the settings row `deploy_watch` (`docs/store.md`): the unit
-    last judged for each deploy root and the units seen running and not yet judged. A run is judged once, by
+    last judged for each deploy root, the units seen running and not yet judged, and the items each carried. A run is judged once, by
     its record or by its journal, so neither a restart nor the next pass tells it twice. The first pass, with
     no row kept, tells nothing of what has already ended and starts remembering what runs. A notice the store
     would not take leaves the run unjudged, so the next pass tells it.
