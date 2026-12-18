@@ -328,9 +328,10 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   itself, on the send's word alone («The worker's word that the work is done»), and reads nothing off the words:
   - words whose send's word stands pass the work, a report as well as an answer. The checks that word named owed
     once the change is live hold nothing: they are kept on the job and named to the orderer as the job ends
-    (「The job's end」), which makes each one its own tools reach once the item is live. No check is filed as an
-    item or run as a job, and a check only the owner can make is left on the closed item in his language as its
-    `owner-check` label, which his console lists;
+    (「The job's end」). The supervisor tells the owner and closes the item as its last commit goes live, and no
+    check holds it open: one the supervisor's own tools reach may follow the close, and a fault it shows is a new
+    item. No check is filed as an item or run as a job, and a check only the owner can make is left on the closed
+    item in his language as its `owner-check` label, which his console lists;
   - a report whose send did not say it, or whose word a moved checkout left behind, is answered with the policy's
     question to the worker, whether anything is left and every check done;
   - an answer whose send did not say it, or whose word a moved checkout left behind, is sent back to the job with

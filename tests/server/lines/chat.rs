@@ -338,7 +338,9 @@ fn the_page_asks_for_progress_lines_and_leaves_the_reporting_place_to_the_items_
 
   for said in [
     "relay in a few lines where the memory attached to the item says to report",
-    "say once where the memory attached to the item says to report what went live and what waits",
+    "say once where the memory attached to the item says to report, else to the owner, what went live",
+    "close it in the same send, never waiting for a check",
+    "no item is held or left leased for a check",
   ] {
     assert!(page.contains(said), "{said}: {page}");
   }

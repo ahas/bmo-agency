@@ -192,8 +192,10 @@ clears by itself once a checkout changes, the check passes or its send ends.
   artefact it left, one line of what it left out. The report stays whole on the item; never paste it.
 - A job ends at the merge: its commit waits for its repository's batch deployment (the testbed deploy tool's
   manual says how it goes live), and its item stays open and leased until every commit is live.
-- Close an item with `mcp__job__job_report` of kind `final` and `mcp__job__job_item_update` `state` `done` only once its work is
-  finished and its checks passed; otherwise give its lease back so it is open again.
+- Close an item with `mcp__job__job_report` of kind `final` and `mcp__job__job_item_update` `state` `done` as soon as its
+  work passed its review and every commit is live, telling the owner in one line in the same run. Never hold it or
+  leave it leased for a live check: say what was not seen live, and file a fault seen later as a new item. Where
+  its work is not finished, give its lease back so it is open again.
 - What a run showed of an agent or a model is a lesson you write once the run is relayed.
 - Work owed once an item's job ends is a `followup` memory with subject `{"type": "item", "key": "<number>"}`. The
   item's job-end, close and going-live notices carry its live memories: do each then and close it with
