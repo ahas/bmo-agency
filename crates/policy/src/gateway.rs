@@ -28,6 +28,9 @@ pub struct Gateway {
   pub upstream_connections_per_host: u64,
   /// How long an idle upstream connection is kept before it closes, in seconds.
   pub upstream_keepalive_seconds: u64,
+  /// The sentence a request naming a person's own member or registration is refused with when it carries a key that
+  /// does not answer that account.
+  pub own_key_only: String,
 }
 
 crate::part!(pub GATEWAY: Gateway = "gateway.toml");

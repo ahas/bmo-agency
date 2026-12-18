@@ -35,3 +35,8 @@ drain_seconds = 30
 upstream_connections = 256
 upstream_connections_per_host = 64
 upstream_keepalive_seconds = 5
+# The sentence a request naming a person's own member or registration is refused with when it carries a key that does
+# not answer that account (docs/own-llm.md, 「The gateway」). The job pipeline reads it too: a send that ends on it has
+# lost the supply choice agency was told, rather than met a credential its provider refused, so the two read the one
+# sentence here (docs/supply.md, 「Running out mid-send」).
+own_key_only = "This model is an account's own and answers only that account's call key."

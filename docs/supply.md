@@ -406,6 +406,13 @@ platform pays for takes it.
   key or login waits for its person, who is told once, and the same run goes out on the next source of its
   order, in a new session that opens with the line that it continues the work already in the checkout. A failure
   of personal supply blocks no road.
+- **A job's send on a person's own supply that answers as though no choice were held for it is not that credential
+  refused.** The gateway's refusal of a request naming a member or registration under a key that does not answer it
+  (`policy/gateway.toml`, `own_key_only`) and the road's words that no login of the provider is carried for the run
+  (`policy/roads.toml`, `reasons.none_carried`) are also what a send that went out with no choice comes back with,
+  a choice living in this server's memory alone (「Choosing a source as a run starts」). The job pipeline answers
+  either once by sending the job's own prompt again on the same account, which tells the choice here as the seat is
+  given; a send answering so a second time goes the way above.
 - **A reservation whose extension is refused** hands the run to no other source: the run goes on for one more reservation unit, the amount its last reservation
   answered, and then its send is interrupted through the session contract:
   - a job waits for supply, as it waits for a road, holding no slot, and asks its order again on each beat of
