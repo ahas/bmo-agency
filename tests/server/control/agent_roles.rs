@@ -1581,6 +1581,7 @@ async fn a_copy_of_a_removed_source_is_removed_once_its_work_ends() {
 async fn a_new_copy_starts_with_no_road_in_use() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
+  let (_port, _stub) = access::granted(&scratch, home.path()).await;
 
   access::rows(&scratch, home.path()).await;
 
