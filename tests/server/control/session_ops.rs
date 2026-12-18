@@ -207,6 +207,24 @@ async fn a_sessions_send_carries_the_subagent_model_of_the_road_it_takes_where_i
 
   assert_eq!(carried(&session_on_slot()).await.as_deref(), Some("haiku"));
   assert_eq!(carried(&on_gateway).await, None, "a provider that takes none carries none");
+
+  // Two seats on one road: each run takes its own seat's, never the provider's first seat's.
+  seats(scratch.db(), "worker", &[("claude-code", "opus-5"), ("claude-code", "opus-5")]).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "subagent_model" = 'haiku' WHERE "name" = 'worker-02'"#,
+      vec![],
+    )
+    .await;
+
+  for (seat, own) in [("worker-01", None), ("worker-02", Some("haiku"))] {
+    let seated = Apart {
+      seat: Some(seat.into()),
+      ..session_on_slot()
+    };
+
+    assert_eq!(carried(&seated).await.as_deref(), own, "{seat}");
+  }
 }
 
 #[tokio::test]

@@ -1188,7 +1188,6 @@ async fn stood_on(
     effort: "high".into(),
     thinking: true,
     thinking_budget: None,
-    subagent_model: None,
     answer_tokens: None,
   };
 

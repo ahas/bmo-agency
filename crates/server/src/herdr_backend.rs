@@ -865,7 +865,7 @@ impl Supplying<'_> {
 
 // The seat a role's send goes out as: that of the slot its session was started on, or the one its start named
 // outright.
-async fn send_seat<C: sea_orm::ConnectionTrait>(
+pub(crate) async fn send_seat<C: sea_orm::ConnectionTrait>(
   db: &C,
   session: &SessionId,
   apart: &Apart,

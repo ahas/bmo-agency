@@ -25,8 +25,6 @@ pub struct Step {
   pub thinking: bool,
   /// The most its thinking may spend where its road names a budget, on a program that reads a cap.
   pub thinking_budget: Option<i64>,
-  /// The model its subagents run on where its road names one, which Claude Code's own road hands its program.
-  pub subagent_model: Option<String>,
   pub answer_tokens: Option<i64>,
 }
 
@@ -76,7 +74,6 @@ pub async fn step_of(
       model: mapping.model,
       thinking,
       thinking_budget: mapping.thinking_budget,
-      subagent_model: mapping.subagent_model,
       effort,
       answer_tokens: mapping.answer_tokens,
     });
@@ -174,7 +171,6 @@ async fn registered_step(
     effort: settings.effort.clone().unwrap_or_default(),
     thinking: settings.thinking,
     thinking_budget,
-    subagent_model: None,
     answer_tokens: Some(settings.answer_tokens.max(floor)),
   })
 }

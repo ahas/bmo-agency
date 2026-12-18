@@ -1127,7 +1127,6 @@ async fn launched_supervisor(scratch: &Scratch, home: &Path) -> Launched {
     effort: "high".into(),
     thinking: true,
     thinking_budget: None,
-    subagent_model: None,
     answer_tokens: None,
   };
   let on_deepseek = compose_stand_in(&ground, &machine, &run, &step, &door, &[], 1)
@@ -1208,7 +1207,6 @@ async fn a_registered_run_carries_its_road_s_thinking_budget_to_the_gateway() {
     effort: "thinking".into(),
     thinking: true,
     thinking_budget: budget,
-    subagent_model: None,
     answer_tokens: None,
   };
   let budgeted_step = step(Some(32_000));

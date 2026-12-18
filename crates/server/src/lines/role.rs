@@ -28,6 +28,7 @@ pub struct RoleLine {
   pub thinking: bool,
   /// The most its thinking may spend, where its road names a budget.
   pub thinking_budget: Option<i64>,
+  pub subagent_model: Option<String>,
   pub system_path: PathBuf,
   pub tools_shown: String,
   pub tools_allowed: String,
@@ -64,6 +65,7 @@ pub async fn compose(
       },
       thinking: mapping.thinking.unwrap_or(run.thinking),
       thinking_budget: mapping.thinking_budget,
+      subagent_model: mapping.subagent_model.clone(),
       system_path: run.system_prompt.clone(),
       tools_shown: String::new(),
       tools_allowed: run.tools_allowed.to_owned(),
@@ -97,6 +99,7 @@ pub async fn compose(
     reasoning: line.reasoning.clone().unwrap_or_default(),
     thinking: line.thinking,
     thinking_budget: line.thinking_budget,
+    subagent_model: mapping.subagent_model.clone(),
     // The role's whole system prompt: the harness opening and the role's prompt before the rules.
     system_path: line.system_prompt.clone().unwrap_or_else(|| line.harnessed.clone()),
     tools_shown: String::new(),
@@ -142,6 +145,7 @@ impl RoleLine {
       reasoning: self.reasoning,
       thinking: self.thinking,
       thinking_budget: self.thinking_budget,
+      subagent_model: self.subagent_model,
       system_path: self.system_path,
       system_hash,
       system_parts: None,

@@ -114,6 +114,9 @@ pub struct ChatRun {
   pub thinking: bool,
   /// The most its thinking may spend, where its road names a budget; none for the program's own.
   pub thinking_budget: Option<i64>,
+  /// The model a role's run's subagents run on, where its road names one, which Claude Code on its own road
+  /// is handed (docs/provider-order.md, 「The subagent model」).
+  pub subagent_model: Option<String>,
   /// The model the program may consult, where the supervisor's road on Claude Code names one
   /// (docs/provider-order.md, 「The advisor」).
   pub advisor: Option<String>,
@@ -865,6 +868,7 @@ pub async fn chat_run(
     reasoning,
     thinking,
     thinking_budget: held_budget,
+    subagent_model: None,
     advisor,
     system_path,
     system_hash,
@@ -1088,6 +1092,7 @@ pub fn gate_run(
     },
     thinking,
     thinking_budget: None,
+    subagent_model: None,
     system_path,
     system_hash: digest,
     system_parts: None,
@@ -1740,7 +1745,7 @@ pub async fn compose_stand_in(
       };
       let runs = Runs::of_place(&ground.roots.data, &place.path);
       let mut handed = command_env(&run.env, login, &runs, step.thinking, step.thinking_budget)?;
-      super::claude::name_subagent_model(&mut handed, step.subagent_model.as_deref());
+      super::claude::name_subagent_model(&mut handed, run.subagent_model.as_deref());
 
       // A role's run compacts inside a send at its seat's threshold (docs/sessions.md, 「Session compaction」).
       if let Some(threshold) = worker.and_then(|worker| worker.compact_at) {

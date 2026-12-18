@@ -9,6 +9,7 @@ use agency_server::door::apart::pane_environment;
 use agency_server::job_run::claude::send::{role_command, runner_command};
 use agency_server::lines::Trees;
 use agency_server::lines::claude::{Command, Runs, command_env, line_environment, name_subagent_model};
+use agency_server::lines::role::{Sent, compose};
 use agency_server::lines::worker::{configured_for, worker_run};
 use agency_server::places::Ground;
 use agency_server::seeds::deployment;
@@ -136,6 +137,22 @@ async fn a_run_apart_takes_the_subagent_model_of_its_mapping_on_a_role_s_line_an
       for pane in panes(ground.env(), &command) {
         assert_eq!(named(&pane), expected, "{model:?}");
       }
+    }
+
+    // A run in a place of its own, on an account's node among them, is composed off the same mapping.
+    for apart in [&role, &runner] {
+      let line = compose(&ground, &Trees::of(&ground), apart, "worker", &parts.mapping).await.unwrap();
+      let run = line.run(Sent {
+        place: "p".into(),
+        model: MODEL.into(),
+        prompt: "p".into(),
+        resume: None,
+        resume_else: None,
+        env: BTreeMap::new(),
+        cards: Default::default(),
+      });
+
+      assert_eq!(run.subagent_model.as_deref(), model);
     }
   }
 }

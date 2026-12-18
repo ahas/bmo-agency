@@ -180,6 +180,23 @@ async fn walked_for(db: &sea_orm::DatabaseConnection, agent: &str, apart: &Apart
   }
 }
 
+// The road of the seat a send goes out as on the provider and model it takes. A value of the seat's own road is read
+// here, since the entry the role's order holds for a provider is its first seat's.
+async fn seat_road(
+  db: &sea_orm::DatabaseConnection,
+  role: &str,
+  apart: &Apart,
+) -> Option<crate::order::Entry> {
+  let seat = apart.seat.as_deref()?;
+  let held = crate::agent_roles::named(db, role).await.ok()??;
+
+  held
+    .agent(seat)?
+    .roads()
+    .into_iter()
+    .find(|road| road.provider == apart.provider && road.model == apart.model)
+}
+
 /// The work parts a role's session's send goes out with: the session's provider, model, effort and folder, the
 /// answer ceiling its role's entry for that provider names — the asking supervisor's where the role follows
 /// it — and what the send names of its own, a run name and a title given where it names none.
@@ -196,6 +213,8 @@ pub async fn work_of(
     (Some(road), _) => Some(road.clone()),
     (None, "") => None,
     (None, provider) => {
+      let seated = seat_road(db, &role, apart).await;
+
       crate::order::road_entry(db, &role, provider, &apart.model, apart.asked_by.as_deref())
         .await
         .ok()
@@ -203,7 +222,10 @@ pub async fn work_of(
           answer_tokens: entry.answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
           thinking: entry.thinks(),
           thinking_budget: entry.thinking_budget,
-          subagent_model: entry.subagent_model,
+          subagent_model: match seated {
+            Some(own) => own.subagent_model,
+            None => entry.subagent_model,
+          },
           accounts: Vec::new(),
         })
     }
@@ -1268,7 +1290,11 @@ impl Route for SessionSend {
     // A role's session lays its own road on the send; there is no worker scope to send one to.
     let scoped = match sessions.held_scope(&send.session).await {
       Ok((_, Scope::Worker)) => Err(retired(&session)),
-      Ok((agent, Scope::Apart(apart))) if send.context.gate.is_none() => {
+      Ok((agent, Scope::Apart(mut apart))) if send.context.gate.is_none() => {
+        // A slot's session names no seat in its scope; its slot does.
+        apart.seat = crate::herdr_backend::send_seat(call.store(), &send.session, &apart)
+          .await
+          .map_err(Refused::failed)?;
         send.context.work =
           Some(work_of(call.store(), &call.ground().roots.data, &agent, &apart, asked).await?);
         Ok(())
