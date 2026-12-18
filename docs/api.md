@@ -3154,8 +3154,9 @@ service.
   `agentName` its harness plugin was started for; exactly one of `jobId` and `itemId`, the item whose `starting`,
   `running` or `reviewing` job it moves; `stage`, a key of the job's plan (`investigation`, `implementation` or
   `verification`), the stage under way where left out; and exactly one of `agent`, a key or label of an agent, and
-  `model`. Nothing happens by itself: no failure of a seat, wait
-  or road moves a stage.
+  `model`. No failure of a seat, wait
+  or road moves a stage; a seat that is gone, an agent deleted or switched off, does (`docs/job-review.md`,
+  「A stage moved to another seat」).
   - an item with no live job is 404 `no-job`, a job already ended 409, and a job that kept no stage seats from its
     launch, or whose kept seats cannot be read, 409 `no-seats`;
   - a job whose branches are running (`docs/job-review.md`, 「Stages」) is 409 `branches-under-way` until they join;

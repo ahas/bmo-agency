@@ -587,9 +587,16 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## A stage moved to another seat
 
-- **A supervisor moves a stage on its own judgement, and agency moves none by itself.** `POST /job-moves`
-  (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it; no failure of a
-  seat, wait or road does.
+- **A supervisor moves a stage on its own judgement, and a stage moves by itself only where its seat is gone.**
+  `POST /job-moves` (`docs/api.md`, 「assignments and jobs」) rewrites the seat a stage names, as a launch judges it;
+  no failure of a seat, wait or road does. A seat is gone where the agent a stage or a branch names leaves the
+  register or is switched off and the job holds no active slot request on it: the stage then moves, as that move
+  does, to the first agent of the node's role that stands where the job's checkout stands, takes one more run and
+  is promised to no other job, and the job is never ended for it. Where none is free the stage's agent and model
+  are cleared and it waits for its supervisor to give it a seat (「Stages」), asking again as each seat frees. A
+  send that settles no stage drops the agent its row names where that seat is gone, and the line gives it a free
+  seat of its role. A move the item's labels refuse is said once in the job's log and tried again until it is
+  made.
 - **A stage under way goes on at once, from where it was last saved.** The job is marked moved, and the send at
   work is cut at once with the surface's interrupt, as a stop cuts a job's send. Every wait the job holds — for a
   seat in the line, for a road, for supply — reads that mark as it reads a stop, and a send picked up across a

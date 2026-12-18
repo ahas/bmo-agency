@@ -312,7 +312,9 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   `seat-refused`, its sentence naming the agent and whose seat it is; the naming never widens the launch's
   seats. A label two agents of those seats read alike is refused 422 `agent-ambiguous`, naming each by its key. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
   naming such an agent is what lets a run take it, and one switched off is waited for (「The cap」 in
-  `docs/role-slots.md`).
+  `docs/role-slots.md`). A job already under way is the exception: a stage of it naming an agent that is deleted or
+  switched off, with no active request of the job on it, moves to another seat of its role (`docs/job-review.md`,
+  「A stage moved to another seat」).
 - **The supervisor a launch is for is the one its tools were started for.** A supervisor's own `agency`
   server names that supervisor as the holder of every hold it takes and launches on, whatever the call
   names, so a supervisor never launches as another and never on another's seats (`docs/api.md`, 「The harness

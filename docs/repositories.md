@@ -183,9 +183,12 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   never on a road the agent does not hold: the first of its roads that can take it, a later one only where those
   above cannot answer for a clear reason (`docs/role-agents.md`, 「An agent's roads」). Its slot ask belongs to
   that agent's account (`docs/role-slots.md`, 「Accounts」) and its run stands on that agent's home node
-  (`docs/role-agents.md`, 「What an agent is」). Where the named agent leaves the register, moves to another role
+  (`docs/role-agents.md`, 「What an agent is」). Where the named agent moves to another role
   or to an account the ask cannot belong to, the job is ended failed at once with that reason in its report, and
-  never left waiting in `starting` on a seat that can never open.
+  never left waiting in `starting` on a seat that can never open. Where it leaves the register or is switched off
+  once the job is under way, the stage that names it moves to a free seat of its role, or waits for its
+  supervisor to give it one where none is free, and the job goes on (`docs/job-review.md`, 「A stage moved to
+  another seat」); a launch naming an agent the register does not hold is refused 422 `unknown-agent` before any job starts.
 - **Each stage runs as its role, and may name its own agent and model.** The labels `agent-<stage>` and
   `model-<stage>`, the stage's `key` in `policy/job-review.toml`, name that stage's seat (only a node that holds
   a seat has them: not a `review`, `tool` or `join` node): an agent over a model,
