@@ -45,7 +45,8 @@ impl Carried {
 pub fn rule() -> String {
   format!(
     "an agent carries at most {RUNS_AT_WORK} run at work at a time, a job counting as one from its start until \
-     it ends and a job whose review is parked or whose item's close merged its commit counting for none"
+     it ends and a job whose review is parked, whose item's close merged its commit or that waits for a road or \
+     a supply counting for none"
   )
 }
 

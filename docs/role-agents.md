@@ -338,7 +338,7 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   included, opens on it (`docs/sessions.md`, 「The handoff a job's session leaves」).
 - **A job keeps the agent of its stage from that stage's first send to its pass.** The seat a stage's first send is let in on stays the job's through every send of the stage and every wait between them, and is given
   back only as the job ends, stopped, failed or done, as its review pauses it (`docs/job-review.md`, 「The
-  owner's word」), or as the next stage runs as another role or on another road; a job that asks the role it left
+  owner's word」), as it waits for a road or a supply, or as the next stage runs as another role or on another road; a job that asks the role it left
   again goes back to that agent before the requests that waited longer (`docs/role-slots.md`, 「The line」). A stage naming no agent of its
   own names none on the job either: as its send begins the job asks the line for a free seat of the stage's role,
   and the seat it is let in on, with the provider and model it goes out on, is written on the job for that stage.
@@ -408,10 +408,12 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 
 - **An agent carries one job at a time, from its start until it ends:** while its send is on the model, while it
   rests on its own background work or on a shell command, and while it
-  stands under review. A launch onto an agent that carries one is refused 409 `agent-busy` with a sentence naming
+  stands under review. A job waiting for a road or a supply carries none: it gives its slot request back as the
+  wait begins and asks the line again when the wait ends. A launch onto an agent that carries one is refused 409 `agent-busy` with a sentence naming
   the rule and what it carries, and the item waits for a free agent, so how many jobs run at once is the number
   of agents switched on.
-- **Two jobs hold no agent:** one whose review is parked — while the owner's question waits past its due time,
+- **Three jobs hold no agent:** one held waiting for a road or a supply, which can run nowhere until the wait ends,
+  one whose review is parked — while the owner's question waits past its due time,
   or with no send running past the review's park span (`docs/job-review.md`, 「The checks」) — since what it waits
   for may need the agent, and one whose item carries a close that merged its commit (its record entry at
   `waiting-batch`, no close of it

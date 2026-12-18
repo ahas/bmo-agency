@@ -27,7 +27,8 @@ pub const RUNNING: [&str; 3] = ["starting", "running", "reviewing"];
 
 /// The condition a slot request answers where it holds its agent's seat at work: no job owns it whose review is
 /// parked or whose item's commit merged, a job's request being owned by `JOB_OWNER` and the job's id; a job holds
-/// its agent through every other send and wait (docs/role-agents.md, 「When an agent is busy」). Laid into every
+/// its agent through every other send and wait but a wait for a road or a supply, where it gives its request back
+/// (docs/role-agents.md, 「When an agent is busy」). Laid into every
 /// reading of the requests that tells a busy agent or a role's cap.
 pub const AT_WORK: &str = r#"NOT EXISTS (SELECT 1 FROM "jobs" AS "held"
        WHERE ("held"."close_merged" OR ("held"."state" = 'reviewing' AND "held"."review_parked"))
@@ -162,18 +163,25 @@ pub async fn repository_renamed<C: sea_orm::ConnectionTrait>(
 }
 
 /// Every job an agent carries now, or every agent's where none is named, oldest first: at work, or under review and
-/// not parked, its close not merged: `id`, `item_id`, `item_agent`.
+/// not parked, its close not merged, and not waiting for a road or a supply, which hold no seat: `id`, `item_id`,
+/// `item_agent`.
 pub async fn carried_by<C: ConnectionTrait>(
   db: &C,
   agent: Option<String>,
 ) -> Result<Vec<QueryResult>, Fault> {
+  let road = crate::job_hold::ROAD;
+  let supply = crate::job_hold::SUPPLY;
+
   all(
     db,
-    r#"SELECT "id", "item_id", "item_agent" FROM "jobs"
-       WHERE "item_agent" IS NOT NULL AND "item_agent" <> '' AND NOT "close_merged"
-         AND ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
-         AND ($1::text IS NULL OR "item_agent" = $1)
-       ORDER BY "id""#,
+    &format!(
+      r#"SELECT "id", "item_id", "item_agent" FROM "jobs"
+         WHERE "item_agent" IS NOT NULL AND "item_agent" <> '' AND NOT "close_merged"
+           AND ("state" IN ('starting', 'running') OR ("state" = 'reviewing' AND NOT "review_parked"))
+           AND "held_kind" IS DISTINCT FROM '{road}' AND "held_kind" IS DISTINCT FROM '{supply}'
+           AND ($1::text IS NULL OR "item_agent" = $1)
+         ORDER BY "id""#
+    ),
     vec![agent.into()],
   )
   .await
