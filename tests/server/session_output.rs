@@ -67,7 +67,7 @@ fn a_running_runs_words_are_read_as_they_are_written_and_stand_once_it_is_stoppe
     })
   );
 
-  outputs.ended(&session());
+  outputs.ended(&session(), "bmo-research-7");
 
   assert_eq!(
     outputs.read(&session()),
@@ -86,6 +86,20 @@ fn a_running_runs_words_are_read_as_they_are_written_and_stand_once_it_is_stoppe
 }
 
 #[test]
+fn the_end_of_another_run_leaves_the_run_the_session_carries_going() {
+  let outputs = Outputs::default();
+
+  outputs.begun(&session(), "run-2");
+  outputs.wrote(&session(), &["words".into()]);
+  outputs.ended(&session(), "run-1");
+
+  assert!(
+    outputs.read(&session()).unwrap().running,
+    "a run that was not the one named is not ended"
+  );
+}
+
+#[test]
 fn an_attempt_that_goes_out_again_and_the_next_run_begin_the_words_again() {
   let outputs = Outputs::default();
 
@@ -96,7 +110,7 @@ fn an_attempt_that_goes_out_again_and_the_next_run_begin_the_words_again() {
 
   assert_eq!(outputs.read(&session()).unwrap().text, "on the next one");
 
-  outputs.ended(&session());
+  outputs.ended(&session(), "bmo-research-7");
   outputs.begun(&session(), "run-2");
 
   assert_eq!(

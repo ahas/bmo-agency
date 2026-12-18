@@ -1208,7 +1208,7 @@ async fn let_go(
   continues: Option<String>,
   why: &str,
 ) {
-  ground.outputs.ended(&SessionId(flight.session.clone()));
+  ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
 
   // A job's caller is the job itself, launched again from the words it keeps: here after this pickup, or by a
   // pipeline apart that reads this end.
@@ -2525,7 +2525,6 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     end.ending = Some(crate::herdr_backend::ending_of(&end).to_owned());
   }
 
-  ground.outputs.ended(&SessionId(flight.session.clone()));
   ground.events.publish(SessionChanged {
     session: flight.session.clone(),
     run: flight.run.clone(),
@@ -2533,6 +2532,7 @@ pub async fn hand_back(ground: &Ground, place: &Place, flight: &InFlight, came: 
     waiting: None,
     end: Some(end.clone()),
   });
+  ground.outputs.ended(&SessionId(flight.session.clone()), &flight.run);
 
   // Kept under the caller's key before the send is let go of, so a repeat of its send is answered with it.
   if let Some(key) = &flight.key {

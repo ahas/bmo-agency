@@ -93,9 +93,12 @@ impl Outputs {
     }
   }
 
-  /// The run ended, what it wrote kept; an ended run waits for nothing.
-  pub fn ended(&self, session: &SessionId) {
-    if let Some(written) = self.written().get_mut(session) {
+  /// The run named ended, what it wrote kept; an ended run waits for nothing. A session that carries another
+  /// run by now is left as it is.
+  pub fn ended(&self, session: &SessionId, run: &str) {
+    if let Some(written) = self.written().get_mut(session)
+      && written.run == run
+    {
       written.running = false;
       written.waiting = None;
     }

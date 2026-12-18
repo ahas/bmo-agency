@@ -2202,8 +2202,6 @@ impl HerdrSessions {
       && let Some(at) = runs.iter().position(|going| going.run == run)
     {
       runs.remove(at);
-
-      self.outputs.ended(session);
     }
 
     // A run that lent its session ended while a run of the receiver's handoff still goes: it leaves the parked
@@ -2212,8 +2210,6 @@ impl HerdrSessions {
       && let Some(at) = parked.iter().position(|going| going.run == run)
     {
       parked.remove(at);
-
-      self.outputs.ended(session);
     }
 
     // A run of the receiver's handoff ended while the session is still lent: the run that lent it waits on,
@@ -4132,6 +4128,10 @@ impl HerdrSessions {
       waiting: None,
       end: Some(end.clone()),
     });
+
+    // The output read answers ended only once the end is published, so a reader that sees it ended finds the
+    // end among the events.
+    self.outputs.ended(session, &end.run);
 
     end
   }

@@ -1148,7 +1148,7 @@ run once the send ends. The send's answer is a `SendEnd`, as `session.changed` c
 refused after it began is answered with its failed end, and `refused` names the fault's code.
 
 The output read, `GET /sessions/{sessionId}/output`, answers `RunOutput`: `run`, the run the session carries now
-or carried last; `running`, true while it goes; `text`, every text block it has written so far; and `waiting`,
+or carried last; `running`, true until the run's end is published as `session.changed`; `text`, every text block it has written so far; and `waiting`,
 what it waits for while nothing holds it back but that wait, or null. The interrupt and the words pushed into a
 send act on the run going now; each answers `unknown-session` where the id names no session or no run it carries,
 `no-run` where no run goes in the session and `run-ended` where the run the session carried has ended.
