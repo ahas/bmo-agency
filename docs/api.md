@@ -679,7 +679,7 @@ performs.
   own setting or its role's, `carries`, whether a run stands let in on it now or a seated run stands on it (`docs/role-agents.md`, 「When an agent is busy」), `busy`, whether it takes no other run now as a launch reads it, a
   job of it marked resting leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
   (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` and `subagentModel`, an empty
-  list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
+  list where it holds none, and `roadInUse`, the position in them of the road its runs try first (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
   the same way. `POST /role-agents` takes `role` and
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
   agent; `PATCH /role-agents/{agentName}` changes the fields the body names, a field given as null cleared, a road field

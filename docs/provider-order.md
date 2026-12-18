@@ -67,8 +67,8 @@ person's run goes out inside its road is `docs/supply.md`.
   that road names the same provider, model, effort, thinking, answer ceiling, advisor and subagent model on another account, as a list of logins
   and keys of one provider is meant to be walked. A road of another provider or model is taken by a job's next send (「A road that fails」), never inside the same run. A supervisor's send walks none: its next send stands on
   the first road of its walk that answers (`docs/supervisors.md`).
-- **The list is judged from the top every time,** so a row returns to the head of its walk — its first road, or a
-  supervisor's road in use — as soon as that road can answer again, and a supervisor's session moves back through
+- **The list is judged from the road in use every time,** so a row returns to the head of its walk — a
+  supervisor's or an agent's road in use — as soon as that road can answer again, and a supervisor's session moves back through
   its handoff as it moved away.
 - **A supervisor always holds one road at least.** An agent may hold none and follow the supervisor that asks it
   (「Runs on another's road」 below).

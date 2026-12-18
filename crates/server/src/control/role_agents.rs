@@ -19,6 +19,7 @@ use crate::now_ms;
 use crate::order::{self, Empty};
 use crate::order_run::dispatch;
 use crate::places::Ground;
+use crate::road::Road;
 use crate::role_agents::{self, RoleAgent};
 
 pub(super) static NAME: LazyLock<Regex> =
@@ -77,6 +78,7 @@ pub fn view(agent: &RoleAgent, role_follows: bool, standing: &Standing) -> Value
   shown["carries"] = json!(standing.carrying.contains(&agent.name));
   shown["busy"] = json!(standing.busy.contains(&agent.name));
   shown["roads"] = json!(agent.roads());
+  shown["roadInUse"] = json!(agent.in_use());
   shown["fixed"] = json!(agent.fixed_groups().iter().map(|group| group.word()).collect::<Vec<_>>());
 
   if let Some(shown) = shown.as_object_mut() {
@@ -1125,8 +1127,10 @@ async fn roads_kept(
   mut agent: RoleAgent,
   role: &AgentRole,
   roads: Vec<order::Entry>,
+  mark: Option<Road>,
 ) -> Result<Response, Refused> {
   roads_set(&mut agent, roads);
+  agent.road_in_use = mark;
   filed(call.ground(), acting, &mut agent).await?;
 
   let written = roads_written(call.ground(), call.events(), role, &agent).await;
@@ -1163,9 +1167,11 @@ impl Route for RoleAgentRoadAdd {
         .ok_or_else(|| unprocessable("position: a whole number from 0 to the number of roads it holds."))?,
     };
 
+    let mark = agent.road_in_use.clone();
+
     roads.insert(at, entry);
     // The same caller who may change the agent changes its roads: its owner's own, or the unit's head.
-    roads_kept(call, acting, agent, &role, roads).await
+    roads_kept(call, acting, agent, &role, roads, mark).await
   }
 }
 
@@ -1195,8 +1201,10 @@ impl Route for RoleAgentRoadChange {
       return Err(unprocessable(format!("{} already holds the road {}.", agent.name, road_words(&entry))));
     }
 
+    let mark = if at == agent.in_use() { Some(Road::of(&entry)) } else { agent.road_in_use.clone() };
+
     roads[at] = entry;
-    roads_kept(call, acting, agent, &role, roads).await
+    roads_kept(call, acting, agent, &role, roads, mark).await
   }
 }
 
@@ -1217,8 +1225,11 @@ impl Route for RoleAgentRoadRemove {
     let mut roads = agent.roads();
 
     road_at(&agent, at, roads.len())?;
+
+    let mark = agent.road_in_use.clone().filter(|_| at != agent.in_use());
+
     roads.remove(at);
-    roads_kept(call, acting, agent, &role, roads).await
+    roads_kept(call, acting, agent, &role, roads, mark).await
   }
 }
 
@@ -1251,8 +1262,10 @@ impl Route for RoleAgentRoadMove {
       })?;
     let moved = roads.remove(at);
 
+    let mark = agent.road_in_use.clone();
+
     roads.insert(to, moved);
-    roads_kept(call, acting, agent, &role, roads).await
+    roads_kept(call, acting, agent, &role, roads, mark).await
   }
 }
 

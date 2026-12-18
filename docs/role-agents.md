@@ -141,8 +141,12 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 - **An agent holds its roads as one list, in the order a person sets** (`docs/provider-order.md`, 「A row's roads,
   in their order」). Every road of it is checked as it is added — its provider carried and its program carrying the
   role's line, its account one the agent's owner may use, its model one the provider holds — and no road stands
-  twice. No road of the list is the agent's in a way another is not: a run asks the list from the top, and a road
-  is asked only where every road above it cannot take the run for a clear reason.
+  twice. A row marks the road it runs on now, and a run asks the list from that road round to the end and on from the
+  head; a road is asked only where every road before it in that walk cannot take the run for a clear reason, and the
+  mark moves to the next road when the run goes out on it. The mark names the road, so a road added, removed or
+  moved leaves it on the same road; changing the road it marks changes the mark with it, removing that road
+  clears it, and a row with no mark that names a road of its list runs on its first. The answer names the
+  mark's position as `roadInUse`.
 - **A clear reason is one the road judgement reads before anything goes out** (「Availability: whether a
   provider can answer now」 in `docs/cache-fallback.md`): the owner's switch on the provider off; no credential
   for it on this machine; its balance spent; the road's account closed by the account judgement; its program not
@@ -171,8 +175,8 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   leaves」), so it goes on with the work where that session stopped.
 - **A job whose fallback road cannot carry it goes back to the top of the list, never to its end.** Where the road
   a job moved onto cannot carry its send — its send ends on a question nobody is coming to answer, or its road
-  stops answering with no road below it that answers — the job leaves that road and asks the list from the top
-  again, the road it left passed over. Where none answers, it waits for its road, held with the road wait and the
+  stops answering with no road below it that answers — the job leaves that road and asks the list from the road in
+  use again, the road it left passed over. Where none answers, it waits for its road, held with the road wait and the
   reason, and goes out on the first road that answers once one opens, on the same agent, seat, checkout and item,
   its next session opening on the handoff of the one it left.
 - **A run on a road below the first is never hidden.** A run let in on one logs which road it took and the reason
