@@ -851,10 +851,14 @@ impl Route for RoleAgentChange {
       crate::organisation::declared::fixed_guard(call.ground(), &held, &touched).await?;
     }
 
+    let follow = follow_asked(&held, &body)?;
+    let before = held.clone();
     let mut agent = judged(call.ground(), held, &body).await?;
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), &mut agent).await?;
+    agent.hold_changes(&before);
+    agent.overrides.retain(|held| !follow.contains(held));
     written_alone(call.ground(), &agent, false).await?;
     let agent = as_written(db, agent).await?;
 
@@ -862,6 +866,7 @@ impl Route for RoleAgentChange {
       super::declarations::laid_on_given(call.ground(), &agent).await?;
     }
 
+    role_agents::settle_copies(call.ground()).await?;
     seats_changed(db, call.events(), &agent.role).await?;
     queue_told(&call);
 
@@ -874,6 +879,34 @@ impl Route for RoleAgentChange {
 
     Ok(answer(StatusCode::OK, shown))
   }
+}
+
+// The settings a body's `follow` hands back to the source, each a name of `role_agents::FOLLOWED` of a copy.
+fn follow_asked(held: &RoleAgent, body: &Value) -> Result<Vec<String>, Refused> {
+  let Some(asked) = body.get("follow") else {
+    return Ok(Vec::new());
+  };
+  let names = asked
+    .as_array()
+    .map(|names| names.iter().map(|name| name.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>())
+    .unwrap_or(None)
+    .ok_or_else(|| unprocessable("follow: a list of the settings handed back to the source's value."))?;
+
+  if held.copied_from.is_none() {
+    return Err(unprocessable(format!("follow: {} is no copy, which has no source to follow.", held.name)));
+  }
+
+  if let Some(unknown) = names.iter().find(|name| !role_agents::FOLLOWED.contains(&name.as_str())) {
+    return Err(
+      unprocessable(format!(
+        "follow: {unknown} is no setting a copy follows; they are {}.",
+        role_agents::FOLLOWED.join(", ")
+      ))
+      .with_field("follow"),
+    );
+  }
+
+  Ok(names)
 }
 
 /// The branch of a change whose running work finishes as it started, the change holding from the next run
@@ -899,6 +932,7 @@ impl Route for RoleAgentDelete {
     }
 
     role_agents::remove(db, &name).await?;
+    role_agents::settle_copies(call.ground()).await?;
     queue_told(&call);
 
     Ok(StatusCode::NO_CONTENT.into_response())
@@ -1128,9 +1162,12 @@ async fn roads_kept(
   roads: Vec<order::Entry>,
   mark: Option<Road>,
 ) -> Result<Response, Refused> {
+  let before = agent.clone();
+
   roads_set(&mut agent, roads);
   agent.road_in_use = mark;
   filed(call.ground(), acting, &mut agent).await?;
+  agent.hold_changes(&before);
 
   let written = roads_written(call.ground(), call.events(), role, &agent).await;
 

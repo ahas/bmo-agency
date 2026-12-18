@@ -28303,6 +28303,16 @@
               "null"
             ],
             "description": "whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer\nnow; null gives its role's setting back"
+          },
+          "follow": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           }
         },
         "required": [
@@ -28499,6 +28509,16 @@
               "null"
             ],
             "description": "whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer\nnow; null gives its role's setting back"
+          },
+          "follow": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           }
         },
         "description": "RoleAgentChange: the fields a change of an agent names; a field given as null is cleared, which for an\noverride gives the role's own back."
@@ -28809,6 +28829,16 @@
               "null"
             ],
             "description": "whether it follows its asker, its own road standing where no supervisor's does or that road cannot answer\nnow; null gives its role's setting back"
+          },
+          "follow": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           }
         },
         "required": [

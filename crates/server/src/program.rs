@@ -618,6 +618,13 @@ fn clocks(ground: &Arc<Ground>, above: &Arc<dyn Above>) {
             refusal.detail
           );
         }
+        match crate::role_agents::settle_copies(&ground).await {
+          Ok(0) => {}
+          Ok(_) => {
+            ground.hooks.ask::<crate::job_listener::AgentsChanged>(()).await;
+          }
+          Err(why) => eprintln!("queue reconciliation: the agent copies were not settled: {why}"),
+        }
         crate::run_pickup::reap_dead(&ground).await;
         crate::send_keys::prune(&ground.db).await;
         above.reconciled(&ground).await?;

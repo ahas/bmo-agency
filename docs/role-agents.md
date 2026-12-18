@@ -65,6 +65,9 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
     given」 below);
   - **the seat it was copied of,** `copiedFrom`, none for an agent that is no copy (「A seat copied into a
     place」 below);
+  - **what a copy holds as its project's own,** `overrides`, the names of the settings the project set for the copy
+    itself, and whether it is ending, `ending`: its source is gone, so it is kept off until its work ends and then
+    removed (「A seat copied into a place」 below);
   - **its name,** its key, kebab-case and fixed once the agent is added, which every reference names it by: an
     item's `agent=` label, a run's record, a session, a log; an agent added with no name is named after its role
     and a number, `coder-01`;
@@ -263,9 +266,25 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   row and every road, under the same owner, with a name free for that owner and outside the numbers that owner's
   own set is named by, and `copiedFrom` naming the seat.
 - **A copy is made once:** where a copy of that seat already stands in that place, the call answers it.
-- **A copy is a snapshot.** It follows no later change of its source, names no declaration, so no declaration
-  reaches it, and is changed like any other seat. It keeps its source's label, or takes its role's where an
-  agent of that place already reads so.
+- **A copy follows its source.** In each of twelve settings, `label`, `homeNode`, `roads` (the first road's fields
+  with the fallbacks), `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`
+  and `foldRatio`, it takes its source's value, and a change of the source reaches every copy of it as the source is
+  written. Its key, role, owner, place, rest and the fields of a declaration are its own and never follow. It names
+  no declaration, so no declaration reaches it. It keeps its source's label, or takes its role's where an agent of
+  that place already reads so.
+- **A setting changed on a copy is the project's own** and stays: a change that makes a setting differ from what the
+  copy held lists its name in `overrides`, so only the settings never changed follow. A change to the value it
+  already holds marks nothing. `PATCH /role-agents/{agentName}` with `follow`, a list of setting names, hands them
+  back to the source's value (422 on a name that is none of the twelve or on an agent that is no copy), and the copy
+  follows them again. A copy is never copied again (422).
+- **A copy's switch is read by the first rule that holds:** off where the copy is ending; off where its source's
+  project use is off, which drops the mark of a switch on and keeps the mark of a switch off; its own where
+  `enabled` is among `overrides`; else its source's.
+- **A source gone takes its copies with it.** A copy whose source is gone, or stands under another owner now, is
+  marked `ending` and switched off at once, takes no new run, and cannot be switched on (409 `source-removed`); it is
+  removed when no slot request is active on it and no run is seated on it. A pass runs after a removal and a change
+  of an agent and every sixty seconds with the queue's reconciliation, so a source changed in the store alone reaches
+  its copies there too.
 - **A declaration is never copied,** and the caller may copy only a seat it may change.
 - **Whether a seat is used in projects,** `projectUse`, on by default: off, it is copied into no project, the copies
   already standing are switched off, and a copy may not be switched on while its source's project use is off (409

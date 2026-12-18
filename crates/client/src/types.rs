@@ -5768,6 +5768,10 @@ pub struct RoleAgentChange {
   /// now; null gives its role's setting back
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub follows_asker: Option<Option<bool>>,
+  /// for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
+  /// `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub follow: Option<Vec<String>>,
 }
 
 /// RoleSession: one session a role's runs opened, and whether the next run of its key would resume it.

@@ -1427,3 +1427,143 @@ async fn a_copy_is_not_copied_again() {
 
   assert_eq!(status, 422, "{refused}");
 }
+
+// A setting changed on a copy is held as its project's own, and `follow` hands it back to its source.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_changed_by_hand_holds_that_setting_until_it_is_handed_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _stub) = access::ground(&scratch, home.path()).await;
+  let port = access::front(ground.clone()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let db = scratch.db();
+  let mut source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+
+  source.enabled = true;
+  source.place = Some("todo".to_owned());
+  source.project_use = true;
+  source.provider = Some("claude-code".to_owned());
+  source.model = Some("claude-opus-5".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+
+  let (copy, _) = role_agents::copy_alone(db, &source, "project-3").await.unwrap().unwrap();
+  let path = format!("/role-agents/{}", copy.name);
+  let change = |path: String, body: Value| async move {
+    access::send(port, reqwest::Method::PATCH, &path, Some("7"), Some("member"), body).await
+  };
+  let read = || async { role_agents::named(db, &copy.name).await.unwrap().unwrap() };
+
+  let (status, same) = change(path.clone(), json!({ "model": "claude-opus-5" })).await;
+
+  assert_eq!(status, 200, "{same}");
+  assert!(read().await.overrides.is_empty(), "a change to the value it holds marks nothing");
+
+  let (status, changed) = change(path.clone(), json!({ "model": "claude-haiku-5" })).await;
+
+  assert_eq!(status, 200, "{changed}");
+  assert_eq!(read().await.overrides, ["roads"]);
+
+  source.label = Some("Renamed".to_owned());
+  source.model = Some("claude-sonnet-5".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+
+  let held = read().await;
+
+  assert_eq!(held.label.as_deref(), Some("Renamed"), "the name follows");
+  assert_eq!(held.model.as_deref(), Some("claude-haiku-5"), "the road its project set stays");
+
+  let (status, refused) = change(path.clone(), json!({ "follow": ["nothing"] })).await;
+
+  assert_eq!(status, 422, "{refused}");
+
+  let (status, refused) = change("/role-agents/worker-seven".to_owned(), json!({ "follow": ["roads"] })).await;
+
+  assert_eq!(status, 422, "a source has nothing to follow: {refused}");
+
+  let (status, back) = change(path.clone(), json!({ "follow": ["roads"] })).await;
+
+  assert_eq!(status, 200, "{back}");
+
+  let held = read().await;
+
+  assert_eq!(held.model.as_deref(), Some("claude-sonnet-5"));
+  assert!(held.overrides.is_empty());
+
+  source.model = Some("claude-opus-5".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+  assert_eq!(read().await.model.as_deref(), Some("claude-opus-5"), "it follows again");
+}
+
+// A source removed takes its copies with it: a resting one at once, one at work once its work ends; a source changed
+// outside the routes reaches its copies at the next pass.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_of_a_removed_source_is_removed_once_its_work_ends() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (ground, _stub) = access::ground(&scratch, home.path()).await;
+  let port = access::front(ground.clone()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let db = scratch.db();
+  let mut source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+
+  source.enabled = true;
+  source.place = Some("todo".to_owned());
+  source.project_use = true;
+  source.provider = Some("claude-code".to_owned());
+  source.model = Some("claude-opus-5".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+
+  let (resting, _) = role_agents::copy_alone(db, &source, "project-3").await.unwrap().unwrap();
+  let (working, _) = role_agents::copy_alone(db, &source, "project-4").await.unwrap().unwrap();
+
+  scratch
+    .run(r#"UPDATE "role_agents" SET "model" = 'claude-haiku-5' WHERE "name" = 'worker-seven'"#, vec![])
+    .await;
+  assert_eq!(role_agents::settle_copies(&ground).await.unwrap(), 0);
+  assert_eq!(
+    role_agents::named(db, &working.name).await.unwrap().unwrap().model.as_deref(),
+    Some("claude-haiku-5"),
+    "a source changed by hand reaches its copies at the pass"
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "provider", "model",
+           "effort", "capacity", "state", "enqueued_at", "account", "seat")
+         VALUES ('t1', 'k1', 'job:1', 'job', $1, 'claude-code', 'claude-sonnet-5', 'high', 1, 'active', 1,
+           '7', $2)"#,
+      vec![source.role.clone().into(), working.name.clone().into()],
+    )
+    .await;
+
+  let (status, deleted) =
+    access::send(port, reqwest::Method::DELETE, "/role-agents/worker-seven", None, None, Value::Null).await;
+
+  assert_eq!(status, 204, "{deleted}");
+  assert!(role_agents::named(db, &resting.name).await.unwrap().is_none(), "a resting copy goes at once");
+
+  let kept = role_agents::named(db, &working.name).await.unwrap().unwrap();
+
+  assert!(kept.ending && !kept.enabled, "a copy at work stays, off");
+
+  let (status, refused) = access::send(
+    port,
+    reqwest::Method::PATCH,
+    &format!("/role-agents/{}", working.name),
+    Some("7"),
+    Some("member"),
+    json!({ "enabled": true }),
+  )
+  .await;
+
+  assert_eq!(status, 409, "{refused}");
+  assert_eq!(refused["code"], "source-removed");
+
+  scratch.run(r#"DELETE FROM "role_slot_requests""#, vec![]).await;
+  assert_eq!(role_agents::settle_copies(&ground).await.unwrap(), 1);
+  assert!(role_agents::named(db, &working.name).await.unwrap().is_none());
+}

@@ -673,7 +673,7 @@ performs.
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
   asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」),
   `projectUse` (whether it is used in projects, on by default: off, it is copied into no project and its copies take
-  no work, `docs/role-agents.md`, 「A seat copied into a place」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
+  no work, `docs/role-agents.md`, 「A seat copied into a place」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `overrides` (for a copy, the names of the settings its project set for itself, which its source's changes do not reach) and `ending` (for a copy, whether its source is gone so it is kept off until its work ends and then removed), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now or a seated run stands on it (`docs/role-agents.md`, 「When an agent is busy」), `busy`, whether it takes no other run now as a launch reads it, a
@@ -684,14 +684,15 @@ performs.
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
   agent; `PATCH /role-agents/{agentName}` changes the fields the body names, a field given as null cleared, a road field
   changing the first road and adding it where the list is empty,
-  and answers 200, with `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
+  and answers 200; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the twelve a copy follows or for an agent that is no copy), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
   admitted and the change holds from the next admission (`docs/change-branches.md`). Both refuse 422 a role the store does not hold (`unknown-role`), a name out of the
   pattern, a provider without a model or a model without a provider, a provider that holds logins without an
   account, an account on the registry's provider, a key on Claude Code, a key of another road or none held, a credential the agent's owner may not use, a road judged as a supervisor's road is
   against the role's line, a bundle the policy does not declare, and a `followsAsker` that is not true, false or
   null; `POST` refuses 409 a name
   already taken. `DELETE /role-agents/{agentName}` answers 204, 404 for an agent the store does not hold and
-  409 while it carries a run. An agent added, switched or removed holds from the next admission, and one
+  409 while it carries a run; the copies of the agent go with it at once, or once the work they carry ends
+  (`docs/role-agents.md`, 「A seat copied into a place」). An agent added, switched or removed holds from the next admission, and one
   more seat lets in at once the reserved slots it frees. A member named on the call adds agents under their
   own account and changes and removes those alone; a body naming both owners is refused 422 (「Who a caller acts
   for」). A unit holds no seat: an agent naming `ownerUnit` is refused 422 `unit-holds-no-seat`, a unit's agents
@@ -770,7 +771,7 @@ performs.
   null to follow the asker —, `enabled`, and `projectUse`; 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
   switched off, 403 `declared-fixed` for an agent given of a fixed declaration, and 409 `project-use-off` for a
-  copy switched on while its source's project use is off (`docs/role-agents.md`, 「A seat copied into a place」).
+  copy switched on while its source's project use is off, and 409 `source-removed` for a copy whose source is gone (`docs/role-agents.md`, 「A seat copied into a place」).
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
   supplied and 409 `agent-busy` while it carries a run.

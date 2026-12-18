@@ -1017,22 +1017,23 @@ pub async fn project_use_refused<C: ConnectionTrait>(
   let Some(source) = agent.copied_from.as_deref() else {
     return Ok(None);
   };
-  let Some(source) = named(db, source).await? else {
-    return Ok(None);
-  };
 
   if agent.ending {
     return Ok(Some(
       crate::control::Refused::new(
         axum::http::StatusCode::CONFLICT,
         format!(
-          "The agent {} is a copy of {} that is gone; it is removed once its work ends.",
-          agent.name, source.name
+          "The agent {} is a copy of {source} that is gone; it is removed once its work ends.",
+          agent.name
         ),
       )
       .with_code("source-removed"),
     ));
   }
+
+  let Some(source) = named(db, source).await? else {
+    return Ok(None);
+  };
 
   if source.project_use {
     return Ok(None);
@@ -1194,6 +1195,57 @@ impl RoleAgent {
       self.enabled = false;
     } else if !self.overrides_setting("enabled") {
       self.enabled = source.enabled;
+    }
+  }
+
+  /// The settings this agent holds differently from `before`, by the names `overrides` holds them under.
+  pub fn changed_from(&self, before: &RoleAgent) -> Vec<&'static str> {
+    let list = |list: &Option<Vec<String>>| list.clone().unwrap_or_default();
+    let roads = |agent: &RoleAgent| {
+      (
+        agent.provider.clone(),
+        agent.account.clone(),
+        agent.model.clone(),
+        agent.effort.clone(),
+        agent.thinking.clone(),
+        agent.thinking_budget,
+        agent.answer_tokens,
+        agent.advisor.clone(),
+        agent.subagent_model.clone(),
+        agent.fallbacks.clone(),
+      )
+    };
+
+    [
+      ("label", self.label != before.label),
+      ("homeNode", self.home_node != before.home_node),
+      ("roads", roads(self) != roads(before)),
+      ("followsAsker", self.follows_asker != before.follows_asker),
+      ("enabled", self.enabled != before.enabled),
+      ("prompt", self.prompt != before.prompt),
+      ("bundles", list(&self.bundles) != list(&before.bundles)),
+      ("skills", self.skills != before.skills),
+      ("mcpOff", self.mcp_off != before.mcp_off),
+      ("keepsCache", self.keeps_cache != before.keeps_cache),
+      ("sessions", self.sessions != before.sessions),
+      ("foldRatio", self.fold_ratio != before.fold_ratio),
+    ]
+    .into_iter()
+    .filter_map(|(setting, changed)| changed.then_some(setting))
+    .collect()
+  }
+
+  /// Where this agent is a copy, the settings it holds differently from `before` added to those its project holds
+  /// as its own.
+  pub fn hold_changes(&mut self, before: &RoleAgent) {
+    if self.copied_from.is_none() {
+      return;
+    }
+
+    for setting in self.changed_from(before) {
+      if !self.overrides_setting(setting) {
+        self.overrides.push(setting.to_owned());
+      }
     }
   }
 
@@ -1399,6 +1451,67 @@ pub async fn listing<C: ConnectionTrait>(db: &C, role: &str) -> Result<String, F
   } else {
     lines.join("\n")
   })
+}
+
+/// The copies set right with their sources once (docs/role-agents.md, 「A seat copied into a place」), and how many it
+/// removed: a copy whose source is gone, or is another owner's now, is marked ending and kept off; a copy that does
+/// not stand as its source says is written again so; an ending copy that carries no work, by a slot request or a
+/// seated run, is removed.
+pub async fn settle_copies(ground: &crate::places::Ground) -> Result<usize, Fault> {
+  let db = &ground.db;
+  let transaction = db.begin().await?;
+
+  run(&transaction, r#"SELECT pg_advisory_xact_lock(hashtext('role_agents'))"#, vec![]).await?;
+  run(
+    &transaction,
+    r#"UPDATE "role_agents" SET "ending" = 1, "enabled" = 0
+       WHERE "copied_from" IS NOT NULL AND "ending" = 0
+         AND NOT EXISTS (
+           SELECT 1 FROM "role_agents" "source"
+           WHERE "source"."name" = "role_agents"."copied_from"
+             AND "source"."owner_account" IS NOT DISTINCT FROM "role_agents"."owner_account"
+             AND "source"."owner_unit" IS NOT DISTINCT FROM "role_agents"."owner_unit")"#,
+    vec![],
+  )
+  .await?;
+
+  let copies = all(&transaction, r#"SELECT * FROM "role_agents" WHERE "copied_from" IS NOT NULL"#, vec![])
+    .await?
+    .iter()
+    .map(RoleAgent::of)
+    .collect::<Result<Vec<_>, Fault>>()?;
+
+  for copy in copies.into_iter().filter(|copy| !copy.ending) {
+    let Some(source) = named(&transaction, copy.copied_from.as_deref().unwrap_or_default()).await? else {
+      continue;
+    };
+    let mut followed = copy.clone();
+
+    followed.follow(&source);
+    label_fitted(&transaction, &mut followed).await?;
+
+    if followed != copy {
+      store_row(&transaction, &followed).await?;
+    }
+  }
+
+  let mut working = carrying_any(&transaction).await?;
+
+  working.extend(ground.sessions.seated_runs().into_iter().map(|run| run.seat));
+
+  let mut removed = 0;
+
+  for ending in all(&transaction, r#"SELECT "name" FROM "role_agents" WHERE "ending" = 1"#, vec![]).await? {
+    let name = ending.try_get::<String>("", "name")?;
+
+    if !working.contains(&name) && remove(&transaction, &name).await? {
+      removed += 1;
+    }
+  }
+
+  transaction.commit().await?;
+
+  Ok(removed)
 }
 
 /// The agent removed; whether the store held it.

@@ -277,6 +277,7 @@ pub async fn set_agent(
   judged(&handed, asked, &agent.name)?;
 
   let before = (agent.skills.clone(), agent.mcp_off.clone());
+  let held = agent.clone();
 
   if !handed.skills.is_empty() {
     let role = role_skills(ground, &agent.role).await?;
@@ -298,6 +299,7 @@ pub async fn set_agent(
   }
 
   crate::organisation::declared::fixed_guard(ground, &agent, &[Group::Extensions]).await?;
+  agent.hold_changes(&held);
   role_agents::write(&ground.db, &agent).await?;
 
   Ok(agent)
