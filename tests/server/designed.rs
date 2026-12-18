@@ -271,3 +271,52 @@ async fn the_telegram_provider_s_key_reads_the_supervisors_and_changes_none() {
     assert_eq!(verdict.holds, holds, "{relation}");
   }
 }
+
+// The caller checks of one account service travel one kept client, so a second check reuses the first's connection
+// instead of building a client, reading the root certificates and opening a connection of its own.
+#[tokio::test]
+async fn the_caller_checks_of_one_account_service_reuse_one_connection() {
+  use std::collections::BTreeSet;
+  use std::net::SocketAddr;
+
+  use axum::extract::ConnectInfo;
+  use axum::routing::post;
+
+  let peers: Arc<Mutex<BTreeSet<SocketAddr>>> = Arc::default();
+  let seen = peers.clone();
+  let app = axum::Router::new().route(
+    "/callers/check",
+    post(move |ConnectInfo(peer): ConnectInfo<SocketAddr>| {
+      let seen = seen.clone();
+
+      async move {
+        seen.lock().unwrap().insert(peer);
+        axum::Json(serde_json::json!({ "caller": "agency", "holds": true }))
+      }
+    }),
+  );
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move {
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await
+  });
+
+  let service = AccountService {
+    address,
+    token: "kept-client-token".to_owned(),
+    key: Some("kept-client-key".to_owned()),
+    mode: Mode::Console,
+  };
+
+  for _ in 0..3 {
+    let verdict = chain::of(&service)
+      .check_caller("kept-client-key", "viewer", "agency/door:any", None)
+      .await
+      .expect("the account service answers");
+
+    assert!(verdict.holds);
+  }
+
+  assert_eq!(peers.lock().unwrap().len(), 1, "every check opened a connection of its own");
+}

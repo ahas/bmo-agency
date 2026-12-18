@@ -26,6 +26,9 @@ RestartSec=2
 # deadline (policy/drain.toml) whatever its runtime is doing; this timeout stands above that deadline, so the kill
 # comes only where even the guard could not end it, and the next server picks up the jobs and sends it left.
 TimeoutStopSec=90
+# Every caller's connection, every unit it calls and every place's pipe is an open file; the user manager's soft
+# default of 1024 is reached under a burst, and past it a client cannot read the root certificates it is built on.
+LimitNOFILE=65536:1048576
 
 [Install]
 WantedBy=default.target

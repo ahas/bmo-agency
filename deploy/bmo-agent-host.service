@@ -16,6 +16,9 @@ KillMode=process
 OOMPolicy=continue
 # Bun is the one the release carries where it carries one (an artifact's runtime/bun), else the account's own.
 Environment=PATH=%h/.local/bin:%h/.local/share/bmo-agency/deploy/runtime/bun:%h/.bun/bin:%h/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Each execution's pipes and the calls it makes are open files; the user manager's soft default of 1024 is reached
+# under a burst.
+LimitNOFILE=65536:1048576
 
 [Install]
 WantedBy=default.target

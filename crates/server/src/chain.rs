@@ -1,9 +1,13 @@
 //! The account service's delegation chain as agency asks it (the web's `docs/accounts.md`, 「The delegation
 //! chain」): every setting agency declares, declared as the server stands and again where a resolution finds one
 //! undeclared; a kind resolved for a person or a unit; and a link's entry read or a value written in the name of
-//! the person a console call is made for, so the chain itself judges who may write it. Nothing is kept: every
-//! consumer asks afresh as it acts.
+//! the person a console call is made for, so the chain itself judges who may write it. No answer is kept: every
+//! consumer asks afresh as it acts. The chain itself, and the client under it, is built once for an account service
+//! and kept: building a client reads the system's root certificates, which every caller check would otherwise
+//! repeat, and the kept client's pool carries the checks over connections it reuses.
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 pub use bmo_chain::{Answered, Subject, flag, path_of, units_of};
@@ -16,14 +20,26 @@ use tool_call::account_service::{AccountService, Mode};
 /// The chain as agency asks it: the account service's address and token, agency's key beside the token where it
 /// holds one, agency named as the unit declaring its kinds (bmo-chat's `docs/chain.md`).
 pub fn of(service: &AccountService) -> Chain {
-  Chain::new(
-    &service.address,
-    &service.token,
-    &PROMPT_LAYERS.declared_by,
-    Duration::from_secs(PROMPT_LAYERS.ask_seconds),
-  )
-  .with_road(bmo_app_transport::apply)
-  .keyed(service.key.clone())
+  // One chain for each account service named: its address, token and key. A deployment names one.
+  type Named = (String, String, Option<String>);
+  static KEPT: LazyLock<Mutex<HashMap<Named, Chain>>> = LazyLock::new(Mutex::default);
+
+  let named = (service.address.clone(), service.token.clone(), service.key.clone());
+  let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+  kept
+    .entry(named)
+    .or_insert_with(|| {
+      Chain::new(
+        &service.address,
+        &service.token,
+        &PROMPT_LAYERS.declared_by,
+        Duration::from_secs(PROMPT_LAYERS.ask_seconds),
+      )
+      .with_road(bmo_app_transport::apply)
+      .keyed(service.key.clone())
+    })
+    .clone()
 }
 
 /// Every kind agency declares: the prompt layers' and the organisation's.
