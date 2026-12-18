@@ -9,3 +9,6 @@
   or three facts. Never "not X but Y", a triad for rhythm, an empty first sentence or a closing maxim.
 - In Korean, the plain word is the one people commonly say, Sino-Korean and loanwords included (위치, 질문,
   툴바); one speech level in one answer.
+- Nothing is written to say there is nothing: no line, label, table row or section whose only content is "none",
+  "해당 없음" or "사진: 없음"; leave it out whole. Say an absence in one sentence, with its ground, only where it
+  answers the question asked or would change the reader's decision (sold out, a value not confirmed).
