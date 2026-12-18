@@ -8,6 +8,7 @@ use store::{Fault, all, one, run};
 use policy::roles::Sessions;
 
 use crate::order::Entry;
+use crate::road::Road;
 
 /// One agent as its row holds it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -102,6 +103,10 @@ pub struct RoleAgent {
   /// Its fallback roads in order, asked only where the road before them cannot answer for a clear reason
   /// (docs/role-agents.md, 「An agent's fallback roads」).
   pub fallbacks: Vec<Entry>,
+  /// The road of its list its runs go out on now, as the road's provider, account and model name it: none for
+  /// the first of the list, which also stands where the list holds no road the mark names (docs/role-agents.md,
+  /// 「An agent's roads」).
+  pub road_in_use: Option<Road>,
 }
 
 /// A group of an agent's settings a declaration holds fixed or leaves its people free to change as one
@@ -224,6 +229,11 @@ impl RoleAgent {
         .flatten()
         .and_then(|kept| serde_json::from_str(&kept).ok())
         .unwrap_or_default(),
+      road_in_use: row
+        .try_get::<Option<String>>("", "road_in_use")
+        .ok()
+        .flatten()
+        .and_then(|kept| serde_json::from_str(&kept).ok()),
     })
   }
 
@@ -264,6 +274,31 @@ impl RoleAgent {
   /// its first road, kept on its row, then the rest; none where it holds no road and follows its asker.
   pub fn roads(&self) -> Vec<Entry> {
     self.entry().into_iter().chain(self.fallbacks.iter().cloned()).collect()
+  }
+
+  /// The position by rank in `roads` of the road it runs on now: the first where its row marks none its list
+  /// holds.
+  pub fn in_use(&self) -> usize {
+    self
+      .road_in_use
+      .as_ref()
+      .and_then(|mark| self.roads().iter().position(|road| mark.names(road)))
+      .unwrap_or(0)
+  }
+
+  /// Every road of its list as a run walks them: the one in use, then those after it, then those before it.
+  pub fn walk(&self) -> Vec<Entry> {
+    let mut roads = self.roads();
+    let at = self.in_use();
+
+    roads.rotate_left(at);
+
+    roads
+  }
+
+  /// The road it runs on now, none where it follows its asker.
+  pub fn road(&self) -> Option<Entry> {
+    self.walk().into_iter().next()
   }
 
   /// The road its runs go out on, none where it follows the supervisor that asks it.
@@ -1052,9 +1087,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
-          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model")
+          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model", "road_in_use")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -1072,7 +1107,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
          "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by",
-         "subagent_model" = excluded."subagent_model""#,
+         "subagent_model" = excluded."subagent_model", "road_in_use" = excluded."road_in_use""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -1111,11 +1146,32 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.copied_from.clone().into(),
       agent.declared_by.clone().into(),
       agent.subagent_model.clone().into(),
+      agent.road_in_use.as_ref().and_then(|road| serde_json::to_string(road).ok()).into(),
     ],
   )
   .await?;
 
   Ok(())
+}
+
+/// Moves the road an agent runs on from `from`, the one its row marked when the run read it, to `to`: done
+/// only where the row still marks `from`, so runs admitted together never move it back. Whether it moved.
+pub async fn road_moved<C: ConnectionTrait>(
+  db: &C,
+  agent: &str,
+  from: Option<&Road>,
+  to: &Entry,
+) -> Result<bool, Fault> {
+  let text = |road: &Road| serde_json::to_string(road).ok();
+  let moved = run(
+    db,
+    r#"UPDATE "role_agents" SET "road_in_use" = $1
+       WHERE "name" = $2 AND "road_in_use" IS NOT DISTINCT FROM $3"#,
+    vec![text(&Road::of(to)).into(), agent.into(), from.and_then(text).into()],
+  )
+  .await?;
+
+  Ok(moved > 0)
 }
 
 /// A role's agents as a supervisor naming one for a job reads them (docs/repositories.md, 「An agent an item

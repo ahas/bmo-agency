@@ -86,6 +86,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     added_at: 0,
     follows_asker: None,
     fallbacks: Vec::new(),
+    road_in_use: None,
   }
 }
 

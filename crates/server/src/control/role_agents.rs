@@ -727,6 +727,7 @@ impl Route for RoleAgentCreate {
       home_node: None,
       follows_asker: None,
       fallbacks: Vec::new(),
+      road_in_use: None,
     };
     let mut agent = judged(call.ground(), fresh, &body).await?;
     let acting = Acting::of(&call).await?;

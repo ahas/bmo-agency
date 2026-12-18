@@ -75,6 +75,7 @@ mod m20280104_000001_agent_project_use;
 mod m20280105_000001_turn_gone;
 mod m20280106_000001_subagent_model;
 mod m20280108_000001_transliterator_gone;
+mod m20280109_000001_agent_road_in_use;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -253,6 +254,8 @@ pub const TURN_GONE: &str = m20280105_000001_turn_gone::NAME;
 pub const SUBAGENT_MODEL: &str = m20280106_000001_subagent_model::NAME;
 /// The migration that takes the retired transliterator role and its agents out of the store.
 pub const TRANSLITERATOR_GONE: &str = m20280108_000001_transliterator_gone::NAME;
+/// The migration that keeps the road of its list a role agent runs on now.
+pub const AGENT_ROAD_IN_USE: &str = m20280109_000001_agent_road_in_use::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -539,6 +542,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280105_000001_turn_gone::Migration),
       Box::new(m20280106_000001_subagent_model::Migration),
       Box::new(m20280108_000001_transliterator_gone::Migration),
+      Box::new(m20280109_000001_agent_road_in_use::Migration),
     ]
   }
 

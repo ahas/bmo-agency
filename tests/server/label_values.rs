@@ -50,6 +50,7 @@ fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> R
     added_at: 0,
     follows_asker: None,
     fallbacks: Vec::new(),
+    road_in_use: None,
   }
 }
 

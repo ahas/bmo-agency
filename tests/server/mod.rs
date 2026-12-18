@@ -174,6 +174,7 @@ mod job_run {
   mod openrouter_tap;
 }
 mod agent_labels;
+mod agent_road_in_use;
 mod label_values;
 mod keepalive {
   mod logins;
