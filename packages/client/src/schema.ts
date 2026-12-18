@@ -8417,6 +8417,16 @@ export interface components {
              */
             askerRoads?: components["schemas"]["AgentRoad"][] | null;
             /**
+             * @description for a copy, the settings its project set for itself, which its source's changes do not reach
+             * @default []
+             */
+            overrides: string[];
+            /**
+             * @description for a copy, whether its source is gone: it stays off until its work ends and is then removed
+             * @default false
+             */
+            ending: boolean;
+            /**
              * @description on a change, what the change does to the run it carries: `run-to-end`, the run finishing as it was admitted
              *     and the change holding from the next admission (docs/change-branches.md); absent where it carries none
              */

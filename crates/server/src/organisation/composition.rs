@@ -62,6 +62,8 @@ pub(crate) fn fresh(role: &str, name: Option<String>) -> RoleAgent {
     follows_asker: None,
     fallbacks: Vec::new(),
     road_in_use: None,
+    overrides: Vec::new(),
+    ending: false,
   }
 }
 

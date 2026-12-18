@@ -87,6 +87,8 @@ fn template(role: &str) -> RoleAgent {
     follows_asker: None,
     fallbacks: Vec::new(),
     road_in_use: None,
+    overrides: Vec::new(),
+    ending: false,
   }
 }
 

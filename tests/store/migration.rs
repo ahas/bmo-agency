@@ -6,7 +6,7 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
 use store::migration::{
-  ACCOUNT_NAMES_PER_OWNER, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_KIND, AGENT_LABEL,
+  ACCOUNT_NAMES_PER_OWNER, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS, AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL,
   AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE, AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS,
   CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS,
   CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY, DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE,
@@ -94,6 +94,8 @@ const JOB_REVIEW_PARTS_SQL: &str = include_str!("../../crates/store/src/migratio
 const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migration/job_review_nodes.sql");
 const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipelines.sql");
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
+const AGENT_FOLLOWS_SOURCE_SQL: &str =
+  include_str!("../../crates/store/src/migration/agent_follows_source.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
 const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
 const TRANSLITERATOR_GONE_SQL: &str =
@@ -392,6 +394,7 @@ fn every_run() -> Vec<String> {
       SUBAGENT_MODEL.to_owned(),
       TRANSLITERATOR_GONE.to_owned(),
       AGENT_ROAD_IN_USE.to_owned(),
+      AGENT_FOLLOWS_SOURCE.to_owned(),
     ])
     .collect()
 }
@@ -496,6 +499,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUBAGENT_MODEL_SQL).await.unwrap();
   laid.db().execute_unprepared(TRANSLITERATOR_GONE_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_ROAD_IN_USE_SQL).await.unwrap();
+  laid.db().execute_unprepared(AGENT_FOLLOWS_SOURCE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -1092,4 +1096,49 @@ async fn the_retired_transliterator_role_is_taken_out_whole_and_a_role_beside_it
       "{table}"
     );
   }
+#[tokio::test]
+async fn a_copy_keeps_as_its_own_only_the_settings_that_differ_from_its_source() {
+  let scratch = Scratch::blank().await;
+  let db = scratch.db();
+
+  store::migration::up(db).await.unwrap();
+  db.execute_unprepared(r#"ALTER TABLE "role_agents" DROP COLUMN "overrides", DROP COLUMN "ending""#)
+    .await
+    .unwrap();
+  db.execute_unprepared(
+    r#"
+INSERT INTO "role_agents" ("name", "role", "provider", "model", "enabled", "keeps_cache", "added_at", "sessions",
+    "fallbacks", "bundles", "project_use", "owner_account")
+  VALUES ('source', 'coder', 'claude-code', 'claude-opus-5-5', 1, 0, 1, 'keep',
+    '[{"provider":"deepseek","model":"deepseek-flash","effort":null}]', '[]', 1, 7),
+    ('same', 'coder', 'claude-code', 'claude-opus-5-5', 1, 0, 2, 'keep',
+    '[{"model":"deepseek-flash","provider":"deepseek"}]', NULL, 1, 7),
+    ('other-model', 'coder', 'claude-code', 'claude-sonnet-5-5', 1, 0, 3, 'keep',
+    '[{"provider":"deepseek","model":"deepseek-flash"}]', NULL, 1, 7),
+    ('off-source', 'coder', 'claude-code', 'claude-opus-5-5', 0, 1, 4, 'keep', '[]', NULL, 1, 7),
+    ('lone', 'coder', 'claude-code', 'claude-opus-5-5', 0, 1, 5, 'keep', '[]', NULL, 1, 7);
+UPDATE "role_agents" SET "copied_from" = 'source' WHERE "name" IN ('same', 'other-model', 'off-source');
+UPDATE "role_agents" SET "copied_from" = 'gone' WHERE "name" = 'lone';
+"#,
+  )
+  .await
+  .unwrap();
+  db.execute_unprepared(AGENT_FOLLOWS_SOURCE_SQL).await.unwrap();
+
+  let rows = texts(
+    db,
+    r#"SELECT "name" || '=' || coalesce("overrides", '-') FROM "role_agents" ORDER BY "added_at""#,
+  )
+  .await;
+
+  assert_eq!(
+    rows,
+    [
+      "source=-",
+      "same=-",
+      r#"other-model=["roads"]"#,
+      r#"off-source=["roads", "enabled", "keepsCache"]"#,
+      "lone=-",
+    ]
+  );
 }

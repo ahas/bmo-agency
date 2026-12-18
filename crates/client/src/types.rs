@@ -5590,6 +5590,12 @@ pub struct RoleAgent {
   /// agent's own: all of them where the agent follows its asker, none where it does not
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub asker_roads: Option<Vec<AgentRoad>>,
+  /// for a copy, the settings its project set for itself, which its source's changes do not reach
+  #[serde(default)]
+  pub overrides: Vec<String>,
+  /// for a copy, whether its source is gone: it stays off until its work ends and is then removed
+  #[serde(default)]
+  pub ending: bool,
   /// on a change, what the change does to the run it carries: `run-to-end`, the run finishing as it was admitted
   /// and the change holding from the next admission (docs/change-branches.md); absent where it carries none
   #[serde(default, skip_serializing_if = "Option::is_none")]

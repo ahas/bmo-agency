@@ -384,15 +384,8 @@ async fn seat_answered(
   agent: &RoleAgent,
   follows: bool,
   seat: Option<&Supplied>,
-  copies: Option<bool>,
 ) -> Result<Response, Refused> {
   role_agents::write(call.store(), agent).await?;
-
-  if let Some(on) = copies {
-    role_agents::switch_copies(call.store(), &agent.name, on)
-      .await
-      .map_err(Refused::failed)?;
-  }
 
   seats_changed(call.store(), call.events(), &agent.role).await?;
   queue_told(&call);
@@ -417,7 +410,6 @@ impl Route for OwnAgentChange {
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let (mut agent, role, seat) = theirs(ground, &name, person).await?;
 
-    let project_use_was = agent.project_use;
     let touched: Vec<crate::role_agents::Group> = [
       ("road", crate::role_agents::Group::Roads),
       ("enabled", crate::role_agents::Group::Switch),
@@ -468,9 +460,7 @@ impl Route for OwnAgentChange {
       })?;
     }
 
-    let copies = (agent.project_use != project_use_was).then_some(agent.project_use);
-
-    seat_answered(call, &agent, role.role.follows_asker, seat.as_ref(), copies).await
+    seat_answered(call, &agent, role.role.follows_asker, seat.as_ref()).await
   }
 }
 
@@ -509,7 +499,7 @@ impl Route for OwnAgentBack {
       None => own_agents::seat_of(ground, &seat, person, seat.road.as_ref()).await?,
     };
 
-    seat_answered(call, &agent, role.role.follows_asker, Some(&seat), None).await
+    seat_answered(call, &agent, role.role.follows_asker, Some(&seat)).await
   }
 }
 

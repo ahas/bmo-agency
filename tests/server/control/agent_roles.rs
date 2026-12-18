@@ -1279,3 +1279,151 @@ async fn a_roles_wait_is_judged_with_its_seat_owners_logins_whoever_reads_it() {
     .await;
   assert_eq!(read().await, (json!("claude-code"), Value::Null));
 }
+
+// A copy follows its source in every setting it does not hold as its own, and a source writes each of its copies
+// again as it changes (docs/role-agents.md, 「A seat copied into a place」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_follows_its_source_in_each_setting_it_does_not_hold_as_its_own() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _stub) = access::granted(&scratch, home.path()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let db = scratch.db();
+  let mut source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+
+  source.enabled = true;
+  source.place = Some("todo".to_owned());
+  source.project_use = true;
+  source.provider = Some("claude-code".to_owned());
+  source.model = Some("claude-opus-5".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+
+  let (first, _) = role_agents::copy_alone(db, &source, "project-3").await.unwrap().unwrap();
+  let (second, _) = role_agents::copy_alone(db, &source, "project-4").await.unwrap().unwrap();
+  let read = |name: String| {
+    let db = db.clone();
+
+    async move { role_agents::named(&db, &name).await.unwrap().unwrap() }
+  };
+
+  source.label = Some("Renamed".to_owned());
+  source.model = Some("claude-sonnet-5".to_owned());
+  source.fallbacks = vec![Entry {
+    provider: "deepseek".to_owned(),
+    account: None,
+    model: "deepseek-flash".to_owned(),
+    effort: None,
+    thinking: None,
+    thinking_budget: None,
+    answer_tokens: None,
+    advisor: None,
+    subagent_model: None,
+  }];
+  source.enabled = false;
+  source.rest = false;
+  role_agents::write(db, &source).await.unwrap();
+
+  for copy in [&first, &second] {
+    let followed = read(copy.name.clone()).await;
+
+    assert_eq!(followed.label.as_deref(), Some("Renamed"));
+    assert_eq!(followed.model.as_deref(), Some("claude-sonnet-5"));
+    assert_eq!(followed.fallbacks, source.fallbacks, "the roads follow in their order");
+    assert!(!followed.enabled);
+    assert!(followed.rest, "the copy's own rest does not follow");
+    assert_eq!(followed.place, copy.place);
+  }
+
+  // A setting the project holds as its own stays, and the rest goes on following.
+  let mut own = read(first.name.clone()).await;
+
+  own.model = Some("claude-haiku-5".to_owned());
+  own.overrides = vec!["roads".to_owned()];
+  role_agents::write(db, &own).await.unwrap();
+  source.label = Some("Renamed again".to_owned());
+  source.model = Some("claude-opus-5".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+
+  let own = read(first.name.clone()).await;
+
+  assert_eq!(own.model.as_deref(), Some("claude-haiku-5"));
+  assert_eq!(own.label.as_deref(), Some("Renamed again"));
+  assert_eq!(read(second.name.clone()).await.model.as_deref(), Some("claude-opus-5"));
+
+  // Project use off keeps every copy off; a copy switched off by itself stays off as it comes back, a copy
+  // switched on by itself goes off with it and follows again afterwards.
+  let mut on = read(first.name.clone()).await;
+
+  on.enabled = true;
+  on.overrides = vec!["enabled".to_owned()];
+  role_agents::write(db, &on).await.unwrap();
+
+  let mut off = read(second.name.clone()).await;
+
+  off.enabled = false;
+  off.overrides = vec!["enabled".to_owned()];
+  role_agents::write(db, &off).await.unwrap();
+  source.enabled = true;
+  role_agents::write(db, &source).await.unwrap();
+
+  assert!(read(first.name.clone()).await.enabled, "a switch the project set follows no source");
+  assert!(!read(second.name.clone()).await.enabled);
+
+  let change = |body: Value| async move {
+    access::send(
+      port,
+      reqwest::Method::PATCH,
+      "/role-agents/worker-seven",
+      Some("7"),
+      Some("member"),
+      body,
+    )
+    .await
+  };
+  let (status, off) = change(json!({ "projectUse": false })).await;
+
+  assert_eq!(status, 200, "{off}");
+
+  let (kept_on, kept_off) = (read(first.name.clone()).await, read(second.name.clone()).await);
+
+  assert!(!kept_on.enabled && !kept_off.enabled);
+  assert!(kept_on.overrides.is_empty(), "the mark of a switch on goes with project use");
+  assert_eq!(kept_off.overrides, ["enabled"], "the mark of a switch off stays");
+
+  let (status, back) = change(json!({ "projectUse": true })).await;
+
+  assert_eq!(status, 200, "{back}");
+  assert!(read(first.name.clone()).await.enabled, "it follows its source's switch again");
+  assert!(!read(second.name.clone()).await.enabled, "a switch off the project set stays off");
+}
+
+// A copy is never copied again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_is_not_copied_again() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _stub) = access::granted(&scratch, home.path()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let db = scratch.db();
+  let mut source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+
+  source.place = Some("todo".to_owned());
+  role_agents::write(db, &source).await.unwrap();
+
+  let (copy, _) = role_agents::copy_alone(db, &source, "project-3").await.unwrap().unwrap();
+  let (status, refused) = access::send(
+    port,
+    reqwest::Method::POST,
+    &format!("/role-agents/{}/copies", copy.name),
+    None,
+    None,
+    json!({ "place": "project-4" }),
+  )
+  .await;
+
+  assert_eq!(status, 422, "{refused}");
+}

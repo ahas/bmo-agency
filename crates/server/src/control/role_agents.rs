@@ -730,6 +730,8 @@ impl Route for RoleAgentCreate {
       follows_asker: None,
       fallbacks: Vec::new(),
       road_in_use: None,
+      overrides: Vec::new(),
+      ending: false,
     };
     let mut agent = judged(call.ground(), fresh, &body).await?;
     let acting = Acting::of(&call).await?;
@@ -790,6 +792,10 @@ impl Route for RoleAgentCopy {
       )));
     }
 
+    if held.copied_from.is_some() {
+      return Err(unprocessable(format!("{name} is a copy, which is never copied again.")));
+    }
+
     if !held.project_use {
       return Err(
         Refused::new(
@@ -834,7 +840,6 @@ impl Route for RoleAgentChange {
     let name = call.param("agentName").unwrap_or_default().to_owned();
     let db = call.store();
     let held = role_agents::named(db, &name).await?.ok_or_else(|| unknown(&name))?;
-    let project_use_was = held.project_use;
     let role = agent_roles::named(db, &held.role)
       .await?
       .ok_or_else(|| unprocessable(agent_roles::unknown(&held.role)))?;
@@ -852,12 +857,6 @@ impl Route for RoleAgentChange {
     home_judged(call.ground(), &mut agent).await?;
     written_alone(call.ground(), &agent, false).await?;
     let agent = as_written(db, agent).await?;
-
-    if agent.project_use != project_use_was {
-      role_agents::switch_copies(db, &agent.name, agent.project_use)
-        .await
-        .map_err(Refused::failed)?;
-    }
 
     if agent.declared {
       super::declarations::laid_on_given(call.ground(), &agent).await?;

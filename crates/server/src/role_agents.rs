@@ -107,6 +107,11 @@ pub struct RoleAgent {
   /// the first of the list, which also stands where the list holds no road the mark names (docs/role-agents.md,
   /// 「An agent's roads」).
   pub road_in_use: Option<Road>,
+  /// For a copy, the settings its project set for itself, which its source's changes do not reach (docs/role-agents.md,
+  /// 「A seat copied into a place」).
+  pub overrides: Vec<String>,
+  /// For a copy, whether its source is gone: it is kept off until its work ends and then removed.
+  pub ending: bool,
 }
 
 /// A group of an agent's settings a declaration holds fixed or leaves its people free to change as one
@@ -234,6 +239,8 @@ impl RoleAgent {
         .ok()
         .flatten()
         .and_then(|kept| serde_json::from_str(&kept).ok()),
+      overrides: list(row, "overrides")?.unwrap_or_default(),
+      ending: row.try_get::<i64>("", "ending")? != 0,
     })
   }
 
@@ -948,7 +955,8 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
 
   let standing = one(
     &transaction,
-    r#"SELECT * FROM "role_agents" WHERE "copied_from" = $1 AND "place" = $2 ORDER BY "added_at" LIMIT 1"#,
+    r#"SELECT * FROM "role_agents"
+       WHERE "copied_from" = $1 AND "place" = $2 AND "ending" = 0 ORDER BY "added_at" LIMIT 1"#,
     vec![source.name.clone().into(), place.into()],
   )
   .await?
@@ -982,14 +990,12 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
     declared_by: None,
     withdrawn: false,
     added_at: crate::now_ms(),
+    overrides: Vec::new(),
+    ending: false,
     ..source.clone()
   };
 
-  if shown_twin(&transaction, &copy).await?.is_some() {
-    copy.label = None;
-  }
-
-  if let Some(twin) = shown_twin(&transaction, &copy).await? {
+  if let Some(twin) = label_fitted(&transaction, &mut copy).await? {
     return Ok(Err(Box::new(twin)));
   }
 
@@ -1000,17 +1006,6 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
   transaction.commit().await?;
 
   Ok(Ok((copy, true)))
-}
-
-/// Switches every copy of the seat `source` on or off (docs/role-agents.md, 「A seat copied into a place」): off, a
-/// copy takes no work while its source's project use is off, and on again as its source's comes back.
-pub async fn switch_copies<C: ConnectionTrait>(db: &C, source: &str, on: bool) -> Result<u64, Fault> {
-  run(
-    db,
-    r#"UPDATE "role_agents" SET "enabled" = $1 WHERE "copied_from" = $2"#,
-    vec![i64::from(on).into(), source.into()],
-  )
-  .await
 }
 
 /// The refusal of switching a copy on while its source's project use is off (docs/role-agents.md, 「A seat copied
@@ -1025,6 +1020,19 @@ pub async fn project_use_refused<C: ConnectionTrait>(
   let Some(source) = named(db, source).await? else {
     return Ok(None);
   };
+
+  if agent.ending {
+    return Ok(Some(
+      crate::control::Refused::new(
+        axum::http::StatusCode::CONFLICT,
+        format!(
+          "The agent {} is a copy of {} that is gone; it is removed once its work ends.",
+          agent.name, source.name
+        ),
+      )
+      .with_code("source-removed"),
+    ));
+  }
 
   if source.project_use {
     return Ok(None);
@@ -1073,9 +1081,187 @@ pub async fn given_label<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Resul
   )
 }
 
-/// The agent written whole: added where the store holds none of its name, and every field replaced where it
-/// holds one; one with no label is given its role's (`given_label`).
+/// The settings a copy follows its source in, by the names `overrides` holds them under (docs/role-agents.md, 「A
+/// seat copied into a place」).
+pub const FOLLOWED: [&str; 12] = [
+  "label",
+  "homeNode",
+  "roads",
+  "followsAsker",
+  "enabled",
+  "prompt",
+  "bundles",
+  "skills",
+  "mcpOff",
+  "keepsCache",
+  "sessions",
+  "foldRatio",
+];
+
+impl RoleAgent {
+  /// Whether this copy holds `setting` as its project's own.
+  pub fn overrides_setting(&self, setting: &str) -> bool {
+    self.overrides.iter().any(|held| held == setting)
+  }
+
+  /// Whether `source` is the seat this copy stands as: the one it was copied of, under the same owner.
+  pub fn copy_of(&self, source: &RoleAgent) -> bool {
+    self.copied_from.as_deref() == Some(source.name.as_str())
+      && self.owner_account == source.owner_account
+      && self.owner_unit == source.owner_unit
+  }
+
+  /// This copy with every setting it does not hold as its own laid to `source`'s value, and its switch set as
+  /// the rules read it: off where it is ending, off where the source's project use is off (the mark of a copy
+  /// switched on by itself is dropped there and a mark of one switched off stays), its own where it holds the
+  /// switch, else the source's.
+  pub fn follow(&mut self, source: &RoleAgent) {
+    let own = |setting: &str| self.overrides_setting(setting);
+    let (label, home, roads, asker, prompt, bundles, skills, mcp_off, cache, sessions, fold) = (
+      own("label"),
+      own("homeNode"),
+      own("roads"),
+      own("followsAsker"),
+      own("prompt"),
+      own("bundles"),
+      own("skills"),
+      own("mcpOff"),
+      own("keepsCache"),
+      own("sessions"),
+      own("foldRatio"),
+    );
+
+    if !label {
+      self.label = source.label.clone();
+    }
+
+    if !home {
+      self.home_node = source.home_node.clone();
+    }
+
+    if !roads {
+      self.provider = source.provider.clone();
+      self.account = source.account.clone();
+      self.model = source.model.clone();
+      self.effort = source.effort.clone();
+      self.thinking = source.thinking.clone();
+      self.thinking_budget = source.thinking_budget;
+      self.answer_tokens = source.answer_tokens;
+      self.advisor = source.advisor.clone();
+      self.subagent_model = source.subagent_model.clone();
+      self.fallbacks = source.fallbacks.clone();
+    }
+
+    if !asker {
+      self.follows_asker = source.follows_asker;
+    }
+
+    if !prompt {
+      self.prompt = source.prompt.clone();
+    }
+
+    if !bundles {
+      self.bundles = source.bundles.clone();
+    }
+
+    if !skills {
+      self.skills = source.skills.clone();
+    }
+
+    if !mcp_off {
+      self.mcp_off = source.mcp_off.clone();
+    }
+
+    if !cache {
+      self.keeps_cache = source.keeps_cache;
+    }
+
+    if !sessions {
+      self.sessions = source.sessions;
+    }
+
+    if !fold {
+      self.fold_ratio = source.fold_ratio;
+    }
+
+    if self.ending {
+      self.enabled = false;
+    } else if !source.project_use {
+      if self.enabled_overridden_on() {
+        self.overrides.retain(|held| held != "enabled");
+      }
+
+      self.enabled = false;
+    } else if !self.overrides_setting("enabled") {
+      self.enabled = source.enabled;
+    }
+  }
+
+  // Whether the copy holds its switch as its own and has it on.
+  fn enabled_overridden_on(&self) -> bool {
+    self.overrides_setting("enabled") && self.enabled
+  }
+}
+
+/// The agents that are copies of `source` and not ending, in the order they were made.
+async fn live_copies<C: ConnectionTrait>(db: &C, source: &RoleAgent) -> Result<Vec<RoleAgent>, Fault> {
+  Ok(
+    all(
+      db,
+      r#"SELECT * FROM "role_agents" WHERE "copied_from" = $1 AND "ending" = 0 ORDER BY "added_at", "name""#,
+      vec![source.name.clone().into()],
+    )
+    .await?
+    .iter()
+    .map(RoleAgent::of)
+    .collect::<Result<Vec<_>, Fault>>()?
+    .into_iter()
+    .filter(|copy| copy.copy_of(source))
+    .collect(),
+  )
+}
+
+/// A copy's shown name where another agent of its place reads alike with it: its role's name stands for it, and the
+/// agent that reads alike with that too, none where none does.
+pub async fn label_fitted<C: ConnectionTrait>(
+  db: &C,
+  copy: &mut RoleAgent,
+) -> Result<Option<RoleAgent>, Fault> {
+  if shown_twin(db, copy).await?.is_some() {
+    copy.label = None;
+  }
+
+  shown_twin(db, copy).await
+}
+
+/// The agent written whole, and with it what follows it (docs/role-agents.md, 「A seat copied into a place」): a copy
+/// takes its source's value for every setting it does not hold as its own, and a source writes each copy of it
+/// again so. Added where the store holds none of its name, and every field replaced where it holds one; one with no
+/// label is given its role's (`given_label`).
 pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), Fault> {
+  let mut agent = agent.clone();
+
+  if let Some(source) = &agent.copied_from
+    && let Some(source) = named(db, source).await?.filter(|source| agent.copy_of(source))
+  {
+    agent.follow(&source);
+    label_fitted(db, &mut agent).await?;
+  }
+
+  store_row(db, &agent).await?;
+
+  if agent.copied_from.is_none() && !agent.declared {
+    for mut copy in live_copies(db, &agent).await? {
+      copy.follow(&agent);
+      label_fitted(db, &mut copy).await?;
+      store_row(db, &copy).await?;
+    }
+  }
+
+  Ok(())
+}
+
+async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), Fault> {
   let label = match &agent.label {
     Some(label) => label.clone(),
     None => given_label(db, agent).await?,
@@ -1087,9 +1273,10 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
-          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model", "road_in_use")
+          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model", "road_in_use",
+          "overrides", "ending")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -1107,7 +1294,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
          "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by",
-         "subagent_model" = excluded."subagent_model", "road_in_use" = excluded."road_in_use""#,
+         "subagent_model" = excluded."subagent_model", "road_in_use" = excluded."road_in_use",
+         "overrides" = excluded."overrides", "ending" = excluded."ending""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -1147,6 +1335,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.declared_by.clone().into(),
       agent.subagent_model.clone().into(),
       agent.road_in_use.as_ref().and_then(|road| serde_json::to_string(road).ok()).into(),
+      (!agent.overrides.is_empty()).then(|| serde_json::to_string(&agent.overrides).unwrap_or_default()).into(),
+      i64::from(agent.ending).into(),
     ],
   )
   .await?;

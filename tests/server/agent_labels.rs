@@ -50,6 +50,8 @@ fn agent(name: &str, label: Option<&str>, owner_account: Option<i64>) -> RoleAge
     follows_asker: None,
     fallbacks: Vec::new(),
     road_in_use: None,
+    overrides: Vec::new(),
+    ending: false,
   }
 }
 

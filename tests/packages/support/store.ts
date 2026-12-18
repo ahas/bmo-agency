@@ -40,7 +40,8 @@ const MIGRATIONS: readonly string[] = [
   "catalogue_pieces.sql", "catalogue_github.sql", "queue_take.sql", "seat_place.sql", "review_waits.sql",
   "prompt_follows_release.sql", "job_ordered_by.sql", "run_stage.sql", "job_held_kind.sql",
   "job_standing_road.sql", "own_rooms.sql", "supervisor_research_road.sql", "run_tools_recounted.sql",
-  "support_paths.sql", "turn_gone.sql", "subagent_model.sql", "transliterator_gone.sql",
+  "support_paths.sql", "thinking_budget.sql", "agent_copied_from.sql", "agent_project_use.sql", "turn_gone.sql",
+  "subagent_model.sql", "transliterator_gone.sql", "agent_road_in_use.sql", "agent_follows_source.sql",
 ];
 
 let swept: Promise<void> | null = null;
