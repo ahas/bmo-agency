@@ -2309,8 +2309,9 @@ new login the same way where it names neither, a name another account here holds
   - `noticeOweGraceSeconds`: how long after a job's end, a check of its review coming due or its wait beginning the
     sender waits before it owes a notice not owed yet, two minutes by default; its least is one second past the
     receiver's answer wait.
-  - `waitRetellSeconds` and `waitRaiseSeconds`: how long a waiting job waits before it is told again, fifteen
-    minutes by default, and before the owner is told as well, an hour by default.
+  - `waitRetellSeconds` and `waitRaiseSeconds`: how long a waiting job waits before it is first told, fifteen
+    minutes by default (it is told again at twice, four times and eight times that, then every two hours), and
+    before the owner is told as well, an hour by default.
   - `reviewRetellSeconds`, `reviewRaiseSeconds` and `reviewParkSeconds`: how long a job stands under review with
     no send running before its orderer is told again, ten minutes by default; before the owner's room is told as
     well, thirty minutes by default; and before it gives its checkout and its agent's seat up, an hour by

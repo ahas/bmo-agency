@@ -4491,15 +4491,15 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | An open item whose `role` label names no role agency holds | the orderer | instruction, from the minute pass, at once as the owner changes a role, and as a launch is refused; once for each label | `item-role-unknown:<item>`, `item-role-unknown:#<item>` |
 | A draft awaiting approval | the orderer | instruction | `item-awaits-approval:<item>`, `item-awaits-approval:#<item>` |
 | A held item every moment its hold waits for has ended for, as the job service's `item.wait-ended` tells it: each item it waits on `done` or gone live, or dropped or merged so it never will | the orderer | instruction, from the events | `item-wait-ended:<item>`, `item-wait-ended:#<item>` |
-| An item opened by a caller other than its orderer: a draft approved, a held item opened, or an item raised open with an unattended label | the orderer | instruction, from the events | `item-opened:<item>`, `item-opened:#<item>` |
-| An item's lease taken or given back by a caller other than its orderer and no job of agency's | the orderer | instruction, from the events | `item-lease-changed:<item>`, `item-lease-changed:#<item>` |
+| An item opened by a caller other than its orderer: a draft approved, a held item opened, or an item raised open with an unattended label | the orderer | instruction that rides with the next round, from the events | `item-opened:<item>`, `item-opened:#<item>` |
+| An item's lease taken or given back by a caller other than its orderer and no job of agency's | the orderer | instruction that rides with the next round, from the events | `item-lease-changed:<item>`, `item-lease-changed:#<item>` |
 | An item's lease run out, the job service's sweep giving the item back to `open` | the orderer | instruction, from the events | `item-lease-expired:<item>`, `item-lease-expired:#<item>` |
-| An open item told as waiting on its paused queue whose queue gives leases again | the orderer | instruction, from the minute pass | `item-queue-resumed:<item>`, `item-queue-resumed:#<item>` |
+| An open item told as waiting on its paused queue whose queue gives leases again | the orderer | instruction that rides with the next round, from the minute pass | `item-queue-resumed:<item>`, `item-queue-resumed:#<item>` |
 | An open item standing `room_wait_seconds` under a reason someone outside the queue must mend (「A waiting item whose reason someone must mend is told to its orderer」) | the orderer | instruction, from the minute pass, once for each reason | `item-waits-for-room:<item>`, `item-waits-for-room:#<item>` |
 | Free agents that can be used and could take no open item for `unused_seconds` (「An idle agent with nothing to take is told to the owner」) | the owner's private room | instruction, kept while any stands so, owed again where the set changes | `agents-unused` |
 | Items the ordered take could not work, and beside them a look that has stood stopped for `take_stall_seconds` (「A take that cannot work an item says so」) | the owner's private room | instruction, kept while any stands so, owed again where what it tells changes, withdrawn once none does | `queue-take-failed` |
 | An item held, dropped or merged, or its lease taken by another holder, while a job of agency's runs on it | the orderer; for a merge, the carrying item's orderer too where that is another room | instruction, from the lease pass | `item-moved-under-job:<item>`, `item-moved-under-job:#<item>` |
-| An item moved to `done` by a caller other than its orderer | the orderer | instruction, from the events | `item-closed:<item>`, `item-closed:#<item>` |
+| An item moved to `done` by a caller other than its orderer, or by its orderer where it keeps something to do after it | the orderer | instruction, from the events; it rides with the next round where nothing is kept to do after it, or where a job of agency's worked the item | `item-closed:<item>`, `item-closed:#<item>` |
 | A job's close that merged its commit, its item's record of closes carrying an entry `waiting-batch` for each repository whose commit waits for that repository's batch deployment (`docs/role-agents.md`, 「When an agent is busy」), an entry naming no repository standing for the one repository of a change that named none — owed for each set of waiting commits, naming every repository and its commit | the orderer | instruction, from the events, told once for each set of waiting commits and kept until no entry of the item waits, then withdrawn, whether or not a job of agency's still runs on it; another item's change, a restart or a later event of the item naming the same commits tells it no more | `item-awaits-deploy:<item>`, `item-awaits-deploy:#<item>` |
 | A deployment of any repository, whoever started it, that ended without going live — failed, rolled back, stopped by its own judgement other than a refusal, or cut off — (「A deployment's start and its end are told」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-failed:<unit>`, `deploy-failed:#<item>` for each item it carries, `deploy-failed` where it carries none |
 | A deployment of any repository, whoever started it, that went live, judged by its progress record (「The deploy queue is flushed every hour」) | the orderer of each item whose waiting commit it carries, one instruction to each room; the owner's private room where it carries none | instruction, from the deployment watch, told once for each deployment | `deploy-live:<unit>`, `deploy-live:#<item>` for each item it carries, `deploy-live` where it carries none |
@@ -4510,12 +4510,12 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
-| A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins and again every `waitRetellSeconds` while it waits (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
-| A job that has waited `waitRaiseSeconds` | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
+| A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins only for a wait with no end in sight (a road with no known reopening, no supply, no seat in the queue); else when the wait has lasted `waitRetellSeconds`, and again at twice, four times and eight times that, then every `wait_retell_cap_seconds` (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
+| A job that has waited `waitRaiseSeconds`, unless the orderer's room is the owner's private room | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
 | A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
 | A job that has so stood `reviewRaiseSeconds` | the owner's private room, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
 | A job that has so stood `reviewParkSeconds`, its checkout given up and its review parked so it holds no seat (`docs/job-review.md`, 「The checks」) | the orderer | instruction, from the minute pass, once for each wait | `job-review-held:<item>`, `job-review-held:#<item>` |
-| A job's send first going out, the job moving from `starting` to `running` | the orderer | instruction, as the job runs | `job-started:<item>`, `job-started:#<item>` |
+| A job's send first going out, the job moving from `starting` to `running` | the orderer | instruction that rides with the next round, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |
 | A job's send that has made no progress for the stall span while it still works (「A run's tool calls are held to a clock」) | the orderer | instruction, from the send's own watch, told once a stall and kept until the send makes progress again or ends | `job-stalled:<item>`, `job-stalled:#<item>` |
 | A job's program resting on a background task's notice that never went into a send of its own, woken with agency's own words, and the same job's session ended for writing nothing after that wake (「What a round owes, read off the record」) | the orderer | instruction, from the send's own watch, told at the wake and again at the end of the silence past it, kept until the send ends | `job-woken:<item>`, `job-woken:#<item>` |
@@ -4606,14 +4606,17 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   `changedBy` is the job service's own sweep (`bmo-job`) is a lease that ran out, told as `item-lease-expired`.
   A move by the item's orderer, as 「An item closed by somebody else」 reads it, is the orderer's own and tells it
   nothing, and neither does a lease move while a job of agency's is at work on the item, which the lease pass
-  tells (below).
+  tells (below). Only a lease that ran out wakes the orderer; the other moves ask nothing of it and ride with the
+  next round.
 - **An item told as waiting on its paused queue is told again once its queue gives leases.** The minute pass
   that lets go the mark of an item no longer in a paused queue, finding it open in a queue that gives leases,
-  tells its orderer once as `item-queue-resumed`, so a launch can follow.
+  tells its orderer once as `item-queue-resumed`, riding with the next round, so a launch can follow.
 - **An item closed by somebody else is told to its orderer.** An `item.changed` event whose item stands
   `done`, moved there from another state, by a `changedBy` that is neither the requester of the item the
-  orderer was found on nor a supervisor agency holds, is told once to the orderer, so the asker hears of work
-  closed out of its sight.
+  orderer was found on, nor agency's own caller name (`agency`, the name every supervisor's move through agency
+  carries), nor a supervisor agency holds, is told once to the orderer, so the asker hears of work closed out of
+  its sight; it rides with the next round where the item has no after-work memory. A close by the orderer is told
+  only where the orderer keeps something to do after it, and rides where a job of agency's worked the item.
 - **A job's question goes to the owner through its orderer.** A `question.created` event is told to the
   private room of the account the question names as `addresseeAccount`, the one whose person answers it, where
   the receiver keeps that account one; else to the orderer of the question's item, else to the room its `scope`
@@ -4638,21 +4641,26 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   `GET /questions/{questionId}`, since the reply names only its question, and a question the service no
   longer holds is told with no item. The notice is owed last, after the ruling and the let-go, and told once
   for the question. A settling reply whose `source` is `person` or `supervisor` tells the owner nothing.
-- **A job's wait is told as it begins.** A job held for a road (its `heldFor` written) or not let in at its
-  first ask for a slot of its role is told to its orderer for that wait, with the reason it waits, so the
-  asker hears why nothing has started; the kind replaces a wait told before that is still pending.
+- **A job's wait is told as it begins only where no end is in sight.** A job held for a road that names no time
+  it reopens, for a supply that is closed, or in a queue whose role has no seat is told to its orderer for that
+  wait, with the reason it waits, so the asker hears why nothing has started; the kind replaces a wait told before
+  that is still pending. A wait that resolves by itself — a road that reopens at a known time, a seat or a
+  checkout taken by another job — tells nothing as it begins and is told by the long wait below.
 - **A long wait is told again and raised.** The minute pass marks when each job's present wait began, the
   job's `wait_since`, written as its `heldFor` is first seen and cleared once it is cleared. A job still waiting
-  `waitRetellSeconds` (agency's setting, fifteen minutes unless the owner sets another) after its wait was last told is told to its
-  orderer again under the same kind, with how long it has waited and why it waits now; a job that has waited
-  `waitRaiseSeconds` (an hour unless the owner sets another) is told once to the owner's private room as well, `job-waiting-long`, with the
-  item, the checkout, the minutes and the reason, so a wait nobody acted on reaches the one who can. When it was
+  `waitRetellSeconds` (agency's setting, fifteen minutes unless the owner sets another) after its wait began is told
+  to its orderer under the kind `job-waiting`, with how long it has waited and why it waits now, and again after a
+  gap as long as the wait had lasted when it was last told, so at 15, 30, 60 and 120 minutes, the gap never past
+  `wait_retell_cap_seconds` (policy, two hours); a job that has waited `waitRaiseSeconds` (an hour unless the owner
+  sets another) is told once to the owner's private room as well, `job-waiting-long`, with the item, the checkout,
+  the minutes and the reason, so a wait nobody acted on reaches the one who can, unless the orderer's room already
+  is that room. When it was
   last told and whether it was raised are kept on the job (`docs/store.md`), so a restart tells neither again
   early. A commit waiting for its batch deployment is told again the same way (「The deploy queue is flushed
   every hour」).
 - **A job's start is told to its orderer.** A job whose first send goes out, moving it from `starting` to
   `running`, is told once as `job-started` with its checkout, its agent, its road and how long it stood
-  `starting`.
+  `starting`; it asks nothing, so it rides with the next round.
 - **A registration's and a node's change are told to its owner.** The minute pass reads, for every registration
   of the model registry, the state an agent's availability reads of it (「An agent that cannot be used now」):
   `on`, `off`, `no-address`, `card-held` or `aside`; and, for every node an agent names as its home or a

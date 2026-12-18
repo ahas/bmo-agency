@@ -150,6 +150,8 @@ pub struct JobNotices {
   pub waiting_order: String,
   /// How long after it was last told a job still waiting is told again, in seconds.
   pub wait_retell_seconds: i64,
+  /// The longest gap between two tellings of a wait, in seconds.
+  pub wait_retell_cap_seconds: i64,
   /// How long a job waits before the owner is told of it as well, in seconds.
   pub wait_raise_seconds: i64,
   /// A wait told again: `{item}`, `{minutes}` and `{why}`.

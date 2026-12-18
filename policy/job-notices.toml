@@ -106,10 +106,12 @@ question_order = "#{question} on Job#{item} awaits an answer"
 # A job waiting for a road or a slot: `{item}` and `{why}`, which says as short as it can what it waits for.
 waiting_order = "Job#{item} waiting: {why}"
 # A wait told again and raised (docs/agent-control.md, 「A long wait is told again and raised」): how long after it was
-# last told a job still waiting is told again, and how long it waits before the owner is told as well, in seconds,
-# the defaults of agency's settings `waitRetellSeconds` and `waitRaiseSeconds`; what each says, `{item}`, `{minutes}`
+# last told a job still waiting is told again (the gap doubles after each telling up to the cap below), and how long it
+# waits before the owner is told as well, in seconds, the defaults of agency's settings `waitRetellSeconds` and `waitRaiseSeconds`; what each says, `{item}`, `{minutes}`
 # and `{why}`.
 wait_retell_seconds = 900
+# The longest gap between two tellings of a wait; each gap is as long as the wait had lasted when it was last told.
+wait_retell_cap_seconds = 7200
 wait_raise_seconds = 3600
 waiting_again_order = "Job#{item} waiting {minutes}m: {why}"
 waiting_long_order = "Job#{item} still waiting {minutes}m: {why}"
