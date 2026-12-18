@@ -29,6 +29,10 @@ pub fn pushing_file(place: &Path) -> PathBuf {
   place.join("pushing")
 }
 
+pub fn pushed_file(place: &Path) -> PathBuf {
+  place.join("pushed.json")
+}
+
 /// The run standing in the place: the one the bot put in last, or a person's send, which has no name of
 /// the bot's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +121,57 @@ pub fn hand_run(place: &Path, handing: bool) {
 /// the mark is fresh.
 pub fn push_run(place: &Path, pushing: bool) {
   mark_bot_run(place, &pushing_file(place), pushing);
+}
+
+/// The room messages the words pushed into a run carry, in the order they went in, under the run's name.
+#[derive(Default, Serialize, Deserialize)]
+struct Pushed {
+  run: String,
+  messages: Vec<i64>,
+}
+
+/// The bot notes the numbers of the room messages a word it is about to type into its run carries, in a file of
+/// its own so it never writes the run while a hook may be writing its end. A note under another run's name
+/// starts over, and a number already noted is not noted twice.
+pub fn note_pushed(place: &Path, run: &str, messages: &[i64]) -> std::io::Result<()> {
+  if messages.is_empty() {
+    return Ok(());
+  }
+
+  let mut pushed = read_pushed(place).filter(|pushed| pushed.run == run).unwrap_or_default();
+
+  pushed.run = run.to_owned();
+
+  for message in messages {
+    if !pushed.messages.contains(message) {
+      pushed.messages.push(*message);
+    }
+  }
+
+  std::fs::create_dir_all(place)?;
+
+  let mut temporary = pushed_file(place).into_os_string();
+
+  temporary.push(format!(".{}", std::process::id()));
+
+  let mut bytes = serde_json::to_vec(&pushed).map_err(std::io::Error::other)?;
+
+  bytes.push(b'\n');
+  std::fs::write(&temporary, bytes)?;
+  std::fs::rename(&temporary, pushed_file(place))
+}
+
+/// The numbers of the room messages pushed into the named run, in the order they went in; none where the note
+/// stands under another run's name or the place has none.
+pub fn pushed_messages(place: &Path, run: &str) -> Vec<i64> {
+  read_pushed(place)
+    .filter(|pushed| pushed.run == run)
+    .map(|pushed| pushed.messages)
+    .unwrap_or_default()
+}
+
+fn read_pushed(place: &Path) -> Option<Pushed> {
+  serde_json::from_slice(&std::fs::read(pushed_file(place)).ok()?).ok()
 }
 
 /// Whether a word typed into the bot's run is still on its way into the record at a moment. A mark older

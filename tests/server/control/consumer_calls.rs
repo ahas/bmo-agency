@@ -261,6 +261,29 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
     "unknown-session"
   );
 
+  // The room messages the words carry are read as a list of numbers, and a body that names a different thing
+  // is refused by that field.
+  assert_eq!(
+    post(
+      port,
+      token,
+      "/sessions/supervisor-a@-7/words",
+      json!({ "words": "more", "answers": [41, 42] })
+    )
+    .await,
+    (409, json!({ "code": "no-run", "error": "no run is going in supervisor-a@-7" }))
+  );
+
+  let (status, refused) = post(
+    port,
+    token,
+    "/sessions/supervisor-a@-7/words",
+    json!({ "words": "more", "answers": "41" }),
+  )
+  .await;
+
+  assert_eq!((status, refused["field"].as_str()), (400, Some("answers")), "{refused}");
+
   // Taken out again with everything of its own; one the deployment seeds, or no supervisor, is refused.
   let (status, _) = delete(port, token, "/supervisors/supervisor-a").await;
 

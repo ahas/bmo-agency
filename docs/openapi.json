@@ -16450,6 +16450,14 @@
               "type": "string"
             },
             "description": "The room files the words name, laid as a send's are."
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The numbers of the room messages the words carry, which the run's items may then answer."
           }
         },
         "required": [

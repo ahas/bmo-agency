@@ -4137,6 +4137,8 @@ export interface components {
             words: string;
             /** @description The room files the words name, laid as a send's are. */
             files?: string[] | null;
+            /** @description The numbers of the room messages the words carry, which the run's items may then answer. */
+            answers?: number[];
         };
         /** @description What became of words said to a run or a worker. */
         WordsSent: {

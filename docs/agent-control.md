@@ -1058,7 +1058,10 @@ The owner's words:
     whatever the record says of the round meanwhile, so the program writing it down a moment late does not
     end the round without it, and the next push goes in at once. The wait lasts the submit pace at most and
     ends on an interrupt; a word the record does not hold by then has its handed mark taken back;
-  - a send picked up after a restart marks its push as pushing and waits on it the same way.
+  - a send picked up after a restart marks its push as pushing and waits on it the same way;
+  - the numbers of the room messages a push carries are noted in the place's `pushed.json`, under the run's
+    name, before the keys go: a note under another run's name is started over, so a new send begins empty and
+    a later run of the same send finds the earlier notes.
 - **A later run of the round reads the push too.** Every paragraph a push put in is carried behind
   the round's own prompt by any run of that round after the one that took it — a login moved to, a
   lost session opened again — so a run that starts the answer again answers the pushed words as

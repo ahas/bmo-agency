@@ -605,3 +605,22 @@ fn a_typed_line_is_read_only_while_a_typed_line_opened_it_and_it_has_not_ended()
   .unwrap();
   assert_eq!(typed_line(dir.path()), None);
 }
+
+#[test]
+fn the_numbers_pushed_into_a_run_are_noted_in_order_and_read_only_under_the_run_s_name() {
+  let dir = place();
+
+  assert!(pushed_messages(dir.path(), "run-a").is_empty());
+
+  note_pushed(dir.path(), "run-a", &[]).unwrap();
+  assert!(!pushed_file(dir.path()).exists());
+
+  note_pushed(dir.path(), "run-a", &[7]).unwrap();
+  note_pushed(dir.path(), "run-a", &[9, 7, 11]).unwrap();
+  assert_eq!(pushed_messages(dir.path(), "run-a"), vec![7, 9, 11]);
+  assert!(pushed_messages(dir.path(), "run-b").is_empty());
+
+  note_pushed(dir.path(), "run-b", &[20]).unwrap();
+  assert_eq!(pushed_messages(dir.path(), "run-b"), vec![20]);
+  assert!(pushed_messages(dir.path(), "run-a").is_empty());
+}

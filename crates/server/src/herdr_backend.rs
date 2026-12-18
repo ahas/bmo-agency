@@ -4750,7 +4750,13 @@ impl Sessions for HerdrSessions {
     }
   }
 
-  async fn push(&self, session: &SessionId, words: &str, files: &[String]) -> Result<Aside, Fault> {
+  async fn push(
+    &self,
+    session: &SessionId,
+    words: &str,
+    files: &[String],
+    answers: &[i64],
+  ) -> Result<Aside, Fault> {
     let running = self.current_run(session).await?;
     let (agent, scope) = self.scope_held(session)?;
 
@@ -4761,7 +4767,7 @@ impl Sessions for HerdrSessions {
       return Ok(Aside::Refused);
     }
     let words = self.files_laid(&agent, &scope, words, files).await;
-    let Some(mut offer) = aside::offer(&running.run, &words) else {
+    let Some(mut offer) = aside::offer(&running.run, &words, answers.to_vec()) else {
       return Ok(Aside::Refused);
     };
     let said = |outcome: AsideOutcome| match outcome {

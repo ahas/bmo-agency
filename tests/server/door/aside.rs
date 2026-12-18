@@ -7,10 +7,10 @@ use agency_server::door::resident::AsideOutcome;
 
 #[tokio::test]
 async fn an_offer_is_taken_while_the_door_listens_and_answered_with_its_outcome() {
-  assert!(aside::offer("aside-unheard", "words").is_none(), "no door listens for the run");
+  assert!(aside::offer("aside-unheard", "words", vec![]).is_none(), "no door listens for the run");
 
   let listening = aside::listen("aside-heard");
-  let offer = aside::offer("aside-heard", "more words").unwrap();
+  let offer = aside::offer("aside-heard", "more words", vec![]).unwrap();
   let taken = listening.take().unwrap();
 
   assert_eq!(taken.words, "more words");
@@ -29,12 +29,12 @@ async fn an_offer_is_taken_while_the_door_listens_and_answered_with_its_outcome(
 #[tokio::test]
 async fn an_offer_no_look_took_stands_until_the_door_stops_and_is_refused_then() {
   let listening = aside::listen("aside-untaken");
-  let first = aside::offer("aside-untaken", "first").unwrap();
-  let second = aside::offer("aside-untaken", "second").unwrap();
+  let first = aside::offer("aside-untaken", "first", vec![]).unwrap();
+  let second = aside::offer("aside-untaken", "second", vec![]).unwrap();
 
   drop(listening);
 
   assert_eq!(first.answer.await.unwrap(), AsideOutcome::Refused);
   assert_eq!(second.answer.await.unwrap(), AsideOutcome::Refused);
-  assert!(aside::offer("aside-untaken", "third").is_none());
+  assert!(aside::offer("aside-untaken", "third", vec![]).is_none());
 }

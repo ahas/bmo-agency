@@ -795,13 +795,14 @@ pub trait Sessions: std::marker::Send + Sync {
   fn send(&self, send: Send) -> impl Future<Output = Result<SendEnd, Fault>> + std::marker::Send;
 
   /// Words pushed into the run a session is working, with the files of this machine they hand
-  /// over, as a send's context names them. A backend that cannot put words into a working run refuses them,
-  /// which changes nothing.
+  /// over, as a send's context names them, and the numbers of the room messages they carry. A backend that
+  /// cannot put words into a working run refuses them, which changes nothing.
   fn push(
     &self,
     _session: &SessionId,
     _words: &str,
     _files: &[String],
+    _answers: &[i64],
   ) -> impl Future<Output = Result<Aside, Fault>> + std::marker::Send {
     async { Ok(Aside::Refused) }
   }

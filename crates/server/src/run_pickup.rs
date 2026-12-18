@@ -31,7 +31,7 @@ use crate::door::inbox::{
 };
 use crate::door::liveness::Program;
 use crate::door::place_run::{
-  HookRecord, end_run, latest_failure, push_run, read_hooks, read_run, transcript_since,
+  HookRecord, end_run, latest_failure, note_pushed, push_run, read_hooks, read_run, transcript_since,
 };
 use crate::door::record::{
   CLAUDE_CODE, Notices, Reply, RoundState, Tail, UsageSpent, answer_since, answer_written, answered_since,
@@ -1972,6 +1972,9 @@ async fn took_words(
   if round.is_some() {
     push_run(&place.path, true);
   }
+
+  // The program can read the words and call a tool of the send at once, so the numbers are noted first.
+  let _ = note_pushed(&place.path, listening.run(), &offered.answers);
 
   let outcome = match herdr
     .call("agent.prompt", json!({ "target": target, "text": offered.words }), None)

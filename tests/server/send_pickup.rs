@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use agency_server::door::aside;
 use agency_server::door::liveness::Program as LiveProgram;
-use agency_server::door::place_run::{pushing_file, read_run, record_call};
+use agency_server::door::place_run::{pushed_messages, pushing_file, read_run, record_call};
 use agency_server::door::resident::AsideOutcome;
 use agency_server::lines::place::Place;
 use agency_server::now_ms;
@@ -535,9 +535,14 @@ async fn a_word_put_into_a_picked_up_send_holds_its_run_open_until_the_record_ho
 
   comes_to("the picked-up send listens for words", &|| aside::listens(&run)).await;
 
-  let offer = aside::offer(&run, "one more thing").expect("the send listens");
+  let offer = aside::offer(&run, "one more thing", vec![31, 32]).expect("the send listens");
 
   comes_to("the words are put into the program", &|| !herdr_model.prompts().is_empty()).await;
+  assert_eq!(
+    pushed_messages(&place.path, &run),
+    vec![31, 32],
+    "the numbers are noted as the word goes in"
+  );
   record_call(&place.path, "stop", &hook, now_ms(), false, None).unwrap();
   assert_eq!(read_run(&place.path).unwrap().ended_at, None, "the word is on its way");
 
@@ -720,7 +725,7 @@ async fn overdue_send(
 
   // A look reaches the word only past the bound check, and a send that ends answers it as it goes: it went
   // into the program or has its answer.
-  let mut offer = aside::offer(run, "one more thing").expect("the send listens");
+  let mut offer = aside::offer(run, "one more thing", vec![]).expect("the send listens");
   let mut reached = false;
 
   for _ in 0..600 {

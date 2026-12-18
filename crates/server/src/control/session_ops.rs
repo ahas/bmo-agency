@@ -1418,8 +1418,9 @@ impl Route for SessionWords {
     let session = SessionId(call.param("sessionId").unwrap_or_default().to_owned());
     let words = text(&body, "words")?.to_owned();
     let files = files_named(&body)?;
+    let answers = answers_named(&body)?;
 
-    Ok(match backend(&call)?.push(&session, &words, &files).await {
+    Ok(match backend(&call)?.push(&session, &words, &files, &answers).await {
       Ok(said) => answer(StatusCode::CREATED, json!({ "words": words, "said": said_word(said) })),
       Err(fault) => faulted(fault),
     })
@@ -1435,6 +1436,15 @@ fn files_named(body: &Value) -> Result<Vec<String>, Refused> {
     None | Some(Value::Null) => Ok(vec![]),
     Some(files) => serde_json::from_value(files.clone())
       .map_err(|_| bad("files, when named, is a list of paths").with_field("files")),
+  }
+}
+
+// The numbers of the room messages pushed words carry: none where the body names none.
+fn answers_named(body: &Value) -> Result<Vec<i64>, Refused> {
+  match body.get("answers") {
+    None | Some(Value::Null) => Ok(vec![]),
+    Some(answers) => serde_json::from_value(answers.clone())
+      .map_err(|_| bad("answers, when named, is a list of message numbers").with_field("answers")),
   }
 }
 

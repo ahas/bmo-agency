@@ -3913,6 +3913,9 @@ pub struct SendWords {
   /// The room files the words name, laid as a send's are.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub files: Option<Vec<String>>,
+  /// The numbers of the room messages the words carry, which the run's items may then answer.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub answers: Vec<i64>,
 }
 
 /// One of the values the API accepts.

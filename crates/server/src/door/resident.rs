@@ -45,8 +45,8 @@ use super::looks::{
 use super::node_take::{NodeTake, Take};
 use super::place_run::{
   HookRecord, ProgramLogin, begin_run, end_run, foreground_rests, hand_run, hooks_file, last_stop_tasks,
-  latest_failure, program_drawn, push_run, read_hooks, read_run, run_variables, status_after_send,
-  status_file,
+  latest_failure, note_pushed, program_drawn, push_run, read_hooks, read_run, run_variables,
+  status_after_send, status_file,
 };
 use super::record::{
   COST_STATE, ChildReader, ModelSpend, Notices, Owed, Reply, ReplyWindow, RoundState, Tail, answer_written,
@@ -1818,6 +1818,11 @@ impl<W: Watch> Door<'_, W> {
       }
 
       return Err(why);
+    }
+
+    // The program can read the words and call a tool of the send at once, so the numbers are noted first.
+    if let (Some((place, _)), Some(listening), Some(offered)) = (&self.standing, listening, &offered) {
+      let _ = note_pushed(&place.path, listening.run(), &offered.answers);
     }
 
     let outcome = match self.push_word(pane, from, &words).await {

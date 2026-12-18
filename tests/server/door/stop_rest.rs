@@ -14,7 +14,7 @@ use std::time::Duration;
 use agency_server::door::aside;
 use agency_server::door::execution::Identity;
 use agency_server::door::looks::GoneConfirm;
-use agency_server::door::place_run::{handed_file, pushing_file, read_run, record_call};
+use agency_server::door::place_run::{handed_file, pushed_messages, pushing_file, read_run, record_call};
 use agency_server::door::resident::{
   AsideOutcome, Ending, ResidentRun, Seat, Timings, Watch, missing_paths,
 };
@@ -784,12 +784,13 @@ async fn pushed(
   herdr: &HerdrModel,
   run: &str,
   words: &str,
+  answers: Vec<i64>,
 ) -> tokio::sync::oneshot::Receiver<AsideOutcome> {
   let before = herdr.prompts().len();
 
   comes_to("the door listens for the send's words", || aside::listens(run)).await;
 
-  let offer = aside::offer(run, words).expect("the door listens");
+  let offer = aside::offer(run, words, answers).expect("the door listens");
 
   comes_to("the words are typed into the program", || herdr.prompts().len() > before).await;
   offer.answer
@@ -815,7 +816,8 @@ async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_hold
     herdr.agent_status(&pane, "working");
     append(&record, &[handed("the work"), answer("Reading the code first.")]);
 
-    let mut first = pushed(&herdr, &run, "one more thing").await;
+    let mut first = pushed(&herdr, &run, "one more thing", vec![31, 32]).await;
+    assert_eq!(pushed_messages(&place, &run), vec![31, 32], "the numbers are noted as the word goes in");
 
     append(&record, &[send_end()]);
     record_call(&place, "stop", &Value::Null, agency_server::now_ms(), false, None).unwrap();
@@ -829,12 +831,12 @@ async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_hold
     assert_eq!(first.await.unwrap(), AsideOutcome::Delivered);
     assert!(!pushing_file(&place).exists(), "the record holds the word");
 
-    let second = pushed(&herdr, &run, "and another").await;
+    let second = pushed(&herdr, &run, "and another", vec![]).await;
 
     append(&record, &[queued("enqueue", "and another")]);
     assert_eq!(second.await.unwrap(), AsideOutcome::Delivered);
 
-    let unwritten = pushed(&herdr, &run, "never written down").await;
+    let unwritten = pushed(&herdr, &run, "never written down", vec![]).await;
 
     assert_eq!(unwritten.await.unwrap(), AsideOutcome::Delivered);
     assert!(

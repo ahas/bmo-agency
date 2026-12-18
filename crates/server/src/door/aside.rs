@@ -14,6 +14,8 @@ use super::resident::AsideOutcome;
 /// Words offered to a run, and where what became of them is answered.
 pub struct Offered {
   pub words: String,
+  /// The numbers of the room messages the words carry.
+  pub answers: Vec<i64>,
   answer: oneshot::Sender<AsideOutcome>,
 }
 
@@ -57,6 +59,11 @@ pub fn listens(run: &str) -> bool {
 }
 
 impl Listening {
+  /// The run this door listens for.
+  pub fn run(&self) -> &str {
+    &self.run
+  }
+
   /// The offer standing first for the run, taken.
   pub fn take(&self) -> Option<Offered> {
     asides().runs.get_mut(&self.run)?.offered.pop_front()
@@ -108,13 +115,14 @@ pub struct Offer {
 }
 
 /// Words offered to the run, where its door listens; none where it does not, so they did not go in.
-pub fn offer(run: &str, words: &str) -> Option<Offer> {
+pub fn offer(run: &str, words: &str, answers: Vec<i64>) -> Option<Offer> {
   let mut asides = asides();
   let held = asides.runs.get_mut(run).filter(|held| held.listening)?;
   let (answer, answered) = oneshot::channel();
 
   held.offered.push_back(Offered {
     words: words.to_owned(),
+    answers,
     answer,
   });
 
