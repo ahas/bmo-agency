@@ -83,6 +83,13 @@
           ],
           "description": "The model its program may consult; null for none."
         },
+        "subagentModel": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The model its subagents run on, a model or a family word of its provider; null for its own."
+        },
         "followsAsker": {
           "type": [
             "boolean",

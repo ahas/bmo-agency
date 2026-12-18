@@ -25,8 +25,8 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   shared node, one no account's record and no unit's names, takes no agent until the agent's account is designated onto it (docs/person-nodes.md, 「Shared nodes and owned nodes」). A
   node lends its place and no more: it neither owns the agent nor judges what the agent may run, and a place that
   cannot be given ends the run with the reason rather than leaving it to wait.
-- **An agent's road is fixed.** It names one provider, one model of it and the effort, thinking and advisor
-  its runs go out with there. Its runs go out on that road and never on another: an agent whose provider cannot answer
+- **An agent's road is fixed.** It names one provider, one model of it and the effort, thinking, advisor
+  and subagent model its runs go out with there. Its runs go out on that road and never on another: an agent whose provider cannot answer
   now, or has no quota, takes no run until it can, and no run of its moves to another provider. An agent that
   follows its asker is the one exception (「An agent that follows its asker」 below).
 - **An agent that names no road follows the supervisor that asks it.** Its run goes out on the asking
@@ -83,11 +83,12 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   - **its roads,** `roads`, an ordered list, each a road: `provider`, `account` where the provider holds logins,
     `model`, `effort`, `thinking` (`on`, `off` or the provider's own), `thinkingBudget` (the most tokens its
     thinking may spend where the provider's program reads a cap; `docs/provider-order.md`, 「Effort and
-    thinking」), `answerTokens` and `advisor` (the model
-    its program may consult, or none; `docs/provider-order.md`, 「The advisor」), each where it is set; none where
+    thinking」), `answerTokens`, `advisor` (the model
+    its program may consult, or none; `docs/provider-order.md`, 「The advisor」) and `subagentModel` (the model its
+    subagents run on, or none; `docs/provider-order.md`, 「The subagent model」), each where it is set; none where
     it follows its asker alone (「An agent's roads」 below). The first road's fields stand on the agent as
-    `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor` for a
-    reader that reads one road;
+    `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` and
+    `subagentModel` for a reader that reads one road;
   - **whether it follows its asker,** `followsAsker`: true or false, or none where its role's setting stands
     (「An agent that follows its asker」 below);
   - **whether it is switched on,** `enabled`; an agent switched off takes no run and counts for nothing;
@@ -188,7 +189,7 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   「role-agents」). A member's change of the roads of an agent given of a fixed declaration is refused 403
   `declared-fixed`, and a person's change of their own agent's roads needs the chain's `agency.road-choice`,
   refused 403 `road-choice-withheld` without it. A write of the agent's own `provider`, `account`, `model`, `effort`, `thinking`,
-  `thinkingBudget`, `answerTokens` or `advisor` changes the first road, and adds it where the list is empty. Each answers the agent
+  `thinkingBudget`, `answerTokens`, `advisor` or `subagentModel` changes the first road, and adds it where the list is empty. Each answers the agent
   as it stands, with `runningWork` `run-to-end`: a run already let in keeps the road it went out on, and the list
   holds from the next (`docs/change-branches.md`).
 
@@ -463,8 +464,9 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 - **`POST /role-agents`** adds an agent to a role: `role` required, every other field optional. It refuses a
   role the store does not hold, a name out of the pattern or already taken, a provider agency does not
   carry, a model its provider does not hold, a provider without a model or a model without a provider, a
-  bundle the policy does not declare, a skill no plugin of the release carries, and an advisor its provider
-  does not take or its model is not paired with (`docs/provider-order.md`, 「The advisor」).
+  bundle the policy does not declare, a skill no plugin of the release carries, an advisor its provider
+  does not take or its model is not paired with (`docs/provider-order.md`, 「The advisor」), and a subagent model
+  its provider does not take (`docs/provider-order.md`, 「The subagent model」).
   An add that names no agent is given a name once its owner is known, numbered among that owner's own agents of
   the role alone, as a seat of theirs is named: `<role>-u<account>`, then `-2` and on. So a person's first agent of
   a role is named after them alone, whatever other owners hold. A row naming `ownerUnit` that is no declaration is
@@ -495,7 +497,7 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   the platform's own. It holds what an agent holds — its role, its label, its road, whether it is switched on, its
   prompt, bundles, skills and the built-in MCP tools it is held off (`mcpOff`) — with `fixed`, the groups of those settings its people may not change on the agents
   given of it, and `locked`, whether it locks its role against the links below. The groups are `roads` (provider,
-  credential, model, effort, thinking, answer ceiling, advisor, further roads, following the asker), `switch`,
+  credential, model, effort, thinking, answer ceiling, advisor, subagent model, further roads, following the asker), `switch`,
   `instructions` (prompt), `extensions` (bundles, skills, `mcpOff`) and `settings` (cache, sessions, compaction); `editable` is true where none
   is fixed, and setting it false fixes every group. An organisation holds no seat: it declares. A declaration that
   locks its role stands as a fixed supply — each of its people is given an agent of their own of it and kept in step

@@ -4890,6 +4890,16 @@ export interface components {
              * @default []
              */
             advisorWords: string[];
+            /**
+             * @description Whether a road of it may name the model its subagents run on.
+             * @default false
+             */
+            takesSubagentModel: boolean;
+            /**
+             * @description The family words such a road may name that model by beside a model of its own; empty where it takes none.
+             * @default []
+             */
+            subagentModelWords: string[];
             /** @description Every launch line, the same on every provider. */
             lines: string[];
             quota: components["schemas"]["ProviderQuota"];
@@ -7711,6 +7721,11 @@ export interface components {
             answerTokens: number | null;
             /** @default null */
             advisor: string | null;
+            /**
+             * @description the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one
+             * @default null
+             */
+            subagentModel: string | null;
         };
         /**
          * @description ResearchRoad: the road the researches a supervisor asks go out on (docs/supervisors.md, 「The road its
@@ -7871,6 +7886,11 @@ export interface components {
             /** @default null */
             advisor: string | null;
             /**
+             * @description the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one
+             * @default null
+             */
+            subagentModel: string | null;
+            /**
              * Format: int64
              * @default null
              */
@@ -7888,6 +7908,7 @@ export interface components {
             /** Format: int64 */
             answerTokens?: number | null;
             advisor?: string | null;
+            subagentModel?: string | null;
         };
         /** @description FallbackMove: the position a road of a list, or a role in the roles' order, moves to, counted from 0. */
         FallbackMove: {
@@ -8280,6 +8301,11 @@ export interface components {
              * @default null
              */
             advisor: string | null;
+            /**
+             * @description the model its subagents run on, or null for its own
+             * @default null
+             */
+            subagentModel: string | null;
             /** @description an agent switched off takes no run */
             enabled: boolean;
             /** @description whether the session its last answered run kept is pinged before its cache cools */
@@ -8685,6 +8711,8 @@ export interface components {
             answerTokens?: number | null;
             /** @description the model its program may consult, a model of the provider or a family word; null for none */
             advisor?: string | null;
+            /** @description the model its subagents run on, a model of the provider or a family word; null for its own */
+            subagentModel?: string | null;
             enabled?: boolean | null;
             keepsCache?: boolean | null;
             /** @description the queue the seat takes work of its own from; null for a seat of no place */
@@ -8738,6 +8766,8 @@ export interface components {
             answerTokens?: number | null;
             /** @description the model its program may consult, a model of the provider or a family word; null for none */
             advisor?: string | null;
+            /** @description the model its subagents run on, a model of the provider or a family word; null for its own */
+            subagentModel?: string | null;
             enabled?: boolean | null;
             keepsCache?: boolean | null;
             /** @description the queue the seat takes work of its own from; null for a seat of no place */
@@ -8829,6 +8859,8 @@ export interface components {
             answerTokens?: number | null;
             /** @description the model its program may consult, a model of the provider or a family word; null for none */
             advisor?: string | null;
+            /** @description the model its subagents run on, a model of the provider or a family word; null for its own */
+            subagentModel?: string | null;
             enabled?: boolean | null;
             keepsCache?: boolean | null;
             /** @description the queue the seat takes work of its own from; null for a seat of no place */
@@ -10234,6 +10266,11 @@ export interface components {
             /** @default null */
             advisor: string | null;
             /**
+             * @description the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one
+             * @default null
+             */
+            subagentModel: string | null;
+            /**
              * Format: int64
              * @description where it stands, counted from 0; last where none is named
              * @default null
@@ -10259,6 +10296,7 @@ export interface components {
             /** Format: int64 */
             answerTokens?: number | null;
             advisor?: string | null;
+            subagentModel?: string | null;
         };
         /** @description One road of an agent's list removed. */
         RemoveRoad: {

@@ -713,6 +713,12 @@ pub struct Provider {
   /// The family words such a road may name its advisor by beside a model of its own; empty where it takes none.
   #[serde(default)]
   pub advisor_words: Vec<String>,
+  /// Whether a road of it may name the model its subagents run on.
+  #[serde(default)]
+  pub takes_subagent_model: bool,
+  /// The family words such a road may name that model by beside a model of its own; empty where it takes none.
+  #[serde(default)]
+  pub subagent_model_words: Vec<String>,
   /// Every launch line, the same on every provider.
   pub lines: Vec<String>,
   pub quota: ProviderQuota,
@@ -3883,7 +3889,7 @@ pub struct SendAsk {
 }
 
 /// The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its
-/// thinking may spend, and the accounts its send walks, in order.
+/// thinking may spend, the model its subagents run on, and the accounts its send walks, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoadParts {
@@ -3893,6 +3899,8 @@ pub struct RoadParts {
   pub thinking: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub thinking_budget: Option<i64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub subagent_model: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub accounts: Option<Vec<String>>,
 }
@@ -5493,6 +5501,9 @@ pub struct RoleAgent {
   /// the model its program may consult, or null for none
   #[serde(default)]
   pub advisor: Option<String>,
+  /// the model its subagents run on, or null for its own
+  #[serde(default)]
+  pub subagent_model: Option<String>,
   /// an agent switched off takes no run
   pub enabled: bool,
   /// whether the session its last answered run kept is pinged before its cache cools
@@ -5617,6 +5628,9 @@ pub struct AgentRoad {
   pub answer_tokens: Option<i64>,
   #[serde(default)]
   pub advisor: Option<String>,
+  /// the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one
+  #[serde(default)]
+  pub subagent_model: Option<String>,
 }
 
 /// RoadAdd: one road added to a supervisor's or an agent's list, at `position` counted from 0, or last where none is
@@ -5650,6 +5664,8 @@ pub struct RoadChange {
   pub answer_tokens: Option<Option<i64>>,
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub advisor: Option<Option<String>>,
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub subagent_model: Option<Option<String>>,
 }
 
 /// FallbackMove: the position a road of a list, or a role in the roles' order, moves to, counted from 0.
@@ -5686,6 +5702,9 @@ pub struct RoleAgentChange {
   /// the model its program may consult, a model of the provider or a family word; null for none
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub advisor: Option<Option<String>>,
+  /// the model its subagents run on, a model of the provider or a family word; null for its own
+  #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+  pub subagent_model: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub enabled: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]

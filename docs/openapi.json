@@ -18617,6 +18617,19 @@
             "description": "The family words such a road may name its advisor by beside a model of its own; empty where it takes none.",
             "default": []
           },
+          "takesSubagentModel": {
+            "type": "boolean",
+            "description": "Whether a road of it may name the model its subagents run on.",
+            "default": false
+          },
+          "subagentModelWords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The family words such a road may name that model by beside a model of its own; empty where it takes none.",
+            "default": []
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -18730,6 +18743,8 @@
           "ownersEngine",
           "takesAdvisor",
           "advisorWords",
+          "takesSubagentModel",
+          "subagentModelWords",
           "lines",
           "quota",
           "reason",
@@ -25559,6 +25574,14 @@
               "null"
             ],
             "default": null
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one",
+            "default": null
           }
         },
         "required": [
@@ -25569,7 +25592,8 @@
           "thinking",
           "thinkingBudget",
           "answerTokens",
-          "advisor"
+          "advisor",
+          "subagentModel"
         ],
         "description": "AgentRoad: one road of a supervisor's or an agent's list (docs/role-agents.md, 「An agent's roads」)."
       },
@@ -25962,6 +25986,14 @@
             ],
             "default": null
           },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one",
+            "default": null
+          },
           "position": {
             "type": [
               "integer",
@@ -25980,6 +26012,7 @@
           "thinkingBudget",
           "answerTokens",
           "advisor",
+          "subagentModel",
           "position"
         ],
         "description": "RoadAdd: one road added to a supervisor's or an agent's list, at `position` counted from 0, or last where none is\nnamed."
@@ -26032,6 +26065,12 @@
             "format": "int64"
           },
           "advisor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subagentModel": {
             "type": [
               "string",
               "null"
@@ -27046,6 +27085,14 @@
             "description": "the model its program may consult, or null for none",
             "default": null
           },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model its subagents run on, or null for its own",
+            "default": null
+          },
           "enabled": {
             "type": "boolean",
             "description": "an agent switched off takes no run"
@@ -27225,6 +27272,7 @@
           "thinkingBudget",
           "answerTokens",
           "advisor",
+          "subagentModel",
           "enabled",
           "keepsCache",
           "rest",
@@ -28108,6 +28156,13 @@
             ],
             "description": "the model its program may consult, a model of the provider or a family word; null for none"
           },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model its subagents run on, a model of the provider or a family word; null for its own"
+          },
           "enabled": {
             "type": [
               "boolean",
@@ -28296,6 +28351,13 @@
               "null"
             ],
             "description": "the model its program may consult, a model of the provider or a family word; null for none"
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model its subagents run on, a model of the provider or a family word; null for its own"
           },
           "enabled": {
             "type": [
@@ -28599,6 +28661,13 @@
               "null"
             ],
             "description": "the model its program may consult, a model of the provider or a family word; null for none"
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model its subagents run on, a model of the provider or a family word; null for its own"
           },
           "enabled": {
             "type": [
@@ -32323,6 +32392,14 @@
             ],
             "default": null
           },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the model an agent's road names for its subagents, or null for the road's own; no supervisor's road names one",
+            "default": null
+          },
           "position": {
             "type": [
               "integer",
@@ -32343,6 +32420,7 @@
           "thinkingBudget",
           "answerTokens",
           "advisor",
+          "subagentModel",
           "position"
         ],
         "description": "One road added to an agent's list (docs/role-agents.md, 「An agent's roads」)."
@@ -32404,6 +32482,12 @@
             "format": "int64"
           },
           "advisor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subagentModel": {
             "type": [
               "string",
               "null"
@@ -34021,7 +34105,7 @@
     },
     {
       "name": "agent_road_add",
-      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens and advisor where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a send met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
+      "description": "Add one road to an agent's list: a provider, the account where the provider holds logins, and a model, with its effort, thinking, thinkingBudget, answerTokens, advisor and subagentModel where given, at a position counted from 0, or last. A run goes out on the first road of the list that can answer; a later one is asked only where those above it cannot answer for a clear reason read before anything goes out: the provider off, no credential, a spent balance, the road's account closed, or a block for a refused access or a limit; never for an error a send met. A job that moves onto one goes on there with its handoff. The road is judged as every road is, and one the list holds already is refused.",
       "input": {
         "$ref": "#/components/schemas/AddRoad"
       },
@@ -34032,7 +34116,7 @@
     },
     {
       "name": "agent_road_set",
-      "description": "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, thinkingBudget, answerTokens or advisor, a field given as null cleared; the agent is answered with its roads as they then stand.",
+      "description": "Change one road of an agent's list, by its position counted from 0: its provider, account, model, effort, thinking, thinkingBudget, answerTokens, advisor or subagentModel, a field given as null cleared; the agent is answered with its roads as they then stand.",
       "input": {
         "$ref": "#/components/schemas/SetRoad"
       },

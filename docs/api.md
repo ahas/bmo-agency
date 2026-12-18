@@ -394,7 +394,9 @@ performs.
   「Effort and thinking」), `advisor` (a model of the provider's catalogue
   or a family word its program takes, on a provider whose `takesAdvisor` is true, or null for none) and, on the
   registry's provider, `answerTokens` or null (`docs/provider-order.md`, 「What a road is」, 「The advisor」). The
-  same shape is an agent's.
+  same shape is an agent's, which may also name `subagentModel` (a model of the provider's catalogue or a family
+  word its program takes, on a provider whose `takesSubagentModel` is true, or null for none;
+  `docs/provider-order.md`, 「The subagent model」).
 - **`POST /supervisors` takes the registration,** each field judged in this order and nothing written until
   all have passed (`docs/supervisors.md`, 「Adding and removing a supervisor」): `name`, a lowercase letter,
   then lowercase letters, digits and hyphens, forty characters at most, held by no supervisor yet, 409
@@ -666,7 +668,7 @@ performs.
 - **Role agents.** `GET /role-agents` answers `items`, every agent the caller reaches by role and by name,
   narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
   caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
-  `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` — its first road's, null where it holds none —, `enabled`,
+  `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor`, `subagentModel` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
   asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」),
@@ -676,7 +678,7 @@ performs.
   agent that follows its asker」), with `followsSupervisor`, true where it names no road or follows its asker by its
   own setting or its role's, `carries`, whether a run stands let in on it now or a seated run stands on it (`docs/role-agents.md`, 「When an agent is busy」), `busy`, whether it takes no other run now as a launch reads it, a
   job of it marked resting leaving it free (`docs/role-agents.md`, 「When an agent is busy」), and `roads`, its roads in order, each `provider`, `account`
-  (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens` and `advisor`, an empty
+  (the Claude account's id, a gateway road's `key:<row>`, or null), `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor` and `subagentModel`, an empty
   list where it holds none (`docs/role-agents.md`, 「An agent's roads」). A role's `agents` are answered
   the same way. `POST /role-agents` takes `role` and
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
@@ -705,12 +707,12 @@ performs.
 - **An agent's roads are changed one at a time** (`docs/role-agents.md`, 「An agent's roads」), never written whole
   by `PATCH /role-agents/{agentName}`, which refuses `roads` 422. `POST /role-agents/{agentName}/roads` takes a
   road — `provider`, `account` where the provider holds logins and `model`, and `effort`, `thinking`,
-  `thinkingBudget`, `answerTokens` and `advisor` where given — and `position`, counted from 0, the end where none is named; `PATCH
+  `thinkingBudget`, `answerTokens`, `advisor` and `subagentModel` where given — and `position`, counted from 0, the end where none is named; `PATCH
   /role-agents/{agentName}/roads/{position}` takes the fields it changes; `DELETE
   /role-agents/{agentName}/roads/{position}` takes none; `POST .../roads/{position}/move` takes `to`, the position
   it moves to. Each answers 200 with the agent, `runningWork` `run-to-end` where it carries a run, and refuses 404
   an agent the store does not hold or a position it holds no road at; 422 a road judged as a road is and refused
-  the same way, a road the agent already holds, and a position past the list's end. The same caller who may change
+  the same way, a `subagentModel` its provider refuses (the sentence starting `subagentModel: `), a road the agent already holds, and a position past the list's end. The same caller who may change
   the agent may change its roads; a member's change is refused 403 `declared-fixed` on an agent given of a fixed
   declaration, and a person's change of their own agent's 403 `road-choice-withheld` where their chain withholds
   `agency.road-choice`. A supervisor's roads are changed the same way through
@@ -996,7 +998,7 @@ prompt. Beside them its road is checked, and the start may name the rest below:
 - **`fresh`:** true where a start naming no session opens a new one rather than the one its agent kept, as a job's
   first send does; false where it names none, and refused 400 where it is no boolean.
 - **`road`:** the parts of its road the caller resolved for the session's sends — `answerTokens`, `thinking`,
-  `thinkingBudget` and `accounts`, each optional within and nothing else — which each send then goes out on in
+  `thinkingBudget`, `subagentModel` and `accounts`, each optional within and nothing else — which each send then goes out on in
   place of what the role's order holds for the session's provider and model; refused 400 otherwise.
 - **`bindSlot`:** false where the slot the start names stays unbound, so its lease outlives the session, as a job's
   does across its sends; a start naming none binds it.
@@ -1683,7 +1685,8 @@ session allowed files」). A consumer judging where a session's reading goes rea
 `takesAdvisor` says a road of it may name an advisor, the provider's own answer (`docs/provider-order.md`, 「The
 advisor」): true for Claude Code on its own logins, false for every provider carried through the gateway; and
 `advisorWords` the family words such a road may name its advisor by beside a model of the provider's own, empty
-where it takes none. A provider that cannot answer now says why twice over (`docs/provider-presence.md`): `reason`, the English sentence, and
+where it takes none. `takesSubagentModel` and `subagentModelWords` answer the same for an agent's road's subagent
+model (`docs/provider-order.md`, 「The subagent model」). A provider that cannot answer now says why twice over (`docs/provider-presence.md`): `reason`, the English sentence, and
 `reasonCode`, its kebab-case code, both null on a provider that can answer. Each provider answers
 `foldRatioDefault` as well: the compaction threshold a supervisor or an agent whose road is on it is given
 where its add names none — the provider's own declaration, the general share `policy/resident-run.toml` names (`fold_ratio`) where it declares none (`docs/supervisors.md`,

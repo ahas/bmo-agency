@@ -15,8 +15,8 @@ role's own back):
 - `homeNode`: the node its runs go out on; null for this machine.
 - `provider`, `account` and `model`: its first road, provider and model both or neither, `account` where the provider
   holds logins; neither makes it follow the supervisor that asks it.
-- `effort`, `thinking` (`on`, `off`, or null for the provider's own), `answerTokens`, `advisor`: how its runs go out
-  on that road.
+- `effort`, `thinking` (`on`, `off`, or null for the provider's own), `answerTokens`, `advisor`, `subagentModel`: how
+  its runs go out on that road.
 - `followsAsker`: true or false, or null for its role's setting.
 - `enabled`: false switches it off, so it takes no run.
 - `keepsCache`: whether its kept session is kept warm between runs.
@@ -186,7 +186,7 @@ the `error` sentence says why and `next` the step past it.
 | `` `fields` names `name` `` or `` `role` `` | Give the name and the role as arguments of their own on an add; on a change, rename with `label` instead. |
 | status 404, `not-found` | Call `agency/role_agent_list` and name the agent exactly as it lists it. |
 | status 422, `unknown-role` | Name a role the store holds; the listing shows each agent under its role. |
-| status 422, `unprocessable-entity` | Fix the field the sentence names (a provider or model agency does not carry, a road half named, a bundle or skill unknown, an advisor not taken, a label too long) and call again. |
+| status 422, `unprocessable-entity` | Fix the field the sentence names (a provider or model agency does not carry, a road half named, a bundle or skill unknown, an advisor or subagent model not taken, a label too long) and call again. |
 | status 422, `roads: ...` | Change roads one at a time with `agent_road_add`, `agent_road_set`, `agent_road_remove` or `agent_road_move`. |
 | status 409, `label-taken` | Choose another label, or change the label of the agent the sentence names first. |
 | status 409 on an add, `An agent is already named ...` | Choose another name, or change that agent with `agency/role_agent_set`. |
