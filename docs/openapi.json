@@ -32149,7 +32149,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationPiece"
             },
-            "description": "The words the item was asked in. Leave it out: agency writes the messages your run answers, each with who\nsaid it and when, as they were said. Name it only for words standing in no message of those."
+            "description": "The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who\nsaid it and when, as they were said. Name it only for words standing in no message of those."
           },
           "answering": {
             "type": "array",
@@ -32242,7 +32242,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationPiece"
             },
-            "description": "The words this instruction was said in. Leave it out: agency adds the messages your run answers, each with\nwho said it and when, as they were said."
+            "description": "The words this instruction was said in. Leave it out: agency adds the messages named in `answering`, each\nwith who said it and when, as they were said."
           },
           "answering": {
             "type": "array",

@@ -1694,7 +1694,7 @@ pub struct FileItem {
   /// from it instead of finding it again. Write what you saw, not guesses; left out, you found nothing.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
-  /// The words the item was asked in. Leave it out: agency writes the messages your run answers, each with who
+  /// The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who
   /// said it and when, as they were said. Name it only for words standing in no message of those.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
@@ -1806,8 +1806,8 @@ pub struct ItemRewrite {
   /// What was found of the work, rewritten as it now stands; left out, what stood stands.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub found: Option<String>,
-  /// The words this instruction was said in. Leave it out: agency adds the messages your run answers, each with
-  /// who said it and when, as they were said.
+  /// The words this instruction was said in. Leave it out: agency adds the messages named in `answering`, each
+  /// with who said it and when, as they were said.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
   /// The numbers of the messages this instruction was said in, as they stand at the head of each line you were

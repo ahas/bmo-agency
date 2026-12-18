@@ -10123,7 +10123,7 @@ export interface components {
              */
             found?: string | null;
             /**
-             * @description The words the item was asked in. Leave it out: agency writes the messages your run answers, each with who
+             * @description The words the item was asked in. Leave it out: agency writes the messages named in `answering`, each with who
              *     said it and when, as they were said. Name it only for words standing in no message of those.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
@@ -10174,8 +10174,8 @@ export interface components {
             /** @description What was found of the work, rewritten as it now stands; left out, what stood stands. */
             found?: string | null;
             /**
-             * @description The words this instruction was said in. Leave it out: agency adds the messages your run answers, each with
-             *     who said it and when, as they were said.
+             * @description The words this instruction was said in. Leave it out: agency adds the messages named in `answering`, each
+             *     with who said it and when, as they were said.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
             /**
