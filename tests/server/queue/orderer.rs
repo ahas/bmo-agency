@@ -143,3 +143,41 @@ async fn a_chain_deeper_than_the_policy_s_depth_ends_in_the_owner_s_private_room
 
   assert_eq!(reads as i64, depth + depth, "the deeper chain stops after the depth's reads");
 }
+
+#[tokio::test]
+async fn every_page_of_a_list_is_gathered_in_order() {
+  use axum::extract::Query;
+  use std::collections::HashMap;
+
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+  let app = axum::Router::new().route(
+    "/items",
+    axum::routing::get(|Query(query): Query<HashMap<String, String>>| async move {
+      let after: i64 = query.get("after").and_then(|after| after.parse().ok()).unwrap_or(0);
+      let upto = (after + 2).min(5);
+      let items: Vec<_> = (after + 1..=upto).map(|id| json!({ "id": id })).collect();
+
+      axum::Json(json!({ "items": items, "more": upto < 5 }))
+    }),
+  );
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  let vars = [
+    ("BMO_JOB_URL".to_owned(), address),
+    ("BMO_JOB_TOKEN".to_owned(), "job-token".to_owned()),
+    ("BMO_JOB_CHAT_TOKEN".to_owned(), "supervisors-token".to_owned()),
+  ]
+  .into();
+  let service = JobService::of(&vars).unwrap();
+  let ids: Vec<i64> = service
+    .every_page("/items", &[])
+    .await
+    .unwrap()
+    .iter()
+    .map(|item| item["id"].as_i64().unwrap())
+    .collect();
+
+  assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+}

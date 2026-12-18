@@ -275,12 +275,18 @@ impl JobService {
       }
 
       let page = self.read(path, &asked).await?;
-      let members = page["items"].as_array().cloned().unwrap_or_default();
+      let more = page["more"] == true;
+      let mut page = page;
+      let members = match page["items"].take() {
+        Value::Array(members) => members,
+        _ => Vec::new(),
+      };
+      let last = members.last().and_then(|last| last["id"].as_i64());
 
-      held.extend(members.iter().cloned());
+      held.extend(members);
 
-      match members.last().and_then(|last| last["id"].as_i64()) {
-        Some(last) if page["more"] == true => after = Some(last.to_string()),
+      match last {
+        Some(last) if more => after = Some(last.to_string()),
         _ => return Ok(held),
       }
     }

@@ -2,6 +2,7 @@
 
 mod account_isolation;
 mod account_mark;
+mod deployed;
 mod one_road_send;
 mod pin_model;
 mod prompt_layers;

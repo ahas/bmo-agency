@@ -1,8 +1,10 @@
 //! What a checkout's testbed declaration and its deployment record say: the repository's name, its deploy root and
 //! whether a commit of it is live.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
 
 use sea_orm::DatabaseConnection;
 use serde::Deserialize;
@@ -27,18 +29,69 @@ struct Deploy {
   root: Option<String>,
 }
 
-fn declaration(checkout: &Path) -> Option<Declaration> {
-  toml::from_str(&std::fs::read_to_string(checkout.join(DECLARATION)).ok()?).ok()
+/// What the file a declaration was read from stood as: it is read again only where this differs.
+#[derive(PartialEq, Eq)]
+struct Stand {
+  modified: SystemTime,
+  length: u64,
+  inode: u64,
+}
+
+fn stand_of(path: &Path) -> Option<Stand> {
+  use std::os::unix::fs::MetadataExt;
+
+  let meta = std::fs::metadata(path).ok()?;
+
+  Some(Stand {
+    modified: meta.modified().ok()?,
+    length: meta.len(),
+    inode: meta.ino(),
+  })
+}
+
+type Held = HashMap<PathBuf, (Stand, Option<Arc<Declaration>>)>;
+
+/// The declaration at `checkout`'s root, parsed again only where its file's modification time, length or inode
+/// changed since it was last read; none where the file is absent or does not read.
+fn declaration(checkout: &Path) -> Option<Arc<Declaration>> {
+  static HELD: OnceLock<Mutex<Held>> = OnceLock::new();
+
+  let path = checkout.join(DECLARATION);
+  let held = HELD.get_or_init(Mutex::default);
+
+  let Some(stand) = stand_of(&path) else {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&path);
+
+    return None;
+  };
+
+  if let Some((was, declaration)) = held.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&path)
+    && *was == stand
+  {
+    return declaration.clone();
+  }
+
+  let declaration = std::fs::read_to_string(&path)
+    .ok()
+    .and_then(|text| toml::from_str::<Declaration>(&text).ok())
+    .map(Arc::new);
+
+  held
+    .lock()
+    .unwrap_or_else(|poisoned| poisoned.into_inner())
+    .insert(path, (stand, declaration.clone()));
+
+  declaration
 }
 
 /// The name the testbed declaration in `checkout` gives its repository.
 pub fn declared_name(checkout: &Path) -> Option<String> {
-  declaration(checkout)?.name.filter(|name| !name.is_empty())
+  declaration(checkout)?.name.clone().filter(|name| !name.is_empty())
 }
 
 /// The deploy root the testbed declaration in `checkout` names, a leading `~/` read against `home`.
 pub fn deploy_root(checkout: &Path, home: &Path) -> Option<PathBuf> {
-  let root = declaration(checkout)?.deploy?.root?;
+  let root = declaration(checkout)?.deploy.as_ref()?.root.clone()?;
 
   Some(root.strip_prefix("~/").map_or_else(|| PathBuf::from(&root), |rest| home.join(rest)))
 }

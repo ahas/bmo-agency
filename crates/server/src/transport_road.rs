@@ -2,9 +2,29 @@
 //! (`docs/transport.md` of bmo-app-sdk): a unit's socket where one answers beside its port on this
 //! machine, its address everywhere else. What crosses the wire is the same either way.
 
-/// A client for calls to `url`, on the road the transport gives the unit standing there.
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+
+/// A client for calls to `url`, on the road the transport gives the unit standing there. One client is kept
+/// for each road and handed out as a clone, so the system's certificates are read once and not at each call;
+/// it keeps no idle connection, so a unit that restarts leaves none stale.
 pub fn client(url: &str) -> reqwest::Client {
-  bmo_app_transport::apply(reqwest::Client::builder(), url)
-    .build()
-    .expect("a client with no TLS always builds")
+  static HELD: OnceLock<Mutex<HashMap<Option<PathBuf>, reqwest::Client>>> = OnceLock::new();
+
+  let road = bmo_app_transport::socket_at(url);
+  let mut held = HELD.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+  held
+    .entry(road)
+    .or_insert_with_key(|road| {
+      let builder = reqwest::Client::builder().pool_max_idle_per_host(0);
+      let builder = match road {
+        Some(_) => bmo_app_transport::apply(builder, url),
+        None => builder,
+      };
+
+      builder.build().expect("a client with no TLS always builds")
+    })
+    .clone()
 }
