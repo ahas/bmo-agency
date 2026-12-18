@@ -16,8 +16,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   change anywhere else.
 - **A bundle is a capability of the tool host** (`mcp-host.md`, 「Namespaces and capabilities」): a named set
   of tools a session is shown once its record holds it, and the right the tools' own refusals read.
-- **The workers, the coder, the scout, the verifier, the producer, the voyager, the seeker, the translator,
-  the transliterator and the note assistant are roles alike.** Nothing tells one role from another
+- **The workers, the coder, the scout, the verifier, the producer, the voyager, the seeker, the translator
+  and the note assistant are roles alike.** Nothing tells one role from another
   but what its row says.
 
 ## What a role row holds
@@ -137,7 +137,6 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   | `voyager` | Voyager | search | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `seeker` | Seeker | browse | `web.read`, `web.sites`, `web.branches`, `web.rulebooks` | 4 | none | none | policy | fresh |
   | `translator` | Translator | translate | none | 1 | `translator.md` | none | policy | fresh |
-  | `transliterator` | Transliterator | search | none | 1 | none | none | policy | fresh |
   | `note-assistant` | Note assistant | plain | none | 1 | none | none | policy | fresh |
 
   A prompt and a provider prompt named by file are files under `prompts/roles/`. A `policy` description is
@@ -265,24 +264,12 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   line's session record names that supervisor as the send the brain tools run for, so a run writes what it
   establishes into the same brain the supervisor reads, while the run itself stays the role's.
 
-## The translator and the transliterator roles
+## The translator role
 
 - **The translator is asked on demand** — a document's part, a text a job reads, a record the owner reads
   — and goes out on the translate line (`docs/launch-lines.md`, 「Translate runner」). Its prompt, seeded
   from `prompts/roles/translator.md`, stands before the instructions of the purpose it is asked for. It holds
   no bundle: no web, no tool.
-- **The transliterator is the voice unit's,** asked for a slot under its name with the search line, and
-  holds no bundle (the voice's `docs/boundary-api.md`). It carries no seeded prompt: the voice unit hands
-  every session its own instructions, and the search line reads no role prompt. It is seeded `fresh`: one
-  line's transliteration is never carried on another's conversation, so every run of it opens a session no
-  later run resumes (「A role's sessions」).
-- **The transliterator never follows its asker,** as its declaration seeds it: a slot asked for a supervisor's
-  narration goes out on its agent's own road whether it names that supervisor as `askedBy` or not, so a
-  transliteration never takes a run of the engine the supervisor stands on, nor counts against that
-  registration's most runs at once (`docs/own-llm.md`, 「What a registration holds」). Its agents' roads are
-  their own, seeded from its declaration's order, and every store holds the role apart from its asker,
-  whenever it was seeded. The owner may still set it, or one of its agents, following its asker
-  (`docs/role-agents.md`, 「An agent that follows its asker」).
 
 ## The note-assistant role
 
@@ -352,7 +339,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   an item whose work changes a repository's code names `coder` (「The coder role」).
 - **A worker ask:** `worker` (`docs/tools.md`, 「The worker ask」).
 - **A session a caller starts:** the role the start names (`docs/api.md`, 「sessions」): the research unit
-  names `voyager` or `seeker`, the voice unit `transliterator`, a translation's caller `translator`, the
+  names `voyager` or `seeker`, a translation's caller `translator`, the
   note unit `note-assistant`.
 - **A shared app's review** holds no role: it goes out as a supervisor (`docs/launch-lines.md`, 「The app review」).
 - **A run standing for no one's work** holds no role: the usage reader's renewal send and the gate's batch run go

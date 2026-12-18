@@ -308,7 +308,7 @@ async fn a_room_daemon_and_a_role_apart_run_count_no_jobs() {
 
   repository(db, "w1", "/checkouts/w1", &[]).await;
   apart_run(&scratch, "d1", "own--tester_bmo", "chat").await;
-  apart_run(&scratch, "d2", "apart-transliterator-run-16487", "search").await;
+  apart_run(&scratch, "d2", "apart-reader-run-16487", "search").await;
 
   assert_eq!(at_work(db).await.unwrap(), vec![], "a run naming its own place is no worker here");
 

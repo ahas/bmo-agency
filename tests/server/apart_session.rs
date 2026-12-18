@@ -1274,7 +1274,7 @@ async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
     provider: "deepseek".into(),
     model: "deepseek-flash".into(),
     cwd: work.to_string_lossy().into_owned(),
-    role: Some("transliterator".into()),
+    role: Some("reader".into()),
     line: Some("search".into()),
     ..Apart::default()
   };
@@ -1293,7 +1293,7 @@ async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
   agency_server::apart_places::mark(
     &ground,
     "apart-run-1",
-    &SessionId("transliterator@run:1".into()),
+    &SessionId("reader@run:1".into()),
     Some("7"),
   )
   .unwrap();

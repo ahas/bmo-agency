@@ -175,9 +175,10 @@ composed into a system prompt, and what the supervisor's own prompt is made of.
   model name in its Korean reading, the platform's name read as Korean says it, every figure in the words
   a reader says, an address, a path, code and markup said in a few words or left out, and nothing else
   added, dropped or moved. The agent writes them itself, judging each reading from its context, and passes
-  them beside the written words, or passes the written words alone for the voice unit to derive them; the
-  voice unit checks them either way and refuses spoken words that still hold a Latin letter, a digit, an
-  address, a path or markup, naming the first such run, which the agent corrects and sends again. The
+  them beside the written words, or passes the written words alone, which the voice unit says as its
+  mechanical conversion reads them; it checks spoken words an agent passes and refuses those that still hold a
+  Latin letter, a digit, an address, a path or markup, naming the first such run, which the agent corrects and
+  sends again. The
   rule is a rule, with no example reading in it, since an example becomes the agent's own phrasing.
 - **The tools paragraph follows the page,** composed at each launch for the program the session runs
   on, in the words `policy/chat-line.toml` holds for it: that program's own tools — on Claude Code every

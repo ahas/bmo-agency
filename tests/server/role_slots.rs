@@ -1189,8 +1189,24 @@ async fn an_ask_is_judged_only_while_it_holds_its_role() {
   assert!(asking.await.unwrap(), "let go, the role's free agent takes the ask");
 }
 
+// A role a test declares itself, on the search line with two roads of its own and following no asker, with the agent
+// its cap gives it laid on the first road.
+async fn declare_own_road(scratch: &Scratch) {
+  scratch
+    .run(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio", "sessions", "follows_asker")
+         VALUES ('own-road', 'Own road', '[]', 1, 99, 1, 1, 'search',
+           '[{"provider":"claude-code","model":"claude-haiku-4-5-20251001","effort":"low"},
+             {"provider":"deepseek","model":"deepseek-flash","effort":"low"}]', 0.5, 'fresh', 0)"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+}
+
 // A slot of a role whose agents follow their asker while naming roads of their own (docs/role-agents.md, 「An agent
-// that follows its asker」): the transliterator, seeded on its own roads, keeps them when a supervisor asks; set
+// that follows its asker」): a role declared on its own roads keeps them when a supervisor asks; set
 // following its asker, it goes out on its asking supervisor's road; on its agent's
 // own road where no supervisor asks or the asker's road cannot answer, as OpenRouter's, whose balance is spent,
 // cannot; and on its own road alone once the agent's own setting says it does not follow.
@@ -1200,6 +1216,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
 
   openrouter_road(home.path(), &[("paid", "vendor/a-model", None)]);
 
@@ -1230,21 +1247,21 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
     .run(
       r#"UPDATE "role_agents" SET "provider" = 'deepseek', "model" = 'deepseek-flash', "effort" = 'low',
            "enabled" = 1
-         WHERE "role" = 'transliterator'"#,
+         WHERE "role" = 'own-road'"#,
       vec![],
     )
     .await;
 
-  let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+  let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
 
-  assert!(!role.follows_asker, "the transliterator is seeded on its own roads, never its asker's");
+  assert!(!role.follows_asker, "a role declared on its own roads never takes its asker's");
 
   let road_of = async |key: &str, asked_by: Option<&str>| {
     let run = Asked {
       request_key: format!("follows-asker:{key}"),
       owner: format!("follows-asker:{key}"),
       wanted: Wanted {
-        role: "transliterator",
+        role: "own-road",
         path: None,
         fixed: None,
         agent: None,
@@ -1267,12 +1284,12 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
   assert_eq!(
     road_of("seeded", Some("chat")).await,
     own,
-    "the seeded transliterator keeps its own road"
+    "a role declared on its own roads keeps them"
   );
 
   // A role the owner sets following its asker takes the asker's road.
   scratch
-    .run(r#"UPDATE "roles" SET "follows_asker" = 1 WHERE "name" = 'transliterator'"#, vec![])
+    .run(r#"UPDATE "roles" SET "follows_asker" = 1 WHERE "name" = 'own-road'"#, vec![])
     .await;
 
   assert_eq!(
@@ -1297,7 +1314,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
     request_key: "follows-asker:passed-over".into(),
     owner: "follows-asker:passed-over".into(),
     wanted: Wanted {
-      role: "transliterator",
+      role: "own-road",
       path: None,
       fixed: None,
       agent: None,
@@ -1306,7 +1323,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
     ..Asked::default()
   };
   let held = enqueue(&ground, &run, "voice", async |_, _| Ok(())).await.unwrap();
-  let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+  let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
   let seats = dispatch::seats_for(&ground, &held, &role).await.unwrap();
   let seat = &seats[0];
   let why = seat.passed_over.clone().expect("the asker's road was passed over");
@@ -1327,7 +1344,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
 
   assert!(
     line.starts_with(&format!(
-      "transliterator slot {}: let in on {}'s own road deepseek/deepseek-flash in place of its asker's; it follows \
+      "own-road slot {}: let in on {}'s own road deepseek/deepseek-flash in place of its asker's; it follows \
        elsewhere, whose road openrouter/paid cannot answer now: ",
       held.token, seat.agent
     )),
@@ -1335,7 +1352,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
   );
   assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
 
-  let entry = agency_server::order::row_entry(&ground.db, "transliterator", "deepseek", Some("chat"))
+  let entry = agency_server::order::row_entry(&ground.db, "own-road", "deepseek", Some("chat"))
     .await
     .unwrap();
 
@@ -1345,7 +1362,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
     "the asker's entry"
   );
 
-  let entry = agency_server::order::row_entry(&ground.db, "transliterator", "deepseek", Some("elsewhere"))
+  let entry = agency_server::order::row_entry(&ground.db, "own-road", "deepseek", Some("elsewhere"))
     .await
     .unwrap();
 
@@ -1357,7 +1374,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
 
   scratch
     .run(
-      r#"UPDATE "role_agents" SET "follows_asker" = 0 WHERE "role" = 'transliterator'"#,
+      r#"UPDATE "role_agents" SET "follows_asker" = 0 WHERE "role" = 'own-road'"#,
       vec![],
     )
     .await;
@@ -1373,6 +1390,7 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
 
   openrouter_road(home.path(), &[("paid", "vendor/a-model", None)]);
   deepseek_balance(&ground, 5.0).await;
@@ -1381,7 +1399,7 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
       r#"UPDATE "role_agents" SET "provider" = 'openrouter', "model" = 'paid', "effort" = 'low', "enabled" = 1,
            "follows_asker" = 0,
            "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash","effort":"high"}]'
-         WHERE "role" = 'transliterator'"#,
+         WHERE "role" = 'own-road'"#,
       vec![],
     )
     .await;
@@ -1391,7 +1409,7 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
       request_key: format!("fallback:{key}"),
       owner: format!("fallback:{key}"),
       wanted: Wanted {
-        role: "transliterator",
+        role: "own-road",
         path: None,
         fixed: None,
         agent: None,
@@ -1399,7 +1417,7 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
       ..Asked::default()
     };
     let held = enqueue(&ground, &run, "voice", async |_, _| Ok(())).await.unwrap();
-    let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+    let role = agency_server::agent_roles::named(&ground.db, "own-road").await.unwrap().unwrap();
     let seats = dispatch::seats_for(&ground, &held, &role).await.unwrap();
     let fell_back = seats[0].fell_back.clone();
 
@@ -1713,24 +1731,25 @@ async fn a_run_let_in_on_a_seat_s_own_fallback_road_goes_out_on_it_though_the_or
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
   let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
 
   scratch
     .run(
       r#"UPDATE "role_agents" SET "fallbacks" = '[{"provider":"anthropic","model":"claude-sonnet-5","effort":"low"}]'
-         WHERE "role" = 'transliterator'"#,
+         WHERE "role" = 'own-road'"#,
       vec![],
     )
     .await;
 
   assert!(
-    agency_server::order::row_entry(&ground.db, "transliterator", "anthropic", None)
+    agency_server::order::row_entry(&ground.db, "own-road", "anthropic", None)
       .await
       .is_err(),
     "the role's order holds no entry there"
   );
 
   let entry =
-    agency_server::order::road_entry(&ground.db, "transliterator", "anthropic", "claude-sonnet-5", None)
+    agency_server::order::road_entry(&ground.db, "own-road", "anthropic", "claude-sonnet-5", None)
       .await
       .expect("the seat's own fallback road carries the run");
 
@@ -1739,7 +1758,7 @@ async fn a_run_let_in_on_a_seat_s_own_fallback_road_goes_out_on_it_though_the_or
     ("anthropic", "claude-sonnet-5", Some("low"))
   );
   assert!(
-    agency_server::order::road_entry(&ground.db, "transliterator", "anthropic", "claude-opus-5", None)
+    agency_server::order::road_entry(&ground.db, "own-road", "anthropic", "claude-opus-5", None)
       .await
       .is_err(),
     "a model no seat holds there is still refused"

@@ -2,8 +2,7 @@
 # which the owner adds and changes on the control port; this file seeds them once and keeps the rest.
 #
 # job: the role a job runs as where its item names none (docs/repositories.md, 「A job」).
-# translate: the role a translation agency is asked for runs as (docs/agent-roles.md, 「The translator and the
-#   transliterator roles」).
+# translate: the role a translation agency is asked for runs as (docs/agent-roles.md, 「The translator role」).
 # send: the bundle that opens sending into a room, which every guard of a send reads here.
 # supervisor: the bundles every supervisor's session record holds (docs/supervisors.md, 「The bundles a
 #   supervisor holds」).
@@ -183,24 +182,6 @@ agents = 1
 bundles = []
 sessions = "fresh"
 order = [{ provider = "claude-code", model = "claude-sonnet-5", effort = "high" }]
-
-[[roles]]
-name = "transliterator"
-label = "Transliterator"
-description = "Spells the written words of a line as the spoken words the voice unit asks for, using no tool."
-line = "search"
-agents = 1
-bundles = []
-# One line's transliteration is never carried on another's conversation, so its runs keep no session
-# (docs/agent-roles.md, 「The translator and the transliterator roles」).
-sessions = "fresh"
-# A narration's spoken words go out on the agents' own roads, never on the road of the supervisor whose narration
-# asks them, so a transliteration never takes a run of that supervisor's engine.
-follows_asker = false
-order = [
-  { provider = "claude-code", model = "claude-haiku-4-5-20251001", effort = "low" },
-  { provider = "deepseek", model = "deepseek-flash", effort = "low" },
-]
 
 # The note assistant: the note unit's Agent, which works one passage or one whole note for the person asking,
 # on the instructions the note unit hands each session (docs/agent-roles.md, 「The note-assistant role」). It

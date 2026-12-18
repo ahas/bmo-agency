@@ -117,5 +117,5 @@ fn every_declared_role_is_seeded_with_its_prompt_and_its_description() {
   let elsewhere: Vec<String> =
     role_seeds(std::path::Path::new("/nowhere")).into_iter().map(|seed| seed.name).collect();
 
-  assert_eq!(elsewhere, ["worker", "voyager", "seeker", "transliterator", "note-assistant"]);
+  assert_eq!(elsewhere, ["worker", "voyager", "seeker", "note-assistant"]);
 }

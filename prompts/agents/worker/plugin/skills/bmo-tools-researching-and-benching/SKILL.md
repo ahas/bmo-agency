@@ -93,8 +93,8 @@ flowchart TD
 - **What is still open is only what no job can reach now,** each with what puts it there. A value a
   job could have measured is measured, never marked `추정` or `확인 필요`.
 - **The narration** is written by the rules of a deep dive's, `deep-dives.md` 「The narration」: the
-  written words, names and figures as written, from which the voice unit derives and checks the spoken
-  words.
+  written words, names and figures as written, which the voice unit says as its mechanical conversion
+  reads them.
 - **It is reported only once its voice is ready.** `bmo brief-attach <document number> <file>` returns once the
   document keeps its sound. Where it ends with a failure, run it again. Only then does the document's address
   go into the report.

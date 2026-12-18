@@ -18,7 +18,7 @@ use store::migration::{
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS,
   SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
   SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
-  TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
+  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
 };
 
 use crate::support::scratch::Scratch;
@@ -95,6 +95,8 @@ const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipel
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
 const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
+const TRANSLITERATOR_GONE_SQL: &str =
+  include_str!("../../crates/store/src/migration/transliterator_gone.sql");
 const DECLARATION_DECLARED_BY_SQL: &str =
   include_str!("../../crates/store/src/migration/declaration_declared_by.sql");
 const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migration/review_wait_clock.sql");
@@ -386,6 +388,7 @@ fn every_run() -> Vec<String> {
       AGENT_PROJECT_USE.to_owned(),
       TURN_GONE.to_owned(),
       SUBAGENT_MODEL.to_owned(),
+      TRANSLITERATOR_GONE.to_owned(),
     ])
     .collect()
 }
@@ -488,6 +491,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_PROJECT_USE_SQL).await.unwrap();
   laid.db().execute_unprepared(TURN_GONE_SQL).await.unwrap();
   laid.db().execute_unprepared(SUBAGENT_MODEL_SQL).await.unwrap();
+  laid.db().execute_unprepared(TRANSLITERATOR_GONE_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -1029,4 +1033,59 @@ async fn the_builtin_holds_migration_keeps_a_declaration_s_fixed_skills_fixed() 
     .await,
     ["role_agents.mcp_off", "supervisors.mcp_off", "supervisors.skills_off"]
   );
+}
+
+// The retired transliterator role goes with its agents and everything kept for its slots and sessions, and a role
+// beside it stays whole.
+#[tokio::test]
+async fn the_retired_transliterator_role_is_taken_out_whole_and_a_role_beside_it_stays() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  for role in ["transliterator", "reader"] {
+    db.execute_unprepared(&format!(
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+           "line", "provider_order", "fold_ratio")
+         VALUES ('{role}', '{role}', '[]', 1, 90, 1, 1, 'search', '[]', 0.5)
+         ON CONFLICT ("name") DO NOTHING;
+         INSERT INTO "role_seeded" ("name") VALUES ('{role}') ON CONFLICT DO NOTHING;
+         INSERT INTO "role_agents" ("name", "role") VALUES ('{role}-01', '{role}');
+         INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at")
+           VALUES ('{role}', 'claude-code', 'p', 0);
+         INSERT INTO "role_provider_prompt_seeded" ("role", "provider") VALUES ('{role}', 'claude-code');
+         INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "provider", "model",
+           "effort", "capacity", "state", "enqueued_at", "class")
+           VALUES ('{role}-t', '{role}-k', 'o', 'voice', '{role}', 'deepseek', 'deepseek-flash', '', 1, 'done', 0,
+             'foreground');
+         INSERT INTO "role_slot_reservations" ("token", "reservation_key", "owner", "source", "role", "provider",
+           "model", "effort", "wanted", "state", "created_at", "rowid")
+           VALUES ('{role}-r', '{role}-rk', 'o', 'voice', '{role}', '', '', '', 1, 'held', 0, 0);
+         INSERT INTO "role_sessions" ("role", "path", "provider", "model", "command_key", "session", "opened_at")
+           VALUES ('{role}', '/p', 'claude-code', 'opus', 'key', 's', 0)"#
+    ))
+    .await
+    .unwrap();
+  }
+  db.execute_unprepared(TRANSLITERATOR_GONE_SQL).await.unwrap();
+
+  for (table, column) in [
+    ("roles", "name"),
+    ("role_seeded", "name"),
+    ("role_agents", "role"),
+    ("role_provider_prompts", "role"),
+    ("role_provider_prompt_seeded", "role"),
+    ("role_slot_requests", "role"),
+    ("role_slot_reservations", "role"),
+    ("role_sessions", "role"),
+  ] {
+    assert_eq!(
+      texts(
+        db,
+        &format!(r#"SELECT "{column}" FROM "{table}" WHERE "{column}" IN ('transliterator', 'reader')"#)
+      )
+      .await,
+      ["reader"],
+      "{table}"
+    );
+  }
 }

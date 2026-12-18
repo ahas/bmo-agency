@@ -103,8 +103,8 @@ description: "How a job asks: a choice between two options or more, each genuine
     a narration, the `bmo-research-kinds` skill's 「The narration」, spoken in the supervisor's
     voice and kept at the document's head as its 들으며 보세요 band.
   - The narration file is the written words, kept as the narration's transcript: names, acronyms and
-    figures stand as you would write them. The voice unit derives the spoken words from it, the same
-    words as a Korean reader says them aloud, and checks them.
+    figures stand as you would write them. The voice unit says it as its mechanical conversion
+    reads it: its reading table, numbers and units.
   - A document with a narration is handed over only once its sound is kept: `bmo brief-attach` returns
     once it is, and ends with a failure where it is not, and then it is run again.
   - The address it prints goes into your question, or opens your report as the

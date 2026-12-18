@@ -22,7 +22,6 @@ fn the_policy_seeds_the_ten_roles_in_the_order_a_screen_lists_them() {
       "voyager",
       "seeker",
       "translator",
-      "transliterator",
       "note-assistant"
     ]
   );
@@ -39,7 +38,6 @@ fn each_role_starts_with_the_agents_the_owner_decided() {
     ("verifier", 1),
     ("producer", 2),
     ("translator", 1),
-    ("transliterator", 1),
     ("note-assistant", 1),
   ] {
     assert!(caps.contains(&(name, cap)), "{name} starts with {cap} agents: {caps:?}");
