@@ -3918,7 +3918,7 @@ export interface components {
         };
         /**
          * @description The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its
-         *     thinking may spend, and the accounts its send walks, in order.
+         *     thinking may spend, the model its subagents run on, and the accounts its send walks, in order.
          */
         RoadParts: {
             /** Format: uint64 */
@@ -3926,6 +3926,7 @@ export interface components {
             thinking?: boolean | null;
             /** Format: int64 */
             thinkingBudget?: number | null;
+            subagentModel?: string | null;
             accounts?: string[] | null;
         };
         /** @description A pool the demands of a work stand in: its key, and the most cards they use of one service at once. */

@@ -15825,6 +15825,12 @@
             ],
             "format": "int64"
           },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "accounts": {
             "type": [
               "array",
@@ -15835,7 +15841,7 @@
             }
           }
         },
-        "description": "The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its\nthinking may spend, and the accounts its send walks, in order."
+        "description": "The parts of a road a role's session's caller resolved: its answer ceiling, whether it thinks, the most its\nthinking may spend, the model its subagents run on, and the accounts its send walks, in order."
       },
       "CardPool": {
         "type": "object",
