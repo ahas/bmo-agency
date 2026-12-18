@@ -382,7 +382,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   before it says it.
 - **The investigation names the parts with the same word,** `--part` once for each, and no other stage does: the
   route keeps them on the job and refuses `409 not-investigation` elsewhere. A part outside the policy's bounds,
-  empty or named twice is `400 bad-request`. The route answers the parts it kept, and a word that names one part
+  empty or named twice is `400 bad-request`. `--part-in '<repository>'` names the repository each part is meant for,
+  once for each part in the order of `--part` or for none: a count that differs from the parts', an empty name and a
+  repository agency does not know are `400 bad-request` too. The route answers the parts it kept, and a word that names one part
   says the work still runs as one line.
 - **The word belongs to the send it was said in.** It is kept with where each checkout the job holds stood, and
   taken as the send's end is heard: it stands only where every checkout still stands there, so a commit after it
@@ -619,7 +621,7 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   restart ends on it. The call answers as the send is cut, with `runningWork` `graceful-resume`, and does not
   wait for it.
 - **The send's end hands the same stage back.** The job is not ended and its stage is not examined: what the cut
-  send wrote is dropped, no handoff is noted on the item, what the send spent is added to the job, and the
+  send wrote is dropped, no handoff is asked of the session, what the send spent is added to the job, and the
   stage's send goes out again on the stage's new seat, the seat of the old one given back as any stage's is. Its
   session is a new one, opened on the words the send went out with — the handoff last saved among them; where the send had continued the stage's session, those words follow the job's prompt and the stage's record, as a send
   does whose session cannot be resumed. It runs in the same checkouts on the same job branch, so the work already

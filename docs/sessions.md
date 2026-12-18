@@ -668,6 +668,13 @@ statements below about either are kept for a rollback to the road a deployment l
   - **the job's road stops answering in the middle of a send** and the send goes out again on the next road
     (`docs/cache-fallback.md`): a road that stopped answering cannot be asked, so the handoff is written from
     the job's own record (below), and the send on the next road opens with it ahead of its words;
+  - **a part directly after another part of the same work** (`docs/job-review.md`, 「Parts」) goes on in the session
+    of the part before it where both name the same repository and that session can still be resumed; its send
+    carries the part's own words alone and no handoff is asked. Where the part names another repository, the seat or
+    its road differs, or no session was left (the part is the first, the part before ended its session, or its record
+    is gone), the part opens a new session. Where the session of the part before can be asked, the handoff is asked of
+    it as above; where there is none to ask, the run log's handoff is noted on the item and put ahead of the part's
+    words;
   - **the job is stopped:** the job's send is cut at once with the surface's interrupt, working or resting, and
     the job's handoff is written from its own record (`job_handoff::from_log`, below), whether or not a send
     carries it. The stop, and the item moved to another coder, are the only things that end a job's session: a
@@ -675,8 +682,10 @@ statements below about either are kept for a rollback to the road a deployment l
     nothing (`docs/agent-control.md`, 「An interrupt ends no job's session」);
   - **the owner moves the seat of the stage under way** (`docs/job-review.md`, 「A stage moved to another
     seat」): the send is cut at once with the surface's interrupt and what it wrote is dropped; the job is not
-    stopped, no handoff is noted, and the same stage's send opens a new session on the words the send went out
-    with — the handoff last saved among them — on the stage's new seat;
+    stopped, no session is asked for a handoff, and the same stage's send opens a new session on the words the
+    send went out with — the handoff last saved among them — on the stage's new seat. Where that send is a part
+    directly after another, which went on in the session of the part before it, the run log's handoff
+    (`job_handoff::from_log`, below) is noted on the item and put ahead of its words, since that session is left;
   - **the job's session is handed over as the job ends:** the session is asked one more send for its handoff
     before it is closed, as a review's moved session is.
 - **A session that cannot be asked leaves its job's record instead:** an ask whose session's record is gone,
