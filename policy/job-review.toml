@@ -18,8 +18,8 @@ owner_pass_words = "The owner passed this stage from the console after reading i
 # The check's name is all it says of the check; what the check requires, the verdict, the report and the item are
 # the chat's system page and the tools it reads them with. `{stage}` is `stage_mark` with `{stage}` and `{stages}`,
 # `stage_mark_one` for a job of one stage and `stage_mark_final` after the last. `{note}` says what the words under
-# review are, where they are not the report: `review_note_answer`, `review_note_ruling`, and where the orderer does
-# not examine the work, why agency hands it over, `self_handed_unsaid`, `self_handed_moved` or `self_handed_live`.
+# review are, where they are not the report, `review_note_answer` or `review_note_ruling`, followed by
+# `self_handed_live` where the send's word named checks owed once it is live.
 review_order = "Job#{item} review: job {job}, stage {stage}, round {round}, check {check}{note}"
 stage_mark = "{stage}/{stages}"
 stage_mark_one = "1/1"
@@ -147,8 +147,8 @@ carried = "{prompt}\n\n## The review so far\n\nThis job's session could not be r
 
 # The default where the settings row `orderer_examines` says nothing.
 orderer_examines = true
-# What agency asks the worker about its report where the orderer examines nothing and the send did not say
-# with `bmo job done` that the work is done (docs/job-review.md, 「The checks」).
+# What agency asks the worker about its report, or sends its answer back with, where the orderer examines nothing
+# and the send did not say with `bmo job done` that the work is done (docs/job-review.md, 「The checks」).
 self_question = "Is anything this job is to do still unfinished, is every check of it done, and does every change it made stand in a commit in its checkout? Finish what is left first, and commit it. Where nothing is left but what comes after this work — the next part, the close, the deployment, or a check on the live system once it is live — run `bmo job done` in this job's shell before you end your answer, naming each check owed once the change is live with `--live-check '<what to check>'`; it refuses while files stand outside a commit, and is said again after any commit you make later in the send. Where something is left that this job cannot do, leave it unsaid and tell in your answer what it is and why, and exactly what the owner must do or decide where only he can settle it: your supervisor reads it."
 # What the send of an examined stage, and the close's, is told after its words: the send says with `bmo job done`
 # that nothing of its work is left, and its report then passes with no question (docs/job-review.md, 「The checks」).
@@ -156,11 +156,8 @@ done_ask = "\n\nOnce nothing of this send's work is left but what comes after it
 # What the close's send is told after its words: it says the close merged, naming no check, since the checks owed
 # once it is live were named as the work ended (docs/job-review.md, 「The worker's word that the work is done」).
 close_done_ask = "\n\nOnce the close merged, run `bmo job done` in this job's shell before you end the send, naming no check: those owed once it is live were named as the work ended. It refuses while files stand outside a commit. Where the close refused, leave it unsaid and report what it refused; your supervisor reads it."
-# What a check is told with where agency hands the orderer words it does not pass (docs/job-review.md, 「The
-# checks」): an answer whose send did not say that the work is done; one whose send said it and whose checkout moved
-# after it; and words whose send said it and named checks owed once it is live.
-self_handed_unsaid = ", its send did not say the work is done"
-self_handed_moved = ", a checkout moved after its send said the work is done"
+# What a check is told with where the words' send said that the work is done and named checks owed once it is live
+# (docs/job-review.md, 「The checks」).
 self_handed_live = ", its send named checks owed once it is live: {checks}"
 # The checks owed once the change is live, written under the final report in the job's record, so whoever reads
 # the report there reads them: `{checks}`, a line each.

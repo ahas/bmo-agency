@@ -18,7 +18,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 ## The words
 
 - **The orderer** is the supervisor of the room the item's work was asked in, found as every queue notice finds
-  it (`docs/agent-control.md`, 「An item's change is told to its orderer」). It examines the job's work.
+  it (`docs/agent-control.md`, 「An item's change is told to its orderer」). It examines the job's work, unless the
+  setting `orderer_examines` hands that to agency itself (「The checks」).
 - **A stage** is one step of the item's work order, in the order the steps stand. An item whose work order holds
   no step, or that has none, is one stage: its goal whole.
 - **A report** is the words a work send of the job ended on: what the worker says it did. A send that ends while
@@ -170,7 +171,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   pipeline's verification has none, so its passing hands the close over, and the job ends once the close's report
   passed. Where no commit stands outside its main, no close send
   can bring a report, so the verifier's own report is the final one: it is examined as the close's report is, with
-  the checks the work named under it, and the job ends once that passed.
+  the checks the work and the verifier's word named owed once the change is live, and the job ends once that
+  passed.
 - **Work no change to its code can make pass goes to the orderer at once.** A verifier that finds what stands in
   the way outside the code, such as a live environment that lacks something, a decision only a person makes or
   another item that has to go live first, says so with `bmo job done --blocked '<what stands in the way>'`. The
@@ -244,25 +246,24 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   on always has a stage behind it to hand over.
 - **The checks its word named ride the final report.** The checks owed once the change is live that the word
   running a stage on named are kept on the job with the run-on, each stage's latest whole word standing, and go
-  under the job's final report — the close's report, or the verifier's where nothing is left to merge — to the
-  orderer, who files each one («The worker's word that the work is done»). The review line for that report names
-  the checks owed once the change is live, and the report in the job's record carries them under the policy's
-  heading, so the orderer reads them there. Where agency examines the final report itself, the checks make it the
-  orderer's to examine: the close's word names none, so the checks kept on the job stand as its word. A stage
+  under the job's final report — the close's report, or the verifier's where nothing is left to merge — which the
+  report in the job's record carries under the policy's heading. The close's word names none, so the checks kept
+  on the job stand as its word. They reach the orderer on the `job-ended` line (「The job's end」), so no report is
+  examined for their sake; where the orderer examines the final report, its review line names them too. A stage
   that runs on is asked for them with the word itself, since no examination of its report carries them anywhere.
-- **Where the work is not whole, the orderer is told at once.** Without the word, where a checkout holds files no
-  commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
-  finished, the report is examined as an examined stage's report is: the check comes due and its instruction goes
-  to the orderer at once, carrying what was found with the report. The orderer's moves are the same as at any
-  other report, and its pass hands the next stage over as it would have.
+- **Where the work is not whole, the report is examined at once.** Without the word, where a checkout holds files
+  no commit took, where the stage's task cannot be read to say what it examines, or where the job's work order has
+  finished, the report is examined as an examined stage's report is: the check comes due, with what was found
+  beside the report, and goes to whoever examines reports (「The checks」). The moves are the same as at any other
+  report, and a pass hands the next stage over as it would have.
 - **The judgement is made once, and what a restart leaves uncarried goes out again from what the row keeps.** It
   is made as the send's end is heard, from the send's word, the stage's task and the job's checkouts, and it
   is the same road whether the end came back in the running process or was read off the record. Where a restart
   falls between that judgement and the next stage's send going out, the row stands at the next stage with its send
   kept and its words, and the pass that launches again what a restart left uncarried carries it from those words
   (`docs/api.md`, 「assignments and jobs」) — no second report is heard and no orderer is told twice. Where agency
-  hears a send's end with no places of its own to carry the next stage's send on, it tells the orderer at once,
-  with that finding, rather than leaving a stage handed to nobody.
+  hears a send's end with no places of its own to carry the next stage's send on, it has the report examined at
+  once, with that finding, rather than leaving a stage handed to nobody.
 - **What ran on is still looked at, upstream.** Nothing a stage committed reaches a main branch but through the
   examination's permission, which no run-on gives: the close is reached only by a pass, and the verifier rules on
   the change with the implementation's report and its diff before it, so no work runs on to the close unjudged.
@@ -283,8 +284,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   A pass reaching the close over checkouts that hold no commit their main branch does not — a job that only
   verified or read the live system, or that changed nothing — owes no close send and waits for none, so no job
   stands in the close's wait holding the seat of an agent another job waits on. The verifier's report is examined
-  as the close's report is, told to the orderer with the checks the work named under it, and the job ends with
-  that pass, recorded once, its seat and its checkout given back.
+  as the close's report is, with the checks the work named under it, and the job ends with that pass, recorded
+  once, its seat and its checkout given back.
 - **Only a commit merges, so a work send commits what it changed.** The work's sends are told to commit before
   they end, and an examined report is told to its examiner with the files its checkouts hold outside any commit.
   A pass that would carry the work past its last stage — to the close or to the job's end — over such files sends
@@ -324,15 +325,18 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
 - **Who examines a report is a setting,** the settings row `orderer_examines` (`ordererExamines` on the settings
   route), the policy's default where none stands. Where the orderer examines nothing, agency examines the work
   itself, on the send's word alone («The worker's word that the work is done»), and reads nothing off the words:
-  - words whose send's word stands pass the work, a report as well as an answer, and so does the owner's ruling;
-  - where that word named checks owed once the change is live, the orderer takes the words instead, with the checks
-    under them, to pass the work and, once the item is live, make each check its own tools reach; no check is filed as
-    an item or run as a job, and a check only the owner can make holds nothing and is left on the closed item in his
-    language as its `owner-check` label, which his console lists;
+  - words whose send's word stands pass the work, a report as well as an answer. The checks that word named owed
+    once the change is live hold nothing: they are kept on the job and named to the orderer as the job ends
+    (「The job's end」), which makes each one its own tools reach once the item is live. No check is filed as an
+    item or run as a job, and a check only the owner can make is left on the closed item in his language as its
+    `owner-check` label, which his console lists;
   - a report whose send did not say it, or whose word a moved checkout left behind, is answered with the policy's
     question to the worker, whether anything is left and every check done;
-  - an answer whose send did not say it goes to the orderer, told why above it, who settles what it can and puts
-    only the rest to the owner. No send goes out of agency's own on it, and the round stands.
+  - an answer whose send did not say it, or whose word a moved checkout left behind, is sent back to the job with
+    that question, counted as any sending back; work already sent back its most is put to the supervisor instead
+    (「The owner's word」).
+- **Of the work agency examines, the orderer is told only what agency cannot settle:** work sent back its most, a
+  verification's `--blocked`, and the owner's ruling, told to it as the check due to carry out.
 - **A review's present wait has a moment the console reads.** The writing that makes a check due, makes the close
   or the live stage owed, or puts the owner's question stamps `review_since` itself, and the minute pass keeps
   it while the review waits on any of them, parked or not, so `jobWaiting` of a job under review answers
@@ -374,11 +378,11 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   live were named as the work ended, and a check it names is refused.
 - **What the send made of the word is kept with the words a check is told with,** so a restart between the send's
   end and the review's move reads it as the end left it. The checks it named go under those words wherever they
-  are told, the orderer's own examination included. Where the stage ran on instead of being examined, its named
-  checks stand kept on the job, each stage's latest whole word standing, and ride the final report to the
-  orderer («A stage that is not examined runs on»).
+  are told, the orderer's own examination included. Where the stage ran on instead of being examined, or agency's
+  own review passed the words, the named checks stand kept on the job, each stage's latest whole word standing,
+  beside those the verifier's word named, and reach the orderer as the job ends (「The job's end」).
 
-- **Every report of an examined stage is examined by one check,** `promises`, and costs its orderer one
+- **Every report of an examined stage is examined by one check,** `promises`, and costs an examining orderer one
   instruction and one verdict; a stage that is not examined runs on instead, its report written with no check
   owed («A stage that is not examined runs on»). The verification's report is ruled on by the verifier, whose
   pass or fail is the stage's verdict; its fail is a sending back to the implementation, not a check on the
@@ -407,9 +411,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the work and not its wording. Where a passage is so garbled that what was done cannot be told, the orderer asks
   the worker that one fact and still writes the report itself.
 - **The orderer is told one check at a time, as one line:** `#<item> review: job <job>, stage <n>/<of>, round
-  <round>, check <check>`, with a note after it where the words under review are the worker's answer to its question,
-  the owner's word, or words agency hands over because it examines nothing itself (and the checks the send named
-  owed once the change is live). The line carries the check's name and nothing else of it: what the check requires,
+  <round>, check <check>`, with a note after it where the words under review are the worker's answer to its question
+  or the owner's word, and the checks the send named owed once the change is live. The line carries the check's name and nothing else of it: what the check requires,
   the verdict's rules, the language the result is written in and the report itself are the chat's system page and
   the tools it reads the job and the item with (`bmo/jobs` with `full`, the job service's `todo_show`). The verdict
   is the `review_job` call alone, and nothing is said in the room for it (「What the orderer may do」). The supervisor writes its own questions from what it read; nothing composes them for it.
@@ -669,8 +672,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 - **Once the last report passes, the job ends `ended`** with that report as its report, and its end is told to
   the orderer as `job-ended` (`docs/api.md`, 「assignments and jobs」): its assignment released, its slot given
   back, its lease kept for the item's close. The notice names that report as the one the review passed and the
-  item it stands on, and carries none of its words, which the review's checks already told; `job_reviews` or
-  the item reads it again. The supervisor closes the item as the notice's next step says.
+  item it stands on, and carries none of its words; `job_reviews` or the item reads it. Where the job keeps checks
+  owed once the change is live, the notice's line names them, `Job#N done; checks owed once it is live: a; b`, in
+  the order the stages ran and each once, and no review is asked of them. The supervisor closes the item as the
+  notice's next step says.
 - **A job's end takes back the permission it did not use.** As the end is delivered, before its lease is given
   back, agency reads the item's record of closes and moves each entry still `open` or `testing` out of it, one
   call per entry under the ordinary caller, which cannot touch an entry waiting for its batch deployment. A

@@ -277,8 +277,8 @@ pub struct JobReview {
   /// Whether a job's report is examined by its orderer; where not, agency asks the worker itself whether anything
   /// is left and passes the work once the worker says nothing is.
   pub orderer_examines: bool,
-  /// What agency asks the worker about its report where the orderer examines nothing and the report's send did not
-  /// say that the work is done.
+  /// What agency asks the worker about its report, or sends its answer back with, where the orderer examines
+  /// nothing and the send did not say that the work is done.
   pub self_question: String,
   /// What the send of an examined stage, and the close's, is told: that it says with `bmo job done` that nothing of
   /// its work is left.
@@ -286,11 +286,6 @@ pub struct JobReview {
   /// What the close's send is told after its words: that it says with `bmo job done` that the close merged, naming
   /// no check, since those owed once it is live were named as the work ended.
   pub close_done_ask: String,
-  /// What a review line says of an answer whose send did not say that the work is done.
-  pub self_handed_unsaid: String,
-  /// What a review line says of an answer whose send said that the work is done, and whose checkout moved after
-  /// it.
-  pub self_handed_moved: String,
   /// What a review line says of words whose send said that the work is done and named checks owed once it is live:
   /// `{checks}`, joined by a semicolon.
   pub self_handed_live: String,

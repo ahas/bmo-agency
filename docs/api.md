@@ -2983,8 +2983,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the send's end to take; a
     checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
     close's send 422 `close-names-no-check`. The checks go under the words wherever they are told to the orderer;
-    where the stage ran on unexamined, they are kept on the job, each stage's latest whole word standing, and
-    ride its final report (`docs/job-review.md`, 「A stage that is not examined runs on」). The parts are the
+    where the stage ran on unexamined or agency's own review passed the words, they are kept on the job, each
+    stage's latest whole word standing, ride its final report and are named on its end's order
+    (`docs/job-review.md`, 「A stage that is not examined runs on」). The parts are the
     investigation's alone: a word naming them at any other stage is refused 409 `not-investigation`, and an
     empty part or a part named twice 400 `bad-request`. `blocked` is the verification's alone, refused at any
     other stage 409 `not-verification`; the send's end then hands the work to the orderer at once instead of back
@@ -3187,7 +3188,8 @@ service.
 - **A supervisor examines a job's report,** `POST /job-reviews` (`docs/job-review.md`). A job's send that
   ends answered does not end the job: its report is written onto the item's review in the job service, and where
   its stage is examined by the orderer the job stands `reviewing` and its orderer is told the check due now
-  (`job-review`). Where the stage's step is not examined, its send ended with the mark that stage is asked for,
+  (`job-review`); with `ordererExamines` off agency examines the report itself (`docs/job-review.md`,
+  「The checks」). Where the stage's step is not examined, its send ended with the mark that stage is asked for,
   and what its checkouts hold is that step's own committed work, no check comes due: the report stands on the
   record with no verdict beside it, the stage's task is `done`, and the next stage's send goes out in a new session
   of its own, with nothing told to the orderer (`docs/job-review.md`, 「A stage that is not examined runs on」). The
@@ -3289,7 +3291,8 @@ service.
   still stands on the item, which the close ends. The report goes whole only where no review
   examined it — a job stopped, failed or blocked; a job that ended `ended`, whose report its review
   passed and so told the orderer already, has its order name that report and the item it stands on
-  instead (`docs/job-review.md`, 「The job's end」). Agency owes it in its outbox until the receiver
+  instead, and the checks owed once its change is live where the job keeps any (`docs/job-review.md`,
+  「The job's end」). Agency owes it in its outbox until the receiver
   takes it, and owes the end of a job whose notice a restart of agency cut off once the policy's
   grace has passed (`docs/agent-control.md`, 「An item's change is told to its orderer」); the
   receiver keeps the instruction until a send takes it, so a chat session being replaced when the
