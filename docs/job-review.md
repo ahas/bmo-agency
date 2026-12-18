@@ -616,6 +616,10 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   the agent's name about any item or any other job's stage while the promise stands. The promise is read from the
   job's kept stage seats and its active request alone, so it holds across a restart of agency, and it ends as the
   job is let in on that seat, when its active request names it.
+- **A wait for a gone seat is left.** A job's send that waits in the line of an agent, or for a road or a supply,
+  and finds its agent gone is marked moved and handed back as a send whose stage moved is, so the stage settles on
+  another seat of its role; a branch's send gives its ask back and is asked again on the seat its stage settles on.
+  The job is not ended for it.
 - **A stage waiting for its supervisor is moved the same way.** A `POST /job-moves` naming the stage's agent, or
   the queue take's `start` answer to the stage's ask, writes the agent on the stage's seat; the waiting stage
   forgets its `StageWait`, lets its seat hold go and goes on as a stage moved by name does.
