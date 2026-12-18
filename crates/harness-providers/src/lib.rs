@@ -305,6 +305,32 @@ pub trait Provider: Sync {
     Box::pin(async move { Some(format!("{name} takes no advisor.")) })
   }
 
+  /// Whether a road of it may name the model its subagents run on (docs/provider-order.md, 「The subagent
+  /// model」): none takes one but a provider whose program reads it.
+  fn takes_subagent_model(&self) -> bool {
+    false
+  }
+
+  /// The family words a road of it may name its subagents' model by beside a model of its own; none where it
+  /// takes no subagent model.
+  fn subagent_model_words(&self) -> &'static [String] {
+    &[]
+  }
+
+  /// Why a road of it may not name `model` for its subagents, or nothing where it may; a provider whose program
+  /// reads none refuses every one.
+  fn subagent_model_refusal<'a>(
+    &'a self,
+    machine: &'a Machine,
+    config_dir: Option<&'a Path>,
+    model: &'a str,
+  ) -> Judged<'a> {
+    let _ = (machine, config_dir, model);
+    let name = self.name();
+
+    Box::pin(async move { Some(format!("{name} takes no subagent model.")) })
+  }
+
   /// What it offers a tier mapping, read afresh at the moment given in epoch milliseconds.
   fn offered<'a>(
     &'a self,

@@ -43,6 +43,9 @@ pub struct RoleAgent {
   pub answer_tokens: Option<i64>,
   /// The model its program may consult, none for none (docs/provider-order.md, 「The advisor」).
   pub advisor: Option<String>,
+  /// The model its subagents run on, none for the program's own choice (docs/provider-order.md, 「The subagent
+  /// model」).
+  pub subagent_model: Option<String>,
   pub enabled: bool,
   /// Whether its session's cache is kept warm between runs.
   pub keeps_cache: bool,
@@ -105,8 +108,8 @@ pub struct RoleAgent {
 /// (docs/role-agents.md, 「The agents an account is given」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
-  /// Its roads: provider, credential, model, effort, thinking, answer ceiling, advisor, its further roads and whether
-  /// it follows its asker.
+  /// Its roads: provider, credential, model, effort, thinking, answer ceiling, advisor, subagent model, its further
+  /// roads and whether it follows its asker.
   Roads,
   /// Its switch.
   Switch,
@@ -144,7 +147,7 @@ impl Group {
   pub fn of_field(field: &str) -> Option<Self> {
     match field {
       "provider" | "account" | "model" | "effort" | "thinking" | "thinkingBudget" | "answerTokens"
-      | "advisor" | "followsAsker" | "roads" => Some(Self::Roads),
+      | "advisor" | "subagentModel" | "followsAsker" | "roads" => Some(Self::Roads),
       "enabled" | "projectUse" => Some(Self::Switch),
       "prompt" => Some(Self::Instructions),
       "bundles" | "skills" | "mcpOff" => Some(Self::Extensions),
@@ -190,6 +193,7 @@ impl RoleAgent {
       thinking_budget: row.try_get("", "thinking_budget")?,
       answer_tokens: row.try_get("", "answer_tokens")?,
       advisor: text("advisor")?,
+      subagent_model: text("subagent_model")?,
       enabled: row.try_get::<i64>("", "enabled")? != 0,
       keeps_cache: row.try_get::<i64>("", "keeps_cache")? != 0,
       place: text("place")?,
@@ -273,6 +277,7 @@ impl RoleAgent {
       thinking_budget: self.thinking_budget,
       answer_tokens: self.answer_tokens,
       advisor: self.advisor.clone(),
+      subagent_model: self.subagent_model.clone(),
     })
   }
 
@@ -1047,9 +1052,9 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "keeps_cache", "fold_ratio", "prompt", "bundles", "skills", "added_at", "sessions",
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
-          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by")
+          "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -1066,7 +1071,8 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "declared" = excluded."declared", "editable" = excluded."editable",
          "declared_from" = excluded."declared_from", "fixed" = excluded."fixed", "locked" = excluded."locked",
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
-         "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by""#,
+         "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by",
+         "subagent_model" = excluded."subagent_model""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -1104,6 +1110,7 @@ pub async fn write<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.thinking_budget.into(),
       agent.copied_from.clone().into(),
       agent.declared_by.clone().into(),
+      agent.subagent_model.clone().into(),
     ],
   )
   .await?;

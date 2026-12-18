@@ -46,6 +46,7 @@ mod seeds;
 mod send_keys;
 mod sleep;
 mod span_words;
+mod subagent_model;
 mod supervisor_runner;
 mod supervisors;
 mod tool_clock;

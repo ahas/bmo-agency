@@ -1043,6 +1043,7 @@ pub async fn on_seat(
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
   });
   // A start naming no seat on a road the asking supervisor's research setting names goes out on that road as the
   // setting holds it (docs/supervisors.md, 「The road its researches take」).

@@ -8,5 +8,6 @@ mod deepseek;
 mod openrouter;
 mod providers;
 mod registered;
+mod subagent_model;
 mod thinking;
 mod toolbook;

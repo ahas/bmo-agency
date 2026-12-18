@@ -227,7 +227,7 @@ fn given(mut agent: RoleAgent) -> RoleAgent {
 }
 
 /// An agent laid on `road` — none clearing its road so it follows its asker — judged, the effort, thinking, answer
-/// ceiling and advisor of another road dropped.
+/// ceiling, advisor and subagent model of another road dropped.
 pub async fn laid(ground: &Ground, agent: RoleAgent, road: Option<&Road>) -> Result<RoleAgent, Refused> {
   let body = match road {
     Some(road) => json!({
@@ -237,8 +237,9 @@ pub async fn laid(ground: &Ground, agent: RoleAgent, road: Option<&Road>) -> Res
       "thinking": null,
       "answerTokens": null,
       "advisor": null,
+      "subagentModel": null,
     }),
-    None => json!({ "provider": null, "model": null, "advisor": null }),
+    None => json!({ "provider": null, "model": null, "advisor": null, "subagentModel": null }),
   };
 
   crate::control::role_agents::judged(ground, agent, &body).await

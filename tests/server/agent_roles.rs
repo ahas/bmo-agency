@@ -63,6 +63,7 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     thinking_budget: None,
     answer_tokens: None,
     advisor: Some(advisor.to_owned()),
+    subagent_model: None,
     enabled: true,
     keeps_cache: false,
     place: Some("todo".to_owned()),

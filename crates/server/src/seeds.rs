@@ -92,6 +92,7 @@ fn role_seed(role: &Role, texts: RoleTexts) -> RoleSeed {
         thinking_budget: entry.thinking_budget,
         answer_tokens: None,
         advisor: None,
+        subagent_model: None,
       })
       .collect(),
     forced: None,

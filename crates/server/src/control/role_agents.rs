@@ -268,6 +268,14 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.advisor = None;
   }
 
+  // A subagent model is its provider's word, not the road's model's: only a road moved to another provider and
+  // naming none keeps none.
+  if let Some(model) = body.get("subagentModel") {
+    agent.subagent_model = text(model, "subagentModel")?;
+  } else if agent.provider != held_road.0 {
+    agent.subagent_model = None;
+  }
+
   if let Some(tokens) = body.get("answerTokens") {
     agent.answer_tokens = match tokens {
       Value::Null => None,
@@ -404,6 +412,12 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
           "advisor: an agent following its supervisor consults the supervisor's advisor; name a road first.",
         ));
       }
+
+      if agent.subagent_model.is_some() {
+        return Err(unprocessable(
+          "subagentModel: an agent following its supervisor names no subagent model; name a road first.",
+        ));
+      }
     }
     (Some(provider), Some(model)) => {
       let entry = json!([{
@@ -414,6 +428,7 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
         "thinkingBudget": agent.thinking_budget,
         "answerTokens": agent.answer_tokens,
         "advisor": agent.advisor,
+        "subagentModel": agent.subagent_model,
       }]);
 
       order::judge(Judging::of(ground), &ground.machine(), &entry, Empty::Refused)
@@ -421,6 +436,8 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
         .map_err(|refusal| {
           let error = if refusal.field == order::ADVISOR {
             format!("advisor: {}", refusal.error)
+          } else if refusal.field == order::SUBAGENT_MODEL {
+            format!("subagentModel: {}", refusal.error)
           } else if refusal.field == order::THINKING_BUDGET {
             format!("thinkingBudget: {}", refusal.error)
           } else {
@@ -684,6 +701,7 @@ impl Route for RoleAgentCreate {
       thinking_budget: None,
       answer_tokens: None,
       advisor: None,
+      subagent_model: None,
       enabled: true,
       keeps_cache: false,
       place: Some(crate::queue::GLOBAL_PLACE.to_owned()),
@@ -929,6 +947,7 @@ async fn road_judged(ground: &Ground, agent: &RoleAgent, body: &Value) -> Result
     thinking_budget,
     answer_tokens,
     advisor: field("advisor")?,
+    subagent_model: field("subagentModel")?,
   };
 
   entry_judged(ground, agent, &entry).await?;
@@ -936,7 +955,8 @@ async fn road_judged(ground: &Ground, agent: &RoleAgent, body: &Value) -> Result
   Ok(entry)
 }
 
-// One road judged as every road is: its provider and model, its advisor against its provider, and its account
+// One road judged as every road is: its provider and model, its advisor and subagent model against its provider,
+// and its account
 // registered, on a provider that holds logins, and one the agent's owner may use.
 async fn entry_judged(ground: &Ground, agent: &RoleAgent, entry: &order::Entry) -> Result<(), Refused> {
   let judged = json!([entry]);
@@ -946,6 +966,8 @@ async fn entry_judged(ground: &Ground, agent: &RoleAgent, entry: &order::Entry) 
     .map_err(|refusal| {
       unprocessable(if refusal.field == order::ADVISOR {
         format!("advisor: {}", refusal.error)
+      } else if refusal.field == order::SUBAGENT_MODEL {
+        format!("subagentModel: {}", refusal.error)
       } else if refusal.field == order::THINKING_BUDGET {
         format!("thinkingBudget: {}", refusal.error)
       } else {
@@ -1071,6 +1093,7 @@ pub fn roads_set(agent: &mut RoleAgent, roads: Vec<order::Entry>) {
   agent.thinking_budget = first.as_ref().and_then(|road| road.thinking_budget);
   agent.answer_tokens = first.as_ref().and_then(|road| road.answer_tokens);
   agent.advisor = first.as_ref().and_then(|road| road.advisor.clone());
+  agent.subagent_model = first.as_ref().and_then(|road| road.subagent_model.clone());
   agent.fallbacks = roads.collect();
 }
 

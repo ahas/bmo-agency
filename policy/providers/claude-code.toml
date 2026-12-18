@@ -206,6 +206,11 @@ path = "bin/claude-code/claude"
 downloads = "https://downloads.claude.ai/claude-code-releases"
 env = [["DISABLE_AUTOUPDATER", "1"]]
 
+[subagent]
+# The model a road of Claude Code may name for its subagents (docs/provider-order.md, 「The subagent model」): a
+# model of the catalogue or one of these family words, which the program itself reads.
+aliases = ["haiku", "opus", "sonnet"]
+
 [advisor]
 # The advisor a road of Claude Code may name (docs/provider-order.md, 「The advisor」), which its program is
 # started with as `--advisor`. A road names a model of the catalogue or one of these family words, which the

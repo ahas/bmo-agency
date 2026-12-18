@@ -54,6 +54,23 @@ pub async fn advisor_refusal(
   provider.advisor_refusal(machine, dir.as_deref(), model, advisor).await
 }
 
+/// Why a road of the provider may not name `model` for its subagents, or nothing where it may
+/// (docs/provider-order.md, 「The subagent model」): the provider's own answer, read as an advisor's is.
+pub async fn subagent_model_refusal(
+  judging: Judging<'_>,
+  machine: &Machine,
+  provider: &dyn Provider,
+  model: &str,
+) -> Option<String> {
+  let dir = if provider.catalogue_under_login() {
+    claude_accounts::catalogue_dir(judging, machine).await.ok()
+  } else {
+    None
+  };
+
+  provider.subagent_model_refusal(machine, dir.as_deref(), model).await
+}
+
 /// A provider this build carries.
 pub fn named(name: &str) -> Result<&'static dyn Provider, Refused> {
   provider(name).ok_or_else(|| Refused::failed(format!("no provider named {name} in this build")))

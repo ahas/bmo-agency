@@ -120,11 +120,23 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
     reqwest::Method::PATCH,
     "/declarations/making-p",
     None,
-    Some(json!({ "prompt": "Changed words." })),
+    Some(json!({
+      "prompt": "Changed words.", "provider": "claude-code", "model": "claude-opus-5", "subagentModel": "haiku"
+    })),
   )
   .await;
 
   assert_eq!(status, 200, "{changed}");
+  assert_eq!(
+    role_agents::named(scratch.db(), "making-u7")
+      .await
+      .unwrap()
+      .unwrap()
+      .subagent_model
+      .as_deref(),
+    Some("haiku"),
+    "its roads are laid on the agent with the subagent model they name"
+  );
   assert_eq!(
     role_agents::named(scratch.db(), "making-u7").await.unwrap().unwrap().prompt.as_deref(),
     Some("Changed words."),
@@ -137,6 +149,17 @@ async fn the_platform_declares_and_a_fixed_declaration_s_change_is_laid_on_the_a
     "/role-agents/making-u7",
     Some("7"),
     Some(json!({ "prompt": "My own words." })),
+  )
+  .await;
+
+  assert_eq!((status, refused["code"].as_str()), (403, Some("declared-fixed")), "{refused}");
+
+  let (status, refused) = call(
+    port,
+    reqwest::Method::PATCH,
+    "/role-agents/making-u7",
+    Some("7"),
+    Some(json!({ "subagentModel": "haiku" })),
   )
   .await;
 

@@ -19,6 +19,7 @@ pub struct ClaudeCode {
   pub workplace_copy: WorkplaceCopy,
   pub usage: Usage,
   pub advisor: Advisor,
+  pub subagent: Subagent,
 }
 
 /// How every account's own windows are read on a clock (docs/usage-windows.md, 「The Claude account
@@ -160,6 +161,21 @@ pub struct Catalogue {
   pub dir: String,
   /// The ending of every file of the surface agency runs on.
   pub suffix: String,
+}
+
+/// The model a road may name for its subagents (docs/provider-order.md, 「The subagent model」).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Subagent {
+  /// The family words a road may name it by beside a model of the catalogue.
+  pub aliases: Vec<String>,
+}
+
+impl Subagent {
+  /// Whether the word is one of the family words rather than a model.
+  pub fn is_alias(&self, word: &str) -> bool {
+    self.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(word))
+  }
 }
 
 /// The advisor a road may name, and the pairings the program attaches (docs/provider-order.md, 「The

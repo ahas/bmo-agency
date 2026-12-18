@@ -238,6 +238,7 @@ async fn a_run_of_a_role_that_follows_its_supervisor_waits_on_that_road_and_neve
         thinking_budget: None,
         answer_tokens: None,
         advisor: None,
+        subagent_model: None,
       }),
       agent: None,
     },
@@ -933,6 +934,7 @@ async fn a_role_of_both_kinds_of_agent_seats_a_supervisors_run_in_one_order() {
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
   };
 
   assert_eq!(seat(&ask("pinned", None, Some(pinned)).await), None);
@@ -1774,6 +1776,7 @@ async fn a_request_on_a_model_a_seat_holds_only_as_a_fallback_is_let_in_on_that_
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
   });
 
   let held = enqueue(&ground, &ask, "job", async |_, _| Ok(())).await.unwrap();

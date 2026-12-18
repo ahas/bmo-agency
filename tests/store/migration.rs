@@ -15,7 +15,7 @@ use store::migration::{
   JOB_WORD_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS, OWN_TABLES, OWNER_RELATIONS,
   OWNERSHIP, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES,
   QUEUE_TAKE, REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
-  ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBJECT_SETTINGS,
+  ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS,
   SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
   SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
   TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
@@ -94,6 +94,7 @@ const JOB_REVIEW_NODES_SQL: &str = include_str!("../../crates/store/src/migratio
 const PIPELINES_SQL: &str = include_str!("../../crates/store/src/migration/pipelines.sql");
 const AGENT_PROJECT_USE_SQL: &str = include_str!("../../crates/store/src/migration/agent_project_use.sql");
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
+const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
 const DECLARATION_DECLARED_BY_SQL: &str =
   include_str!("../../crates/store/src/migration/declaration_declared_by.sql");
 const REVIEW_WAIT_CLOCK_SQL: &str = include_str!("../../crates/store/src/migration/review_wait_clock.sql");
@@ -384,6 +385,7 @@ fn every_run() -> Vec<String> {
       PIPELINES.to_owned(),
       AGENT_PROJECT_USE.to_owned(),
       TURN_GONE.to_owned(),
+      SUBAGENT_MODEL.to_owned(),
     ])
     .collect()
 }
@@ -485,6 +487,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(PIPELINES_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_PROJECT_USE_SQL).await.unwrap();
   laid.db().execute_unprepared(TURN_GONE_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUBAGENT_MODEL_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

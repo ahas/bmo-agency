@@ -167,6 +167,7 @@ impl Supervisor {
           .ok()
           .flatten()
           .filter(|advisor| !advisor.is_empty()),
+        subagent_model: None,
       });
 
     Ok(Self {

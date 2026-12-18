@@ -144,6 +144,7 @@ fn road(provider: &str, account: &str) -> agency_server::order::Entry {
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
   }
 }
 

@@ -7,6 +7,7 @@ use agency_server::role_agents;
 use serde_json::{Value, json};
 
 use crate::support::access;
+use crate::support::grounds;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -37,6 +38,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   let data = home.path().join("data");
 
   std::fs::create_dir_all(&data).unwrap();
+  grounds::deepseek_road(home.path());
 
   let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
   let port = server.port;
@@ -345,6 +347,69 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   .await;
   assert_eq!(moved["advisor"], Value::Null, "{moved}");
 
+  // A road of Claude Code names the model its subagents run on, kept while the road stays with its provider; a
+  // gateway provider's road is refused one, and a road moved to another provider drops it
+  // (docs/provider-order.md, 「The subagent model」).
+  let (status, delegating) = ask(
+    reqwest::Method::PATCH,
+    port,
+    "/role-agents/reviewer-01",
+    Some(json!({ "subagentModel": "haiku" })),
+  )
+  .await;
+  assert_eq!((status, &delegating["subagentModel"]), (200, &json!("haiku")), "{delegating}");
+
+  let (_, remodelled) = ask(
+    reqwest::Method::PATCH,
+    port,
+    "/role-agents/reviewer-01",
+    Some(json!({ "model": "claude-sonnet-4-6" })),
+  )
+  .await;
+  assert_eq!(
+    (&remodelled["subagentModel"], &remodelled["roads"][0]["subagentModel"]),
+    (&json!("haiku"), &json!("haiku")),
+    "{remodelled}"
+  );
+
+  let (status, gateway) = ask(
+    reqwest::Method::PATCH,
+    port,
+    "/role-agents/reviewer-01",
+    Some(json!({ "provider": "deepseek", "model": "deepseek-flash", "effort": null, "subagentModel": "haiku" })),
+  )
+  .await;
+  assert_eq!(status, 422, "{gateway}");
+  assert!(gateway.to_string().contains("subagentModel: "), "{gateway}");
+
+  let (status, gateway) = ask(
+    reqwest::Method::POST,
+    port,
+    "/role-agents/reviewer-01/roads",
+    Some(json!({ "provider": "deepseek", "model": "deepseek-flash", "subagentModel": "haiku" })),
+  )
+  .await;
+  assert_eq!(status, 422, "{gateway}");
+  assert!(gateway.to_string().contains("subagentModel: "), "{gateway}");
+
+  let (status, left) = ask(
+    reqwest::Method::PATCH,
+    port,
+    "/role-agents/reviewer-01",
+    Some(json!({ "provider": "deepseek", "model": "deepseek-flash", "effort": null })),
+  )
+  .await;
+  assert_eq!((status, &left["subagentModel"]), (200, &Value::Null), "{left}");
+
+  let (status, back) = ask(
+    reqwest::Method::PATCH,
+    port,
+    "/role-agents/reviewer-01",
+    Some(json!({ "provider": "claude-code", "model": "claude-opus-4-6", "effort": "high" })),
+  )
+  .await;
+  assert_eq!(status, 200, "{back}");
+
   let (_, providers) = ask(reqwest::Method::GET, port, "/providers", None).await;
   let claude = providers["items"]
     .as_array()
@@ -355,6 +420,10 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
   assert_eq!(
     (&claude["takesAdvisor"], &claude["advisorWords"]),
     (&json!(true), &json!(["fable", "opus", "sonnet"]))
+  );
+  assert_eq!(
+    (&claude["takesSubagentModel"], &claude["subagentModelWords"]),
+    (&json!(true), &json!(["haiku", "opus", "sonnet"]))
   );
 
   let (status, second) = ask(
@@ -425,6 +494,7 @@ async fn a_role_is_added_changed_and_removed_on_the_control_port() {
     (json!({ "role": "reviewer", "skills": ["no-such-skill"] }), 422),
     (json!({ "role": "reviewer", "sessions": "sometimes" }), 422),
     (json!({ "role": "reviewer", "advisor": "opus" }), 422),
+    (json!({ "role": "reviewer", "subagentModel": "haiku" }), 422),
     (
       json!({ "role": "reviewer", "provider": "claude-code", "model": "claude-opus-5-5", "advisor": "claude-sonnet-5-5" }),
       422,
@@ -935,6 +1005,7 @@ async fn a_seat_is_copied_into_a_place_once_by_whoever_may_change_it() {
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
   }];
   source.prompt = Some("Its own words.".to_owned());
   source.bundles = Some(vec!["a-bundle".to_owned()]);

@@ -706,6 +706,7 @@ async fn write(
       thinking_budget: None,
       answer_tokens: None,
       advisor: None,
+      subagent_model: None,
     });
   }
 

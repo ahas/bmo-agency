@@ -34,6 +34,7 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
     enabled,
     keeps_cache,
     place: Some("todo".to_owned()),

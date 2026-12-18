@@ -381,6 +381,35 @@ impl Provider for ClaudeCode {
     &CLAUDE_CODE.advisor.aliases
   }
 
+  // Its program reads the subagents' model from `CLAUDE_CODE_SUBAGENT_MODEL` (docs/provider-order.md, 「The
+  // subagent model」).
+  fn takes_subagent_model(&self) -> bool {
+    true
+  }
+
+  fn subagent_model_words(&self) -> &'static [String] {
+    &CLAUDE_CODE.subagent.aliases
+  }
+
+  // A family word or a model of the catalogue; a model is refused only where the catalogue reads.
+  fn subagent_model_refusal<'a>(
+    &'a self,
+    _machine: &'a Machine,
+    config_dir: Option<&'a Path>,
+    model: &'a str,
+  ) -> Judged<'a> {
+    Box::pin(async move {
+      if CLAUDE_CODE.subagent.is_alias(model) {
+        return None;
+      }
+
+      let read = config_dir.and_then(|dir| catalogue(dir).ok())?;
+
+      (!read.models.iter().any(|one| one.id == model))
+        .then(|| format!("Claude Code holds no model {model} to run subagents on."))
+    })
+  }
+
   // A family word or a model of the catalogue, paired with the road's model as the declaration states the
   // program's pairings (docs/provider-order.md, 「The advisor」). A family word the catalogue cannot be read for
   // stands as a model the declaration's pairing judges by its own name; a model the catalogue does not name is

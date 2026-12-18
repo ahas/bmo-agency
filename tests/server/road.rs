@@ -41,6 +41,7 @@ fn entry(provider: &str, model: &str) -> Entry {
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
   }
 }
 
@@ -1366,7 +1367,13 @@ fn a_road_that_moved_only_its_advisor_has_not_moved() {
     ..held.clone()
   };
 
+  let delegating = Entry {
+    subagent_model: Some("haiku".to_owned()),
+    ..held.clone()
+  };
+
   assert!(!advised.moved_from(&held));
+  assert!(!delegating.moved_from(&held), "nor has one that moved only its subagent model");
   assert!(harder.moved_from(&held));
   assert_eq!(advised.advisor_taken().as_deref(), Some("opus"));
   assert_eq!(

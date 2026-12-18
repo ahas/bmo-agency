@@ -34,6 +34,8 @@ async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
     "ownersEngine": declared.owners_engine,
     "takesAdvisor": provider.takes_advisor(),
     "advisorWords": provider.advisor_words(),
+    "takesSubagentModel": provider.takes_subagent_model(),
+    "subagentModelWords": provider.subagent_model_words(),
     "lines": policy::run_lines::RUN_LINES.names(),
     "quota": quota,
     "reason": missing.as_ref().map(|missing| missing.text.clone()),

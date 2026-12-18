@@ -327,6 +327,7 @@ pub async fn named_road<C: ConnectionTrait>(
     thinking_budget: own.and_then(|entry| entry.thinking_budget),
     answer_tokens: own.and_then(|entry| entry.answer_tokens),
     advisor: own.and_then(|entry| entry.advisor.clone()),
+    subagent_model: own.and_then(|entry| entry.subagent_model.clone()),
   })
 }
 
@@ -608,6 +609,10 @@ pub async fn judged_road(
       .and_then(|entry| entry.thinking_budget),
     answer_tokens: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.answer_tokens),
     advisor: role.order.entry_of(&held.provider, &held.model).and_then(|entry| entry.advisor.clone()),
+    subagent_model: role
+      .order
+      .entry_of(&held.provider, &held.model)
+      .and_then(|entry| entry.subagent_model.clone()),
   });
 
   // A person's request walks the logins their supply reaches, their organisation's where their own carry none.

@@ -101,7 +101,7 @@ seeds. The other crates and the server reach the store only through it.
     provider states none (`docs/usage-windows.md`, 「Balances」);
   - the roles' agents: `role_agents`, one row a seat of a role — its name (its key), its label or none, its role, the account whose seat it
     is or none, its roads in order (`roads`, a JSON list, each a provider, the account where the provider holds
-    logins, a model, and the effort, thinking, answer ceiling and advisor there; empty where it holds none),
+    logins, a model, and the effort, thinking, answer ceiling, advisor and subagent model there; empty where it holds none),
     whether it is switched on, the one queue it takes work of its own from (`place`, null for a seat of no place,
     which takes only the runs that name it) and whether it rests (`rest`, docs/role-agents.md, 「A seat at rest」),
     whether it is used in projects (`project_use`, docs/role-agents.md, 「A seat copied into a place」), whether it is a

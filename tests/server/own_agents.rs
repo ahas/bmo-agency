@@ -60,6 +60,7 @@ fn template(role: &str) -> RoleAgent {
     thinking_budget: None,
     answer_tokens: None,
     advisor: None,
+    subagent_model: None,
     enabled: true,
     keeps_cache: false,
     place: Some("todo".to_owned()),
