@@ -1290,13 +1290,8 @@ async fn a_role_s_run_placed_for_an_account_reads_that_account_s_call_key() {
 
   assert_eq!(helper(&unplaced), format!("cat '{}'", gateway_key.display()), "a run of no account");
 
-  agency_server::apart_places::mark(
-    &ground,
-    "apart-run-1",
-    &SessionId("reader@run:1".into()),
-    Some("7"),
-  )
-  .unwrap();
+  agency_server::apart_places::mark(&ground, "apart-run-1", &SessionId("reader@run:1".into()), Some("7"))
+    .unwrap();
 
   let (placed, _) = stood_on_deepseek(&ground, &reader).await;
   let call_key = agency_server::call_keys::path(&ground.roots.data, 7);

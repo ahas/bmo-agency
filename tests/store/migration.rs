@@ -1042,7 +1042,7 @@ async fn the_retired_transliterator_role_is_taken_out_whole_and_a_role_beside_it
   let scratch = Scratch::new().await;
   let db = scratch.db();
 
-  for role in ["transliterator", "reader"] {
+  for (place, role) in ["transliterator", "reader"].into_iter().enumerate() {
     db.execute_unprepared(&format!(
       r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
            "line", "provider_order", "fold_ratio")
@@ -1059,7 +1059,7 @@ async fn the_retired_transliterator_role_is_taken_out_whole_and_a_role_beside_it
              'foreground');
          INSERT INTO "role_slot_reservations" ("token", "reservation_key", "owner", "source", "role", "provider",
            "model", "effort", "wanted", "state", "created_at", "rowid")
-           VALUES ('{role}-r', '{role}-rk', 'o', 'voice', '{role}', '', '', '', 1, 'held', 0, 0);
+           VALUES ('{role}-r', '{role}-rk', 'o', 'voice', '{role}', '', '', '', 1, 'held', 0, {place});
          INSERT INTO "role_sessions" ("role", "path", "provider", "model", "command_key", "session", "opened_at")
            VALUES ('{role}', '/p', 'claude-code', 'opus', 'key', 's', 0)"#
     ))

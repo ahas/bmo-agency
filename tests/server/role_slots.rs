@@ -1373,10 +1373,7 @@ async fn an_agent_following_its_asker_takes_the_askers_road_and_falls_back_to_it
   );
 
   scratch
-    .run(
-      r#"UPDATE "role_agents" SET "follows_asker" = 0 WHERE "role" = 'own-road'"#,
-      vec![],
-    )
+    .run(r#"UPDATE "role_agents" SET "follows_asker" = 0 WHERE "role" = 'own-road'"#, vec![])
     .await;
 
   assert_eq!(road_of("own", Some("chat")).await, own, "an agent's own setting stands over its role's");
