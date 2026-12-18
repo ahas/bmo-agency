@@ -315,8 +315,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   the role whose program is that provider's carries the text after the role's prompt (or the agent's own
   prompt where it lays one over the role's), on every line that composes the role's prompt into the run's
   system prompt; a run on any other provider carries none of it. It is how one provider's way of working is
-  told to the runs on that provider alone: the coder's Claude Code runs are told how the program's own
-  subagents are used, which a run on another provider has no use for.
+  told to the runs on that provider alone: the coder's Claude Code runs are told when and how the program's
+  own subagents are used and when they are not, which a run on another provider has no use for.
 - **Kept by the role and the provider,** the `role_provider_prompts` table (`docs/store.md`), each read at the
   run's start, so a change holds from the next run; set and taken away through `PATCH /roles/{roleName}`'s
   `providerPrompts`, a provider of this build each, and taken away with the role.
@@ -332,7 +332,7 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
 - **A run's program may open subagents of its own,** a provider's own facility such as Claude Code's agent
   tool: they stand inside the run, on its road, and are no role's runs. Agency hands no subagent definition,
   takes no slot for one and holds no record of one beyond what the run's own log says; whether and how a run
-  opens them is the run's own judgement about reaching its work's goal.
+  opens them is the run's own judgement about reaching its work's goal, within what the role's prompt sets.
 
 ## A role's sessions
 
