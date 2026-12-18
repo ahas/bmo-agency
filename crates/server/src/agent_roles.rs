@@ -123,7 +123,7 @@ impl AgentRole {
 
     for group in [[free, busy].concat(), resting] {
       let lists: Vec<(&RoleAgent, Vec<Entry>)> =
-        group.into_iter().map(|agent| (agent, agent.roads())).collect();
+        group.into_iter().map(|agent| (agent, agent.walk())).collect();
       let deepest = lists.iter().map(|(_, roads)| roads.len()).max().unwrap_or(0);
 
       for (agent, entry) in (0..deepest)

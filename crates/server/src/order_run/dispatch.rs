@@ -586,6 +586,9 @@ pub async fn road_of(
 pub struct Refused {
   pub why: String,
   pub clear: bool,
+  /// Whether the road itself is spent, as a refused access, a limit or its provider's own refusal is, where a clear
+  /// reason that is only a cap on runs at once is not: an agent's road in use moves on for the first alone.
+  pub spent: bool,
 }
 
 /// The road judgement of a request's road, with whether a refusal is a clear one.
@@ -656,6 +659,7 @@ async fn judged_entry(
     None => Err(Refused {
       why: resolution.sentence(),
       clear: resolution.clear(),
+      spent: resolution.clear(),
     }),
   })
 }
@@ -673,6 +677,9 @@ pub struct Seat {
   /// Why the agent's own road gave way to one of its fallback roads, where it did: which fallback, and the
   /// sentence the road before it answered (docs/role-agents.md, 「An agent's fallback roads」).
   pub fell_back: Option<String>,
+  /// Where the agent's road in use is spent and the request goes out on another road of its list: the road its row
+  /// marked when this was read, and the road to move it to (docs/role-agents.md, 「An agent's roads」).
+  pub moved: Option<(Option<crate::road::Road>, Entry)>,
 }
 
 /// The agents a request may be let in on (docs/role-agents.md, 「Which agent a run takes」), in the order it
@@ -762,7 +769,7 @@ async fn seats_on(
       let asker_road = asker.as_ref().map(|asker| format!("{}/{}", asker.provider, asker.model));
       // The agent's own road stands even where it is the asker's: its judgement is the asker's, read once, so a
       // refusal of no clear reason there gives way to no fallback.
-      let roads: Vec<Entry> = agent.roads();
+      let roads: Vec<Entry> = agent.walk();
 
       if asker.is_none() && roads.is_empty() {
         continue;
@@ -774,6 +781,8 @@ async fn seats_on(
       let mut taken: Option<Entry> = None;
       let mut asker_refused: Option<String> = None;
       let mut fell_back: Option<String> = None;
+      let mut moved: Option<(Option<crate::road::Road>, Entry)> = None;
+      let mut in_use_spent = false;
 
       if let Some(asker) = &asker {
         match answers_now(ground, role, asker, carrying, &mut judged).await? {
@@ -804,6 +813,10 @@ async fn seats_on(
                   road.model,
                   one_line(why)
                 ));
+
+                if in_use_spent {
+                  moved = Some((agent.road_in_use.clone(), road.clone()));
+                }
               }
 
               taken = Some(road.clone());
@@ -811,6 +824,10 @@ async fn seats_on(
             }
             Err(refused) => {
               let clear = refused.clear;
+
+              if at == 0 {
+                in_use_spent = refused.spent;
+              }
 
               before = Some((format!("{}/{}", road.provider, road.model), refused.why.clone()));
               refusals.push(refused.why);
@@ -838,6 +855,7 @@ async fn seats_on(
         road: taken.ok_or_else(|| refusals.join("; on its own road, ")),
         passed_over,
         fell_back,
+        moved,
       });
     }
 
@@ -867,7 +885,7 @@ async fn seats_on(
 
   for agent in taken {
     let own: Vec<Entry> = agent
-      .roads()
+      .walk()
       .into_iter()
       .filter(|road| road.provider == held.provider && road.model == held.model)
       .map(|road| Entry {
@@ -892,6 +910,7 @@ async fn seats_on(
         road,
         passed_over: None,
         fell_back: None,
+        moved: None,
       });
       continue;
     }
@@ -935,6 +954,7 @@ async fn seats_on(
       road: chosen.ok_or_else(|| refusals.join("; on its own road, ")),
       passed_over: None,
       fell_back,
+      moved: None,
     });
   }
 
@@ -950,7 +970,7 @@ pub async fn seat_answers(ground: &Ground, role: &AgentRole) -> Result<Result<En
   let mut refused: Vec<String> = vec![];
 
   for agent in role.agents.iter().filter(|agent| agent.enabled) {
-    let roads = agent.roads();
+    let roads = agent.walk();
 
     if roads.is_empty() {
       continue;
@@ -966,7 +986,7 @@ pub async fn seat_answers(ground: &Ground, role: &AgentRole) -> Result<Result<En
           fallback.get_or_insert_with(|| road.clone());
           break;
         }
-        Err(Refused { why, clear }) => {
+        Err(Refused { why, clear, .. }) => {
           refusals.push(why);
 
           if !clear {
@@ -998,7 +1018,7 @@ async fn answers_in_list(
     && at + 1 < roads.len()
     && let Some(why) = clear_block(ground, &roads[at]).await
   {
-    return Ok(Err(Refused { why, clear: true }));
+    return Ok(Err(Refused { why, clear: true, spent: true }));
   }
 
   Ok(answered)
@@ -1049,7 +1069,7 @@ async fn answers_now(
   let answers = match judged_entry(ground, Some(road), role, &role.order, user).await? {
     Ok(_) => most_runs_met(&ground.db, road)
       .await?
-      .map_or(Ok(()), |why| Err(Refused { why, clear: true })),
+      .map_or(Ok(()), |why| Err(Refused { why, clear: true, spent: false })),
     Err(refused) => Err(refused),
   };
 
@@ -1145,6 +1165,10 @@ pub async fn acquire(ground: &Ground, held: &Request) -> Result<Option<Request>,
     .iter()
     .filter_map(|seat| seat.fell_back.clone().map(|why| (seat.agent.clone(), why)))
     .collect();
+  let moved: Vec<(String, Option<crate::road::Road>, Entry)> = seats
+    .iter()
+    .filter_map(|seat| seat.moved.clone().map(|(from, to)| (seat.agent.clone(), from, to)))
+    .collect();
   let written = ground.db.begin().await.map_err(faulted)?;
   let (admitted, changed) = admission(&written, &held.token, &role, seats, crate::now_ms()).await?;
 
@@ -1167,6 +1191,17 @@ pub async fn acquire(ground: &Ground, held: &Request) -> Result<Option<Request>,
     // A request let in on one of its agent's fallback roads says so, with the reason the road before it gave.
     if let Some((agent, why)) = fell_back.iter().find(|(agent, _)| request.seat.as_deref() == Some(agent)) {
       eprintln!("{} slot {}: let in on {agent} {why}", request.role, request.token);
+    }
+
+    // The road in use of the agent a request is let in on moves to the road it went out on only where the one it
+    // was read from is spent, and only from that road, so requests let in together never move it back.
+    if let Some((agent, from, to)) = moved.iter().find(|(agent, ..)| request.seat.as_deref() == Some(agent)) {
+      if crate::role_agents::road_moved(&ground.db, agent, from.as_ref(), to).await.map_err(faulted)? {
+        eprintln!(
+          "{} slot {}: {agent}'s road in use moved to {}/{}",
+          request.role, request.token, to.provider, to.model
+        );
+      }
     }
   }
 

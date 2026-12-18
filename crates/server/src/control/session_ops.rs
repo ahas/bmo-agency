@@ -164,7 +164,7 @@ pub fn work_asked(body: &Value) -> Result<WorkAsk, Refused> {
 // of the asking supervisor's where the agent holds no road there and a supervisor asked its slot.
 async fn walked_for(db: &sea_orm::DatabaseConnection, agent: &str, apart: &Apart) -> Vec<String> {
   if let Ok(Some(held)) = crate::role_agents::named(db, agent).await {
-    let walked = crate::order::walked_on(&held.roads(), &apart.provider, &apart.model);
+    let walked = crate::order::walked_on(&held.walk(), &apart.provider, &apart.model);
 
     if !walked.is_empty() {
       return walked;

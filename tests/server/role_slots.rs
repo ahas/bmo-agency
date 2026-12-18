@@ -1451,6 +1451,9 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
 
   // A block an outage left is no clear reason: the run stays on its own road and waits there as it always does.
   provider_balance(&ground, "openrouter", 5.0).await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "road_in_use" = NULL WHERE "role" = 'transliterator'"#, vec![])
+    .await;
   agency_server::queue::routes::block_route(
     &ground.db,
     "openrouter::paid",
@@ -1473,6 +1476,80 @@ async fn an_agent_s_fallback_road_stands_in_only_for_a_clear_reason() {
   .await
   .unwrap();
   assert_eq!(road_of("access").await.0, fallback, "an access block gives way to its fallback");
+}
+
+// An agent's road in use moves on only where it is spent: the next run goes out on the road it moved to though the
+// first opens again, and it comes round to the first where that one is spent in turn (docs/role-agents.md, 「An
+// agent's roads」).
+#[tokio::test]
+async fn an_agent_s_road_in_use_moves_on_only_when_it_is_spent() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  openrouter_road(home.path(), &[("paid", "vendor/a-model", None)]);
+  deepseek_balance(&ground, 5.0).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'openrouter', "model" = 'paid', "effort" = 'low', "enabled" = 1,
+           "follows_asker" = 0, "road_in_use" = NULL,
+           "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash","effort":"high"}]'
+         WHERE "role" = 'transliterator'"#,
+      vec![],
+    )
+    .await;
+
+  let run = async |key: &str| {
+    let asked = Asked {
+      request_key: format!("in-use:{key}"),
+      owner: format!("in-use:{key}"),
+      wanted: Wanted {
+        role: "transliterator",
+        path: None,
+        fixed: None,
+        agent: None,
+      },
+      ..Asked::default()
+    };
+    let held = enqueue(&ground, &asked, "voice", async |_, _| Ok(())).await.unwrap();
+
+    assert!(admitted(&ground, &held).await, "{key}: let in");
+
+    let running = dispatch::request(&ground.db, &held.token).await.unwrap().unwrap();
+
+    assert!(finish(&ground.db, &ground.events, &held.token, "done", false).await.unwrap());
+
+    let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+    let in_use = role.agents.iter().find_map(|agent| agent.road().map(|road| (road.provider, road.model)));
+
+    ((running.provider, running.model), in_use)
+  };
+  let own = ("openrouter".to_owned(), "paid".to_owned());
+  let fallback = ("deepseek".to_owned(), "deepseek-flash".to_owned());
+
+  provider_balance(&ground, "openrouter", 5.0).await;
+  assert_eq!(run("first").await, (own.clone(), Some(own.clone())), "its first road answers and stays in use");
+
+  provider_balance(&ground, "openrouter", 0.0).await;
+  assert_eq!(
+    run("spent").await,
+    (fallback.clone(), Some(fallback.clone())),
+    "a spent road moves the road in use to the next"
+  );
+
+  provider_balance(&ground, "openrouter", 5.0).await;
+  assert_eq!(
+    run("reopened").await,
+    (fallback.clone(), Some(fallback.clone())),
+    "the first road opening again does not take the road in use back"
+  );
+
+  deepseek_balance(&ground, 0.0).await;
+  assert_eq!(
+    run("round").await,
+    (own.clone(), Some(own.clone())),
+    "the road in use spent in turn comes round to the first"
+  );
 }
 
 // A registration's most runs at once hold back the next run on it at admission, a clear reason it waits out in
@@ -1530,6 +1607,78 @@ async fn a_run_past_its_registrations_most_runs_waits_in_its_line_and_goes_once_
 
   assert!(finish(&ground.db, &ground.events, &first.token, "done", false).await.unwrap());
   assert!(admitted(&ground, &second).await, "a run ended lets the next in");
+}
+
+// A road held back only by its registration's most runs at once is not spent: the run goes out on the agent's next
+// road and its road in use stays (docs/role-agents.md, 「An agent's roads」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_s_road_in_use_stays_where_only_its_most_runs_hold_it_back() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let data = home.path().join("data");
+  let save = serde_json::json!({
+    "action": "save", "name": "a-registration", "model": "m", "contextTokens": 32_768, "answerTokens": 4_096,
+    "mostRuns": 1,
+  });
+  let address = serde_json::json!({
+    "action": "set-address", "name": "a-registration", "node": "alpha",
+    "url": "http://[::1]:9/v1/chat/completions", "key": null,
+  });
+
+  agency_server::control::registry::change(scratch.db(), &data, &save).await.unwrap().unwrap();
+  agency_server::control::registry::change(scratch.db(), &data, &address).await.unwrap().unwrap();
+  deepseek_balance(&ground, 5.0).await;
+  scratch
+    .run(
+      r#"UPDATE "roles" SET "provider_order" = '[{"provider":"registered","model":"a-registration"}]',
+           "max_concurrent" = 2, "active_provider" = NULL, "active_model" = NULL WHERE "name" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  crate::support::rows::reseated(scratch.db()).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'registered', "model" = 'a-registration', "enabled" = 1,
+           "follows_asker" = 0, "road_in_use" = NULL,
+           "fallbacks" = '[{"provider":"deepseek","model":"deepseek-flash","effort":"high"}]'
+         WHERE "role" = 'transliterator'"#,
+      vec![],
+    )
+    .await;
+
+  let first = ask(&ground, "worker", "first").await;
+
+  assert!(admitted(&ground, &first).await, "the first is let in under the most");
+
+  let mut taken = vec![];
+
+  for key in ["second"] {
+    let asked = Asked {
+      request_key: format!("most:{key}"),
+      owner: format!("most:{key}"),
+      wanted: Wanted {
+        role: "transliterator",
+        path: None,
+        fixed: None,
+        agent: None,
+      },
+      ..Asked::default()
+    };
+    let held = enqueue(&ground, &asked, "voice", async |_, _| Ok(())).await.unwrap();
+
+    assert!(admitted(&ground, &held).await, "{key}: let in");
+    taken.push(dispatch::request(&ground.db, &held.token).await.unwrap().unwrap().provider);
+  }
+
+  assert_eq!(taken, ["deepseek"], "the run goes to the next road while the registration is at its most");
+
+  let role = agency_server::agent_roles::named(&ground.db, "transliterator").await.unwrap().unwrap();
+
+  assert!(
+    role.agents.iter().all(|agent| agent.road_in_use.is_none()),
+    "a road held back only by its most runs moves nothing"
+  );
 }
 
 // A registration's most runs at once count sends on the model: a job whose send waits on a shell command, its
