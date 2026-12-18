@@ -599,7 +599,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   stage's send goes out again on the stage's new seat, the seat of the old one given back as any stage's is. Its
   session is a new one, opened on the words the send went out with — the handoff last saved among them; where the send had continued the stage's session, those words follow the job's prompt and the stage's record, as a send
   does whose session cannot be resumed. It runs in the same checkouts on the same job branch, so the work already
-  committed is there and the investigation is not done again.
+  committed is there and the investigation is not done again. The handing back starts only once the move's request to
+  cancel the run has been answered, so a cancel mark written late never cuts the run the new seat starts.
 - **A stop outranks a move,** the job then ending stopped as it does. A stage not yet under way, or a job no send
   carries, is moved by the seat alone, and its send is asked on the new seat when it goes out.
 - **A seat a stage was moved to is promised to that job.** A live job whose current stage's seat names an agent
