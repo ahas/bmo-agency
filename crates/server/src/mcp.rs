@@ -111,6 +111,26 @@ where
   F: Fn(AgencyClient, I) -> Fut + Send + Sync + 'static,
   Fut: Future<Output = Answer<Value>> + Send + 'static,
 {
+  checked_tool::<I, O, _, _>(name, description, route, move |client, input| {
+    let answer = call(client, input);
+
+    async move { answer.await.map_err(ToolFailure::Client) }
+  })
+}
+
+/// A tool whose call may refuse its own arguments before it reaches the route.
+fn checked_tool<I, O, F, Fut>(
+  name: &'static str,
+  description: &'static str,
+  route: &'static str,
+  call: F,
+) -> AgencyTool
+where
+  I: DeserializeOwned + JsonSchema,
+  O: JsonSchema,
+  F: Fn(AgencyClient, I) -> Fut + Send + Sync + 'static,
+  Fut: Future<Output = Result<Value, ToolFailure>> + Send + 'static,
+{
   AgencyTool {
     name,
     description,
@@ -125,24 +145,67 @@ where
           return Box::pin(std::future::ready(Err(ToolFailure::Arguments(why))));
         }
       };
-      let answer = call(client, input);
-      Box::pin(async move { answer.await.map_err(ToolFailure::Client) })
+      Box::pin(call(client, input))
     }),
   }
 }
 
-/// The room and the messages the calling program's run answers, read off the run standing in its place now
-/// (`door::place_run::run_environment`): none where the program stands in no place, or its run is a person's.
+/// The room the calling program's run answers and the numbers of the messages it holds, read off the run
+/// standing in its place now (`door::place_run::run_environment`): the messages it started on, then those pushed
+/// into it since (`door::place_run::pushed_messages`). None where the program stands in no place, or its run is a
+/// person's.
 fn answered_messages() -> (Option<i64>, Vec<i64>) {
   let own = std::env::vars().collect::<std::collections::BTreeMap<String, String>>();
   let env = crate::door::place_run::run_environment(&own);
   let room = env.get("BMO_RUN_CHAT").and_then(|room| room.trim().parse().ok());
-  let messages = env
+  let mut messages: Vec<i64> = env
     .get("BMO_RUN_MESSAGES")
     .map(|messages| messages.split(',').filter_map(|number| number.trim().parse().ok()).collect())
     .unwrap_or_default();
+  let place = own.get("BMO_AGENT_PLACE").filter(|place| !place.is_empty());
+
+  if let (Some(place), Some(run)) = (place, env.get("BMO_RUN_NAME")) {
+    for message in crate::door::place_run::pushed_messages(std::path::Path::new(place), run) {
+      if !messages.contains(&message) {
+        messages.push(message);
+      }
+    }
+  }
 
   (room, messages)
+}
+
+/// The messages a filing or a rewrite answers: those the model names, each one of the run's own, or the run's
+/// one message where it names none. A run holding several, with none named, is refused rather than guessed at.
+fn chosen_messages(held: Vec<i64>, answering: &[i64]) -> Result<Vec<i64>, ToolFailure> {
+  let numbers = || held.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+
+  if answering.is_empty() {
+    return match held.len() {
+      0 | 1 => Ok(held),
+      _ => Err(ToolFailure::Arguments(format!(
+        "Your run holds the messages {}. Name the ones this call answers in `answering`.",
+        numbers()
+      ))),
+    };
+  }
+
+  if let Some(unknown) = answering.iter().find(|number| !held.contains(number)) {
+    return Err(ToolFailure::Arguments(format!(
+      "The message {unknown} is not one your run holds. Its messages are {}.",
+      if held.is_empty() { "none".to_owned() } else { numbers() }
+    )));
+  }
+
+  let mut chosen = Vec::new();
+
+  for number in answering {
+    if !chosen.contains(number) {
+      chosen.push(*number);
+    }
+  }
+
+  Ok(chosen)
 }
 
 /// The tools the server lists, and the document states under `x-tools`: `file_item`, `rewrite_item`, `stop_job`,
@@ -157,52 +220,68 @@ pub fn tools(agent: Option<&str>) -> Vec<AgencyTool> {
     let reviewer = agent.clone();
     let rewriter = agent.clone();
 
-    tools.push(tool::<FileItem, ItemFiled, _, _>(
+    tools.push(checked_tool::<FileItem, ItemFiled, _, _>(
       "file_item",
       FILE_ITEM,
       "POST /item-filings",
       move |client, item: FileItem| {
-        let (room, messages) = answered_messages();
-        let ask = ItemFilingAsk {
-          agent_name: agent.clone(),
-          room,
-          messages,
-          title: item.title,
-          goal: item.goal,
-          background: item.background,
-          found: item.found,
-          conversation: item.conversation,
-          brief: item.brief,
-          queue_name: item.queue_name,
-          repository: item.repository,
-          priority: item.priority,
-          assignee_name: item.assignee_name,
-          requester_name: item.requester_name,
-          labels: item.labels,
-        };
+        let (room, held) = answered_messages();
+        let messages = chosen_messages(held, &item.answering);
+        let agent_name = agent.clone();
 
-        async move { client.relayed(Method::POST, &["item-filings"], Some(&ask)).await }
+        async move {
+          let ask = ItemFilingAsk {
+            agent_name,
+            room,
+            messages: messages?,
+            title: item.title,
+            goal: item.goal,
+            background: item.background,
+            found: item.found,
+            conversation: item.conversation,
+            brief: item.brief,
+            queue_name: item.queue_name,
+            repository: item.repository,
+            priority: item.priority,
+            assignee_name: item.assignee_name,
+            requester_name: item.requester_name,
+            labels: item.labels,
+          };
+
+          client
+            .relayed(Method::POST, &["item-filings"], Some(&ask))
+            .await
+            .map_err(ToolFailure::Client)
+        }
       },
     ));
 
-    tools.push(tool::<ItemRewrite, ItemRewritten, _, _>(
+    tools.push(checked_tool::<ItemRewrite, ItemRewritten, _, _>(
       "rewrite_item",
       REWRITE_ITEM,
       "POST /item-rewrites",
       move |client, rewrite: ItemRewrite| {
-        let (room, messages) = answered_messages();
-        let ask = ItemRewriteAsk {
-          agent_name: rewriter.clone(),
-          room,
-          messages,
-          item_id: rewrite.item_id,
-          goal: rewrite.goal,
-          background: rewrite.background,
-          found: rewrite.found,
-          conversation: rewrite.conversation,
-        };
+        let (room, held) = answered_messages();
+        let messages = chosen_messages(held, &rewrite.answering);
+        let agent_name = rewriter.clone();
 
-        async move { client.relayed(Method::POST, &["item-rewrites"], Some(&ask)).await }
+        async move {
+          let ask = ItemRewriteAsk {
+            agent_name,
+            room,
+            messages: messages?,
+            item_id: rewrite.item_id,
+            goal: rewrite.goal,
+            background: rewrite.background,
+            found: rewrite.found,
+            conversation: rewrite.conversation,
+          };
+
+          client
+            .relayed(Method::POST, &["item-rewrites"], Some(&ask))
+            .await
+            .map_err(ToolFailure::Client)
+        }
       },
     ));
 

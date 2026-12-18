@@ -11,6 +11,8 @@ use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
+use agency_server::door;
+
 use crate::support::binary;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
@@ -113,6 +115,17 @@ async fn tool_through_the_plugin(
   name: &'static str,
   arguments: Value,
 ) -> (Value, Vec<Value>) {
+  tool_after_pushes(plugin_args, route, name, arguments, &[]).await
+}
+
+// The same call, the run in the place having had the room messages `pushed` pushed into it since it started.
+async fn tool_after_pushes(
+  plugin_args: &'static [&'static str],
+  route: &'static str,
+  name: &'static str,
+  arguments: Value,
+  pushed: &[i64],
+) -> (Value, Vec<Value>) {
   let binary = binary::path("bmo-agency");
   // A stand-in of agency's server which refuses with words of its own, every body it was asked kept.
   let asked = Arc::new(Mutex::new(Vec::<Value>::new()));
@@ -143,10 +156,14 @@ async fn tool_through_the_plugin(
   std::fs::write(
     place.join("run.json"),
     json!({ "name": "chat:-7:1", "person": false, "startedAt": 1,
-      "env": { "BMO_RUN_CHAT": "-7", "BMO_RUN_MESSAGES": "11" } })
+      "env": { "BMO_RUN_CHAT": "-7", "BMO_RUN_MESSAGES": "11", "BMO_RUN_NAME": "chat:-7:1" } })
     .to_string(),
   )
   .unwrap();
+
+  if !pushed.is_empty() {
+    door::place_run::note_pushed(&place, "chat:-7:1", pushed).unwrap();
+  }
 
   let data = root.path().to_path_buf();
   let answered = tokio::task::spawn_blocking(move || {
@@ -269,6 +286,85 @@ async fn a_file_item_call_carries_the_room_and_messages_of_the_run_standing_in_t
   assert_eq!(asked.len(), 1, "agency was asked the filing once");
   assert_eq!(asked[0]["room"], -7);
   assert_eq!(asked[0]["messages"], json!([11]));
+}
+
+// A run takes messages in after it started; each filing and each rewrite names the one it answers and carries
+// that one alone, however many the run holds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filing_and_a_rewrite_carry_only_the_messages_they_name_among_those_the_run_holds() {
+  for number in [21, 22] {
+    let (_, asked) = tool_after_pushes(
+      &[],
+      "/item-filings",
+      "file_item",
+      json!({ "title": "t", "goal": "g", "queueName": "q", "answering": [number] }),
+      &[21, 22],
+    )
+    .await;
+
+    assert_eq!(asked.len(), 1, "agency was asked the filing once");
+    assert_eq!(asked[0]["room"], -7);
+    assert_eq!(asked[0]["messages"], json!([number]));
+  }
+
+  let (_, asked) = tool_after_pushes(
+    &[],
+    "/item-rewrites",
+    "rewrite_item",
+    json!({ "itemId": 5, "answering": [22, 22] }),
+    &[21, 22],
+  )
+  .await;
+
+  assert_eq!(asked.len(), 1, "agency was asked the rewrite once");
+  assert_eq!(asked[0]["messages"], json!([22]));
+
+  // The message the run started on is one of its own as well.
+  let (_, asked) = tool_after_pushes(
+    &[],
+    "/item-filings",
+    "file_item",
+    json!({ "title": "t", "goal": "g", "queueName": "q", "answering": [11, 21] }),
+    &[21, 22],
+  )
+  .await;
+
+  assert_eq!(asked[0]["messages"], json!([11, 21]));
+}
+
+// With several messages held a call that names none is not guessed at: it is refused and no route is asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filing_or_a_rewrite_naming_no_message_is_refused_where_the_run_holds_several() {
+  for (route, name, arguments) in [
+    ("/item-filings", "file_item", json!({ "title": "t", "goal": "g", "queueName": "q" })),
+    ("/item-rewrites", "rewrite_item", json!({ "itemId": 5 })),
+  ] {
+    let (answer, asked) = tool_after_pushes(&[], route, name, arguments, &[21]).await;
+    let text = answer.to_string();
+
+    assert!(asked.is_empty(), "{name} asked the route: {asked:?}");
+    assert_eq!(answer["result"]["isError"], true, "{text}");
+    assert!(text.contains("answering") && text.contains("11, 21"), "{text}");
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filing_or_a_rewrite_naming_a_message_the_run_does_not_hold_is_refused() {
+  for (route, name, arguments) in [
+    (
+      "/item-filings",
+      "file_item",
+      json!({ "title": "t", "goal": "g", "queueName": "q", "answering": [21, 99] }),
+    ),
+    ("/item-rewrites", "rewrite_item", json!({ "itemId": 5, "answering": [99] })),
+  ] {
+    let (answer, asked) = tool_after_pushes(&[], route, name, arguments, &[21]).await;
+    let text = answer.to_string();
+
+    assert!(asked.is_empty(), "{name} asked the route: {asked:?}");
+    assert_eq!(answer["result"]["isError"], true, "{text}");
+    assert!(text.contains("99") && text.contains("11, 21"), "{text}");
+  }
 }
 
 #[tokio::test(flavor = "multi_thread")]

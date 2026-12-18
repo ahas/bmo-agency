@@ -1698,6 +1698,11 @@ pub struct FileItem {
   /// said it and when, as they were said. Name it only for words standing in no message of those.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
+  /// The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
+  /// them whenever your run holds more than one message; the item's conversation is those messages and no
+  /// other. Left out where the run holds one, which is then the one.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub answering: Vec<i64>,
   /// An item's one older text, which nothing writes any more: named here the filing is refused with the goal's
   /// name, and the document carries it nowhere.
   #[serde(
@@ -1805,6 +1810,11 @@ pub struct ItemRewrite {
   /// who said it and when, as they were said.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub conversation: Vec<ConversationPiece>,
+  /// The numbers of the messages this instruction was said in, as they stand at the head of each line you were
+  /// given. Name them whenever your run holds more than one message; only those are added to the item's
+  /// conversation. Left out where the run holds one, which is then the one.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub answering: Vec<i64>,
 }
 
 /// ItemRewritten: an item's further instruction as its one save left the item, and the judgement the orderer owes

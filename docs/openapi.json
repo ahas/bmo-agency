@@ -32151,6 +32151,14 @@
             },
             "description": "The words the item was asked in. Leave it out: agency writes the messages your run answers, each with who\nsaid it and when, as they were said. Name it only for words standing in no message of those."
           },
+          "answering": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The numbers of the messages this item answers, as they stand at the head of each line you were given. Name\nthem whenever your run holds more than one message; the item's conversation is those messages and no\nother. Left out where the run holds one, which is then the one."
+          },
           "queueName": {
             "type": "string",
             "description": "The queue it is filed in, unless the room's owning service answers a queue and scope of its own."
@@ -32235,6 +32243,14 @@
               "$ref": "#/components/schemas/ConversationPiece"
             },
             "description": "The words this instruction was said in. Leave it out: agency adds the messages your run answers, each with\nwho said it and when, as they were said."
+          },
+          "answering": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The numbers of the messages this instruction was said in, as they stand at the head of each line you were\ngiven. Name them whenever your run holds more than one message; only those are added to the item's\nconversation. Left out where the run holds one, which is then the one."
           }
         },
         "required": [
@@ -34064,7 +34080,7 @@
   "x-tools": [
     {
       "name": "file_item",
-      "description": "File an item in the job service, with the messages your run answers as the item's conversation: it opens at once as filed. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.",
+      "description": "File an item in the job service, with the messages named in `answering` as the item's conversation: it opens at once as filed. In a room whose owning service answers a queue of its own, the item goes to that queue and scope, whatever `queueName` names.",
       "input": {
         "$ref": "#/components/schemas/FileItem"
       },
@@ -34075,7 +34091,7 @@
     },
     {
       "name": "rewrite_item",
-      "description": "Put a further instruction on an item filed already: rewrite its background and goal, and add the messages your run answers to its conversation.",
+      "description": "Put a further instruction on an item filed already: rewrite its background and goal, and add the messages named in `answering` to its conversation.",
       "input": {
         "$ref": "#/components/schemas/ItemRewrite"
       },

@@ -10127,6 +10127,12 @@ export interface components {
              *     said it and when, as they were said. Name it only for words standing in no message of those.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
+            /**
+             * @description The numbers of the messages this item answers, as they stand at the head of each line you were given. Name
+             *     them whenever your run holds more than one message; the item's conversation is those messages and no
+             *     other. Left out where the run holds one, which is then the one.
+             */
+            answering?: number[];
             /** @description The queue it is filed in, unless the room's owning service answers a queue and scope of its own. */
             queueName: string;
             /**
@@ -10172,6 +10178,12 @@ export interface components {
              *     who said it and when, as they were said.
              */
             conversation?: components["schemas"]["ConversationPiece"][];
+            /**
+             * @description The numbers of the messages this instruction was said in, as they stand at the head of each line you were
+             *     given. Name them whenever your run holds more than one message; only those are added to the item's
+             *     conversation. Left out where the run holds one, which is then the one.
+             */
+            answering?: number[];
         };
         /** @description StopJob: a job to stop as the supervisor asks it, everything but the agent its plugin was started for. */
         StopJob: {

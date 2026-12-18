@@ -3042,7 +3042,8 @@ service.
 - **The room and the messages a filing or a rewrite speaks of are read off the calling program's own run record.**
   `POST /item-filings` and `POST /item-rewrites` each take, beside the `agentName`, a `room` and `messages`: the room
   whose words asked for the item and the numbers of the messages it answers, which the calling tool reads off the
-  run standing in the place its program stands in. A room's own program and the supervisor's main program each
+  run standing in the place its program stands in, from the messages the run holds, those it started on and those
+  pushed into it since, and of those only the ones the model names in `answering`. A room's own program and the supervisor's main program each
   stand in a place of their own (`docs/supervisors.md`, 「A room with a program of its own」), so what one files
   speaks of its own room, and a run that answers no room carries neither. The stops, moves and reviews and a
   `POST /jobs` with `resume` ask nothing of what the program is handling now.
@@ -3957,7 +3958,10 @@ as a failure. The jobs tool on a node answers the same way.
   item creation on every program, and no prompt names it. Its description tells the agent to name the
   repository the work is in, none for host work, and to file one change that reaches two or more repositories
   as one item, its repository the one it runs in, an umbrella where it has no home of its own, and its label
-  `repositories` naming every repository it reaches.
+  `repositories` naming every repository it reaches. It and `rewrite_item` answer the messages their run holds,
+  those it started on and those pushed into it since (`pushed.json` in the place); their `answering` names the
+  ones the call answers, each one the run holds, and left out it takes the run's one message, and is refused
+  where the run holds several.
 - `stop_job` calls `POST /job-stops` the same way, naming the agent its server was started for, and is
   listed beside `file_item` only where the server was started for one.
 - `move_job` calls `POST /job-moves` the same way, and is listed beside them on the same terms.
