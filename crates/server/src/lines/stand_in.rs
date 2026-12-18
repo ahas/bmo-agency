@@ -136,6 +136,7 @@ impl StandInRun {
       tier: self.tier.clone(),
       thinking: self.thinking,
       thinking_budget: self.thinking_budget,
+      subagent_model: None,
       reasoning: self.reasoning.as_ref().map(|reasoning| Reasoning {
         thinking: reasoning.thinking,
         level: reasoning.effort.clone(),

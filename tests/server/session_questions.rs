@@ -186,6 +186,7 @@ fn work(hears: bool) -> WorkParts {
       answer_tokens: None,
       thinking: None,
       thinking_budget: None,
+      subagent_model: None,
     },
     resume: Resume::Fresh,
     cwd: "/tmp/run".into(),

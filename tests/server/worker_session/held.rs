@@ -25,6 +25,7 @@ fn run_on(mode: &'static str, model: &str) -> SessionRun {
       tier: None,
       thinking: true,
       thinking_budget: None,
+      subagent_model: None,
       advisor: None,
       reasoning: None,
       system_prompt: None,

@@ -59,6 +59,7 @@ fn work() -> WorkParts {
       answer_tokens: None,
       thinking: None,
       thinking_budget: None,
+      subagent_model: None,
     },
     resume: Resume::Fresh,
     cwd: String::new(),

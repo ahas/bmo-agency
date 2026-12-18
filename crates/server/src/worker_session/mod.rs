@@ -231,10 +231,12 @@ fn send_on(
     }
     Seat::Own(..) => claude::Runs::here(ground),
   };
+  let mut env = claude::command_env(ground.env(), account, &runs, line.thinking, line.thinking_budget)?;
+  claude::name_subagent_model(&mut env, line.subagent_model.as_deref());
   let command = Command {
     args: claude::worker_args(line, settings, Some(session))?,
     cwd: line.cwd.clone(),
-    env: claude::command_env(ground.env(), account, &runs, line.thinking, line.thinking_budget)?,
+    env,
   };
   let env: BTreeMap<String, String> = claude::line_environment(&command, &composed.name, account);
   let resident = harness_providers::provider(PROVIDER)

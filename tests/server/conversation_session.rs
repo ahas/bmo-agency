@@ -148,6 +148,7 @@ async fn a_conversation_stands_on_the_provider_and_model_it_names_and_switches_b
           answer_tokens: None,
           thinking: None,
           thinking_budget: None,
+          subagent_model: None,
         },
         resume: Resume::Fresh,
         cwd: "/tmp/run-a".into(),

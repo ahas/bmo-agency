@@ -116,6 +116,7 @@ fn step(provider: &str, model: &str) -> Step {
     effort: "medium".into(),
     thinking: true,
     thinking_budget: None,
+    subagent_model: None,
     answer_tokens: None,
   }
 }
@@ -457,7 +458,10 @@ async fn a_claude_code_step_stands_claude_code_on_its_login_and_not_on_the_gatew
     &ground,
     &ground.machine(),
     &chat_run(home.path()),
-    &step("claude-code", "claude-sonnet-5"),
+    &Step {
+      subagent_model: Some("haiku".to_owned()),
+      ..step("claude-code", "claude-sonnet-5")
+    },
     &Door::Claude {
       login: Some(Box::new(login)),
     },
@@ -478,6 +482,8 @@ async fn a_claude_code_step_stands_claude_code_on_its_login_and_not_on_the_gatew
     "{env:?}"
   );
   assert!(env.contains_key(launch), "{env:?}");
+  assert_eq!(env.get("CLAUDE_CODE_SUBAGENT_MODEL").map(String::as_str), Some("haiku"));
+  assert_eq!(env.get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE").map(String::as_str), Some("1"));
   assert_eq!(
     env.get("CLAUDE_CONFIG_DIR").map(String::as_str),
     Some(login_home.to_string_lossy().as_ref())
@@ -876,6 +882,37 @@ async fn a_step_hands_its_road_s_thinking_switch_to_its_provider_s_effort_word()
       .unwrap();
 
   assert_eq!((named.effort.as_str(), named.thinking), ("high", true));
+}
+
+// The step a seat's run is composed from holds the subagent model of the road it takes, which a run of an
+// account's node is handed (docs/provider-order.md, 「The subagent model」).
+#[tokio::test]
+async fn a_claude_code_seat_s_step_carries_its_road_s_subagent_model() {
+  let home = tempfile::tempdir().unwrap();
+  let scratch = Scratch::new().await;
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  crate::support::rows::seats(scratch.db(), "voyager", &[("claude-code", "claude-sonnet-5")]).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "subagent_model" = 'haiku' WHERE "role" = 'voyager'"#,
+      vec![],
+    )
+    .await;
+
+  let step = agency_server::stand_in::step_of(
+    &ground,
+    &ground.machine(),
+    "voyager",
+    "claude-code",
+    None,
+    &Reasoning::default(),
+    None,
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(step.subagent_model.as_deref(), Some("haiku"));
 }
 
 // A seat on a registered model hands its road's thinking budget to the step the gateway's run is composed

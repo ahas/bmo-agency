@@ -203,10 +203,14 @@ pub async fn work_of(
           answer_tokens: entry.answer_tokens.and_then(|tokens| u64::try_from(tokens).ok()),
           thinking: entry.thinks(),
           thinking_budget: entry.thinking_budget,
+          subagent_model: entry.subagent_model,
           accounts: Vec::new(),
         })
     }
   };
+  let subagent_model = road.as_ref().and_then(|road| road.subagent_model.clone()).filter(|_| {
+    harness_providers::provider(&apart.provider).is_some_and(|found| found.takes_subagent_model())
+  });
   let accounts = match &apart.road {
     Some(road) => road.accounts.clone(),
     None => walked_for(db, agent, apart).await,
@@ -230,6 +234,7 @@ pub async fn work_of(
       answer_tokens: road.as_ref().and_then(|road| road.answer_tokens),
       thinking: road.as_ref().and_then(|road| road.thinking),
       thinking_budget: road.as_ref().and_then(|road| road.thinking_budget),
+      subagent_model,
     },
     resume: asked.resume.unwrap_or(agent_session::Resume::Auto),
     cwd: apart.cwd.clone(),
@@ -589,7 +594,7 @@ fn runner_asked(body: &Value) -> Result<Apart, Refused> {
 }
 
 // The parts of its road a role's start resolved for its sends, where it names them: `answerTokens`, `thinking`,
-// `thinkingBudget` and `accounts`, each optional within (docs/api.md, 「sessions」).
+// `thinkingBudget`, `subagentModel` and `accounts`, each optional within (docs/api.md, 「sessions」).
 fn road_asked(body: &Value) -> Result<Option<agent_session::RoadParts>, Refused> {
   #[derive(Deserialize)]
   #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -601,6 +606,8 @@ fn road_asked(body: &Value) -> Result<Option<agent_session::RoadParts>, Refused>
     #[serde(default)]
     thinking_budget: Option<i64>,
     #[serde(default)]
+    subagent_model: Option<String>,
+    #[serde(default)]
     accounts: Vec<String>,
   }
 
@@ -608,13 +615,16 @@ fn road_asked(body: &Value) -> Result<Option<agent_session::RoadParts>, Refused>
     None | Some(Value::Null) => Ok(None),
     Some(road) => {
       let read: RoadRead = serde_json::from_value(road.clone()).map_err(|why| {
-        bad(format!("road names answerTokens, thinking, thinkingBudget and accounts: {why}"))
+        bad(format!(
+          "road names answerTokens, thinking, thinkingBudget, subagentModel and accounts: {why}"
+        ))
       })?;
 
       Ok(Some(agent_session::RoadParts {
         answer_tokens: read.answer_tokens,
         thinking: read.thinking,
         thinking_budget: read.thinking_budget,
+        subagent_model: read.subagent_model,
         accounts: read.accounts,
       }))
     }

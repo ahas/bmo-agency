@@ -135,6 +135,7 @@ pub async fn runner_command(
   run.thinking = work.mapping.thinking.unwrap_or(run.thinking);
   run.thinking_budget = work.mapping.thinking_budget;
   let mut env = command_env(ground.env(), account, &Runs::here(ground), run.thinking, run.thinking_budget)?;
+  claude::name_subagent_model(&mut env, work.mapping.subagent_model.as_deref());
 
   for (name, value) in
     work.variables.clone().into_iter().chain(crate::lines::token::record_variables(apart))
@@ -196,6 +197,7 @@ pub async fn role_command(
 
   let mut env =
     command_env(ground.env(), account, &Runs::here(ground), line.thinking, line.thinking_budget)?;
+  claude::name_subagent_model(&mut env, work.mapping.subagent_model.as_deref());
 
   for (name, value) in
     work.variables.clone().into_iter().chain(crate::lines::token::record_variables(apart))
@@ -1007,6 +1009,7 @@ impl Attempting<'_, '_> {
     .unwrap_or_default();
     line.model.clone_from(&apart.model);
     line.tier.clone_from(&work.mapping.tier);
+    line.subagent_model.clone_from(&work.mapping.subagent_model);
 
     let lock = locks::agent_lock_path(&ground.roots.data, &held::scope_of(worker));
     // Another send in the same program is waited out, the wait said in the job's log as it starts and ends.

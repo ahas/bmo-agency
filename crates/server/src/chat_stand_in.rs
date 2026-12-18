@@ -304,6 +304,7 @@ pub async fn gate_send_on(
     effort: run.effort.clone(),
     thinking: run.thinking,
     thinking_budget: run.thinking_budget,
+    subagent_model: None,
     answer_tokens: gate.answer_tokens,
   };
 
@@ -379,6 +380,7 @@ async fn step_on(
       effort,
       thinking,
       thinking_budget: None,
+      subagent_model: None,
       answer_tokens: None,
     });
   }

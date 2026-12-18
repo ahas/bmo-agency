@@ -1740,6 +1740,7 @@ pub async fn compose_stand_in(
       };
       let runs = Runs::of_place(&ground.roots.data, &place.path);
       let mut handed = command_env(&run.env, login, &runs, step.thinking, step.thinking_budget)?;
+      super::claude::name_subagent_model(&mut handed, step.subagent_model.as_deref());
 
       // A role's run compacts inside a send at its seat's threshold (docs/sessions.md, 「Session compaction」).
       if let Some(threshold) = worker.and_then(|worker| worker.compact_at) {

@@ -25,6 +25,7 @@ use axum::Json;
 use serde_json::{Value, json};
 
 use crate::support::relations::Stub;
+use crate::support::rows::seats;
 use crate::support::scratch::Scratch;
 use crate::support::standing;
 
@@ -144,6 +145,7 @@ async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_sends_parts() {
       answer_tokens: Some(64_000),
       thinking: Some(true),
       thinking_budget: Some(8_000),
+      subagent_model: Some("haiku".into()),
       accounts: vec!["login-2".into()],
     }),
     ..session_on_slot()
@@ -161,6 +163,7 @@ async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_sends_parts() {
     "the road its caller resolved stands in place of the role's order"
   );
   assert_eq!(work.accounts, vec!["login-2".to_owned()]);
+  assert_eq!(work.mapping.subagent_model.as_deref(), Some("haiku"));
   assert_eq!(
     work.variables,
     BTreeMap::from([("BMO_DATA_DIR".into(), "/data".into())]),
@@ -171,6 +174,39 @@ async fn a_sessions_resolved_road_and_its_orderer_stand_in_its_sends_parts() {
     Some("agent-a"),
     "a send's body names the supervisor it is run for, which the route lets the control token's holder alone name"
   );
+}
+
+#[tokio::test]
+async fn a_sessions_send_carries_the_subagent_model_of_the_road_it_takes_where_its_provider_takes_one() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  crate::support::grounds::seeded(scratch.db(), home.path()).await;
+  seats(scratch.db(), "worker", &[("claude-code", "opus-5"), ("deepseek", "deepseek-flash")]).await;
+
+  let on_gateway = Apart {
+    provider: "deepseek".into(),
+    model: "deepseek-flash".into(),
+    ..session_on_slot()
+  };
+  let carried = async |apart: &Apart| {
+    let asked = work_asked(&json!({ "prompt": "p" })).unwrap();
+
+    work_of(scratch.db(), Path::new("/data"), "worker", apart, asked)
+      .await
+      .unwrap()
+      .mapping
+      .subagent_model
+  };
+
+  assert_eq!(carried(&session_on_slot()).await, None, "a road naming none");
+
+  scratch
+    .run(r#"UPDATE "role_agents" SET "subagent_model" = 'haiku' WHERE "role" = 'worker'"#, vec![])
+    .await;
+
+  assert_eq!(carried(&session_on_slot()).await.as_deref(), Some("haiku"));
+  assert_eq!(carried(&on_gateway).await, None, "a provider that takes none carries none");
 }
 
 #[tokio::test]
@@ -199,6 +235,7 @@ async fn a_role_sessions_send_goes_out_on_the_sessions_road_with_the_parts_it_na
         answer_tokens: work.mapping.answer_tokens,
         thinking: None,
         thinking_budget: None,
+        subagent_model: None,
       },
       resume: Resume::Session {
         id: "harness-1".into()

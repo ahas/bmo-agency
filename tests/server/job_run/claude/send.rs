@@ -50,6 +50,7 @@ fn work(resume: Resume) -> WorkParts {
       answer_tokens: None,
       thinking: None,
       thinking_budget: None,
+      subagent_model: None,
     },
     resume,
     cwd: "/checkouts/a".into(),

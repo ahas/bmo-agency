@@ -106,12 +106,13 @@ pub struct Apart {
 }
 
 /// The parts of a road a caller resolved for a role's session: its answer ceiling, whether it thinks, the most its
-/// thinking may spend, and the accounts its send walks, in order.
+/// thinking may spend, the model its subagents run on, and the accounts its send walks, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RoadParts {
   pub answer_tokens: Option<u64>,
   pub thinking: Option<bool>,
   pub thinking_budget: Option<i64>,
+  pub subagent_model: Option<String>,
   pub accounts: Vec<String>,
 }
 
@@ -243,7 +244,8 @@ pub struct WorkParts {
 }
 
 /// The line a work send is laid on: its model, and the effort, the tier and the answer ceiling it names
-/// where it names them, and the most tokens its thinking may spend where the road names one.
+/// where it names them, and the most tokens its thinking may spend and the model its subagents run on where the
+/// road names them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Mapping {
   pub model: String,
@@ -258,6 +260,8 @@ pub struct Mapping {
   pub thinking: Option<bool>,
   #[serde(default, alias = "thinkingBudget")]
   pub thinking_budget: Option<i64>,
+  #[serde(default)]
+  pub subagent_model: Option<String>,
 }
 
 /// Which session a work send goes on: the one kept for its model and login, a fresh one, or the one named.

@@ -273,6 +273,7 @@ fn work(variables: &[(&str, &str)]) -> WorkParts {
       answer_tokens: None,
       thinking: None,
       thinking_budget: None,
+      subagent_model: None,
     },
     resume: Resume::Fresh,
     cwd: String::new(),
@@ -553,7 +554,8 @@ fn a_role_start_names_a_fresh_session_the_key_its_continued_one_went_out_under_a
   let read = scope_asked(&json!({
     "agentName": "worker-1", "scope": "role", "role": "coder", "slot": "t-1", "cwd": "/checkouts/a",
     "continues": "s-1", "continuesElse": "the whole words", "continuesPrefix": "key-1", "fresh": false,
-    "road": { "answerTokens": 64000, "thinking": true, "thinkingBudget": 8000, "accounts": ["login-2"] },
+    "road": { "answerTokens": 64000, "thinking": true, "thinkingBudget": 8000,
+      "subagentModel": "haiku", "accounts": ["login-2"] },
   }))
   .unwrap();
   let Scope::Apart(apart) = read else { panic!("a role's session") };
@@ -566,6 +568,7 @@ fn a_role_start_names_a_fresh_session_the_key_its_continued_one_went_out_under_a
       answer_tokens: Some(64_000),
       thinking: Some(true),
       thinking_budget: Some(8_000),
+      subagent_model: Some("haiku".into()),
       accounts: vec!["login-2".into()],
     })
   );
@@ -1164,6 +1167,7 @@ async fn stood_on(
     answer_tokens: None,
     thinking: None,
     thinking_budget: None,
+    subagent_model: None,
   };
   let role = apart.role.clone().unwrap();
   let composed = agency_server::lines::role::compose(ground, &trees, apart, &role, &mapping)
@@ -1184,6 +1188,7 @@ async fn stood_on(
     effort: "high".into(),
     thinking: true,
     thinking_budget: None,
+    subagent_model: None,
     answer_tokens: None,
   };
 

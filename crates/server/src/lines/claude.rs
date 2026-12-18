@@ -434,6 +434,20 @@ pub fn endpoint_launch(account: &Account, model: &str, effort: &str) -> Result<C
 /// 「The model, the effort and the thinking are the road's」).
 pub const THINKING_TOKENS: &str = "MAX_THINKING_TOKENS";
 
+/// The variable Claude Code reads its subagents' model off (docs/provider-order.md, 「The subagent model」).
+pub const SUBAGENT_MODEL: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
+
+/// The variable that holds every subagent to that model, over a call's own and a definition's.
+pub const SUBAGENT_MODEL_FORCE: &str = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE";
+
+/// Both variables in the program's environment, where its road names a model for its subagents.
+pub fn name_subagent_model(env: &mut BTreeMap<String, Option<String>>, model: Option<&str>) {
+  if let Some(model) = model {
+    env.insert(SUBAGENT_MODEL.to_owned(), Some(model.to_owned()));
+    env.insert(SUBAGENT_MODEL_FORCE.to_owned(), Some("1".to_owned()));
+  }
+}
+
 /// The program's environment: the process's own, the line's variables over it, the login's, its thinking
 /// off where the run thinks not, and the most its thinking may spend where its road names a budget
 /// (docs/launch-lines.md, 「The model, the effort and the thinking are the road's」).
@@ -468,8 +482,9 @@ pub const COMPACT_SHARE: &str = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
 /// What a pane running the line's own command is handed, by name: the search path, every `BMO_`
 /// variable but the job runner's marker, the marker where the launcher holds it, the runtime directory and the
 /// session bus of the user's service manager unless that bus is disabled, the line's own variables and the
-/// login's, the thinking switch where the run turns thinking off, and the run's name last. The login is the
-/// account's own where the run stands on one, and the machine's where it stands on none.
+/// login's, the thinking switch where the run turns thinking off, the subagents' model where its road names one,
+/// and the run's name last. The login is the account's own where the run stands on one, and the machine's where
+/// it stands on none.
 pub fn line_environment(
   command: &Command,
   name: &str,
@@ -511,8 +526,10 @@ pub fn line_environment(
     }
   }
 
-  if let Some(value) = set(THINKING_TOKENS) {
-    env.insert(THINKING_TOKENS.to_owned(), value);
+  for variable in [THINKING_TOKENS, SUBAGENT_MODEL, SUBAGENT_MODEL_FORCE] {
+    if let Some(value) = set(variable) {
+      env.insert(variable.to_owned(), value);
+    }
   }
 
   env.insert(RUN_NAME.to_owned(), name.to_owned());

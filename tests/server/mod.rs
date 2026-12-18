@@ -200,6 +200,7 @@ mod lines {
   mod prefix;
   mod runner;
   mod standing;
+  mod subagent_model;
   mod token;
   mod trees;
   mod worker;

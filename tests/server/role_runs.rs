@@ -56,6 +56,7 @@ fn asked(name: &str, unit: Option<&str>) -> WorkParts {
       answer_tokens: None,
       thinking: None,
       thinking_budget: None,
+      subagent_model: None,
     },
     resume: Resume::Auto,
     cwd: String::new(),

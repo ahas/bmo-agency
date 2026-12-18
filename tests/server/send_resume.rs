@@ -62,6 +62,7 @@ fn work(resume: Resume) -> WorkParts {
       answer_tokens: None,
       thinking: None,
       thinking_budget: None,
+      subagent_model: None,
     },
     resume,
     cwd: String::new(),
@@ -398,6 +399,7 @@ async fn the_place_road_judges_the_sends_word_about_its_session() {
     answer_tokens: None,
     thinking: None,
     thinking_budget: None,
+    subagent_model: None,
   };
   let composed = agency_server::lines::role::compose(&ground, &trees, &apart, RUN_ROLE, &mapping)
     .await
