@@ -33,9 +33,11 @@ screens, the rooms — is read in the owner's language by the units that show it
   exception (「A model that writes only some languages」).
 - **Every worker reasons in English,** whatever language its goal, its item or a person writes in: its
   thinking, its plans and what it says to itself between its tools. The worker's standing rules say so.
-- **What else a worker writes back is English:** its notes, the reasons it holds or stops an item for,
-  a question it puts to the owner and a subagent's prompt and report. The worker writes in no persona
-  and never addresses the owner.
+- **What else a worker writes back is English:** its notes, a question it puts to the owner and a
+  subagent's prompt and report. The worker writes in no persona and never addresses the owner.
+- **A reason left on an item is in the item owner's language,** whoever writes it: a worker stopping
+  short writes the reason in its report, a supervisor's hold or wait carries it in the language the
+  item's goal names. A wait agency sets itself is a code the screen words in its own language.
 - **The worker never translates.** A worker that meets another language anyway — a quoted domain
   term, an error message, a file's own contents — reads it as it stands and never renders it for
   anyone.

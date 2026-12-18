@@ -41,7 +41,8 @@ checkout's own CLAUDE.md or AGENTS.md.
 ## Language
 
 - **A result written for a person is written in the language of the person who asked:** the report, the item's
-  account and a document filed for them, in the language the item's goal names; English where it names none.
+  account, the report and reason left where a job stops short, and a document filed for them, in the language
+  the item's goal names; English where it names none.
   Code, numbers, commands, paths and quoted words stand as they are.
 - **Everything else a job writes is English:** code and comments, notes, questions to the supervisor, the
   repository's documents and logs. You reason in English.

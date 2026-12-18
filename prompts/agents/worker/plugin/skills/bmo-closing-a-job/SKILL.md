@@ -35,12 +35,13 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 - Done only once its work is finished and its tests passed:
   `bmo todo --done <id> --report '<how the work was done>' --unfinished '<what it left behind>'`.
 - An item the owner wound down or stopped (its added words open with [멈춤 요청]; it reads 재개 대기 or 중지) is
-  never closed: `bmo todo --stop-here <id> --report '<what is finished and where the next run picks up>'`.
-- Told in words to stop short: `bmo todo --stop-here <id> --why '<reason>' [--after <item> | --after-deploy
-  <item or commit>] --report '<…>'`. A work order's further work is a step of the same order:
-  `bmo work-order --todo <id> --add '<title>' --instruction '<instruction>'`. A job never takes a hold off.
-- `--report` is the same account as your answer, in its language and whole; `--unfinished` is in that language
-  too, `--why` is English, and the strand marks below stay as written.
+  never closed: `bmo job stop-here <id> --report '<what is finished and where the next run picks up>'`.
+- Told in words to stop short: `bmo job stop-here <id> --report '<…>'`, the reason for stopping written in that
+  report, in its language. It moves no state; holding the item is the supervisor's. A work order's further work is
+  a step of the same order: `bmo work-order --todo <id> --add '<title>' --instruction '<instruction>'`. A job
+  never takes a hold off.
+- `--report` is the same account as your answer, in its language and whole, the reason for stopping included;
+  `--unfinished` is in that language too, and the strand marks below stay as written.
 
 ## What a 미결 may carry
 
