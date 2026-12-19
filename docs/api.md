@@ -3425,10 +3425,10 @@ service.
   `docs/reference-selection.md`, 「What a send is given」). The job takes it, the org sheet and any due or woken
   rows of that brain among it, under a `## Reference` heading, but never `holders/sheet.md`, the sheet of the rows
   the services of the deployment left standing in that brain; where nothing else came there is no heading.
-  The instruction's own lines ride in the envelope and choose nothing, so a job with no instruction takes what
-  attaches just as a lineless round does. A job naming no such supervisor, one whose supervisor's switches close the reading, or a
-  gate that answers nothing stands on its own words; beyond what the reading hands at its start, a job's run
-  reads that brain itself through its memory tools.
+  The instruction's own lines ride in the envelope and choose nothing, so a job with no instruction takes
+  what attaches just as a lineless round does. A job naming no such supervisor, one whose supervisor's
+  switches close the reading, or a gate that answers nothing stands on its own words; beyond what the
+  reading hands at its start, a job's run reads that brain itself through its memory tools.
 - **A job goes out on the road of the agent its item names, or its launch takes for its item's model**
   (`docs/repositories.md`, 「An agent an item names」), let in on that agent alone. The item's `agent`, `model`
   and `role` labels are read off the item `POST /jobs` is handed, its `labels`. An item naming a model and no
@@ -4125,7 +4125,8 @@ reached (`GET /tool-sessions/{token}`, its `connected`), where a host that saw n
 `bmo-pocket`'s owner verbs it puts, takes and lists an account's personal tools (「personal-apps」). Of the gate it asks
 what the send reading attaches for a job's first prompt, read over the brain of the supervisor the call names
 in its `agent`, and attaches the entries it answers to that prompt, the services' sheet apart; it asks
-`POST /translations` for the English of what a person wrote for a job's worker, the owner's part of its preamble and the words handed to a running job, waiting for the answer no longer
+`POST /translations` for the English of what a person wrote for a job's worker, the owner's part of its
+preamble and the words handed to a running job, waiting for the answer no longer
 than its own bound (`docs/worker-language.md`, 「What agency translates on the way in」); and it
 reads the gate kinds and their order as the gate publishes them, so no copy of the gate order stands here. Of the
 mail service the DeepSeek top-up asks, while DeepSeek's sign-in waits on a code or a link it mails, `GET
