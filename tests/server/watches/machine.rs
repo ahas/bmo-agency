@@ -632,6 +632,7 @@ async fn a_shortage_that_lasted_is_told_once_and_its_end_after_it() {
 
   assert_eq!(said.len(), 1, "{said:?}");
   assert_eq!(said[0]["kind"], "machine-room-held");
+  assert!(said[0].get("ridesForGood").is_none(), "the hold opens a round: {said:?}");
   assert_eq!(kept.as_deref(), Some("held"));
 
   let (said, kept) = watching(&scratch, false, None).await;
@@ -642,4 +643,5 @@ async fn a_shortage_that_lasted_is_told_once_and_its_end_after_it() {
     "the return is told once the hold was told: {said:?}"
   );
   assert_eq!(said[0]["kind"], "machine-room-returned");
+  assert_eq!(said[0]["ridesForGood"], true, "the return rides the next round: {said:?}");
 }

@@ -396,8 +396,9 @@ pub const ROOM_TOLD: &str = "machine_room_told";
 
 /// One pass of the room's watch for the owner (docs/agent-control.md, 「A launch waits for room」): the machine read.
 /// A shortage that has lasted `held_long_seconds` is owed once to the owner's private room as `machine-room-held`
-/// with each reason, and its end after that as `machine-room-returned`; a shortage that ends before is told to no
-/// one. A deployment that names no receiver keeps and tells nothing. Answers the state read.
+/// with each reason, and its end after that as `machine-room-returned`, which rides the next round rather than
+/// opening one; a shortage that ends before is told to no one. A deployment that names no receiver keeps and tells
+/// nothing. Answers the state read.
 pub async fn watch_room(
   db: &DatabaseConnection,
   nodes: &dyn NodeService,
@@ -461,8 +462,10 @@ pub async fn watch_room(
     )
   };
   let body = crate::watches::availability::owner_instruction(event, event, summary.to_owned(), order, None);
+  let notice = Notice::instruction(body, Keep::Once);
+  let notice = if event == "machine-room-returned" { notice.riding() } else { notice };
 
-  outbox::owe(db, vars, Notice::instruction(body, Keep::Once)).await?;
+  outbox::owe(db, vars, notice).await?;
   settings::set(db, ROOM_TOLD, state).await.map_err(fault)?;
   println!("machine: the room is {state}, owed to the owner");
 
