@@ -2989,8 +2989,8 @@ naming anything else, or a value that does not read as its filter's kind, is ref
   `live_checks_most` of at most `live_check_chars` characters (`policy/job-review.toml`), and `parts`, the parts
   the investigation divides the work into, each a sentence, at most `parts_most` of at most `part_chars`
   characters, `partRepositories`, the repository each part is meant for in the order of `parts`, empty or as many as
-  `parts` and each one a repository agency knows, else 400 `bad-request`, and `blocked`, a verification's word that no change to the code makes the work pass, naming what
-  stands in its way, given with no check and no part and never empty, else 400 `bad-request`, and `didPart`, the number counted from 1 of the part the send carried out, which a send handed one part of several must name, else 409 `not-this-part`, and a send handed none must not, else 409 `no-part` (`docs/job-review.md`, 「Parts」).
+  `parts` and each one a repository agency knows, else 400 `bad-request`, and `blocked`, the word that work is left which only the supervisor can unblock, naming what blocks
+  it and the answer needed, given with no check and no part and never empty, else 400 `bad-request`, and `didPart`, the number counted from 1 of the part the send carried out, which a send handed one part of several must name, else 409 `not-this-part`, and a send handed none must not, else 409 `no-part` (`docs/job-review.md`, 「Parts」).
   - **Who may say it:** the control token's holder or a unit's key the door takes, for any running job, or the job's own program by its session
     token: a record whose holder is not the checkout the job runs in is refused 403 `not-this-job`, and a run no
     starting or running job works in 404 `no-job`. The run's owner must edit the job's holder, or the agent its
@@ -3004,9 +3004,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     stage's latest whole word standing, ride its final report and are named on its end's order
     (`docs/job-review.md`, 「A stage that is not examined runs on」). The parts are the
     investigation's alone: a word naming them at any other stage is refused 409 `not-investigation`, and an
-    empty part or a part named twice 400 `bad-request`. `blocked` is the verification's alone, refused at any
-    other stage 409 `not-verification`; the send's end then hands the work to the orderer at once instead of back
-    to its implementation (`docs/job-review.md`, 「Stages」).
+    empty part or a part named twice 400 `bad-request`. `blocked` is taken at every stage, a part's with
+    no `didPart`; the send's end then puts a question to the supervisor, and the job waits for the answer
+    (`docs/job-review.md`, 「Stages」 and 「The owner's word」).
     It answers 201 with `jobId`, `heads`, each checkout's repository and commit, `liveChecks` and `parts`. On the
     verification stage the word is the verifier's ruling that the result passes; leaving it unsaid fails the stage
     and hands the implementation of that part the work again (`docs/job-review.md`, 「Stages」 and 「Parts」).
@@ -3948,7 +3948,7 @@ input, so `bmo` finds it from any directory.
 | `claude batch` | `--model`, `--effort`, `--config-dir`, `--system-file` and `--title`, with the batch on standard input; the run lasts until it ends | the provider's program on this machine |
 | `live-claude` | `--purpose <what it measures and why>`, or `--list` | the store's run ledger |
 | `job borrow` | `<repository> [--wait]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; on the port `AGENCY_CONTROL_PORT` names, else the one the data root's `env/agency.env` names (「The control port」); `--wait` asks with `wait` and asks again on each `still-waiting`, printing what it waits for | the service's `POST /borrowings` route (`docs/worker-slots.md`, 「A job writes only in its own checkout」) |
-| `job done` | `[--live-check <what>]… [--part <steps>]… [--part-in <repository>]… [--did-part <number>]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
+| `job done` | `[--live-check <what>]… [--part <steps>]… [--part-in <repository>]… [--did-part <number>] [--blocked <what>]`, run inside a job, which names it by `BMO_RUN_NAME`; where the process holds the control token it calls under agency's key with that token behind it (`docs/account-isolation.md`, 「A unit's key」), and otherwise with the job's session token `BMO_MCP_TOKEN`; it is refused where it holds neither; it prints the job, where each checkout stood and the checks it named | the service's `POST /work-done` route (`docs/job-review.md`, 「The worker's word that the work is done」) |
 | `repository` | `list`, `show <name>`, `set <name> --set field=value …`, `add <name> --path <base checkout> [--label <label>] [--umbrella]`, or `remove <name> [--confirm <token>]`: without `--confirm` it prints what the removal would take and the token, and with it removes the repository; where the process holds the control token it calls under agency's key with that token behind it, and otherwise with the run's session token `BMO_MCP_TOKEN`; it is refused where it holds neither | the service's `/repositories` and `/repositories/{repositoryName}` routes, a removal refused while a job holds one of its checkouts and to anyone but the owner |
 | `run list` | `--json`, or `--full` for every row whole | the store, herdr, and the machine's proc files |
 | `run say` | `<kind>:<id>` — `session:`, `job:`, `repository:` or `worker:` — `--words <text>`, `--file <path>` repeated, `--by <name>` | the server's words routes |

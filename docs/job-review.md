@@ -183,13 +183,13 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   can bring a report, so the verifier's own report is the final one: it is examined as the close's report is, with
   the checks the work and the verifier's word named owed once the change is live, and the job ends once that
   passed.
-- **Work no change to its code can make pass goes to the orderer at once.** A verifier that finds what stands in
-  the way outside the code, such as a live environment that lacks something, a decision only a person makes or
-  another item that has to go live first, says so with `bmo job done --blocked '<what stands in the way>'`. The
-  stage is not passed and the implementation is not handed the work again, since it would only come back to the
-  same finding until the rounds ran out: the orderer examines the verification's report at once, told what stands
-  in the way, and settles it, puts it to the owner or holds the item. Only the verification says it; any other
-  stage puts what stands in its way to its supervisor with `bmo job ask`.
+- **Work blocked on the supervisor is asked of them at once.** A send at any stage that leaves work which only the
+  supervisor can unblock says so with `bmo job done --blocked '<what blocks it and the answer needed>'`; a
+  verification says it where no change to the code makes the work pass, such as a live environment that lacks
+  something, a decision only a person makes or another item that has to go live first. The stage is not passed, not
+  run on and not sent back: the job puts a question to the supervisor with the words of the block and the send's
+  report, whether or not the orderer examines, and waits («The owner's word»). The word alone is read, never the
+  report: a report that leaves it unsaid is examined as any other.
 - **The verifier commits nothing and mends nothing.** It checks the change as it stands; the coder mends it when
   the verifier fails it. A report whose send said the result passes but a checkout holds files no commit took is
   a fail, so no work reaches the close outside a commit.
@@ -381,8 +381,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   - an answer whose send did not say it, or whose word a moved checkout left behind, is sent back to the job with
     that question, counted as any sending back; work already sent back its most is put to the supervisor instead
     (「The owner's word」).
-- **Of the work agency examines, the orderer is told only what agency cannot settle:** work sent back its most, a
-  verification's `--blocked`, and the owner's ruling, told to it as the check due to carry out.
+- **Of the work agency examines, the orderer is told only what agency cannot settle:** work sent back its most and the
+  owner's ruling, told to it as the check due to carry out. A blocked word reaches it as a question instead
+  («The owner's word»).
 - **A review's present wait has a moment the console reads.** The writing that makes a check due, makes the close
   or the live stage owed, or puts the owner's question stamps `review_since` itself, and the minute pass keeps
   it while the review waits on any of them, parked or not, so `jobWaiting` of a job under review answers
@@ -554,6 +555,12 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
 
 ## The owner's word
 
+- **A blocked word is a question no recommendation settles.** It is put on the item as `escalate`'s is, addressed
+  to the supervisor alone (`supervisorOnly`), its text the policy's `blocked_question`, its choices `blocked_go_on`
+  and `take_it`, with no recommendation and no wait that settles it. While it waits, no send goes out. An answer
+  other than `take_it`, a choice or words alone, is sent to the job in the same session as `blocked_answered`, and
+  `take_it` has the job go on as it stands. A blocked word counts as no sending back: the job's rejections, a
+  `fail` edge's count and the item's `rejection` entries stay as they were.
 - **`escalate` puts the work to the supervisor through the job service:** a question on the item (`POST
   /questions`), asked by agency, its text the review's words with the job, the stage and the rejections named and
   what each answer leads to, its choices to send the work back or to take it as it stands, each saying what follows,

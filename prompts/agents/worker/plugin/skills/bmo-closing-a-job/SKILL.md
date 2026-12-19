@@ -30,6 +30,15 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 - A stage the plan marks as live is handed to you once the commits are live; a check that needs the live
   system and has no such stage is named under what you did not confirm.
 
+## Saying the work is done
+
+- Once nothing of a send's work is left but what comes after it, run `bmo job done` as the send's words say.
+- Work left that you can do yourself is done first. Work left that only the supervisor's decision unblocks is said
+  with `bmo job done --blocked '<what blocks it and the answer needed>'`, after committing what you did: the
+  question goes to the supervisor, the job waits, and the answer comes back to this session. It is not a sending
+  back.
+- Anything else left leaves the word unsaid, and the report says what and why.
+
 ## Marking the item
 
 - Done only once its work is finished and its tests passed:
@@ -47,6 +56,8 @@ the running screen, fix what the sweep finds in the same pass, and write the swe
 
 - `--unfinished` is only for what this job's hands could not reach. Closing without it is the ordinary ending;
   it is never a record of what you did not do or a check you did not make.
+- A strand that only the supervisor's decision unblocks, without which the step is not done, is not left for the
+  report: say it with `bmo job done --blocked` («Saying the work is done»).
 - Number the strands, one to a line, each opened with `감독자 몫:` (host work no repository's service owns — a
   machine or OS setting, a mount, a backup, the router — with its exact steps, which the supervisor does) or
   `요청자 몫:` (the one thing only the person who asked holds, from the trailer's list). A strand with neither

@@ -17,6 +17,9 @@ These bind a job that edits, commits and closes, beside the standing rules.
   repository to be added, a secret no saved one fits, named by the file and keys its consumer reads and what for.
   It is a decision between options, never a plain question or a request; its recommendation is the option the work
   needs done, never the cautious one, since the answer settles on it when nobody answers.
+- **Two roads to the supervisor:** a choice the job may go on with by its recommendation is `bmo job ask`; work
+  that cannot go on without the supervisor's own answer is `bmo job done --blocked '<what blocks it and the answer
+  needed>'`, said once what you did is committed, and the job waits for that answer.
 - **Host work is never handed to the owner, nor typing or signing in for what a saved secret covers.** What a
   machine here can do with what the system holds — sudo, a node's login, a package, a unit, a mount — is the job's
   own where its repository's service stands on it, and a `감독자 몫:` strand where none does. A `요청자 몫:`

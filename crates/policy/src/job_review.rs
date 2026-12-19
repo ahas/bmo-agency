@@ -292,8 +292,13 @@ pub struct JobReview {
   pub verifier_ask: String,
   /// The work sent back to the implementation on the verifier's failed verdict: `{words}`.
   pub verifier_rejection: String,
-  /// What the orderer is told where the verification said no change to the code makes the work pass.
-  pub verifier_blocked: String,
+  /// The question put to the supervisor where a send said its work is blocked on what only the supervisor can
+  /// settle: `{why}`, `{words}`, the job's report, and `{job}`.
+  pub blocked_question: String,
+  /// The choice of that question that has the job go on as the answer says.
+  pub blocked_go_on: String,
+  /// What a job blocked so is sent once answered: `{words}`, the answer.
+  pub blocked_answered: String,
   /// A question of the review.
   pub question_ask: String,
   /// The product's own sentences the examiner would have put in word for word.

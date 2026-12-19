@@ -57,8 +57,8 @@ pub async fn run(
     .ok_or_else(|| refused(format!("agency's server answered {status} with no word kept")))?;
   let mut lines = vec![match &said.blocked {
     Some(why) => format!(
-      "done: job {} said its work cannot pass by any change to its code; it goes to the supervisor as this send \
-       ends, not back to its implementation: {why}",
+      "done: job {} said its work is blocked on what only the supervisor can settle; the question goes to the \
+       supervisor as this send ends, and the job waits for the answer: {why}",
       said.job_id
     ),
     None => format!(

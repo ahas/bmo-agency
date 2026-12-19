@@ -19,6 +19,7 @@ mod job_checks;
 mod job_handoff;
 mod job_nodes;
 mod job_notices;
+mod job_review_words;
 mod keepalive;
 mod machine_room;
 mod marks;

@@ -321,8 +321,8 @@ enum JobVerb {
     /// of `--part`, so a part in the repository of the one before it goes on in that one's session.
     #[arg(long = "part-in", value_name = "repository", allow_hyphen_values = true)]
     part_repositories: Vec<String>,
-    /// A verification's word that the work cannot pass by any change to its code, in a sentence naming what stands
-    /// outside the code in its way: the work goes to the supervisor at once instead of back to its implementation.
+    /// The word, at any stage, that work is left which only the supervisor can unblock, in a sentence naming what
+    /// blocks it and the answer needed: the question goes to the supervisor and the job waits for the answer.
     #[arg(long = "blocked", value_name = "what", allow_hyphen_values = true)]
     blocked: Option<String>,
     /// The number, counted from 1, of the part this send carried out, where its work was handed one part of several.
