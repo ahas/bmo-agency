@@ -51,7 +51,7 @@ person's run goes out inside its road is `docs/supply.md`.
   hold the same provider and model on several accounts, and roads of different providers between them, as
   a subscription login, then an API key, then another login, then another key.
 - **A run goes out on the first road of its list that can take it now** (「Whether a road can answer」 below),
-  judged from the top as the run starts. A supervisor's list is walked from its road in use and then from the top
+  judged from the road its agent runs on now as the run starts. A supervisor's list is walked from its road in use and then from the top
   (`docs/supervisors.md`, 「What a supervisor row holds」). A road that cannot take it for a clear reason — read
   before anything
   goes out, or a send its provider refused for the credential or a limit (「A road that fails」) — is passed

@@ -4004,8 +4004,8 @@ them run a browser, and whose a place is.
   the work, from the ask's own words: the seat, its role, provider and model and the place it belongs to; the
   item, its number, title, priority, place and who asked for it; its repository, and the jobs of that repository
   running now with the seat each runs on; the item's `role`, `model` and `agent` labels; how many runs at once its engine's registration serves and how
-  many are at work; the road the seat's run would go out on now — the first of the seat's own roads, in its order,
-  that answers, with its login, or the refusal of the first where none does — so a wait for a closed road is never
+  many are at work; the road the seat's run would go out on now — the first of the seat's own roads, walked from the road its agent
+  runs on now, that answers, with its login, or the refusal of the first where none does — so a wait for a closed road is never
   answered of a seat whose next road stands open; and what the item already waits for. An ask told again from an
   event says no road. Nothing of it is a list of every item the seat could
   take: the seat asks about one. Where the ask is not the seat's first of its run, its words say whose answer the

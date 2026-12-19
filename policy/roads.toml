@@ -58,8 +58,8 @@ continued = "This job already ran on {from}, which stopped answering ({why}). It
 moved = "The job ran on {roads}."
 road = "{road} until it stopped answering ({why})"
 # The line a job's run log and its next prompt carry where its send on the fallback road it moved onto ended on a
-# question nobody is coming to answer, so it leaves that road for its agent's first road that answers.
-fallback_blocked = "The job's fallback road {road} cannot carry it: its program stood at a question nobody is coming to answer, so the job goes back to the first road of its agent that answers, waiting for one where none does."
+# question nobody is coming to answer, so it leaves that road for the road it set out on, or the next of its agent's list that answers.
+fallback_blocked = "The job's fallback road {road} cannot carry it: its program stood at a question nobody is coming to answer, so the job goes back to the road it set out on, or the next of its agent's that answers, waiting for one where none does."
 # The line a job's run log and its next prompt carry where its send, picked up across agency's restart, ended on
 # its road unable to serve now: the job waits for that road and goes on in its own session.
 picked_up_waits = "The job's road {road} stopped answering while agency restarted ({why}), so the job waits for it to answer again and goes on in its own session."

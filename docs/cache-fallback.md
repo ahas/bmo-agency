@@ -645,8 +645,8 @@ When a demotion first catches — when a healthy session first drops — two thi
     context's size, which goes on in a new session on the same road (`docs/job-review.md`, 「Parts」).
   - **A job its fallback road cannot carry waits for its road too.** A job that moved onto a fallback road of its
     agent and whose send there ends on a question nobody is coming to answer, or whose road there stops
-    answering with no road below it that answers, is never ended for it: it leaves that road, goes out on its
-    agent's first road where that answers, and otherwise waits for it held with the road wait, then goes out
+    answering with no road below it that answers, is never ended for it: it leaves that road, goes out on the
+    road it set out on where that answers, and otherwise waits for it held with the road wait, then goes out
     again once it opens (`docs/role-agents.md`, 「An agent's roads」).
   - **A job every road of which refused it ends on that refusal.** Where every road of its agent's list ended
     on its account's refusal, the job ends failed with that failure,
