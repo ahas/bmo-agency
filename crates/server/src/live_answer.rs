@@ -11,7 +11,6 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use bmo_agency_client::{LiveAnswerAsk, LiveLine};
 use futures_util::StreamExt;
-use harness_providers::registered::Registered;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use policy::supervisors::SUPERVISORS;
@@ -128,7 +127,7 @@ static ANSWERING: LazyLock<Arc<cards::Sharing>> = LazyLock::new(Arc::default);
 static RECORDED: AtomicU64 = AtomicU64::new(0);
 
 /// One turn of a supervisor's live talk, told as it is answered; refused before anything is asked where the
-/// supervisor is none or its live talk is off.
+/// supervisor is none or its live talk is off, as it is for a supervisor of no account.
 pub async fn answer(
   ground: Arc<Ground>,
   supervisor: &str,
@@ -154,7 +153,8 @@ pub async fn answer(
     Some(name) => registry::registration(&ground.db, name).await?.filter(Registration::offered),
     None => None,
   };
-  let Some(registration) = registration else {
+  // A turn goes out on the owner's call key, so a supervisor of no account has none to ask under.
+  let Some((registration, owner)) = registration.zip(held.owner_account) else {
     return Err(
       Refused::new(StatusCode::CONFLICT, CONTROL_WORDS.supervisors.live_off.as_str()).with_code("live-off"),
     );
@@ -169,7 +169,7 @@ pub async fn answer(
   let turn = Turn {
     ground,
     supervisor: held.name,
-    owner: held.owner_account,
+    owner,
     registration,
     request,
     said: asked.said,
@@ -264,7 +264,7 @@ pub fn gateway_request(
 struct Turn {
   ground: Arc<Ground>,
   supervisor: String,
-  owner: Option<i64>,
+  owner: i64,
   registration: Registration,
   request: Value,
   said: String,
@@ -397,18 +397,15 @@ impl Turn {
     answered
   }
 
-  // The owner's call key, the road's own for a supervisor of no account.
+  // The owner's call key.
   async fn key(&self) -> Result<String, Failure> {
     let unread = |why: String| {
       eprintln!("{}: the live talk's key was not read: {why}", self.supervisor);
       Failure::Refused
     };
-    let file = match self.owner {
-      Some(account) => crate::call_keys::ensure(&self.ground.db, &self.ground.roots.data, account)
-        .await
-        .map_err(|why| unread(format!("{why:?}")))?,
-      None => Registered::key_file(&self.ground.machine()),
-    };
+    let file = crate::call_keys::ensure(&self.ground.db, &self.ground.roots.data, self.owner)
+      .await
+      .map_err(|why| unread(format!("{why:?}")))?;
 
     std::fs::read_to_string(file)
       .map(|key| key.trim().to_owned())

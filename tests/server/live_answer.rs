@@ -271,8 +271,9 @@ async fn a_refused_a_full_and_a_slow_model_are_told_apart() {
   for (reply, patience, failure) in [
     (Reply::Status(403), AMPLE, Failure::Refused),
     (Reply::Status(429), AMPLE, Failure::Full),
-    (Reply::Nothing, Duration::from_millis(300), Failure::Slow),
     (Reply::Stream(vec![finished()]), AMPLE, Failure::Silent),
+    // Last, since a wait of nothing may end before the gateway takes its reply.
+    (Reply::Nothing, Duration::ZERO, Failure::Slow),
   ] {
     assert_eq!(talk.told(reply, patience).await, [Told::Failed(failure)]);
   }
@@ -293,14 +294,23 @@ async fn a_caller_that_lets_go_cuts_the_model_s_request() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_supervisor_with_no_live_model_answers_no_turn() {
+async fn a_supervisor_with_no_live_model_or_no_account_answers_no_turn() {
   let talk = talk().await;
   let asked = LiveAnswerAsk {
     talk: vec![],
     recent: vec![],
     said: "hello".into(),
   };
-  let refused = answer(talk.ground.clone(), "supervisor-a", asked, Patience::standing()).await;
+  let refused = answer(talk.ground.clone(), "supervisor-a", asked.clone(), Patience::standing()).await;
+
+  assert_eq!(refused.unwrap_err().status, StatusCode::CONFLICT);
+
+  supervisor(talk.scratch.db(), "supervisor-b", &[("owner_account", None::<i64>.into())]).await;
+  saved(talk.scratch.db(), &json!({ "agent": "supervisor-b", "liveModel": "talker" }), "tester")
+    .await
+    .unwrap();
+
+  let refused = answer(talk.ground.clone(), "supervisor-b", asked, Patience::standing()).await;
 
   assert_eq!(refused.unwrap_err().status, StatusCode::CONFLICT);
 }

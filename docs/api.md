@@ -487,7 +487,7 @@ performs.
   written, `handed` (`request`) where the turn is handed back, then `ended` (`firstWordMs`, `totalMs`) or
   `failed` (`code`: `refused`, `full`, `slow` or `silent`). A caller that closes the connection cuts the model's
   request. 400 `bad-request` for nothing said, 404 `not-found` for no supervisor, 409 `live-off` where
-  `liveModel` names none.
+  `liveModel` names none or the supervisor is of no account.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
   settings」), `persona`, `liveModel`, an offered registration or null, `liveRecentOn`, a switch,
