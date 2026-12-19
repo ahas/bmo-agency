@@ -757,6 +757,52 @@ pub struct Provider {
   /// built-in provider (docs/providers.md, 「The form」).
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub headers: Option<BTreeMap<String, String>>,
+  /// Its windows of peak hours, in the order they were added (docs/peak-hours.md).
+  #[serde(default)]
+  pub peak_hours: Vec<PeakHours>,
+}
+
+/// One window of a provider's peak hours.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeakHours {
+  pub id: i64,
+  /// ISO weekdays it starts on, 1 Monday to 7 Sunday.
+  pub days: Vec<i64>,
+  /// `HH:MM` on the zone's clock.
+  pub starts: String,
+  /// `HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours.
+  pub ends: String,
+  /// An IANA time zone name.
+  pub timezone: String,
+  /// The start of the occurrence running or to come, in epoch seconds.
+  pub starts_at: Option<i64>,
+  /// That occurrence's end, in epoch seconds.
+  pub ends_at: Option<i64>,
+}
+
+/// The body that adds a window of peak hours.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeakHoursAdd {
+  pub days: Vec<i64>,
+  pub starts: String,
+  pub ends: String,
+  pub timezone: String,
+}
+
+/// The fields a change of a window names; one absent stands as it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeakHoursChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub days: Option<Vec<i64>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub starts: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub ends: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub timezone: Option<String>,
 }
 
 /// One address of a custom provider.

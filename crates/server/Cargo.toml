@@ -41,6 +41,7 @@ brush-parser.workspace = true
 cache-siren = { path = "../cache-siren" }
 credential.workspace = true
 chrono = { workspace = true, features = ["clock"] }
+chrono-tz.workspace = true
 clap.workspace = true
 dotenvy.workspace = true
 futures-util.workspace = true

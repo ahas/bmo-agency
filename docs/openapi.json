@@ -3631,6 +3631,181 @@
         ]
       }
     },
+    "/providers/{providerName}/peak-hours": {
+      "post": {
+        "operationId": "addPeakHours",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Add a window of peak hours to a provider. A platform administrator's alone.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeakHours"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "providerName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeakHoursAdd"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/providers/{providerName}/peak-hours/{id}": {
+      "patch": {
+        "operationId": "changePeakHours",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Change the fields of a window of peak hours the body names. A platform administrator's alone.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeakHours"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "providerName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the window of peak hours"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeakHoursChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removePeakHours",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Remove a window of peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "not-found"
+        ],
+        "parameters": [
+          {
+            "name": "providerName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "the window of peak hours"
+            }
+          }
+        ]
+      }
+    },
     "/gateway-members": {
       "get": {
         "operationId": "listGatewayMembers",
@@ -18993,6 +19168,14 @@
               "type": "string"
             },
             "description": "The headers every request to a custom provider's addresses carries beside its key, by name; absent on a\nbuilt-in provider (docs/providers.md, 「The form」)."
+          },
+          "peakHours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeakHours"
+            },
+            "description": "Its windows of peak hours, in the order they were added (docs/peak-hours.md).",
+            "default": []
           }
         },
         "required": [
@@ -19019,7 +19202,8 @@
           "road",
           "protocol",
           "addresses",
-          "models"
+          "models",
+          "peakHours"
         ],
         "description": "Provider: one provider agency carries, with its switch, what it declares and what it has left."
       },
@@ -19196,6 +19380,61 @@
           "thinking"
         ],
         "description": "One model a custom provider lists, its settings the model's own."
+      },
+      "PeakHours": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "ISO weekdays it starts on, 1 Monday to 7 Sunday."
+          },
+          "starts": {
+            "type": "string",
+            "description": "`HH:MM` on the zone's clock."
+          },
+          "ends": {
+            "type": "string",
+            "description": "`HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "An IANA time zone name."
+          },
+          "startsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The start of the occurrence running or to come, in epoch seconds."
+          },
+          "endsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "That occurrence's end, in epoch seconds."
+          }
+        },
+        "required": [
+          "id",
+          "days",
+          "starts",
+          "ends",
+          "timezone",
+          "startsAt",
+          "endsAt"
+        ],
+        "description": "One window of a provider's peak hours."
       },
       "ProviderChange": {
         "type": "object",
@@ -19379,6 +19618,68 @@
           "models"
         ],
         "description": "The body that adds a custom provider from its whole form (docs/providers.md)."
+      },
+      "PeakHoursAdd": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "starts": {
+            "type": "string"
+          },
+          "ends": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "starts",
+          "ends",
+          "timezone"
+        ],
+        "description": "The body that adds a window of peak hours."
+      },
+      "PeakHoursChange": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "starts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "The fields a change of a window names; one absent stands as it is."
       },
       "GatewayMemberPage": {
         "type": "object",

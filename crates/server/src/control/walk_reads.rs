@@ -13,11 +13,12 @@ use super::custom_providers::{self, Custom};
 use super::fault::Fault;
 use super::harness::{self, named, provider_enabled, set_provider_enabled};
 use super::{Call, Refused, Route, answer, bad, registry};
+use crate::peak_hours;
 use crate::places::Ground;
 use crate::queue::pins::pin_choice;
 
-/// One provider as the routes answer it: its switch, its declaration, why it cannot answer now and what it has
-/// left as an order reads it.
+/// One provider as the routes answer it: its switch, its declaration, why it cannot answer now, what it has
+/// left as an order reads it and its peak hours.
 async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
   let provider = named(name)?;
   let declared = provider.declared();
@@ -55,6 +56,7 @@ async fn provider_view(ground: &Ground, name: &str) -> Result<Value, Refused> {
     "protocol": declared.protocol,
     "addresses": Value::Null,
     "models": Value::Null,
+    "peakHours": peak_views(&ground.db, name).await?,
   }))
 }
 
@@ -72,8 +74,15 @@ async fn custom_view(ground: &Ground, custom: &Custom) -> Result<Value, Refused>
   shown["reasonCode"] = Value::Null;
   shown["takesWorkspace"] = json!(false);
   shown["workspace"] = Value::Null;
+  shown["peakHours"] = json!(peak_views(&ground.db, &custom.name).await?);
 
   Ok(shown)
+}
+
+async fn peak_views(db: &sea_orm::DatabaseConnection, provider: &str) -> Result<Vec<Value>, Refused> {
+  let now = peak_hours::now();
+
+  Ok(peak_hours::of(db, provider).await?.iter().map(|held| held.view(now)).collect())
 }
 
 /// Any provider by its name: a built-in one, else a custom one, else 404.
@@ -353,6 +362,80 @@ async fn going_on(db: &sea_orm::DatabaseConnection, provider: &str) -> Result<bo
 }
 
 crate::moved!(ChangeProvider);
+
+// The provider a peak-hours write names, 404 where no provider holds the name.
+async fn peak_provider(db: &sea_orm::DatabaseConnection, name: String) -> Result<String, Refused> {
+  if !ARCHIVE_PROVIDERS.contains(&name.as_str()) && custom_providers::named(db, &name).await?.is_none() {
+    return Err(Refused::new(StatusCode::NOT_FOUND, format!("no provider named {name}")));
+  }
+
+  Ok(name)
+}
+
+/// `POST /providers/{providerName}/peak-hours`: a window of peak hours added to a provider.
+pub struct AddPeakHours;
+
+impl Route for AddPeakHours {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/providers/{providerName}/peak-hours";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    platform_only(&call).await?;
+
+    let name = call.param("providerName").unwrap_or_default().to_owned();
+    let provider = peak_provider(call.store(), name).await?;
+    let asked = call.body().await?;
+    let added = peak_hours::added(call.store(), &provider, &asked).await.map_err(field_refused)?;
+
+    Ok(answer(StatusCode::CREATED, added.view(peak_hours::now())))
+  }
+}
+
+crate::moved!(AddPeakHours);
+
+/// `PATCH /providers/{providerName}/peak-hours/{id}`: the fields the change names written over a window.
+pub struct ChangePeakHours;
+
+impl Route for ChangePeakHours {
+  const METHOD: Method = Method::PATCH;
+  const PATH: &'static str = "/providers/{providerName}/peak-hours/{id}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    platform_only(&call).await?;
+
+    let name = call.param("providerName").unwrap_or_default().to_owned();
+    let provider = peak_provider(call.store(), name).await?;
+    let id = call.param("id").unwrap_or_default().to_owned();
+    let asked = call.body().await?;
+    let changed = peak_hours::changed(call.store(), &provider, &id, &asked).await.map_err(field_refused)?;
+
+    Ok(answer(StatusCode::OK, changed.view(peak_hours::now())))
+  }
+}
+
+crate::moved!(ChangePeakHours);
+
+/// `DELETE /providers/{providerName}/peak-hours/{id}`: a window taken away.
+pub struct RemovePeakHours;
+
+impl Route for RemovePeakHours {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/providers/{providerName}/peak-hours/{id}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    platform_only(&call).await?;
+
+    let name = call.param("providerName").unwrap_or_default().to_owned();
+    let provider = peak_provider(call.store(), name).await?;
+    let id = call.param("id").unwrap_or_default().to_owned();
+
+    peak_hours::removed(call.store(), &provider, &id).await.map_err(field_refused)?;
+
+    Ok(axum::response::IntoResponse::into_response(StatusCode::NO_CONTENT))
+  }
+}
+
+crate::moved!(RemovePeakHours);
 
 /// `GET /provider-models/{providerName}`: the models an order's entry may name on a provider, as its own
 /// catalogue offers them; a catalogue that cannot be read answers the provider's refusal.

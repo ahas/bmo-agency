@@ -25,6 +25,7 @@ mod composition;
 mod conversation_session;
 mod node_tools;
 mod own_agents;
+mod peak_hours;
 mod role_runs;
 mod role_sessions;
 mod command_reading {
@@ -93,6 +94,7 @@ mod control {
   mod owned_accounts;
   mod owner_removal;
   mod path_params;
+  mod peak_hours;
   mod person_ground_routes;
   mod person_node_routes;
   mod personal_models;

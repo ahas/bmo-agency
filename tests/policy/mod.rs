@@ -26,6 +26,7 @@ mod marks;
 mod minted_tokens;
 mod model_catalogue;
 mod node_states;
+mod peak_hours;
 mod place_words;
 mod pool_warm;
 mod prompt_layers;

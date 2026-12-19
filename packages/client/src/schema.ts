@@ -890,6 +890,41 @@ export interface paths {
         patch: operations["changeProvider"];
         trace?: never;
     };
+    "/providers/{providerName}/peak-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a window of peak hours to a provider. A platform administrator's alone. */
+        post: operations["addPeakHours"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/{providerName}/peak-hours/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a window of peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone. */
+        delete: operations["removePeakHours"];
+        options?: never;
+        head?: never;
+        /** Change the fields of a window of peak hours the body names. A platform administrator's alone. */
+        patch: operations["changePeakHours"];
+        trace?: never;
+    };
     "/gateway-members": {
         parameters: {
             query?: never;
@@ -5009,6 +5044,11 @@ export interface components {
             headers?: {
                 [key: string]: string;
             } | null;
+            /**
+             * @description Its windows of peak hours, in the order they were added (docs/peak-hours.md).
+             * @default []
+             */
+            peakHours: components["schemas"]["PeakHours"][];
         };
         /** @description ProviderQuota: what a provider has left as an order reads it. */
         ProviderQuota: {
@@ -5082,6 +5122,29 @@ export interface components {
             answerTokens: number;
             thinking: boolean;
         };
+        /** @description One window of a provider's peak hours. */
+        PeakHours: {
+            /** Format: int64 */
+            id: number;
+            /** @description ISO weekdays it starts on, 1 Monday to 7 Sunday. */
+            days: number[];
+            /** @description `HH:MM` on the zone's clock. */
+            starts: string;
+            /** @description `HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours. */
+            ends: string;
+            /** @description An IANA time zone name. */
+            timezone: string;
+            /**
+             * Format: int64
+             * @description The start of the occurrence running or to come, in epoch seconds.
+             */
+            startsAt: number | null;
+            /**
+             * Format: int64
+             * @description That occurrence's end, in epoch seconds.
+             */
+            endsAt: number | null;
+        };
         /** @description The body that throws a provider's switch. */
         ProviderChange: {
             enabled?: boolean | null;
@@ -5142,6 +5205,20 @@ export interface components {
             } | null;
             /** @description On where absent. */
             enabled?: boolean | null;
+        };
+        /** @description The body that adds a window of peak hours. */
+        PeakHoursAdd: {
+            days: number[];
+            starts: string;
+            ends: string;
+            timezone: string;
+        };
+        /** @description The fields a change of a window names; one absent stands as it is. */
+        PeakHoursChange: {
+            days?: number[] | null;
+            starts?: string | null;
+            ends?: string | null;
+            timezone?: string | null;
         };
         /** @description The gateway's members, in the members file's order. */
         GatewayMemberPage: {
@@ -13713,6 +13790,91 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["BuiltIn"];
+        };
+    };
+    addPeakHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeakHoursAdd"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeakHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removePeakHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerName: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    changePeakHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerName: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeakHoursChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeakHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listGatewayMembers: {

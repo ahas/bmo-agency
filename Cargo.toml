@@ -61,6 +61,7 @@ bmo-node-client = { path = "../node/crates/client" }
 bmo-pocket-client = { path = "../pocket/client" }
 brush-parser = "0.4.0"
 chrono = { version = "0.4.41", default-features = false, features = ["std"] }
+chrono-tz = "0.10.4"
 clap = { version = "4.5.40", features = ["derive", "env", "string"] }
 dotenvy = "0.15.7"
 futures-util = "0.3.34"
@@ -266,6 +267,7 @@ axum.workspace = true
 base64.workspace = true
 bmo-secret-shapes.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 clap.workspace = true
 futures-util.workspace = true
 harness-machine = { path = "crates/harness-machine" }

@@ -318,6 +318,14 @@ const PROVIDER_NAME_IN_PATH: Param = Param {
   description: "",
 };
 
+const PEAK_HOURS_ID_IN_PATH: Param = Param {
+  name: "id",
+  place: "path",
+  required: true,
+  kind: "integer",
+  description: "the window of peak hours",
+};
+
 const REPOSITORY_NAME_IN_PATH: Param = Param {
   name: "repositoryName",
   place: "path",
@@ -1473,6 +1481,39 @@ pub const OPERATIONS: &[Operation] = &[
     body: None,
     answers: &[(204, None, false)],
     codes: &["not-found", "built-in", "forbidden"],
+  },
+  Operation {
+    method: "POST",
+    path: "/providers/{providerName}/peak-hours",
+    id: "addPeakHours",
+    tag: "providers",
+    summary: "Add a window of peak hours to a provider. A platform administrator's alone.",
+    params: &[PROVIDER_NAME_IN_PATH],
+    body: Some("PeakHoursAdd"),
+    answers: &[(201, Some("PeakHours"), false)],
+    codes: &["bad-request", "forbidden", "not-found"],
+  },
+  Operation {
+    method: "PATCH",
+    path: "/providers/{providerName}/peak-hours/{id}",
+    id: "changePeakHours",
+    tag: "providers",
+    summary: "Change the fields of a window of peak hours the body names. A platform administrator's alone.",
+    params: &[PROVIDER_NAME_IN_PATH, PEAK_HOURS_ID_IN_PATH],
+    body: Some("PeakHoursChange"),
+    answers: &[(200, Some("PeakHours"), false)],
+    codes: &["bad-request", "forbidden", "not-found"],
+  },
+  Operation {
+    method: "DELETE",
+    path: "/providers/{providerName}/peak-hours/{id}",
+    id: "removePeakHours",
+    tag: "providers",
+    summary: "Remove a window of peak hours, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
+    params: &[PROVIDER_NAME_IN_PATH, PEAK_HOURS_ID_IN_PATH],
+    body: None,
+    answers: &[(204, None, false)],
+    codes: &["forbidden", "not-found"],
   },
   Operation {
     method: "GET",
@@ -4953,6 +4994,9 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "PlaceAsk" => g.subschema_for::<PlaceAsk>(),
     "PlaceChange" => g.subschema_for::<PlaceChange>(),
     "ProviderChange" => g.subschema_for::<ProviderChange>(),
+    "PeakHours" => g.subschema_for::<PeakHours>(),
+    "PeakHoursAdd" => g.subschema_for::<PeakHoursAdd>(),
+    "PeakHoursChange" => g.subschema_for::<PeakHoursChange>(),
     "ProviderAdd" => g.subschema_for::<ProviderAdd>(),
     "GatewayMemberChange" => g.subschema_for::<GatewayMemberChange>(),
     "ModelChange" => g.subschema_for::<ModelChange>(),

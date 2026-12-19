@@ -878,6 +878,36 @@ impl AgencyClient {
       .await
   }
 
+  /// `POST /providers/{providerName}/peak-hours`: Add a window of peak hours; a platform administrator's alone.
+  pub async fn add_peak_hours(&self, provider_name: &str, body: &PeakHoursAdd) -> Answer<PeakHours> {
+    self
+      .answered(self.request(Method::POST, &["providers", provider_name, "peak-hours"]).json(body))
+      .await
+  }
+
+  /// `PATCH /providers/{providerName}/peak-hours/{id}`: Change a window; a platform administrator's alone.
+  pub async fn change_peak_hours(
+    &self,
+    provider_name: &str,
+    id: i64,
+    body: &PeakHoursChange,
+  ) -> Answer<PeakHours> {
+    let id = id.to_string();
+
+    self
+      .answered(self.request(Method::PATCH, &["providers", provider_name, "peak-hours", &id]).json(body))
+      .await
+  }
+
+  /// `DELETE /providers/{providerName}/peak-hours/{id}`: Remove a window; a platform administrator's alone.
+  pub async fn remove_peak_hours(&self, provider_name: &str, id: i64) -> Answer<()> {
+    let id = id.to_string();
+
+    self
+      .nothing(self.request(Method::DELETE, &["providers", provider_name, "peak-hours", &id]))
+      .await
+  }
+
   /// `GET /gateway-members`: The gateway's members, each with its road, label and owner.
   pub async fn list_gateway_members(&self) -> Answer<GatewayMemberPage> {
     self.answered(self.request(Method::GET, &["gateway-members"])).await

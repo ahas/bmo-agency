@@ -10,11 +10,14 @@ use std::path::Path;
 use harness_providers::Machine;
 use harness_providers::claude_code::ClaudeCode;
 use policy::base_prompts::BASE_PROMPTS;
+use policy::peak_hours::PEAK_HOURS;
 use policy::roles::{ROLES, Role};
 use policy::seeds::SEEDS;
 use policy::work_checks::WORK_CHECKS;
 use store::prompt_source::Slot;
-use store::seed::{AccountSeed, BasePromptSeed, CatalogueSeed, RoleSeed, Seeds, WorkCheckSeed};
+use store::seed::{
+  AccountSeed, BasePromptSeed, CatalogueSeed, PeakHoursSeed, RoleSeed, Seeds, WorkCheckSeed,
+};
 
 use crate::control::claude_accounts::Credential;
 use crate::order::{Entry, Order};
@@ -57,7 +60,24 @@ pub fn deployment(machine: &Machine) -> Seeds {
     base_prompts: base_prompt_seeds(&machine_code_root(machine)),
     roles: role_seeds(&machine_code_root(machine)),
     work_checks: work_check_seeds(),
+    peak_hours: peak_hours_seeds(),
   }
+}
+
+/// The peak hours the policy declares.
+fn peak_hours_seeds() -> Vec<PeakHoursSeed> {
+  PEAK_HOURS
+    .seed
+    .iter()
+    .map(|window| PeakHoursSeed {
+      name: window.name.clone(),
+      provider: window.provider.clone(),
+      days: window.days.clone(),
+      starts: window.starts.clone(),
+      ends: window.ends.clone(),
+      timezone: window.timezone.clone(),
+    })
+    .collect()
 }
 
 /// The checks the policy declares, each with its command and words as the policy writes them.

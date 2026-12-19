@@ -26,6 +26,7 @@ pub mod clock;
 pub mod command_reading;
 pub mod credentials;
 pub mod designed;
+pub mod peak_hours;
 pub mod role_agents;
 pub mod stop_guard;
 pub mod supply;

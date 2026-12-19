@@ -248,6 +248,10 @@ seeds. The other crates and the server reach the store only through it.
     for (none is every one), whether it runs once a job, whether it is on, how many seconds it may run and when
     it was last changed — and `work_check_seeded`, the name of every check the policy has given
     (`docs/job-review.md`, 「The worker's word that the work is done」);
+  - the providers' peak hours: `provider_peak_hours`, one row a window — its provider, the ISO weekdays it starts
+    on (a JSON list), its start and end as `HH:MM`, its IANA time zone and when it was last written — and
+    `provider_peak_seeded`, the name of every window the policy has given; an agent keeps `peak_rest` and
+    `peak_work_until`, a slot request `under_way` (`docs/peak-hours.md`);
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a send wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer
@@ -367,7 +371,7 @@ seeds. The other crates and the server reach the store only through it.
   directory of the machine the server runs on — `CLAUDE_CONFIG_DIR`, else `.claude` under the home
   folder; the catalogue entries `policy/seeds.toml` declares, of which the repository's own declares none,
   since a model file is a deployment's; the base prompts `policy/base-prompts.toml` declares, each with the
-  text of its seed file under the code tree's `prompts/base/`; the checks `policy/work-checks.toml` declares, and the roles `policy/roles.toml` declares,
+  text of its seed file under the code tree's `prompts/base/`; the checks `policy/work-checks.toml` declares, the peak hours `policy/peak-hours.toml` declares, and the roles `policy/roles.toml` declares,
   each with its prompt and its description as `docs/agent-roles.md`, 「The roles the policy seeds」, states
   them — a prompt file's text under the code tree's `prompts/roles/` and the declaration's description — its
   provider order and its compaction threshold, and each provider prompt the declaration names, its file's text
@@ -410,6 +414,8 @@ seeds. The other crates and the server reach the store only through it.
 - **The work checks:** each check `policy/work-checks.toml` declares is given once by its name and recorded as
   given, so one the owner removed stays removed after a later settling and one the owner changed is left as it
   is; a check of its name already held stands. They follow no release.
+- **The peak hours:** each window `policy/peak-hours.toml` declares is given once by its name and recorded as
+  given, so one the owner removed or changed stays so.
 - **The base prompts:** each is given once by its name and recorded as given, a prompt of its name
   already kept left as it stands and one the owner removed left removed, its text marked as the release's where
   the row is written now; the agents its declaration

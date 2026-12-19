@@ -1663,6 +1663,9 @@ node's link keeps of that checkout instead.
 | GET | `/providers/{providerName}` | One provider. |
 | PATCH | `/providers/{providerName}` | Throw the owner's switch on a provider, or set the workspace its requests are spent in where it takes one (`docs/provider-presence.md`, 「A provider's workspace」); change the fields of a custom provider's form the body names; thrown off while a run goes out on it, the answer names `runningWork` `run-to-end` (`docs/change-branches.md`). |
 | DELETE | `/providers/{providerName}` | Remove a custom provider; a built-in one is refused. |
+| POST | `/providers/{providerName}/peak-hours` | Add a window of peak hours to a provider (`docs/peak-hours.md`). |
+| PATCH | `/providers/{providerName}/peak-hours/{id}` | Change the fields of a window the body names. |
+| DELETE | `/providers/{providerName}/peak-hours/{id}` | Remove a window. |
 | GET | `/models` | The registered models the caller reaches. |
 | POST | `/models` | Register a model. |
 | GET | `/models/{modelKey}` | One registered model the caller reaches, and its health. |
@@ -1769,6 +1772,13 @@ model the provider lists again, as a change of a model does, and a custom provid
 out on a model it lists answers `runningWork` `run-to-end`.
 `DELETE /providers/{providerName}` answers 204 for a custom provider, refused 400 likewise, 409 `built-in` for a built-in
 provider and 404 for a name no provider holds.
+
+Every provider answers `peakHours`, its windows of peak hours (`docs/peak-hours.md`), each `id`, `days`, `starts`,
+`ends`, `timezone`, and `startsAt` and `endsAt`, the occurrence running or to come in epoch seconds; a custom provider
+answers its own, not the registry's. `POST` takes `days`, `starts`, `ends` and `timezone` and answers 201 with the
+window, `PATCH` any of them and answers 200 with it, and `DELETE` answers 204. A field that does not read is 400 with its
+`field`, a provider or a window the path does not find 404, and the three are the administrator's and the deployment's
+own: a member's call is refused 403 `forbidden`.
 
 `GET /provider-models/{providerName}` answers `provider`, `models` and `staleReadAt`, the moment of a stale
 read in epoch seconds or null, with the models an order's entry may name on that provider

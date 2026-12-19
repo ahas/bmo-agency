@@ -1,0 +1,14 @@
+# The providers' peak hours (docs/store.md, 「Its seeds」).
+
+most_per_provider = 32
+
+# A `[[seed]]` is given to a store once by its `name`, so a window the owner changed or removed stays so. Only what
+# a provider itself has published goes here, each with the page it was read from in a comment above it:
+#
+# [[seed]]
+# name = "provider-weekday"
+# provider = "claude-code"
+# days = [1, 2, 3, 4, 5]
+# starts = "05:00"
+# ends = "11:00"
+# timezone = "America/Los_Angeles"

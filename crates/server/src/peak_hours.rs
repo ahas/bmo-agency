@@ -1,0 +1,385 @@
+//! The providers' peak hours (docs/peak-hours.md): the windows the store holds, when each and all of them are on,
+//! and which provider's windows a road falls under. Moments are epoch seconds.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::http::StatusCode;
+use chrono::{
+  DateTime, Datelike, Days, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone,
+};
+use chrono_tz::Tz;
+use policy::peak_hours::PEAK_HOURS;
+use sea_orm::{ConnectionTrait, QueryResult};
+use serde_json::{Value, json};
+use store::{all, one, run};
+
+use crate::control::custom_providers::{self, Custom};
+use crate::control::fault::{Fault, refused};
+use crate::control::{Refused, registry};
+
+// How many days past today occurrences are looked for: past a whole week, so every window has a next one even
+// where a clock change swallows one.
+const AHEAD: usize = 15;
+
+/// One window: the weekdays it starts on and its start and end on a zone's clock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Window {
+  days: BTreeSet<u8>,
+  starts: NaiveTime,
+  ends: NaiveTime,
+  zone: Tz,
+}
+
+/// One occurrence of a window, from its first second to the first second past it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Span {
+  pub starts_at: i64,
+  pub ends_at: i64,
+}
+
+impl Window {
+  /// A window read from its written form, the field at fault named where it is none.
+  pub fn read(days: &[u8], starts: &str, ends: &str, timezone: &str) -> Result<Self, Fault> {
+    let held: BTreeSet<u8> = days.iter().copied().collect();
+
+    if held.is_empty() || held.len() != days.len() || held.iter().any(|day| !(1..=7).contains(day)) {
+      return refused(
+        "days",
+        "days: ISO weekdays from 1 (Monday) to 7 (Sunday), at least one and each once.",
+      );
+    }
+
+    let Ok(zone) = timezone.parse() else {
+      return refused("timezone", "timezone: an IANA time zone name, such as `America/Los_Angeles`.");
+    };
+
+    Ok(Self {
+      days: held,
+      starts: clock_time("starts", starts)?,
+      ends: clock_time("ends", ends)?,
+      zone,
+    })
+  }
+
+  /// The occurrence running at `now`, else the next to come.
+  pub fn next(&self, now: i64) -> Option<Span> {
+    self.spans(now).into_iter().find(|span| span.ends_at > now)
+  }
+
+  // The occurrences from two days before today on, in the order of their days. The day is the one it starts on;
+  // an end no later than the start is on the day after.
+  fn spans(&self, now: i64) -> Vec<Span> {
+    let Some(today) = DateTime::from_timestamp(now, 0).map(|at| at.with_timezone(&self.zone).date_naive())
+    else {
+      return vec![];
+    };
+    let first = today.checked_sub_days(Days::new(2)).unwrap_or(today);
+
+    first
+      .iter_days()
+      .take(AHEAD + 3)
+      .filter(|day| self.days.contains(&(day.weekday().number_from_monday() as u8)))
+      .filter_map(|day| self.span_on(day))
+      .collect()
+  }
+
+  // A time the clock skips is the first instant after it; a time it shows twice starts at the earlier and ends at
+  // the later.
+  fn span_on(&self, day: NaiveDate) -> Option<Span> {
+    let end_day = if self.ends <= self.starts { day.succ_opt()? } else { day };
+    let starts_at = instant(self.zone, day.and_time(self.starts), LocalResult::earliest)?;
+    let ends_at = instant(self.zone, end_day.and_time(self.ends), LocalResult::latest)?;
+
+    (ends_at > starts_at).then_some(Span { starts_at, ends_at })
+  }
+}
+
+fn instant(
+  zone: Tz,
+  local: NaiveDateTime,
+  pick: fn(LocalResult<DateTime<Tz>>) -> Option<DateTime<Tz>>,
+) -> Option<i64> {
+  // No zone has skipped more than a day, and every gap ends on a whole minute.
+  (0..=24 * 60)
+    .find_map(|minutes| pick(zone.from_local_datetime(&(local + TimeDelta::minutes(minutes)))))
+    .map(|at| at.timestamp())
+}
+
+fn clock_time(field: &str, written: &str) -> Result<NaiveTime, Fault> {
+  match NaiveTime::parse_from_str(written, "%H:%M") {
+    Ok(time) if written.len() == 5 => Ok(time),
+    _ => refused(field, format!("{field}: a time as `HH:MM`, from 00:00 to 23:59.")),
+  }
+}
+
+/// When the peak running at `now` ends, none outside one: windows that overlap or adjoin are one, and windows
+/// that never leave a gap end at the furthest occurrence looked for.
+pub fn until(windows: &[Window], now: i64) -> Option<i64> {
+  let mut spans: Vec<Span> = windows.iter().flat_map(|window| window.spans(now)).collect();
+  let mut reach = now;
+
+  spans.sort_unstable();
+
+  for span in spans {
+    if span.starts_at > reach {
+      break;
+    }
+
+    reach = reach.max(span.ends_at);
+  }
+
+  (reach > now).then_some(reach)
+}
+
+/// The provider whose peak hours a road falls under: the road's own, but for a registry road whose model a custom
+/// provider lists, which is that one (an enabled one first). A road on an endpoint login goes to another supplier,
+/// so it falls under none.
+pub fn supplier<'a>(
+  provider: &'a str,
+  model: Option<&str>,
+  account: Option<&str>,
+  customs: &'a [Custom],
+  endpoint_accounts: &BTreeSet<String>,
+) -> Option<&'a str> {
+  if account.is_some_and(|account| endpoint_accounts.contains(account)) {
+    return None;
+  }
+
+  if provider != registry::PROVIDER {
+    return Some(provider);
+  }
+
+  let Some(model) = model.map(|model| model.split_once('@').map_or(model, |(model, _)| model)) else {
+    return Some(provider);
+  };
+  let lists = |custom: &&Custom| custom_providers::listed(custom).iter().any(|listed| listed == model);
+  let custom = customs
+    .iter()
+    .filter(lists)
+    .find(|custom| custom.enabled)
+    .or_else(|| customs.iter().find(lists));
+
+  Some(custom.map_or(provider, |custom| custom.name.as_str()))
+}
+
+/// A window as the store holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Held {
+  pub id: i64,
+  pub provider: String,
+  pub days: Vec<u8>,
+  pub starts: String,
+  pub ends: String,
+  pub timezone: String,
+  pub window: Window,
+}
+
+impl Held {
+  /// The window as a route answers it, with the occurrence running or to come.
+  pub fn view(&self, now: i64) -> Value {
+    let next = self.window.next(now);
+
+    json!({
+      "id": self.id,
+      "days": self.days,
+      "starts": self.starts,
+      "ends": self.ends,
+      "timezone": self.timezone,
+      "startsAt": next.map(|span| span.starts_at),
+      "endsAt": next.map(|span| span.ends_at),
+    })
+  }
+}
+
+fn held(row: &QueryResult) -> Result<Held, Refused> {
+  let id: i64 = row.try_get("", "id")?;
+  let days: Vec<u8> = serde_json::from_str(&row.try_get::<String>("", "days")?).map_err(Refused::failed)?;
+  let starts: String = row.try_get("", "starts")?;
+  let ends: String = row.try_get("", "ends")?;
+  let timezone: String = row.try_get("", "timezone")?;
+  let window = Window::read(&days, &starts, &ends, &timezone)
+    .map_err(|_| Refused::failed(format!("the stored peak hours {id} do not read")))?;
+
+  Ok(Held {
+    id,
+    provider: row.try_get("", "provider")?,
+    days,
+    starts,
+    ends,
+    timezone,
+    window,
+  })
+}
+
+/// Every provider's windows, each list in the order they were added.
+pub async fn every<C: ConnectionTrait>(db: &C) -> Result<BTreeMap<String, Vec<Held>>, Refused> {
+  let mut read: BTreeMap<String, Vec<Held>> = BTreeMap::new();
+
+  for row in all(db, r#"SELECT * FROM "provider_peak_hours" ORDER BY "id""#, vec![]).await? {
+    let window = held(&row)?;
+
+    read.entry(window.provider.clone()).or_default().push(window);
+  }
+
+  Ok(read)
+}
+
+/// One provider's windows in the order they were added.
+pub async fn of<C: ConnectionTrait>(db: &C, provider: &str) -> Result<Vec<Held>, Refused> {
+  all(
+    db,
+    r#"SELECT * FROM "provider_peak_hours" WHERE "provider" = $1 ORDER BY "id""#,
+    vec![provider.into()],
+  )
+  .await?
+  .iter()
+  .map(held)
+  .collect()
+}
+
+// One window of a provider, 404 where it holds none of the id.
+async fn one_of<C: ConnectionTrait>(db: &C, provider: &str, id: &str) -> Result<Held, Fault> {
+  let row = match id.parse::<i64>() {
+    Ok(id) => {
+      one(
+        db,
+        r#"SELECT * FROM "provider_peak_hours" WHERE "provider" = $1 AND "id" = $2"#,
+        vec![provider.into(), id.into()],
+      )
+      .await?
+    }
+    Err(_) => None,
+  };
+
+  match row {
+    Some(row) => Ok(held(&row)?),
+    None => Err(Fault::Failed(Refused::new(
+      StatusCode::NOT_FOUND,
+      format!("{provider} holds no peak hours {id}"),
+    ))),
+  }
+}
+
+// The body's fields laid over what stands, then the whole read as a window.
+struct Written {
+  days: Vec<u8>,
+  starts: String,
+  ends: String,
+  timezone: String,
+}
+
+impl Written {
+  fn from(body: &Value, standing: Option<&Held>) -> Result<Self, Fault> {
+    let Some(fields) = body.as_object() else {
+      return refused("days", "The body is an object of days, starts, ends and timezone.");
+    };
+
+    if let Some(field) = fields
+      .keys()
+      .find(|field| !matches!(field.as_str(), "days" | "starts" | "ends" | "timezone"))
+    {
+      return refused(field, format!("{field} is no field of a provider's peak hours."));
+    }
+
+    let days = match fields.get("days") {
+      Some(days) => match serde_json::from_value(days.clone()) {
+        Ok(days) => days,
+        Err(_) => return refused("days", "days: a list of ISO weekdays from 1 to 7."),
+      },
+      None => standing.map(|held| held.days.clone()).unwrap_or_default(),
+    };
+    let text = |field: &str, standing: Option<&String>| match (fields.get(field), standing) {
+      (Some(Value::String(written)), _) => Ok(written.clone()),
+      (None, Some(standing)) => Ok(standing.clone()),
+      _ => refused(field, format!("{field}: a text is needed.")),
+    };
+    let mut written = Self {
+      days,
+      starts: text("starts", standing.map(|held| &held.starts))?,
+      ends: text("ends", standing.map(|held| &held.ends))?,
+      timezone: text("timezone", standing.map(|held| &held.timezone))?,
+    };
+
+    Window::read(&written.days, &written.starts, &written.ends, &written.timezone)?;
+    written.days.sort_unstable();
+
+    Ok(written)
+  }
+
+  // The columns a write gives, in the order the statements name them.
+  fn values(&self) -> Result<Vec<sea_orm::Value>, Fault> {
+    let days = serde_json::to_string(&self.days).map_err(Refused::failed)?;
+
+    Ok(vec![
+      days.into(),
+      self.starts.clone().into(),
+      self.ends.clone().into(),
+      self.timezone.clone().into(),
+      (now() * 1000).into(),
+    ])
+  }
+}
+
+/// A window added to a provider from its whole form.
+pub async fn added<C: ConnectionTrait>(db: &C, provider: &str, body: &Value) -> Result<Held, Fault> {
+  let written = Written::from(body, None)?;
+
+  if of(db, provider).await?.len() >= PEAK_HOURS.most_per_provider {
+    return refused(
+      "days",
+      format!("A provider holds at most {} windows of peak hours.", PEAK_HOURS.most_per_provider),
+    );
+  }
+
+  let mut values = written.values()?;
+
+  values.push(provider.into());
+
+  let row = one(
+    db,
+    r#"INSERT INTO "provider_peak_hours" ("days", "starts", "ends", "timezone", "updated_at", "provider")
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *"#,
+    values,
+  )
+  .await?
+  .ok_or_else(|| Refused::failed("the added peak hours were not answered"))?;
+
+  Ok(held(&row)?)
+}
+
+/// The fields a change names written over one window of a provider.
+pub async fn changed<C: ConnectionTrait>(
+  db: &C,
+  provider: &str,
+  id: &str,
+  body: &Value,
+) -> Result<Held, Fault> {
+  let standing = one_of(db, provider, id).await?;
+  let written = Written::from(body, Some(&standing))?;
+  let mut values = written.values()?;
+
+  values.push(standing.id.into());
+  run(
+    db,
+    r#"UPDATE "provider_peak_hours"
+       SET "days" = $1, "starts" = $2, "ends" = $3, "timezone" = $4, "updated_at" = $5 WHERE "id" = $6"#,
+    values,
+  )
+  .await?;
+
+  one_of(db, provider, id).await
+}
+
+/// One window of a provider taken away.
+pub async fn removed<C: ConnectionTrait>(db: &C, provider: &str, id: &str) -> Result<(), Fault> {
+  let standing = one_of(db, provider, id).await?;
+
+  run(db, r#"DELETE FROM "provider_peak_hours" WHERE "id" = $1"#, vec![standing.id.into()]).await?;
+
+  Ok(())
+}
+
+/// This moment, in epoch seconds.
+pub fn now() -> i64 {
+  chrono::Utc::now().timestamp()
+}

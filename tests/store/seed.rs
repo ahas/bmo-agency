@@ -1,7 +1,9 @@
 //! The seeds a store is given as it is settled (docs/store.md, 「Its seeds」): each written once, and a
 //! row the owner removed left removed.
 
-use store::seed::{AccountSeed, BasePromptSeed, CatalogueSeed, RoleSeed, Seeds, WorkCheckSeed, settle};
+use store::seed::{
+  AccountSeed, BasePromptSeed, CatalogueSeed, PeakHoursSeed, RoleSeed, Seeds, WorkCheckSeed, settle,
+};
 
 use crate::support::scratch::Scratch;
 
@@ -36,6 +38,17 @@ fn check(name: &str) -> WorkCheckSeed {
     once: name == "second",
     enabled: true,
     timeout_seconds: 30,
+  }
+}
+
+fn window(name: &str) -> PeakHoursSeed {
+  PeakHoursSeed {
+    name: name.into(),
+    provider: name.into(),
+    days: vec![1, 5],
+    starts: "09:00".into(),
+    ends: "11:00".into(),
+    timezone: "UTC".into(),
   }
 }
 
@@ -79,6 +92,7 @@ fn seeds() -> Seeds {
     ],
     roles: vec![role("talker", 3, "keep", None), role("maker", 0, "fresh", Some("Make things."))],
     work_checks: vec![check("first"), check("second")],
+    peak_hours: vec![window("first"), window("second")],
   }
 }
 
@@ -612,6 +626,39 @@ async fn a_check_is_given_once_and_a_removed_or_changed_one_stays_so() {
   assert_eq!(
     scratch
       .count(r#"SELECT count(*) FROM "work_checks" WHERE "name" = 'second' AND "command" = 'false' AND NOT "enabled""#, vec![])
+      .await,
+    1
+  );
+}
+
+// A window of peak hours is given once by its name, as a check is (docs/store.md, 「Its seeds」).
+#[tokio::test]
+async fn a_window_of_peak_hours_is_given_once_and_a_removed_or_changed_one_stays_so() {
+  let scratch = Scratch::blank().await;
+
+  settle(scratch.db(), &seeds()).await.unwrap();
+  assert_eq!(
+    scratch
+      .count(r#"SELECT count(*) FROM "provider_peak_hours" WHERE "days" = '[1,5]'"#, vec![])
+      .await,
+    2
+  );
+
+  scratch
+    .run(r#"DELETE FROM "provider_peak_hours" WHERE "provider" = 'first'"#, vec![])
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "provider_peak_hours" SET "ends" = '12:00' WHERE "provider" = 'second'"#,
+      vec![],
+    )
+    .await;
+  settle(scratch.db(), &seeds()).await.unwrap();
+
+  assert_eq!(scratch.count(r#"SELECT count(*) FROM "provider_peak_hours""#, vec![]).await, 1);
+  assert_eq!(
+    scratch
+      .count(r#"SELECT count(*) FROM "provider_peak_hours" WHERE "ends" = '12:00'"#, vec![])
       .await,
     1
   );
