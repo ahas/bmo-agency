@@ -186,6 +186,10 @@ verifier_rejection = "The verifier checked the change and it does not pass:\n\n{
 blocked_question = "A job working on this item (job {job}) says work is left that it cannot do until you decide: {why}\n\nThe job waits for your answer, and no recommendation settles this question. It cannot be handed to a person: where the decision is the owner's, ask him in your chat and write his answer here. A reply that settles nothing does not reach the job.\n\nThe job's report:\n\n{words}"
 # The choice of that question that has the job go on as the answer says; `take_it` is the other.
 blocked_go_on = "Go on as answered: the job does the work that is left by your answer"
+# How long a blocked job's question stands before its supervisor is told of it again, and once each such span after
+# that, in seconds, with what it is told: `{item}`, `{job}`, `{question}` and `{minutes}`, how long it has waited.
+blocked_retell_seconds = 3600
+blocked_waiting = "Job#{item}: job {job} still waits on your answer to question #{question}, {minutes} minutes now. No recommendation settles it: answer it, or where the decision is the owner's, ask him in your chat and write his answer there."
 # What a job blocked so is sent once answered: `{words}`, the answer.
 blocked_answered = "Your supervisor answered what blocked this work:\n\n{words}\n\nGo on with the work left as that answer says, in this checkout, commit every change, and end this send with your report of the work as it stands, naming the commits."
 # The work sent back by agency itself where a pass would carry it past its last stage, to the close or to the job's

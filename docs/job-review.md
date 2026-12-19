@@ -561,7 +561,9 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   to the supervisor alone (`supervisorOnly`), its text the policy's `blocked_question`, its choices `blocked_go_on`
   and `take_it`, with no recommendation and no wait that settles it. While it waits, no send goes out. An answer
   other than `take_it`, a choice or words alone, is sent to the job in the same session as `blocked_answered`, and
-  `take_it` has the job go on as it stands. A blocked word counts as no sending back: the job's rejections, a
+  `take_it` has the job go on as it stands. Its due time tells nobody: the job only gives its checkout and seat up.
+  A question still open is told to the supervisor again after the policy's `blocked_retell_seconds`, and once each
+  such span after that, as the policy's `blocked_waiting`, in place of the question's own notice. A blocked word counts as no sending back: the job's rejections, a
   `fail` edge's count and the item's `rejection` entries stay as they were.
 - **`escalate` puts the work to the supervisor through the job service:** a question on the item (`POST
   /questions`), asked by agency, its text the review's words with the job, the stage and the rejections named and

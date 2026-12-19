@@ -297,6 +297,10 @@ pub struct JobReview {
   pub blocked_question: String,
   /// The choice of that question that has the job go on as the answer says.
   pub blocked_go_on: String,
+  /// How long a blocked job's question stands before its supervisor is told of it again.
+  pub blocked_retell_seconds: i64,
+  /// What the supervisor is told then: `{item}`, `{job}`, `{question}` and `{minutes}`.
+  pub blocked_waiting: String,
   /// What a job blocked so is sent once answered: `{words}`, the answer.
   pub blocked_answered: String,
   /// A question of the review.
