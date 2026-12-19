@@ -2305,6 +2305,66 @@ pub struct PipelineDefaultChange {
   pub name: String,
 }
 
+/// WorkCheck: one check run when a coder says the work is done (docs/job-review.md, 「The worker's word that the work
+/// is done」): a shell command run in a checkout, which passes on exit code 0, and the words handed back to the coder
+/// where it fails.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkCheck {
+  /// The key that never changes.
+  pub name: String,
+  pub label: String,
+  pub command: String,
+  /// The words handed back, with `{repository}`, `{path}`, `{commit}` and `{output}` filled in.
+  pub words: String,
+  /// The repositories it is for; none is every one.
+  pub repositories: Vec<String>,
+  /// Whether it runs once a job rather than once for every changed repository.
+  pub once: bool,
+  pub enabled: bool,
+  pub timeout_seconds: i64,
+  /// Epoch milliseconds.
+  pub updated_at: i64,
+}
+
+/// WorkCheckCreate: a check to add.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkCheckCreate {
+  pub name: String,
+  pub label: String,
+  pub command: String,
+  pub words: String,
+  #[serde(default)]
+  pub repositories: Vec<String>,
+  #[serde(default)]
+  pub once: bool,
+  pub enabled: bool,
+  pub timeout_seconds: i64,
+}
+
+/// WorkCheckChange: a check's new content, written over the whole of it; its name stays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkCheckChange {
+  pub label: String,
+  pub command: String,
+  pub words: String,
+  #[serde(default)]
+  pub repositories: Vec<String>,
+  #[serde(default)]
+  pub once: bool,
+  pub enabled: bool,
+  pub timeout_seconds: i64,
+}
+
+/// WorkCheckList: the checks that stand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkCheckList {
+  pub checks: Vec<WorkCheck>,
+}
+
 /// JobStopAsk: a job a supervisor stops, by its id or by its item; the agent is the one its harness plugin was
 /// started for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

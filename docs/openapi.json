@@ -4828,6 +4828,193 @@
         ]
       }
     },
+    "/work-checks": {
+      "get": {
+        "operationId": "listWorkChecks",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "The checks run when a coder says the work is done, each with its command, the words handed back to the coder where it fails, the repositories it is for and whether it is on.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkCheckList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "job-pipeline-unanswered"
+        ]
+      },
+      "post": {
+        "operationId": "createWorkChecks",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Add a check. A platform administrator's alone, since its command runs on the platform's machine.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/WorkCheckExists"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "work-check-exists",
+          "job-pipeline-unanswered"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkCheckCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work-checks/{name}": {
+      "put": {
+        "operationId": "changeWorkChecksByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Write a check's content over, its name staying. A platform administrator's alone.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoWorkCheck"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "no-work-check",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the check's name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkCheckChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWorkChecksByName",
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Remove a check, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoWorkCheck"
+          },
+          "503": {
+            "$ref": "#/components/responses/JobPipelineUnanswered"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "no-work-check",
+          "job-pipeline-unanswered"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the check's name"
+            }
+          }
+        ]
+      }
+    },
     "/pipeline-default": {
       "put": {
         "operationId": "putPipelineDefault",
@@ -7340,7 +7527,7 @@
         "tags": [
           "assignments"
         ],
-        "summary": "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token.",
+        "summary": "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -7363,6 +7550,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NoJob"
+          },
+          "409": {
+            "$ref": "#/components/responses/ChecksFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/ChecksUnread"
           }
         },
         "x-codes": [
@@ -7371,6 +7564,8 @@
           "not-this-job",
           "no-job",
           "uncommitted",
+          "checks-failed",
+          "checks-unread",
           "close-names-no-check"
         ],
         "requestBody": {
@@ -22275,6 +22470,165 @@
         ],
         "description": "PipelineChange: a pipeline's next definition, which is written as its next version."
       },
+      "WorkCheckList": {
+        "type": "object",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkCheck"
+            }
+          }
+        },
+        "required": [
+          "checks"
+        ],
+        "description": "WorkCheckList: the checks that stand."
+      },
+      "WorkCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The key that never changes."
+          },
+          "label": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string",
+            "description": "The words handed back, with `{repository}`, `{path}`, `{commit}` and `{output}` filled in."
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The repositories it is for; none is every one."
+          },
+          "once": {
+            "type": "boolean",
+            "description": "Whether it runs once a job rather than once for every changed repository."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds."
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "command",
+          "words",
+          "repositories",
+          "once",
+          "enabled",
+          "timeoutSeconds",
+          "updatedAt"
+        ],
+        "description": "WorkCheck: one check run when a coder says the work is done (docs/job-review.md, 「The worker's word that the work\nis done」): a shell command run in a checkout, which passes on exit code 0, and the words handed back to the coder\nwhere it fails."
+      },
+      "WorkCheckCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "once": {
+            "type": "boolean",
+            "default": false
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "command",
+          "words",
+          "repositories",
+          "once",
+          "enabled",
+          "timeoutSeconds"
+        ],
+        "description": "WorkCheckCreate: a check to add."
+      },
+      "WorkCheckChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "once": {
+            "type": "boolean",
+            "default": false
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "label",
+          "command",
+          "words",
+          "repositories",
+          "once",
+          "enabled",
+          "timeoutSeconds"
+        ],
+        "description": "WorkCheckChange: a check's new content, written over the whole of it; its name stays."
+      },
       "PipelineDefaultChange": {
         "type": "object",
         "properties": {
@@ -32975,6 +33329,26 @@
           }
         }
       },
+      "ChecksFailed": {
+        "description": "checks-failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ChecksUnread": {
+        "description": "checks-unread",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "CloseNamesNoCheck": {
         "description": "close-names-no-check",
         "content": {
@@ -33467,6 +33841,16 @@
       },
       "NoWordRoad": {
         "description": "no-word-road",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoWorkCheck": {
+        "description": "no-work-check",
         "content": {
           "application/json": {
             "schema": {
@@ -34147,6 +34531,16 @@
       },
       "Withdrawn": {
         "description": "withdrawn",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "WorkCheckExists": {
+        "description": "work-check-exists",
         "content": {
           "application/json": {
             "schema": {

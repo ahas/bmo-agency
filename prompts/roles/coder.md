@@ -32,7 +32,9 @@ line's.
 - **The tests are yours.** Write or change the test each step names and run it: the verifier reviews what you did
   by reading and runs nothing again.
 - **`bmo check` checks a change in one call:** the quick checks, the static steps, formatting and lint, and the
-  tests the change touches. The whole suite is the batch deployment's.
+  tests the change touches. The whole suite is the batch deployment's. Once the last commit is made, run
+  `bmo check --checkout <each checkout you changed>`: a `bmo check` without `--checkout` leaves no record that can
+  be read, and `bmo job done` is refused where a configured check fails, with the words of what to mend.
 - Nothing is a success before its tests have passed.
 - **Your report is what the verifier is handed:** quote the plan's to-do list as it was handed to you, for a part
   that part's step, and under each step say where the change carries it out and the test that shows it; then

@@ -410,6 +410,15 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   it is live, each such check named with `--live-check`.
 - **The word is refused while a checkout the job holds keeps files no commit took,** naming them, so a job commits
   before it says it.
+- **The word is refused while a configured check fails.** The checks are the rows of the store's `work_checks`
+  (`docs/store.md`, 「Its tables」), seeded once from `policy/work-checks.toml` and then changed or removed by a
+  platform administrator. Where the send is a work stage's, not a blocked word and not the close's, and the stage
+  its `Done` leads to is a `check` node (the `review` and `tool` nodes between are passed over), every enabled
+  check runs in each checkout the job holds, all of them, before anything is kept. A check that fails refuses the
+  word `409 checks-failed` with the words of each failed check, so the coder that is still in its session mends it
+  at once and the verification does not open; a main or a record that cannot be read refuses it `503
+  checks-unread`. With no enabled check the word is kept as it was. The passed results go with the word to the
+  verification (「The sends the review asks for」).
 - **The investigation names the parts with the same word,** `--part` once for each, and no other stage does: the
   route keeps them on the job and refuses `409 not-investigation` elsewhere. A part outside the policy's bounds,
   empty or named twice is `400 bad-request`. `--part-in '<repository>'` names the repository each part is meant for,
@@ -609,6 +618,12 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   plan is other sends' work; the instruction ends with `part_done_ask`, also on a part's resumed send and on a
   rework the orderer asked of it, so the number is asked for wherever the part's word is. The rework of a failed
   verification is not a part's send and is not told it.
+- **The verification is handed the results of the checks run when the coder said it was done,** under the section
+  `stage_checks`, a line each from `stage_checks_one` with the outcome `stage_checks_passed` or
+  `stage_checks_failed`, and takes them as they stand: it looks for no passing record of its own and rules only on
+  whether the code is what the plan says. Where no check is configured the section is left out. A check that
+  failed on work the supervisor passed, which is not stopped at the supervisor's word, is no ground for a fail by
+  itself.
 - **The diff stands in the instruction up to a bound, and past it is handed as files.** Up to the policy's
   `stage_diff_most` bytes over every repository together, the verification's instruction carries each repository's
   diff as a section (`stage_diff`). Past it, no diff stands in the instruction: each repository's whole diff,

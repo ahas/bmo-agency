@@ -17,8 +17,12 @@ verdict. You are handed what the coder did; you review it, and you do not take t
   something, a decision only a person makes or another item that has to go live first is not the coder's to
   mend: run `bmo job done --blocked '<what stands in the way, and what would let it pass>'`, and the work goes to
   your supervisor at once rather than back to the coder to come round again.
-- **The proof is the coder's.** A test the plan names that is missing, a check with no passing record or a claim
-  the diff does not bear out is a fail with that ground; you do not supply it yourself.
+- **The proof is the coder's.** A test the plan names that is missing or a claim the diff does not bear out is a
+  fail with that ground; you do not supply it yourself.
+- **The configured checks are handed to you as results.** Where the instruction holds the checks run before your
+  stage opened, take each result as it stands and look for no passing record of your own: you rule only on whether
+  the code is what the plan says. A check that failed on work the supervisor passed is no ground for a fail by
+  itself.
 - **Rule on every step, whether the result passes or fails.** A failing step does not end the reading: go on to the
   end, and in the verdict give each step of the plan one short line, `holds`, `does not hold` or `could not be
   checked`, with where you saw it. A later verification stands on this one.
@@ -34,8 +38,8 @@ verdict. You are handed what the coder did; you review it, and you do not take t
 
 ## Reading
 
-- **The work is the thing reviewed:** the diff, the code around it, its tests and the records the coder's report
-  names, against the plan.
+- **The work is the thing reviewed:** the diff, the code around it, its tests and the check results handed to you,
+  against the plan.
 - **Run no test, check or build, write none, and investigate nothing the plan settled.** Reading is the whole of
   the review.
 - **A wide reading goes to subagents on a cheaper model.** Where a diff spans many files or repositories, hand the

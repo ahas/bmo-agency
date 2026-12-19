@@ -229,6 +229,9 @@ fn a_re_verification_is_told_the_last_verdict_and_what_changed_after_it_and_the_
       &["{repository}", "{path}", "{lines}", "{bytes}", "{checkout}"],
     ),
     (&JOB_REVIEW.orderer_said_since_one, &["{index}", "{words}"]),
+    (&JOB_REVIEW.stage_checks, &["{checks}"]),
+    (&JOB_REVIEW.stage_checks_one, &["{label}", "{repository}", "{outcome}"]),
+    (&JOB_REVIEW.stage_checks_failed, &["{words}"]),
   ] {
     for name in names {
       assert!(words.contains(name), "{words} names no {name}");
@@ -236,8 +239,12 @@ fn a_re_verification_is_told_the_last_verdict_and_what_changed_after_it_and_the_
   }
 
   assert!(!JOB_REVIEW.stage_since_none.is_empty());
+  assert!(!JOB_REVIEW.stage_checks_passed.is_empty());
 
   let verification = JOB_REVIEW.pipeline.node.iter().find(|node| node.key == "verification").unwrap();
 
   assert!(verification.instruction.contains("last verdict"), "{}", verification.instruction);
+  assert!(!verification.instruction.contains("a check with no passing record"));
+  assert!(!verification.instruction.contains("passed in its record"));
+  assert!(JOB_REVIEW.run_on_ask.contains("configured check fails"));
 }

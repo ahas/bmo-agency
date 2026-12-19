@@ -150,6 +150,14 @@ const PIPELINE_NAME_IN_PATH: Param = Param {
   description: "the pipeline's name",
 };
 
+const WORK_CHECK_NAME_IN_PATH: Param = Param {
+  name: "name",
+  place: "path",
+  required: true,
+  kind: "string",
+  description: "the check's name",
+};
+
 const PIPELINE_VERSION_IN_QUERY: Param = Param {
   name: "version",
   place: "query",
@@ -1802,6 +1810,50 @@ pub const OPERATIONS: &[Operation] = &[
     codes: &["no-pipeline", "default-pipeline", "pipeline-in-use", "job-pipeline-unanswered"],
   },
   Operation {
+    method: "GET",
+    path: "/work-checks",
+    id: "listWorkChecks",
+    tag: "pipelines",
+    summary: "The checks run when a coder says the work is done, each with its command, the words handed back to the coder where it fails, the repositories it is for and whether it is on.",
+    params: &[],
+    body: None,
+    answers: &[(200, Some("WorkCheckList"), false)],
+    codes: &["job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "POST",
+    path: "/work-checks",
+    id: "createWorkChecks",
+    tag: "pipelines",
+    summary: "Add a check. A platform administrator's alone, since its command runs on the platform's machine.",
+    params: &[],
+    body: Some("WorkCheckCreate"),
+    answers: &[(201, Some("WorkCheck"), false)],
+    codes: &["bad-request", "forbidden", "work-check-exists", "job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "PUT",
+    path: "/work-checks/{name}",
+    id: "changeWorkChecksByName",
+    tag: "pipelines",
+    summary: "Write a check's content over, its name staying. A platform administrator's alone.",
+    params: &[WORK_CHECK_NAME_IN_PATH],
+    body: Some("WorkCheckChange"),
+    answers: &[(200, Some("WorkCheck"), false)],
+    codes: &["bad-request", "forbidden", "no-work-check", "job-pipeline-unanswered"],
+  },
+  Operation {
+    method: "DELETE",
+    path: "/work-checks/{name}",
+    id: "deleteWorkChecksByName",
+    tag: "pipelines",
+    summary: "Remove a check, a seeded one included: a removed seed is not given again. A platform administrator's alone.",
+    params: &[WORK_CHECK_NAME_IN_PATH],
+    body: None,
+    answers: &[(204, None, false)],
+    codes: &["forbidden", "no-work-check", "job-pipeline-unanswered"],
+  },
+  Operation {
     method: "PUT",
     path: "/pipeline-default",
     id: "putPipelineDefault",
@@ -2534,11 +2586,19 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/work-done",
     id: "createWorkDone",
     tag: "assignments",
-    summary: "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token.",
+    summary: "Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token.",
     params: &[],
     body: Some("WorkDoneAsk"),
     answers: &[(201, Some("WorkDone"), false)],
-    codes: &["bad-request", "not-this-job", "no-job", "uncommitted", "close-names-no-check"],
+    codes: &[
+      "bad-request",
+      "not-this-job",
+      "no-job",
+      "uncommitted",
+      "checks-failed",
+      "checks-unread",
+      "close-names-no-check",
+    ],
   },
   Operation {
     method: "POST",
@@ -4698,6 +4758,10 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "PipelineSummary" => g.subschema_for::<PipelineSummary>(),
     "PipelineList" => g.subschema_for::<PipelineList>(),
     "PipelineDefaultChange" => g.subschema_for::<PipelineDefaultChange>(),
+    "WorkCheck" => g.subschema_for::<WorkCheck>(),
+    "WorkCheckCreate" => g.subschema_for::<WorkCheckCreate>(),
+    "WorkCheckChange" => g.subschema_for::<WorkCheckChange>(),
+    "WorkCheckList" => g.subschema_for::<WorkCheckList>(),
     "JobMoveAsk" => g.subschema_for::<JobMoveAsk>(),
     "JobMoved" => g.subschema_for::<JobMoved>(),
     "MoveJob" => g.subschema_for::<MoveJob>(),
@@ -4994,7 +5058,7 @@ fn status_of(code: &str) -> u16 {
     "no-route" | "not-found" | "no-job" | "unknown-session" | "unknown-repository" | "unknown-worker"
     | "unknown-account" | "unknown-supply" | "unknown-source" | "unknown-member" | "not-supplied"
     | "unknown-model" | "no-recommendation" | "no-output" | "no-running-job" | "no-pipeline"
-    | "no-lines" => 404,
+    | "no-work-check" | "no-lines" => 404,
     "not-the-sender"
     | "personal-apps-withheld"
     | "permission-withheld"
@@ -5051,6 +5115,8 @@ fn status_of(code: &str) -> u16 {
     | "pipeline-exists"
     | "default-pipeline"
     | "pipeline-in-use"
+    | "work-check-exists"
+    | "checks-failed"
     | "project-use-off" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
@@ -5065,6 +5131,7 @@ fn status_of(code: &str) -> u16 {
     | "no-word-road"
     | "stopping"
     | "members-unread"
+    | "checks-unread"
     | "job-pipeline-unanswered" => 503,
     _ => 422,
   }

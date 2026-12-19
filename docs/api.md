@@ -1018,7 +1018,10 @@ it carries a send of an ended job before closing that job's open run as cut, rea
 answer comes. With the variable unset or empty, or holding any other value, which the server's log names, no job
 route is answered. The routes that define the pipelines a job runs, `/pipelines`, `/pipelines/{name}` and
 `/pipeline-default`, are among them: their graph format, checks and codes are bmo-pipeline's `docs/api.md`,
-「Pipelines」, and agency's OpenAPI document (`docs/openapi.json`) describes their shapes.
+「Pipelines」, and agency's OpenAPI document (`docs/openapi.json`) describes their shapes. So are the routes of the
+checks run when a coder says the work is done, `GET` and `POST /work-checks` and `PUT` and `DELETE`
+`/work-checks/{name}`, whose rows agency's store keeps (`docs/store.md`, 「Its tables」) and whose codes are
+bmo-pipeline's `docs/api.md`, 「Work checks」.
 
 **Keeping the pipeline in step.** bmo-pipeline is built from this repository's crates and reads the store they
 migrate. Every migration, the jobs' tables' among them, runs in agency's server as it starts and in no other
@@ -2993,7 +2996,9 @@ naming anything else, or a value that does not read as its filter's kind, is ref
     starting or running job works in 404 `no-job`. The run's owner must edit the job's holder, or the agent its
     send works on where the holder is no longer registered (`docs/account-isolation.md`, 「Relations」).
   - **What it keeps:** where each checkout the job holds stands, beside the checks, for the send's end to take; a
-    checkout holding files no commit took refuses it 409 `uncommitted`, naming them, and a check named in the
+    checkout holding files no commit took refuses it 409 `uncommitted`, naming them, a work check that fails
+    refuses it 409 `checks-failed` with the words of each failed check and one whose main or record cannot be read
+    503 `checks-unread` (`docs/job-review.md`, 「The worker's word that the work is done」), and a check named in the
     close's send 422 `close-names-no-check`. The checks go under the words wherever they are told to the orderer;
     where the stage ran on unexamined or agency's own review passed the words, they are kept on the job, each
     stage's latest whole word standing, ride its final report and are named on its end's order

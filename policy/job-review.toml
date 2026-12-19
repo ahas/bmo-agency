@@ -108,6 +108,17 @@ stage_since_files = "\n\n## The change since the last verdict\n\nThe change sinc
 stage_since_file = "- {repository}: `{path}`, {lines} lines, {bytes} bytes (checkout: {checkout})"
 # What the re-verification is told where the work changed in no repository since the verdict.
 stage_since_none = "\n\n## The change since the last verdict\n\nThe work has not changed since the verdict. Check what the verdict did not record as holding, and carry the rest over from it."
+# What the verification is told of the checks run when the coder said the work was done (docs/job-review.md, 「The
+# worker's word that the work is done」), under the section's own heading: `{checks}`, a line each of `stage_checks_one`.
+# The results are the review's own and are taken as they are handed; the section stands only where a check ran.
+stage_checks = "\n\n## The checks run before this stage opened\n\nThese checks ran on the work before you were asked. Take each result as it stands: look for no passing record of your own, and rule only on whether the code is what the plan says. A check that failed on work the supervisor passed is no ground for a fail by itself.\n\n{checks}"
+# One check of that list: `{label}`, `{repository}` (empty for a check run once for the job) and `{outcome}`, which is
+# `stage_checks_passed` or `stage_checks_failed`.
+stage_checks_one = "- {label} ({repository}): {outcome}"
+# A check's outcome where it passed.
+stage_checks_passed = "passed"
+# A check's outcome where it failed: `{words}`, the words of the check filled in as the coder was told them.
+stage_checks_failed = "failed. {words}"
 # One of the supervisor's words that came after the last verdict, in the place of `orderer_said_one`: `{index}` and
 # `{words}`.
 orderer_said_since_one = "{index}. (after the last verdict) {words}"
@@ -126,7 +137,7 @@ close_ask = "Every stage that works before the merge is done, and the review per
 # What the send of a stage that is not examined is told: the step runs on once the send said with `bmo job done`
 # that it is done whole, naming each check owed once the change is live; those checks are kept on the job and ride
 # its final report to the orderer (docs/job-review.md, 「A stage that is not examined runs on」).
-run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit, naming each check owed once the change is live with `--live-check '<what to check>'`: they go to your supervisor with the job's final report. Then end this send at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
+run_on_ask = "\n\nThis step is not examined: no supervisor reads its report before the next step is asked. A step that changed no file has nothing to commit. Once the step is done whole, run `bmo job done` in this job's shell, which refuses while files stand outside a commit and while a configured check fails, the refusal saying what to mend, naming each check owed once the change is live with `--live-check '<what to check>'`: they go to your supervisor with the job's final report. Then end this send at once with the step's report as your last words, calling no tool after it. Where the step is not done whole, leave it unsaid and tell what stands in the way; your supervisor is then told at once, with what was found."
 # What the send of a stage the verifier rules on is told (docs/job-review.md, 「Stages」): the result's pass is
 # its word with `bmo job done`, and a fail leaves the word unsaid and names what does not hold.
 verifier_ask = "\n\nThis step is the verifier's: check the change and rule on it. Where the result passes, run `bmo job done` in this job's shell before you end the send, since nothing of this send's work is left but the next part or the close. Where it fails, leave the word unsaid, name each thing that does not hold and how it was checked, and end the send with that report; the implementation of this part is handed the work again."
@@ -263,7 +274,7 @@ key = "verification"
 name = "Verification"
 kind = "check"
 agent = "verifier"
-instruction = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask. Where a last verdict is handed over, check only what it left standing and what changed after it, as that section says."
+instruction = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names. The results of the configured checks are handed to you where any ran: take them as they stand and look for no passing record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written or a test the plan names that is missing is a fail with that ground. A check that failed on work the supervisor passed is no ground for a fail by itself. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask. Where a last verdict is handed over, check only what it left standing and what changed after it, as that section says."
 
 [[pipeline.node]]
 key = "investigation-review"

@@ -1187,6 +1187,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The checks run when a coder says the work is done, each with its command, the words handed back to the coder where it fails, the repositories it is for and whether it is on. */
+        get: operations["listWorkChecks"];
+        put?: never;
+        /** Add a check. A platform administrator's alone, since its command runs on the platform's machine. */
+        post: operations["createWorkChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-checks/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Write a check's content over, its name staying. A platform administrator's alone. */
+        put: operations["changeWorkChecksByName"];
+        post?: never;
+        /** Remove a check, a seeded one included: a removed seed is not given again. A platform administrator's alone. */
+        delete: operations["deleteWorkChecksByName"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pipeline-default": {
         parameters: {
             query?: never;
@@ -1874,7 +1910,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took. Asked with the control token or a unit's key, or with the job's own session token. */
+        /** Say, from a running job, that the step its send works is done, naming the checks owed once the change is live: kept with where each checkout the job holds stands, for the send's end to take, and refused while a checkout holds files no commit took or while a work check fails, with the words of each failed check. Asked with the control token or a unit's key, or with the job's own session token. */
         post: operations["createWorkDone"];
         delete?: never;
         options?: never;
@@ -6383,6 +6419,62 @@ export interface components {
             node: components["schemas"]["PipelineNode"][];
             edge: components["schemas"]["PipelineEdge"][];
         };
+        /** @description WorkCheckList: the checks that stand. */
+        WorkCheckList: {
+            checks: components["schemas"]["WorkCheck"][];
+        };
+        /**
+         * @description WorkCheck: one check run when a coder says the work is done (docs/job-review.md, 「The worker's word that the work
+         *     is done」): a shell command run in a checkout, which passes on exit code 0, and the words handed back to the coder
+         *     where it fails.
+         */
+        WorkCheck: {
+            /** @description The key that never changes. */
+            name: string;
+            label: string;
+            command: string;
+            /** @description The words handed back, with `{repository}`, `{path}`, `{commit}` and `{output}` filled in. */
+            words: string;
+            /** @description The repositories it is for; none is every one. */
+            repositories: string[];
+            /** @description Whether it runs once a job rather than once for every changed repository. */
+            once: boolean;
+            enabled: boolean;
+            /** Format: int64 */
+            timeoutSeconds: number;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            updatedAt: number;
+        };
+        /** @description WorkCheckCreate: a check to add. */
+        WorkCheckCreate: {
+            name: string;
+            label: string;
+            command: string;
+            words: string;
+            /** @default [] */
+            repositories: string[];
+            /** @default false */
+            once: boolean;
+            enabled: boolean;
+            /** Format: int64 */
+            timeoutSeconds: number;
+        };
+        /** @description WorkCheckChange: a check's new content, written over the whole of it; its name stays. */
+        WorkCheckChange: {
+            label: string;
+            command: string;
+            words: string;
+            /** @default [] */
+            repositories: string[];
+            /** @default false */
+            once: boolean;
+            enabled: boolean;
+            /** Format: int64 */
+            timeoutSeconds: number;
+        };
         /** @description PipelineDefaultChange: the pipeline a job runs where its item names none. */
         PipelineDefaultChange: {
             name: string;
@@ -10611,6 +10703,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description checks-failed */
+        ChecksFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description checks-unread */
+        ChecksUnread: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description close-names-no-check */
         CloseNamesNoCheck: {
             headers: {
@@ -11054,6 +11164,15 @@ export interface components {
         };
         /** @description no-word-road */
         NoWordRoad: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description no-work-check */
+        NoWorkCheck: {
             headers: {
                 [name: string]: unknown;
             };
@@ -11666,6 +11785,15 @@ export interface components {
         };
         /** @description withdrawn */
         Withdrawn: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description work-check-exists */
+        WorkCheckExists: {
             headers: {
                 [name: string]: unknown;
             };
@@ -14190,6 +14318,112 @@ export interface operations {
             503: components["responses"]["JobPipelineUnanswered"];
         };
     };
+    listWorkChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkCheckList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    createWorkChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkCheckCreate"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkCheck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["WorkCheckExists"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    changeWorkChecksByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkCheckChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkCheck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NoWorkCheck"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
+    deleteWorkChecksByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NoWorkCheck"];
+            503: components["responses"]["JobPipelineUnanswered"];
+        };
+    };
     putPipelineDefault: {
         parameters: {
             query?: never;
@@ -15616,7 +15850,9 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NoJob"];
+            409: components["responses"]["ChecksFailed"];
             422: components["responses"]["NotThisJob"];
+            503: components["responses"]["ChecksUnread"];
         };
     };
     createBorrowings: {

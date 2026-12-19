@@ -221,6 +221,14 @@ pub struct JobReview {
   pub stage_since_file: String,
   /// What it is told where the work has not changed since the verdict.
   pub stage_since_none: String,
+  /// What the verification is told of the checks run when the coder said the work was done: `{checks}`.
+  pub stage_checks: String,
+  /// One of those checks: `{label}`, `{repository}` and `{outcome}`.
+  pub stage_checks_one: String,
+  /// A check's outcome where it passed.
+  pub stage_checks_passed: String,
+  /// A check's outcome where it failed: `{words}`.
+  pub stage_checks_failed: String,
   /// One thing the supervisor said after the last verdict: `{index}` and `{words}`.
   pub orderer_said_since_one: String,
   /// The head every word agency hands out opens with, the item's goal read.

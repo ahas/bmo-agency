@@ -1000,6 +1000,26 @@ impl AgencyClient {
     self.nothing(self.request(Method::DELETE, &["pipelines", name])).await
   }
 
+  /// `GET /work-checks`: The checks run when a coder says the work is done.
+  pub async fn list_work_checks(&self) -> Answer<WorkCheckList> {
+    self.answered(self.request(Method::GET, &["work-checks"])).await
+  }
+
+  /// `POST /work-checks`: Add a check; a platform administrator's alone.
+  pub async fn create_work_checks(&self, body: &WorkCheckCreate) -> Answer<WorkCheck> {
+    self.answered(self.request(Method::POST, &["work-checks"]).json(body)).await
+  }
+
+  /// `PUT /work-checks/{name}`: Write a check's content over; a platform administrator's alone.
+  pub async fn change_work_checks_by_name(&self, name: &str, body: &WorkCheckChange) -> Answer<WorkCheck> {
+    self.answered(self.request(Method::PUT, &["work-checks", name]).json(body)).await
+  }
+
+  /// `DELETE /work-checks/{name}`: Remove a check, a seeded one included; a platform administrator's alone.
+  pub async fn delete_work_checks_by_name(&self, name: &str) -> Answer<()> {
+    self.nothing(self.request(Method::DELETE, &["work-checks", name])).await
+  }
+
   /// `PUT /pipeline-default`: Name the pipeline a job runs where its item names none.
   pub async fn put_pipeline_default(&self, body: &PipelineDefaultChange) -> Answer<PipelineDefaultChange> {
     self.answered(self.request(Method::PUT, &["pipeline-default"]).json(body)).await
