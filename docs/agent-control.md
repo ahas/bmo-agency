@@ -4430,7 +4430,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     and its long wait, a job's start, a checkout given up, an item opened, its lease taken, given back or run out,
     moved under its job, closed by another, waiting on a paused queue or its queue resumed, unlaunchable, naming
     an agent or a role no launch takes, without a candidate, waiting for room, a draft awaiting approval, a wait
-    ended, a question past its due time or settled on its recommendation, a deployment started, gone live or that
+    ended, a question past its due time or settled on its recommendation, a deployment gone live or that
     did not go live, a registration's or a node's change, the machine's room, and a chat session's absent server.
     The row stays, with the instruction's id, until the receiver says the instruction was delivered to a send:
     the sender asks `GET /instructions/{id}` every `confirm_seconds` (`policy/job-notices.toml`) once the receiver
@@ -4737,7 +4737,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     main still stands on it, whatever run wrote the progress record last. A refusal, or a main that cannot be read,
     is written to agency's log, and told only as a repository nothing deploys or a commit that waits too long
     (below): no deployment stands for it, so the deployment watch has no run to tell, and the next flush asks again, the other repositories of the same flush started all the same.
-  - **What comes of it.** The deployment watch tells a flushed deployment's start and outcome as it tells every
+  - **What comes of it.** The deployment watch tells a flushed deployment's outcome as it tells every
     deployment's (「A deployment's end is told」), the flush named in its order where the deployment
     record under its root names the run's commit with a reason beginning with the words `deploy_flush_why` holds
     before its list of items. A flushed run whose record a later run wrote over is told only where it failed, and
