@@ -46,6 +46,7 @@ fn done(
   env: &[(&str, String)],
   parts: &[&str],
   part_in: &[&str],
+  did_part: Option<&str>,
 ) -> (i32, String) {
   let mut command = std::process::Command::new(binary::path("bmo-agency"));
 
@@ -57,6 +58,10 @@ fn done(
 
   for repository in part_in {
     command.args(["--part-in", repository]);
+  }
+
+  if let Some(number) = did_part {
+    command.args(["--did-part", number]);
   }
 
   let ran = command
@@ -101,6 +106,7 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
     &[("BMO_AGENT_PLACE", place.path().to_string_lossy().into_owned())],
     &[],
     &[],
+    None,
   );
 
   assert_eq!(code, 0, "{said}");
@@ -118,6 +124,7 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
     &[("BMO_AGENT_PLACE", place.path().to_string_lossy().into_owned())],
     &["Mend the guard", "Mend its test"],
     &["bmo-agency", "bmo-pipeline"],
+    Some("2"),
   );
 
   assert_eq!(code, 0, "{said}");
@@ -126,9 +133,11 @@ async fn a_job_s_shell_in_a_standing_program_s_place_says_its_work_is_done_for_t
   assert_eq!(told.lock().unwrap()[1]["parts"], json!(["Mend the guard", "Mend its test"]));
   assert_eq!(told.lock().unwrap()[1]["partRepositories"], json!(["bmo-agency", "bmo-pipeline"]));
   assert!(told.lock().unwrap()[0].get("partRepositories").is_none(), "no repository, no field");
+  assert_eq!(told.lock().unwrap()[1]["didPart"], json!(2));
+  assert!(told.lock().unwrap()[0].get("didPart").is_none(), "no part number, no field");
 
   // A process in no run of a job is refused, and nothing is told.
-  let (code, said) = done(data.path(), port, &[], &[], &[]);
+  let (code, said) = done(data.path(), port, &[], &[], &[], None);
 
   assert_ne!(code, 0, "{said}");
   assert!(said.contains("not run inside one"), "{said}");

@@ -7414,6 +7414,11 @@ export interface components {
              *     in its way; the work goes to the supervisor at once instead of back to its implementation
              */
             blocked?: string | null;
+            /**
+             * Format: int64
+             * @description the number, counted from 1, of the part this send carried out, where its work was handed one part of several
+             */
+            didPart?: number | null;
         };
         /** @description A checkout lent to a job: the checkout's name, where it stands, and the assignment held in the job's name. */
         Borrowing: {

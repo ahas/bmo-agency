@@ -236,6 +236,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   investigation's report beside the handoff. A part with no session before it to ask opens on the handoff its job's
   run log composes, and a rework inside a part goes on in the part's own session and asks no handoff again. The
   investigation's run-on to the first part and the last part's run-on to the verification open a new session.
+- **A part's send is told which part is its own and names it when it says it is done.** The plan it is given names
+  every part, so the send's step and the policy's `next_part` say which one is this send's and that the rest are
+  other sends' work, in place of `next_stage`, and `part_done_ask` closes the instruction after the ask to run on:
+  the part again, and the number of the part it really carried out, said with `bmo job done --did-part <number>`.
+  This covers the sends of a part in a stage that repeats whose checks have not sent it back; a send after a
+  verification failed goes to the last part's stage but may mend any part, and names none.
 - **What a part's sends are given:** each implementation the investigation's report and its part's step; the
   verification the report of the last implementation, the investigation's report as the plan, and the diff of the
   job's checkouts against their mains. A part may change any repository the job holds, its own and those lent to
@@ -386,6 +392,12 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   once for each part in the order of `--part` or for none: a count that differs from the parts', an empty name and a
   repository agency does not know are `400 bad-request` too. The route answers the parts it kept, and a word that names one part
   says the work still runs as one line.
+- **A part's send names the part it carried out,** with `--did-part <number>` counted from 1, and the route refuses
+  `409 not-this-part` a word that names no part or another than the send's own, saying the part it was handed, and
+  `409 no-part` a number said by a send that was handed no part. The number is the send's word of what it did and
+  is not checked against the repository: a part that changes no file is done all the same and needs no commit.
+  Where the send does not say it is done, the job does not go on to the next part or the verification; it stops
+  at the part and is told to the supervisor as any send that did not say it.
 - **The word belongs to the send it was said in.** It is kept with where each checkout the job holds stood, and
   taken as the send's end is heard: it stands only where every checkout still stands there, so a commit after it
   leaves it behind until it is said again. A send going out, and the job's end, let go of a word no end took.
@@ -568,6 +580,11 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   work was to follow (`plan_told`), what the orderer said of the work since, each sending back and correction it
   wrote in the order they came with the latest standing (`orderer_said`), and the diff of the job's branch against
   its main. The item's conversation is given to the investigation alone.
+- **A part's send is told its part, not that the stage before it is done.** In place of `next_stage` the head's
+  step is followed by `next_part`, which names the part's number, the count and its words and says the rest of the
+  plan is other sends' work; the instruction ends with `part_done_ask`, also on a part's resumed send and on a
+  rework the orderer asked of it, so the number is asked for wherever the part's word is. The rework of a failed
+  verification is not a part's send and is not told it.
 - **The diff stands in the instruction up to a bound, and past it is handed as files.** Up to the policy's
   `stage_diff_most` bytes over every repository together, the verification's instruction carries each repository's
   diff as a section (`stage_diff`). Past it, no diff stands in the instruction: each repository's whole diff,

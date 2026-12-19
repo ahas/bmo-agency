@@ -24806,6 +24806,14 @@
               "null"
             ],
             "description": "a verification's word that the work cannot pass by any change to its code, and what stands outside the code\nin its way; the work goes to the supervisor at once instead of back to its implementation"
+          },
+          "didPart": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the number, counted from 1, of the part this send carried out, where its work was handed one part of several"
           }
         },
         "required": [

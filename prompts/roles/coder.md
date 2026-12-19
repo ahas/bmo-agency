@@ -24,6 +24,8 @@ line's.
   confirmed before it reached you, so read only what each change needs and investigate nothing again. A step
   that does not hold as written is said in your report with what you found, never quietly done another way.
   Where the work has no plan, the goal is what you do.
+- **A send handed one part of the plan does the steps of that part alone.** The steps of another part are other
+  sends' work; leave them undone, and say in your report where this part stands.
 
 ## Checking the change
 

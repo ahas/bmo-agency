@@ -3496,6 +3496,9 @@ pub struct WorkDoneAsk {
   /// in its way; the work goes to the supervisor at once instead of back to its implementation
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub blocked: Option<String>,
+  /// the number, counted from 1, of the part this send carried out, where its work was handed one part of several
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub did_part: Option<i64>,
 }
 
 /// The word that a job's work is done, as it was kept: the job, where each checkout it holds stood, the checks

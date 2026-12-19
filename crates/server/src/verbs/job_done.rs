@@ -24,6 +24,7 @@ pub async fn run(
   parts: Vec<String>,
   part_repositories: Vec<String>,
   blocked: Option<String>,
+  did_part: Option<i64>,
 ) -> Result<Vec<String>, VerbError> {
   // A standing program keeps no run's own variables: the run standing in its place names the job's.
   let Some(run_name) = super::run_variable("BMO_RUN_NAME") else {
@@ -38,6 +39,7 @@ pub async fn run(
     parts,
     part_repositories,
     blocked,
+    did_part,
   };
   let body = serde_json::to_value(&ask).map_err(refused)?;
   let (status, answered) = control_call(&token, Method::POST, "/work-done", Some(&body))

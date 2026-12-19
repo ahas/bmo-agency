@@ -325,6 +325,9 @@ enum JobVerb {
     /// outside the code in its way: the work goes to the supervisor at once instead of back to its implementation.
     #[arg(long = "blocked", value_name = "what", allow_hyphen_values = true)]
     blocked: Option<String>,
+    /// The number, counted from 1, of the part this send carried out, where its work was handed one part of several.
+    #[arg(long = "did-part", value_name = "number")]
+    did_part: Option<i64>,
   },
 }
 
@@ -787,8 +790,13 @@ async fn run(verb: Verb) -> ExitCode {
           parts,
           part_repositories,
           blocked,
+          did_part,
         },
-    } => ended(job_done::run(live_checks, parts, part_repositories, blocked).await.map(Answer::from)),
+    } => ended(
+      job_done::run(live_checks, parts, part_repositories, blocked, did_part)
+        .await
+        .map(Answer::from),
+    ),
     Verb::Repository { what } => match what {
       RepositoryVerb::Add {
         name,

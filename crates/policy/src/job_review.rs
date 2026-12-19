@@ -226,6 +226,10 @@ pub struct JobReview {
   pub one_stage: String,
   /// A stage handed over.
   pub next_stage: String,
+  /// What a part's send is told in place of `next_stage`: `{index}`, `{count}` and `{part}`.
+  pub next_part: String,
+  /// What a part's send is told last, after the ask to run on: `{part}`, the part it was handed.
+  pub part_done_ask: String,
   /// A stage that goes on from where an earlier job left off.
   pub resumed_stage: String,
   /// The send asking for the close, once the examination reached it: `{permitted}` each repository and the commit
