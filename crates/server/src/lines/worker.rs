@@ -129,6 +129,18 @@ pub fn role_plugin(trees: &Trees, role: Option<&str>) -> PathBuf {
     .unwrap_or_else(|| trees.agent_dir(LINE).join("plugin"))
 }
 
+/// The change rules a run of `role` carries: the role's own file where the release has one, else the worker's,
+/// with the role's name where its own is read.
+fn change_rules_of<'a>(trees: &Trees, role: Option<&'a str>) -> (PathBuf, Option<&'a str>) {
+  role
+    .map(|role| (trees.agent_dir(role).join("change-rules.md"), role))
+    .filter(|(path, _)| path.exists())
+    .map_or_else(
+      || (trees.agent_dir(LINE).join("change-rules.md"), None),
+      |(path, role)| (path, Some(role)),
+    )
+}
+
 /// The report trailer every job is held to, the worker plugin's skills and the plain-writing rulebook filled in
 /// as the deployment shows them (docs/launch-lines.md): `shown` is the code root by the deployment's link, the
 /// documents being read out of `trees`.
@@ -148,10 +160,12 @@ pub fn job_trailer(trees: &Trees, shown: &Trees) -> Result<String, Refusal> {
 /// the repository's own after those — `own-rules.md` of the prompt folder its row names — the job's report
 /// trailer after those where the rules are a worker's, and the documents its row names for its prefix last,
 /// as one file: the session's cached prefix, paid for once.
+#[allow(clippy::too_many_arguments)]
 pub fn standing_rules(
   trees: &Trees,
   folder: Option<&str>,
   worker: Option<&str>,
+  role: Option<&str>,
   trailer: Option<&str>,
   documents: Option<&str>,
   languages: Option<&str>,
@@ -163,14 +177,16 @@ pub fn standing_rules(
     _ => None,
   };
   let mut parts = vec![read_required(&trees.agent_dir(LINE).join("standing-rules.md"))?];
+  let (change_path, change_role) = change_rules_of(trees, role);
 
   parts.extend(languages.map(str::to_owned));
+  parts.push(read_required(&change_path)?);
   parts.push(rulebook(trees, SELF_PRESERVATION)?);
   if platform {
     for name in PLATFORM_RULEBOOKS {
       parts.push(platform_rulebook(trees, name)?);
     }
-  } else {
+  } else if worker.is_none() {
     for name in ACCOUNT_RULEBOOKS {
       parts.push(rulebook(trees, name)?);
     }
@@ -185,9 +201,18 @@ pub fn standing_rules(
     (_, _, Some(_), Some(folder)) => format!("worker-rules-{folder}"),
     _ => "worker-rules".to_owned(),
   };
-  // A run of an account's agent is told where its work stands in the platform's rules' place, so its rules are a
-  // file of their own.
-  let name = if platform { name } else { format!("{name}-own-node") };
+  // A run of an account's agent is told where its work stands in the platform's rules' place, and a job of one
+  // is told nothing of it, so each is a file of its own.
+  let name = match (platform, worker) {
+    (true, _) => name,
+    (false, Some(_)) => format!("{name}-account"),
+    (false, None) => format!("{name}-own-node"),
+  };
+  // Rules built from a role's own change rules never share a file with another role's.
+  let name = match change_role {
+    Some(role) => format!("{name}-{role}"),
+    None => name,
+  };
   // Rules carrying a result-language piece are a file of their own for each piece, so a run on a model writing
   // every language never shares one with them.
   let name = match languages {
@@ -586,6 +611,7 @@ async fn run_on_line(
     trees,
     folder.as_deref(),
     worker,
+    role,
     trailer.as_deref(),
     documents.as_deref(),
     languages.as_deref(),

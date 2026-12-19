@@ -400,7 +400,7 @@ fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
   assert!(!script.contains("bmo-receiver"), "the receiver's quiet is its own: {script}");
   // A job's close ends at the merge, and the supervisor puts a repository's batch live through the hosted deploy
   // tool; a batch that fails comes back to the item whose commit broke it.
-  let rules = std::fs::read_to_string(trees.join("prompts/agents/worker/standing-rules.md")).unwrap();
+  let rules = std::fs::read_to_string(trees.join("prompts/agents/worker/change-rules.md")).unwrap();
 
   assert!(rules.contains("Nothing a job wrote reaches main before its review examined it."));
   assert!(rules.contains("A job never deploys."));
@@ -409,7 +409,7 @@ fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
 
 #[test]
 fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owner_s_approval() {
-  let rules = std::fs::read_to_string(tree().join("prompts/agents/worker/standing-rules.md")).unwrap();
+  let rules = std::fs::read_to_string(tree().join("prompts/agents/worker/change-rules.md")).unwrap();
 
   // The supervisor's side stands in the testbed's deploy tool manual, handed with the tool's first call.
   assert!(rules.contains("**A job never installs.**"), "{rules}");
@@ -427,7 +427,7 @@ fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owne
 #[test]
 fn a_saved_secret_is_used_by_its_name_before_anybody_is_asked() {
   let read = |path: &str| std::fs::read_to_string(tree().join(path)).unwrap();
-  let rules = read("prompts/agents/worker/standing-rules.md");
+  let rules = read("prompts/agents/worker/change-rules.md");
   let manual = read("tools/secret_request/manual.md");
 
   // A job looks among the owner's saved secrets first, hands one to its consumer by its path, never shows it,

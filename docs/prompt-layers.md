@@ -68,7 +68,8 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
 - **The worker line carries `environment.md` and `preservation.md` on every run of the platform's own,** after
   the rule against destroying the system, since its standing rules are the platform's own work
   (`docs/launch-lines.md`): a run of no seat, or seated on an agent of no account. A run seated on an agent of any
-  account, a platform administrator's among them, or of a unit carries `own-node.md` in their place.
+  account, a platform administrator's among them, or of a unit carries `own-node.md` in their place, except a job in a repository's checkout, which
+  carries neither: its work stands in the checkout and the rules for changing things (`change-rules.md`).
 
 ## What every agent is told
 

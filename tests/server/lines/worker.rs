@@ -571,8 +571,9 @@ async fn a_run_of_another_account_is_told_its_own_node_in_the_platform_s_rules_p
   let home = tempfile::tempdir().unwrap();
   let ground = ground(&scratch, &home).await;
   let trees = Trees::of(&ground);
-  let platform = standing_rules(&trees, None, None, None, None, None, true).unwrap();
-  let account = standing_rules(&trees, None, None, None, None, None, false).unwrap();
+  let platform = standing_rules(&trees, None, None, None, None, None, None, true).unwrap();
+  let account = standing_rules(&trees, None, None, None, None, None, None, false).unwrap();
+  let job = standing_rules(&trees, None, Some("repo"), None, None, None, None, false).unwrap();
 
   assert!(platform.text.contains("RULEBOOK prompts/platform/environment.md"), "{}", platform.text);
   assert!(!platform.text.contains("RULEBOOK prompts/rules/own-node.md"), "{}", platform.text);
@@ -584,4 +585,41 @@ async fn a_run_of_another_account_is_told_its_own_node_in_the_platform_s_rules_p
   );
   assert!(!account.text.contains("RULEBOOK prompts/platform/"), "{}", account.text);
   assert_ne!(platform.file, account.file, "the account's rules are a file of their own");
+
+  // A job of an account's agent works in a checkout and is told nothing of the account's own node.
+  assert!(!job.text.contains("own-node.md"), "{}", job.text);
+  assert!(!job.text.contains("prompts/platform/"), "{}", job.text);
+  assert!(job.text.contains("RULEBOOK prompts/rules/self-preservation.md"), "{}", job.text);
+  assert_ne!(job.file, platform.file);
+  assert_ne!(job.file, account.file);
+}
+
+// The rules for changing things stand in a file of their own; the verifier, which reads and changes nothing,
+// carries a short one of its own in a file named for it.
+#[tokio::test]
+async fn the_verifier_carries_its_own_short_change_rules_and_every_other_run_the_workers() {
+  use agency_server::lines::worker::standing_rules;
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, &home).await;
+  let trees = Trees::of(&ground);
+  let rules =
+    |role: Option<&str>| standing_rules(&trees, None, Some("repo"), role, None, None, None, true).unwrap();
+  let verifier = rules(Some("verifier"));
+  let all = [rules(Some("scout")), rules(Some("coder")), rules(None)];
+
+  for left_out in ["BMO_DATA_DIR", "A job never deploys", "What goes into git"] {
+    assert!(!verifier.text.contains(left_out), "{left_out}: {}", verifier.text);
+
+    for other in &all {
+      assert!(other.text.contains(left_out), "{left_out}: {}", other.text);
+    }
+  }
+
+  assert!(verifier.text.contains("bmo-closing-a-job"), "{}", verifier.text);
+
+  for other in &all {
+    assert_ne!(verifier.file, other.file);
+  }
 }
