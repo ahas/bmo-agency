@@ -62,6 +62,7 @@ pub mod supply;
 pub mod tiers;
 pub mod tool_clock;
 pub mod verb_words;
+pub mod work_checks;
 pub mod work_keys;
 pub mod work_nodes;
 pub mod worker_words;

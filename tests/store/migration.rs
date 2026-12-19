@@ -19,7 +19,7 @@ use store::migration::{
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS,
   SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
   SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
-  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
+  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -99,6 +99,7 @@ const AGENT_FOLLOWS_SOURCE_SQL: &str =
 const TURN_GONE_SQL: &str = include_str!("../../crates/store/src/migration/turn_gone.sql");
 const JOB_REVIEW_PART_REPOSITORIES_SQL: &str =
   include_str!("../../crates/store/src/migration/job_review_part_repositories.sql");
+const WORK_CHECKS_SQL: &str = include_str!("../../crates/store/src/migration/work_checks.sql");
 const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
 const TRANSLITERATOR_GONE_SQL: &str =
   include_str!("../../crates/store/src/migration/transliterator_gone.sql");
@@ -398,6 +399,7 @@ fn every_run() -> Vec<String> {
       AGENT_ROAD_IN_USE.to_owned(),
       AGENT_FOLLOWS_SOURCE.to_owned(),
       JOB_REVIEW_PART_REPOSITORIES.to_owned(),
+      WORK_CHECKS.to_owned(),
     ])
     .collect()
 }
@@ -504,6 +506,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_ROAD_IN_USE_SQL).await.unwrap();
   laid.db().execute_unprepared(AGENT_FOLLOWS_SOURCE_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_REVIEW_PART_REPOSITORIES_SQL).await.unwrap();
+  laid.db().execute_unprepared(WORK_CHECKS_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

@@ -243,6 +243,11 @@ seeds. The other crates and the server reach the store only through it.
   - the pipelines a job may run: `pipelines`, one row a name — its latest version and when it was removed, if it
     was —, and `pipeline_versions`, one row a version written — the definition of nodes and edges, who wrote it
     (`install` or a caller) and when — never changed once written (`docs/job-review.md`, 「Stages」);
+  - the checks run when a coder says the work is done: `work_checks`, one row a check — its name, label, the shell
+    command that runs in a checkout, the words handed back to the coder where it fails, the repositories it is
+    for (none is every one), whether it runs once a job, whether it is on, how many seconds it may run and when
+    it was last changed — and `work_check_seeded`, the name of every check the policy has given
+    (`docs/job-review.md`, 「The worker's word that the work is done」);
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a send wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer
@@ -362,7 +367,7 @@ seeds. The other crates and the server reach the store only through it.
   directory of the machine the server runs on — `CLAUDE_CONFIG_DIR`, else `.claude` under the home
   folder; the catalogue entries `policy/seeds.toml` declares, of which the repository's own declares none,
   since a model file is a deployment's; the base prompts `policy/base-prompts.toml` declares, each with the
-  text of its seed file under the code tree's `prompts/base/`; and the roles `policy/roles.toml` declares,
+  text of its seed file under the code tree's `prompts/base/`; the checks `policy/work-checks.toml` declares, and the roles `policy/roles.toml` declares,
   each with its prompt and its description as `docs/agent-roles.md`, 「The roles the policy seeds」, states
   them — a prompt file's text under the code tree's `prompts/roles/` and the declaration's description — its
   provider order and its compaction threshold, and each provider prompt the declaration names, its file's text
@@ -402,6 +407,9 @@ seeds. The other crates and the server reach the store only through it.
   declares them in is the order a screen lists them, and a role added later is listed after them. Every other
   field of the row — its label, bundles, description, line, sessions, threshold, order and cap — is given with
   the role once and left to the owner after.
+- **The work checks:** each check `policy/work-checks.toml` declares is given once by its name and recorded as
+  given, so one the owner removed stays removed after a later settling and one the owner changed is left as it
+  is; a check of its name already held stands. They follow no release.
 - **The base prompts:** each is given once by its name and recorded as given, a prompt of its name
   already kept left as it stands and one the owner removed left removed, its text marked as the release's where
   the row is written now; the agents its declaration

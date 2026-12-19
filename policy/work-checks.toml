@@ -1,0 +1,169 @@
+# The checks run when a coder says the work is done (docs/job-review.md, 「The worker's word that the work is
+# done」), read by every side that saves one and by the seeding of the store.
+
+# What a check may be called: a lowercase letter, then lowercase letters, digits and hyphens. The name is fixed
+# once made.
+name_pattern = "^[a-z][a-z0-9-]*$"
+
+# How long, in characters, a name may be.
+name_most = 40
+
+# How long, in characters, the label a screen shows a check under may be.
+label_most = 60
+
+# How long, in characters, a check's command may be.
+command_most = 20000
+
+# How long, in characters, the words handed back to a coder may be.
+words_most = 4000
+
+# The most seconds a check's command may be given to run.
+timeout_most = 3600
+
+# How long, in characters, the output of a failed command is filled into {output}, its end kept.
+output_most = 4000
+
+# The checks a store is seeded with (docs/store.md, 「Its seeds」): each given once by its name and then the
+# owner's to change or remove; one the owner removed stays removed. A command runs under `sh -c` in a checkout
+# and passes with exit code 0. Its environment holds BMO_CHECK_REPOSITORY, BMO_CHECK_COMMIT, BMO_CHECK_MAIN and
+# BMO_CHECK_REPOSITORIES, a JSON list of {repository, path, commit, main, changed, judged}. The words carry the
+# marks {repository}, {path}, {commit} and {output}. `repositories` empty is every repository; `once` runs the
+# check once a job rather than once for every changed repository.
+
+[[seed]]
+name = "passing-record"
+label = "The commit has a passing record"
+repositories = []
+once = false
+enabled = true
+timeout_seconds = 120
+words = """
+The checks of {repository} have no passing record for commit {commit}. Once the last commit is made, run `bmo check --checkout {path}` for every checkout you changed and fix what it reports; a `bmo check` without `--checkout` leaves no record that can be read.
+
+{output}
+"""
+command = '''
+[ -f testbed.toml ] || exit 0
+bmo-testbed passed --check --commit "$BMO_CHECK_COMMIT" || bmo-testbed passed --commit "$BMO_CHECK_COMMIT"
+'''
+
+[[seed]]
+name = "new-commit"
+label = "The work has a new commit after a return"
+repositories = []
+once = true
+enabled = true
+timeout_seconds = 30
+words = """
+The work came back from verification, and no repository holds a commit made since. Fix what the verifier returned and commit it before you say the work is done.
+"""
+command = '''
+printf '%s' "$BMO_CHECK_REPOSITORIES" | jq -e 'all(.[]; .judged == null) or any(.[]; .changed and .judged != .commit)' >/dev/null
+'''
+
+[[seed]]
+name = "migration-numbers"
+label = "Added migrations take unused numbers"
+repositories = []
+once = false
+enabled = true
+timeout_seconds = 60
+words = """
+A migration {repository} adds takes the number of a file already on main. Renumber it after main's last one and commit again.
+
+{output}
+"""
+command = '''
+base=$(git merge-base "$BMO_CHECK_MAIN" "$BMO_CHECK_COMMIT") || exit 1
+git diff --name-only --diff-filter=AR "$base" "$BMO_CHECK_COMMIT" | grep -E '(^|/)migrations?/' | {
+  bad=0
+  while IFS= read -r file; do
+    name=${file##*/}
+    number=$(printf '%s' "$name" | grep -oE '^m?[0-9]+(_[0-9]+)?') || continue
+    for other in $(git ls-tree --name-only "$BMO_CHECK_MAIN" "${file%/*}/"); do
+      other=${other##*/}
+      [ "$other" = "$name" ] && continue
+      [ "$(printf '%s' "$other" | grep -oE '^m?[0-9]+(_[0-9]+)?')" = "$number" ] || continue
+      git cat-file -e "$BMO_CHECK_MAIN:$file" 2>/dev/null && continue
+      echo "$file takes the number of $other on main"; bad=1
+    done
+  done
+  exit $bad
+}
+'''
+
+[[seed]]
+name = "version-numbers"
+label = "A raised version is not taken on main"
+repositories = []
+once = false
+enabled = true
+timeout_seconds = 60
+words = """
+A version {repository} raises is already taken on main. Raise it past main's and commit again.
+
+{output}
+"""
+command = '''
+base=$(git merge-base "$BMO_CHECK_MAIN" "$BMO_CHECK_COMMIT") || exit 1
+version() { git show "$1:$2" 2>/dev/null | grep -m1 -E '^ *"?version"? *[=:] *"' | grep -oE '[0-9]+\.[0-9]+\.[0-9][^"]*'; }
+git diff --name-only --diff-filter=M "$base" "$BMO_CHECK_COMMIT" | grep -E '(^|/)(Cargo\.toml|package\.json)$' | {
+  bad=0
+  while IFS= read -r file; do
+    was=$(version "$base" "$file"); now=$(version "$BMO_CHECK_COMMIT" "$file"); main=$(version "$BMO_CHECK_MAIN" "$file")
+    if [ -n "$now" ] && [ "$now" != "$was" ] && [ "$now" = "$main" ]; then echo "$file: main already took version $now"; bad=1; fi
+  done
+  exit $bad
+}
+'''
+
+[[seed]]
+name = "lock-files"
+label = "Lock files match their manifests"
+repositories = []
+once = false
+enabled = true
+timeout_seconds = 300
+words = """
+A lock file of {repository} does not match its manifest. Bring the lock file up to date with the tool that makes it and commit it.
+
+{output}
+"""
+command = '''
+base=$(git merge-base "$BMO_CHECK_MAIN" "$BMO_CHECK_COMMIT") || exit 1
+git diff --name-only "$base" "$BMO_CHECK_COMMIT" | grep -qE '(^|/)(Cargo\.(toml|lock)|package\.json|bun\.lock)$' || exit 0
+git ls-files | grep -E '(^|/)(Cargo|bun)\.lock$' | {
+  bad=0
+  while IFS= read -r lock; do
+    dir=$(dirname "$lock")
+    case "$lock" in
+      *Cargo.lock) cargo metadata --locked --offline --format-version 1 --manifest-path "$dir/Cargo.toml" >/dev/null ;;
+      *) bun install --frozen-lockfile --dry-run --cwd "$dir" >/dev/null ;;
+    esac || { echo "$lock does not match its manifest"; bad=1; }
+  done
+  exit $bad
+} 2>&1
+'''
+
+[[seed]]
+name = "commit-language"
+label = "Commit messages are in the repository's language"
+repositories = []
+once = false
+enabled = true
+timeout_seconds = 60
+words = """
+A commit message of {repository} is written in Korean where the repository's own commits are not. Write the messages in English and commit again.
+
+{output}
+"""
+command = '''
+hangul='[\x{1100}-\x{11FF}\x{3130}-\x{318F}\x{AC00}-\x{D7A3}]'
+total=0; written=0
+for c in $(git rev-list -n 50 "$BMO_CHECK_MAIN"); do
+  total=$((total + 1))
+  git log -n 1 --format=%B "$c" | LC_ALL=C.UTF-8 grep -qP "$hangul" && written=$((written + 1))
+done
+[ "$total" -gt 0 ] && [ $((written * 5)) -ge "$total" ] && exit 0
+! git log --format='%h %B' "$BMO_CHECK_MAIN..$BMO_CHECK_COMMIT" | LC_ALL=C.UTF-8 grep -P "$hangul"
+'''
