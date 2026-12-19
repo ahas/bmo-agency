@@ -221,7 +221,9 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   reads the plan the investigation left, handed to it with the coder's report, against the diff (in the instruction, or as files it reads to their last line where the change is large), and confirms each
   step was carried out as written with the test it names, and each check the report names passed in its record.
   It runs, writes and investigates nothing: the tests are the coder's, and a test the plan names that is missing
-  or a check with no passing record is a fail. It runs every job's verification stage, once over the whole work
+  or a check with no passing record is a fail. It rules on every step of the plan, so the verdict alone lets the next
+  verification of that work check only what the verdict left and what changed after it (`docs/job-review.md`,
+  「Stages」). It runs every job's verification stage, once over the whole work
   after the last part where the investigation divided it, unless the item names another agent or model for it;
   its pass hands the close over, and its fail hands the last implementation the work again. It changes nothing and
   commits nothing. Its line and bundles are the scout's.

@@ -541,12 +541,181 @@ pub struct BranchChange {
 /// The item's branch in every repository it stands in, each with its diff read whole and never cut. A repository
 /// whose branches, merge-base or diff cannot be read is an error naming it.
 pub async fn changes(ground: &Ground, item: i64) -> Result<Vec<BranchChange>, Refusal> {
+  let read = read_branches(ground, item, |base, main, branch, path| {
+    whole_patch(&base.path, main, branch, path)
+      .map_err(|why| format!("{}: the diff of {branch} against {main} could not be read: {why}", base.name))
+  })
+  .await?;
+
+  Ok(
+    read
+      .into_iter()
+      .map(|(repository, checkout, diff)| BranchChange {
+        repository,
+        checkout,
+        diff,
+      })
+      .collect(),
+  )
+}
+
+/// What the item's branch changed in one repository since the commit a judgement was made on.
+#[derive(Clone, Debug)]
+pub struct BranchSince {
+  pub repository: String,
+  /// The checkout standing on the branch, where one of the workers does.
+  pub checkout: Option<String>,
+  /// The change since the judged commit, none where that commit cannot be read in the repository.
+  pub since: Option<SinceDiff>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SinceDiff {
+  /// The diff: what the branch changed since the judged commit, what main brought in left out; of a repository the
+  /// judgement did not name, the whole diff against main.
+  pub diff: String,
+  /// The repository had no judged commit, so `diff` is the whole change.
+  pub fresh: bool,
+  /// The files the rebase could not carry the judged change onto cleanly; `diff` holds each of them whole against
+  /// main, with no conflict marker.
+  pub conflicted: Vec<String>,
+}
+
+/// The item's branch in every repository it stands in, each with what it changed since the commit `judged` names
+/// for it, by the name the repository's testbed declaration gives, else by its row's name. What main brought in
+/// since is left out, so a rebase shows only the work's own change; a file the judged change cannot be carried onto
+/// the new main in is given whole. A repository `judged` does not name is given whole and marked fresh, and one
+/// whose judged commit cannot be read has no `since`. A repository whose branches cannot be listed is an error.
+pub async fn changes_since(
+  ground: &Ground,
+  item: i64,
+  judged: &BTreeMap<String, String>,
+) -> Result<Vec<BranchSince>, Refusal> {
+  let judged = judged.clone();
+  let read = read_branches(ground, item, move |base, main, branch, path| {
+    let name = crate::deployed::declared_name(Path::new(&base.path)).unwrap_or_else(|| base.name.clone());
+
+    match judged.get(&name) {
+      None => whole_patch(&base.path, main, branch, path)
+        .map(|diff| {
+          Some(SinceDiff {
+            diff,
+            fresh: true,
+            conflicted: Vec::new(),
+          })
+        })
+        .map_err(|why| {
+          format!("{}: the diff of {branch} against {main} could not be read: {why}", base.name)
+        }),
+      Some(commit) => Ok(since_patch(&base.path, main, branch, path, commit)),
+    }
+  })
+  .await?;
+
+  Ok(
+    read
+      .into_iter()
+      .map(|(repository, checkout, since)| BranchSince {
+        repository,
+        checkout,
+        since,
+      })
+      .collect(),
+  )
+}
+
+// The change on `branch` since `judged`, with what main brought in left out: the judged change carried onto the
+// merge-base `branch` stands on now, and the branch read against that. None where git cannot read it.
+fn since_patch(
+  base: &str,
+  main: &str,
+  branch: &str,
+  path: Option<&str>,
+  judged: &str,
+) -> Option<SinceDiff> {
+  git_at(base, &["rev-parse", "--verify", "--quiet", &format!("{judged}^{{commit}}")]).ok()?;
+
+  let parted = git_at(base, &["merge-base", main, branch]).ok()?;
+  let before = git_at(base, &["merge-base", main, judged]).ok()?;
+  let carried = std::process::Command::new("git")
+    .arg("-C")
+    .arg(base)
+    .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z"])
+    .arg(format!("--merge-base={before}"))
+    .args([parted.as_str(), judged])
+    .stdin(Stdio::null())
+    .output()
+    .ok()?;
+
+  // Exit 1 is a conflict, not a failure: the tree is still written and the conflicted files follow it.
+  if !matches!(carried.status.code(), Some(0 | 1)) {
+    return None;
+  }
+
+  let mut fields = carried
+    .stdout
+    .split(|byte| *byte == 0)
+    .map(|field| String::from_utf8_lossy(field).into_owned());
+  let tree = fields.next().filter(|tree| !tree.is_empty())?;
+  let conflicted: BTreeSet<String> = fields.filter(|file| !file.is_empty()).collect();
+  let mut against = vec!["diff".to_owned(), "--no-color".to_owned(), tree];
+  let mut whole = vec!["diff".to_owned(), "--no-color".to_owned(), parted];
+
+  if path.is_none() {
+    against.push(branch.to_owned());
+    whole.push(branch.to_owned());
+  }
+
+  against.push("--".to_owned());
+  whole.push("--".to_owned());
+
+  if !conflicted.is_empty() {
+    against.push(".".to_owned());
+  }
+
+  for file in &conflicted {
+    against.push(format!(":(exclude,literal){file}"));
+    whole.push(format!(":(literal){file}"));
+  }
+
+  let cwd = path.unwrap_or(base);
+  let run = |args: &[String]| git_at(cwd, &args.iter().map(String::as_str).collect::<Vec<_>>());
+  let mut diff = run(&against).ok()?;
+
+  if !conflicted.is_empty() {
+    let rest = run(&whole).ok()?;
+
+    if !diff.is_empty() && !rest.is_empty() {
+      diff.push('\n');
+    }
+
+    diff.push_str(&rest);
+  }
+
+  Some(SinceDiff {
+    diff,
+    fresh: false,
+    conflicted: conflicted.into_iter().collect(),
+  })
+}
+
+// The item's branch in every repository it stands in, each read by `read` with the base, the main it is compared
+// against, the branch and the checkout standing on it, and the worker standing on that checkout.
+async fn read_branches<T, F>(
+  ground: &Ground,
+  item: i64,
+  read: F,
+) -> Result<Vec<(String, Option<String>, T)>, Refusal>
+where
+  T: Send + 'static,
+  F: Fn(&Base, &str, &str, Option<&str>) -> Result<T, String> + Send + 'static,
+{
   let branch = job_branch(item);
   let bases = bases(ground).await?;
   let workers = crate::queue::workers::workers(&ground.db).await?;
   let named = branch.clone();
   let read = tokio::task::spawn_blocking(move || {
-    let mut changes = Vec::new();
+    let mut reads = Vec::new();
 
     for base in bases {
       let held = git_at(&base.path, &["for-each-ref", "--format=%(refname:short)", "refs/heads/work/"])
@@ -558,14 +727,12 @@ pub async fn changes(ground: &Ground, item: i64) -> Result<Vec<BranchChange>, Re
 
       let path = standing_path(&base.path, &named);
       let main = compared_main(&base.path);
-      let diff = whole_patch(&base.path, &main, &named, path.as_deref()).map_err(|why| {
-        format!("{}: the diff of {named} against {main} could not be read: {why}", base.name)
-      })?;
+      let read = read(&base, &main, &named, path.as_deref())?;
 
-      changes.push((base.name, path, diff));
+      reads.push((base.name, path, read));
     }
 
-    Ok::<_, String>(changes)
+    Ok::<_, String>(reads)
   })
   .await
   .map_err(|why| Refusal::failed(why.to_string()))?
@@ -574,15 +741,15 @@ pub async fn changes(ground: &Ground, item: i64) -> Result<Vec<BranchChange>, Re
   Ok(
     read
       .into_iter()
-      .map(|(repository, path, diff)| BranchChange {
-        checkout: path.as_deref().and_then(|path| {
+      .map(|(repository, path, read)| {
+        let checkout = path.as_deref().and_then(|path| {
           workers
             .iter()
             .find(|worker| same_place(&worker.cwd, path))
             .map(|worker| worker.name.clone())
-        }),
-        repository,
-        diff,
+        });
+
+        (repository, checkout, read)
       })
       .collect(),
   )

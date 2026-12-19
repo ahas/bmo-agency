@@ -214,3 +214,30 @@ fn ahas_dev_has_an_aside_review_after_each_stage_and_only_the_seat_holding_nodes
 
   assert_eq!(seats, ["investigation", "implementation", "verification"]);
 }
+
+#[test]
+fn a_re_verification_is_told_the_last_verdict_and_what_changed_after_it_and_the_verification_node_keeps_to_it()
+ {
+  for (words, names) in [
+    (&JOB_REVIEW.last_verdict, &["{verdict}", "{commits}", "{files}"][..]),
+    (&JOB_REVIEW.last_verdict_commit, &["{repository}", "{judged}", "{now}"]),
+    (&JOB_REVIEW.stage_since, &["{repository}", "{conflicted}", "{diff}"]),
+    (&JOB_REVIEW.stage_since_conflicted, &["{files}"]),
+    (&JOB_REVIEW.stage_since_files, &["{files}", "{conflicted}"]),
+    (
+      &JOB_REVIEW.stage_since_file,
+      &["{repository}", "{path}", "{lines}", "{bytes}", "{checkout}"],
+    ),
+    (&JOB_REVIEW.orderer_said_since_one, &["{index}", "{words}"]),
+  ] {
+    for name in names {
+      assert!(words.contains(name), "{words} names no {name}");
+    }
+  }
+
+  assert!(!JOB_REVIEW.stage_since_none.is_empty());
+
+  let verification = JOB_REVIEW.pipeline.node.iter().find(|node| node.key == "verification").unwrap();
+
+  assert!(verification.instruction.contains("last verdict"), "{}", verification.instruction);
+}

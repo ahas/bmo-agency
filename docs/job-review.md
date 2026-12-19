@@ -163,6 +163,14 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   report and the diff of the change, carried as files where it is large. Neither report is read by the orderer where it ran on: the verifier is the
   one that judges what the coder did («The sends the review asks for»). Where a step cannot run on, what was found
   is told with its report all the same («A stage that is not examined runs on»).
+- **A verification of work sent back checks only what the last verdict left and what changed after it.** The first
+  verification of a stage reads the whole. Where the record holds an earlier verdict of the same stage, pass or fail,
+  the latest of them is the last verdict, and the verification is given that verdict, the commit each repository was
+  judged at, and the change since (「The sends the review asks for」), not the whole diff in its instruction. The
+  verifier rules on every step of the plan, `holds`, `does not hold` or `could not be checked`, so the last verdict
+  alone is enough to verify the next time. What it did not record as holding, what the change since touches and what
+  the supervisor said after it are checked again; the rest is carried over from the verdict. What the change since
+  broke fails, whatever the verdict said.
 - **The verification is ruled on by the verifier itself.** Its send saying with `bmo job done` that the result
   passes passes the stage, and its report leaving the word unsaid fails it. A failed verification hands the
   last part's implementation the work again, with the verifier's grounds, counted as a sending back; the
@@ -254,6 +262,9 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the part again, and the number of the part it really carried out, said with `bmo job done --did-part <number>`.
   This covers the sends of a part in a stage that repeats whose checks have not sent it back; a send after a
   verification failed goes to the last part's stage but may mend any part, and names none.
+- **A verification after the last part is the stage's first or a re-verification as any other is:** the verdict it
+  stands on is the latest of the stage's verifications, whichever part's implementation the work went back to, and
+  the change since is the whole job's branch since it.
 - **What a part's sends are given:** each implementation the investigation's report and its part's step; the
   verification the report of the last implementation, the investigation's report as the plan, and the diff of the
   job's checkouts against their mains. A part may change any repository the job holds, its own and those lent to
@@ -610,6 +621,22 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   A review's kept plan, parts, session, taken seats and live checks that cannot be read, and the item's record, the reports, what
   the orderer said or the branches a stage is given that cannot be read, end the read or the send as an error naming
   the job or item and the column; none of them is told as an empty plan, report, word or diff.
+- **A re-verification is handed the last verdict and the change since, and the whole diff only as files.** Where the
+  record holds, for the verification stage's number, a `report` with a body and a `head.<repository>` label, from this
+  job or from a job its `resumedFrom` chain leads back to, the latest is the last verdict. The instruction then holds
+  the implementation's report, the plan, what the supervisor said (each word after the verdict marked,
+  `orderer_said_since_one`), the verdict with the commit each repository was judged at and now (`last_verdict`), and
+  the change since. The change since is read off git, in the repository's base checkout, as what the branch changed
+  against the judged change carried onto the merge-base the branch stands on now, so what main brought in is left out
+  and a rebase shows only the work's own change; a file that cannot be carried over is given whole against main, with
+  no conflict marker, and named (`stage_since`). A repository the verdict did not name is given whole. Past
+  `stage_diff_most` the change since is a file for each repository, `change/since/<repository>.diff`
+  (`stage_since_files`); where the work did not change, the instruction says so (`stage_since_none`). The whole diff
+  is not in the instruction whatever its size: it is `change/<repository>.diff`, named by its counts, and read only to
+  check a step the verdict did not record as holding.
+- **A stage is given the whole where it cannot be told what changed:** the first verification of a stage, a stage
+  with no verdict, and a repository whose judged commit git cannot read, each given as the instruction was before.
+  A record that cannot be read is an error.
 - **A question, a correction, a rejection and the close go on in their stage's session:** the harness session the
   job's last send answered on, named by the job, resumed whatever the role's own setting for keeping sessions and
   however long the review took, since the conversation is that stage's work. Where it cannot be resumed — the road
@@ -688,6 +715,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   finding; a verification the last report the stopped job's review recorded for the stage before it, the finding as
   the plan, what the orderer said of the stopped job's work, and the change so far. Both are followed by the words of a stage that goes on from where a stopped job left off, then the
   request the stage's step ends with. The investigation is not done again.
+- **A verification of a resumed job reads the verdicts of the jobs before it,** along the same `resumedFrom` chain
+  (「The sends the review asks for」): the latest verdict of the stage is the last verdict whichever job wrote it.
 - **A stage that goes on is given, between the words that it goes on and the request the stage's step ends with,
   the sendings back its earlier jobs left unmended,** so it mends what was sent back before it says its step is
   done; the stage the verifier rules on reads the record to judge and is handed none.

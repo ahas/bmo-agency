@@ -213,3 +213,190 @@ async fn a_cleanly_merging_overlap_is_told_to_no_one() {
 
   assert!(owed.is_empty(), "{owed:?}");
 }
+
+fn ground_over(home: &std::path::Path, service: &Service) -> Ground {
+  Ground::new(
+    service,
+    &Machine::with_env(
+      [
+        ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+        ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ],
+      home.join("data"),
+    ),
+    None,
+  )
+}
+
+fn commit_file(base: &str, file: &str, text: &str) {
+  std::fs::write(std::path::Path::new(base).join(file), text).unwrap();
+  git(&["-C", base, "add", file]);
+  git(&["-C", base, "commit", "-q", "-m", &format!("{file}: {}", text.trim())]);
+}
+
+// A base with main holding `a.txt` and `b.txt`, and work/5 cut from it that changes `a.txt` and is left standing
+// on main, with the commit it holds.
+fn judged_base(home: &std::path::Path) -> (String, String) {
+  let base = at(&home.join("repo"));
+
+  git(&["init", "-q", "-b", "main", &base]);
+  commit_file(&base, "a.txt", "one\ntwo\nthree\n");
+  commit_file(&base, "b.txt", "bee\n");
+  git(&["-C", &base, "switch", "-q", "-c", "work/5"]);
+  commit_file(&base, "a.txt", "one\nTWO\nthree\n");
+
+  let judged = git(&["-C", &base, "rev-parse", "HEAD"]);
+
+  (base, judged)
+}
+
+async fn since(
+  ground: &Ground,
+  judged: &[(&str, &str)],
+) -> Vec<agency_server::places::workspace::BranchSince> {
+  let judged = judged.iter().map(|(name, commit)| ((*name).to_owned(), (*commit).to_owned())).collect();
+
+  agency_server::places::workspace::changes_since(ground, 5, &judged).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_since_the_judged_commit_holds_what_was_added_after_it_and_not_what_was_judged() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (base, judged) = judged_base(home.path());
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+  commit_file(&base, "b.txt", "bee\nsting\n");
+  // A file the branch holds but no commit does is part of the change since, as it is of the whole one.
+  std::fs::write(std::path::Path::new(&base).join("a.txt"), "one\nTWO\nthree\nfour\n").unwrap();
+
+  let read = since(&ground, &[("repo", &judged)]).await;
+  let diff = read[0].since.as_ref().unwrap();
+
+  assert!(!diff.fresh && diff.conflicted.is_empty());
+  assert!(diff.diff.contains("+sting") && diff.diff.contains("+four"), "{}", diff.diff);
+  assert!(!diff.diff.contains("+TWO"), "{}", diff.diff);
+  assert_eq!(read[0].repository, "repo");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rebase_onto_a_moved_main_shows_only_the_work_s_own_change_since() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (base, judged) = judged_base(home.path());
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+  git(&["-C", &base, "switch", "-q", "main"]);
+  commit_file(&base, "m.txt", "from main\n");
+  commit_file(&base, "b.txt", "bee\nmain too\n");
+  git(&["-C", &base, "switch", "-q", "work/5"]);
+  git(&["-C", &base, "rebase", "-q", "main"]);
+  commit_file(&base, "c.txt", "after\n");
+  git(&["-C", &base, "switch", "-q", "main"]);
+
+  let read = since(&ground, &[("repo", &judged)]).await;
+  let diff = read[0].since.as_ref().unwrap();
+
+  assert!(diff.diff.contains("+after") && diff.diff.contains("c.txt"), "{}", diff.diff);
+  assert!(!diff.diff.contains("m.txt") && !diff.diff.contains("main too"), "{}", diff.diff);
+  assert!(!diff.diff.contains("a.txt"), "{}", diff.diff);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_the_rebase_conflicted_on_is_given_whole_without_conflict_markers() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (base, judged) = judged_base(home.path());
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+  git(&["-C", &base, "switch", "-q", "main"]);
+  commit_file(&base, "a.txt", "one\nmain two\nthree\n");
+  commit_file(&base, "m.txt", "from main\n");
+  git(&["-C", &base, "switch", "-q", "work/5"]);
+
+  let rebased = std::process::Command::new("git")
+    .args(["-C", &base, "rebase", "main"])
+    .output()
+    .unwrap();
+
+  assert!(!rebased.status.success(), "the rebase conflicts");
+  std::fs::write(std::path::Path::new(&base).join("a.txt"), "one\nresolved\nthree\n").unwrap();
+  git(&["-C", &base, "add", "a.txt"]);
+  git(&["-C", &base, "-c", "core.editor=true", "rebase", "--continue"]);
+  commit_file(&base, "b.txt", "bee\nlater\n");
+  git(&["-C", &base, "switch", "-q", "main"]);
+
+  let read = since(&ground, &[("repo", &judged)]).await;
+  let diff = read[0].since.as_ref().unwrap();
+
+  assert_eq!(diff.conflicted, ["a.txt"]);
+  assert!(diff.diff.contains("+resolved") && diff.diff.contains("-main two"), "{}", diff.diff);
+  assert!(diff.diff.contains("+later"), "{}", diff.diff);
+  assert!(!diff.diff.contains("<<<<<<<") && !diff.diff.contains(">>>>>>>"), "{}", diff.diff);
+  assert!(!diff.diff.contains("m.txt"), "{}", diff.diff);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn undoing_a_judged_change_shows_in_the_change_since() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (base, judged) = judged_base(home.path());
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+  commit_file(&base, "a.txt", "one\ntwo\nthree\n");
+  git(&["-C", &base, "switch", "-q", "main"]);
+
+  let read = since(&ground, &[("repo", &judged)]).await;
+  let diff = read[0].since.as_ref().unwrap();
+
+  assert!(diff.diff.contains("-TWO") && diff.diff.contains("+two"), "{}", diff.diff);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repository_the_judgement_did_not_name_is_new_and_a_declared_name_finds_its_commit() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (base, judged) = judged_base(home.path());
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+  git(&["-C", &base, "switch", "-q", "main"]);
+
+  let read = since(&ground, &[]).await;
+  let diff = read[0].since.as_ref().unwrap();
+
+  assert!(diff.fresh && diff.diff.contains("+TWO"), "{}", diff.diff);
+
+  std::fs::write(std::path::Path::new(&base).join("testbed.toml"), "name = \"declared\"\n").unwrap();
+
+  let read = since(&ground, &[("declared", &judged)]).await;
+  let diff = read[0].since.as_ref().unwrap();
+
+  assert!(!diff.fresh && diff.diff.is_empty(), "{}", diff.diff);
+  assert!(since(&ground, &[("repo", &judged)]).await[0].since.as_ref().unwrap().fresh);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_judged_commit_git_cannot_read_leaves_the_repository_without_a_change_since() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (base, _) = judged_base(home.path());
+  let service = Service::new(scratch.db().clone(), Config::read(|_| None).unwrap());
+  let ground = ground_over(home.path(), &service);
+
+  repository(scratch.db(), "repo", &base, &[]).await;
+  git(&["-C", &base, "switch", "-q", "main"]);
+
+  let read = since(&ground, &[("repo", "0123456789abcdef0123456789abcdef01234567")]).await;
+
+  assert!(read[0].since.is_none());
+}

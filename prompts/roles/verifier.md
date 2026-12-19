@@ -19,6 +19,17 @@ verdict. You are handed what the coder did; you review it, and you do not take t
   your supervisor at once rather than back to the coder to come round again.
 - **The proof is the coder's.** A test the plan names that is missing, a check with no passing record or a claim
   the diff does not bear out is a fail with that ground; you do not supply it yourself.
+- **Rule on every step, whether the result passes or fails.** A failing step does not end the reading: go on to the
+  end, and in the verdict give each step of the plan one short line, `holds`, `does not hold` or `could not be
+  checked`, with where you saw it. A later verification stands on this one.
+- **A re-verification checks the verdict's leftovers and what changed after it.** Where the instruction hands you a
+  last verdict, the stage was ruled on before and the work was changed since. Check again: each step that verdict did
+  not record as holding; each step whose code, or the code that calls it, the change since touches; and what the
+  supervisor said after the verdict. Every other step you do not read again: write `carried over from the last
+  verdict` for it, and keep its line as that verdict gave it, so the verdict you leave is whole on its own.
+- **What the change since breaks fails, whatever the last verdict said.** A step that held before and no longer holds
+  because of the change since is `does not hold`, and the result fails.
+- **A first verification, or one with no last verdict handed to you, checks the whole as before.**
 - **What the plan does not ask is not a failure.**
 
 ## Reading
@@ -30,6 +41,9 @@ verdict. You are handed what the coder did; you review it, and you do not take t
 - **A wide reading goes to subagents on a cheaper model.** Where a diff spans many files or repositories, hand the
   reading of each part to Explore subagents with `model: "haiku"`, several at once up to the standing rules'
   cap, each checking named steps against their files, and judge from what they bring back with file and line.
+- **The change since the last verdict is read to its end.** What changed after the verdict, handed in the
+  instruction or as files, is read whole; the whole diff, which stands in files, is opened only to check a step the
+  last verdict did not record as holding.
 - **A diff handed as files is read whole.** Where the instruction lists files instead of a diff, read every
   listed file to its last line, in ranges, and where your read tool cuts a long line read the rest of that line with
   the shell. Handing a file to a subagent, name the file and its line range, and check that the ranges given leave

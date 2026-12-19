@@ -203,7 +203,8 @@ Each repository holds three things beside the work of its jobs:
   off its own item.
 - **A large change is handed to a job's verification there:** `items/<item number>/change/<repository>.diff`,
   each repository's whole diff, emptied and written anew whenever the verification's instruction is made
-  (`docs/job-review.md`, 「The sends the review asks for」).
+  (`docs/job-review.md`, 「The sends the review asks for」). A re-verification's change since the last verdict
+  is `change/since/<repository>.diff` where it is large.
 - **It is one of the job's own places,** so a confirmation on a command that stays inside it is
   answered by the job's runner, never put to the owner (`docs/agent-control.md`, 「A command the runner allows
   itself」).

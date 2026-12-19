@@ -84,6 +84,30 @@ stage_diff_files = "\n\n## The change so far\n\nThe change is too large to stand
 # One file of that list: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`, the checkout standing on
 # the branch there.
 stage_diff_file = "- {repository}: `{path}`, {lines} lines, {bytes} bytes (checkout: {checkout})"
+# What a verification handed the work back after a verdict is told of that verdict, the latest of the stage whether it
+# passed or failed: `{verdict}` its report, `{commits}` each repository with the commit it judged and the commit the
+# work stands on now, a line each, and `{files}` the files of the whole diff, each repository's under its own line.
+# Its scope stands over the stage's own instruction.
+last_verdict = "\n\n## The last verdict\n\nThis is a re-verification: an earlier verification of this stage ruled on the work, and sent it back or passed it before the work changed. Check only what that verdict left standing and what changed after it. A step the verdict did not record as holding is checked again whole. A step it recorded as holding is read again only where the change since touches it, its code or what calls it; the rest is carried over from the verdict, and you say so. A step the change since broke fails, even where the verdict passed it. The whole diff stands in the files below and is opened only to check a step the verdict did not confirm. This scope stands over the stage's own instruction.\n\nThe verdict:\n\n{verdict}\n\nThe commit each repository was judged at, and the commit it stands on now:\n{commits}\n\nThe whole change, as files:\n{files}"
+# One repository of the commits: `{repository}`, `{judged}` and `{now}`; `{judged}` is `none` where the verdict did not name it.
+last_verdict_commit = "- {repository}: judged at {judged}, now at {now}"
+# What the re-verification is told of the change since the verdict, one section per repository: `{repository}` and
+# `{diff}`. What main brought in since is left out, so a rebase shows only the work's own change.
+stage_since = "\n\n## The change since the last verdict in {repository}\n\nWhat main brought in is left out. {conflicted}Read every file it changes to its last line.\n\n{diff}"
+# What a repository's section says of the files a rebase could not carry the judged change onto: `{files}`, given
+# whole against main below, or nothing said where there are none.
+stage_since_conflicted = "The files {files} were changed in main and in the work alike, so each is given whole against main, not since the verdict. "
+# What the re-verification is told of a change since the verdict too large for its instruction: the diff of each
+# repository since is a file, `{files}`, one `stage_since_file` for each.
+stage_since_files = "\n\n## The change since the last verdict\n\nThe change since the verdict is too large to stand in this instruction, so it is a file for each repository, what main brought in left out. Read every file to its last line, in ranges where it is long, and rule on nothing in a file you have not read to its end. A subagent is given the file and its line range, and the ranges together leave no line out. {conflicted}\n\n{files}"
+# One file of that list: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`.
+stage_since_file = "- {repository}: `{path}`, {lines} lines, {bytes} bytes (checkout: {checkout})"
+# What the re-verification is told where the work changed in no repository since the verdict.
+stage_since_none = "\n\n## The change since the last verdict\n\nThe work has not changed since the verdict. Check what the verdict did not record as holding, and carry the rest over from it."
+# One of the supervisor's words that came after the last verdict, in the place of `orderer_said_one`: `{index}` and
+# `{words}`.
+orderer_said_since_one = "{index}. (after the last verdict) {words}"
+
 # A stage handed over once the one before passed or ran on, under the head that already names its number of how
 # many and its step: `{passed}`, `{stage}`, `{stages}`, `{last}` and `{step}` may be named.
 next_stage = "The stage before this one is done. Do this stage now."
@@ -235,7 +259,7 @@ key = "verification"
 name = "Verification"
 kind = "check"
 agent = "verifier"
-instruction = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask."
+instruction = "Check that the implementation did what the plan says. The plan is the to-do list the implementation's report quotes as it was handed, or the step of the part this stage checks; what was done is that report and the diff, which stands above or in the files the instruction names. Confirm each step is carried out in the diff as written, with the test it names, and that each check the report names passed in its record. Run no check or test, write none, and investigate nothing the plan settled: a step not carried out as written, a test the plan names that is missing or a check with no passing record is a fail with that ground. Change nothing and commit nothing. Report whether the result passes, and where it fails each step that does not hold and where you saw it. Add nothing the plan does not ask. Where a last verdict is handed over, check only what it left standing and what changed after it, as that section says."
 
 [[pipeline.node]]
 key = "investigation-review"

@@ -202,6 +202,25 @@ pub struct JobReview {
   pub stage_diff_files: String,
   /// One of those files: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`.
   pub stage_diff_file: String,
+  /// What a re-verification is told of the stage's last verdict, pass or fail, and how far it checks again:
+  /// `{verdict}`, `{commits}` and `{files}`.
+  pub last_verdict: String,
+  /// One repository of those commits: `{repository}`, `{judged}` and `{now}`.
+  pub last_verdict_commit: String,
+  /// What a re-verification is told of the change since the verdict, one section per repository: `{repository}`,
+  /// `{conflicted}` and `{diff}`.
+  pub stage_since: String,
+  /// What that section says of the files a rebase could not carry the judged change onto: `{files}`.
+  pub stage_since_conflicted: String,
+  /// What it is told of a change since the verdict too large to stand in its instruction: `{conflicted}` and
+  /// `{files}`.
+  pub stage_since_files: String,
+  /// One of those files: `{repository}`, `{path}`, `{lines}`, `{bytes}` and `{checkout}`.
+  pub stage_since_file: String,
+  /// What it is told where the work has not changed since the verdict.
+  pub stage_since_none: String,
+  /// One thing the supervisor said after the last verdict: `{index}` and `{words}`.
+  pub orderer_said_since_one: String,
   /// The head every word agency hands out opens with, the item's goal read.
   pub job_head: String,
   /// The head every word agency hands out opens with, where the item's goal could not be read.
