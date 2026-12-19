@@ -2313,3 +2313,85 @@ async fn a_request_of_no_job_and_one_naming_another_agent_hold_no_agent() {
   assert_eq!(the_seat(&ground, &longer).await.as_deref(), Some("worker-01"));
   assert!(!admitted(&ground, &moved).await);
 }
+
+// An agent that rests at peak passes the road of a provider at its peak hours for its next one, the road in use
+// staying, and waits where it has none; work under way and the word to work through the peak go out on it
+// (docs/peak-hours.md, 「An agent that rests at peak」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_resting_at_peak_passes_the_road_and_waits_only_with_no_other() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  declare_own_road(&scratch).await;
+
+  openrouter_road(home.path(), &[("paid", "vendor/a-model", None)]);
+  deepseek_balance(&ground, 5.0).await;
+  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  // Every day round the clock, so the peak is on whenever the test runs.
+  scratch
+    .run(
+      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
+         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"DELETE FROM "role_agents" WHERE "role" = 'own-road' AND "name" <>
+           (SELECT MIN("name") FROM "role_agents" WHERE "role" = 'own-road')"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'deepseek', "model" = 'deepseek-flash', "enabled" = 1,
+           "follows_asker" = 0, "peak_rest" = 1, "road_in_use" = NULL,
+           "fallbacks" = '[{"provider":"openrouter","model":"paid"}]'
+         WHERE "role" = 'own-road'"#,
+      vec![],
+    )
+    .await;
+
+  let let_in = async |key: &str, under_way: bool| {
+    let run = Asked {
+      under_way,
+      ..asked("own-road", key)
+    };
+    let held = enqueue(&ground, &run, "job", async |_, _| Ok(())).await.unwrap();
+    let admitted = acquire(&ground, &held).await.unwrap();
+    let seen = dispatch::request(&ground.db, &held.token).await.unwrap().unwrap();
+
+    finish(&ground.db, &ground.events, &held.token, "done", admitted.is_none())
+      .await
+      .unwrap();
+
+    (admitted.map(|request| request.provider), seen.held_for)
+  };
+
+  let other = let_in("other-road", false).await;
+
+  assert_eq!(other.0.as_deref(), Some("openrouter"), "{:?}", other.1);
+
+  let agent = agency_server::role_agents::of_role(&ground.db, "own-road").await.unwrap().remove(0);
+
+  assert_eq!(agent.road_in_use, None, "a peak spends no road");
+
+  scratch
+    .run(r#"UPDATE "role_agents" SET "fallbacks" = '[]' WHERE "role" = 'own-road'"#, vec![])
+    .await;
+
+  let (provider, why) = let_in("waits", false).await;
+
+  assert_eq!(provider, None);
+  assert!(why.as_deref().is_some_and(|why| why.contains("peak hours")), "{why:?}");
+  assert_eq!(let_in("under-way", true).await.0.as_deref(), Some("deepseek"));
+
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "peak_work_until" = 99999999999 WHERE "role" = 'own-road'"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(let_in("works-through", false).await.0.as_deref(), Some("deepseek"));
+}

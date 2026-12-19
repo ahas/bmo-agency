@@ -215,6 +215,10 @@ agents_busy = "every agent that could take it is busy: {agents}"
 could_start = "it can start now on {agents}"
 agents_unusable = "every agent that could take it cannot be used now: {agents}"
 agents_resting = "every seat that could take it is at rest: {agents}"
+# Every seat that could take it rests for its provider's peak hours (docs/peak-hours.md): `{agents}`.
+agents_peak_resting = "every seat that could take it rests for its provider's peak hours: {agents}"
+# Why a free agent resting for peak hours keeps a reason row of its own: `{until}`, the time of day it is free.
+peak_rest = "it rests for its provider's peak hours until {until}"
 unusable_named = "{agent} ({why})"
 # Why a free agent at rest keeps a reason row of its own (`docs/role-agents.md`, 「A seat at rest」): it is asked
 # of nothing, though a run naming it still goes out on it.

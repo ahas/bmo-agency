@@ -8544,6 +8544,23 @@ export interface components {
              */
             rest: boolean;
             /**
+             * @description whether it rests while the provider of its road is at its peak hours (docs/peak-hours.md)
+             * @default false
+             */
+            peakRest: boolean;
+            /**
+             * Format: int64
+             * @description until when, in epoch seconds, it was told to work through the peak; null where it was not
+             * @default null
+             */
+            peakWorkUntil: number | null;
+            /**
+             * Format: int64
+             * @description when it is free of the peak hours it rests for now, in epoch seconds; null where it does not
+             * @default null
+             */
+            peakRestUntil: number | null;
+            /**
              * @description whether it is used in projects: off, it is copied into no project and its copies take no work
              * @default true
              */
@@ -8870,8 +8887,8 @@ export interface components {
             effort: string | null;
         };
         /**
-         * @description A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch, or
-         *     whether it is used in projects.
+         * @description A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,
+         *     whether it is used in projects, or what it does at its provider's peak hours.
          */
         OwnAgentChange: {
             /** @default null */
@@ -8884,6 +8901,9 @@ export interface components {
             enabled: boolean | null;
             /** @default null */
             projectUse: boolean | null;
+            peakRest?: boolean | null;
+            /** @description true works through the peak it rests for now, false rests again */
+            peakWork?: boolean | null;
         };
         /**
          * @description A person's own instructions, whether they may give any, the agents they may give one to, and the organisation's,
@@ -8962,6 +8982,13 @@ export interface components {
             place?: string | null;
             /** @description whether the seat rests: it asks for no item of its own while it does */
             rest?: boolean | null;
+            /** @description whether it rests while the provider of its road is at its peak hours */
+            peakRest?: boolean | null;
+            /**
+             * @description true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for
+             *     none
+             */
+            peakWork?: boolean | null;
             /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
             projectUse?: boolean | null;
             declared?: boolean | null;
@@ -8985,7 +9012,7 @@ export interface components {
             followsAsker?: boolean | null;
             /**
              * @description for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-             *     `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
             /**
@@ -9027,6 +9054,13 @@ export interface components {
             place?: string | null;
             /** @description whether the seat rests: it asks for no item of its own while it does */
             rest?: boolean | null;
+            /** @description whether it rests while the provider of its road is at its peak hours */
+            peakRest?: boolean | null;
+            /**
+             * @description true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for
+             *     none
+             */
+            peakWork?: boolean | null;
             /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
             projectUse?: boolean | null;
             declared?: boolean | null;
@@ -9050,7 +9084,7 @@ export interface components {
             followsAsker?: boolean | null;
             /**
              * @description for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-             *     `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
             /**
@@ -9130,6 +9164,13 @@ export interface components {
             place?: string | null;
             /** @description whether the seat rests: it asks for no item of its own while it does */
             rest?: boolean | null;
+            /** @description whether it rests while the provider of its road is at its peak hours */
+            peakRest?: boolean | null;
+            /**
+             * @description true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for
+             *     none
+             */
+            peakWork?: boolean | null;
             /** @description whether the seat is used in projects: off, it is copied into no project and its copies take no work */
             projectUse?: boolean | null;
             declared?: boolean | null;
@@ -9153,7 +9194,7 @@ export interface components {
             followsAsker?: boolean | null;
             /**
              * @description for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-             *     `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+             *     `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
              */
             follow?: string[] | null;
             /**
@@ -10247,6 +10288,11 @@ export interface components {
              * @default null
              */
             endedBy: string | null;
+            /**
+             * @description whether the work it asks for was already under way, which peak hours do not hold back
+             * @default false
+             */
+            underWay: boolean;
         };
         /** @description SlotRequestAsk: the body that asks a slot of a role. */
         SlotRequestAsk: {
@@ -10272,6 +10318,8 @@ export interface components {
             session?: string | null;
             title?: string | null;
             askedBy?: string | null;
+            /** @description the work is already under way, so the peak hours its agent rests at do not hold it back */
+            underWay?: boolean | null;
         };
         /** @description SlotJudgement: whether a slot asked so would wait at its first ask. */
         SlotJudgement: {
@@ -11387,6 +11435,15 @@ export interface components {
         };
         /** @description not-offered */
         NotOffered: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description not-peak-resting */
+        NotPeakResting: {
             headers: {
                 [name: string]: unknown;
             };

@@ -65,6 +65,8 @@ fn template(role: &str) -> RoleAgent {
     keeps_cache: false,
     place: Some("todo".to_owned()),
     rest: false,
+    peak_rest: false,
+    peak_work_until: None,
     project_use: true,
     declared: true,
     editable: true,

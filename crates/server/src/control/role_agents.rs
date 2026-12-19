@@ -2,6 +2,7 @@
 //! agents」; docs/api.md, 「role agents」): each a seat of a role with the one road its runs go out on. A field
 //! is judged before anything is written.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use axum::http::{Method, StatusCode};
@@ -18,6 +19,7 @@ use crate::agent_roles::{self, AgentRole};
 use crate::now_ms;
 use crate::order::{self, Empty};
 use crate::order_run::dispatch;
+use crate::peak_hours::{self, Peaks};
 use crate::places::Ground;
 use crate::road::Road;
 use crate::role_agents::{self, RoleAgent};
@@ -39,6 +41,8 @@ fn unknown(name: &str) -> Refused {
 pub struct Standing {
   carrying: Vec<String>,
   busy: Vec<String>,
+  // The agents resting for their provider's peak hours, by name, with when each is free of them.
+  peak: BTreeMap<String, i64>,
 }
 
 impl Standing {
@@ -52,6 +56,7 @@ impl Standing {
     Ok(Self {
       carrying,
       busy: crate::agent_capacity::carried(&ground.db, None).await?.full(),
+      peak: resting(ground, &role_agents::of_role(&ground.db, role).await?).await?,
     })
   }
 
@@ -64,8 +69,21 @@ impl Standing {
     Ok(Self {
       carrying,
       busy: crate::agent_capacity::carried(&ground.db, None).await?.full(),
+      peak: resting(ground, &role_agents::every(&ground.db).await?).await?,
     })
   }
+}
+
+async fn resting(ground: &Ground, agents: &[RoleAgent]) -> Result<BTreeMap<String, i64>, store::Fault> {
+  let peaks = Peaks::read(&ground.db, agents).await.map_err(|why| store::Fault::new(why.error))?;
+  let now = peak_hours::now();
+
+  Ok(
+    agents
+      .iter()
+      .filter_map(|agent| peaks.rests(agent, now).map(|until| (agent.name.clone(), until)))
+      .collect(),
+  )
 }
 
 /// An agent as the routes answer it: every field of its row, whether a run a supervisor asks of it goes out on that
@@ -74,6 +92,8 @@ impl Standing {
 pub fn view(agent: &RoleAgent, role_follows: bool, standing: &Standing) -> Value {
   let mut shown = serde_json::to_value(agent).unwrap_or(Value::Null);
 
+  shown["peakRestUntil"] = json!(standing.peak.get(&agent.name));
+  shown["peakWorkUntil"] = json!(agent.peak_work_until.filter(|until| *until > peak_hours::now()));
   shown["followsSupervisor"] = json!(agent.follows(role_follows));
   shown["carries"] = json!(standing.carrying.contains(&agent.name));
   shown["busy"] = json!(standing.busy.contains(&agent.name));
@@ -338,6 +358,10 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
     agent.rest = rest.as_bool().ok_or_else(|| unprocessable("rest: true or false."))?;
   }
 
+  if let Some(peak_rest) = body.get("peakRest") {
+    agent.peak_rest = peak_rest_judged(peak_rest)?;
+  }
+
   if let Some(project_use) = body.get("projectUse") {
     agent.project_use = project_use.as_bool().ok_or_else(|| unprocessable("projectUse: true or false."))?;
   }
@@ -461,6 +485,48 @@ pub(crate) async fn judged(ground: &Ground, held: RoleAgent, body: &Value) -> Re
   }
 
   Ok(agent)
+}
+
+pub(super) fn peak_rest_judged(value: &Value) -> Result<bool, Refused> {
+  value
+    .as_bool()
+    .ok_or_else(|| unprocessable("peakRest: true or false.").with_field("peakRest"))
+}
+
+/// `peakWork` laid on an agent whose other fields are judged (docs/peak-hours.md, 「An agent that rests at peak」):
+/// true works through the peak it rests for now, false rests again; an agent not resting at peak keeps none.
+pub(super) async fn peak_work_judged(
+  ground: &Ground,
+  agent: &mut RoleAgent,
+  body: &Value,
+) -> Result<(), Refused> {
+  if let Some(work) = body.get("peakWork") {
+    let work = work
+      .as_bool()
+      .ok_or_else(|| unprocessable("peakWork: true or false.").with_field("peakWork"))?;
+
+    agent.peak_work_until = if work {
+      let peaks = Peaks::read(&ground.db, [&*agent]).await?;
+      let now = peak_hours::now();
+
+      if peaks.rests(agent, now).is_none() {
+        return Err(
+          Refused::new(StatusCode::CONFLICT, format!("{} is not resting for peak hours.", agent.shown()))
+            .with_code("not-peak-resting"),
+        );
+      }
+
+      peaks.latest_end(agent, now)
+    } else {
+      None
+    };
+  }
+
+  if !agent.peak_rest {
+    agent.peak_work_until = None;
+  }
+
+  Ok(())
 }
 
 // The owner an agent a member adds or changes is filed under (docs/api.md, 「Who a caller acts for」): their own
@@ -708,6 +774,8 @@ impl Route for RoleAgentCreate {
       keeps_cache: false,
       place: Some(crate::queue::GLOBAL_PLACE.to_owned()),
       rest: true,
+      peak_rest: false,
+      peak_work_until: None,
       project_use: true,
       declared: false,
       declared_by: None,
@@ -858,6 +926,7 @@ impl Route for RoleAgentChange {
 
     filed(call.ground(), acting, &mut agent).await?;
     home_judged(call.ground(), &mut agent).await?;
+    peak_work_judged(call.ground(), &mut agent, &body).await?;
     agent.hold_changes(&before);
     agent.overrides.retain(|held| !follow.contains(held));
 

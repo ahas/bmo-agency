@@ -680,6 +680,8 @@ performs.
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
   asking for nothing of its own while a named run still goes out on it, `docs/role-agents.md`, 「A seat at rest」),
+  `peakRest`, `peakWorkUntil` and `peakRestUntil` (its resting at its provider's peak hours, times in epoch seconds,
+  `docs/peak-hours.md`, 「An agent that rests at peak」),
   `projectUse` (whether it is used in projects, on by default: off, it is copied into no project and its copies take
   no work, `docs/role-agents.md`, 「A seat copied into a place」), `declared` (a declaration the agents people are given are made from, which takes no run, `docs/role-agents.md`, 「What an agent is」), `copiedFrom` (the seat it was copied of, or null, `docs/role-agents.md`, 「A seat copied into a place」), `overrides` (for a copy, the names of the settings its project set for itself, which its source's changes do not reach) and `ending` (for a copy, whether its source is gone so it is kept off until its work ends and then removed), `sessions`, `foldRatio`, `prompt`, `bundles`, `skills`, `mcpOff` (the built-in extensions whose MCP tools it is held off, `docs/person-nodes.md`, 「Built-in skills and MCP tools」), `addedAt`, `followsAsker`, true or false
   where it sets whether it follows its asker and null where its role's setting stands (`docs/role-agents.md`, 「An
@@ -692,7 +694,8 @@ performs.
   may add any other field, `name` being the role and a number where none is named, and answers 201 with the
   agent; `PATCH /role-agents/{agentName}` changes the fields the body names, a field given as null cleared, a road field
   changing the first road and adding it where the list is empty,
-  and answers 200; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the twelve a copy follows or for an agent that is no copy), `own`, a list of the same names, marks each as the copy's own at the value it has after the request's other fields are laid (422 as `follow` is, and for a name in both lists; `enabled` off is marked whatever the source's project use says or whether it is gone), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
+  and answers 200; `peakWork` true works through the peak it rests for, refused 409 `not-peak-resting` where it
+  rests for none, and false rests again; `follow`, a list of setting names, hands those settings of a copy back to its source's value (422 for a name that is none of the thirteen a copy follows or for an agent that is no copy), `own`, a list of the same names, marks each as the copy's own at the value it has after the request's other fields are laid (422 as `follow` is, and for a name in both lists; `enabled` off is marked whatever the source's project use says or whether it is gone), and a change that makes a copy's setting differ from what it held lists the setting in `overrides`; the answer carries `runningWork` `run-to-end` where the agent carries a run: the run finishes as it was
   admitted and the change holds from the next admission (`docs/change-branches.md`). Both refuse 422 a role the store does not hold (`unknown-role`), a name out of the
   pattern, a provider without a model or a model without a provider, a provider that holds logins without an
   account, an account on the registry's provider, a key on Claude Code, a key of another road or none held, a credential the agent's owner may not use, a road judged as a supervisor's road is
@@ -776,7 +779,8 @@ performs.
   first (`docs/role-agents.md`), for a label 422 `bad-label` and 409 `label-taken` where another of the person's
   agents is shown by it, and for a road named 403 `road-choice-withheld` and 409 `road-not-supplied`.
 - **`PATCH /own-agents/{ownerAccount}/{agentName}`** takes a road — `provider` with `model` and `effort`, or both
-  null to follow the asker —, `enabled`, and `projectUse`; 404 `not-found` for no agent of the person's, 403
+  null to follow the asker —, `enabled`, `projectUse`, `peakRest`, and `peakWork` (409 `not-peak-resting` where the
+  agent rests for no peak); 404 `not-found` for no agent of the person's, 403
   `road-choice-withheld` and 409 `road-not-supplied` for a road, 403 `own-agents-withheld` for a supplied agent
   switched off, 403 `declared-fixed` for an agent given of a fixed declaration, and 409 `project-use-off` for a
   copy switched on while its source's project use is off, and 409 `source-removed` for a copy whose source is gone (`docs/role-agents.md`, 「A seat copied into a place」).
@@ -1574,7 +1578,8 @@ agent it is let in on, null until it is.
 An ask may name `agent`, the one agent of the role it is to be let in on, refused 422 where the role holds no
 such agent switched on; `account`, the account it belongs to in place of its supervisor's, named by the control
 token's holder alone and refused 403 otherwise; and `effort`, the effort of the road it fixes in place of the
-role order's, an empty text for none, refused 400 where the ask fixes no road.
+role order's, an empty text for none, refused 400 where the ask fixes no road. `underWay` true says the work is
+already under way, so no agent's peak hours hold it back (`docs/peak-hours.md`, 「An agent that rests at peak」).
 
 `POST /slot-judgements` takes the body of an ask and answers `{ "waits": <bool> }`, whether a request asked so
 would wait at its first ask, behind every request in the line, as the line judges it now. It writes nothing.

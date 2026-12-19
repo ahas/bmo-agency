@@ -268,8 +268,8 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   row and every road, under the same owner, with a name free for that owner and outside the numbers that owner's
   own set is named by, and `copiedFrom` naming the seat.
 - **A copy is made once:** where a copy of that seat already stands in that place, the call answers it.
-- **A copy follows its source.** In each of twelve settings, `label`, `homeNode`, `roads` (the first road's fields
-  with the fallbacks), `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`
+- **A copy follows its source.** In each of thirteen settings, `label`, `homeNode`, `roads` (the first road's fields
+  with the fallbacks), `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`
   and `foldRatio`, it takes its source's value, and a change of the source reaches every copy of it as the source is
   written. Its key, role, owner, place, rest and the fields of a declaration are its own and never follow. It names
   no declaration, so no declaration reaches it. It keeps its source's label, or takes its role's where an agent of
@@ -277,7 +277,7 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 - **A setting changed on a copy is the project's own** and stays: a change that makes a setting differ from what the
   copy held lists its name in `overrides`, so only the settings never changed follow. A change to the value it
   already holds marks nothing. `PATCH /role-agents/{agentName}` with `follow`, a list of setting names, hands them
-  back to the source's value (422 on a name that is none of the twelve or on an agent that is no copy), and the copy
+  back to the source's value (422 on a name that is none of the thirteen or on an agent that is no copy), and the copy
   follows them again. `own`, a list of the same names, marks each as the copy's own at the value it has once the
   request's other fields are laid; a setting named in both `follow` and `own` is refused (422), as are an unknown
   name and an agent that is no copy. Marking `enabled` as own while the copy is off is taken whatever its source's
@@ -322,6 +322,11 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
   reason row says it rests, under the code `at-rest`, and an item whose every seat that could take it rests says so
   under `agents_resting`, which is no lack of room and never reaches the owner's notice of agents with nothing to
   take (`docs/agent-control.md`, 「The queue's standing, and why each item waits」; `docs/api.md`, 「queue」).
+
+## A seat resting at peak
+
+A seat whose `peakRest` is on takes no new work on a road whose provider is at its peak hours
+(`docs/peak-hours.md`, 「An agent that rests at peak」).
 
 ## Which agent a run takes
 

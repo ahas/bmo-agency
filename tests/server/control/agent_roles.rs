@@ -1731,3 +1731,59 @@ async fn own_marks_the_switch_of_a_copy_whose_source_is_gone() {
   assert_eq!(status, 200, "{marked}");
   assert_eq!(role_agents::named(db, &working.name).await.unwrap().unwrap().overrides, ["enabled"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_resting_at_peak_says_when_it_is_free_and_can_be_told_to_work_now() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, _stub) = access::granted(&scratch, home.path()).await;
+
+  access::rows(&scratch, home.path()).await;
+
+  let db = scratch.db();
+  let mut agent = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+
+  agent.provider = Some("claude-code".to_owned());
+  agent.model = Some("claude-opus-5".to_owned());
+  agent.place = Some("todo".to_owned());
+  role_agents::write(db, &agent).await.unwrap();
+  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
+         VALUES ('claude-code', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let change = async |body: Value| {
+    access::send(port, reqwest::Method::PATCH, "/role-agents/worker-seven", None, None, body).await
+  };
+  let (status, refused) = change(json!({ "peakWork": true })).await;
+
+  assert_eq!((status, &refused["code"]), (409, &json!("not-peak-resting")), "{refused}");
+
+  let (status, resting) = change(json!({ "peakRest": true })).await;
+
+  assert_eq!(status, 200, "{resting}");
+  assert!(resting["peakRestUntil"].is_i64(), "{resting}");
+  assert_eq!(resting["peakWorkUntil"], Value::Null);
+
+  let (status, working) = change(json!({ "peakWork": true })).await;
+
+  assert_eq!(status, 200, "{working}");
+  assert!(working["peakWorkUntil"].is_i64(), "{working}");
+  assert_eq!(working["peakRestUntil"], Value::Null);
+
+  // A project's copy follows the setting, not the word to work through this peak.
+  let source = role_agents::named(db, "worker-seven").await.unwrap().unwrap();
+  let (copy, _) = role_agents::copy_alone(db, &source, "project-3").await.unwrap().unwrap();
+
+  assert_eq!((copy.peak_rest, copy.peak_work_until), (true, None));
+
+  let (status, off) = change(json!({ "peakRest": false })).await;
+
+  assert_eq!(status, 200, "{off}");
+  assert_eq!((&off["peakRestUntil"], &off["peakWorkUntil"]), (&Value::Null, &Value::Null));
+  assert!(!role_agents::named(db, &copy.name).await.unwrap().unwrap().peak_rest);
+}

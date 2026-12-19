@@ -57,6 +57,10 @@ pub struct RoleAgent {
   /// Whether it rests: a resting seat asks for no item of its own, and still takes a run that names it
   /// (docs/role-agents.md, 「A seat at rest」).
   pub rest: bool,
+  /// Whether it rests while its road's provider is at its peak hours (docs/peak-hours.md).
+  pub peak_rest: bool,
+  /// Until when, in epoch seconds, it was told to work through the peak; none where it was not.
+  pub peak_work_until: Option<i64>,
   /// Whether it is used in projects (docs/role-agents.md, 「A seat copied into a place」): off, it is copied into
   /// no project and its copies take no work.
   pub project_use: bool,
@@ -208,6 +212,8 @@ impl RoleAgent {
       keeps_cache: row.try_get::<i64>("", "keeps_cache")? != 0,
       place: text("place")?,
       rest: row.try_get::<i64>("", "rest")? != 0,
+      peak_rest: row.try_get::<i64>("", "peak_rest")? != 0,
+      peak_work_until: row.try_get("", "peak_work_until")?,
       project_use: row.try_get::<i64>("", "project_use")? != 0,
       declared: row.try_get::<i64>("", "declared")? != 0,
       declared_by: text("declared_by")?,
@@ -990,6 +996,7 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
     declared_by: None,
     withdrawn: false,
     added_at: crate::now_ms(),
+    peak_work_until: None,
     road_in_use: None,
     overrides: Vec::new(),
     ending: false,
@@ -1085,12 +1092,13 @@ pub async fn given_label<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Resul
 
 /// The settings a copy follows its source in, by the names `overrides` holds them under (docs/role-agents.md, 「A
 /// seat copied into a place」).
-pub const FOLLOWED: [&str; 12] = [
+pub const FOLLOWED: [&str; 13] = [
   "label",
   "homeNode",
   "roads",
   "followsAsker",
   "enabled",
+  "peakRest",
   "prompt",
   "bundles",
   "skills",
@@ -1158,6 +1166,14 @@ impl RoleAgent {
       self.follows_asker = source.follows_asker;
     }
 
+    if !self.overrides_setting("peakRest") {
+      self.peak_rest = source.peak_rest;
+    }
+
+    if !self.peak_rest {
+      self.peak_work_until = None;
+    }
+
     if !prompt {
       self.prompt = source.prompt.clone();
     }
@@ -1223,6 +1239,7 @@ impl RoleAgent {
       ("roads", roads(self) != roads(before)),
       ("followsAsker", self.follows_asker != before.follows_asker),
       ("enabled", self.enabled != before.enabled),
+      ("peakRest", self.peak_rest != before.peak_rest),
       ("prompt", self.prompt != before.prompt),
       ("bundles", list(&self.bundles) != list(&before.bundles)),
       ("skills", self.skills != before.skills),
@@ -1327,9 +1344,9 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
           "owner_account", "owner_unit", "home_node", "advisor", "follows_asker", "fallbacks", "label", "account",
           "place", "rest", "project_use", "declared", "editable", "declared_from", "fixed", "locked",
           "withdrawn", "mcp_off", "thinking_budget", "copied_from", "declared_by", "subagent_model", "road_in_use",
-          "overrides", "ending")
+          "overrides", "ending", "peak_rest", "peak_work_until")
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40)
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)
        ON CONFLICT ("name") DO UPDATE SET
          "role" = excluded."role", "provider" = excluded."provider", "model" = excluded."model",
          "effort" = excluded."effort", "thinking" = excluded."thinking",
@@ -1348,7 +1365,8 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
          "withdrawn" = excluded."withdrawn", "mcp_off" = excluded."mcp_off",
          "copied_from" = excluded."copied_from", "declared_by" = excluded."declared_by",
          "subagent_model" = excluded."subagent_model", "road_in_use" = excluded."road_in_use",
-         "overrides" = excluded."overrides", "ending" = excluded."ending""#,
+         "overrides" = excluded."overrides", "ending" = excluded."ending",
+         "peak_rest" = excluded."peak_rest", "peak_work_until" = excluded."peak_work_until""#,
     vec![
       agent.name.clone().into(),
       agent.role.clone().into(),
@@ -1390,6 +1408,8 @@ async fn store_row<C: ConnectionTrait>(db: &C, agent: &RoleAgent) -> Result<(), 
       agent.road_in_use.as_ref().and_then(|road| serde_json::to_string(road).ok()).into(),
       (!agent.overrides.is_empty()).then(|| serde_json::to_string(&agent.overrides).unwrap_or_default()).into(),
       i64::from(agent.ending).into(),
+      i64::from(agent.peak_rest).into(),
+      agent.peak_work_until.into(),
     ],
   )
   .await?;

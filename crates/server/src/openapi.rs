@@ -3518,6 +3518,7 @@ pub const OPERATIONS: &[Operation] = &[
       "declared-fixed",
       "project-use-off",
       "access-unchecked",
+      "not-peak-resting",
     ],
   },
   Operation {
@@ -3728,6 +3729,7 @@ pub const OPERATIONS: &[Operation] = &[
       "unit-holds-no-seat",
       "declared-fixed",
       "project-use-off",
+      "not-peak-resting",
     ],
   },
   Operation {
@@ -5137,6 +5139,7 @@ fn status_of(code: &str) -> u16 {
     | "provider-name-taken"
     | "name-taken"
     | "label-taken"
+    | "not-peak-resting"
     | "node-taken"
     | "seeded"
     | "running"

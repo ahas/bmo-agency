@@ -5671,6 +5671,15 @@ pub struct RoleAgent {
   /// whether it rests: a resting seat asks for no item of its own, and still takes a run that names it
   #[serde(default)]
   pub rest: bool,
+  /// whether it rests while the provider of its road is at its peak hours (docs/peak-hours.md)
+  #[serde(default)]
+  pub peak_rest: bool,
+  /// until when, in epoch seconds, it was told to work through the peak; null where it was not
+  #[serde(default)]
+  pub peak_work_until: Option<i64>,
+  /// when it is free of the peak hours it rests for now, in epoch seconds; null where it does not
+  #[serde(default)]
+  pub peak_rest_until: Option<i64>,
   /// whether it is used in projects: off, it is copied into no project and its copies take no work
   #[serde(default = "project_use_by_default")]
   pub project_use: bool,
@@ -5882,6 +5891,13 @@ pub struct RoleAgentChange {
   /// whether the seat rests: it asks for no item of its own while it does
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub rest: Option<bool>,
+  /// whether it rests while the provider of its road is at its peak hours
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub peak_rest: Option<bool>,
+  /// true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for
+  /// none
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub peak_work: Option<bool>,
   /// whether the seat is used in projects: off, it is copied into no project and its copies take no work
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub project_use: Option<bool>,
@@ -5913,7 +5929,7 @@ pub struct RoleAgentChange {
   #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
   pub follows_asker: Option<Option<bool>>,
   /// for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,
-  /// `followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
+  /// `followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub follow: Option<Vec<String>>,
   /// for a copy, the settings marked as the copy's own at the value they have once the request's other fields
@@ -7015,6 +7031,9 @@ pub struct SlotRequest {
   /// who gave it back — `holder`, `owner` or `run-ended` — or null while it stands
   #[serde(default)]
   pub ended_by: Option<String>,
+  /// whether the work it asks for was already under way, which peak hours do not hold back
+  #[serde(default)]
+  pub under_way: bool,
 }
 
 /// SlotAdmission: what an admission asked of a slot request answers.
@@ -7119,6 +7138,9 @@ pub struct SlotRequestAsk {
   pub title: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub asked_by: Option<String>,
+  /// the work is already under way, so the peak hours its agent rests at do not hold it back
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub under_way: Option<bool>,
 }
 
 /// SlotJudgement: whether a slot asked so would wait at its first ask.
@@ -7381,8 +7403,8 @@ pub struct OwnAgentAsk {
   pub effort: Option<String>,
 }
 
-/// A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch, or
-/// whether it is used in projects.
+/// A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,
+/// whether it is used in projects, or what it does at its provider's peak hours.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnAgentChange {
@@ -7396,6 +7418,11 @@ pub struct OwnAgentChange {
   pub enabled: Option<bool>,
   #[serde(default)]
   pub project_use: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub peak_rest: Option<bool>,
+  /// true works through the peak it rests for now, false rests again
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub peak_work: Option<bool>,
 }
 
 /// A model a person may stand an agent on.

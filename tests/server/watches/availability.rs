@@ -205,3 +205,30 @@ async fn an_agent_on_a_registration_is_held_back_by_the_sends_on_the_model_and_n
   scratch.run(r#"UPDATE "jobs" SET "resting" = TRUE WHERE "id" = 77"#, vec![]).await;
   assert!(unusable().await.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reading_names_the_agents_resting_at_peak_whoever_s_they_are() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let db = scratch.db();
+
+  crate::support::rows::seats_of_no_owner(db, "worker", &[("deepseek", "deepseek-flash")]).await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "peak_rest" = 1, "owner_account" = 7 WHERE "role" = 'worker'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
+         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let agents = agency_server::role_agents::of_role(db, "worker").await.unwrap();
+  let reading = agency_server::watches::availability::read(db, home.path(), &agents, &[]).await;
+
+  assert_eq!(reading.peak.keys().collect::<Vec<_>>(), [&agents[0].name]);
+}

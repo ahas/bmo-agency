@@ -1591,3 +1591,37 @@ async fn a_roles_run_naming_its_seat_goes_on_down_that_seats_roads_past_the_ones
     refused.error
   );
 }
+
+// A start holding no slot is new work, which its seat's peak hours hold off; one continuing a named session is
+// work under way (docs/peak-hours.md, 「An agent that rests at peak」).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_holding_no_slot_passes_a_road_at_its_peak_unless_it_continues_a_session() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::seeded(scratch.db(), home.path()).await;
+
+  crate::support::grounds::deepseek_balance(&ground, 5.0).await;
+  crate::support::rows::seats_of_no_owner(scratch.db(), "worker", &[("deepseek", "deepseek-flash")]).await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "peak_rest" = 1 WHERE "name" = 'worker-01'"#, vec![])
+    .await;
+  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
+         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let refused = started_without_a_slot(&ground, start(json!({ "agentName": "worker-01" })))
+    .await
+    .err()
+    .unwrap();
+
+  assert!(refused.error.contains("peak hours"), "{}", refused.error);
+
+  let continued = start(json!({ "agentName": "worker-01", "continues": "an-earlier-session" }));
+
+  assert_eq!(started_without_a_slot(&ground, continued).await.unwrap().provider, "deepseek");
+}

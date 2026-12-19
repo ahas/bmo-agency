@@ -13,3 +13,20 @@ A provider holds windows of peak hours, added, changed and removed through `/pro
   that provider, an enabled one first. A road on an endpoint login falls under no provider's peak hours.
 - **The seeds** are `policy/peak-hours.toml`'s, each given once by its name, holding what a provider itself has
   published (`docs/store.md`, 「Its seeds」).
+
+## An agent that rests at peak
+
+- **The setting** is the agent's `peakRest`, off for a new or supplied agent; a project's copy follows its source.
+  It is apart from `rest`, the switch a person sets by hand.
+- **A road at its peak is closed for that agent:** a clear reason, so its next road or another free agent is taken,
+  and the road is not spent, so the agent's road in use stays. An agent waits only where no road is left to it.
+- **Work under way goes on:** a slot asked with `underWay` is judged without peak hours, as is a start that
+  `continues` a named session.
+- **A start holding no slot** passes the roads at their peak: its seat's, or, naming no seat, the roads every seat
+  holding them rests from.
+- **It rests,** as `peakRestUntil` answers, while a road of its own stands in a peak and none outside one is open,
+  one switched off or blocked counting as closed; it is free when the first of those peaks ends. An agent holding
+  no road of its own is judged only on the road a request gives it, and never answers as resting.
+- **Working through it:** `peakWork` true keeps `peakWorkUntil`, the latest end of the peaks its roads stand in,
+  until which it does not rest; false, or `peakRest` off, drops it.
+- **The queue** reads the resting agents from the availability reading's `peak`, whoever's each agent is.

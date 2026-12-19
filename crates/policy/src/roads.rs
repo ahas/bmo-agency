@@ -35,6 +35,8 @@ pub struct Reasons {
   pub key_refused: String,
   /// The key a gateway road names is no longer held, or is a key of another road, with `{key}`.
   pub key_gone: String,
+  /// The provider is at its peak hours, for an agent that rests through them, with `{until}`.
+  pub peak: String,
 }
 
 /// Why one login cannot answer now, each with `{account}`.

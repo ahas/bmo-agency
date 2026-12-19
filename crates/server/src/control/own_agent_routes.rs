@@ -461,6 +461,11 @@ impl Route for OwnAgentChange {
       })?;
     }
 
+    if let Some(peak_rest) = body.get("peakRest") {
+      agent.peak_rest = super::role_agents::peak_rest_judged(peak_rest)?;
+    }
+
+    super::role_agents::peak_work_judged(ground, &mut agent, &body).await?;
     agent.hold_changes(&before);
 
     seat_answered(call, &agent, role.role.follows_asker, seat.as_ref()).await

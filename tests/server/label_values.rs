@@ -32,6 +32,8 @@ fn agent(name: &str, role: &str, road: Option<(&str, &str)>, enabled: bool) -> R
     keeps_cache: false,
     place: Some("todo".to_owned()),
     rest: false,
+    peak_rest: false,
+    peak_work_until: None,
     project_use: true,
     declared: false,
     editable: true,

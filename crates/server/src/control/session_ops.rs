@@ -1116,13 +1116,36 @@ pub async fn on_seat(
     forced: None,
   };
   let order = if seat.is_none() && asker_roads.is_empty() { &own_order } else { &followed };
+  let takeable_seats = held.seats_for(&taker);
   // The run is its seat's owner's where it names a seat, else its asking supervisor's owner's, and walks their logins.
   let user = match (&seat, &asker) {
     (Some(seat), _) => crate::supply::seat_logins(ground, seat).await,
     (None, Some(asker)) => crate::control::claude_accounts::Carrying::of_account(asker.account.as_deref()),
     (None, None) => crate::control::claude_accounts::Carrying::Nobody,
   };
+  // A start continuing no named session is new work, which the peak hours of the agents resting at them hold off
+  // (docs/peak-hours.md, 「An agent that rests at peak」).
+  let left = if body.get("continues").is_some_and(|continues| !continues.is_null()) {
+    vec![]
+  } else {
+    let seats = match seat {
+      Some(seat) => std::slice::from_ref(seat),
+      None => takeable_seats.as_slice(),
+    };
+    let peaks = crate::peak_hours::Peaks::read(db, seats).await?;
+    let now = crate::peak_hours::now();
+
+    match seat {
+      Some(seat) => fixed
+        .iter()
+        .chain(&order.entries)
+        .filter_map(|road| peaks.closed(seat, road, now))
+        .collect(),
+      None => peaks.closed_to_all(seats, now),
+    }
+  };
   let asked = crate::road::Ask {
+    left: &left,
     fixed: fixed.as_ref(),
     ..crate::road::Ask::of(crate::road::Row::Role(role), &held.line, order).carrying(user)
   };
@@ -1134,9 +1157,8 @@ pub async fn on_seat(
   // global place, and a seat of another place, or of none, answers no run that names none
   // (docs/role-agents.md, 「Which agent a run takes」); a run a supervisor asks takes only a seat its account may.
   let open = |agent: &&crate::role_agents::RoleAgent| agent.open_to_unnamed(crate::queue::GLOBAL_PLACE);
-  let takeable = held.seats_for(&taker);
   let may_take =
-    |agent: &&crate::role_agents::RoleAgent| takeable.iter().any(|seat| seat.name == agent.name);
+    |agent: &&crate::role_agents::RoleAgent| takeable_seats.iter().any(|seat| seat.name == agent.name);
   let seat = seat.or_else(|| match &asker {
     None => held
       .agent_of_road(&road.provider, &road.model, road.account.as_deref())

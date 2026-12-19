@@ -24,6 +24,8 @@ unlisted = "it lists no model {model}"
 key_off = "{key} is turned off"
 key_refused = "{key} was refused by its provider and waits for its owner"
 key_gone = "{key} is no key of it any more"
+# A road whose provider is at its peak hours, for an agent that rests through them (docs/peak-hours.md).
+peak = "its provider is at its peak hours until {until}"
 
 [logins]
 # One login's own reason, by what closes it.

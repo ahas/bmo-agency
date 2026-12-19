@@ -10920,7 +10920,8 @@
           "road-not-supplied",
           "declared-fixed",
           "project-use-off",
-          "access-unchecked"
+          "access-unchecked",
+          "not-peak-resting"
         ],
         "parameters": [
           {
@@ -11642,7 +11643,8 @@
           "label-taken",
           "unit-holds-no-seat",
           "declared-fixed",
-          "project-use-off"
+          "project-use-off",
+          "not-peak-resting"
         ],
         "parameters": [
           {
@@ -27917,6 +27919,29 @@
             "description": "whether it rests: a resting seat asks for no item of its own, and still takes a run that names it",
             "default": false
           },
+          "peakRest": {
+            "type": "boolean",
+            "description": "whether it rests while the provider of its road is at its peak hours (docs/peak-hours.md)",
+            "default": false
+          },
+          "peakWorkUntil": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "until when, in epoch seconds, it was told to work through the peak; null where it was not",
+            "default": null
+          },
+          "peakRestUntil": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "when it is free of the peak hours it rests for now, in epoch seconds; null where it does not",
+            "default": null
+          },
           "projectUse": {
             "type": "boolean",
             "description": "whether it is used in projects: off, it is copied into no project and its copies take no work",
@@ -28099,6 +28124,9 @@
           "enabled",
           "keepsCache",
           "rest",
+          "peakRest",
+          "peakWorkUntil",
+          "peakRestUntil",
           "projectUse",
           "declared",
           "editable",
@@ -28786,6 +28814,19 @@
               "null"
             ],
             "default": null
+          },
+          "peakRest": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "peakWork": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true works through the peak it rests for now, false rests again"
           }
         },
         "required": [
@@ -28795,7 +28836,7 @@
           "enabled",
           "projectUse"
         ],
-        "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch, or\nwhether it is used in projects."
+        "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,\nwhether it is used in projects, or what it does at its provider's peak hours."
       },
       "OwnInstructions": {
         "type": "object",
@@ -29015,6 +29056,20 @@
             ],
             "description": "whether the seat rests: it asks for no item of its own while it does"
           },
+          "peakRest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether it rests while the provider of its road is at its peak hours"
+          },
+          "peakWork": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for\nnone"
+          },
           "projectUse": {
             "type": [
               "boolean",
@@ -29117,7 +29172,7 @@
             "items": {
               "type": "string"
             },
-            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           },
           "own": {
             "type": [
@@ -29231,6 +29286,20 @@
             ],
             "description": "whether the seat rests: it asks for no item of its own while it does"
           },
+          "peakRest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether it rests while the provider of its road is at its peak hours"
+          },
+          "peakWork": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for\nnone"
+          },
           "projectUse": {
             "type": [
               "boolean",
@@ -29333,7 +29402,7 @@
             "items": {
               "type": "string"
             },
-            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           },
           "own": {
             "type": [
@@ -29561,6 +29630,20 @@
             ],
             "description": "whether the seat rests: it asks for no item of its own while it does"
           },
+          "peakRest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "whether it rests while the provider of its road is at its peak hours"
+          },
+          "peakWork": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true works through the peak it rests for now, false rests again; 409 `not-peak-resting` where it rests for\nnone"
+          },
           "projectUse": {
             "type": [
               "boolean",
@@ -29663,7 +29746,7 @@
             "items": {
               "type": "string"
             },
-            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
+            "description": "for a copy, the settings handed back to its source's value, by name (`label`, `homeNode`, `roads`,\n`followsAsker`, `enabled`, `peakRest`, `prompt`, `bundles`, `skills`, `mcpOff`, `keepsCache`, `sessions`, `foldRatio`)"
           },
           "own": {
             "type": [
@@ -32551,6 +32634,11 @@
             ],
             "description": "who gave it back — `holder`, `owner` or `run-ended` — or null while it stands",
             "default": null
+          },
+          "underWay": {
+            "type": "boolean",
+            "description": "whether the work it asks for was already under way, which peak hours do not hold back",
+            "default": false
           }
         },
         "required": [
@@ -32583,7 +32671,8 @@
           "seatPlace",
           "seat",
           "heldFor",
-          "endedBy"
+          "endedBy",
+          "underWay"
         ],
         "description": "SlotRequest: one slot request of a role with its lease."
       },
@@ -32690,6 +32779,13 @@
               "string",
               "null"
             ]
+          },
+          "underWay": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "the work is already under way, so the peak hours its agent rests at do not hold it back"
           }
         },
         "required": [
@@ -34372,6 +34468,16 @@
       },
       "NotOffered": {
         "description": "not-offered",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotPeakResting": {
+        "description": "not-peak-resting",
         "content": {
           "application/json": {
             "schema": {

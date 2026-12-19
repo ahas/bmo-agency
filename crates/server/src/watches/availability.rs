@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::control::registry::{self, Registration};
 use crate::outbox::{self, Keep, Notice, Receiver};
+use crate::peak_hours::{self, Peaks};
 use crate::queue::settings;
 use crate::role_agents::RoleAgent;
 
@@ -24,6 +25,9 @@ pub const NODE_LINK_PREFIX: &str = "node_link:";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
   pub unusable: BTreeMap<String, String>,
+  /// The agents switched on that rest for their provider's peak hours, by name, with when each is free of them, in
+  /// epoch seconds. Whoever's an agent is, it is here.
+  pub peak: BTreeMap<String, i64>,
   /// The agents held back because their engine already serves all of its runs at once, by name. One of these is
   /// unusable too; it is named apart because it is the one shared cause a seat waits for, and because a seat
   /// whose engine is full asks for nothing of its own.
@@ -175,6 +179,18 @@ pub async fn read(
 
     runs.insert(model.clone(), usize::try_from(at_work).unwrap_or_default());
   }
+
+  let peaks = Peaks::read(db, agents).await.unwrap_or_else(|why| {
+    eprintln!("queue: the peak hours were not read: {}", why.error);
+    Peaks::default()
+  });
+  let second = peak_hours::now();
+
+  reading.peak = agents
+    .iter()
+    .filter(|agent| agent.enabled)
+    .filter_map(|agent| peaks.rests(agent, second).map(|until| (agent.name.clone(), until)))
+    .collect();
 
   for agent in agents {
     let (Some(provider), Some(model)) = (agent.provider.as_deref(), agent.model.as_deref()) else {

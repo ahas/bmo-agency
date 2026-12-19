@@ -15,8 +15,10 @@ use crate::agent_roles::{self, AgentRole};
 use crate::control::claude_accounts::Carrying;
 use crate::events::{Bus, Event};
 use crate::order::{Entry, Order};
+use crate::peak_hours::{self, Peaks};
 use crate::places::Ground;
 use crate::road::{self, Ask, Row};
+use crate::role_agents::RoleAgent;
 
 /// What a branch of a work order asks a slot as.
 pub const COWORK: &str = "cowork";
@@ -100,6 +102,8 @@ pub struct Request {
   /// Who gave it back — the token's holder, its owner, or the line on evidence its run ended — or none while
   /// it stands.
   pub ended_by: Option<String>,
+  /// Whether the work it asks for was already under way, which peak hours do not hold back (docs/peak-hours.md).
+  pub under_way: bool,
 }
 
 impl Request {
@@ -241,6 +245,7 @@ pub fn request_of(row: &QueryResult) -> Result<Request, Fault> {
     seat: row.try_get("", "seat").map_err(get)?,
     held_for: row.try_get("", "held_for").map_err(get)?,
     ended_by: row.try_get("", "ended_by").map_err(get)?,
+    under_way: row.try_get::<i64>("", "under_way").map_err(get)? != 0,
   })
 }
 
@@ -305,6 +310,8 @@ pub struct Asked<'a> {
   /// job's ask belongs to the account of the agent its item named. None leaves the ask's supervisor to answer
   /// it (docs/role-slots.md, 「Accounts」).
   pub account: Option<&'a str>,
+  /// Whether the work is already under way, which its agent's peak hours do not hold back.
+  pub under_way: bool,
 }
 
 /// The road a caller names for its slot: the provider and model, at the effort and thinking the role's agent
@@ -502,8 +509,9 @@ pub async fn enqueue(
     &written,
     r#"INSERT INTO "role_slot_requests" ("token", "request_key", "owner", "source", "role", "path", "provider",
          "model", "effort", "capacity", "state", "enqueued_at", "class", "place_key", "session", "title",
-         "asked_by", "agent_wanted", "account", "seat_place")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'waiting', $11, $12, $13, $14, $15, $16, $17, $18, $19)
+         "asked_by", "agent_wanted", "account", "seat_place", "under_way")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'waiting', $11, $12, $13, $14, $15, $16, $17, $18, $19,
+         $20)
        ON CONFLICT ("request_key") DO NOTHING"#,
     vec![
       uuid::Uuid::new_v4().to_string().into(),
@@ -525,6 +533,7 @@ pub async fn enqueue(
       asked.wanted.agent.map(str::to_owned).into(),
       account.clone().into(),
       asked.seat_place.map(str::to_owned).into(),
+      i64::from(asked.under_way).into(),
     ],
   )
   .await
@@ -746,6 +755,12 @@ async fn seats_on(
         .map_or_else(|| agent.open_to_unnamed(held.run_place()), |wanted| wanted == agent.name)
   });
   let mut seats: Vec<Seat> = vec![];
+  // Peak hours are each agent's own, judged ahead of its roads and never kept in `judged`, which agents share.
+  let peaks = match held.under_way {
+    true => Peaks::default(),
+    false => Peaks::read(&ground.db, on.clone()).await.map_err(|why| why.error)?,
+  };
+  let now = peak_hours::now();
 
   if held.provider.is_empty() {
     // An agent that follows its asker takes the request on its asking supervisor's road; one that names no road
@@ -785,7 +800,12 @@ async fn seats_on(
       let mut in_use_spent = false;
 
       if let Some(asker) = &asker {
-        match answers_now(ground, role, asker, carrying, &mut judged).await? {
+        let answered = match peak_refused(&peaks, agent, asker, now) {
+          Some(refused) => Err(refused),
+          None => answers_now(ground, role, asker, carrying, &mut judged).await?,
+        };
+
+        match answered {
           Ok(()) => taken = Some(asker.clone()),
           Err(refused) => {
             asker_refused = Some(refused.why.clone());
@@ -804,7 +824,12 @@ async fn seats_on(
             break;
           }
 
-          match answers_in_list(ground, role, &roads, at, carrying, &mut judged).await? {
+          let answered = match peak_refused(&peaks, agent, road, now) {
+            Some(refused) => Err(refused),
+            None => answers_in_list(ground, role, &roads, at, carrying, &mut judged).await?,
+          };
+
+          match answered {
             Ok(()) => {
               if let (true, Some((road_words, why))) = (fallback, &before) {
                 fell_back = Some(format!(
@@ -895,6 +920,29 @@ async fn seats_on(
       .collect();
 
     if own.is_empty() {
+      let named = Entry {
+        provider: held.provider.clone(),
+        account: None,
+        model: held.model.clone(),
+        effort: None,
+        thinking: None,
+        thinking_budget: None,
+        answer_tokens: None,
+        advisor: None,
+        subagent_model: None,
+      };
+
+      if let Some(refused) = peak_refused(&peaks, agent, &named, now) {
+        seats.push(Seat {
+          agent: agent.name.clone(),
+          road: Err(refused.why),
+          passed_over: None,
+          fell_back: None,
+          moved: None,
+        });
+        continue;
+      }
+
       let road = match &asked {
         Some(road) => road.clone(),
         None => {
@@ -925,7 +973,12 @@ async fn seats_on(
     let in_use = agent.road();
 
     for (at, road) in own.iter().enumerate() {
-      match answers_now(ground, role, road, carrying, &mut judged).await? {
+      let answered = match peak_refused(&peaks, agent, road, now) {
+        Some(refused) => Err(refused),
+        None => answers_now(ground, role, road, carrying, &mut judged).await?,
+      };
+
+      match answered {
         Ok(()) => {
           if let (true, Some((road_words, why))) = (at > 0, &before) {
             fell_back = Some(format!(
@@ -983,6 +1036,8 @@ pub async fn seat_answers(ground: &Ground, role: &AgentRole) -> Result<Result<En
   let mut judged: Vec<RoadJudged> = vec![];
   let mut fallback: Option<Entry> = None;
   let mut refused: Vec<String> = vec![];
+  let peaks = Peaks::read(&ground.db, &role.agents).await.map_err(|why| why.error)?;
+  let now = peak_hours::now();
 
   for agent in role.agents.iter().filter(|agent| agent.enabled) {
     let roads = agent.walk();
@@ -995,7 +1050,12 @@ pub async fn seat_answers(ground: &Ground, role: &AgentRole) -> Result<Result<En
     let mut refusals: Vec<String> = vec![];
 
     for (at, road) in roads.iter().enumerate() {
-      match answers_in_list(ground, role, &roads, at, carrying, &mut judged).await? {
+      let answered = match peak_refused(&peaks, agent, road, now) {
+        Some(refused) => Err(refused),
+        None => answers_in_list(ground, role, &roads, at, carrying, &mut judged).await?,
+      };
+
+      match answered {
         Ok(()) if at == 0 => return Ok(Ok(road.clone())),
         Ok(()) => {
           fallback.get_or_insert_with(|| road.clone());
@@ -1015,6 +1075,16 @@ pub async fn seat_answers(ground: &Ground, role: &AgentRole) -> Result<Result<En
   }
 
   Ok(fallback.ok_or_else(|| refused.join("\n")))
+}
+
+// A road passed for its agent's peak hours: a clear reason, the road itself not spent, so the agent's road in use
+// stays.
+fn peak_refused(peaks: &Peaks, agent: &RoleAgent, road: &Entry, now: i64) -> Option<Refused> {
+  peaks.closed(agent, road, now).map(|closed| Refused {
+    why: closed.reason,
+    clear: true,
+    spent: false,
+  })
 }
 
 // What the road at `at` of a seat's list answers: one that answers but stands blocked for a refused access or a
@@ -1625,6 +1695,7 @@ fn unasked(asked: &Asked<'_>, source: &str, role: &AgentRole, account: Option<St
     seat: None,
     held_for: None,
     ended_by: None,
+    under_way: asked.under_way,
   }
 }
 

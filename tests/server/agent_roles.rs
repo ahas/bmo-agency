@@ -68,6 +68,8 @@ fn advised(name: &str, model: &str, advisor: &str) -> agency_server::role_agents
     keeps_cache: false,
     place: Some("todo".to_owned()),
     rest: false,
+    peak_rest: false,
+    peak_work_until: None,
     project_use: true,
     declared: false,
     editable: true,
@@ -362,6 +364,8 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
     owner_account: Some(60),
     place: place.map(str::to_owned),
     rest: false,
+    peak_rest: false,
+    peak_work_until: None,
     ..advised(name, "example-q38fn", "none")
   };
   let global = Launcher {
@@ -406,6 +410,8 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
 
   let resting = agency_server::role_agents::RoleAgent {
     rest: true,
+    peak_rest: false,
+    peak_work_until: None,
     ..here.clone()
   };
 

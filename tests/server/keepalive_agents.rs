@@ -39,6 +39,8 @@ fn agent(enabled: bool, keeps_cache: bool) -> RoleAgent {
     keeps_cache,
     place: Some("todo".to_owned()),
     rest: false,
+    peak_rest: false,
+    peak_work_until: None,
     project_use: true,
     declared: false,
     editable: true,

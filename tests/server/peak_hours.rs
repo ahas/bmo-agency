@@ -4,8 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use agency_server::control::custom_providers::Custom;
-use agency_server::peak_hours::{Span, Window, supplier, until};
+use agency_server::order::Entry;
+use agency_server::peak_hours::{Peaks, Span, Window, supplier, until};
+use agency_server::role_agents;
 use chrono::DateTime;
+
+use crate::support::grounds::seeded;
+use crate::support::scratch::Scratch;
 
 fn at(moment: &str) -> i64 {
   DateTime::parse_from_rfc3339(moment).unwrap().timestamp()
@@ -123,4 +128,77 @@ fn a_road_falls_under_the_provider_that_supplies_it() {
   assert_eq!(of("registered", Some("dq8@main"), None), Some("lab"));
   assert_eq!(of("registered", Some("shared"), None), Some("lab"));
   assert_eq!(of("registered", Some("plain"), None), Some("registered"));
+}
+
+// Over one window of an explicit day, so the peak's end and what follows it are read at moments of the test's own.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_rests_while_no_road_of_its_own_is_free_of_a_peak() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
+         VALUES ('deepseek', '[1,2,3,4,5,6,7]', '10:00', '12:00', 'UTC', 0),
+           ('codex', '[1,2,3,4,5,6,7]', '10:00', '13:00', 'UTC', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let road = |provider: &str| Entry {
+    provider: provider.to_owned(),
+    account: None,
+    model: "a-model".to_owned(),
+    effort: None,
+    thinking: None,
+    thinking_budget: None,
+    answer_tokens: None,
+    advisor: None,
+    subagent_model: None,
+  };
+  let mut agent = role_agents::of_role(&ground.db, "worker").await.unwrap().remove(0);
+
+  agent.peak_rest = true;
+  agent.provider = Some("deepseek".to_owned());
+  agent.model = Some("a-model".to_owned());
+  agent.account = None;
+  agent.road_in_use = None;
+  agent.fallbacks = vec![road("codex")];
+
+  let mut other = agent.clone();
+
+  other.name = "other".to_owned();
+  other.peak_rest = false;
+  other.fallbacks = vec![];
+
+  let peaks = Peaks::read(&ground.db, [&agent]).await.ok().unwrap();
+  let peak = at("2026-01-05T11:00:00Z");
+
+  // Free when the first road leaves its peak; working through it lasts to the latest end.
+  assert_eq!(peaks.rests(&agent, peak), Some(at("2026-01-05T12:00:00Z")));
+  assert_eq!(peaks.latest_end(&agent, peak), Some(at("2026-01-05T13:00:00Z")));
+  assert_eq!(peaks.rests(&agent, at("2026-01-05T12:00:00Z")), None);
+
+  // A road outside every peak leaves it at work.
+  let mut spare = agent.clone();
+
+  spare.fallbacks.push(road("claude-code"));
+  assert_eq!(peaks.rests(&spare, peak), None);
+
+  // A walk over seats passes a road only where every seat holding it rests from it.
+  let providers = |agents: &[_]| {
+    peaks
+      .closed_to_all(agents, peak)
+      .into_iter()
+      .map(|closed| closed.provider)
+      .collect::<Vec<_>>()
+  };
+
+  assert_eq!(providers(&[agent.clone()]), ["deepseek", "codex"]);
+  assert_eq!(providers(&[agent.clone(), other]), ["codex"]);
+
+  agent.peak_work_until = Some(at("2026-01-05T13:00:00Z"));
+  assert_eq!(peaks.rests(&agent, peak), None);
 }

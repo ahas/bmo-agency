@@ -311,6 +311,10 @@ pub struct WaitingWhy {
   pub agents_unusable: String,
   /// Every seat that could take it is at rest: `{agents}`.
   pub agents_resting: String,
+  /// Every seat that could take it rests for its provider's peak hours: `{agents}`.
+  pub agents_peak_resting: String,
+  /// Why a free agent resting for peak hours keeps its own reason row: `{until}`.
+  pub peak_rest: String,
   /// One agent that cannot be used, as `{agents}` lists it: `{agent}` and `{why}`.
   pub unusable_named: String,
   /// Why a free agent at rest keeps its own reason row.

@@ -57,6 +57,12 @@ fn the_orderer_chain_is_bounded_and_every_order_is_one_line_of_data_and_no_instr
   }
 }
 
+#[test]
+fn the_peak_rest_reasons_carry_what_they_fill() {
+  assert!(JOB_NOTICES.reasons.why.agents_peak_resting.contains("{agents}"));
+  assert!(JOB_NOTICES.reasons.why.peak_rest.contains("{until}"));
+}
+
 // Which kinds' tag is not their first word (docs/agent-control.md, 「Every queue notice is one line」): every kind
 // is told the same way, so only the table of kinds whose tag differs from their first word stands.
 #[test]

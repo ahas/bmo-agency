@@ -223,6 +223,8 @@ fn given(mut agent: RoleAgent) -> RoleAgent {
   // (docs/role-agents.md, 「The place a seat belongs to」, 「A seat at rest」).
   agent.place = Some(crate::queue::GLOBAL_PLACE.to_owned());
   agent.rest = true;
+  agent.peak_rest = false;
+  agent.peak_work_until = None;
   agent
 }
 

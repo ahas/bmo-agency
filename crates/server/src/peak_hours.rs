@@ -8,14 +8,20 @@ use chrono::{
   DateTime, Datelike, Days, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone,
 };
 use chrono_tz::Tz;
+use policy::fill_marks;
 use policy::peak_hours::PEAK_HOURS;
-use sea_orm::{ConnectionTrait, QueryResult};
+use policy::roads::ROADS;
+use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
 use serde_json::{Value, json};
 use store::{all, one, run};
 
+use crate::control::claude_accounts::moment_words;
 use crate::control::custom_providers::{self, Custom};
 use crate::control::fault::{Fault, refused};
-use crate::control::{Refused, registry};
+use crate::control::{Refused, harness, registry};
+use crate::order::Entry;
+use crate::road::Closed;
+use crate::role_agents::RoleAgent;
 
 // How many days past today occurrences are looked for: past a whole week, so every window has a next one even
 // where a clock change swallows one.
@@ -160,6 +166,148 @@ pub fn supplier<'a>(
     .or_else(|| customs.iter().find(lists));
 
   Some(custom.map_or(provider, |custom| custom.name.as_str()))
+}
+
+/// What the peak judgement of agents' roads reads once (docs/peak-hours.md, 「An agent that rests at peak」).
+#[derive(Clone, Debug, Default)]
+pub struct Peaks {
+  windows: BTreeMap<String, Vec<Window>>,
+  customs: Vec<Custom>,
+  endpoint_accounts: BTreeSet<String>,
+  // Of the agents' roads, the providers switched off and the `provider::model` selections a block stands on.
+  off: BTreeSet<String>,
+  blocked: BTreeSet<String>,
+}
+
+impl Peaks {
+  /// The reading the roads of these agents are judged by; empty, judging nothing closed, where none of them rests
+  /// at peak or no provider holds a window.
+  pub async fn read<'a>(
+    db: &DatabaseConnection,
+    agents: impl IntoIterator<Item = &'a RoleAgent>,
+  ) -> Result<Self, Refused> {
+    let resting: Vec<&RoleAgent> = agents.into_iter().filter(|agent| agent.peak_rest).collect();
+    let mut peaks = Self::default();
+
+    if resting.is_empty() {
+      return Ok(peaks);
+    }
+
+    for (provider, held) in every(db).await? {
+      peaks.windows.insert(provider, held.into_iter().map(|held| held.window).collect());
+    }
+
+    if peaks.windows.is_empty() {
+      return Ok(peaks);
+    }
+
+    peaks.customs = custom_providers::every(db).await?;
+
+    for row in
+      all(db, r#"SELECT "id" FROM "claude_accounts" WHERE "credential_kind" = 'endpoint'"#, vec![]).await?
+    {
+      peaks.endpoint_accounts.insert(row.try_get("", "id")?);
+    }
+
+    let now_ms = crate::now_ms();
+
+    for road in resting.iter().flat_map(|agent| agent.roads()) {
+      if !harness::provider_enabled(db, &road.provider).await? {
+        peaks.off.insert(road.provider.clone());
+      }
+
+      let selection = format!("{}::{}", road.provider, road.model);
+      let block = crate::queue::routes::standing_block(db, &selection, now_ms)
+        .await
+        .map_err(|why| Refused::failed(why.0))?;
+
+      if block.is_some() {
+        peaks.blocked.insert(selection);
+      }
+    }
+
+    Ok(peaks)
+  }
+
+  // When the peak a road falls under ends, none outside one.
+  fn end(&self, road: &Entry, now: i64) -> Option<i64> {
+    let supplier = supplier(
+      &road.provider,
+      Some(&road.model),
+      road.account.as_deref(),
+      &self.customs,
+      &self.endpoint_accounts,
+    )?;
+
+    until(self.windows.get(supplier)?, now)
+  }
+
+  /// The closure peak hours lay on a road for an agent: none where the agent does not rest at peak, was told to
+  /// work through this one, or the road is outside one.
+  pub fn closed(&self, agent: &RoleAgent, road: &Entry, now: i64) -> Option<Closed> {
+    if !agent.peak_rest || agent.peak_work_until.is_some_and(|until| until > now) {
+      return None;
+    }
+
+    let end = self.end(road, now)?;
+
+    Some(Closed {
+      account: road.account.clone(),
+      model: Some(road.model.clone()),
+      reopens_at: Some(end),
+      ..Closed::plain(&road.provider, fill_marks(&ROADS.reasons.peak, &[("until", &moment_words(end))]))
+    })
+  }
+
+  /// When an agent resting for peak hours is free of them, the first of its roads to leave its peak; none where it
+  /// does not rest: a road of its own is outside a peak and neither switched off nor blocked, or it holds none.
+  pub fn rests(&self, agent: &RoleAgent, now: i64) -> Option<i64> {
+    let mut free_at: Option<i64> = None;
+
+    for road in agent.roads() {
+      match self.closed(agent, &road, now) {
+        Some(closed) => free_at = free_at.into_iter().chain(closed.reopens_at).min(),
+        None
+          if !self.off.contains(&road.provider)
+            && !self.blocked.contains(&format!("{}::{}", road.provider, road.model)) =>
+        {
+          return None;
+        }
+        None => {}
+      }
+    }
+
+    free_at
+  }
+
+  /// The latest end of the peaks an agent's roads stand in now, which working through this one lasts to.
+  pub fn latest_end(&self, agent: &RoleAgent, now: i64) -> Option<i64> {
+    agent.roads().iter().filter_map(|road| self.end(road, now)).max()
+  }
+
+  /// The roads a walk over several seats passes for their peak hours: each closed for every seat that holds it.
+  pub fn closed_to_all(&self, agents: &[RoleAgent], now: i64) -> Vec<Closed> {
+    let mut closed: Vec<Closed> = vec![];
+
+    for road in agents.iter().flat_map(RoleAgent::roads) {
+      if closed.iter().any(|held| held.closes(&road)) {
+        continue;
+      }
+
+      let same = |own: &Entry| {
+        (&own.provider, &own.model, &own.account) == (&road.provider, &road.model, &road.account)
+      };
+      let mut holders = agents.iter().filter(|agent| agent.roads().iter().any(same));
+
+      if let Some(all_closed) =
+        holders.try_fold(None, |_, agent| self.closed(agent, &road, now).map(Some)).flatten()
+      {
+        closed.push(all_closed);
+      }
+    }
+
+    closed
+  }
 }
 
 /// A window as the store holds it.

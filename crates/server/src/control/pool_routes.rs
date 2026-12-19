@@ -151,6 +151,7 @@ async fn asked_in<'a>(
     title: optional(body, "title"),
     asked_by,
     account,
+    under_way: body.get("underWay").and_then(Value::as_bool).unwrap_or(false),
   };
 
   Ok((asked, source))

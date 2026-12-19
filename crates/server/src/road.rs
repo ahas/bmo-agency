@@ -156,6 +156,9 @@ pub struct Closed {
   /// The account of the road it closes, where the road names one.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub account: Option<String>,
+  /// The one model of the provider it closes, on that very account; none where it closes every model.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub model: Option<String>,
   pub reason: String,
   /// Whether the reason is a block a failure of no clear kind left, an outage, which an agent's fallback does not
   /// stand in for (docs/role-agents.md, 「An agent's fallback roads」).
@@ -173,11 +176,21 @@ impl Closed {
     Self {
       provider: provider.to_owned(),
       account: None,
+      model: None,
       reason: reason.into(),
       outage: false,
       command: None,
       reopens_at: None,
     }
+  }
+
+  /// Whether this closes the road of an entry.
+  pub fn closes(&self, entry: &Entry) -> bool {
+    self.provider == entry.provider
+      && match &self.model {
+        Some(model) => *model == entry.model && self.account == entry.account,
+        None => self.account.is_none() || self.account == entry.account,
+      }
   }
 }
 
@@ -575,9 +588,7 @@ pub async fn resolve(ground: &Ground, ask: &Ask<'_>) -> Result<Resolution, Strin
     let mut asked = step(ground, &machine, ask, provider, entry).await?;
 
     // A provider this job already left is one that cannot answer it, for the reason it was left.
-    if let Some(left) = ask.left.iter().find(|left| {
-      left.provider == entry.provider && (left.account.is_none() || left.account == entry.account)
-    }) {
+    if let Some(left) = ask.left.iter().find(|left| left.closes(entry)) {
       asked.answer = Answer::Cannot(left.clone());
     }
 
@@ -1115,6 +1126,7 @@ async fn named_login(
   Ok(Err(Closed {
     provider: name.to_owned(),
     account: Some(id.to_owned()),
+    model: None,
     reason: format!("{}: {}", ROADS.reasons.no_login, why.reason(&account)),
     outage: false,
     command: why.command(&account, &ground.machine()),
@@ -1186,6 +1198,7 @@ async fn logins(
   Ok(Err(Closed {
     provider: name.to_owned(),
     account: None,
+    model: None,
     reason: format!("{}: {}", ROADS.reasons.no_login, reasons.join("; ")),
     outage: false,
     command,
