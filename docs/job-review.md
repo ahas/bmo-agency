@@ -427,11 +427,13 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   repository agency does not know are `400 bad-request` too. The route answers the parts it kept, and a word that names one part
   says the work still runs as one line.
 - **A part's send names the part it carried out,** with `--did-part <number>` counted from 1, and the route refuses
-  `409 not-this-part` a word that names no part or another than the send's own, saying the part it was handed, and
+  `409 not-this-part` a word that names no part or another than the send's own, saying the part it was handed (a blocked word carries no part's number), and
   `409 no-part` a number said by a send that was handed no part. The number is the send's word of what it did and
   is not checked against the repository: a part that changes no file is done all the same and needs no commit.
   Where the send does not say it is done, the job does not go on to the next part or the verification; it stops
   at the part and is told to the supervisor as any send that did not say it.
+- **A blocked word says the step is not done.** `--blocked`, taken at every stage with no check and no part, runs
+  no work check and asks the supervisor in its place («Stages», «The owner's word»).
 - **The word belongs to the send it was said in.** It is kept with where each checkout the job holds stood, and
   taken as the send's end is heard: it stands only where every checkout still stands there, so a commit after it
   leaves it behind until it is said again. A send going out, and the job's end, let go of a word no end took.
@@ -778,7 +780,8 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   - `question` and `answer` for each question and its answer;
   - `rejection` for each sending back, holding its words;
   - `pass` for each check passed, its label `check` naming it;
-  - `escalation` and `ruling` for the work put to the owner and the owner's word;
+  - `escalation` and `ruling` for the work put to the owner and the owner's word; the answer to a blocked word is
+    a `ruling` under the label `blocked`;
   - `accepted` as the job's work is taken whole, before the job ends.
 - **A label's value is one string, and what the review holds per repository or per step is written under a key of
   its own.** The job service keeps an entry's labels as the caller's metadata of strings (its `docs/api.md`,
@@ -814,5 +817,6 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   permission the job never merged on would otherwise leave the item reading as closing with no job to close it,
   and let a job raised again close on a commit its own review never examined. A move the service refuses is
   said in the job's log and the end goes on.
+- **A blocked word's question still open as its job ends is withdrawn.**
 - **A job that ends any other way** — stopped, failed, blocked — ends with its review left as it stood on the
   item, and its notice carries its report whole, since no check examined it.
