@@ -27,7 +27,7 @@ async fn server(told: Arc<Mutex<Vec<Value>>>) -> u16 {
           axum::Json(json!({
             "jobId": 7,
             "heads": {},
-            "liveChecks": asked["liveChecks"],
+            "liveChecks": asked.get("liveChecks").cloned().unwrap_or_else(|| json!([])),
             "parts": asked.get("parts").cloned().unwrap_or_else(|| json!([])),
             "blocked": asked.get("blocked"),
           })),
