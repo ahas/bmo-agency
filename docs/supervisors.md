@@ -152,8 +152,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   given」). Agency declares none of them, changes none and withdraws none: the brain lets only the service that
   left a row end it, and that service withdraws its own rows when it is disabled. The brain switch above closes
   these rows with everything else the brain reaches, and a supervisor holding no brain is handed none. A job
-  launched for that supervisor is handed these rows by that same gate reading, in its first prompt, and the
-  two switches above close them for the run as they close them for the supervisor's own sends.
+  launched for that supervisor is not handed the sheet of these rows: its first prompt leaves it out of what
+  the gate's reading answers (`docs/api.md`, 「assignments and jobs」).
 - **The step recall switch** (`loopRecallOn`) says whether the supervisor's brain is asked again after each step
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
