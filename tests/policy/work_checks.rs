@@ -106,8 +106,9 @@ impl Repo {
       None => std::env::var("PATH").unwrap(),
     };
     // The suite moves a test's HOME and names the toolchain's own homes beside it.
-    let toolchain =
-      ["RUSTUP_HOME", "CARGO_HOME"].into_iter().filter_map(|name| Some((name, std::env::var_os(name)?)));
+    let toolchain = ["RUSTUP_HOME", "CARGO_HOME"]
+      .into_iter()
+      .filter_map(|name| Some((name, std::env::var_os(name)?)));
     let status = Command::new("sh")
       .args(["-c", command_of(name)])
       .current_dir(self.path())
