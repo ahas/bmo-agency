@@ -6,9 +6,9 @@ most_per_provider = 32
 # a provider itself has published goes here, each with the page it was read from in a comment above it:
 #
 # [[seed]]
-# name = "provider-weekday"
-# provider = "claude-code"
+# name = "example-weekday"
+# provider = "example"
 # days = [1, 2, 3, 4, 5]
-# starts = "05:00"
-# ends = "11:00"
-# timezone = "America/Los_Angeles"
+# starts = "01:00"
+# ends = "02:00"
+# timezone = "UTC"
