@@ -2709,8 +2709,8 @@ pub struct SupervisorSettings {
   pub entries: Vec<Value>,
   pub serving: Option<String>,
   pub model_use: Option<Value>,
-  /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and
-  /// `updatedBy`.
+  /// `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveModel`, `liveRecentOn`,
+  /// `generation`, `updatedAt` and `updatedBy`.
   pub settings: Value,
   /// Every generation setting with its bounds.
   pub generation_settings: Vec<Value>,
@@ -4956,6 +4956,12 @@ pub struct SupervisorSettingsChange {
   pub tools_allowed: Option<Value>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub persona: Option<String>,
+  /// The offered registration that answers its live talk, or null to switch the live talk off.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_model: Option<Value>,
+  /// Whether its room's recent messages go with a turn of the live talk.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live_recent_on: Option<bool>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub registration: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5191,6 +5197,9 @@ pub struct Supervisor {
   pub research_road: ResearchRoad,
   pub gates: Value,
   pub voice: Option<String>,
+  /// the registration that answers its live talk, none where the live talk is off
+  #[serde(default)]
+  pub live_model: Option<String>,
   pub sampling: Option<Value>,
   /// Whether the deployment seeds it: its removal is refused 409 `seeded`.
   #[serde(default)]

@@ -7767,6 +7767,11 @@ export interface components {
             researchRoad: components["schemas"]["ResearchRoad"];
             gates: unknown;
             voice: string | null;
+            /**
+             * @description the registration that answers its live talk, none where the live talk is off
+             * @default null
+             */
+            liveModel: string | null;
             sampling: unknown;
             /**
              * @description Whether the deployment seeds it: its removal is refused 409 `seeded`.
@@ -8081,8 +8086,8 @@ export interface components {
             serving: string | null;
             modelUse: unknown;
             /**
-             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and
-             *     `updatedBy`.
+             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveModel`, `liveRecentOn`,
+             *     `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
             /** @description Every generation setting with its bounds. */
@@ -8107,6 +8112,10 @@ export interface components {
             /** @description The capabilities its sessions keep, a list, or null for everything they are given. */
             toolsAllowed?: unknown;
             persona?: string | null;
+            /** @description The offered registration that answers its live talk, or null to switch the live talk off. */
+            liveModel?: unknown;
+            /** @description Whether its room's recent messages go with a turn of the live talk. */
+            liveRecentOn?: boolean | null;
             registration?: string | null;
             generation?: unknown;
             thinking?: boolean | null;

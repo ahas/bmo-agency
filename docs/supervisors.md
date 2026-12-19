@@ -158,6 +158,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
+- **The live talk** is answered by the registration `liveModel` names, and is off where it names none, as it
+  is by default. `liveRecentOn` says whether the room's recent messages go with a turn, off by default. A save of
+  either starts no session afresh, and `GET /supervisors` states `liveModel` on each supervisor.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own sends, and it

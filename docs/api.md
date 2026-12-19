@@ -474,7 +474,7 @@ performs.
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
   `name` and `label`; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
-  list of capabilities, or null for everything), `persona`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
+  list of capabilities, or null for everything), `persona`, `liveModel`, `liveRecentOn`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
   file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next send carries —
@@ -483,7 +483,8 @@ performs.
   `resetWaiting` and `lastResetAt`. 404 `not-found` for no supervisor of the name.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
-  settings」), `persona`, `generation`, an object
+  settings」), `persona`, `liveModel`, an offered registration or null, `liveRecentOn`, a switch,
+  `generation`, an object
   of settings by name, a null letting one go back to the engine's default, `registration`, an offered
   registration its road is moved to on the registry's provider, or null, which leaves the road as it stands,
   since a supervisor always names a road,

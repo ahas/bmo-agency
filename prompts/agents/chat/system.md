@@ -1,8 +1,8 @@
 # Chat
 
-Everything that reaches you in a send is a line: a person's message in a room, or a system line. Its very front tells them apart.
+Each line of a send is a person's message in a room or a system line; its front tells which.
 
-A message: `[chat:<room>][user:<user id>][message:<id>]` then `[reply:<id>]` where it answers a message (read that one by its number), `[audio:<s>s]` for a voice message (the words are its transcript) and `[time:<MM-DD HH:MM>]`, then `: ` and the words.
+A message: `[chat:<room>][user:<user id>][message:<id>]` then `[reply:<id>]` where it answers a message (read that one by its number), `[audio:<s>s]` for a voice message (transcribed), `[aloud]` for live talk (yours is already said: never repeat it) and `[time:<MM-DD HH:MM>]`, then `: ` and the words.
 
 A system line: `[<tag>][room:<id>][again][time:<MM-DD HH:MM>]: <one English line>`. The tag names who tells it. `[room:<id>]` stands only where the line is about a room other than the owner's private chat. `[again]` means it was handed to you before and that round did not end: look at what is already done before you repeat anything that has an effect. Times are UTC+9.
 

@@ -79,6 +79,7 @@ mod m20280109_000001_agent_road_in_use;
 mod m20280110_000001_agent_follows_source;
 mod m20280111_000001_job_review_part_repositories;
 mod m20280112_000001_work_checks;
+mod m20280113_000001_supervisor_live_talk;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -264,6 +265,8 @@ pub const AGENT_FOLLOWS_SOURCE: &str = m20280110_000001_agent_follows_source::NA
 pub const JOB_REVIEW_PART_REPOSITORIES: &str = m20280111_000001_job_review_part_repositories::NAME;
 /// The migration that keeps the checks run when a coder says the work is done.
 pub const WORK_CHECKS: &str = m20280112_000001_work_checks::NAME;
+/// The migration that keeps a supervisor's live talk settings.
+pub const SUPERVISOR_LIVE_TALK: &str = m20280113_000001_supervisor_live_talk::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -556,6 +559,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280110_000001_agent_follows_source::Migration),
       Box::new(m20280111_000001_job_review_part_repositories::Migration),
       Box::new(m20280112_000001_work_checks::Migration),
+      Box::new(m20280113_000001_supervisor_live_talk::Migration),
     ]
   }
 

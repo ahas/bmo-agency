@@ -17,9 +17,10 @@ use store::migration::{
   PLATFORM_SUPERVISORS, POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE,
   REGISTERED_MODEL_RERANKER, REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS,
   ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS,
-  SUPERVISOR_ACCOUNTS, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
-  SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
-  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
+  SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG,
+  SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH,
+  THINKING_BUDGET, TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES,
+  WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -116,6 +117,8 @@ const JOB_LINE_STAGE_SQL: &str = include_str!("../../crates/store/src/migration/
 const AGENT_COPIED_FROM_SQL: &str = include_str!("../../crates/store/src/migration/agent_copied_from.sql");
 const SUPERVISOR_LOOP_RECALL_SQL: &str =
   include_str!("../../crates/store/src/migration/supervisor_loop_recall.sql");
+const SUPERVISOR_LIVE_TALK_SQL: &str =
+  include_str!("../../crates/store/src/migration/supervisor_live_talk.sql");
 const REGISTERED_MODEL_RERANKER_SQL: &str =
   include_str!("../../crates/store/src/migration/registered_model_reranker.sql");
 
@@ -214,8 +217,15 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
   );
   let settings = columns("supervisor_settings").await;
   assert_eq!(
-    settings[settings.len() - 4..],
-    ["saved_settings", "brain_on", "tools_allowed", "loop_recall_on"]
+    settings[settings.len() - 6..],
+    [
+      "saved_settings",
+      "brain_on",
+      "tools_allowed",
+      "loop_recall_on",
+      "live_model",
+      "live_recent_on"
+    ]
   );
   let room_sessions = columns("room_sessions").await;
   assert_eq!(
@@ -400,6 +410,7 @@ fn every_run() -> Vec<String> {
       AGENT_FOLLOWS_SOURCE.to_owned(),
       JOB_REVIEW_PART_REPOSITORIES.to_owned(),
       WORK_CHECKS.to_owned(),
+      SUPERVISOR_LIVE_TALK.to_owned(),
     ])
     .collect()
 }
@@ -507,6 +518,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(AGENT_FOLLOWS_SOURCE_SQL).await.unwrap();
   laid.db().execute_unprepared(JOB_REVIEW_PART_REPOSITORIES_SQL).await.unwrap();
   laid.db().execute_unprepared(WORK_CHECKS_SQL).await.unwrap();
+  laid.db().execute_unprepared(SUPERVISOR_LIVE_TALK_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

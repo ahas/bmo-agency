@@ -23,6 +23,7 @@ use super::claude_accounts::Judging;
 use super::sessions::asked_by;
 use super::supervisor_removal::{Left, remove};
 use super::supervisor_reset::{reset_whole, rooms_named, to_its_end};
+use super::supervisor_settings::Settings;
 use super::{Call, Refused, Route, answer, set_setting, setting};
 use crate::access::Acting;
 use crate::conversational::Settings as Conversation;
@@ -84,6 +85,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
   let sampling = agent_sampling::view(db, &supervisor.name).await.map(|view| view["values"].clone()).ok();
   let accounts = super::supervisor_accounts::accounts_of(db, &supervisor.name).await?;
   let road = supervisor.road.as_ref();
+  let settings = Settings::of(db, &supervisor.name).await?;
 
   Ok(json!({
     "name": supervisor.name,
@@ -113,6 +115,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "researchRoad": supervisor.research_road,
     "gates": gates_view(db, &supervisor.name).await?,
     "voice": supervisor.voice,
+    "liveModel": settings.live_model,
     "sampling": sampling,
     "seeded": supervisor.builtin,
     "servesPlatform": supervisor.serves_platform,

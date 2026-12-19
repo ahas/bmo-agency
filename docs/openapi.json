@@ -25827,6 +25827,14 @@
               "null"
             ]
           },
+          "liveModel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the registration that answers its live talk, none where the live talk is off",
+            "default": null
+          },
           "sampling": true,
           "seeded": {
             "type": "boolean",
@@ -25876,6 +25884,7 @@
           "researchRoad",
           "gates",
           "voice",
+          "liveModel",
           "sampling",
           "seeded",
           "servesPlatform",
@@ -26651,7 +26660,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `generation`, `updatedAt` and\n`updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveModel`, `liveRecentOn`,\n`generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -26747,6 +26756,16 @@
               "string",
               "null"
             ]
+          },
+          "liveModel": {
+            "description": "The offered registration that answers its live talk, or null to switch the live talk off."
+          },
+          "liveRecentOn": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether its room's recent messages go with a turn of the live talk."
           },
           "registration": {
             "type": [

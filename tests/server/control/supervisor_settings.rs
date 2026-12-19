@@ -2,6 +2,71 @@ use agency_server::control::supervisor_settings::*;
 use policy::supervisors::GENERATION;
 use serde_json::json;
 
+use crate::support::rows::supervisor;
+use crate::support::scratch::Scratch;
+
+#[tokio::test]
+async fn the_live_talk_starts_off_and_a_save_takes_an_offered_registration_alone() {
+  let scratch = Scratch::new().await;
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens",
+           "thinking", "walked", "added_at", "keeps_research")
+         VALUES ('talker', 'Talker', 'talker-model', 8192, 512, 0, 0, 1, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "url", "position")
+         VALUES ('talker', 'node-a', 'http://model.invalid/v1', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+  assert_eq!(held.live_model, None);
+  assert!(!held.live_recent_on);
+
+  let change = json!({ "agent": "supervisor-a", "liveModel": "talker", "liveRecentOn": true });
+  let resets = saved(scratch.db(), &change, "tester").await.unwrap();
+  let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+  assert!(!resets, "no session starts afresh over the live talk");
+  assert_eq!(held.live_model.as_deref(), Some("talker"));
+  assert!(held.live_recent_on);
+
+  for (change, refusal) in [
+    (
+      json!({ "agent": "supervisor-a", "liveModel": "nobody" }),
+      "The live talk model is null or an offered registration.",
+    ),
+    (
+      json!({ "agent": "supervisor-a", "liveRecentOn": "yes" }),
+      "The live talk's recent messages switch is on or off.",
+    ),
+  ] {
+    assert_eq!(saved(scratch.db(), &change, "tester").await.unwrap_err(), refusal);
+  }
+
+  saved(scratch.db(), &json!({ "agent": "supervisor-a", "brainOn": false }), "tester")
+    .await
+    .unwrap();
+  assert_eq!(
+    Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model.as_deref(),
+    Some("talker"),
+    "a save naming other settings leaves this one"
+  );
+
+  saved(scratch.db(), &json!({ "agent": "supervisor-a", "liveModel": null }), "tester")
+    .await
+    .unwrap();
+  assert_eq!(Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model, None);
+}
+
 #[test]
 fn a_generation_value_is_refused_with_its_bounds() {
   let setting = |name: &str| GENERATION.setting(name).unwrap();

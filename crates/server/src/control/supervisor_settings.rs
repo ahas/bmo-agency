@@ -31,14 +31,22 @@ use crate::text::{grouped, length};
 use store::{all, one, run};
 
 /// The settings fields a save may change, by the names a save marks as saved.
-const FIELDS: [&str; 5] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed", "persona"];
+const FIELDS: [&str; 7] = [
+  "referenceOn",
+  "brainOn",
+  "loopRecallOn",
+  "toolsAllowed",
+  "persona",
+  "liveModel",
+  "liveRecentOn",
+];
 
 /// The settings fields whose change alters what a session is handed at its start, so a save that changes one
 /// starts every room afresh.
 const STARTING_FIELDS: [&str; 4] = ["referenceOn", "brainOn", "loopRecallOn", "toolsAllowed"];
 
 /// Every field a save's body may name: the supervisor, who saves, its settings, its pin and its thinking.
-const BODY_FIELDS: [&str; 10] = [
+const BODY_FIELDS: [&str; 12] = [
   "agent",
   "by",
   "referenceOn",
@@ -46,6 +54,8 @@ const BODY_FIELDS: [&str; 10] = [
   "loopRecallOn",
   "toolsAllowed",
   "persona",
+  "liveModel",
+  "liveRecentOn",
   "registration",
   "generation",
   "thinking",
@@ -65,6 +75,11 @@ pub struct Settings {
   pub loop_recall_on: bool,
   /// The capabilities its sessions keep, or none for everything they are given.
   pub tools_allowed: Option<Vec<String>>,
+  /// The registration that answers its live talk, or none where the live talk is off (docs/supervisors.md,
+  /// 「Its settings」).
+  pub live_model: Option<String>,
+  /// Whether its room's recent messages go with a turn of the live talk.
+  pub live_recent_on: bool,
   persona: Option<String>,
   generation: Map<String, Value>,
   // The names of every setting a save or the seed has ever written on the row.
@@ -89,6 +104,8 @@ impl Settings {
         brain_on: true,
         loop_recall_on: true,
         tools_allowed: None,
+        live_model: None,
+        live_recent_on: false,
         persona: None,
         generation: Map::new(),
         saved: vec![],
@@ -112,6 +129,8 @@ impl Settings {
       brain_on: row.try_get::<Option<i64>>("", "brain_on")?.is_none_or(|on| on != 0),
       loop_recall_on: row.try_get::<Option<i64>>("", "loop_recall_on")?.is_none_or(|on| on != 0),
       tools_allowed: parsed(text("tools_allowed")?).and_then(|read| serde_json::from_value(read).ok()),
+      live_model: text("live_model")?,
+      live_recent_on: row.try_get::<Option<i64>>("", "live_recent_on")?.is_some_and(|on| on != 0),
       persona: text("persona")?,
       generation: object(parsed(text("generation")?), |value| value.is_number() || value.is_boolean()),
       saved: parsed(text("saved_settings")?)
@@ -130,6 +149,8 @@ impl Settings {
       "loopRecallOn": self.loop_recall_on,
       "toolsAllowed": self.tools_allowed,
       "persona": self.persona,
+      "liveModel": self.live_model,
+      "liveRecentOn": self.live_recent_on,
       "generation": self.generation,
       "updatedAt": self.updated_at,
       "updatedBy": self.updated_by,
@@ -590,6 +611,26 @@ async fn checked<C: ConnectionTrait>(
     change.set("loopRecallOn", recall.clone());
   }
 
+  if let Some(model) = body.get("liveModel") {
+    if model.is_null() {
+      change.set("liveModel", Value::Null);
+    } else {
+      let Some(name) = offered(db, model).await? else {
+        return refused("liveModel", CONTROL_WORDS.supervisors.live_model.as_str());
+      };
+
+      change.set("liveModel", name.into());
+    }
+  }
+
+  if let Some(recent) = body.get("liveRecentOn") {
+    if !recent.is_boolean() {
+      return refused("liveRecentOn", CONTROL_WORDS.supervisors.live_recent.as_str());
+    }
+
+    change.set("liveRecentOn", recent.clone());
+  }
+
   if let Some(tools) = body.get("toolsAllowed") {
     let offered = crate::supervisor_limits::offered();
     let named = |tools: &Vec<Value>| {
@@ -772,10 +813,11 @@ async fn write(
     run(
       db,
       "INSERT INTO supervisor_settings (agent, reference_on, brain_on, tools_allowed, pieces, own_pieces, persona,
-       generation, saved_settings, updated_at, updated_by, loop_recall_on)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       generation, saved_settings, updated_at, updated_by, loop_recall_on, live_model, live_recent_on)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (agent) DO UPDATE SET reference_on = excluded.reference_on, brain_on = excluded.brain_on,
-       loop_recall_on = excluded.loop_recall_on,
+       loop_recall_on = excluded.loop_recall_on, live_model = excluded.live_model,
+       live_recent_on = excluded.live_recent_on,
        tools_allowed = excluded.tools_allowed, pieces = excluded.pieces,
        own_pieces = excluded.own_pieces, persona = excluded.persona, generation = excluded.generation,
        saved_settings = excluded.saved_settings, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
@@ -796,6 +838,8 @@ async fn write(
         at.into(),
         by.into(),
         i64::from(next("loopRecallOn") != Value::Bool(false)).into(),
+        next("liveModel").as_str().map(str::to_owned).into(),
+        i64::from(next("liveRecentOn") == Value::Bool(true)).into(),
       ],
     )
     .await?;

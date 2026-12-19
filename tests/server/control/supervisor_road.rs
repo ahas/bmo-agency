@@ -276,6 +276,11 @@ async fn a_running_server_answers_a_supervisor_s_road_and_call_names_and_refuses
   .await;
 
   assert_eq!(untagged["nameTag"], Value::Null, "{untagged}");
+  assert_eq!(
+    untagged["liveModel"],
+    Value::Null,
+    "the live talk is off until a model is named: {untagged}"
+  );
 
   // Its accounts on chat services: stood, listed, changed, refused out of shape and removed.
   let (status, stood) = send(
