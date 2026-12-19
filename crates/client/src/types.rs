@@ -2813,6 +2813,29 @@ pub struct Hook {
   pub token: Option<String>,
 }
 
+/// LiveLine: one line of a live talk or of its room.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveLine {
+  /// Whether the supervisor said it.
+  pub own: bool,
+  pub text: String,
+}
+
+/// LiveAnswerAsk: one turn of a supervisor's live talk.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveAnswerAsk {
+  /// What the talk said before this turn, oldest first.
+  #[serde(default)]
+  pub talk: Vec<LiveLine>,
+  /// The room's recent messages, oldest first, sent on only where the supervisor's `liveRecentOn` is on.
+  #[serde(default)]
+  pub recent: Vec<LiveLine>,
+  /// What was just said.
+  pub said: String,
+}
+
 /// PublishedEvent:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

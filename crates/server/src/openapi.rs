@@ -3097,6 +3097,17 @@ pub const OPERATIONS: &[Operation] = &[
     codes: &["bad-request"],
   },
   Operation {
+    method: "POST",
+    path: "/supervisors/{supervisorName}/live-answers",
+    id: "createLiveAnswer",
+    tag: "supervisors",
+    summary: "Answer one turn of a supervisor's live talk as server-sent events: words, handed, then ended or failed.",
+    params: &[SUPERVISOR_NAME_IN_PATH],
+    body: Some("LiveAnswerAsk"),
+    answers: &[(200, None, false)],
+    codes: &["bad-request", "not-found", "live-off"],
+  },
+  Operation {
     method: "GET",
     path: "/supervisors/{supervisorName}/settings",
     id: "getSupervisorSettings",
@@ -4878,6 +4889,7 @@ fn schema(g: &mut SchemaGenerator, name: &str) -> Schema {
     "TranslationRunAsk" => g.subschema_for::<TranslationRunAsk>(),
     "TranslationTerm" => g.subschema_for::<TranslationTerm>(),
     "TranslationRun" => g.subschema_for::<TranslationRun>(),
+    "LiveAnswerAsk" => g.subschema_for::<LiveAnswerAsk>(),
     "JobInstruction" => g.subschema_for::<JobInstruction>(),
     "SessionWork" => g.subschema_for::<SessionWork>(),
     "SessionLoads" => g.subschema_for::<SessionLoads>(),
@@ -5117,7 +5129,8 @@ fn status_of(code: &str) -> u16 {
     | "pipeline-in-use"
     | "work-check-exists"
     | "checks-failed"
-    | "project-use-off" => 409,
+    | "project-use-off"
+    | "live-off" => 409,
     "gone" | "run-ended" => 410,
     "too-large" => 413,
     "failed" | "checkout-not-made" | "members-unwritten" => 500,

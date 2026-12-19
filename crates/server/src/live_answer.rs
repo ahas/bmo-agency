@@ -1,0 +1,520 @@
+//! A turn of a live voice talk answered as its supervisor (docs/supervisors.md, 「The live talk」): one streamed
+//! request through the model gateway on the registration the supervisor's `liveModel` names, its words told as
+//! they are written, and a request that needs records or work handed back to the caller. A caller that lets go
+//! cuts the request and gives back what it held.
+
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use bmo_agency_client::{LiveAnswerAsk, LiveLine};
+use futures_util::StreamExt;
+use harness_providers::registered::Registered;
+use policy::control_words::CONTROL_WORDS;
+use policy::fill_marks;
+use policy::supervisors::SUPERVISORS;
+use serde_json::{Value, json};
+use sse_stream::SseStream;
+use tokio::sync::mpsc;
+use tokio::time::{Instant, timeout_at};
+
+use crate::cards;
+use crate::control::Refused;
+use crate::control::registry::{self, Registration};
+use crate::control::supervisor_settings::Settings;
+use crate::lines::{Trees, read_required};
+use crate::places::Ground;
+use crate::run_ledger;
+use crate::run_log::lines::Line;
+use crate::run_log::{AgentKind, RunLog, Target};
+
+/// What a live answer's work units open with.
+pub const KEY: &str = "live";
+
+// The agent folder the live talk's instructions stand in.
+const AGENT: &str = "live";
+
+/// How long the model is waited for: its first word, and then each piece after the one before.
+#[derive(Clone, Copy, Debug)]
+pub struct Patience {
+  pub first: Duration,
+  pub stall: Duration,
+}
+
+impl Patience {
+  /// The policy's.
+  pub fn standing() -> Self {
+    Self {
+      first: Duration::from_millis(SUPERVISORS.live_first_word_ms),
+      stall: Duration::from_millis(SUPERVISORS.live_stall_ms),
+    }
+  }
+}
+
+/// Why a turn has no whole answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+  /// The model's road refused the request, could not be reached, or broke off.
+  Refused,
+  /// The model has no room for one request more.
+  Full,
+  /// The model did not answer soon enough.
+  Slow,
+  /// The model answered neither words nor a hand-over.
+  Silent,
+}
+
+impl Failure {
+  pub fn code(self) -> &'static str {
+    match self {
+      Self::Refused => "refused",
+      Self::Full => "full",
+      Self::Slow => "slow",
+      Self::Silent => "silent",
+    }
+  }
+}
+
+/// What a turn tells its caller, in the order it happens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Told {
+  Words(String),
+  Handed(String),
+  Ended {
+    first_word_ms: Option<i64>,
+    total_ms: i64,
+  },
+  Failed(Failure),
+}
+
+impl Told {
+  /// The frame's name and data.
+  pub fn frame(&self) -> (&'static str, Value) {
+    match self {
+      Self::Words(text) => ("words", json!({ "text": text })),
+      Self::Handed(request) => ("handed", json!({ "request": request })),
+      Self::Ended {
+        first_word_ms,
+        total_ms,
+      } => ("ended", json!({ "firstWordMs": first_word_ms, "totalMs": total_ms })),
+      Self::Failed(why) => ("failed", json!({ "code": why.code() })),
+    }
+  }
+}
+
+// The work units of the answers this process has going.
+static GOING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+struct Going(String);
+
+impl Drop for Going {
+  fn drop(&mut self) {
+    GOING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.0);
+  }
+}
+
+/// Whether the run of a work unit is a live answer's that nothing in this process carries any more.
+pub fn left_behind(unit: &str) -> bool {
+  unit.strip_prefix(KEY).is_some_and(|rest| rest.starts_with(':'))
+    && !GOING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(unit)
+}
+
+// The card the answers out at once on a registration share.
+static ANSWERING: LazyLock<Arc<cards::Sharing>> = LazyLock::new(Arc::default);
+
+// What tells two answers begun in the same millisecond apart.
+static RECORDED: AtomicU64 = AtomicU64::new(0);
+
+/// One turn of a supervisor's live talk, told as it is answered; refused before anything is asked where the
+/// supervisor is none or its live talk is off.
+pub async fn answer(
+  ground: Arc<Ground>,
+  supervisor: &str,
+  asked: LiveAnswerAsk,
+  patience: Patience,
+) -> Result<mpsc::Receiver<Told>, Refused> {
+  if asked.said.trim().is_empty() {
+    return Err(
+      Refused::new(StatusCode::BAD_REQUEST, CONTROL_WORDS.supervisors.live_said.as_str())
+        .with_code("bad-request"),
+    );
+  }
+
+  let held = crate::supervisors::named(&ground.db, supervisor).await?.ok_or_else(|| {
+    Refused::new(
+      StatusCode::NOT_FOUND,
+      fill_marks(&CONTROL_WORDS.supervisors.not_supervisor, &[("agent", supervisor)]),
+    )
+    .with_code("not-found")
+  })?;
+  let settings = Settings::of(&ground.db, supervisor).await?;
+  let registration = match &settings.live_model {
+    Some(name) => registry::registration(&ground.db, name).await?.filter(Registration::offered),
+    None => None,
+  };
+  let Some(registration) = registration else {
+    return Err(
+      Refused::new(StatusCode::CONFLICT, CONTROL_WORDS.supervisors.live_off.as_str()).with_code("live-off"),
+    );
+  };
+  let recent = match settings.live_recent_on {
+    true => asked.recent.as_slice(),
+    false => &[],
+  };
+  let system = system_prompt(&ground, supervisor).await?;
+  let request = gateway_request(&registration.name, &system, &asked.talk, recent, &asked.said);
+  let (tell, told) = mpsc::channel(32);
+  let turn = Turn {
+    ground,
+    supervisor: held.name,
+    owner: held.owner_account,
+    registration,
+    request,
+    said: asked.said,
+    patience,
+  };
+
+  tokio::spawn(turn.run(tell));
+
+  Ok(told)
+}
+
+// The persona, then the live talk's instructions: the part of the request no turn changes.
+async fn system_prompt(ground: &Ground, supervisor: &str) -> Result<String, Refused> {
+  let persona = crate::lines::persona::base_persona(
+    ground.peers.brain.as_ref(),
+    supervisor,
+    ground.config.persona_values.as_deref(),
+    None,
+  )
+  .await;
+  let page = read_required(&Trees::of(ground).agent_dir(AGENT).join("system.md"))
+    .map_err(|why| Refused::new(StatusCode::INTERNAL_SERVER_ERROR, why.detail))?;
+
+  Ok(match persona.text {
+    Some(persona) => format!("{}\n\n{page}", persona.trim()),
+    None => page,
+  })
+}
+
+/// The request a turn is: the system prompt, the talk so far, then what changes turn by turn — the room's recent
+/// messages where any go, and what was just said — streamed, with thinking off and the hand-over its one tool.
+pub fn gateway_request(
+  registration: &str,
+  system: &str,
+  talk: &[LiveLine],
+  recent: &[LiveLine],
+  said: &str,
+) -> Value {
+  let mut turns: Vec<(&str, String)> = vec![];
+  let mut add = |role, text: &str| match turns.last_mut() {
+    Some((last, held)) if *last == role => {
+      held.push('\n');
+      held.push_str(text);
+    }
+    _ => turns.push((role, text.to_owned())),
+  };
+
+  for line in talk {
+    add(if line.own { "assistant" } else { "user" }, &line.text);
+  }
+
+  if recent.is_empty() {
+    add("user", said);
+  } else {
+    let lines: Vec<String> = recent
+      .iter()
+      .map(|line| format!("{}: {}", if line.own { "you" } else { "them" }, line.text))
+      .collect();
+
+    add(
+      "user",
+      &format!("Recent messages of the room:\n{}\n\nSaid now:\n{said}", lines.join("\n")),
+    );
+  }
+
+  let mut messages = vec![json!({ "role": "system", "content": system })];
+
+  messages.extend(turns.into_iter().map(|(role, content)| json!({ "role": role, "content": content })));
+
+  json!({
+    "model": registration,
+    "messages": messages,
+    "stream": true,
+    "stream_options": { "include_usage": true },
+    "max_tokens": SUPERVISORS.live_answer_tokens,
+    "chat_template_kwargs": { "enable_thinking": false },
+    "tools": [{
+      "type": "function",
+      "function": {
+        "name": "hand_over",
+        "description": "Hand what was asked to the one who has the records, the tools and the time.",
+        "parameters": {
+          "type": "object",
+          "properties": { "request": { "type": "string" } },
+          "required": ["request"],
+        },
+      },
+    }],
+  })
+}
+
+struct Turn {
+  ground: Arc<Ground>,
+  supervisor: String,
+  owner: Option<i64>,
+  registration: Registration,
+  request: Value,
+  said: String,
+  patience: Patience,
+}
+
+// What a turn heard, kept as it goes so a cut turn is recorded with it.
+#[derive(Default)]
+struct Heard {
+  first_word_ms: Option<i64>,
+  characters: usize,
+  handed: Option<String>,
+  spent: Option<run_ledger::Spent>,
+}
+
+impl Turn {
+  // The turn answered and recorded (docs/run-records.md, 「The run ledger」), none of its words written down; a
+  // caller gone drops the asking, which closes the request and gives back the card.
+  async fn run(mut self, tell: mpsc::Sender<Told>) {
+    let ground = self.ground.clone();
+    let db = &ground.db;
+    let started = Instant::now();
+    let at = crate::now_ms();
+    let unit = format!("{KEY}:{at}:{}", RECORDED.fetch_add(1, Ordering::Relaxed));
+    let _going = Going(unit.clone());
+
+    GOING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(unit.clone());
+
+    let ledger = run_ledger::start(
+      &ground,
+      &run_ledger::Opening {
+        agent: self.supervisor.clone(),
+        kind: AgentKind::Supervisor,
+        chat_id: None,
+        work_unit: unit.clone(),
+        depth: 0,
+        cap_ms: None,
+        started_at: at,
+        started_by: None,
+        search_id: None,
+        round: None,
+        message_id: None,
+        title: None,
+        stage: None,
+        carried: false,
+      },
+    )
+    .await
+    .map_err(|why| eprintln!("{unit}: the live answer could not be written to the ledger: {}", why.detail))
+    .ok();
+    let mut log = RunLog::new(Target {
+      agent: self.supervisor.clone(),
+      kind: AgentKind::Supervisor,
+      run: unit.clone(),
+      chat_id: None,
+      job_id: None,
+    });
+
+    log.apart_started(db, registry::PROVIDER, &self.registration.name).await;
+
+    let mut heard = Heard::default();
+    let answered = tokio::select! {
+      answered = self.converse(started, &mut heard, &tell) => Some(answered),
+      () = tell.closed() => None,
+    };
+    let (outcome, ended) = match answered {
+      Some(Ok(())) => ("answered", Ok("")),
+      Some(Err(why)) => ("failed", Err(why.code())),
+      None => ("cut", Ok("the caller let go")),
+    };
+    let handed = if heard.handed.is_some() { ", handed over" } else { "" };
+
+    log
+      .write(db, Line::note(format!("live talk · {} characters back{handed}", heard.characters)))
+      .await;
+    log.apart_ended(db, registry::PROVIDER, ended).await;
+
+    if let Some(id) = ledger {
+      let closing = run_ledger::Closing {
+        finished_at: crate::now_ms(),
+        outcome: outcome.to_owned(),
+        context_tokens: None,
+        spent: heard.spent,
+      };
+
+      if let Err(run_ledger::NotClosed::Store(why)) = run_ledger::end(&ground, id, &closing).await {
+        eprintln!("{unit}: the live answer could not be closed in the ledger: {}", why.detail);
+      }
+    }
+
+    let last = match answered {
+      Some(Ok(())) => Told::Ended {
+        first_word_ms: heard.first_word_ms,
+        total_ms: started.elapsed().as_millis() as i64,
+      },
+      Some(Err(why)) => Told::Failed(why),
+      None => return,
+    };
+    // A caller that went meanwhile is told nothing.
+    let _ = tell.send(last).await;
+  }
+
+  async fn converse(
+    &mut self,
+    started: Instant,
+    heard: &mut Heard,
+    tell: &mpsc::Sender<Told>,
+  ) -> Result<(), Failure> {
+    let ground = self.ground.clone();
+    let first = started + self.patience.first;
+    let card =
+      timeout_at(first, cards::hold_shared(&ground, &ANSWERING, &self.registration, &self.supervisor))
+        .await
+        .map_err(|_| Failure::Slow)?
+        .map_err(|why| {
+          eprintln!("{}: the live talk's card was refused: {}", self.supervisor, why.detail);
+          Failure::Full
+        })?;
+
+    if let Some(card) = &card {
+      self.request["model"] = format!("{}@{}", self.registration.name, card.held.node).into();
+    }
+
+    let answered = self.asked(started, heard, tell).await;
+
+    if let Some(card) = card {
+      card.leave().await;
+    }
+
+    answered
+  }
+
+  // The owner's call key, the road's own for a supervisor of no account.
+  async fn key(&self) -> Result<String, Failure> {
+    let unread = |why: String| {
+      eprintln!("{}: the live talk's key was not read: {why}", self.supervisor);
+      Failure::Refused
+    };
+    let file = match self.owner {
+      Some(account) => crate::call_keys::ensure(&self.ground.db, &self.ground.roots.data, account)
+        .await
+        .map_err(|why| unread(format!("{why:?}")))?,
+      None => Registered::key_file(&self.ground.machine()),
+    };
+
+    std::fs::read_to_string(file)
+      .map(|key| key.trim().to_owned())
+      .map_err(|why| unread(why.to_string()))
+  }
+
+  async fn asked(
+    &self,
+    started: Instant,
+    heard: &mut Heard,
+    tell: &mpsc::Sender<Told>,
+  ) -> Result<(), Failure> {
+    let first = started + self.patience.first;
+    let url = harness_machine::gateway::url(self.ground.machine().var("BMO_LLM_GATEWAY_URL"));
+    let key = self.key().await?;
+    let asking = crate::transport_road::client(&url)
+      .post(format!("{url}/v1/chat/completions"))
+      .bearer_auth(key)
+      .json(&self.request)
+      .send();
+    let answer = timeout_at(first, asking).await.map_err(|_| Failure::Slow)?.map_err(|why| {
+      eprintln!("{}: the live talk's model was not reached: {why}", self.supervisor);
+      Failure::Refused
+    })?;
+
+    match answer.status() {
+      status if status.is_success() => {}
+      StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => return Err(Failure::Full),
+      status => {
+        eprintln!("{}: the live talk's model answered {}", self.supervisor, status.as_u16());
+        return Err(Failure::Refused);
+      }
+    }
+
+    let mut events = std::pin::pin!(SseStream::from_bytes_stream(answer.bytes_stream()));
+    let mut hand: Option<String> = None;
+    let mut named = false;
+    let mut deadline = first;
+    let mut finished = false;
+
+    loop {
+      let Some(event) = timeout_at(deadline, events.next()).await.map_err(|_| Failure::Slow)? else {
+        break;
+      };
+      let event = event.map_err(|_| Failure::Refused)?;
+      let Some(data) = event.data.as_deref().map(str::trim) else { continue };
+
+      if data == "[DONE]" {
+        finished = true;
+        break;
+      }
+
+      let Ok(chunk) = serde_json::from_str::<Value>(data) else { continue };
+
+      if chunk.get("error").is_some() {
+        return Err(Failure::Refused);
+      }
+
+      if let Some(spent) = crate::translate::spent_of(&chunk) {
+        heard.spent = Some(spent);
+      }
+
+      let Some(choice) = chunk.pointer("/choices/0") else { continue };
+      let words = choice.pointer("/delta/content").and_then(Value::as_str).filter(|text| !text.is_empty());
+      let call = choice.pointer("/delta/tool_calls/0/function");
+
+      if let Some(text) = words {
+        heard.first_word_ms.get_or_insert_with(|| started.elapsed().as_millis() as i64);
+        heard.characters += text.chars().count();
+        // A caller gone is seen by the turn's own watch.
+        let _ = tell.send(Told::Words(text.to_owned())).await;
+      }
+
+      if let Some(call) = call {
+        named |= call.get("name").and_then(Value::as_str) == Some("hand_over");
+        hand
+          .get_or_insert_default()
+          .push_str(call.get("arguments").and_then(Value::as_str).unwrap_or_default());
+      }
+
+      if words.is_some() || call.is_some() {
+        deadline = Instant::now() + self.patience.stall;
+      }
+
+      finished |= choice.get("finish_reason").is_some_and(|reason| !reason.is_null());
+    }
+
+    if !finished {
+      return Err(Failure::Refused);
+    }
+
+    if named {
+      let request = hand
+        .and_then(|arguments| serde_json::from_str::<Value>(&arguments).ok())
+        .and_then(|arguments| arguments["request"].as_str().map(str::trim).map(str::to_owned))
+        .filter(|request| !request.is_empty())
+        .unwrap_or_else(|| self.said.clone());
+
+      heard.handed = Some(request.clone());
+      let _ = tell.send(Told::Handed(request)).await;
+    }
+
+    if heard.characters == 0 && heard.handed.is_none() {
+      return Err(Failure::Silent);
+    }
+
+    Ok(())
+  }
+}

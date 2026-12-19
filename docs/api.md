@@ -481,6 +481,13 @@ performs.
   `characters`, `hash` and `text` — where its prompt shape is `pieces`, and null for the `window` shape; and
   `sessions`, its room sessions, each `chatId`, the room's `title`, `generation`, `systemResetAt`,
   `resetWaiting` and `lastResetAt`. 404 `not-found` for no supervisor of the name.
+- **`POST /supervisors/{supervisorName}/live-answers`** answers one turn of the supervisor's live talk
+  (`docs/supervisors.md`, 「The live talk」): `said`, with `talk`, what the talk said before, and `recent`, the
+  room's messages, each line `own` and `text`. The answer is server-sent events: `words` (`text`) as they are
+  written, `handed` (`request`) where the turn is handed back, then `ended` (`firstWordMs`, `totalMs`) or
+  `failed` (`code`: `refused`, `full`, `slow` or `silent`). A caller that closes the connection cuts the model's
+  request. 400 `bad-request` for nothing said, 404 `not-found` for no supervisor, 409 `live-off` where
+  `liveModel` names none.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
   settings」), `persona`, `liveModel`, an offered registration or null, `liveRecentOn`, a switch,

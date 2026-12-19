@@ -21,6 +21,13 @@ pieces_account = ["own-node"]
 # nothing for (docs/supervisors.md, 「Its settings」).
 reference_on = true
 
+# A live talk's answer (docs/supervisors.md, 「The live talk」): how long its model is waited for before its first
+# word and between two pieces after it, in milliseconds, and the most tokens it holds. A model waited out is told
+# as slow, so the caller hands the turn on.
+live_first_word_ms = 5000
+live_stall_ms = 5000
+live_answer_tokens = 400
+
 # How long, in characters, a persona its settings hold may be.
 persona_most = 100000
 

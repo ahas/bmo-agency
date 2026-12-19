@@ -249,6 +249,8 @@ pub struct SupervisorsWords {
   pub loop_recall: String,
   pub live_model: String,
   pub live_recent: String,
+  pub live_off: String,
+  pub live_said: String,
   pub tools: String,
   pub own_pairs: String,
   pub own_name: String,

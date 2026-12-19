@@ -2338,6 +2338,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/live-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer one turn of a supervisor's live talk as server-sent events: words, handed, then ended or failed. */
+        post: operations["createLiveAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/settings": {
         parameters: {
             query?: never;
@@ -8066,6 +8083,27 @@ export interface components {
             items: components["schemas"]["Relay"][];
             more: boolean;
         };
+        /** @description LiveAnswerAsk: one turn of a supervisor's live talk. */
+        LiveAnswerAsk: {
+            /**
+             * @description What the talk said before this turn, oldest first.
+             * @default []
+             */
+            talk: components["schemas"]["LiveLine"][];
+            /**
+             * @description The room's recent messages, oldest first, sent on only where the supervisor's `liveRecentOn` is on.
+             * @default []
+             */
+            recent: components["schemas"]["LiveLine"][];
+            /** @description What was just said. */
+            said: string;
+        };
+        /** @description LiveLine: one line of a live talk or of its room. */
+        LiveLine: {
+            /** @description Whether the supervisor said it. */
+            own: boolean;
+            text: string;
+        };
         /** @description SupervisorSettings: a supervisor as its settings page shows it. */
         SupervisorSettings: {
             agent: string;
@@ -10903,6 +10941,15 @@ export interface components {
         };
         /** @description line-takes-none */
         LineTakesNone: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description live-off */
+        LiveOff: {
             headers: {
                 [name: string]: unknown;
             };
@@ -16826,6 +16873,34 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    createLiveAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveAnswerAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["LiveOff"];
         };
     };
     getSupervisorSettings: {

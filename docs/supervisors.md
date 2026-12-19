@@ -158,9 +158,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
-- **The live talk** is answered by the registration `liveModel` names, and is off where it names none, as it
-  is by default. `liveRecentOn` says whether the room's recent messages go with a turn, off by default. A save of
-  either starts no session afresh, and `GET /supervisors` states `liveModel` on each supervisor.
+- **The live talk** (「The live talk」) is set by `liveModel` and `liveRecentOn`. A save of either starts no
+  session afresh, and `GET /supervisors` states `liveModel` on each supervisor.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own sends, and it
@@ -300,6 +299,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   such rooms; its row holds `room.send`; and the room's road carries the verb.
 - **It is filed under the supervisor's own number and name** on a road that speaks for several speakers;
   which supervisor is the road's own voice, naming no speaker, is the receiver's setting.
+- **A live talk's answer is the one exception** to the rule below: it reaches the room as the supervisor's with no
+  round and no review (「The live talk」).
 - **Only a supervisor's own round sends, and no send carries words.** Words reach a room only as a round's
   message, which its instruction stages review: a line, a spoken line, a voice note file or a caption the round
   asks into its own room is refused, and one it asks into another room is handed to that room's supervisor,
@@ -315,6 +316,22 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   supervisor says it as its round's message or lets it go (the receiver's `docs/messages.md`, 「Words handed
   to the room's supervisor」).
 - **Another supervisor's room stays closed:** a supervisor never sends into a room it does not answer.
+
+## The live talk
+
+- **A turn is one request through the model gateway** on the registration `liveModel` names, under the owner's
+  call key, streamed, with thinking off. It is no session of the supervisor's and no round. The live talk is off
+  where `liveModel` names none, as it is by default.
+- **Its system prompt** is the supervisor's base persona and then `prompts/agents/live/system.md`. The talk so far
+  follows, then what was just said, with the room's recent messages beside it only where `liveRecentOn` is on,
+  off by default.
+- **What needs records, a look-up, a tool or work is handed back** by its one tool, `hand_over`, for the caller
+  to give the supervisor's own round.
+- **A model that refuses, is full or does not answer soon** ends the turn under a code of its own, so the caller
+  says so and hands the turn on. The waits stand in `policy/supervisors.toml`.
+- **A card is held** as a translation holds one where the registration names a card service, and given back with
+  the turn.
+- **The run ledger records each turn** and none of its words.
 
 ## One runner
 

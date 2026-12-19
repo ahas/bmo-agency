@@ -240,6 +240,7 @@ mod queue {
   mod settings;
 }
 mod keepalive_agents;
+mod live_answer;
 mod readiness;
 mod relations;
 mod rest;

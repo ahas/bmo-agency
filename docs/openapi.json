@@ -9428,6 +9428,59 @@
         }
       }
     },
+    "/supervisors/{supervisorName}/live-answers": {
+      "post": {
+        "operationId": "createLiveAnswer",
+        "tags": [
+          "supervisors"
+        ],
+        "summary": "Answer one turn of a supervisor's live talk as server-sent events: words, handed, then ended or failed.",
+        "responses": {
+          "200": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LiveOff"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "live-off"
+        ],
+        "parameters": [
+          {
+            "name": "supervisorName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveAnswerAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/supervisors/{supervisorName}/settings": {
       "get": {
         "operationId": "getSupervisorSettings",
@@ -26600,6 +26653,54 @@
         ],
         "description": "RelayPage: the relays one BMO sent or received, the latest first."
       },
+      "LiveAnswerAsk": {
+        "type": "object",
+        "properties": {
+          "talk": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveLine"
+            },
+            "description": "What the talk said before this turn, oldest first.",
+            "default": []
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveLine"
+            },
+            "description": "The room's recent messages, oldest first, sent on only where the supervisor's `liveRecentOn` is on.",
+            "default": []
+          },
+          "said": {
+            "type": "string",
+            "description": "What was just said."
+          }
+        },
+        "required": [
+          "talk",
+          "recent",
+          "said"
+        ],
+        "description": "LiveAnswerAsk: one turn of a supervisor's live talk."
+      },
+      "LiveLine": {
+        "type": "object",
+        "properties": {
+          "own": {
+            "type": "boolean",
+            "description": "Whether the supervisor said it."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "own",
+          "text"
+        ],
+        "description": "LiveLine: one line of a live talk or of its room."
+      },
       "SupervisorSettings": {
         "type": "object",
         "properties": {
@@ -33560,6 +33661,16 @@
       },
       "LineTakesNone": {
         "description": "line-takes-none",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "LiveOff": {
+        "description": "live-off",
         "content": {
           "application/json": {
             "schema": {

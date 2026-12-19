@@ -28,6 +28,12 @@ pub struct SupervisorRules {
   pub added_icon: String,
   /// Whether a supervisor's sends are given their reference where its settings never held the switch.
   pub reference_on: bool,
+  /// How long, in milliseconds, a live talk's model is waited for before its first word.
+  pub live_first_word_ms: u64,
+  /// How long, in milliseconds, it is waited for between one piece of an answer and the next.
+  pub live_stall_ms: u64,
+  /// The most tokens a live answer holds.
+  pub live_answer_tokens: u64,
 }
 
 crate::part!(pub SUPERVISORS: SupervisorRules = "supervisors.toml");
