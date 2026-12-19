@@ -51,8 +51,12 @@ pub struct QueueIdle {
   /// and `{asked}`.
   pub ask_stage_order: String,
   /// The question a stage waiting for a seat puts to the supervisor: `{agent}`, `{role}`, `{provider}`, `{model}`,
-  /// `{place}`, `{item}`, `{key}` and `{asked}`.
+  /// `{place}`, `{item}`, `{key}`, `{asked}` and `{goes}`.
   pub ask_stage_question: String,
+  /// `{goes}` of a stage that names no agent.
+  pub ask_stage_held: String,
+  /// `{goes}` of a stage that waits for its busy agent: `{busy}`.
+  pub ask_stage_busy: String,
   /// The question an ask puts to the supervisor: `{agent}`, `{role}`, `{provider}`, `{model}`, `{place}`, `{item}`,
   /// `{title}`, `{priority}`, `{position}`, `{orderer}`, `{repository}`, `{running}`, `{limit}`, `{waiting}`,
   /// `{road}`, the road the seat's run would go out on now as `ask_road_open` or `ask_road_closed` gives it,

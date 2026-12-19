@@ -10,6 +10,10 @@ owner_wait_seconds = 60
 review_retell_seconds = 600
 review_raise_seconds = 1800
 review_park_seconds = 3600
+# How long a job's stage waits in the line of the agent it names, another job holding that agent, before its
+# orderer is told and the stage is offered to a free seat, in seconds (docs/job-review.md, 「A stage moved to
+# another seat」).
+busy_seat_offer_seconds = 300
 actor = "agency"
 # The name the owner's own pass from the console is written under, and the words it hands on.
 owner_name = "owner"

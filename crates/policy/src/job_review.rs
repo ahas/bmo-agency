@@ -159,6 +159,8 @@ pub struct JobReview {
   pub review_raise_seconds: i64,
   /// How long a job may stand under review with no send running before it gives its checkout and seat up.
   pub review_park_seconds: i64,
+  /// How long a stage waits for its busy agent before it is told and offered to a free seat.
+  pub busy_seat_offer_seconds: i64,
   /// The name the record's own entries are written under.
   pub actor: String,
   /// The name the owner's own pass from the console is written under.

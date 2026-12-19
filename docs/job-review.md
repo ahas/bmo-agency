@@ -114,7 +114,8 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   the agent as well. Once an agent stands on the stage's seat the wait is forgotten, the stage's send asks the line
   for that agent by name, and the seat it is let in on is written on the job, kept to that stage's pass
   (`docs/role-agents.md`, 「Which agent a run takes」). The wait is read from the store, so it stands across a
-  restart of agency. A branch of a fork that names no agent waits the same way, under its own node key.
+  restart of agency. A branch of a fork that names no agent waits the same way, under its own node key. A stage that
+  names an agent another job holds is asked about too, once it has waited long enough (「A stage moved to another seat」).
 - **The job's row keeps where each node stands** in `review_nodes`: waiting, running, done or failed, which run of
   a node repeated by parts, and, on a check node, how many times its `fail` edge was taken. `review_stage` is the
   running node's place in the plan, and a row that keeps a stage number and no nodes is read as the nodes at that
@@ -671,6 +672,13 @@ The orderer gives its verdict on each instruction by calling `review_job` (`POST
   send that settles no stage drops the agent its row names where that seat is gone, and the line gives it a free
   seat of its role. A move the item's labels refuse is said once in the job's log and tried again until it is
   made.
+- **A stage waiting for a busy agent is offered to a free seat.** It is a stage on the job's own line, not a
+  fork's branch, that names an agent another job holds. The job waits in that agent's line with a `heldFor` naming
+  the role, the agent and that job's `Job#`. Once the wait has lasted the policy's `busy_seat_offer_seconds`, the
+  orderer is told that reason once and the stage keeps a `StageWait` row naming the busy agent, so the queue's take
+  asks a free seat that may take it (`docs/agent-control.md`, 「A free seat asks for the top item of its place」).
+  The job stays in the line: the agent freeing first takes the stage in its own session, and the row is forgotten.
+  A `start` answer moves the stage to the asking seat as a stage under way is moved (below).
 - **A stage under way goes on at once, from where it was last saved.** The job is marked moved, and the send at
   work is cut at once with the surface's interrupt, as a stop cuts a job's send. Every wait the job holds — for a
   seat in the line, for a road, for supply — reads that mark as it reads a stop, and a send picked up across a

@@ -3977,6 +3977,9 @@ them run a browser, and whose a place is.
   A stage ask whose wait is gone or whose seat no longer serves it is taken back. Waits of ended jobs are
   forgotten. One seat holds one ask and one item stands one ask, so a job's stage and its item never hold two open
   asks at once.
+  A wait row that names a busy agent is a stage still in that agent's line: the question says it goes out there if
+  that agent frees first, and `start` moves it as a stage under way is moved (`docs/job-review.md`, 「A stage moved
+  to another seat」).
 - **A seat promised to a moved stage asks for nothing.** A live job whose current stage names an agent that holds
   no active slot request of the job's own promises that seat; until the job is let in on it the queue's take asks
   no item and no other job's stage of that seat, whatever its place or role. The promise is read from the job's
@@ -4510,7 +4513,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's question asked, one that does not say its asker tells of it itself (`bmo job ask` does: it hands every question to the supervisor as `question-for-supervisor`, and wakes the supervisor again on one it did not take up; the job service's `docs/cli.md`) | the orderer | instruction, from the events; withdrawn once a settling reply comes | `question-awaits-answer:<question>`, `question-awaits-answer:#<question>` |
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
-| A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins only for a wait with no end in sight (a road with no known reopening, no supply, no seat in the queue); else when the wait has lasted `waitRetellSeconds`, and again at twice, four times and eight times that, then every `wait_retell_cap_seconds` (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
+| A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins only for a wait with no end in sight (a road with no known reopening, no supply, no seat in the queue); a stage's wait for a busy agent once it has lasted `busy_seat_offer_seconds`; else when the wait has lasted `waitRetellSeconds`, and again at twice, four times and eight times that, then every `wait_retell_cap_seconds` (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
 | A job that has waited `waitRaiseSeconds`, unless the orderer's room is the owner's private room | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
 | A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
 | A job that has so stood `reviewRaiseSeconds` | the owner's private room, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
@@ -4645,7 +4648,9 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   it reopens, for a supply that is closed, or in a queue whose role has no seat is told to its orderer for that
   wait, with the reason it waits, so the asker hears why nothing has started; the kind replaces a wait told before
   that is still pending. A wait that resolves by itself — a road that reopens at a known time, a seat or a
-  checkout taken by another job — tells nothing as it begins and is told by the long wait below.
+  checkout taken by another job — tells nothing as it begins and is told by the long wait below. A stage's wait for
+  an agent another job holds is also told once it has lasted `busy_seat_offer_seconds`, as the stage is offered to a
+  free seat (`docs/job-review.md`, 「A stage moved to another seat」).
 - **A long wait is told again and raised.** The minute pass marks when each job's present wait began, the
   job's `wait_since`, written as its `heldFor` is first seen and cleared once it is cleared. A job still waiting
   `waitRetellSeconds` (agency's setting, fifteen minutes unless the owner sets another) after its wait began is told

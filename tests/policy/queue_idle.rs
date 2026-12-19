@@ -53,9 +53,12 @@ fn an_ask_s_line_the_question_it_puts_and_every_queue_line_carry_their_marks_and
     assert!(QUEUE_IDLE.ask_question.contains(mark), "{mark}");
   }
 
-  for mark in ["{agent}", "{role}", "{model}", "{item}", "{key}", "{asked}"] {
+  for mark in ["{agent}", "{role}", "{model}", "{item}", "{key}", "{asked}", "{goes}"] {
     assert!(QUEUE_IDLE.ask_stage_question.contains(mark), "{mark}");
   }
+
+  assert!(!QUEUE_IDLE.ask_stage_held.is_empty() && !QUEUE_IDLE.ask_stage_held.contains('\n'));
+  assert!(QUEUE_IDLE.ask_stage_busy.contains("{busy}") && !QUEUE_IDLE.ask_stage_busy.contains('\n'));
 
   assert!(QUEUE_IDLE.ask_running_job.contains("{job}"));
 }

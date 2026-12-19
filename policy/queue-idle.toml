@@ -62,12 +62,15 @@ A `wait` that names this seat itself — `@{agent}` — means the seat takes not
 {answered}"""
 # The notice of a stage that waits for its supervisor to give it a seat, and the question it puts: `{agent}`,
 # `{role}`, `{model}`, `{item}`, `{key}`, the stage's key, and `{asked}`, the question the answer is given on; the
-# question also names `{provider}` and `{place}` (docs/job-review.md, 「Stages」).
+# question also names `{provider}` and `{place}` (docs/job-review.md, 「Stages」). `{goes}` says what the stage does
+# while unanswered: `ask_stage_held`, or `ask_stage_busy` with `{busy}`, the agent the stage waits for.
 ask_stage_order = "{agent} ({role}, {model}) asks for a seat for the {key} stage of Job#{item}: question {asked}"
 ask_stage_question = """The seat {agent} ({role} role, {provider}/{model}) of {place} is free and is asked for the {key} stage of Job#{item}.
 Stage {key}, role {role}. Place {place}.
-May this seat take the {key} stage of Job#{item}? Answer the question {asked} with `start`, or with `wait`: the first line the reason, the second line what it waits for (`#<item>` its end, `#<item>:deploy` its going live, `@<seat>` that seat freeing, epoch ms), separated by commas or spaces. The stage is not asked again until everything the answer names has come, and at once if a condition can no longer come. The stage does not go out until it is answered, and the seat asks nothing else until it is answered.
+May this seat take the {key} stage of Job#{item}? Answer the question {asked} with `start`, or with `wait`: the first line the reason, the second line what it waits for (`#<item>` its end, `#<item>:deploy` its going live, `@<seat>` that seat freeing, epoch ms), separated by commas or spaces. The stage is not asked again until everything the answer names has come, and at once if a condition can no longer come. {goes}, and the seat asks nothing else until it is answered.
 A `wait` that names this seat itself — `@{agent}` — means the seat takes nothing until the job it holds ends: while that job stands, the seat asks for nothing at all."""
+ask_stage_held = "The stage does not go out until it is answered"
+ask_stage_busy = "The stage goes out on its own agent {busy} if that one frees first"
 ask_run_answer = "The answer you gave the seat's ask for Job#{item} stands for this run: it waits, because {why}."
 ask_road_open = " The seat's run would go out now on {road}, which answers."
 ask_road_closed = " None of the seat's roads answers now: {why}"

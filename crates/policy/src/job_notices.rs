@@ -301,6 +301,8 @@ pub struct WaitingWhy {
   pub no_candidate: String,
   /// No seat of its queue could take it: `{queue}` and `{role}`.
   pub no_seat: String,
+  /// The agent a job's send asks for is at another job: `{role}`, `{agent}` and `{item}`.
+  pub agent_at_job: String,
   /// No checkout it may go to is free: `{assignee}`.
   pub no_checkout: String,
   /// Every agent that could take it is busy: `{agents}`.

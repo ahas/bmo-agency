@@ -3473,7 +3473,8 @@ service.
   holds no slot while it waits for a road (`docs/provider-order.md`, 「Whether a road can answer」): its slot
   is asked as its first send goes out, and once let in it keeps that seat through every later send and its
   review until the job ends (`docs/role-agents.md`, 「Which agent a run takes」). A job's send not let in at its first ask for a slot of its role names that
-  wait as its `heldFor` — the agent it waits for, where its item names one, else its role — until it is let
+  wait as its `heldFor` — the role, the agent it asks for and that agent's `Job#` where another job holds it, else the
+  role's slot — until it is let
   in, so a job with a `heldFor` — still `starting`, or `running` toward a send its review asked for — waits for its send and works on nothing meanwhile. The slot of a job whose item named an agent belongs to that agent's
   account and asks that agent alone (`docs/role-slots.md`, 「Accounts」); where that agent has left the register,
   stands under another role, or moved to an account the ask cannot belong to, the line can never open the seat
@@ -3481,8 +3482,8 @@ service.
   waiting in `starting` on an impossible seat. A job's send waiting for its card
   names that wait as its `heldFor` until the
   card is granted (`docs/own-llm.md`, 「An engine the arbiter stands」). A job held so — for a road, for its
-  card — or not let in at its first ask for a slot of its role, is told to its item's orderer once as the
-  wait begins (`job-waiting`).
+  card — or not let in at its first ask for a slot of its role, is told to its item's orderer (`job-waiting`) when
+  `docs/agent-control.md`, 「A job's wait is told as it begins only where no end is in sight」, says.
 - **A job whose send makes no progress is told.** A running job's send that has made no progress for the stall
   span while it still works — no new line of the model's, no output grown with a new line, no processor time
   above the idle share — is told to its item's orderer once a stall through the receiver's `POST
