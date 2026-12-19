@@ -234,7 +234,19 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   handoff the session before it writes when asked (`docs/sessions.md`, 「The handoff a job's session leaves」),
   where the two parts name different repositories or ran on different seats; that session's first prompt carries the
   investigation's report beside the handoff. A part with no session before it to ask opens on the handoff its job's
-  run log composes, and a rework inside a part goes on in the part's own session and asks no handoff again. The
+  run log composes, and a rework inside a part goes on in the part's own session and asks no handoff again.
+  That holds only where the session has room: before the first send of a part goes on in the session before it,
+  the session's size, read from the last run's context tokens, is held against the model's room, its window less
+  its answer ceiling (the road entry's, else the model's own). Where the size is above the policy's
+  `part_room_share` of that room, the send leaves the session and opens on the handoff as above. A session whose
+  size or whose model's window is unknown goes on, and questions and reworks are not checked.
+- **A send the model refuses for its context's size goes on in a new session, never ends the job.** The
+  refusal (`road::context_refused`) is read from the send's end, blocks no road, and leaves the words said to the
+  job kept for the next session. The job takes the handoff of the session the send resumed, or the run log's
+  where it resumed none, notes it on the item, and sends the same words on the same road in a new session that
+  opens on the handoff ahead of them; a send picked up after agency's restart goes out again on the session it
+  keeps, and is moved the same way if refused again. One send opens at most the policy's `full_sessions_most`
+  new sessions this way; past that, or for any other refused request, the send ends the job failed. The
   investigation's run-on to the first part and the last part's run-on to the verification open a new session.
 - **A part's send is told which part is its own and names it when it says it is done.** The plan it is given names
   every part, so the send's step and the policy's `next_part` say which one is this send's and that the rest are

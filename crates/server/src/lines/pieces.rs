@@ -25,7 +25,7 @@ use serde_json::Value;
 use super::chat::{Hands, Words, denied, standing_words};
 use super::claude::{Command, Runs, Session, command_env, line_environment};
 use super::place::{Holds, Place, write_place_settings};
-use super::standing::{GatewayModel, OnGateway, gateway_command, status_root};
+use super::standing::{OnGateway, gateway_command, status_root};
 use super::worker::{Reasoning, effort_of, system_prompt_file};
 use super::{Trees, fault};
 use crate::Refusal;
@@ -37,9 +37,6 @@ use crate::places::trust::config_file;
 
 /// The line a supervisor's send goes out on: the chat line, as every conversational agent's does.
 pub const LINE: &str = super::chat::LINE;
-
-// The provider whose models are the registry's registrations, carried by Claude Code on the gateway.
-const REGISTERED_PROVIDER: &str = "registered";
 
 /// What the program says of a session it is asked to resume and holds no record of.
 pub const LOST_SESSION: &str = "No conversation found with session ID";
@@ -426,21 +423,8 @@ pub async fn compose(
     });
   }
 
-  let gateway = match send.provider {
-    REGISTERED_PROVIDER => {
-      let registration = registration_named(ground, send.model).await?;
-      let window = crate::cards::window(ground, &registration, send.card).await?;
-
-      Some(GatewayModel::registration(machine, &registration, window))
-    }
-    road if crate::chat_stand_in::member_declared(road) => {
-      let provider = harness_providers::provider(road)
-        .ok_or_else(|| fault(format!("{road} is no provider of this build")))?;
-
-      Some(super::standing::member_model(machine, provider.name(), send.model)?)
-    }
-    _ => None,
-  };
+  let gateway =
+    super::standing::gateway_model(ground, machine, send.provider, send.model, send.card).await?;
   // On Claude Code's own road the program goes out on the login the walk offers the supervisor now, as every
   // Claude run does, and never on one that cannot answer: where none answers, the send is not run.
   let login = match gateway {

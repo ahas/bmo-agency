@@ -101,6 +101,35 @@ pub fn member_model(machine: &Machine, road: &'static str, name: &str) -> Result
   Ok(GatewayModel::member(machine, road, &held))
 }
 
+// The provider whose models are the registry's registrations, carried by Claude Code on the gateway.
+const REGISTERED_PROVIDER: &str = "registered";
+
+/// The gateway model a road's model is, with its window and answer ceiling: a registration, or a member of an
+/// external provider's road. None for a road whose model is not on the gateway, such as Claude Code's own.
+pub async fn gateway_model(
+  ground: &Ground,
+  machine: &Machine,
+  provider: &str,
+  model: &str,
+  card: Option<&crate::cards::Held>,
+) -> Result<Option<GatewayModel>, Refusal> {
+  match provider {
+    REGISTERED_PROVIDER => {
+      let registration = super::pieces::registration_named(ground, model).await?;
+      let window = crate::cards::window(ground, &registration, card).await?;
+
+      Ok(Some(GatewayModel::registration(machine, &registration, window)))
+    }
+    road if crate::chat_stand_in::member_declared(road) => {
+      let provider = harness_providers::provider(road)
+        .ok_or_else(|| fault(format!("{road} is no provider of this build")))?;
+
+      member_model(machine, provider.name(), model).map(Some)
+    }
+    _ => Ok(None),
+  }
+}
+
 /// The model a run on the gateway goes out on: a registration, or a member of an external provider's road.
 /// The home, the window, the answer ceiling and the thinking default are the model's own.
 #[derive(Clone, Debug)]

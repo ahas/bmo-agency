@@ -1622,3 +1622,32 @@ async fn a_road_naming_a_key_that_is_off_refused_or_gone_is_passed_over_for_the_
     ]
   );
 }
+
+// A refusal for the conversation's size is told from every other refused request, and blocks no road
+// (docs/job-review.md, 「Parts」).
+#[test]
+fn a_refusal_for_the_context_s_size_is_told_from_any_other_refused_request() {
+  for said in [
+    "API Error: 400 prompt of 397005 tokens plus an output limit of 128000 tokens exceeds this server's context of 524288 tokens",
+    "API Error: 400 prompt (491605 tokens) + max tokens (32768) exceeds the context (524288)",
+    "Prompt is too long",
+    "API Error: 400 This model's maximum context length is 524288 tokens",
+  ] {
+    let end = SendEnd::failed("r", said, None);
+
+    assert!(context_refused(&end), "{said}");
+    assert!(stopped_answering(&end, "r").is_none(), "{said}");
+  }
+
+  assert!(!context_refused(&SendEnd::failed("r", "API Error: 400 the request is malformed", None)));
+  assert!(!context_refused(&SendEnd::failed("r", "API Error: 503 the server is busy", None)));
+  assert!(!context_refused(&SendEnd::failed(
+    "r",
+    "prompt (1 tokens) + max tokens (2) exceeds the context (3)",
+    Some(EngineError {
+      kind: Some("max_output_tokens".into())
+    })
+  )));
+  assert!(!context_refused(&SendEnd::answered("r", "Prompt is too long")));
+  assert!(!context_refused(&SendEnd::of("r", Outcome::Stopped)));
+}

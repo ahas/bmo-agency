@@ -225,3 +225,54 @@ async fn a_role_s_run_on_the_gateway_goes_out_on_the_call_key_of_the_seat_it_is_
   assert_eq!(key_of(run_as(Some("helper-bob")).await), key(71));
   assert_eq!(key_of(run_as(None).await), key(72));
 }
+
+// A road's model answers its window and its answer ceiling from one place; Claude Code's own model is not on the
+// gateway and answers none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_registration_answers_its_window_and_its_answer_ceiling_and_claude_code_answers_none() {
+  let scratch = crate::support::scratch::Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = crate::support::grounds::ground_on(scratch.db().clone(), home.path());
+  let machine = harness_providers::Machine::with_env(
+    [
+      ("HOME".to_owned(), home.path().to_string_lossy().into_owned()),
+      ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+      ("BMO_DEPLOY_DIR".to_owned(), env!("CARGO_MANIFEST_DIR").to_owned()),
+    ],
+    home.path().join("data"),
+  );
+
+  scratch
+    .run(
+      r#"INSERT INTO "registered_models" ("name", "label", "model", "context_tokens", "answer_tokens", "thinking",
+           "walked", "added_at", "keeps_research") VALUES ('sized', 'sized', 'served', 200000, 8000, 0, 0, 1, 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "registered_model_addresses" ("registration", "node", "position", "url", "key_owned")
+         VALUES ('sized', 'n1', 1, 'http://[::1]:9/v1/chat/completions', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let held = agency_server::lines::standing::gateway_model(&ground, &machine, "registered", "sized", None)
+    .await
+    .unwrap()
+    .expect("a registration is on the gateway");
+
+  assert_eq!((held.context_tokens, held.answer_tokens), (200_000, 8_000));
+  assert!(
+    agency_server::lines::standing::gateway_model(
+      &ground,
+      &machine,
+      "claude-code",
+      "claude-opus-5-5",
+      None
+    )
+    .await
+    .unwrap()
+    .is_none()
+  );
+}

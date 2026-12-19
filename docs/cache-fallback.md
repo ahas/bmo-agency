@@ -583,7 +583,8 @@ When a demotion first catches — when a healthy session first drops — two thi
 - **A run that fails on the account rather than on the work** — its limit reached, its login gone or refusing
   it — rests that account as the failure says and goes on on the next road of its row's list that can answer. A
   job's log and its roads say which road it left and why. A failure of the work itself moves nothing, and neither
-  does the service being down. An account closed for its limit or its refusal is put to rest as the run leaves
+  does the service being down; a job's send refused for its context's size alone goes on in a new session
+  (`docs/job-review.md`, 「Parts」). An account closed for its limit or its refusal is put to rest as the run leaves
   it, under that account, so nothing that reads the failure afterwards writes a rest under another. Where a limit, a window read full or the outage closes the last open login of the platform's own
   work, agency publishes the silence once as `rest.changed` (`docs/api.md`, 「accounts, rest and usage」), and
   the consumer holding the owner's chat says it; a refusal's rest is told as the login notice tells it
@@ -640,7 +641,8 @@ When a demotion first catches — when a healthy session first drops — two thi
     answered it cannot serve now — a 5xx such as a service bench's 503, or a refused connection — has its
     answer kept as the road's block, and the job waits for that block to open, its sentence in `heldFor`,
     however long that takes, then goes out again, keeping the session it had, and no other provider or model is
-    tried. It is never failed for that, a send picked up across agency's restart included. A failure of the work itself moves nothing and ends the job as it stands.
+    tried. It is never failed for that, a send picked up across agency's restart included. A failure of the work itself moves nothing and ends the job as it stands, except a send refused for its
+    context's size, which goes on in a new session on the same road (`docs/job-review.md`, 「Parts」).
   - **A job its fallback road cannot carry waits for its road too.** A job that moved onto a fallback road of its
     agent and whose send there ends on a question nobody is coming to answer, or whose road there stops
     answering with no road below it that answers, is never ended for it: it leaves that road, goes out on its

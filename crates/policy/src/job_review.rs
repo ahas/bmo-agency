@@ -302,6 +302,8 @@ pub struct JobReview {
   pub live_check_chars: usize,
   /// How many parts one investigation may name.
   pub parts_most: usize,
+  /// The share of the window less the answer ceiling a session may hold when a part's first send goes on in it.
+  pub part_room_share: f64,
   /// The most seats one job holds at once for branches that run side by side.
   pub branch_seats_most: usize,
   /// How many characters one part's words may hold.

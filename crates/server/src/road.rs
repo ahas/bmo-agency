@@ -980,6 +980,27 @@ pub fn stopped_answering(end: &agent_session::SendEnd, key: &str) -> Option<Stri
   }
 }
 
+/// Whether a send's end says the model refused it because the session and the answer room asked for do not fit
+/// its context (`docs/job-review.md`, 「Parts」). Read off the end's words as `stopped_answering` reads them; such
+/// a refusal blocks no road, since the road answered. An answered, stopped or reprepared send never is.
+pub fn context_refused(end: &agent_session::SendEnd) -> bool {
+  use agent_session::{Failure, Outcome};
+
+  if matches!(end.outcome, Outcome::Answered | Outcome::Stopped | Outcome::Reprepared) {
+    return false;
+  }
+
+  let words = end
+    .reason
+    .clone()
+    .or_else(|| end.answer.clone())
+    .or_else(|| end.failure.as_ref().map(Failure::words))
+    .unwrap_or_default();
+  let engine = end.engine_error.as_ref().and_then(|engine| engine.kind.as_deref());
+
+  crate::job_run::claude::failure::context_refused(&words, engine)
+}
+
 /// The road a walk leaves for its provider's failure blocked, for the span the failure's kind holds, its reason
 /// naming the kind and the failure's words (docs/provider-order.md, 「A road that fails」). A
 /// failure of the work itself blocks nothing, and neither does one on a provider that holds logins, whose

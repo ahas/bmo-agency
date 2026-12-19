@@ -157,7 +157,8 @@ person's run goes out inside its road is `docs/supply.md`.
   many requests or a spent window (a 429, `rate_limit`), and a refused credential or balance (a 401 or 402,
   `authentication_failed`, `billing_error`).
 - **A request the provider refused for its shape is the work's own:** a 400, 413 or 422, the kinds
-  `invalid_request` and `max_output_tokens`. The run ends failed with that error. A 400 whose words say the key
+  `invalid_request` and `max_output_tokens`. The run ends failed with that error, except a job's send refused for
+  its context's size, which goes on in a new session (`docs/job-review.md`, 「Parts」); that refusal blocks no road. A 400 whose words say the key
   itself cannot be used as it is — the Anthropic API's key that is not scoped to a workspace — is no request's
   shape but the credential's, and reads as a refused credential.
 - **No account outside the road is walked:** a run that fails on its road's account rests that account as the

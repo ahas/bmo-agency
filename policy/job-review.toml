@@ -173,6 +173,9 @@ live_checks_most = 8
 live_check_chars = 600
 # How many parts one investigation may name, and how many characters one part's words may hold.
 parts_most = 8
+# The share of the room a model's window leaves after its answer ceiling that a session may hold at a part's first
+# send before the part opens on a handoff in a new session (docs/job-review.md, 「Parts」).
+part_room_share = 0.75
 part_chars = 600
 # The most seats one job holds at once for branches that run side by side; a branch past them waits for one to end.
 branch_seats_most = 3

@@ -273,6 +273,20 @@ pub fn request_refused(error: &str, kind: Option<&str>) -> bool {
       .is_some_and(|status| matches!(status, 400 | 413 | 422))
 }
 
+// The model server's words for a prompt that, with the output it holds room for, does not fit the model's context,
+// as vLLM, llama.cpp and the Anthropic API word it.
+static CONTEXT_REFUSED: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new(r"(?i)exceeds[^\n]{0,24}\bcontext\b|prompt is too long|maximum context length")
+    .expect("a context refusal")
+});
+
+/// Whether a send that ended on an API error was refused because its conversation and the answer room asked for
+/// do not fit the model's context, rather than for any other shape of its request. The error's kind
+/// `max_output_tokens` names the answer's own size and is not it.
+pub fn context_refused(error: &str, kind: Option<&str>) -> bool {
+  kind != Some("max_output_tokens") && CONTEXT_REFUSED.is_match(error)
+}
+
 /// Whether a run's words say its login's window is full.
 pub fn mentions_limit(text: &str) -> bool {
   LIMIT_WORDINGS.iter().any(|pattern| pattern.is_match(text))

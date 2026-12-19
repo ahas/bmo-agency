@@ -665,6 +665,14 @@ statements below about either are kept for a rollback to the road a deployment l
     another run, with the handoff instruction (`policy/job-handoff.toml`), and the handoff is noted before
     the send goes on; the send of the review then opens a fresh session with the handoff ahead of what it
     carries;
+  - **a part's session is too full to go on in, or the model refuses a send for its context's size**
+    (`docs/job-review.md`, 「Parts」): the first send of a part leaves the session of the part before it where that
+    session holds more than the policy's `part_room_share` of the room the model's window leaves after its answer
+    ceiling, and a send the model refuses for size leaves the session it went out on. The session is asked for its
+    handoff as above, with the answer room of the ask held to the policy's `answer_tokens` or the model's own
+    ceiling, whichever is less, so a nearly full session can still be asked. Where it cannot be asked, or the send
+    resumed none, the handoff is written from the job's record, said to be `why.context_full`; the send then opens
+    a new session on the handoff ahead of the words it carried;
   - **the job's road stops answering in the middle of a send** and the send goes out again on the next road
     (`docs/cache-fallback.md`): a road that stopped answering cannot be asked, so the handoff is written from
     the job's own record (below), and the send on the next road opens with it ahead of its words;

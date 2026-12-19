@@ -20,6 +20,10 @@ pub struct JobHandoff {
   pub actor: String,
   /// The `kind` label value that marks a handoff note.
   pub kind: String,
+  /// The most answer tokens the handoff ask holds room for on its road.
+  pub answer_tokens: i64,
+  /// The most new sessions one send opens as the model refuses it for its context's size.
+  pub full_sessions_most: usize,
   /// Why a session could not be asked.
   pub why: Why,
 }
@@ -104,6 +108,7 @@ pub struct Why {
   pub failed: String,
   pub record_gone: String,
   pub no_session: String,
+  pub context_full: String,
 }
 
 crate::part!(pub JOB_HANDOFF: JobHandoff = "job-handoff.toml");

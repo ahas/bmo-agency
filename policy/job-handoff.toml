@@ -19,6 +19,13 @@ from_log_bare = "The session could not be asked for its handoff ({why}), and the
 actor = "agency"
 kind = "handoff"
 
+# The answer room the handoff ask holds on its road, at most: the handoff is short, and a session near the model's
+# context could not otherwise be asked (docs/sessions.md, 「The handoff a job's session leaves」).
+answer_tokens = 16000
+# The most new sessions one send opens as the model refuses it for its context's size (docs/job-review.md,
+# 「Parts」); past it the refusal ends the send as any other failure does.
+full_sessions_most = 3
+
 # Why a session could not be asked, as the note says it.
 [why]
 road_stopped = "its road stopped answering"
@@ -27,6 +34,7 @@ stopped_idle = "no send of the job was running when it was stopped"
 failed = "the ask failed"
 record_gone = "its session's record is gone"
 no_session = "the part before it left no session to go on in"
+context_full = "its session was too full for the model to be asked anything"
 
 # What the log handoff says, and how much of each part. Every bound is in characters unless it says otherwise;
 # the whole is cut to `total_chars`, the parts later in the order first.

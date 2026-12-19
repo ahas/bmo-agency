@@ -1435,11 +1435,13 @@ A reranker is an engine that scores documents against a query, such as a cross-e
 - **At the limit the send ends, failed, on the request's own refusal.** A request the backend refuses for
   size comes back as a 400 naming the size, Claude Code ends the send on that error, and the send is
   recorded as failed with it. A role's run on it is a run that did not answer, never a success.
-- **A refused request is the work's failure, never the road's.** A 400, a 413 or a 422 is the backend
-  answering, so a job whose send ended on one ends failed with that line as its reason: its registration's
-  road is not closed for an outage, and the run does not move on to the next provider of its order, where
-  the same conversation would be refused again (`docs/cache-fallback.md`, 「Automatic walks only on
-  providers, in order」).
+- **A refusal for size is told from any other refused request by its words** (`road::context_refused`): the
+  prompt and the output limit exceeding the context, or a prompt too long, or the maximum context length. A
+  refused request is otherwise the work's failure, never the road's: a 400, a 413 or a 422 is the backend
+  answering, so the run does not move on to the next provider of its order, where the same conversation would
+  be refused again (`docs/cache-fallback.md`, 「Automatic walks only on providers, in order」). A refusal for size
+  blocks no road either, and a job's send that ends on it goes on in a new session
+  (`docs/job-review.md`, 「Parts」); any other refused request ends the job failed with that line as its reason.
 - **The next send is a new session:** a send on the held session that ended without an answer lets that
   session go, so the words said next do not go on in it either.
 
