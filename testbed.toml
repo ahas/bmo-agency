@@ -175,8 +175,8 @@ cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-ski
 
 # The coder's and the producer's own bundles, each into its role's plugin directory: a run of the role
 # hands its directory to Claude Code, and every other run carries the worker's. The worker bundle's skills,
-# the ones every job needs whatever its work, are placed beside the role's own, a skill at a time after the
-# bundle, since placing a bundle writes the directory afresh.
+# the ones every job needs whatever its work (the coder takes five of them, the producer all), are placed
+# beside the role's own, a skill at a time after the bundle, since placing a bundle writes the directory afresh.
 [[build.step]]
 id = "place-coder-skills"
 command = '''
@@ -195,8 +195,41 @@ target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
 release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
 cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
 "$target/release/bmo-skills" place --bundle coder --into "$release/prompts/agents/coder/plugin" --from "$skills"
-"$target/release/bmo-skills" list --from "$skills" | awk -F '\t' '$2 == "worker" { print $1 }' | while read -r name; do
+for name in bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writing bmo-tools-researching-and-benching; do
   "$target/release/bmo-skills" place --skill "$name" --into "$release/prompts/agents/coder/plugin"/skills --from "$skills"
+done
+'''
+
+# The scout's and the verifier's plugins: the worker bundle's manifest with only the skills their work uses
+# in its skills folder, so their listings hold no skill of research, investment or restaurants.
+[[build.step]]
+id = "place-reading-role-skills"
+command = '''
+set -eu
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+checkout="$(dirname "$common")/../../resources/skills"
+if [ -n "${BMO_SKILLS_DIR:-}" ]; then
+  skills="$BMO_SKILLS_DIR"
+else
+  skills="$(mktemp -d)"
+  trap 'rm -rf "$skills"' EXIT
+  git -C "$checkout" fetch -q origin main
+  git -C "$checkout" archive FETCH_HEAD | tar -x -C "$skills"
+fi
+target="${BMO_CARGO_TARGET_DIR:-$HOME/.local/share/bmo/cargo-target}"
+release="$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)"
+cargo build --quiet --release --manifest-path "$skills/Cargo.toml" --bin bmo-skills --target-dir "$target"
+for role in scout verifier; do
+  plugin="$release/prompts/agents/$role/plugin"
+  case "$role" in
+    scout) names="bmo-asking bmo-beyond-the-checkout bmo-closing-a-job bmo-docs-plain-writing bmo-tools-researching-and-benching" ;;
+    verifier) names="bmo-closing-a-job bmo-docs-plain-writing" ;;
+  esac
+  "$target/release/bmo-skills" place --bundle worker --into "$plugin" --from "$skills"
+  rm -rf "$plugin/skills"
+  for name in $names; do
+    "$target/release/bmo-skills" place --skill "$name" --into "$plugin/skills" --from "$skills"
+  done
 done
 '''
 

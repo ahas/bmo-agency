@@ -407,6 +407,48 @@ fn the_deploy_waits_on_plain_quiet_and_a_worker_never_deploys() {
   assert!(rules.contains("that item comes back to be mended"));
 }
 
+// The scout's, the verifier's and the coder's plugins hold only the worker skills their work uses; the worker's and
+// the producer's hold their whole bundles.
+#[test]
+fn the_reading_roles_and_the_coder_are_placed_only_the_skills_their_work_uses() {
+  let text = std::fs::read_to_string(tree().join("testbed.toml")).unwrap();
+  let declaration: toml::Value = toml::from_str(&text).unwrap();
+  let steps = declaration["build"]["step"].as_array().unwrap();
+  let command = |id: &str| {
+    steps.iter().find(|step| step["id"].as_str() == Some(id)).unwrap()["command"]
+      .as_str()
+      .unwrap()
+      .to_owned()
+  };
+  let kept = [
+    "bmo-asking",
+    "bmo-beyond-the-checkout",
+    "bmo-closing-a-job",
+    "bmo-docs-plain-writing",
+    "bmo-tools-researching-and-benching",
+  ];
+  let coder = command("place-coder-skills");
+  let reading = command("place-reading-role-skills");
+
+  assert!(coder.contains(&format!("for name in {}; do", kept.join(" "))), "{coder}");
+  assert!(!coder.contains("awk"), "{coder}");
+  assert!(reading.contains(&format!("scout) names=\"{}\"", kept.join(" "))), "{reading}");
+  assert!(
+    reading.contains("verifier) names=\"bmo-closing-a-job bmo-docs-plain-writing\""),
+    "{reading}"
+  );
+  assert!(reading.contains("rm -rf \"$plugin/skills\""), "{reading}");
+
+  for id in ["place-worker-skills", "place-producer-skills"] {
+    assert!(command(id).contains("--bundle"), "{id}");
+  }
+
+  assert!(
+    command("place-producer-skills").contains("awk"),
+    "the producer keeps the whole worker bundle"
+  );
+}
+
 #[test]
 fn a_repository_is_added_to_the_live_machine_by_the_supervisor_alone_on_the_owner_s_approval() {
   let rules = std::fs::read_to_string(tree().join("prompts/agents/worker/change-rules.md")).unwrap();

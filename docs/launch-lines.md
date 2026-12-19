@@ -324,7 +324,9 @@
   line, and in its place the line hands over the skills as a plugin directory — the role's bundle: the
   skills repository's `worker` bundle at `prompts/agents/worker/plugin/` of the release for every run but
   the coder's and the producer's, the `coder` bundle at `prompts/agents/coder/plugin/` for the coder, and
-  the `producer` bundle at `prompts/agents/producer/plugin/` for the producer, each placed afresh with
+  the `producer` bundle at `prompts/agents/producer/plugin/` for the producer, and for the scout and the verifier
+  the worker bundle's manifest with only the skills their work uses at `prompts/agents/scout/plugin/` and
+  `prompts/agents/verifier/plugin/` (`docs/agent-roles.md`, 「The scout and verifier roles」), each placed afresh with
   that repository's own placer (`bmo-skills place --bundle worker|coder|producer`) from the skills
   repository's main as the skills checkout beside agency's in its workspace fetches it — a clean tree of main,
   never the branch that checkout stands on, so a job's unmerged skill never reaches a release — or from the

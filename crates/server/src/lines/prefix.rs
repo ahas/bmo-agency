@@ -270,11 +270,13 @@ const PREFIX_FILES: [&str; 15] = [
 
 // Directories everything under which shapes the prompt: the settings and skills a run is shown, and the
 // co-worker definitions.
-const PREFIX_DIRS: [&str; 5] = [
+const PREFIX_DIRS: [&str; 7] = [
   ".claude/",
   "prompts/agents/worker/plugin/",
   "prompts/agents/coder/plugin/",
   "prompts/agents/producer/plugin/",
+  "prompts/agents/scout/plugin/",
+  "prompts/agents/verifier/plugin/",
   "prompts/agents/worker/coworkers/",
 ];
 
