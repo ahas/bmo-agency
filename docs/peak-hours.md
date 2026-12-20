@@ -29,4 +29,7 @@ A provider holds windows of peak hours, added, changed and removed through `/pro
   no road of its own is judged only on the road a request gives it, and never answers as resting.
 - **Working through it:** `peakWork` true keeps `peakWorkUntil`, the latest end of the peaks its roads stand in,
   until which it does not rest; false, or `peakRest` off, drops it.
-- **The queue** reads the resting agents from the availability reading's `peak`, whoever's each agent is.
+- **The queue** reads the resting agents from the availability reading's `peak`, whoever's each agent is. A seat
+  resting so asks for nothing, and what it had asked is taken back.
+- **A job's stage** is under way from the first seat one of its sends is let in on, a rework of it included, as the
+  final report always is. A stage not yet under way passes the roads at their peak and, with none left, waits.
