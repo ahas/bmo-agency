@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use agency_server::control::custom_providers::Custom;
 use agency_server::order::Entry;
 use agency_server::peak_hours::{Peaks, Span, Window, supplier, until};
+use agency_server::queue::routes::block_route;
 use agency_server::role_agents;
 use chrono::DateTime;
 
@@ -186,6 +187,29 @@ async fn an_agent_rests_while_no_road_of_its_own_is_free_of_a_peak() {
 
   spare.fallbacks.push(road("claude-code"));
   assert_eq!(peaks.rests(&spare, peak), None);
+
+  // A road a block stands on, or of a provider switched off, is none left to it.
+  let free_at = Some(at("2026-01-05T12:00:00Z"));
+  let reread = async || Peaks::read(&ground.db, [&spare]).await.ok().unwrap();
+
+  block_route(&ground.db, "claude-code::a-model", 99_999_999_999_999, "why", None)
+    .await
+    .unwrap();
+  assert_eq!(reread().await.rests(&spare, peak), free_at);
+
+  scratch
+    .run(r#"DELETE FROM "settings" WHERE "key" LIKE 'job_route_block:%'"#, vec![])
+    .await;
+  assert_eq!(reread().await.rests(&spare, peak), None);
+
+  scratch
+    .run(
+      r#"INSERT INTO "settings" ("key", "value") VALUES ('provider_switch:claude-code', 'off')
+         ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value""#,
+      vec![],
+    )
+    .await;
+  assert_eq!(reread().await.rests(&spare, peak), free_at);
 
   // A walk over seats passes a road only where every seat holding it rests from it.
   let providers = |agents: &[_]| {

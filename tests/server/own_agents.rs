@@ -198,6 +198,11 @@ async fn the_supplied_set_is_the_declarations_with_each_seat_s_origin_and_the_pe
   );
   assert_eq!(agent.prompt.as_deref(), Some("The making template's own words."));
   assert!(own_agents::as_supplied(&agent, seat));
+  assert_eq!(
+    (agent.peak_rest, agent.peak_work_until),
+    (false, None),
+    "a supplied seat starts not resting at peak"
+  );
 
   agent.enabled = false;
   assert!(!own_agents::as_supplied(&agent, seat), "a seat switched off is the person's own change");

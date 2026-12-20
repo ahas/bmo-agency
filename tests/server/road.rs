@@ -1651,3 +1651,34 @@ fn a_refusal_for_the_context_s_size_is_told_from_any_other_refused_request() {
   assert!(!context_refused(&SendEnd::answered("r", "Prompt is too long")));
   assert!(!context_refused(&SendEnd::of("r", Outcome::Stopped)));
 }
+
+#[test]
+fn a_closure_closes_a_provider_an_account_of_it_or_one_model_on_one_account() {
+  let on = |account: Option<&str>, model: &str| Entry {
+    account: account.map(str::to_owned),
+    ..entry("p", model)
+  };
+  let all = Closed::plain("p", "why");
+  let account = Closed {
+    account: Some("a".to_owned()),
+    ..all.clone()
+  };
+  let model = Closed {
+    model: Some("m".to_owned()),
+    ..account.clone()
+  };
+  let closes = |closed: &Closed| {
+    [
+      on(Some("a"), "m"),
+      on(Some("a"), "n"),
+      on(Some("b"), "m"),
+      on(None, "m"),
+      entry("q", "m"),
+    ]
+    .map(|road| closed.closes(&road))
+  };
+
+  assert_eq!(closes(&all), [true, true, true, true, false]);
+  assert_eq!(closes(&account), [true, true, false, false, false]);
+  assert_eq!(closes(&model), [true, false, false, false, false]);
+}

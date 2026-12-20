@@ -198,6 +198,7 @@ async fn a_project_s_seats_are_not_counted_among_the_person_s_own() {
   let (status, added) = add(port, json!({ "role": "making" })).await;
 
   assert_eq!(status, 201, "{added}");
+  assert_eq!(added["agent"]["peakRest"], json!(false), "{added}");
 
   serving.abort();
 }
@@ -277,6 +278,36 @@ async fn project_use_switches_copies_off_on_the_own_agent_route() {
   let (status, refused) = patch("making-copy-1", json!({ "enabled": true })).await;
 
   assert_eq!((status, refused["code"].as_str()), (409, Some("project-use-off")), "{refused}");
+
+  // The person's own route takes the peak rest and the word to work through it.
+  scratch.run(r#"DELETE FROM "provider_peak_hours""#, vec![]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "provider_peak_hours" ("provider", "days", "starts", "ends", "timezone", "updated_at")
+         VALUES ('claude-code', '[1,2,3,4,5,6,7]', '00:00', '00:00', 'UTC', 0)"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "provider" = 'claude-code', "model" = 'claude-opus-5' WHERE "name" = 'making-u7'"#,
+      vec![],
+    )
+    .await;
+
+  let (status, refused) = patch("making-u7", json!({ "peakWork": true })).await;
+
+  assert_eq!((status, refused["code"].as_str()), (409, Some("not-peak-resting")), "{refused}");
+
+  let (status, resting) = patch("making-u7", json!({ "peakRest": true })).await;
+
+  assert_eq!(status, 200, "{resting}");
+  assert!(resting["agent"]["peakRestUntil"].is_i64(), "{resting}");
+
+  let (status, working) = patch("making-u7", json!({ "peakWork": true })).await;
+
+  assert_eq!(status, 200, "{working}");
+  assert!(working["agent"]["peakWorkUntil"].is_i64(), "{working}");
 
   let (status, on) = patch("making-u7", json!({ "projectUse": true })).await;
 
