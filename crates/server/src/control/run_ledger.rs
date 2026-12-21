@@ -142,7 +142,7 @@ impl Route for SearchRuns {
 }
 
 /// Every name a list of runs is asked by (docs/api.md, 「runs」).
-const FILTERS: [&str; 12] = [
+const FILTERS: [&str; 13] = [
   "search",
   "live",
   "agentName",
@@ -155,6 +155,7 @@ const FILTERS: [&str; 12] = [
   "ownerAccount",
   "unit",
   "unitSubtree",
+  "platform",
 ];
 
 // What a list of runs is narrowed by, as the query names it.

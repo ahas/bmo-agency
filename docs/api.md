@@ -215,7 +215,9 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   it, the units below read off the account service — and answers only the rows both named and reached; a
   member may name their own account and a unit they head alone, refused 403 `forbidden` otherwise, and values
   that are not ids or name both axes at once are refused 400. The deployment's own call names any owner
-  and reaches every row. The administrator's call names owners as a member does, and a list it narrows by no
+  and reaches every row. `platform=true` answers the platform's own rows alone, those filed under no account and
+  no unit, to the deployment's call and the administrator's; anyone else is refused 403 `forbidden`, and naming
+  `ownerAccount` or `unit` beside it, or any other value, is refused 400. The administrator's call names owners as a member does, and a list it narrows by no
   owner holds the platform's rows beside the rows it reaches as a person.
 - **The run log and the usage answer the same reach.** A member's read of the log of a run, an agent or a job
   meets the lines written under the agents they reach alone, and a note they write goes into such a log only,

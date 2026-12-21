@@ -12841,6 +12841,7 @@ export interface operations {
                 ownerAccount?: number;
                 unit?: number;
                 unitSubtree?: boolean;
+                platform?: boolean;
             };
             header?: never;
             path?: never;
@@ -13997,6 +13998,7 @@ export interface operations {
                 ownerAccount?: number;
                 unit?: number;
                 unitSubtree?: boolean;
+                platform?: boolean;
             };
             header?: never;
             path?: never;
@@ -17604,6 +17606,7 @@ export interface operations {
                 ownerAccount?: number;
                 unit?: number;
                 unitSubtree?: boolean;
+                platform?: boolean;
             };
             header?: never;
             path?: never;
@@ -18344,6 +18347,7 @@ export interface operations {
                 ownerAccount?: number;
                 unit?: number;
                 unitSubtree?: boolean;
+                platform?: boolean;
             };
             header?: never;
             path?: never;

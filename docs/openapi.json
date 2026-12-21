@@ -1822,6 +1822,15 @@
               "type": "boolean",
               "description": "with unit: that unit and every unit under it"
             }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: the platform's own rows alone, beside no other owner; its administrator's and the deployment's"
+            }
           }
         ]
       },
@@ -3978,6 +3987,15 @@
             "schema": {
               "type": "boolean",
               "description": "with unit: that unit and every unit under it"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: the platform's own rows alone, beside no other owner; its administrator's and the deployment's"
             }
           }
         ]
@@ -10598,6 +10616,15 @@
               "type": "boolean",
               "description": "with unit: that unit and every unit under it"
             }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: the platform's own rows alone, beside no other owner; its administrator's and the deployment's"
+            }
           }
         ]
       },
@@ -12091,6 +12118,15 @@
             "schema": {
               "type": "boolean",
               "description": "with unit: that unit and every unit under it"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: the platform's own rows alone, beside no other owner; its administrator's and the deployment's"
             }
           }
         ]

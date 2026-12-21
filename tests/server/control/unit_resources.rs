@@ -569,6 +569,44 @@ async fn the_owner_params_narrow_lists_and_a_member_names_only_what_they_reach()
 }
 
 #[tokio::test]
+async fn the_platform_param_lists_the_platform_s_own_rows_to_who_reaches_them() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
+
+  stub.grant(&[("models", true, false)]);
+
+  for (side, account, unit) in
+    [("seven", Some(MEMBER), None), ("unit5", None, Some(5i64)), ("platform", None, None)]
+  {
+    repository(&scratch, home.path(), &format!("repo-{side}"), account, unit).await;
+    registration(&scratch, &format!("model-{side}"), account, unit).await;
+  }
+
+  for (path, prefix) in [("/repositories", "repo-"), ("/models", "model-")] {
+    let (status, body) = keyless(port, &format!("{path}?platform=true")).await;
+
+    assert_eq!(
+      (status, shown(&body, "name", prefix)),
+      (200, names(&[format!("{prefix}platform")])),
+      "{body}"
+    );
+  }
+
+  let (status, body) = keyless(port, "/runs?platform=true").await;
+  assert_eq!(status, 200, "{body}");
+
+  let (status, body) = member_get(port, "/repositories?platform=true").await;
+  assert_eq!((status, &body["code"]), (403, &json!("forbidden")), "{body}");
+
+  for path in ["/repositories?platform=true&ownerAccount=7", "/repositories?platform=false"] {
+    let (status, body) = member_get(port, path).await;
+
+    assert_eq!(status, 400, "{path}: {body}");
+  }
+}
+
+#[tokio::test]
 async fn a_single_row_of_a_unit_the_reader_does_not_head_is_answered_as_none_stands_there() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();

@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use axum::http::StatusCode;
 use bmo_app_service::{Chain, Narrowing, Owner};
 use policy::organisation::ORGANISATION;
 
@@ -49,6 +50,7 @@ pub struct Reach<'a> {
   reach: bmo_app_service::Reach<'a>,
   acting: Acting,
   narrowed: bool,
+  platform_only: bool,
   platform_rows: Option<bool>,
 }
 
@@ -59,6 +61,7 @@ impl<'a> Reach<'a> {
       reach: bmo_app_service::Reach::new(chain, key(), acting_of(acting)),
       acting,
       narrowed: false,
+      platform_only: false,
       platform_rows: None,
     }
   }
@@ -75,8 +78,8 @@ impl<'a> Reach<'a> {
     Ok(known)
   }
 
-  /// The reach of a list call, narrowed by its `ownerAccount`, `unit` and `unitSubtree=true` parameters
-  /// (docs/api.md, 「Who a caller acts for」).
+  /// The reach of a list call, narrowed by its `ownerAccount`, `unit` and `unitSubtree=true` parameters, or by
+  /// `platform=true` to the platform's own rows alone (docs/api.md, 「Who a caller acts for」).
   pub async fn listed(
     ground: &'a Ground,
     chain: &'a Chain,
@@ -84,7 +87,12 @@ impl<'a> Reach<'a> {
     account: Option<&str>,
     unit: Option<&str>,
     subtree: Option<&str>,
+    platform: Option<&str>,
   ) -> Result<Self, Refused> {
+    if let Some(platform) = platform {
+      platform_alone(ground, acting, platform, account.or(unit).or(subtree).is_some()).await?;
+    }
+
     let narrowed = account.is_some() || unit.is_some();
     let narrowing = Narrowing {
       owner_account: account.map(str::to_owned),
@@ -97,7 +105,8 @@ impl<'a> Reach<'a> {
       reach: bmo_app_service::Reach::listed(chain, key(), acting_of(acting), &narrowing).await?,
       acting,
       narrowed,
-      platform_rows: None,
+      platform_only: platform.is_some(),
+      platform_rows: platform.map(|_| true),
     })
   }
 
@@ -112,9 +121,12 @@ impl<'a> Reach<'a> {
     let account = call.query("ownerAccount");
     let unit = call.query("unit");
     let subtree = call.query("unitSubtree");
+    let platform = call.query("platform");
 
     async move {
-      Self::listed(ground, chain, acting, account.as_deref(), unit.as_deref(), subtree.as_deref()).await
+      let (account, unit) = (account.as_deref(), unit.as_deref());
+
+      Self::listed(ground, chain, acting, account, unit, subtree.as_deref(), platform.as_deref()).await
     }
   }
 
@@ -124,6 +136,10 @@ impl<'a> Reach<'a> {
     owner_account: Option<i64>,
     owner_unit: Option<i64>,
   ) -> Result<bool, Refused> {
+    if self.platform_only {
+      return Ok(owner_account.is_none() && owner_unit.is_none());
+    }
+
     if owner_account.is_none() && owner_unit.is_none() && self.platform_rows().await? {
       return Ok(true);
     }
@@ -222,6 +238,29 @@ impl<'a> Reach<'a> {
       platform: self.platform_rows().await?,
     }))
   }
+}
+
+// Whether a list may be asked for the platform's own rows alone: `platform=true` beside no other axis, by a
+// caller who reaches those rows.
+async fn platform_alone(ground: &Ground, acting: Acting, value: &str, beside: bool) -> Result<(), Refused> {
+  let bad = |sentence| Err(Refused::new(StatusCode::BAD_REQUEST, sentence));
+
+  if value != "true" {
+    return bad("platform is read as true alone");
+  }
+
+  if beside {
+    return bad("platform stands beside neither ownerAccount nor unit");
+  }
+
+  if !acting.with_platform(ground).await? {
+    return Err(
+      Refused::new(StatusCode::FORBIDDEN, "The platform's own rows are listed for its administrator alone")
+        .with_code("forbidden"),
+    );
+  }
+
+  Ok(())
 }
 
 /// The owners a member's aggregate read keeps: the accounts and the units standing under the pairs the data

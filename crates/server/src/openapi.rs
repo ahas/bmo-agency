@@ -286,6 +286,14 @@ const PLACE_ID_IN_PATH: Param = Param {
   description: "",
 };
 
+const PLATFORM_IN_QUERY: Param = Param {
+  name: "platform",
+  place: "query",
+  required: false,
+  kind: "boolean",
+  description: "true: the platform's own rows alone, beside no other owner; its administrator's and the deployment's",
+};
+
 const POINT_IN_PATH: Param = Param {
   name: "point",
   place: "path",
@@ -941,6 +949,7 @@ pub const OPERATIONS: &[Operation] = &[
       OWNER_ACCOUNT_IN_QUERY,
       UNIT_IN_QUERY,
       UNIT_SUBTREE_IN_QUERY,
+      PLATFORM_IN_QUERY,
     ],
     body: None,
     answers: &[(200, Some("RunPage"), false)],
@@ -1561,6 +1570,7 @@ pub const OPERATIONS: &[Operation] = &[
       OWNER_ACCOUNT_IN_QUERY,
       UNIT_IN_QUERY,
       UNIT_SUBTREE_IN_QUERY,
+      PLATFORM_IN_QUERY,
     ],
     body: None,
     answers: &[(200, Some("ModelPage"), false)],
@@ -3422,7 +3432,13 @@ pub const OPERATIONS: &[Operation] = &[
     id: "listRoleAgents",
     tag: "roles",
     summary: "Every agent of every role the caller reaches, by role and name, or one role's. A run's session token takes it.",
-    params: &[ROLE_IN_QUERY, OWNER_ACCOUNT_IN_QUERY, UNIT_IN_QUERY, UNIT_SUBTREE_IN_QUERY],
+    params: &[
+      ROLE_IN_QUERY,
+      OWNER_ACCOUNT_IN_QUERY,
+      UNIT_IN_QUERY,
+      UNIT_SUBTREE_IN_QUERY,
+      PLATFORM_IN_QUERY,
+    ],
     body: None,
     answers: &[(200, Some("RoleAgentPage"), false)],
     codes: &[],
@@ -3804,7 +3820,7 @@ pub const OPERATIONS: &[Operation] = &[
     id: "listRepositories",
     tag: "repositories",
     summary: "Every repository the caller reaches. A run's session token takes it.",
-    params: &[OWNER_ACCOUNT_IN_QUERY, UNIT_IN_QUERY, UNIT_SUBTREE_IN_QUERY],
+    params: &[OWNER_ACCOUNT_IN_QUERY, UNIT_IN_QUERY, UNIT_SUBTREE_IN_QUERY, PLATFORM_IN_QUERY],
     body: None,
     answers: &[(200, Some("RepositoryList"), false)],
     codes: &[],
