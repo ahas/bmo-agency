@@ -2708,6 +2708,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/own-roles/{ownerAccount}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The platform's roles as a person reads them, their own roles, and what they may change. */
+        get: operations["ownRoles"];
+        put?: never;
+        /** Add a role of the person's own, with one agent of it. */
+        post: operations["createOwnRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/own-roles/{ownerAccount}/{roleName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a role of the person's own, or put a role of the platform's back as it stands there. */
+        delete: operations["removeOwnRole"];
+        options?: never;
+        head?: never;
+        /** Change a role of the person's own, or what they lay over one of the platform's. */
+        patch: operations["changeOwnRole"];
+        trace?: never;
+    };
     "/own-instructions/{ownerAccount}": {
         parameters: {
             query?: never;
@@ -8985,6 +9021,102 @@ export interface components {
         OwnRestHoursWrite: {
             windows: components["schemas"]["PeakHoursAdd"][];
         };
+        /** @description The platform's roles as a person reads them, their own, whether they may change any, and what an editor offers. */
+        OwnRoleList: {
+            /** Format: int64 */
+            account: number;
+            /** @description Whether they may make roles of their own and lay changes over the platform's. */
+            change: components["schemas"]["OwnPermission"];
+            roles: components["schemas"]["OwnPlatformRole"][];
+            own: components["schemas"]["OwnMadeRole"][];
+            /**
+             * Format: int64
+             * @description The most roles of their own they hold.
+             */
+            most: number;
+            /**
+             * Format: int64
+             * @description The most characters the name of a role of their own holds.
+             */
+            nameMost: number;
+            bundles: components["schemas"]["RoleBundle"][];
+            skills: string[];
+            lines: string[];
+        };
+        /**
+         * @description A role of the platform's as a person reads it: its own values, what they lay over it, whether it is off for them
+         *     and what keeps them from changing it.
+         */
+        OwnPlatformRole: {
+            name: string;
+            label: string;
+            line: string;
+            prompt: string | null;
+            description: string | null;
+            /** @description The bundles' names. */
+            bundles: string[];
+            skills: string[] | null;
+            /** @description None where they lay nothing over it. */
+            layer: components["schemas"]["OwnRoleLayer"] | null;
+            off: boolean;
+            /** @description The link that turned the role off: `platform`, `unit:<id>` or the person's own `person:<id>`. */
+            offFrom: string | null;
+            /** @description Whether their jobs run on it, so they may not switch it off. */
+            needed: boolean;
+            /** @description The link above them that locks it, so they may change nothing of it. */
+            locked: string | null;
+            /** @description The groups, `instructions` and `extensions`, a declaration standing for them holds fixed. */
+            fixed: string[];
+        };
+        /** @description What one person lays over a role of the platform's; a field none keeps the role's value. */
+        OwnRoleLayer: {
+            prompt: string | null;
+            description: string | null;
+            bundles: string[] | null;
+            skills: string[] | null;
+        };
+        /** @description A role of a person's own. */
+        OwnMadeRole: {
+            /** @description Its key: the name they gave it with their mark. */
+            name: string;
+            label: string;
+            line: string;
+            prompt: string | null;
+            description: string | null;
+            /** @description The bundles' names. */
+            bundles: string[];
+            skills: string[] | null;
+            followsAsker: boolean;
+        };
+        /** @description A role of a person's own asked for. */
+        OwnRoleAsk: {
+            /** @description kebab-case, at most the list's `nameMost` characters */
+            name: string;
+            label: string;
+            line: string;
+            bundles: string[];
+            prompt?: string | null;
+            description?: string | null;
+            skills?: string[] | null;
+            /** @description true where none is named */
+            followsAsker?: boolean | null;
+        };
+        /** @description The role a change left: one of the platform's, or one of the person's own. */
+        OwnRoleShown: components["schemas"]["OwnPlatformRole"] | components["schemas"]["OwnMadeRole"];
+        /**
+         * @description A change of a role. Of a person's own: any field but `off`. Of one of the platform's: `prompt`, `description`,
+         *     `bundles`, `skills` and `off`, a field given as null following the role again. A field left out stands.
+         */
+        OwnRoleChange: {
+            label?: string | null;
+            line?: string | null;
+            prompt?: string | null;
+            description?: string | null;
+            bundles?: string[] | null;
+            skills?: string[] | null;
+            followsAsker?: boolean | null;
+            off?: boolean | null;
+        };
         /**
          * @description A person's own instructions, whether they may give any, the agents they may give one to, and the organisation's,
          *     which stand before them.
@@ -11603,6 +11735,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description own-roles-withheld */
+        OwnRolesWithheld: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description pane-unread */
         PaneUnread: {
             headers: {
@@ -11713,6 +11854,15 @@ export interface components {
         };
         /** @description road-not-supplied */
         RoadNotSupplied: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description role-needed */
+        RoleNeeded: {
             headers: {
                 [name: string]: unknown;
             };
@@ -11884,6 +12034,15 @@ export interface components {
         };
         /** @description too-many-items */
         TooManyItems: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description too-many-roles */
+        TooManyRoles: {
             headers: {
                 [name: string]: unknown;
             };
@@ -18013,6 +18172,123 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    ownRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoleList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    createOwnRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnRoleAsk"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnMadeRole"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["TooManyRoles"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    removeOwnRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                roleName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    changeOwnRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                roleName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnRoleChange"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRoleShown"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RoleNeeded"];
             422: components["responses"]["AccessUnchecked"];
         };
     };

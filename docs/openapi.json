@@ -227,6 +227,9 @@
       "name": "own-agents"
     },
     {
+      "name": "own-roles"
+    },
+    {
       "name": "nodes"
     },
     {
@@ -11284,6 +11287,258 @@
             "schema": {
               "type": "string",
               "description": ""
+            }
+          }
+        ]
+      }
+    },
+    "/own-roles/{ownerAccount}": {
+      "get": {
+        "operationId": "ownRoles",
+        "tags": [
+          "own-roles"
+        ],
+        "summary": "The platform's roles as a person reads them, their own roles, and what they may change.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoleList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createOwnRole",
+        "tags": [
+          "own-roles"
+        ],
+        "summary": "Add a role of the person's own, with one agent of it.",
+        "responses": {
+          "201": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnMadeRole"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/TooManyRoles"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "own-roles-withheld",
+          "too-many-roles",
+          "agent-added-meanwhile",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnRoleAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/own-roles/{ownerAccount}/{roleName}": {
+      "patch": {
+        "operationId": "changeOwnRole",
+        "tags": [
+          "own-roles"
+        ],
+        "summary": "Change a role of the person's own, or what they lay over one of the platform's.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRoleShown"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RoleNeeded"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "own-roles-withheld",
+          "declaration-locked",
+          "declared-fixed",
+          "role-needed",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          },
+          {
+            "name": "roleName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnRoleChange"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeOwnRole",
+        "tags": [
+          "own-roles"
+        ],
+        "summary": "Remove a role of the person's own, or put a role of the platform's back as it stands there.",
+        "responses": {
+          "204": {
+            "description": "Answered."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "conflict",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          },
+          {
+            "name": "roleName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the role"
             }
           }
         ]
@@ -29184,6 +29439,394 @@
         ],
         "description": "A person's whole list of rest hours for a provider."
       },
+      "OwnRoleList": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "change": {
+            "$ref": "#/components/schemas/OwnPermission",
+            "description": "Whether they may make roles of their own and lay changes over the platform's."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnPlatformRole"
+            }
+          },
+          "own": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnMadeRole"
+            }
+          },
+          "most": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most roles of their own they hold."
+          },
+          "nameMost": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most characters the name of a role of their own holds."
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleBundle"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "account",
+          "change",
+          "roles",
+          "own",
+          "most",
+          "nameMost",
+          "bundles",
+          "skills",
+          "lines"
+        ],
+        "description": "The platform's roles as a person reads them, their own, whether they may change any, and what an editor offers."
+      },
+      "OwnPlatformRole": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bundles' names."
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnRoleLayer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None where they lay nothing over it."
+          },
+          "off": {
+            "type": "boolean"
+          },
+          "offFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The link that turned the role off: `platform`, `unit:<id>` or the person's own `person:<id>`."
+          },
+          "needed": {
+            "type": "boolean",
+            "description": "Whether their jobs run on it, so they may not switch it off."
+          },
+          "locked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The link above them that locks it, so they may change nothing of it."
+          },
+          "fixed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The groups, `instructions` and `extensions`, a declaration standing for them holds fixed."
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "line",
+          "prompt",
+          "description",
+          "bundles",
+          "skills",
+          "layer",
+          "off",
+          "offFrom",
+          "needed",
+          "locked",
+          "fixed"
+        ],
+        "description": "A role of the platform's as a person reads it: its own values, what they lay over it, whether it is off for them\nand what keeps them from changing it."
+      },
+      "OwnRoleLayer": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bundles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "prompt",
+          "description",
+          "bundles",
+          "skills"
+        ],
+        "description": "What one person lays over a role of the platform's; a field none keeps the role's value."
+      },
+      "OwnMadeRole": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its key: the name they gave it with their mark."
+          },
+          "label": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bundles' names."
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "followsAsker": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "line",
+          "prompt",
+          "description",
+          "bundles",
+          "skills",
+          "followsAsker"
+        ],
+        "description": "A role of a person's own."
+      },
+      "OwnRoleAsk": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "kebab-case, at most the list's `nameMost` characters"
+          },
+          "label": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "bundles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "followsAsker": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true where none is named"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "line",
+          "bundles"
+        ],
+        "description": "A role of a person's own asked for."
+      },
+      "OwnRoleShown": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/OwnPlatformRole"
+          },
+          {
+            "$ref": "#/components/schemas/OwnMadeRole"
+          }
+        ],
+        "description": "The role a change left: one of the platform's, or one of the person's own."
+      },
+      "OwnRoleChange": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bundles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "followsAsker": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "off": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "description": "A change of a role. Of a person's own: any field but `off`. Of one of the platform's: `prompt`, `description`,\n`bundles`, `skills` and `off`, a field given as null following the role again. A field left out stands."
+      },
       "OwnInstructions": {
         "type": "object",
         "properties": {
@@ -34912,6 +35555,16 @@
           }
         }
       },
+      "OwnRolesWithheld": {
+        "description": "own-roles-withheld",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "PaneUnread": {
         "description": "pane-unread",
         "content": {
@@ -35034,6 +35687,16 @@
       },
       "RoadNotSupplied": {
         "description": "road-not-supplied",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RoleNeeded": {
+        "description": "role-needed",
         "content": {
           "application/json": {
             "schema": {
@@ -35224,6 +35887,16 @@
       },
       "TooManyItems": {
         "description": "too-many-items",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooManyRoles": {
+        "description": "too-many-roles",
         "content": {
           "application/json": {
             "schema": {
