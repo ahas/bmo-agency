@@ -26,6 +26,8 @@ use crate::support::scratch::Scratch;
 
 enum Reply {
   Stream(Vec<Value>),
+  /// A stream whose first chunk goes at once and each later one the gap after the one before.
+  Paced(Vec<Value>, Duration),
   Status(u16),
   Nothing,
   /// One chunk, then held open; told when the request is dropped.
@@ -69,6 +71,18 @@ async fn chat(State(gateway): State<Arc<Mutex<Gateway>>>, headers: HeaderMap, bo
 
       events.push(Ok("data: [DONE]\n\n".into()));
       streamed(Body::from_stream(stream::iter(events)))
+    }
+    Reply::Paced(chunks, gap) => {
+      let paced = stream::iter(chunks.into_iter().enumerate()).then(move |(at, chunk)| async move {
+        if at > 0 {
+          tokio::time::sleep(gap).await;
+        }
+
+        event(&chunk)
+      });
+      let done = stream::iter([Ok("data: [DONE]\n\n".into())]);
+
+      streamed(Body::from_stream(paced.chain(done)))
     }
     Reply::Status(status) => Response::builder()
       .status(StatusCode::from_u16(status).unwrap())
@@ -166,6 +180,15 @@ impl Talk {
   }
 
   async fn asks(&self, reply: Reply, patience: Duration) -> mpsc::Receiver<Told> {
+    let patience = Patience {
+      first: patience,
+      stall: patience,
+    };
+
+    self.asks_with(reply, patience).await
+  }
+
+  async fn asks_with(&self, reply: Reply, patience: Patience) -> mpsc::Receiver<Told> {
     self.gateway.lock().unwrap().replies.push_back(reply);
 
     let asked = LiveAnswerAsk {
@@ -184,10 +207,6 @@ impl Talk {
         text: "a room message".into(),
       }],
       said: "what is on the list".into(),
-    };
-    let patience = Patience {
-      first: patience,
-      stall: patience,
     };
 
     answer(self.ground.clone(), "supervisor-a", asked, patience).await.unwrap()
@@ -344,11 +363,34 @@ async fn reasoning_keeps_a_turn_alive_without_being_a_word() {
 
   talk.switched(json!({ "liveModel": "talker" })).await;
 
-  let chunks = vec![reasoning("reasoning_content"), reasoning("reasoning"), words("Yes."), finished()];
-  let told = talk.told(Reply::Stream(chunks), AMPLE).await;
+  // Reasoning alone runs on past the first wait, which also has to cover what the turn does before asking.
+  let first = Duration::from_millis(1000);
+  let chunks = vec![
+    reasoning("reasoning_content"),
+    reasoning("reasoning"),
+    reasoning("reasoning_content"),
+    reasoning("reasoning"),
+    words("Yes."),
+    finished(),
+  ];
+  let mut receiver = talk
+    .asks_with(
+      Reply::Paced(chunks, first / 2),
+      Patience {
+        first,
+        stall: AMPLE,
+      },
+    )
+    .await;
 
-  assert_eq!(told[..1], [Told::Words("Yes.".into())]);
-  assert!(matches!(told[1..], [Told::Ended { .. }]), "{told:?}");
+  assert_eq!(receiver.recv().await, Some(Told::Words("Yes.".into())));
+
+  let ended = receiver.recv().await;
+
+  assert!(
+    matches!(ended, Some(Told::Ended { first_word_ms: Some(ms), .. }) if ms > first.as_millis() as i64),
+    "{ended:?}"
+  );
 
   let chunks = vec![reasoning("reasoning_content"), finished()];
 
