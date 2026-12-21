@@ -114,8 +114,13 @@ def advised_cost(kwargs: dict, response_obj):
             return None
         total = 0.0
         for entry in iterations:
+            model = entry.get("model") or kwargs.get("model")
+            price = litellm.get_model_info(model=model, custom_llm_provider="anthropic")
+            # A model with no price is answered at zero, never raised, and would count as free.
+            if not price.get("input_cost_per_token") and not price.get("output_cost_per_token"):
+                raise LookupError(f"LiteLLM holds no price for {model}")
             prompt, completion = litellm.cost_per_token(
-                model=entry.get("model") or kwargs.get("model"),
+                model=model,
                 custom_llm_provider="anthropic",
                 usage_object=AnthropicConfig().calculate_usage(usage_object=entry, reasoning_content=None),
             )

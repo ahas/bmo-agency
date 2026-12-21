@@ -1516,13 +1516,14 @@ async fn anthropic_backend() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<(hyper
       let kept = kept.clone();
       async move {
         let streamed = body["stream"] == true;
+        let advisor = body["tools"][0]["model"].as_str().unwrap().to_owned();
         kept.lock().unwrap().push((headers, body));
         if streamed {
-          ([("content-type", "text/event-stream")], advised_events()).into_response()
+          ([("content-type", "text/event-stream")], advised_events(&advisor)).into_response()
         } else {
           let mut answer = advised_message();
           answer["content"] = advised_blocks();
-          answer["usage"] = advised_usage();
+          answer["usage"] = advised_usage(&advisor);
           axum::Json(answer).into_response()
         }
       }
@@ -1552,13 +1553,13 @@ fn advised_blocks() -> Value {
 
 // Two iterations of the executor around one of the advisor, the top-level counts the executor's alone, as
 // Anthropic reports them.
-fn advised_usage() -> Value {
+fn advised_usage(advisor: &str) -> Value {
   json!({
     "input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 0,
     "iterations": [
       { "type": "message", "input_tokens": 400, "output_tokens": 50, "cache_read_input_tokens": 100,
         "cache_creation_input_tokens": 0 },
-      { "type": "advisor_message", "model": "claude-opus-4-6", "input_tokens": 1500, "output_tokens": 900,
+      { "type": "advisor_message", "model": advisor, "input_tokens": 1500, "output_tokens": 900,
         "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0 },
       { "type": "message", "input_tokens": 600, "output_tokens": 150, "cache_read_input_tokens": 0,
         "cache_creation_input_tokens": 0 },
@@ -1566,7 +1567,7 @@ fn advised_usage() -> Value {
   })
 }
 
-fn advised_events() -> String {
+fn advised_events(advisor: &str) -> String {
   let mut events = vec![json!({ "type": "message_start", "message": advised_message() })];
   for (index, block) in advised_blocks().as_array().unwrap().iter().enumerate() {
     let text = block["type"] == "text";
@@ -1580,7 +1581,7 @@ fn advised_events() -> String {
   }
   events.push(json!({
     "type": "message_delta", "delta": { "stop_reason": "end_turn", "stop_sequence": null },
-    "usage": advised_usage(),
+    "usage": advised_usage(advisor),
   }));
   events.push(json!({ "type": "message_stop" }));
 
@@ -1653,7 +1654,7 @@ async fn through_litellm_an_advisor_passes_to_the_anthropic_api_and_is_priced_at
       (answer["content"].as_array().unwrap().clone(), answer["usage"].clone())
     };
     assert_eq!(blocks[..2], advised_blocks().as_array().unwrap()[..2], "{answer}");
-    assert_eq!(usage["iterations"], advised_usage()["iterations"], "{answer}");
+    assert_eq!(usage["iterations"], advised_usage("claude-opus-4-6")["iterations"], "{answer}");
 
     let (headers, body) = seen.lock().unwrap().last().cloned().unwrap();
     let beta = headers["anthropic-beta"].to_str().unwrap();
@@ -1662,10 +1663,19 @@ async fn through_litellm_an_advisor_passes_to_the_anthropic_api_and_is_priced_at
     assert_eq!(body["messages"][1]["content"], consulted, "{body}");
   }
 
+  // An advisor with no price leaves LiteLLM's figure, the sum at Sonnet's prices, rather than counting it free.
+  let unpriced = json!({
+    "model": "advised", "max_tokens": 64, "messages": [{ "role": "user", "content": "Plan." }],
+    "tools": [{ "type": "advisor_20260301", "name": "advisor", "model": "claude-unpriced-1" }],
+  });
+  let (status, _, answer) = world.ask("POST", "/v1/messages", &headers, &unpriced.to_string()).await;
+  assert_eq!(status, 200, "{answer}\n{}", world.said());
+
   // Sonnet's iterations at $3, $15 and $0.30 a million input, output and cached tokens, Opus's at $5 and $25.
-  let recorded = world.recorded_once(2).await;
-  let costs: Vec<&Value> = recorded.iter().map(|row| &row["costMicros"]).collect();
-  assert_eq!(costs, [&json!(36_030), &json!(36_030)], "{recorded:?}\n{}", world.said());
+  let recorded = world.recorded_once(3).await;
+  let mut costs: Vec<i64> = recorded.iter().map(|row| row["costMicros"].as_i64().unwrap()).collect();
+  costs.sort_unstable();
+  assert_eq!(costs, [24_030, 36_030, 36_030], "{recorded:?}\n{}", world.said());
 }
 
 // A reranker of the test's own, as vLLM serves one: it keeps every request on its rerank route and answers the
