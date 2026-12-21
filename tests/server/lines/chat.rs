@@ -1836,7 +1836,10 @@ fn the_page_saves_a_skill_as_the_persons_own_unless_built_in_is_said() {
 fn the_page_closes_an_answer_watch_only_on_the_awaited_answer() {
   let page = std::fs::read_to_string(tree().join("prompts/agents/chat/system.md")).unwrap();
 
-  assert!(page.contains("`bmo/answer_watch_close` only on the awaited answer, else leave it open"), "{page}");
+  assert!(
+    page.contains("`bmo/answer_watch_close` only on the awaited answer, else leave it open"),
+    "{page}"
+  );
 }
 
 // The chat's whole prompt stays within its set size, and the page within its share of it.
