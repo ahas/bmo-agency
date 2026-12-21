@@ -7,16 +7,19 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use agency_server::config::Config;
 use agency_server::control::supervisor_settings::saved;
 use agency_server::live_answer::{Failure, Patience, Told, answer};
+use agency_server::peers::Peers;
 use agency_server::places::Ground;
 use axum::body::{Body, Bytes};
-use axum::extract::State;
+use axum::extract::{Path as Route, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use axum::routing::post;
+use axum::routing::{get, post};
 use bmo_agency_client::{LiveAnswerAsk, LiveLine};
 use futures_util::{StreamExt, stream};
+use policy::prompt_layers::PROMPT_LAYERS;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
@@ -128,6 +131,11 @@ struct Talk {
 }
 
 async fn talk() -> Talk {
+  talk_beside(BTreeMap::new(), None).await
+}
+
+// A talk whose ground has these variables beside its own, and calls this brain where one is given.
+async fn talk_beside(mut more: BTreeMap<String, String>, brain: Option<Peers>) -> Talk {
   let gateway: Arc<Mutex<Gateway>> = Arc::default();
   let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
@@ -139,8 +147,13 @@ async fn talk() -> Talk {
 
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let more = BTreeMap::from([("BMO_LLM_GATEWAY_URL".to_owned(), base)]);
-  let ground = crate::support::grounds::seeded_with(scratch.db(), home.path(), &more).await;
+  more.insert("BMO_LLM_GATEWAY_URL".to_owned(), base);
+
+  let mut ground = crate::support::grounds::seeded_with(scratch.db(), home.path(), &more).await;
+
+  if let Some(peers) = brain {
+    ground.peers = peers;
+  }
 
   supervisor(scratch.db(), "supervisor-a", &[]).await;
   scratch
@@ -500,4 +513,79 @@ async fn a_talk_switched_off_or_with_a_model_and_no_account_answers_no_turn() {
   let refused = answer(talk.ground.clone(), "supervisor-b", asked, Patience::standing()).await;
 
   assert_eq!(refused.unwrap_err().status, StatusCode::CONFLICT);
+}
+
+const PERSONA: &str = "You are the tester's cheerful companion.";
+
+async fn served(app: axum::Router) -> String {
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  address
+}
+
+// A brain keeping the supervisor's persona.
+async fn brain() -> Peers {
+  let app = axum::Router::new()
+    .route(
+      "/brains",
+      get(|| async {
+        let brain =
+          json!({ "id": 5, "accountKey": "1", "agentKey": "supervisor-a", "name": "a", "createdAt": 1 });
+
+        axum::Json(json!({ "items": [brain], "more": false }))
+      }),
+    )
+    .route("/brains/5/persona", get(|| async { PERSONA }));
+  let address = served(app).await;
+  let config = Config::read(|name| (name == "AGENCY_BRAIN_URL").then(|| address.clone())).unwrap();
+
+  Peers::of(&config.peers)
+}
+
+// The system message of one turn asked on a talk.
+async fn system_of(talk: &Talk) -> String {
+  talk.switched(json!({ "liveModel": "talker" })).await;
+  talk.told(Reply::Stream(vec![words("Yes."), finished()]), AMPLE).await;
+
+  let asked = talk.gateway.lock().unwrap().asked.clone();
+
+  asked[0].1["messages"][0]["content"].as_str().unwrap().to_owned()
+}
+
+fn page() -> String {
+  std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/prompts/agents/live/system.md")).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_supervisor_s_persona_stands_before_the_talk_s_instructions() {
+  let talk = talk_beside(BTreeMap::new(), Some(brain().await)).await;
+  let system = system_of(&talk).await;
+
+  assert!(system.starts_with(&format!("{PERSONA}\n\n")), "{system}");
+  assert_eq!(system[PERSONA.len()..].trim(), page().trim());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chain_choosing_no_persona_leaves_the_talk_s_instructions_alone() {
+  let chain = axum::Router::new().route(
+    "/chain/kinds/{key}/resolve",
+    get(|Route(key): Route<String>| async move {
+      let value = match key == PROMPT_LAYERS.persona.kind.key {
+        true => json!([PROMPT_LAYERS.persona.none]),
+        false => Value::Null,
+      };
+
+      axum::Json(json!({ "kind": key, "value": value, "layers": [] }))
+    }),
+  );
+  let more = BTreeMap::from([
+    ("WEB_ADDRESS".to_owned(), served(chain).await),
+    ("WEB_TOKEN".to_owned(), "chain-token".to_owned()),
+  ]);
+  let talk = talk_beside(more, Some(brain().await)).await;
+
+  assert_eq!(system_of(&talk).await.trim(), page().trim());
 }

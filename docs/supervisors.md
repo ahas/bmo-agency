@@ -331,9 +331,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   `policy/supervisors.toml` names for one of them.
 - **With no `liveModel` the supervisor answers alone:** what was said is handed back whole for its own round,
   with no model asked and nothing recorded in the run ledger.
-- **Its system prompt** is the supervisor's base persona and then `prompts/agents/live/system.md`. The talk so far
-  follows, then what was just said, with the room's recent messages beside it only where `liveRecentOn` is on,
-  off by default.
+- **Its system prompt** is the supervisor's base persona, unless the delegation chain chooses none, and then
+  `prompts/agents/live/system.md`, which treats whoever speaks as the account's owner until known otherwise. The
+  talk so far follows, then what was just said, with the room's recent messages beside it only where
+  `liveRecentOn` is on, off by default.
 - **What needs records, a look-up, a tool or work is handed back** by the tool `hand_over`, for the caller to give
   the supervisor's own round; the model answers the rest itself.
 - **What was not said to the supervisor passes** by the tool `let_pass`: no answer is owed and the turn does not

@@ -32,6 +32,7 @@ use crate::places::Ground;
 use crate::run_ledger;
 use crate::run_log::lines::Line;
 use crate::run_log::{AgentKind, RunLog, Target};
+use crate::supervisors::Supervisor;
 
 /// What a live answer's work units open with.
 pub const KEY: &str = "live";
@@ -190,7 +191,7 @@ pub async fn answer(
     true => asked.recent.as_slice(),
     false => &[],
   };
-  let system = system_prompt(&ground, supervisor).await?;
+  let system = system_prompt(&ground, &held).await?;
   let request = speaker.request(&system, &asked.talk, recent, &asked.said);
   let (tell, told) = mpsc::channel(32);
   let turn = Turn {
@@ -262,17 +263,33 @@ impl Speaker {
   }
 }
 
-// The persona, then the live talk's instructions: the part of the request no turn changes.
-async fn system_prompt(ground: &Ground, supervisor: &str) -> Result<String, Refused> {
-  let persona = crate::lines::persona::base_persona(
-    ground.peers.brain.as_ref(),
-    supervisor,
-    ground.config.persona_values.as_deref(),
-    None,
-  )
-  .await;
+// The persona, where the delegation chain has not chosen none, then the live talk's instructions: the part of the
+// request no turn changes.
+async fn system_prompt(ground: &Ground, held: &Supervisor) -> Result<String, Refused> {
+  let service = crate::apps::service(ground);
+  let (persona, layers) = tokio::join!(
+    crate::lines::persona::base_persona(
+      ground.peers.brain.as_ref(),
+      &held.name,
+      ground.config.persona_values.as_deref(),
+      None,
+    ),
+    crate::prompt_layers::of(&ground.db, &service, held.owner_account, held.serves_platform),
+  );
+  // A turn carries none of the organisation's instructions, so an unread chain does not refuse it.
+  let persona_none = layers
+    .map_err(|why| eprintln!("{}: the live talk's persona choice was not read: {why}", held.name))
+    .is_ok_and(|layers| layers.persona_none);
   let page = read_required(&Trees::of(ground).agent_dir(AGENT).join("system.md"))
     .map_err(|why| Refused::new(StatusCode::INTERNAL_SERVER_ERROR, why.detail))?;
+
+  if persona_none {
+    return Ok(page);
+  }
+
+  if let Some(why) = &persona.unused {
+    eprintln!("{}: the live talk's persona: {why}", held.name);
+  }
 
   Ok(match persona.text {
     Some(persona) => format!("{}\n\n{page}", persona.trim()),
