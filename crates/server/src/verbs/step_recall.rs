@@ -80,9 +80,12 @@ fn add(subjects: &mut Vec<Subject>, kind: &str, key: &str) {
 
 // Keeps what the words name, each kind in place of what was kept of it.
 fn keep_named(subjects: &mut Vec<Subject>, words: &str) {
-  for (kind, pattern, group) in
-    [("item", &*ITEM, 1), ("repository", &*CHECKOUT, 1), ("room", &*CHAT_LINE, 1), ("person", &*CHAT_LINE, 2)]
-  {
+  for (kind, pattern, group) in [
+    ("item", &*ITEM, 1),
+    ("repository", &*CHECKOUT, 1),
+    ("room", &*CHAT_LINE, 1),
+    ("person", &*CHAT_LINE, 2),
+  ] {
     let keys: Vec<&str> = pattern
       .captures_iter(words)
       .filter_map(|found| found.get(group))
@@ -171,8 +174,9 @@ pub fn asked_at_prompt(place: &Path, payload: &Value, origin: Option<&str>) -> O
     add(&mut kept.subjects, "repository", origin);
   }
 
-  kept.record_at =
-    record_of(payload).and_then(|record| std::fs::metadata(record).ok()).map(|record| record.len());
+  kept.record_at = record_of(payload)
+    .and_then(|record| std::fs::metadata(record).ok())
+    .map(|record| record.len());
 
   let concepts = is_notice(prompt).then(|| NOTICE_CONCEPT.to_owned());
 

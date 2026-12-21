@@ -174,7 +174,10 @@ fn words_queued_since_the_last_read_are_the_next_call_s_situation_once() {
 
   assert_eq!(ask["words"], line);
   assert_eq!(ask["concepts"], json!([]));
-  assert_eq!(ask["subjects"], json!([{ "type": "room", "key": "-100" }, { "type": "person", "key": "7" }]));
+  assert_eq!(
+    ask["subjects"],
+    json!([{ "type": "room", "key": "-100" }, { "type": "person", "key": "7" }])
+  );
 
   let by_tool = asked_after_call(place.path(), &ran).unwrap();
 
@@ -184,7 +187,10 @@ fn words_queued_since_the_last_read_are_the_next_call_s_situation_once() {
 
   let ask = asked_after_call(place.path(), &ran).unwrap();
 
-  assert_eq!(ask["subjects"], json!([{ "type": "room", "key": "-300" }, { "type": "person", "key": "8" }]));
+  assert_eq!(
+    ask["subjects"],
+    json!([{ "type": "room", "key": "-300" }, { "type": "person", "key": "8" }])
+  );
 }
 
 #[test]
