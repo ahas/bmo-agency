@@ -820,6 +820,11 @@ impl Route for RoleAgentCreate {
 
     filed(call.ground(), acting, &mut agent).await?;
 
+    // A person's own role takes agents of its owner alone; to anyone else it is no role.
+    if held.owner_account.is_some() && held.owner_account != agent.owner_account {
+      return Err(unprocessable(agent_roles::unknown(&agent.role)).with_code("unknown-role"));
+    }
+
     if given.is_none() {
       agent.name = role_agents::next_name(db, &agent.role, agent.owner_account).await?;
     }

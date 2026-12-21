@@ -92,6 +92,7 @@ mod control {
   mod own_llm;
   mod own_node_login;
   mod own_rest_hours;
+  mod own_roles;
   mod owned_accounts;
   mod owner_removal;
   mod path_params;

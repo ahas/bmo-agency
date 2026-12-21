@@ -217,6 +217,27 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
       .await;
   }
 
+  // Each person's own role, and what each lays over another's.
+  for (role, owner) in [("seven-role-u7", Some(7i64)), ("eight-role-u8", Some(8)), ("shared-role", None)] {
+    scratch
+      .run(
+        r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at",
+             "updated_at", "line", "provider_order", "fold_ratio", "owner_account")
+           VALUES ($1, $1, '[]', 0, 0, 1, 1, 'worker', '[]', 0.5, $2)"#,
+        vec![role.into(), owner.into()],
+      )
+      .await;
+  }
+
+  for account in [7i64, 8] {
+    scratch
+      .run(
+        r#"INSERT INTO "role_layers" ("role", "account", "off", "updated_at") VALUES ('shared-role', $1, 1, 1)"#,
+        vec![account.into()],
+      )
+      .await;
+  }
+
   for (run, account, unit, state) in [
     ("job-71", 7i64, None, "open"),
     ("job-72", 7, None, "captured"),
@@ -338,6 +359,8 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("person_nodes", r#""owner_account" = '7'"#),
     ("node_workplaces", r#""node" IN ('account-7', 'u7pc')"#),
     ("settings", r#""key" IN ('rest_until:seven', 'model_rest:seven:opus')"#),
+    ("roles", r#""owner_account" = 7"#),
+    ("role_layers", r#""account" = 7"#),
   ] {
     assert_eq!(
       rows_of(&scratch, &format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#)).await,
@@ -384,6 +407,8 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
     ("person_nodes", r#""owner_account" = '8'"#, 1),
     ("node_workplaces", r#""node" IN ('account-8', 'u8pc')"#, 2),
     ("settings", r#""key" IN ('model_rest:seventh:opus', 'rest_until:eight')"#, 2),
+    ("roles", r#""name" IN ('eight-role-u8', 'shared-role')"#, 2),
+    ("role_layers", r#""account" = 8"#, 1),
   ] {
     assert_eq!(
       rows_of(&scratch, &format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {column}"#)).await,

@@ -7,6 +7,7 @@
 pub mod composition;
 pub mod declared;
 pub mod own_agents;
+pub mod own_roles;
 pub mod repositories;
 pub mod resources;
 

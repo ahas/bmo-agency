@@ -25,7 +25,9 @@ use crate::places::Ground;
 use crate::role_agents::{self, RoleAgent};
 
 // The account the path names, refused where a caller naming a person names another.
-fn account_of(call: &Call) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
+pub(super) fn account_of(
+  call: &Call,
+) -> impl std::future::Future<Output = Result<i64, Refused>> + Send + 'static {
   let account = call
     .param("ownerAccount")
     .map(str::trim)
@@ -120,10 +122,14 @@ async fn roles_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused>
     out.push(json!({
       "role": role.role.name,
       "label": role.role.label,
-      "description": role.role.description,
+      "description": role
+        .role
+        .layer(Some(person))
+        .and_then(|layer| layer.description.as_ref())
+        .or(role.role.description.as_ref()),
       "line": role.role.line,
-      "off": role.off,
-      "offFrom": role.off_from,
+      "off": role.is_off(),
+      "offFrom": role.turned_off_by(person),
       "most": ORGANISATION.own_agents.most_agents,
       "agents": agents,
     }));
@@ -279,7 +285,7 @@ impl Route for OwnAgentCreate {
       .await?
       .required("own-agents-withheld", "add agents of their own")?;
 
-    if role.off {
+    if role.is_off() {
       return Err(
         Refused::new(StatusCode::FORBIDDEN, format!("The role {} is off for the person", role.role.name))
           .with_code("role-off"),

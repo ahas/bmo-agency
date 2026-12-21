@@ -515,6 +515,19 @@ impl Removal {
       removed.add("role-agents", 1);
     }
 
+    // Its own roles, whose agents have gone with the account's, and what it laid over the platform's.
+    for role in names(
+      &db,
+      r#"SELECT "name" FROM "roles" WHERE "owner_account" = $1 ORDER BY "name""#,
+      vec![account.into()],
+    )
+    .await?
+    {
+      super::agent_roles::removed(&db, &role).await?;
+    }
+
+    run(&db, r#"DELETE FROM "role_layers" WHERE "account" = $1"#, vec![account.into()]).await?;
+
     for (kind, table) in [("attachments", "agent_attachments"), ("mcp-servers", "mcp_servers")] {
       let gone = run(
         &db,

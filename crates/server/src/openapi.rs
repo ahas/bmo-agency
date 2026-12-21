@@ -3601,6 +3601,84 @@ pub const OPERATIONS: &[Operation] = &[
   },
   Operation {
     method: "GET",
+    path: "/own-roles/{ownerAccount}",
+    id: "ownRoles",
+    tag: "own-roles",
+    summary: "The platform's roles as a person reads them, their own roles, and what they may change.",
+    params: &[OWNER_ACCOUNT_IN_PATH_PERSON],
+    body: None,
+    answers: &[(200, None, false)],
+    codes: &["bad-request", "forbidden", "access-unchecked"],
+  },
+  Operation {
+    method: "POST",
+    path: "/own-roles/{ownerAccount}",
+    id: "createOwnRole",
+    tag: "own-roles",
+    summary: "Add a role of the person's own, with one agent of it.",
+    params: &[OWNER_ACCOUNT_IN_PATH_PERSON],
+    body: None,
+    answers: &[(201, None, false)],
+    codes: &[
+      "bad-request",
+      "forbidden",
+      "own-roles-withheld",
+      "too-many-roles",
+      "agent-added-meanwhile",
+      "access-unchecked",
+    ],
+  },
+  Operation {
+    method: "PATCH",
+    path: "/own-roles/{ownerAccount}/{roleName}",
+    id: "changeOwnRole",
+    tag: "own-roles",
+    summary: "Change a role of the person's own, or what they lay over one of the platform's.",
+    params: &[
+      OWNER_ACCOUNT_IN_PATH_PERSON,
+      Param {
+        name: "roleName",
+        place: "path",
+        required: true,
+        kind: "string",
+        description: "the role",
+      },
+    ],
+    body: None,
+    answers: &[(200, None, false)],
+    codes: &[
+      "bad-request",
+      "forbidden",
+      "not-found",
+      "own-roles-withheld",
+      "declaration-locked",
+      "declared-fixed",
+      "role-needed",
+      "access-unchecked",
+    ],
+  },
+  Operation {
+    method: "DELETE",
+    path: "/own-roles/{ownerAccount}/{roleName}",
+    id: "removeOwnRole",
+    tag: "own-roles",
+    summary: "Remove a role of the person's own, or put a role of the platform's back as it stands there.",
+    params: &[
+      OWNER_ACCOUNT_IN_PATH_PERSON,
+      Param {
+        name: "roleName",
+        place: "path",
+        required: true,
+        kind: "string",
+        description: "the role",
+      },
+    ],
+    body: None,
+    answers: &[(204, None, false)],
+    codes: &["bad-request", "forbidden", "not-found", "conflict", "access-unchecked"],
+  },
+  Operation {
+    method: "GET",
     path: "/own-instructions/{ownerAccount}",
     id: "ownInstructions",
     tag: "own-agents",
@@ -5184,6 +5262,7 @@ fn status_of(code: &str) -> u16 {
     | "removal-withheld"
     | "declared-fixed"
     | "declaration-locked"
+    | "own-roles-withheld"
     | "role-off" => 403,
     "conflict"
     | "confirmation-mismatch"
@@ -5191,6 +5270,8 @@ fn status_of(code: &str) -> u16 {
     | "provider-name-taken"
     | "name-taken"
     | "label-taken"
+    | "too-many-roles"
+    | "role-needed"
     | "not-peak-resting"
     | "node-taken"
     | "seeded"

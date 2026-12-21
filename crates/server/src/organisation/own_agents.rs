@@ -102,20 +102,37 @@ pub struct RoleSupply {
   pub role: AgentRole,
   pub off: bool,
   pub off_from: Option<String>,
+  /// Whether the person switched the role off themselves, which withdraws no seat the declarations supply.
+  pub own_off: bool,
   pub supplied: Vec<Supplied>,
   /// The declaration whose settings an agent the person adds of the role carries: the first that stands for them,
   /// else the platform's.
   pub template: Option<RoleAgent>,
 }
 
-/// Every role as it stands for the person, with the seats supplied of it, as the declarations standing for them give.
+impl RoleSupply {
+  /// Whether the role stands off for the person, by their organisation or by themselves.
+  pub fn is_off(&self) -> bool {
+    self.off || self.own_off
+  }
+
+  /// The link that turned it off, the person's own where no declaration did.
+  pub fn turned_off_by(&self, person: i64) -> Option<String> {
+    self.off_from.clone().or_else(|| self.own_off.then(|| format!("person:{person}")))
+  }
+}
+
+/// The platform's roles and the person's own, each as it stands for them, with the seats supplied of it, as the
+/// declarations standing for them give.
 pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Refused> {
   let declarations = role_agents::declarations(&ground.db).await?;
   let path = super::declared::path_of(ground, person).await?;
   let standing = super::declared::standing(&declarations, &path);
   let mut out = Vec::new();
 
-  for role in agent_roles::every(&ground.db).await? {
+  let roles = agent_roles::every(&ground.db).await?;
+
+  for role in roles.into_iter().filter(|role| role.owner_account.is_none_or(|owner| owner == person)) {
     let said = standing.get(&role.name);
     let off = said.is_some_and(super::declared::Declared::off);
     // Only a declaration that locks its role supplies a seat: an unlocked declaration is the role's initial setting,
@@ -146,6 +163,7 @@ pub async fn supply(ground: &Ground, person: i64) -> Result<Vec<RoleSupply>, Ref
     out.push(RoleSupply {
       off,
       off_from: said.filter(|_| off).map(|said| said.from.clone()),
+      own_off: role.layer(Some(person)).is_some_and(|layer| layer.off),
       supplied,
       template,
       role,

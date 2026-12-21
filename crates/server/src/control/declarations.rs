@@ -350,7 +350,10 @@ pub async fn declare_service(
 
   let role = body.get("role").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
 
-  if agent_roles::named(&ground.db, &role).await?.is_none() {
+  if agent_roles::named(&ground.db, &role)
+    .await?
+    .is_none_or(|role| role.owner_account.is_some())
+  {
     return Err(
       Refused::new(StatusCode::UNPROCESSABLE_ENTITY, agent_roles::unknown(&role)).with_code("unknown-role"),
     );
@@ -539,7 +542,10 @@ impl Route for DeclarationCreate {
 
     let role = body.get("role").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
 
-    if agent_roles::named(&ground.db, &role).await?.is_none() {
+    if agent_roles::named(&ground.db, &role)
+      .await?
+      .is_none_or(|role| role.owner_account.is_some())
+    {
       return Err(
         Refused::new(StatusCode::UNPROCESSABLE_ENTITY, agent_roles::unknown(&role))
           .with_code("unknown-role"),

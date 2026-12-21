@@ -91,7 +91,7 @@ pub async fn compose(ground: &Ground, user: i64) -> Result<Vec<RoleAgent>, Refus
   let mut made = Vec::new();
 
   for role in &supply {
-    if role.off
+    if role.is_off()
       || held.iter().any(|agent| {
         agent.role == role.role.name
           && agent.owner_account == Some(user)

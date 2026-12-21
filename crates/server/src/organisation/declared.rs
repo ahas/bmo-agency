@@ -115,9 +115,12 @@ pub async fn path_of(ground: &Ground, person: i64) -> Result<Vec<i64>, Refused> 
   })
 }
 
-/// Whether the role stands off for the person; refused where what stands for them cannot be read.
+/// Whether the role stands off for the person, by their organisation or by themselves; refused where what stands for them cannot be read.
 pub async fn role_off(ground: &Ground, person: i64, role: &str) -> Result<bool, Refused> {
-  Ok(standing_for(ground, person).await?.get(role).is_some_and(Declared::off))
+  Ok(
+    standing_for(ground, person).await?.get(role).is_some_and(Declared::off)
+      || super::own_roles::switched_off(&ground.db, person, role).await?,
+  )
 }
 
 /// The refusal of a change to an agent given of a declaration that holds fixed a group the change touches, made by

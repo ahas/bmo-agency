@@ -62,7 +62,7 @@ async fn add(port: u16, body: Value) -> (u16, Value) {
   (status, answer.json::<Value>().await.unwrap_or(Value::Null))
 }
 
-fn template() -> RoleAgent {
+pub(super) fn template() -> RoleAgent {
   RoleAgent {
     account: None,
     name: "making-01".to_owned(),

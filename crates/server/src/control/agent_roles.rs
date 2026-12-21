@@ -172,24 +172,24 @@ pub async fn view(
 /// What a body asks of a role's fields: each one it names, judged. A field left out is `None`; a prompt or a
 /// description given as null is `Some(None)`.
 #[derive(Default)]
-struct Fields {
-  label: Option<String>,
-  bundles: Option<Vec<String>>,
+pub(super) struct Fields {
+  pub(super) label: Option<String>,
+  pub(super) bundles: Option<Vec<String>>,
   /// The skills named, `Some(None)` where the body clears them.
-  skills: Option<Option<Vec<String>>>,
-  line: Option<String>,
-  prompt: Option<Option<String>>,
-  description: Option<Option<String>>,
-  sessions: Option<Sessions>,
-  fold_ratio: Option<f64>,
+  pub(super) skills: Option<Option<Vec<String>>>,
+  pub(super) line: Option<String>,
+  pub(super) prompt: Option<Option<String>>,
+  pub(super) description: Option<Option<String>>,
+  pub(super) sessions: Option<Sessions>,
+  pub(super) fold_ratio: Option<f64>,
   /// The provider prompts named, each by its provider, `None` where the body clears that provider's.
-  provider_prompts: BTreeMap<String, Option<String>>,
+  pub(super) provider_prompts: BTreeMap<String, Option<String>>,
   /// Whether the role's own prompt follows the release, where the body says.
-  prompt_follows_release: Option<bool>,
+  pub(super) prompt_follows_release: Option<bool>,
   /// The providers whose prompt of the role is put back to the release's.
-  provider_prompts_follow_release: Vec<String>,
+  pub(super) provider_prompts_follow_release: Vec<String>,
   /// Whether its agents follow the supervisor that asks a run of them.
-  follows_asker: Option<bool>,
+  pub(super) follows_asker: Option<bool>,
 }
 
 // What a role's row does not hold: a body naming one is told where it stands.
@@ -314,7 +314,7 @@ fn optional_text(value: &Value, refusal: &str) -> Result<Option<String>, Refused
 
 impl Fields {
   // The fields a body names, judged; `carried` names every skill a plugin of the release carries.
-  fn of(body: &Value, carried: &BTreeSet<String>) -> Result<Self, Refused> {
+  pub(super) fn of(body: &Value, carried: &BTreeSet<String>) -> Result<Self, Refused> {
     let words = &CONTROL_WORDS.agent_roles;
     let mut fields = Self::default();
 
@@ -469,12 +469,12 @@ impl Fields {
 }
 
 // A list of names as its column keeps it: a JSON list, or none.
-fn listed(names: Option<&[String]>) -> Result<Option<String>, Refused> {
+pub(super) fn listed(names: Option<&[String]>) -> Result<Option<String>, Refused> {
   names.map(|names| serde_json::to_string(names).map_err(Refused::failed)).transpose()
 }
 
 /// How many runs of a role go or wait now.
-async fn holding<C: ConnectionTrait>(db: &C, role: &str) -> Result<i64, Refused> {
+pub(super) async fn holding<C: ConnectionTrait>(db: &C, role: &str) -> Result<i64, Refused> {
   Ok(
     one(
       db,
@@ -489,7 +489,104 @@ async fn holding<C: ConnectionTrait>(db: &C, role: &str) -> Result<i64, Refused>
   )
 }
 
-/// `GET /roles`: every role the store holds, every bundle a role may give and every line a role may name.
+// The role of this name where it is no person's: a person's own role is changed at their own routes alone.
+async fn platform_role<C: ConnectionTrait>(db: &C, name: &str) -> Result<AgentRole, Refused> {
+  agent_roles::named(db, name)
+    .await?
+    .filter(|role| role.owner_account.is_none())
+    .ok_or_else(|| unknown(name))
+}
+
+// Whether a read by name answers the role to this caller: a person's own role is read by its owner and by the
+// deployment's own call, which names nobody.
+fn reads(role: &AgentRole, acting: Acting) -> bool {
+  role
+    .owner_account
+    .is_none_or(|owner| acting == Acting::Service || acting.person() == Some(owner))
+}
+
+/// A role being added: what its row is written with.
+pub(super) struct Added<'a> {
+  pub name: &'a str,
+  pub label: String,
+  pub bundles: &'a [String],
+  pub skills: Option<&'a [String]>,
+  pub line: String,
+  pub prompt: Option<String>,
+  pub description: Option<String>,
+  pub sessions: Sessions,
+  pub fold_ratio: f64,
+  pub follows_asker: bool,
+  pub declared_by: Option<String>,
+  pub follows_release: bool,
+  pub owner_account: Option<i64>,
+}
+
+impl Added<'_> {
+  /// Writes the row at the end of the listing; false where a role of its name stands already, nothing written.
+  pub(super) async fn write<C: ConnectionTrait>(self, db: &C) -> Result<bool, Refused> {
+    let written = run(
+      db,
+      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
+           "updated_at", "sessions", "description", "line", "provider_order", "fold_ratio", "skills",
+           "follows_asker", "declared_by", "follows_release", "owner_account")
+         VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX("position"), -1) + 1 FROM "roles"), $6, $6, $7, $8, $9, $10,
+           $11, $12, $13, $14, $15, $16)
+         ON CONFLICT ("name") DO NOTHING"#,
+      vec![
+        self.name.into(),
+        self.label.into(),
+        serde_json::to_string(self.bundles).map_err(Refused::failed)?.into(),
+        0_i64.into(),
+        self.prompt.into(),
+        now_ms().into(),
+        self.sessions.word().into(),
+        self.description.into(),
+        self.line.into(),
+        "[]".into(),
+        self.fold_ratio.into(),
+        listed(self.skills)?.into(),
+        i64::from(self.follows_asker).into(),
+        self.declared_by.into(),
+        i64::from(self.follows_release).into(),
+        self.owner_account.into(),
+      ],
+    )
+    .await?;
+
+    Ok(written > 0)
+  }
+}
+
+/// A role's row removed with its agents and provider prompts; what accounts laid over it goes with the row.
+pub(super) async fn removed<C: ConnectionTrait>(db: &C, name: &str) -> Result<(), Refused> {
+  for statement in [
+    r#"DELETE FROM "role_agents" WHERE "role" = $1"#,
+    r#"DELETE FROM "role_provider_prompts" WHERE "role" = $1"#,
+    r#"DELETE FROM "roles" WHERE "name" = $1"#,
+  ] {
+    run(db, statement, vec![name.into()]).await?;
+  }
+
+  Ok(())
+}
+
+/// The refusal of a role's label left out.
+pub(super) fn label_required() -> Refused {
+  unprocessable(label_refusal())
+}
+
+/// The refusal of a role's bundles left out.
+pub(super) fn bundles_required() -> Refused {
+  unprocessable(bundles_refusal())
+}
+
+/// The refusal of a role's line left out.
+pub(super) fn line_required() -> Refused {
+  unprocessable(line_refusal())
+}
+
+/// `GET /roles`: every role of no person the store holds, every bundle a role may give and every line a role may name.
 pub struct RoleList;
 
 impl Route for RoleList {
@@ -502,7 +599,9 @@ impl Route for RoleList {
     let mut roles = vec![];
     let released = released_prompts(&Trees::of(call.ground()).code);
 
-    for role in agent_roles::every(call.store()).await? {
+    let held = agent_roles::every(call.store()).await?;
+
+    for role in held.into_iter().filter(|role| role.owner_account.is_none()) {
       let mut shown = view(call.ground(), &role, &released).await?;
 
       if !call.bearer().is_service() {
@@ -536,7 +635,10 @@ impl Route for RoleRead {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let acting = Acting::of(&call).await?;
     let name = call.param("roleName").unwrap_or_default().to_owned();
-    let role = agent_roles::named(call.store(), &name).await?.ok_or_else(|| unknown(&name))?;
+    let role = agent_roles::named(call.store(), &name)
+      .await?
+      .filter(|role| reads(role, acting))
+      .ok_or_else(|| unknown(&name))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
     let mut shown = view(call.ground(), &role, &released).await?;
 
@@ -636,6 +738,12 @@ impl Route for RoleCreate {
       return Err(unprocessable(fill_marks(&words.name, &[("most", &ROLES.name_most.to_string())])));
     }
 
+    if PERSONS_NAME.is_match(&name) {
+      return Err(unprocessable(format!(
+        "name: {name} ends as a person's own role does, -u and digits; name it another way."
+      )));
+    }
+
     if agent_roles::holds(call.store(), &name).await? {
       return Err(unprocessable(fill_marks(&words.taken, &[("name", &name)])));
     }
@@ -648,33 +756,22 @@ impl Route for RoleCreate {
     let label = fields.label.clone().ok_or_else(|| unprocessable(label_refusal()))?;
     let bundles = fields.bundles.clone().ok_or_else(|| unprocessable(bundles_refusal()))?;
     let line = fields.line.clone().ok_or_else(|| unprocessable(line_refusal()))?;
-    let now = now_ms();
-
-    run(
-      call.store(),
-      r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "prompt", "position", "created_at",
-           "updated_at", "sessions", "description", "line", "provider_order", "fold_ratio", "skills",
-           "follows_asker", "declared_by", "follows_release")
-         VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX("position"), -1) + 1 FROM "roles"), $6, $6, $7, $8, $9, $10,
-           $11, $12, $13, $14, $15)"#,
-      vec![
-        name.clone().into(),
-        label.into(),
-        serde_json::to_string(&bundles).map_err(Refused::failed)?.into(),
-        0_i64.into(),
-        prompt.into(),
-        now.into(),
-        fields.sessions.unwrap_or_default().word().into(),
-        fields.description.flatten().into(),
-        line.into(),
-        "[]".into(),
-        fields.fold_ratio.unwrap_or_else(order::general_fold_ratio).into(),
-        listed(fields.skills.flatten().as_deref())?.into(),
-        i64::from(fields.follows_asker.unwrap_or(false)).into(),
-        declared_by.into(),
-        i64::from(follows).into(),
-      ],
-    )
+    Added {
+      name: &name,
+      label,
+      bundles: &bundles,
+      skills: fields.skills.clone().flatten().as_deref(),
+      line,
+      prompt,
+      description: fields.description.clone().flatten(),
+      sessions: fields.sessions.unwrap_or_default(),
+      fold_ratio: fields.fold_ratio.unwrap_or_else(order::general_fold_ratio),
+      follows_asker: fields.follows_asker.unwrap_or(false),
+      declared_by,
+      follows_release: follows,
+      owner_account: None,
+    }
+    .write(call.store())
     .await?;
     write_provider_prompts(call.store(), &name, &fields.provider_prompts, &BTreeMap::new()).await?;
     follow_release(call.store(), &name, &fields.provider_prompts_follow_release, &released).await?;
@@ -698,9 +795,7 @@ impl Route for RoleChange {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let body = call.body().await?;
-    let Some(held) = agent_roles::named(call.store(), &name).await? else {
-      return Err(unknown(&name));
-    };
+    let held = platform_role(call.store(), &name).await?;
     let fields = Fields::of(&body, &agent_plugin::carried(&Trees::of(call.ground())))?;
     let released = released_prompts(&Trees::of(call.ground()).code);
     let (prompt, follows) = prompt_after(
@@ -791,8 +886,12 @@ impl Route for RoleMove {
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let name = call.param("roleName").unwrap_or_default().to_owned();
     let body = call.body().await?;
-    let mut names: Vec<String> =
-      agent_roles::every(call.store()).await?.into_iter().map(|role| role.name).collect();
+    let mut names: Vec<String> = agent_roles::every(call.store())
+      .await?
+      .into_iter()
+      .filter(|role| role.owner_account.is_none())
+      .map(|role| role.name)
+      .collect();
     let Some(from) = names.iter().position(|held| *held == name) else {
       return Err(unknown(&name));
     };
@@ -842,9 +941,7 @@ impl Route for RoleDelete {
     let words = &CONTROL_WORDS.agent_roles;
     let name = call.param("roleName").unwrap_or_default().to_owned();
 
-    if !agent_roles::holds(call.store(), &name).await? {
-      return Err(unknown(&name));
-    }
+    platform_role(call.store(), &name).await?;
 
     if ROLES.default_role(&name) {
       return Err(Refused::new(StatusCode::CONFLICT, fill_marks(&words.default_role, &[("name", &name)])));
@@ -854,19 +951,7 @@ impl Route for RoleDelete {
       return Err(Refused::new(StatusCode::CONFLICT, fill_marks(&words.held, &[("name", &name)])));
     }
 
-    run(
-      call.store(),
-      r#"DELETE FROM "role_agents" WHERE "role" = $1"#,
-      vec![name.clone().into()],
-    )
-    .await?;
-    run(
-      call.store(),
-      r#"DELETE FROM "role_provider_prompts" WHERE "role" = $1"#,
-      vec![name.clone().into()],
-    )
-    .await?;
-    run(call.store(), r#"DELETE FROM "roles" WHERE "name" = $1"#, vec![name.into()]).await?;
+    removed(call.store(), &name).await?;
 
     Ok(StatusCode::NO_CONTENT.into_response())
   }
@@ -886,6 +971,8 @@ fn declarer(body: &Value) -> Result<Option<Option<String>>, Refused> {
     )),
   }
 }
+
+static PERSONS_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-u[0-9]+$").expect("a fixed pattern"));
 
 static UNIT_NAME: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"^[a-z0-9-]{1,40}$").expect("a fixed pattern"));
@@ -922,13 +1009,7 @@ impl Route for DeclaredRolesDelete {
     }
 
     for name in &declared {
-      for table in [
-        r#"DELETE FROM "role_agents" WHERE "role" = $1"#,
-        r#"DELETE FROM "role_provider_prompts" WHERE "role" = $1"#,
-        r#"DELETE FROM "roles" WHERE "name" = $1"#,
-      ] {
-        run(call.store(), table, vec![name.clone().into()]).await?;
-      }
+      removed(call.store(), name).await?;
     }
 
     Ok(answer(StatusCode::OK, json!({ "removed": declared })))
@@ -951,7 +1032,9 @@ impl Route for RoleSessions {
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("roleName").unwrap_or_default().to_owned();
 
-    if !agent_roles::holds(call.store(), &name).await? {
+    let acting = Acting::of(&call).await?;
+
+    if !agent_roles::named(call.store(), &name).await?.is_some_and(|role| reads(&role, acting)) {
       return Err(unknown(&name));
     }
 
