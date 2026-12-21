@@ -337,6 +337,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   `liveRecentOn` is on, off by default.
 - **What needs records, a look-up, a tool or work is handed back** by the tool `hand_over`, for the caller to give
   the supervisor's own round; the model answers the rest itself.
+- **The supervisor hears the whole talk too,** and what it says in the room reaches the model among the talk's lines; the
+  prompt tells the model not to hand over again what the supervisor took up, and to carry on from its corrections.
 - **What was not said to the supervisor passes** by the tool `let_pass`: no answer is owed and the turn does not
   fail.
 - **A speaker's claim of their voice is told** by the tool `claim_voice`, with their name where they are not the
