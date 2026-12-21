@@ -263,7 +263,11 @@ pub async fn gateway_command(
     json!({ "options": [{ "model": placed.clone(), "label": held.label }] }),
   );
 
-  let settings = write_place_settings(&place.path, picked, &status_root(ground), on.holds)?;
+  let holds = Holds {
+    max_subagents: crate::notice_settings::max_subagents(&ground.db).await,
+    ..on.holds
+  };
+  let settings = write_place_settings(&place.path, picked, &status_root(ground), holds)?;
   let answer_tokens = answer_tokens.unwrap_or(held.answer_tokens);
 
   // A window read from a card leaves the answer ceiling unchecked until now: one that leaves no room in it is

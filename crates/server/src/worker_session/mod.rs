@@ -31,6 +31,7 @@ use crate::lines::place::{Holds, Place, read_settings, write_place_settings};
 use crate::lines::standing::{status_root, worker_prefix_digest};
 use crate::lines::worker::{LINE, WorkerRun, configured_pinned, worker_run};
 use crate::lines::{Trees, fault};
+use crate::notice_settings;
 use crate::places::{AgentRow, Ground};
 use crate::{Refusal, now_ms};
 
@@ -204,7 +205,10 @@ pub async fn compose_at(
     &place.path,
     read_settings(&line.settings),
     &status_root(ground),
-    Holds::of_line(LINE),
+    Holds {
+      max_subagents: notice_settings::max_subagents(&ground.db).await,
+      ..Holds::of_line(LINE)
+    },
   )?;
   let session = match resume {
     Some(id) => Session::Resume(id.to_owned()),

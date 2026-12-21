@@ -1804,7 +1804,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, and the queue notices' spans and sizes. */
+        /** Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap. */
         get: operations["getSettings"];
         put?: never;
         post?: never;
@@ -7484,6 +7484,12 @@ export interface components {
              * @default null
              */
             deployStaleMinutes: number | null;
+            /**
+             * Format: uint64
+             * @description How many subagents a session may run at once.
+             * @default null
+             */
+            maxSubagents: number | null;
         };
         /** @description The body that changes agency's own switches. */
         SettingsAsk: {
@@ -7507,6 +7513,8 @@ export interface components {
             startingSeconds?: unknown;
             /** @description How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default. */
             deployStaleMinutes?: unknown;
+            /** @description How many subagents a session may run at once: a positive whole number, or null for the policy's. */
+            maxSubagents?: unknown;
         };
         /** @description WorkerDefinition: */
         WorkerDefinition: {

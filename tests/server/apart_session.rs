@@ -1587,7 +1587,7 @@ async fn a_job_in_a_pane_of_its_own_is_given_a_place_whose_stop_hook_holds_a_too
     fresh: false,
     asked: Resume::Auto,
   };
-  let (place, args) = hooks_place(&ground, &run("worker")).unwrap().expect("a place for the hooks");
+  let (place, args) = hooks_place(&ground, &run("worker"), 2).unwrap().expect("a place for the hooks");
   let settings = after(&args, "--settings").unwrap();
 
   assert!(agency_server::apart_places::is_apart_place(&ground.roots.data, &place), "{place}");
@@ -1596,11 +1596,15 @@ async fn a_job_in_a_pane_of_its_own_is_given_a_place_whose_stop_hook_holds_a_too
     "1",
     "the line's own settings stand under the hooks"
   );
+  assert_eq!(
+    serde_json::from_str::<Value>(&std::fs::read_to_string(settings).unwrap()).unwrap()["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"],
+    "2"
+  );
 
   let held = block_of(&stop_hook_answers(settings, CALL_AS_TEXT).await);
 
   assert_eq!(held["decision"], "block", "{held}");
-  assert!(hooks_place(&ground, &run("search")).unwrap().is_none());
+  assert!(hooks_place(&ground, &run("search"), 2).unwrap().is_none());
 }
 
 // A send of the same session ending as a run comes up may take the run's place down, its settings with it, as the
@@ -1625,8 +1629,9 @@ async fn a_run_s_place_taken_down_under_it_is_made_ready_again_where_its_command
     env: BTreeMap::new(),
   };
   let session = "a9ec75eb-373b-40b5-950a-ba958258d3aa";
-  let (place, args) =
-    place_ready(&ground, "worker", "worker", session, &command).unwrap().expect("a place");
+  let (place, args) = place_ready(&ground, "worker", "worker", session, &command, 3)
+    .unwrap()
+    .expect("a place");
   let settings = after(&args, "--settings").unwrap().to_owned();
 
   assert!(std::path::Path::new(&settings).exists());
@@ -1636,8 +1641,9 @@ async fn a_run_s_place_taken_down_under_it_is_made_ready_again_where_its_command
 
   assert!(!std::path::Path::new(&settings).exists(), "the place went with its settings");
 
-  let (again, again_args) =
-    place_ready(&ground, "worker", "worker", session, &command).unwrap().expect("a place");
+  let (again, again_args) = place_ready(&ground, "worker", "worker", session, &command, 3)
+    .unwrap()
+    .expect("a place");
 
   assert_eq!(again, place, "the run's place is the same");
   assert_eq!(

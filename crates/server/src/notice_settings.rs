@@ -1,9 +1,10 @@
-//! The queue notices' spans and sizes the owner may change at any time (docs/api.md, 「settings」): each a settings
-//! row of agency's own, read from the store at each use, its default the policy's where no row says one. A row
+//! The queue notices' spans and sizes and the subagent cap the owner may change at any time (docs/api.md,
+//! 「settings」): each a settings row of agency's own, read from the store at each use, its default the policy's where no row says one. A row
 //! that does not read as a whole number at least the setting's least is no word, and the default stands.
 
 use policy::job_notices::JOB_NOTICES;
 use policy::job_review::JOB_REVIEW;
+use policy::providers::claude_code::CLAUDE_CODE;
 use sea_orm::ConnectionTrait;
 
 use crate::queue::settings;
@@ -98,8 +99,34 @@ pub const DEPLOY_STALE_MINUTES: NoticeSetting = NoticeSetting {
   least: ONE,
 };
 
+/// The environment variable a program reads how many subagents it may run at once from.
+pub const CONCURRENT_SUBAGENTS_VARIABLE: &str = "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS";
+
+/// How many subagents a session may run at once, its default the policy's job variable.
+pub const MAX_SUBAGENTS: NoticeSetting = NoticeSetting {
+  field: "maxSubagents",
+  row: "max_subagents",
+  default: || Some(default_max_subagents()),
+  least: ONE,
+};
+
+/// The subagent cap the policy names.
+pub fn default_max_subagents() -> u64 {
+  CLAUDE_CODE
+    .launch
+    .job_variables
+    .get(CONCURRENT_SUBAGENTS_VARIABLE)
+    .and_then(|value| value.parse().ok())
+    .expect("the policy names the subagent cap as a whole number")
+}
+
+/// The subagent cap in force.
+pub async fn max_subagents(db: &impl ConnectionTrait) -> u64 {
+  MAX_SUBAGENTS.in_force(db).await.unwrap_or_else(default_max_subagents)
+}
+
 /// Every setting, in the order the settings route answers them.
-pub const ALL: [NoticeSetting; 9] = [
+pub const ALL: [NoticeSetting; 10] = [
   NOTICE_RETELL_SECONDS,
   NOTICE_OWE_GRACE_SECONDS,
   WAIT_RETELL_SECONDS,
@@ -109,6 +136,7 @@ pub const ALL: [NoticeSetting; 9] = [
   REVIEW_PARK_SECONDS,
   STARTING_SECONDS,
   DEPLOY_STALE_MINUTES,
+  MAX_SUBAGENTS,
 ];
 
 impl NoticeSetting {

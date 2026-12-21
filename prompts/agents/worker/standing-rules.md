@@ -24,8 +24,8 @@ checkout's own CLAUDE.md or AGENTS.md.
 - **A subagent only searches and reads.** Every edit, write and commit is yours, made in your own session; no
   part of a change is handed to a subagent.
 - **A subagent opens no agent of its own.**
-- **At most four subagents run at once in a job,** all of them counted together. A call refused at that limit is
-  not tried again until one of those running has ended.
+- **No more subagents run at once in a job than the deployment's limit allows,** all of them counted together. A
+  call refused at that limit is not tried again until one of those running has ended.
 
 ## The brain
 

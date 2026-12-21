@@ -264,7 +264,7 @@
   `Explore` type alone, which holds no file-editing tool, and also denies `Agent(fork)`, which would inherit
   the job's own tools, and `Workflow`, whose agents the program's concurrent limit does not count. A job's
   program takes the `job_variables` of `policy/providers/claude-code.toml` in its settings' `env`: a spawn depth
-  of one, so a subagent opens no agent of its own, and four subagents at once, both enforced by the program
+  of one, so a subagent opens no agent of its own, and at most the setting `maxSubagents` (three by default) at once, both enforced by the program
   (code.claude.com/docs/en/sub-agents). A job asks its supervisor with
   `bmo job ask`, which waits on the answer the supervisor gives or the owner gives once the supervisor puts it
   to him. The claude.ai account's connectors — Gmail, Google Calendar,

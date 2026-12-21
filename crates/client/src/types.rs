@@ -2780,6 +2780,9 @@ pub struct Settings {
   /// How long a commit waits for its batch deployment before it is told as not going live, in minutes.
   #[serde(default)]
   pub deploy_stale_minutes: Option<u64>,
+  /// How many subagents a session may run at once.
+  #[serde(default)]
+  pub max_subagents: Option<u64>,
 }
 
 /// SupervisorSettings: a supervisor as its settings page shows it.
@@ -4981,6 +4984,9 @@ pub struct SettingsAsk {
   /// How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub deploy_stale_minutes: Option<Value>,
+  /// How many subagents a session may run at once: a positive whole number, or null for the policy's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub max_subagents: Option<Value>,
 }
 
 /// A supervisor's sleep setting (docs/sleep.md, 「Its setting」): whether it sleeps and its own hour, none for the

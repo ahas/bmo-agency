@@ -2334,7 +2334,7 @@ new login the same way where it names neither, a name another account here holds
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, and the queue notices' spans and sizes. |
+| GET | `/settings` | Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap. |
 | PATCH | `/settings` | Change agency's switches. |
 
 - **These switches are agency's own settings rows**, read and written here; the read and the write ask
@@ -2366,6 +2366,10 @@ new login the same way where it names neither, a name another account here holds
   stands at the platform alone. It is the owner's to change at any time, with no code change and no
   deployment, and the next read of the flush's clock takes it. `PATCH /settings` takes a positive whole
   number, or null to return to the policy's; anything else is refused 400 with `field`.
+- **`maxSubagents`** is how many subagents a session may run at once, the settings row `max_subagents`, the
+  policy's three where no row says one. It is the owner's to change at any time with no deployment; a job's
+  program takes it from the next send whose place is written (`docs/launch-lines.md`). `PATCH /settings` takes a
+  positive whole number, or null to return to the policy's; anything else is refused 400 with `field`.
 - **The queue notices' spans and sizes** (`docs/agent-control.md`, 「An item's change is told to its orderer」)
   stand at the platform alone, each a settings row of its own name in snake case, read from the store at each use,
   so a change holds from the next notice with no restart and no deployment. The read answers each as it is in

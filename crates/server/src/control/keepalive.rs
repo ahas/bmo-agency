@@ -185,8 +185,8 @@ async fn change_notice_setting(
 /// Agency's own switches changed as the body names them: the research supervisor, a supervisor the store
 /// holds, or null for none; the DeepSeek top-up's card and login secrets, each a console secret's name, or null
 /// for none; the minutes between two flushes of the deploy queue, a positive whole number, or null for the
-/// policy's; and each of the queue notices' spans and sizes, a whole number no smaller than its least, or null for its
-/// default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
+/// policy's; and the subagent cap and each of the queue notices' spans and sizes, a whole number no smaller than its least,
+/// or null for its default. Each of the first four is written on the chain's platform link in the administrator's name, or into the
 /// settings row where no account service is named; each of the rest into its own settings row, the queue's standing
 /// then cut by them from the next notice. A switch the body leaves out stands as it is.
 pub struct SettingsWrite;

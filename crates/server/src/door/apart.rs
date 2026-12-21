@@ -425,8 +425,12 @@ impl Folding<'_> {
 /// server starts takes down one its process left behind. The place's settings are the command's own with the
 /// status line and hooks over them; the command handed back names them in place of its own. None for a line
 /// that holds nothing.
-pub fn hooks_place(ground: &Ground, apart: &Apart<'_>) -> Result<Option<(String, Vec<String>)>, String> {
-  place_ready(ground, apart.line, apart.agent, &apart.session, &apart.command)
+pub fn hooks_place(
+  ground: &Ground,
+  apart: &Apart<'_>,
+  max_subagents: u64,
+) -> Result<Option<(String, Vec<String>)>, String> {
+  place_ready(ground, apart.line, apart.agent, &apart.session, &apart.command, max_subagents)
 }
 
 /// The place a run apart of `line` on `agent`'s `session` goes into, made ready as [`hooks_place`] makes it: its
@@ -439,6 +443,7 @@ pub fn place_ready(
   agent: &str,
   session: &str,
   command: &Command,
+  max_subagents: u64,
 ) -> Result<Option<(String, Vec<String>)>, String> {
   if !RUN_LINES.holds_stops(line) {
     return Ok(None);
@@ -460,8 +465,12 @@ pub fn place_ready(
 
   let given = read_settings(&Path::new(&command.cwd).join(&args[at]));
   let place = Place::of(&ground.roots.data, &name);
-  let settings = write_place_settings(&place.path, given, &status_root(ground), Holds::of_line(line))
-    .map_err(|why| why.detail)?;
+  let holds = Holds {
+    max_subagents,
+    ..Holds::of_line(line)
+  };
+  let settings =
+    write_place_settings(&place.path, given, &status_root(ground), holds).map_err(|why| why.detail)?;
 
   args[at] = settings.to_string_lossy().into_owned();
 
@@ -511,7 +520,8 @@ async fn run_on<W: Watch>(
     env.insert(token::TOKEN_VARIABLE.to_owned(), token.clone());
   }
 
-  let hooks = match hooks_place(ground, &apart) {
+  let max_subagents = crate::notice_settings::max_subagents(&ground.db).await;
+  let hooks = match hooks_place(ground, &apart, max_subagents) {
     Ok(hooks) => hooks,
     Err(why) => {
       if let Some(token) = &token {
@@ -611,7 +621,7 @@ async fn run_on<W: Watch>(
     // A send of the same session ending as this one came up may have taken its place down, the settings the
     // command names with it: the place is made ready again before the run goes out once more.
     if hooks.is_some()
-      && let Err(why) = place_ready(ground, line, agent, &session, &command)
+      && let Err(why) = place_ready(ground, line, agent, &session, &command, max_subagents)
     {
       eprintln!("{}: its place was not made ready again: {why}", send.name);
     }

@@ -167,6 +167,7 @@ fn a_places_settings_keep_the_lines_own_hooks_and_add_the_status_line_and_the_fo
       shell_guard: false,
       job_guard: false,
       carry_background: false,
+      max_subagents: 0,
     },
   )
   .unwrap();
@@ -253,10 +254,20 @@ fn a_job_s_place_alone_limits_its_subagents() {
     json!({
       "A": "1",
       "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1",
-      "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4",
+      "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
     })
   );
   assert_eq!(env("chat"), json!({ "A": "1", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "40" }));
+
+  let holds = Holds {
+    max_subagents: 2,
+    ..Holds::of_line("worker")
+  };
+  let path =
+    write_place_settings(&dir.path().join("set"), Map::new(), Path::new("/deploy"), holds).unwrap();
+  let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+
+  assert_eq!(settings["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"], "2", "the cap given");
 }
 
 // The worker line's programs are jobs', so their place's shell hook is started as the job guard, and takes

@@ -184,6 +184,26 @@ async fn a_running_server_answers_the_calls_a_room_holder_makes_beside_its_sends
 
   assert_eq!(switches["deployFlushMinutes"], policy);
 
+  // The subagent cap: three at first, the owner's once set, anything but a positive whole number refused by its
+  // field, and null returning to the default.
+  assert_eq!(get(port, token, "/settings").await.1["maxSubagents"], 3);
+
+  let (status, switches) = patch(port, token, "/settings", json!({ "maxSubagents": 2 })).await;
+
+  assert_eq!((status, &switches["maxSubagents"]), (200, &json!(2)), "{switches}");
+
+  for wrong in [json!(0), json!(-1), json!(1.5), json!("2")] {
+    let (status, refused) = patch(port, token, "/settings", json!({ "maxSubagents": wrong })).await;
+
+    assert_eq!((status, refused["field"].as_str()), (400, Some("maxSubagents")), "{wrong}: {refused}");
+  }
+
+  assert_eq!(get(port, token, "/settings").await.1["maxSubagents"], 2);
+
+  let (_, switches) = patch(port, token, "/settings", json!({ "maxSubagents": null })).await;
+
+  assert_eq!(switches["maxSubagents"], 3);
+
   // The queue notices' spans and sizes: each its default at first; the owner's once set,
   // anything but a whole number at least its least refused by its field, and null returning to its default.
   let notices = &policy::job_notices::JOB_NOTICES;

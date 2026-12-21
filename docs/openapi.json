@@ -7231,7 +7231,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, and the queue notices' spans and sizes.",
+        "summary": "Agency's own switches: the research supervisor, the downgrade return, the DeepSeek top-up's card and login, the deploy queue's flush minutes, the queue notices' spans and sizes, and the subagent cap.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -25542,6 +25542,16 @@
             "minimum": 0,
             "description": "How long a commit waits for its batch deployment before it is told as not going live, in minutes.",
             "default": null
+          },
+          "maxSubagents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How many subagents a session may run at once.",
+            "default": null
           }
         },
         "required": [
@@ -25555,7 +25565,8 @@
           "waitRetellSeconds",
           "waitRaiseSeconds",
           "startingSeconds",
-          "deployStaleMinutes"
+          "deployStaleMinutes",
+          "maxSubagents"
         ],
         "description": "Settings:"
       },
@@ -25591,6 +25602,9 @@
           },
           "deployStaleMinutes": {
             "description": "How long a commit waits for its batch deployment before it is told as not going live, in minutes: a whole number no smaller than its least, or null for its default."
+          },
+          "maxSubagents": {
+            "description": "How many subagents a session may run at once: a positive whole number, or null for the policy's."
           }
         },
         "description": "The body that changes agency's own switches."

@@ -1711,6 +1711,7 @@ pub async fn compose_stand_in(
       let worker = run.worker.as_deref();
       let holds = Holds {
         shell_guard: worker.is_none(),
+        max_subagents: crate::notice_settings::max_subagents(&ground.db).await,
         ..Holds::of_line(run.line)
       };
       let given = worker.map(|worker| read_settings(&worker.settings)).unwrap_or_default();

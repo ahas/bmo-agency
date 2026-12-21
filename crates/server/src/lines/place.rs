@@ -20,6 +20,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use super::fault;
 use crate::Refusal;
 use crate::command_reading::job_guard::FILE_WRITERS;
+use crate::notice_settings;
 use crate::watches::links::place_node;
 
 /// The variable a resident program names its place in.
@@ -195,6 +196,8 @@ pub struct Holds {
   /// Whether the stop and submit hooks write the program's background work into the place's background
   /// record, the line carrying that work apart.
   pub carry_background: bool,
+  /// How many subagents a job's program may run at once; read where the line guards a job's shell.
+  pub max_subagents: u64,
 }
 
 impl Holds {
@@ -212,6 +215,7 @@ impl Holds {
       shell_guard: false,
       job_guard: RUN_LINES.guards_job_shell(line),
       carry_background: RUN_LINES.background_apart(line),
+      max_subagents: notice_settings::default_max_subagents(),
     }
   }
 }
@@ -348,6 +352,11 @@ pub fn write_place_settings(
     for (name, value) in &policy::providers::claude_code::CLAUDE_CODE.launch.job_variables {
       env.insert(name.clone(), Value::String(value.clone()));
     }
+
+    env.insert(
+      notice_settings::CONCURRENT_SUBAGENTS_VARIABLE.to_owned(),
+      Value::String(holds.max_subagents.to_string()),
+    );
 
     settings.insert("env".to_owned(), Value::Object(env));
   }
