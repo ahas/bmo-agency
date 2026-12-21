@@ -16446,6 +16446,14 @@
             "description": "Whether a supervisor's or a room's session was opened without the handoff it was owed, until a send begun\nafter that has answered on it.",
             "default": false
           },
+          "replacementOwed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.",
+            "default": null
+          },
           "runGoing": {
             "type": [
               "string",
@@ -16472,6 +16480,7 @@
           "supervisor",
           "role",
           "handoffLost",
+          "replacementOwed",
           "runGoing"
         ],
         "description": "Session:"

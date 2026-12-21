@@ -720,8 +720,8 @@ fn member(backend: &Shared, session: &Session, state: Option<&State>, body: &Val
 }
 
 // The member with the share of its model's window its session is folded at, its supervisor's or its role's
-// compaction threshold read afresh (docs/sessions.md, 「Session compaction」), the row it runs for, and whether it
-// was opened without the handoff it was owed.
+// compaction threshold read afresh (docs/sessions.md, 「Session compaction」), the row it runs for, whether it was
+// opened without the handoff it was owed, and the replacement it owes.
 async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<Value, Refused> {
   let provider = member["provider"].as_str().unwrap_or_default().to_owned();
   let agent = member["agentName"].as_str().unwrap_or_default().to_owned();
@@ -748,6 +748,12 @@ async fn folded(db: &sea_orm::DatabaseConnection, mut member: Value) -> Result<V
     conversational
       && crate::supervisor_run::replacement::lost(db, member["id"].as_str().unwrap_or_default()).await?
   );
+  // The replacement agency owes on the session and has yet to make, named by why.
+  member["replacementOwed"] = json!(if conversational {
+    crate::supervisor_run::replacement::owed(db, member["id"].as_str().unwrap_or_default()).await?
+  } else {
+    None
+  });
 
   Ok(member)
 }

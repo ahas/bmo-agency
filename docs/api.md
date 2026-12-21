@@ -1159,6 +1159,10 @@ failed or wrote no note — until a send of that session begun after it has answ
 that first send on what it keeps of the session's answers (`docs/sessions.md`, 「A restart hands the session
 over」).
 
+A supervisor's session carries `replacementOwed`, the reason agency owes a replacement of it and makes it itself, or
+null where it owes none; the debt stands until the replacement is made (`docs/sessions.md`, 「Session
+replacement」).
+
 A session's state carries `foldRatio`: the share of its model's window its context may fill before the
 session is folded once the send that crossed it is over, the compaction threshold of its supervisor or its
 role, read afresh with each read, so a change on the console reaches the next read of every session. A room's

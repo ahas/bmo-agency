@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::extract::Request;
 use axum::response::IntoResponse;
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 
 use crate::support::rows::supervisor;
 use crate::support::scratch::Scratch;
+use crate::support::standing;
 use agency_server::Service;
 use agency_server::config::Config;
 use agency_server::herdr_backend::{HerdrSessions, agent_session};
@@ -381,6 +382,74 @@ async fn a_replacement_owed_is_kept_with_its_first_reason_until_it_is_settled() 
   assert_eq!(owed(db, "chat-agent").await.unwrap().as_deref(), Some("the documents moved"));
   settle(db, "chat-agent").await.unwrap();
   assert_eq!(owed(db, "chat-agent").await.unwrap(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_s_state_names_the_replacement_agency_owes_until_it_is_settled() {
+  use agency_server::supervisor_run::replacement::{owe, settle};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+  let token = "secret";
+
+  std::fs::create_dir_all(&data).unwrap();
+  crate::support::rows::repository(scratch.db(), "helper", "/checkouts/helper", &[]).await;
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), token);
+  let base = format!("http://127.0.0.1:{}", server.port);
+  let client = reqwest::Client::new();
+  let post = |path: &str, body: Value| client.post(format!("{base}{path}")).bearer_auth(token).json(&body);
+  let added = post(
+    "/supervisors",
+    json!({
+      "name": "supervisor-a",
+      "label": "Supervisor A",
+      "provider": "claude-code",
+      "model": "opus",
+      "repository": "helper",
+      "ownerAccount": 1,
+    }),
+  )
+  .send()
+  .await
+  .unwrap();
+
+  assert_eq!(added.status().as_u16(), 201);
+  scratch
+    .run(r#"UPDATE "supervisors" SET "session_scope" = 'agent', "session_id" = 's-1' WHERE "name" = 'supervisor-a'"#, vec![])
+    .await;
+
+  let started: Value = post("/sessions", json!({ "agentName": "supervisor-a", "scope": "agent" }))
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+  let id = started["id"].as_str().unwrap_or_else(|| panic!("no session: {started}")).to_owned();
+  let owed = async || {
+    let state: Value = client
+      .get(format!("{base}/sessions/{id}"))
+      .bearer_auth(token)
+      .send()
+      .await
+      .unwrap()
+      .json()
+      .await
+      .unwrap();
+
+    state
+      .get("replacementOwed")
+      .cloned()
+      .unwrap_or_else(|| panic!("no replacementOwed: {state}"))
+  };
+
+  assert_eq!(owed().await, Value::Null);
+  owe(scratch.db(), &id, "the documents moved").await.unwrap();
+  assert_eq!(owed().await, json!("the documents moved"));
+  settle(scratch.db(), &id).await.unwrap();
+  assert_eq!(owed().await, Value::Null);
 }
 
 // A room's handover owed as a send that found its room session's prompt moved writes it down.

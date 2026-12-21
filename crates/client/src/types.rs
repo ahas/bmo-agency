@@ -308,6 +308,9 @@ pub struct Session {
   /// after that has answered on it.
   #[serde(default)]
   pub handoff_lost: bool,
+  /// Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.
+  #[serde(default)]
+  pub replacement_owed: Option<String>,
   /// The run the session carries as this member is read, none while it carries none. A listing does not say it.
   #[serde(default)]
   pub run_going: Option<String>,

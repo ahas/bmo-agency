@@ -3977,6 +3977,11 @@ export interface components {
              */
             handoffLost: boolean;
             /**
+             * @description Why agency owes a replacement of a supervisor's session and makes it itself, or none where it owes none.
+             * @default null
+             */
+            replacementOwed: string | null;
+            /**
              * @description The run the session carries as this member is read, none while it carries none. A listing does not say it.
              * @default null
              */
