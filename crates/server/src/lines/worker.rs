@@ -639,16 +639,24 @@ async fn run_on_line(
   let harnessed = harnessed_system_prompt(trees, &rules_text, above.as_deref())?;
   let worker_dir = trees.agent_dir(LINE);
   // A role that places a plugin of its own carries its own bundle; every other run carries the
-  // general worker's. A run whose agent names skills carries those alone, else the ones its role names, each
-  // in a plugin of the list's own (docs/role-agents.md, 「What a run reads off its agent」).
+  // general worker's. A run whose agent names skills carries those alone, else the ones its owner lays over its
+  // role, else the ones its role names, each in a plugin of the list's own (docs/role-agents.md, 「What a run
+  // reads off its agent」).
   let role_plugin = role_plugin(trees, role);
-  let role_skills = match role {
+  let held_role = match role {
     Some(role) => crate::agent_roles::named(&ground.db, role)
       .await
-      .map_err(|why| fault(why.to_string()))?
-      .and_then(|held| held.skills.map(|skills| (held.name, skills))),
+      .map_err(|why| fault(why.to_string()))?,
     None => None,
   };
+  let owner = seat.as_ref().and_then(|seat| seat.owner_account);
+  // A person's own list is never placed in the role's plugin, which every other person's run shares.
+  let layered = held_role
+    .as_ref()
+    .is_some_and(|held| held.layer(owner).is_some_and(|layer| layer.skills.is_some()));
+  let role_skills = held_role
+    .as_ref()
+    .and_then(|held| held.skills_for(owner).map(|skills| (held.name.as_str(), skills)));
   // The skills of the account's attached to the seat join the role's, in the seat's own plugin
   // (docs/person-nodes.md, 「Attaching skills and MCP servers」).
   let attached = match &seat {
@@ -662,7 +670,7 @@ async fn run_on_line(
   let plugin_dir = match (
     seat.as_ref().and_then(|agent| agent.skills.as_ref().map(|skills| (agent, skills))),
     role_skills.as_ref(),
-    own.filter(|_| !attached.is_empty()),
+    own.filter(|_| layered || !attached.is_empty()),
   ) {
     (Some((agent, skills)), _, _) => {
       super::agent_plugin::placed(trees, &role_plugin, Whose::Agent(&agent.name), skills, &attached)?

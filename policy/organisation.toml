@@ -225,3 +225,20 @@ rules = false
 levels = ["platform"]
 unit_permission = "manage"
 person_writer = "heads"
+
+# A person's own roles (docs/agent-roles.md, 「A person's own roles」): a person makes roles of their own, and lays
+# their own changes over a role they did not make or switches it off.
+[own_roles]
+# The most roles of their own one person holds.
+most_roles = 20
+
+[own_roles.change]
+key = "agency.own-roles"
+description = "Whether a person here may change roles for themselves: make roles of their own, write their own prompt, description, tools or skills over a role they were given, and switch one off. Off, the roles stand as supplied."
+shape = "flag"
+mode = "nearest"
+rules = true
+levels = ["platform", "unit", "person"]
+unit_permission = "manage"
+person_writer = "heads"
+default = true

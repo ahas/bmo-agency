@@ -1664,33 +1664,36 @@ pub async fn advisor_of<C: ConnectionTrait>(db: &C, seat: &RoleAgent) -> Result<
   Ok(road.and_then(|road| road.advisor_taken()))
 }
 
-/// The prompt a run of a role opens with: its agent's own where it lays one over its role's, else its role's;
-/// none where neither carries one.
+/// The prompt a run of a role opens with: its agent's own where it lays one over its role's, else the one its
+/// owner lays over the role, else its role's; none where none carries one.
 pub async fn prompt_at<C: ConnectionTrait>(
   db: &C,
   role: &str,
   path: Option<&str>,
 ) -> Result<Option<String>, Fault> {
-  let own = seated_at(db, Some(role), path)
-    .await?
-    .and_then(|agent| agent.prompt)
-    .filter(|prompt| !prompt.trim().is_empty());
+  let seat = seated_at(db, Some(role), path).await?;
+  let owner = seat.as_ref().and_then(|agent| agent.owner_account);
+  let own = seat.and_then(|agent| agent.prompt).filter(|prompt| !prompt.trim().is_empty());
 
   match own {
     Some(own) => Ok(Some(own)),
-    None => crate::agent_roles::prompt_of(db, role).await,
+    None => crate::agent_roles::prompt_of(db, role, owner).await,
   }
 }
 
-/// The bundles a run of a role is given: its agent's own where it lays them over its role's, else its role's.
+/// The bundles a run of a role is given: its agent's own where it lays them over its role's, else the ones its
+/// owner lays over the role, else its role's.
 pub async fn bundles_at<C: ConnectionTrait>(
   db: &C,
   role: &str,
   path: Option<&str>,
 ) -> Result<Vec<String>, Fault> {
-  match seated_at(db, Some(role), path).await?.and_then(|agent| agent.bundles) {
+  let seat = seated_at(db, Some(role), path).await?;
+  let owner = seat.as_ref().and_then(|agent| agent.owner_account);
+
+  match seat.and_then(|agent| agent.bundles) {
     Some(own) => Ok(own),
-    None => crate::agent_roles::bundles_of(db, role).await,
+    None => crate::agent_roles::bundles_of(db, role, owner).await,
   }
 }
 

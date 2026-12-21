@@ -64,6 +64,14 @@ pub struct Relations {
   pub run_seconds: u64,
 }
 
+/// A person's own roles and changes over a role: the most they hold, and whether they may.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnRoles {
+  pub most_roles: usize,
+  pub change: Kind,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Organisation {
@@ -73,6 +81,7 @@ pub struct Organisation {
   /// Whether a person may add a local AI of their own (docs/supply.md, 「A person's local AI」).
   pub personal_local_ai: Kind,
   pub own_agents: OwnAgents,
+  pub own_roles: OwnRoles,
   /// The head check for the resources filed under a unit (docs/api.md, 「Who a caller acts for」).
   pub resources: Kind,
   pub relations: Relations,

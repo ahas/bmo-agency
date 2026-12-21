@@ -26,8 +26,8 @@ async fn a_roles_row_is_read_whole_and_a_role_the_store_does_not_hold_gives_noth
   assert_eq!(making.line, "worker");
   assert_eq!(making.order.entry("deepseek").and_then(|entry| entry.effort.as_deref()), Some("low"));
   assert_eq!(making.fold_ratio, 0.5);
-  assert_eq!(bundles_of(scratch.db(), "making").await.unwrap(), ["web.read"]);
-  assert_eq!(prompt_of(scratch.db(), "making").await.unwrap().as_deref(), Some("Make it."));
+  assert_eq!(bundles_of(scratch.db(), "making", None).await.unwrap(), ["web.read"]);
+  assert_eq!(prompt_of(scratch.db(), "making", None).await.unwrap().as_deref(), Some("Make it."));
   scratch
     .run(
       r#"INSERT INTO "role_provider_prompts" ("role", "provider", "prompt", "updated_at")
@@ -43,7 +43,7 @@ async fn a_roles_row_is_read_whole_and_a_role_the_store_does_not_hold_gives_noth
   assert_eq!(provider_prompts(scratch.db(), "making").await.unwrap().len(), 1);
 
   assert!(named(scratch.db(), "nobody").await.unwrap().is_none());
-  assert!(bundles_of(scratch.db(), "nobody").await.unwrap().is_empty());
+  assert!(bundles_of(scratch.db(), "nobody", None).await.unwrap().is_empty());
 }
 
 // An agent of a role on Claude Code, on a model, with an advisor.

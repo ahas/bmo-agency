@@ -238,6 +238,45 @@ async fn a_holder_s_lists_are_set_whole_and_refused_where_its_line_takes_none() 
   assert!(attachments::holders_of(&ground.db, ACCOUNT, "skill", "tidy").await.unwrap().is_empty());
 }
 
+// A list a person lays over a role is placed for their own seat, never in the plugin every other run of the role
+// shares.
+#[tokio::test]
+async fn the_skills_a_person_lays_over_a_role_stand_in_their_own_seat_s_plugin_alone() {
+  let stood = stood().await;
+  let ground = &stood.ground;
+  let trees = Trees::of(ground);
+  let plain = role_run(ground, &trees, "coder", None, None, "claude-opus-5-5", "/work", "claude-code")
+    .await
+    .unwrap()
+    .plugin_dir;
+  let held = agency_server::lines::agent_plugin::held_in(&plain);
+
+  assert!(held.len() > 1, "{held:?}");
+  stood
+    ._scratch
+    .run(
+      r#"INSERT INTO "role_layers" ("role", "account", "skills", "updated_at") VALUES ('coder', $1, $2, 0)"#,
+      vec![ACCOUNT.parse::<i64>().unwrap().into(), serde_json::json!([held[0]]).to_string().into()],
+    )
+    .await;
+
+  let own = composed_as(
+    "coder-u40".to_owned(),
+    role_run(ground, &trees, "coder", None, None, "claude-opus-5-5", "/work", "claude-code"),
+  )
+  .await
+  .unwrap()
+  .plugin_dir;
+  let shared = role_run(ground, &trees, "coder", None, None, "claude-opus-5-5", "/work", "claude-code")
+    .await
+    .unwrap()
+    .plugin_dir;
+
+  assert!(own.ends_with("role-agents/coder-u40/plugin"), "{}", own.display());
+  assert_eq!(agency_server::lines::agent_plugin::held_in(&own), held[..1]);
+  assert_eq!(agency_server::lines::agent_plugin::held_in(&shared), held);
+}
+
 // "the carries-manifest assembly includes an attached skill only for its agent"
 #[tokio::test]
 async fn an_attached_skill_reaches_its_own_agent_s_plugin_alone() {

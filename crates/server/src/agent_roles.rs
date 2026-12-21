@@ -1,6 +1,8 @@
 //! The roles as the store keeps them (docs/agent-roles.md, 「What a role row holds」): every field of a role's
 //! row is read off it at every use, so a change the owner makes holds from the next read with no restart.
 
+use std::collections::BTreeMap;
+
 use policy::roles::{ROLES, Sessions};
 use sea_orm::{ConnectionTrait, QueryResult};
 use store::{Fault, all, one};
@@ -41,6 +43,11 @@ pub struct AgentRole {
   pub position: i64,
   /// The unit that declared it, where a unit did (docs/agent-roles.md, 「A role a unit declares」).
   pub declared_by: Option<String>,
+  /// The account whose own role it is, none for a role that is no person's (docs/agent-roles.md, 「A person's own
+  /// roles」).
+  pub owner_account: Option<i64>,
+  /// What each account lays over it, by the account id.
+  pub layers: BTreeMap<i64, RoleLayer>,
   /// Its agents, in the order a run looks for a free one (docs/role-agents.md).
   pub agents: Vec<RoleAgent>,
   /// The agent each road of its order is taken from, one a road in the order's own order: the first agent
@@ -48,12 +55,76 @@ pub struct AgentRole {
   pub road_agents: Vec<String>,
 }
 
+/// What one account lays over a role: a field it left alone keeps the role's value.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RoleLayer {
+  pub prompt: Option<String>,
+  pub description: Option<String>,
+  pub bundles: Option<Vec<String>>,
+  pub skills: Option<Vec<String>>,
+  /// Whether the account switched the role off, so no seat of its takes a run of it.
+  pub off: bool,
+}
+
+impl RoleLayer {
+  fn of(row: &QueryResult) -> Result<Self, Fault> {
+    Ok(Self {
+      prompt: row.try_get("", "prompt")?,
+      description: row.try_get("", "description")?,
+      bundles: listed(row.try_get("", "bundles")?)?,
+      skills: listed(row.try_get("", "skills")?)?,
+      off: row.try_get::<i64>("", "off")? != 0,
+    })
+  }
+}
+
+// A column holding a list of names as JSON, where it holds one.
+fn listed(held: Option<String>) -> Result<Option<Vec<String>>, Fault> {
+  held
+    .map(|held| serde_json::from_str(&held).map_err(|error| Fault::new(error.to_string())))
+    .transpose()
+}
+
 impl AgentRole {
+  /// What this account lays over the role, where it lays anything.
+  pub fn layer(&self, account: Option<i64>) -> Option<&RoleLayer> {
+    self.layers.get(&account?)
+  }
+
+  /// The prompt a run for this account's seat opens with: the account's own over the role's, where either carries one.
+  pub fn prompt_for(&self, account: Option<i64>) -> Option<&str> {
+    self
+      .layer(account)
+      .and_then(|layer| layer.prompt.as_deref())
+      .filter(|prompt| !prompt.trim().is_empty())
+      .or(self.prompt.as_deref())
+      .filter(|prompt| !prompt.trim().is_empty())
+  }
+
+  /// The bundles this account's seat is given: the account's own list over the role's.
+  pub fn bundles_for(&self, account: Option<i64>) -> &[String] {
+    self.layer(account).and_then(|layer| layer.bundles.as_deref()).unwrap_or(&self.bundles)
+  }
+
+  /// The skills this account's seat is handed, where its list or the role's names any.
+  pub fn skills_for(&self, account: Option<i64>) -> Option<&[String]> {
+    self.layer(account).and_then(|layer| layer.skills.as_deref()).or(self.skills.as_deref())
+  }
+
+  /// Whether the seat may ever take a run of the role for this account: switched on and the account's to take, the
+  /// owner's own where the role is a person's, and its owner has not switched the role off.
+  pub fn takes(&self, seat: &RoleAgent, account: Option<&str>) -> bool {
+    seat.enabled
+      && seat.may_take(account)
+      && self.owner_account.is_none_or(|owner| seat.owner_account == Some(owner))
+      && !self.layer(seat.owner_account).is_some_and(|layer| layer.off)
+  }
+
   /// The most of an account's runs of this role that go at once: the agents it may take, its own, that are
-  /// switched on (docs/role-slots.md, 「Accounts」). `account` is the account id as the slot's line holds it, in
+  /// switched on, none where it switched the role off (docs/role-slots.md, 「Accounts」). `account` is the account id as the slot's line holds it, in
   /// digits.
   pub fn cap_for(&self, account: Option<&str>) -> i64 {
-    self.agents.iter().filter(|agent| agent.enabled && agent.may_take(account)).count() as i64
+    self.agents.iter().filter(|agent| self.takes(agent, account)).count() as i64
   }
 
   /// Whether its switched-on agents all name no road, so a run of it follows the supervisor that asks it
@@ -80,16 +151,13 @@ impl AgentRole {
 impl AgentRole {
   pub fn of(row: &QueryResult) -> Result<Self, Fault> {
     let bundles: String = row.try_get("", "bundles")?;
-    let skills: Option<String> = row.try_get("", "skills")?;
     let order: String = row.try_get("", "provider_order")?;
 
     Ok(Self {
       name: row.try_get("", "name")?,
       label: row.try_get("", "label")?,
       bundles: serde_json::from_str(&bundles).map_err(|error| Fault::new(error.to_string()))?,
-      skills: skills
-        .map(|held| serde_json::from_str(&held).map_err(|error| Fault::new(error.to_string())))
-        .transpose()?,
+      skills: listed(row.try_get("", "skills")?)?,
       max_concurrent: row.try_get("", "max_concurrent")?,
       prompt: row.try_get("", "prompt")?,
       description: row.try_get("", "description")?,
@@ -102,6 +170,8 @@ impl AgentRole {
       prompt_follows_release: row.try_get::<i64>("", "follows_release")? != 0,
       position: row.try_get("", "position")?,
       declared_by: row.try_get("", "declared_by")?,
+      owner_account: row.try_get("", "owner_account")?,
+      layers: BTreeMap::new(),
       agents: vec![],
       road_agents: vec![],
     })
@@ -177,8 +247,7 @@ impl AgentRole {
       .agents
       .iter()
       .filter(|seat| {
-        seat.enabled
-          && seat.may_take(account)
+        self.takes(seat, account)
           && seat.stands_on(taker.node.as_deref())
           && seat.open_to_unnamed(&taker.place)
       })
@@ -219,6 +288,15 @@ impl AgentRole {
 pub async fn every<C: ConnectionTrait>(db: &C) -> Result<Vec<AgentRole>, Fault> {
   let mut agents = role_agents::every(db).await?;
   let carrying = role_agents::carrying_any(db).await?;
+  let mut layers: BTreeMap<String, BTreeMap<i64, RoleLayer>> = BTreeMap::new();
+
+  for row in all(db, r#"SELECT * FROM "role_layers""#, vec![]).await? {
+    layers
+      .entry(row.try_get("", "role")?)
+      .or_default()
+      .insert(row.try_get("", "account")?, RoleLayer::of(&row)?);
+  }
+
   let roles: Vec<AgentRole> = all(db, r#"SELECT * FROM "roles" ORDER BY "position", "name""#, vec![])
     .await?
     .iter()
@@ -233,7 +311,11 @@ pub async fn every<C: ConnectionTrait>(db: &C) -> Result<Vec<AgentRole>, Fault> 
           std::mem::take(&mut agents).into_iter().partition(|agent| agent.role == role.name);
 
         agents = rest;
-        role.seated(own, &carrying)
+        AgentRole {
+          layers: layers.remove(&role.name).unwrap_or_default(),
+          ..role
+        }
+        .seated(own, &carrying)
       })
       .collect(),
   )
@@ -251,6 +333,12 @@ pub async fn named<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<Agen
   };
 
   let carrying = role_agents::carrying(db, name).await?;
+  let layers = all(db, r#"SELECT * FROM "role_layers" WHERE "role" = $1"#, vec![name.into()])
+    .await?
+    .iter()
+    .map(|row| Ok((row.try_get("", "account")?, RoleLayer::of(row)?)))
+    .collect::<Result<_, Fault>>()?;
+  let role = AgentRole { layers, ..role };
 
   Ok(Some(role.seated(role_agents::of_role(db, name).await?, &carrying)))
 }
@@ -265,19 +353,28 @@ pub async fn names<C: ConnectionTrait>(db: &C) -> Result<Vec<String>, Fault> {
   Ok(every(db).await?.into_iter().map(|role| role.name).collect())
 }
 
-/// The bundles a role gives; none for a role the store does not hold.
-pub async fn bundles_of<C: ConnectionTrait>(db: &C, name: &str) -> Result<Vec<String>, Fault> {
-  Ok(named(db, name).await?.map(|role| role.bundles).unwrap_or_default())
-}
-
-/// The prompt a role's runs open with; none for a role carrying none or one the store does not hold.
-pub async fn prompt_of<C: ConnectionTrait>(db: &C, name: &str) -> Result<Option<String>, Fault> {
+/// The bundles a role gives this account's seat; none for a role the store does not hold.
+pub async fn bundles_of<C: ConnectionTrait>(
+  db: &C,
+  name: &str,
+  account: Option<i64>,
+) -> Result<Vec<String>, Fault> {
   Ok(
     named(db, name)
       .await?
-      .and_then(|role| role.prompt)
-      .filter(|prompt| !prompt.trim().is_empty()),
+      .map(|role| role.bundles_for(account).to_vec())
+      .unwrap_or_default(),
   )
+}
+
+/// The prompt a role's runs open with on this account's seat; none for a role carrying none or one the store does
+/// not hold.
+pub async fn prompt_of<C: ConnectionTrait>(
+  db: &C,
+  name: &str,
+  account: Option<i64>,
+) -> Result<Option<String>, Fault> {
+  Ok(named(db, name).await?.and_then(|role| role.prompt_for(account).map(str::to_owned)))
 }
 
 /// The text a run of the role is given beside its prompt where its program stands on `provider`

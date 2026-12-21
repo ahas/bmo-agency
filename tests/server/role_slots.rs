@@ -697,8 +697,8 @@ async fn a_run_reads_its_prompt_bundles_and_threshold_off_the_agent_it_is_let_in
     )
     .await;
 
-  let role_prompt = agency_server::agent_roles::prompt_of(db, "worker").await.unwrap();
-  let role_bundles = agency_server::agent_roles::bundles_of(db, "worker").await.unwrap();
+  let role_prompt = agency_server::agent_roles::prompt_of(db, "worker", None).await.unwrap();
+  let role_bundles = agency_server::agent_roles::bundles_of(db, "worker", None).await.unwrap();
 
   // No run stands anywhere: the role's own preset.
   assert_eq!(seated_at(db, Some("worker"), Some("/checkouts/one")).await.unwrap(), None);
@@ -2394,4 +2394,139 @@ async fn an_agent_resting_at_peak_passes_the_road_and_waits_only_with_no_other()
     .await;
 
   assert_eq!(let_in("works-through", false).await.0.as_deref(), Some("deepseek"));
+}
+
+// Two accounts, each with a supervisor and one seat of the worker role of its own.
+async fn two_accounts(ground: &Ground, scratch: &Scratch) {
+  deepseek_balance(ground, 5.0).await;
+  scratch
+    .run(
+      r#"INSERT INTO "supervisors" ("name", "session_scope", "prompt_shape", "provider", "model", "effort",
+           "created_at", "updated_at", "owner_account")
+         VALUES ('secretary-a', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0, 7),
+           ('secretary-b', 'agent', 'window', 'deepseek', 'deepseek-flash', 'high', 0, 0, 8)"#,
+      vec![],
+    )
+    .await;
+
+  let held = agency_server::role_agents::of_role(&ground.db, "worker").await.unwrap().remove(0);
+
+  for account in [7, 8] {
+    let mut seat = held.clone();
+
+    seat.name = format!("worker-u{account}");
+    seat.owner_account = Some(account);
+    agency_server::role_agents::write(&ground.db, &seat).await.unwrap();
+  }
+}
+
+async fn ask_for(ground: &Ground, supervisor: &str, path: &str) -> dispatch::Request {
+  let asked = Asked {
+    asked_by: Some(supervisor),
+    wanted: Wanted {
+      role: "worker",
+      path: Some(path),
+      fixed: None,
+      agent: None,
+    },
+    ..asked("worker", supervisor)
+  };
+
+  enqueue(ground, &asked, "job", async |_, _| Ok(())).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_switched_off_takes_none_of_that_account_s_runs_and_still_takes_another_s() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+
+  two_accounts(&ground, &scratch).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_layers" ("role", "account", "off", "updated_at") VALUES ('worker', 7, 1, 0)"#,
+      vec![],
+    )
+    .await;
+
+  let off = ask_for(&ground, "secretary-a", "/checkouts/one").await;
+  let on = ask_for(&ground, "secretary-b", "/checkouts/two").await;
+
+  assert!(!admitted(&ground, &off).await, "the account switched the role off");
+  assert!(admitted(&ground, &on).await, "another account's seat of the role is let in");
+
+  let role = agency_server::agent_roles::named(&ground.db, "worker").await.unwrap().unwrap();
+
+  assert_eq!((role.cap_for(Some("7")), role.cap_for(Some("8"))), (0, 1));
+  assert!(role.seats_for(&Taker::of_account(Some("7".to_owned()))).is_empty());
+  assert_eq!(role.seats_for(&Taker::of_account(Some("8".to_owned()))).len(), 1);
+
+  // The list of every role reads the same layers, and a role that is a person's own takes their seats alone.
+  let listed = agency_server::agent_roles::every(&ground.db).await.unwrap();
+
+  assert_eq!(listed.iter().find(|held| held.name == "worker").unwrap().layers, role.layers);
+  scratch
+    .run(r#"UPDATE "roles" SET "owner_account" = 7 WHERE "name" = 'worker'"#, vec![])
+    .await;
+
+  let owned = agency_server::agent_roles::named(&ground.db, "worker").await.unwrap().unwrap();
+
+  assert_eq!(owned.cap_for(Some("8")), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_s_layer_over_a_role_reaches_their_own_seat_s_run_and_no_other() {
+  use agency_server::role_agents::{bundles_at, prompt_at};
+
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = seeded(scratch.db(), home.path()).await;
+  let db = &ground.db;
+
+  two_accounts(&ground, &scratch).await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_layers" ("role", "account", "prompt", "bundles", "skills", "updated_at")
+         VALUES ('worker', 7, 'Work my way.', '["web.read"]', '["mine"]', 0)"#,
+      vec![],
+    )
+    .await;
+
+  let role_prompt = agency_server::agent_roles::prompt_of(db, "worker", None).await.unwrap();
+  let role_bundles = agency_server::agent_roles::bundles_of(db, "worker", None).await.unwrap();
+
+  for (supervisor, path) in [("secretary-a", "/checkouts/one"), ("secretary-b", "/checkouts/two")] {
+    let held = ask_for(&ground, supervisor, path).await;
+
+    assert!(admitted(&ground, &held).await);
+  }
+
+  assert_eq!(
+    prompt_at(db, "worker", Some("/checkouts/one")).await.unwrap().as_deref(),
+    Some("Work my way.")
+  );
+  assert_eq!(bundles_at(db, "worker", Some("/checkouts/one")).await.unwrap(), ["web.read"]);
+  assert_eq!(prompt_at(db, "worker", Some("/checkouts/two")).await.unwrap(), role_prompt);
+  assert_eq!(bundles_at(db, "worker", Some("/checkouts/two")).await.unwrap(), role_bundles);
+  assert_eq!(
+    agency_server::builtins::role_skills(&ground, "worker", Some(7)).await.unwrap(),
+    ["mine"]
+  );
+  assert_ne!(
+    agency_server::builtins::role_skills(&ground, "worker", Some(8)).await.unwrap(),
+    ["mine"]
+  );
+
+  // The agent's own prompt stands over its owner's layer.
+  scratch
+    .run(
+      r#"UPDATE "role_agents" SET "prompt" = 'Work as this seat.' WHERE "name" = 'worker-u7'"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    prompt_at(db, "worker", Some("/checkouts/one")).await.unwrap().as_deref(),
+    Some("Work as this seat.")
+  );
 }

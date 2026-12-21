@@ -74,6 +74,7 @@ pub fn kinds() -> Vec<Kind> {
     own(&organisation.own_agents.add),
     own(&organisation.own_agents.road),
     own(&organisation.own_agents.extensions),
+    own(&organisation.own_roles.change),
     own(&organisation.resources),
     own(&organisation.settings.research_supervisor),
     own(&organisation.settings.deploy_flush_minutes),

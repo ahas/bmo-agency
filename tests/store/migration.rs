@@ -14,13 +14,13 @@ use store::migration::{
   JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
   JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
   JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS,
-  OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PIPELINES, PLATFORM_SUPERVISORS, POST_BASELINE,
-  PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER, REPOSITORY_HOST,
-  REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE, RUN_TOOLS_RECOUNTED,
-  SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS, SUPERVISOR_LIVE_TALK,
-  SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD, SUPERVISOR_ROAD_IN_USE,
-  SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET, TRANSLITERATOR_GONE,
-  TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
+  OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS,
+  POST_BASELINE, PROMPT_FOLLOWS_RELEASE, QUEUE_NOTICES, QUEUE_TAKE, REGISTERED_MODEL_RERANKER,
+  REPOSITORY_HOST, REVIEW_WAIT_CLOCK, REVIEW_WAITS, ROAD_ACCOUNTS, ROLE_DECLARER, RUN_STAGE,
+  RUN_TOOLS_RECOUNTED, SEAT_PLACE, SEAT_UNITS, SUBAGENT_MODEL, SUBJECT_SETTINGS, SUPERVISOR_ACCOUNTS,
+  SUPERVISOR_LIVE_TALK, SUPERVISOR_LOOP_RECALL, SUPERVISOR_NAME_TAG, SUPERVISOR_RESEARCH_ROAD,
+  SUPERVISOR_ROAD_IN_USE, SUPERVISORS_NO_UNIT, SUPPORT_PATHS, SUPPORT_PER_LAUNCH, THINKING_BUDGET,
+  TRANSLITERATOR_GONE, TRANSLITERATOR_OWN_ROAD, TURN_GONE, UNIT_REACH, USAGE_SOURCES, WORK_CHECKS,
 };
 
 use crate::support::scratch::Scratch;
@@ -104,6 +104,7 @@ const WORK_CHECKS_SQL: &str = include_str!("../../crates/store/src/migration/wor
 const PEAK_HOURS_SQL: &str = include_str!("../../crates/store/src/migration/peak_hours.sql");
 const ACCOUNT_REST_HOURS_SQL: &str =
   include_str!("../../crates/store/src/migration/account_rest_hours.sql");
+const PERSONAL_ROLES_SQL: &str = include_str!("../../crates/store/src/migration/personal_roles.sql");
 const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
 const TRANSLITERATOR_GONE_SQL: &str =
   include_str!("../../crates/store/src/migration/transliterator_gone.sql");
@@ -187,7 +188,7 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
 
   let roles = columns("roles").await;
   assert_eq!(
-    roles[roles.len() - 11..],
+    roles[roles.len() - 12..],
     [
       "sessions",
       "description",
@@ -199,7 +200,8 @@ async fn the_columns_carried_beyond_a_tables_first_shape_stand_after_its_row_id(
       "skills",
       "follows_asker",
       "declared_by",
-      "follows_release"
+      "follows_release",
+      "owner_account"
     ]
   );
   let accounts = columns("claude_accounts").await;
@@ -416,6 +418,7 @@ fn every_run() -> Vec<String> {
       SUPERVISOR_LIVE_TALK.to_owned(),
       PEAK_HOURS.to_owned(),
       ACCOUNT_REST_HOURS.to_owned(),
+      PERSONAL_ROLES.to_owned(),
     ])
     .collect()
 }
@@ -526,6 +529,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(SUPERVISOR_LIVE_TALK_SQL).await.unwrap();
   laid.db().execute_unprepared(PEAK_HOURS_SQL).await.unwrap();
   laid.db().execute_unprepared(ACCOUNT_REST_HOURS_SQL).await.unwrap();
+  laid.db().execute_unprepared(PERSONAL_ROLES_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());
@@ -1122,6 +1126,28 @@ async fn the_retired_transliterator_role_is_taken_out_whole_and_a_role_beside_it
       "{table}"
     );
   }
+}
+
+#[tokio::test]
+async fn a_persons_layer_over_a_role_goes_with_its_role() {
+  let scratch = Scratch::new().await;
+  let db = scratch.db();
+
+  db.execute_unprepared(
+    r#"INSERT INTO "roles" ("name", "label", "bundles", "max_concurrent", "position", "created_at", "updated_at",
+         "line", "provider_order", "fold_ratio", "owner_account")
+       VALUES ('reader-u7', 'Reader', '[]', 1, 90, 1, 1, 'search', '[]', 0.5, 7);
+       INSERT INTO "role_layers" ("role", "account", "updated_at") VALUES ('reader-u7', 7, 1)"#,
+  )
+  .await
+  .unwrap();
+  assert_eq!(texts(db, r#"SELECT "off"::text FROM "role_layers""#).await, ["0"]);
+
+  db.execute_unprepared(r#"DELETE FROM "roles" WHERE "name" = 'reader-u7'"#)
+    .await
+    .unwrap();
+
+  assert_eq!(texts(db, r#"SELECT "role" FROM "role_layers""#).await, Vec::<String>::new());
 }
 
 #[tokio::test]

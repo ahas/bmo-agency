@@ -64,10 +64,16 @@ pub async fn tool_sets(ground: &Ground) -> Vec<AttachmentBuiltIn> {
     .collect()
 }
 
-/// The skills a role hands an agent that names none of its own: the role's list where it names one, else every skill
-/// of the plugin its runs are handed.
-pub async fn role_skills(ground: &Ground, role: &str) -> Result<Vec<String>, Refused> {
-  let named = crate::agent_roles::named(&ground.db, role).await?.and_then(|held| held.skills);
+/// The skills a role hands this account's agent that names none of its own: the list the account lays over the role,
+/// else the role's where it names one, else every skill of the plugin its runs are handed.
+pub async fn role_skills(
+  ground: &Ground,
+  role: &str,
+  account: Option<i64>,
+) -> Result<Vec<String>, Refused> {
+  let named = crate::agent_roles::named(&ground.db, role)
+    .await?
+    .and_then(|held| held.skills_for(account).map(<[String]>::to_vec));
 
   Ok(named.unwrap_or_else(|| {
     agent_plugin::held_in(&crate::lines::worker::role_plugin(&Trees::of(ground), Some(role)))
@@ -115,7 +121,7 @@ pub async fn of_agent(
   if carries.takes_role_skills() {
     let trees = Trees::of(ground);
     let base = crate::lines::worker::role_plugin(&trees, Some(&agent.role));
-    let handed = role_skills(ground, &agent.role).await?;
+    let handed = role_skills(ground, &agent.role, agent.owner_account).await?;
     let uses = agent.skills.clone().unwrap_or_else(|| handed.clone());
     let mut names = handed;
 
@@ -280,7 +286,7 @@ pub async fn set_agent(
   let held = agent.clone();
 
   if !handed.skills.is_empty() {
-    let role = role_skills(ground, &agent.role).await?;
+    let role = role_skills(ground, &agent.role, agent.owner_account).await?;
     let uses: Vec<String> = handed
       .skills
       .iter()

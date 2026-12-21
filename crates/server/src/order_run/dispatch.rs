@@ -746,8 +746,7 @@ async fn seats_on(
   // takes」).
   // A request is let in only on the agents its account may take: its own (docs/role-slots.md, 「Accounts」).
   let on = role.agents.iter().filter(|agent| {
-    agent.enabled
-      && agent.may_take(held.account.as_deref())
+    role.takes(agent, held.account.as_deref())
       && agent.stands_on(node.as_deref())
       && held
         .agent_wanted
