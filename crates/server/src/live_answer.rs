@@ -610,6 +610,9 @@ impl Turn {
       let Some(choice) = chunk.pointer("/choices/0") else { continue };
       let words = choice.pointer("/delta/content").and_then(Value::as_str).filter(|text| !text.is_empty());
       let pieces = choice.pointer("/delta/tool_calls").and_then(Value::as_array);
+      let reasoning = ["/delta/reasoning_content", "/delta/reasoning"]
+        .iter()
+        .any(|at| choice.pointer(at).and_then(Value::as_str).is_some_and(|text| !text.is_empty()));
 
       if let Some(text) = words {
         heard.first_word_ms.get_or_insert_with(|| started.elapsed().as_millis() as i64);
@@ -631,7 +634,7 @@ impl Turn {
         }
       }
 
-      if words.is_some() || pieces.is_some() {
+      if words.is_some() || pieces.is_some() || reasoning {
         deadline = Instant::now() + self.patience.stall;
       }
 

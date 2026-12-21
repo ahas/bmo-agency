@@ -22,11 +22,11 @@ pieces_account = ["own-node"]
 reference_on = true
 
 # A live talk's answer (docs/supervisors.md, 「The live talk」): how long its model is waited for before its first
-# word and between two pieces after it, in milliseconds, and the most tokens it holds. A model waited out is told
-# as slow, so the caller hands the turn on.
+# word or piece and between two pieces after it, in milliseconds, and the most tokens it holds, its reasoning
+# included. A reasoning piece counts as a piece. A model waited out is told as slow, so the caller hands the turn on.
 live_first_word_ms = 5000
 live_stall_ms = 5000
-live_answer_tokens = 400
+live_answer_tokens = 1200
 
 # A Claude Code subscription has no model the gateway serves, so its supervisor's provider models are the Anthropic
 # API members.

@@ -1,6 +1,6 @@
 //! A turn of a live talk (docs/supervisors.md, 「The live talk」): its words told as they come, a hand-over, the
 //! owner's call key, the room's messages sent only while their switch is on, a refused, full or slow model told
-//! apart, and a caller that lets go cutting the request.
+//! apart, reasoning keeping a turn alive, and a caller that lets go cutting the request.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::convert::Infallible;
@@ -88,6 +88,10 @@ async fn chat(State(gateway): State<Arc<Mutex<Gateway>>>, headers: HeaderMap, bo
 
 fn words(text: &str) -> Value {
   json!({ "choices": [{ "delta": { "content": text } }] })
+}
+
+fn reasoning(field: &str) -> Value {
+  json!({ "choices": [{ "delta": { field: "hmm" } }] })
 }
 
 fn finished() -> Value {
@@ -331,6 +335,44 @@ async fn a_refused_a_full_and_a_slow_model_are_told_apart() {
     (Reply::Nothing, Duration::ZERO, Failure::Slow),
   ] {
     assert_eq!(talk.told(reply, patience).await, [Told::Failed(failure)]);
+  }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reasoning_keeps_a_turn_alive_without_being_a_word() {
+  let talk = talk().await;
+
+  talk.switched(json!({ "liveModel": "talker" })).await;
+
+  let chunks = vec![reasoning("reasoning_content"), reasoning("reasoning"), words("Yes."), finished()];
+  let told = talk.told(Reply::Stream(chunks), AMPLE).await;
+
+  assert_eq!(told[..1], [Told::Words("Yes.".into())]);
+  assert!(matches!(told[1..], [Told::Ended { .. }]), "{told:?}");
+
+  let chunks = vec![reasoning("reasoning_content"), finished()];
+
+  assert_eq!(talk.told(Reply::Stream(chunks), AMPLE).await, [Told::Failed(Failure::Silent)]);
+
+  // With no stall to wait, only a reasoning piece that moves the deadline ends the turn before the first wait.
+  for field in ["reasoning_content", "reasoning"] {
+    let (dropped, _cut) = oneshot::channel();
+
+    talk.gateway.lock().unwrap().replies.push_back(Reply::Held(reasoning(field), dropped));
+
+    let asked = LiveAnswerAsk {
+      talk: vec![],
+      recent: vec![],
+      said: "hello".into(),
+    };
+    let patience = Patience {
+      first: AMPLE * 2,
+      stall: Duration::ZERO,
+    };
+    let mut told = answer(talk.ground.clone(), "supervisor-a", asked, patience).await.unwrap();
+    let last = tokio::time::timeout(AMPLE, told.recv()).await.expect("the deadline moved");
+
+    assert_eq!(last, Some(Told::Failed(Failure::Slow)));
   }
 }
 

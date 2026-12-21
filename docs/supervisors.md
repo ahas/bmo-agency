@@ -322,8 +322,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 ## The live talk
 
 - **A turn is answered first by what `liveModel` names,** where `liveOn` is on: one request through the model
-  gateway, under the owner's call key, streamed, with thinking off. It is no session of the supervisor's and no
-  round.
+  gateway, under the owner's call key, streamed, with thinking asked off. It is no session of the supervisor's and
+  no round.
+- **A model may reason all the same:** its reasoning counts toward the answer's token cap, and a reasoning piece
+  counts as a piece for the wait between pieces, never as a word.
 - **What `liveModel` may name** is an offered registration, or a gateway member (`docs/own-llm.md`, 「The
   gateway's members」) of the supervisor's owner on a road of its own providers, or on the member road
   `policy/supervisors.toml` names for one of them.
@@ -333,13 +335,15 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   follows, then what was just said, with the room's recent messages beside it only where `liveRecentOn` is on,
   off by default.
 - **What needs records, a look-up, a tool or work is handed back** by the tool `hand_over`, for the caller to give
-  the supervisor's own round.
+  the supervisor's own round; the model answers the rest itself.
 - **What was not said to the supervisor passes** by the tool `let_pass`: no answer is owed and the turn does not
   fail.
 - **A speaker's claim of their voice is told** by the tool `claim_voice`, with their name where they are not the
   account's owner; what is kept of the voice is the caller's.
 - **A model that refuses, is full or does not answer soon** ends the turn under a code of its own, so the caller
   says so and hands the turn on. The waits stand in `policy/supervisors.toml`.
+- **A model that ran and said nothing** ends the turn under the code `silent`: the caller asks the speaker to say it
+  again and does not hand the turn on.
 - **A card is held** as a translation holds one where the registration names a card service, and given back with
   the turn.
 - **The run ledger records each turn a model is asked** and none of its words.
