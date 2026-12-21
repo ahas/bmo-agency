@@ -1,6 +1,9 @@
 //! The step recall (docs/agent-control.md, 「The step recall」): what a prompt and a tool call ask the brain by, what
 //! a session keeps between them, and the memories read out of the brain's answer.
 
+use std::io::Write;
+use std::path::Path;
+
 use agency_server::verbs::step_recall::{asked_after_call, asked_at_prompt, memories_in};
 use serde_json::{Value, json};
 
@@ -118,6 +121,87 @@ fn a_subagent_s_call_and_an_interrupted_one_ask_nothing() {
   stopped["is_interrupt"] = json!(true);
 
   assert_eq!(asked_after_call(place.path(), &stopped), None);
+}
+
+fn append(record: &Path, text: &str) {
+  let mut file = std::fs::OpenOptions::new().create(true).append(true).open(record).unwrap();
+
+  file.write_all(text.as_bytes()).unwrap();
+}
+
+fn enqueued(content: &str) -> String {
+  format!("{}\n", json!({ "type": "queue-operation", "operation": "enqueue", "content": content }))
+}
+
+fn recorded(mut payload: Value, record: &Path) -> Value {
+  payload["transcript_path"] = json!(record);
+  payload
+}
+
+#[test]
+fn a_chat_line_s_room_and_sender_are_its_subjects() {
+  let place = tempfile::tempdir().unwrap();
+  let lines = "[chat:-100][user:7][message:1][time:12-21 14:16]: one\n\
+               [chat:-100][user:8][message:2][time:12-21 14:17]: two\n  [chat:-200][user:9] quoted";
+  let ask = asked_at_prompt(place.path(), &prompt(lines), None).unwrap();
+
+  assert_eq!(
+    ask["subjects"],
+    json!([{ "type": "room", "key": "-100" }, { "type": "person", "key": "7" }, { "type": "person", "key": "8" }])
+  );
+}
+
+#[test]
+fn words_queued_since_the_last_read_are_the_next_call_s_situation_once() {
+  let place = tempfile::tempdir().unwrap();
+  let record = place.path().join("session.jsonl");
+  let ran = recorded(call("Read", json!({ "file_path": "/trees/own/a/b.rs" })), &record);
+
+  append(&record, &enqueued("[chat:-100][user:6][message:1]: before the prompt"));
+  asked_at_prompt(place.path(), &recorded(prompt("Go on."), &record), None).unwrap();
+
+  let line = "[chat:-100][user:7][message:2]: are you back?";
+
+  append(&record, &enqueued("<task-notification><task-id>a1</task-id></task-notification>"));
+  append(&record, &enqueued(line));
+
+  let next = enqueued("[chat:-300][user:8][message:3]: half written");
+  let (head, tail) = next.split_at(20);
+
+  append(&record, head);
+
+  let ask = asked_after_call(place.path(), &ran).unwrap();
+
+  assert_eq!(ask["words"], line);
+  assert_eq!(ask["concepts"], json!([]));
+  assert_eq!(ask["subjects"], json!([{ "type": "room", "key": "-100" }, { "type": "person", "key": "7" }]));
+
+  let by_tool = asked_after_call(place.path(), &ran).unwrap();
+
+  assert!(by_tool["words"].as_str().unwrap().ends_with(" a"), "{by_tool}");
+
+  append(&record, tail);
+
+  let ask = asked_after_call(place.path(), &ran).unwrap();
+
+  assert_eq!(ask["subjects"], json!([{ "type": "room", "key": "-300" }, { "type": "person", "key": "8" }]));
+}
+
+#[test]
+fn a_session_with_no_offset_yet_reads_no_queued_words() {
+  let place = tempfile::tempdir().unwrap();
+  let record = place.path().join("session.jsonl");
+  let ran = recorded(call("Read", json!({ "file_path": "/trees/own/a/b.rs" })), &record);
+
+  append(&record, &enqueued("an old word"));
+
+  let ask = asked_after_call(place.path(), &ran).unwrap();
+
+  assert_ne!(ask["words"], "an old word");
+
+  append(&record, &enqueued("a new word"));
+
+  assert_eq!(asked_after_call(place.path(), &ran).unwrap()["words"], "a new word");
 }
 
 #[test]

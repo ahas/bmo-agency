@@ -5003,13 +5003,16 @@ Launch adapters require an installed archive before opening included work. Refus
   hands it to the program as added context under "Memories this step calls up:"; the submit hook joins it to the
   context it already adds, the program reading one answer of a hook. A call that failed fires `PostToolUseFailure`
   in place of `PostToolUse`, and the same hook stands on both.
-- **A prompt's situation** is its words, the items it names (`Item #N`) and the repositories it names (a checkout
-  of one), the working directory's origin where the session names none, and the concept `background work finished`
-  for a background task's notice. What is named is kept for the session in the place, each kind until a prompt
-  names it anew.
+- **A prompt's situation** is its words, the items it names (`Item #N`), the repositories it names (a checkout
+  of one), the rooms and senders its chat lines name, the working directory's origin where the session names no
+  repository, and the concept `background work finished` for a background task's notice. What is named is kept for
+  the session in the place, each kind until words name it anew.
+- **Words queued into a working send** fire no submit hook, so the hook after a call reads them out of the session
+  record: the queued lines past the byte offset the session keeps, task notices passed over. Where there are any,
+  they and what they name are that step's situation in place of the call's.
 - **A call's situation** is the tool's name and its short input values, a shell command's first two words, which
   are also its concept, the top folders of a file it names and the first line of a failure's error, about what the
-  prompts named.
+  session's words named.
 - **Nothing is asked** for a subagent's call, whose context is its own, for an interrupted call, where the words are
   those the session last asked by, or where the program holds no session token. Words are cut to 4,000 characters,
   a value shaped as a secret written as `[redacted]`.

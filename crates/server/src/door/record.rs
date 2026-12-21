@@ -343,7 +343,7 @@ pub fn each_line(path: &Path, mut seen: impl FnMut(usize, Value)) {
   }
 }
 
-fn read_at(file: &mut std::fs::File, from: u64, length: u64) -> Vec<u8> {
+pub(crate) fn read_at(file: &mut std::fs::File, from: u64, length: u64) -> Vec<u8> {
   let mut bytes = Vec::with_capacity(length as usize);
 
   if file.seek(SeekFrom::Start(from)).is_ok() {

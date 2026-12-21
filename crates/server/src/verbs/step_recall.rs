@@ -14,6 +14,7 @@ use tokio::process::Command;
 use super::agent_status::CLOSED_INPUT;
 use super::tool_brief::{printed, session_name, situation_of, tool_named, used};
 use crate::command_reading::shell::{program_of, split, unquoted};
+use crate::door::record::{is_notice, read_at};
 use crate::lines::token::TOKEN_VARIABLE;
 use crate::places::{file_variable, token_or_file};
 
@@ -31,6 +32,10 @@ const NOTICE_CONCEPT: &str = "background work finished";
 static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bitem #(\d+)").expect("an item pattern"));
 static CHECKOUT: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"checkout of `([^`\s]+)`").expect("a checkout pattern"));
+// A chat line's head (the receiver's docs/messages.md, 「The line grammar」).
+static CHAT_LINE: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new(r"(?m)^\[chat:([^\]\s]+)\]\[user:([^\]\s]+)\]").expect("a chat line pattern")
+});
 
 /// What a step is about, as a subject of the brain.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -40,11 +45,13 @@ pub struct Subject {
   pub key: String,
 }
 
-// What a session keeps between its steps: what its prompts named, and the words it last asked by.
+// What a session keeps between its steps: what its words named, the words it last asked by and how far its
+// record was read for queued words.
 #[derive(Debug, Default, Deserialize, Serialize)]
 struct Kept {
   subjects: Vec<Subject>,
   words: String,
+  record_at: Option<u64>,
 }
 
 fn kept_file(place: &Path, payload: &Value) -> PathBuf {
@@ -69,6 +76,57 @@ fn add(subjects: &mut Vec<Subject>, kind: &str, key: &str) {
   if !subjects.contains(&subject) {
     subjects.push(subject);
   }
+}
+
+// Keeps what the words name, each kind in place of what was kept of it.
+fn keep_named(subjects: &mut Vec<Subject>, words: &str) {
+  for (kind, pattern, group) in
+    [("item", &*ITEM, 1), ("repository", &*CHECKOUT, 1), ("room", &*CHAT_LINE, 1), ("person", &*CHAT_LINE, 2)]
+  {
+    let keys: Vec<&str> = pattern
+      .captures_iter(words)
+      .filter_map(|found| found.get(group))
+      .map(|key| key.as_str())
+      .collect();
+
+    if !keys.is_empty() {
+      subjects.retain(|subject| subject.kind != kind);
+
+      for key in keys {
+        add(subjects, kind, key);
+      }
+    }
+  }
+}
+
+fn record_of(payload: &Value) -> Option<&Path> {
+  payload.get("transcript_path").and_then(Value::as_str).map(Path::new)
+}
+
+// The words queued into the session record since it was last read, none of them a task's notice. A working
+// program takes them in with no submit hook, so only its record says they came.
+fn queued_words(kept: &mut Kept, payload: &Value) -> Option<String> {
+  let mut record = std::fs::File::open(record_of(payload)?).ok()?;
+  let length = record.metadata().ok()?.len();
+  let Some(from) = kept.record_at else {
+    kept.record_at = Some(length);
+    return None;
+  };
+  let bytes = read_at(&mut record, from, length.saturating_sub(from));
+  // A line still being written waits for the next read.
+  let whole = bytes.iter().rposition(|byte| *byte == b'\n').map_or(0, |end| end + 1);
+
+  kept.record_at = Some(from + whole as u64);
+
+  let words: Vec<String> = bytes[..whole]
+    .split(|byte| *byte == b'\n')
+    .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+    .filter(|line| line["type"] == "queue-operation" && line["operation"] == "enqueue")
+    .filter_map(|line| line["content"].as_str().map(str::to_owned))
+    .filter(|content| !is_notice(content))
+    .collect();
+
+  (!words.is_empty()).then(|| words.join("\n"))
 }
 
 // The words as the brain is handed them: no value shaped as a secret, and no more than the bound.
@@ -97,29 +155,15 @@ fn asked(file: &Path, mut kept: Kept, words: String, concepts: Vec<String>) -> O
   fresh.then(|| json!({ "words": words, "subjects": kept.subjects, "concepts": concepts, "step": true }))
 }
 
-/// The brain's ask for a submitted prompt. The items and the checkouts it names are kept for the session, each
-/// kind in place of what was kept of it; where no repository is named or kept, `origin`, the working directory's,
-/// is taken.
+/// The brain's ask for a submitted prompt. The items, the checkouts and the chat lines' rooms and senders it
+/// names are kept for the session, each kind in place of what was kept of it; where no repository is named or
+/// kept, `origin`, the working directory's, is taken. The record as it stands is marked read.
 pub fn asked_at_prompt(place: &Path, payload: &Value, origin: Option<&str>) -> Option<Value> {
   let prompt = payload.get("prompt").and_then(Value::as_str)?;
   let file = kept_file(place, payload);
   let mut kept = kept(&file);
 
-  for (kind, named) in [("item", &*ITEM), ("repository", &*CHECKOUT)] {
-    let keys: Vec<&str> = named
-      .captures_iter(prompt)
-      .filter_map(|found| found.get(1))
-      .map(|key| key.as_str())
-      .collect();
-
-    if !keys.is_empty() {
-      kept.subjects.retain(|subject| subject.kind != kind);
-
-      for key in keys {
-        add(&mut kept.subjects, kind, key);
-      }
-    }
-  }
+  keep_named(&mut kept.subjects, prompt);
 
   if let Some(origin) = origin
     && !kept.subjects.iter().any(|subject| subject.kind == "repository")
@@ -127,7 +171,10 @@ pub fn asked_at_prompt(place: &Path, payload: &Value, origin: Option<&str>) -> O
     add(&mut kept.subjects, "repository", origin);
   }
 
-  let concepts = crate::door::record::is_notice(prompt).then(|| NOTICE_CONCEPT.to_owned());
+  kept.record_at =
+    record_of(payload).and_then(|record| std::fs::metadata(record).ok()).map(|record| record.len());
+
+  let concepts = is_notice(prompt).then(|| NOTICE_CONCEPT.to_owned());
 
   asked(&file, kept, bounded(prompt), concepts.into_iter().collect())
 }
@@ -178,13 +225,23 @@ fn error_line(error: &str) -> Option<&str> {
   }
 }
 
-/// The brain's ask after a tool call: the tool and its short input values, a shell command's first two words, a
-/// file's folders and a failure's first line, about what the session's prompts named. None for a subagent's call,
-/// whose context is its own, or for an interrupted one.
+/// The brain's ask after a tool call: the words queued into the session record since it was last read, with what
+/// they name; where none came, the tool and its short input values, a shell command's first two words, a file's
+/// folders and a failure's first line, about what the session's words named. None for a subagent's call, whose
+/// context is its own, or for an interrupted one.
 pub fn asked_after_call(place: &Path, payload: &Value) -> Option<Value> {
   if payload.get("agent_id").is_some() || payload.get("is_interrupt").and_then(Value::as_bool) == Some(true)
   {
     return None;
+  }
+
+  let file = kept_file(place, payload);
+  let mut kept = kept(&file);
+
+  if let Some(queued) = queued_words(&mut kept, payload) {
+    keep_named(&mut kept.subjects, &queued);
+
+    return asked(&file, kept, bounded(&queued), Vec::new());
   }
 
   let tool =
@@ -209,9 +266,7 @@ pub fn asked_after_call(place: &Path, payload: &Value) -> Option<Value> {
   words.extend(folders);
   words.extend(text("/error").and_then(error_line).map(str::to_owned));
 
-  let file = kept_file(place, &payload);
-
-  asked(&file, kept(&file), bounded(&words.join(" ")), command.into_iter().collect())
+  asked(&file, kept, bounded(&words.join(" ")), command.into_iter().collect())
 }
 
 /// The memories a `bmo/brain_recall` answer hands, under their line; none where its block is empty or it reads as
