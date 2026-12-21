@@ -6,7 +6,8 @@ use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use bmo_agency_client::{
   CatalogueApprove, CatalogueBuiltin, CatalogueGithub, CataloguePromote, CataloguePromotions,
-  CatalogueRecall, CatalogueSeen, CatalogueShare, CatalogueText, CatalogueUnitSwitch,
+  CatalogueRecall, CatalogueRegistryPick, CatalogueSeen, CatalogueShare, CatalogueText,
+  CatalogueUnitSwitch,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -16,6 +17,7 @@ use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::catalogue;
 use crate::catalogue_github;
+use crate::catalogue_registry::{self, Registry};
 
 const OWN_CATALOGUE: &str = "The signed-in person acts on their own account's catalogue alone";
 
@@ -43,6 +45,16 @@ fn asked_of(
 
 fn app_of(call: &Call) -> String {
   call.param("appId").unwrap_or_default().trim().to_owned()
+}
+
+fn registry_of(call: &Call) -> Result<Registry, Refused> {
+  let id = call.param("registry").unwrap_or_default().trim();
+
+  Registry::of(id).ok_or_else(|| {
+    Refused::new(StatusCode::NOT_FOUND, format!("{id:?} is no registry of the store"))
+      .with_code("not-found")
+      .with_field("registry")
+  })
 }
 
 // The body read as the type the route takes, refused where it does not read.
@@ -155,6 +167,84 @@ impl Route for InstallCatalogueGithub {
 }
 
 crate::moved!(InstallCatalogueGithub);
+
+/// `GET /catalogue/{ownerAccount}/registries`: the outside skill registries attached for the account.
+pub struct ListCatalogueRegistries;
+
+impl Route for ListCatalogueRegistries {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/registries";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let reader = catalogue::reader(&ground, &account, company).await?;
+
+    Ok(answer(StatusCode::OK, json(&catalogue_registry::list(&ground, &reader).await)))
+  }
+}
+
+crate::moved!(ListCatalogueRegistries);
+
+/// `GET /catalogue/{ownerAccount}/registries/{registry}/search`: a registry's skills for a query, or its most
+/// downloaded ones for none.
+pub struct SearchCatalogueRegistry;
+
+impl Route for SearchCatalogueRegistry {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/registries/{registry}/search";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let registry = registry_of(&call)?;
+    let (query, cursor) = (call.query("q").unwrap_or_default(), call.query("cursor"));
+    let reader = catalogue::reader(&ground, &account, company).await?;
+    let hits = catalogue_registry::search(&ground, &reader, registry, &query, cursor.as_deref()).await?;
+
+    Ok(answer(StatusCode::OK, json(&hits)))
+  }
+}
+
+crate::moved!(SearchCatalogueRegistry);
+
+/// `POST /catalogue/{ownerAccount}/registries/{registry}/preview`: a registry's skill read and shown, nothing kept.
+pub struct PreviewCatalogueRegistry;
+
+impl Route for PreviewCatalogueRegistry {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/registries/{registry}/preview";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let registry = registry_of(&call)?;
+    let asked: CatalogueRegistryPick = body_of(&mut call).await?;
+    let reader = catalogue::reader(&ground, &account, company).await?;
+    let shown = catalogue_registry::preview(&ground, &reader, registry, &asked).await?;
+
+    Ok(answer(StatusCode::OK, json(&shown)))
+  }
+}
+
+crate::moved!(PreviewCatalogueRegistry);
+
+/// `POST /catalogue/{ownerAccount}/registries/{registry}/install`: a registry's skill installed for the account.
+pub struct InstallCatalogueRegistry;
+
+impl Route for InstallCatalogueRegistry {
+  const METHOD: Method = Method::POST;
+  const PATH: &'static str = "/catalogue/{ownerAccount}/registries/{registry}/install";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let (account, company, ground) = asked_of(&call).await?;
+    let registry = registry_of(&call)?;
+    let asked: CatalogueRegistryPick = body_of(&mut call).await?;
+    let reader = catalogue::reader(&ground, &account, company).await?;
+    let installed = catalogue_registry::install(&ground, &reader, registry, &asked).await?;
+
+    Ok(answer(StatusCode::OK, json(&installed)))
+  }
+}
+
+crate::moved!(InstallCatalogueRegistry);
 
 /// `POST /catalogue/{ownerAccount}/builtins/{name}`: a built-in extension switched off or on, for the account or a
 /// unit they head.

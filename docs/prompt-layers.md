@@ -178,7 +178,9 @@ What each prompt shape composes inside its role is `docs/agent-documents.md` (th
   `provider.<code>.withheld-models` list beside it, which withholds the models it names below a link that names
   them — and a person's supply reads say so
   of it, naming the link, rather than leaving the provider out of the reads altogether
-  (`docs/supply.md`, 「A closed provider is read as closed, not as absent」). A `json` kind's value agency judges on its own route, and the console writes it on its chain.
+  (`docs/supply.md`, 「A closed provider is read as closed, not as absent」). It declares one
+  `catalogue.registry.<id>.attached` flag for every registry adapter the build carries too (`docs/person-nodes.md`,
+  「Installing from a registry」). A `json` kind's value agency judges on its own route, and the console writes it on its chain.
 - **Every value is read afresh** as a supervisor's prompt is composed — each send, and each read of its prompt
   on the console — and as a run of an account's role agent starts, with `GET /chain/kinds/{key}/resolve?person=`,
   every kind side by side. A changed answer

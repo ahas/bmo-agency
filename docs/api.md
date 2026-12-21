@@ -2801,6 +2801,10 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
 | POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit and reviewed. |
+| GET | `/catalogue/{ownerAccount}/registries` | The outside skill registries attached for the account, each `id`, `title` and `site`. |
+| GET | `/catalogue/{ownerAccount}/registries/{registry}/search` | A registry's skills for `q`, or its most downloaded ones for none, a page at a time by `cursor`. |
+| POST | `/catalogue/{ownerAccount}/registries/{registry}/preview` | Read a registry's skill, `publisher`, `slug` and optionally `version`, and show it with the source hash and the registry's verdict, keeping nothing. |
+| POST | `/catalogue/{ownerAccount}/registries/{registry}/install` | Install a registry's skill at the `publisher`, `version` and `sourceHash` shown, once it passes the gates; the answer waits out the review. |
 | POST | `/catalogue/{ownerAccount}/builtins/{name}` | Switch a built-in extension off or on: for the account itself, or for a unit it heads with `unit`. |
 | POST | `/catalogue/{ownerAccount}/seen` | Keep that the account has looked at what was shared with it. |
 | GET | `/catalogue-promotions` | Every company's requests to make an app a platform app, for the administrator. |
@@ -2835,13 +2839,16 @@ where the shell stands in an agent's program, else the owner.
   (`required`, `approved`), `installs` (how many), `withdrawn`, `promotion`, `installed` (the account's copy,
   `version` and `how`, or null), `origin` (where the store installed the entry from a GitHub repository: `repository`,
   `gitRef`, the `commit` it is pinned to, the `upstream` commit the store last saw, and whether that makes an update
-  `waiting`; null for an item a person shared), `updateWaiting` (a newer version stands), `permissionsGrown` (it asks
+  `waiting`; null for an item a person shared), `registryOrigin` (where the store installed the entry from an outside registry: `registry`, `publisher`, `slug`, the `version` and `sourceHash` it is pinned to, the registry's `verdict`, the `upstream` version the store last saw, and whether that makes an update `waiting`; null otherwise), `updateWaiting` (a newer version stands), `permissionsGrown` (it asks
   for more than the copy's), and `may`, what the account may do with it — `install`, `update`, `uninstall`, `clone`, `withdraw`,
   `approve`, `promote`, `text` (set a locale's text), `translate` (fill the other languages), `recall` and `turnOn`, the last two the units it heads on the account's path, or `platform`
   for the administrator, and `turnOnOwn` (whether the account switches it off and on for itself, which a built-in
   answers true and a shared item false); `notices`, each `kind` (`shared`, `update` or `approval`), `app` and `at`, an
   update told both for a shared version whose asks grew and for an installed repository the store has seen move past
   its pinned commit; and `seenAt`.
+- **A registry** is read and installed as `docs/person-nodes.md`, 「Installing from a registry」 tells; one that is
+  not attached for the account is 403 `forbidden`, one the build carries no adapter for 404 `not-found`, and a
+  registry refusing more calls 429 `rate-limited`.
 - **A GitHub install** names the `url` and, where the item gives none, the `language` its plain text is written in.
   The preview answers `repository`, `gitRef`, `commit`, `fileCount`, `readme`, `kind`, `name`, `title`, `description`,
   `language`, `permissions`, `memories` and `extension`, the texts standing as the item writes them — one string, or
@@ -4096,7 +4103,8 @@ as a failure. The jobs tool on a node answers the same way.
 
 Agency reaches upstreams through what their repositories publish: brain, node, arbiter,
 pocket, testbed, gate and chat through their clients, and cache-warmer through the schedule library
-`bmo-cache-warmer-schedule`. The job service's bodies and answers are the same kind of published thing: agency
+`bmo-cache-warmer-schedule`. Each skill registry the store is attached to is read over its public HTTP API
+(`docs/person-nodes.md`, 「Installing from a registry」). The job service's bodies and answers are the same kind of published thing: agency
 sends and reads the types `bmo-job-client` holds, so a body is shaped by the contract it is handed to rather than by
 a copy of it kept here, and a body the route cannot read is never written by accident. These routes below it are
 called: as a job is written, and with each renewal

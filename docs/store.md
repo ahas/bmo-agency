@@ -240,7 +240,10 @@ seeds. The other crates and the server reach the store only through it.
     apps」); and `catalogue_github`, one row an item a company's store installed from a GitHub repository — its
     catalogue id, where it came from, the ref and commit it is pinned to, who installed it, when the repository was
     last looked at, what stands there now and whether that makes an update wait (`docs/person-nodes.md`,
-    「Installing from a repository」);
+    「Installing from a repository」); and `catalogue_registry`, one row an item a company's store installed from an
+    outside skill registry — its catalogue id, the registry, publisher and slug it came from, the version and source
+    hash it is pinned to, the registry's verdict, who installed it, when the registry was last looked at, the newest
+    version seen there and whether that makes an update wait (「Installing from a registry」 there);
   - the owner relations agency wrote to the account service: `relation_writes`, one row a tuple — its object,
     its subject and when it was written — so a removal takes back only what agency wrote
     (`docs/account-isolation.md`, 「Relations」);

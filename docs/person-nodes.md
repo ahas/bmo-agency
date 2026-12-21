@@ -620,6 +620,31 @@ reaches another company.
   its ref stands on now as a new version of the same item, aimed at the installer as ever, and moves the copy onto it.
   A repository that stands where the copy does changes nothing.
 
+### Installing from a registry
+
+- **The store reads outside skill registries through adapters,** one per registry the build carries, several side by
+  side. Each adapter names itself and its site, says whether it is attached where nothing else is said, and answers a
+  search, a version's description and each of its files. ClawHub is one, at `https://clawhub.ai`.
+- **Each adapter has a switch on the delegation chain,** `catalogue.registry.<id>.attached`, which a company or a unit
+  turns off and nothing below turns back on. A registry that is not attached for the reader is neither listed,
+  searched, installed from nor updated from.
+- **A version is read whole or not at all:** its listing is held to the bounds one bundle holds before anything is
+  fetched, each file must match the hash the registry lists and be text, and the item must be a skill. A version
+  whose name carries a `+` is refused, since the catalogue keeps none. The preview shows what a repository's does,
+  with the version, the source hash, the registry's verdict and the skill's page on the registry.
+- **An install names the publisher, version and source hash it was shown,** and is refused where what is read now
+  differs.
+- **Three gates stand before anything is kept:** the files' hashes; the registry's malware flag, which refuses a
+  `malicious` verdict alone; and our reviewer's verdict on the same source, which must say to install. Where no
+  review comes back, nothing is installed.
+- **Past the gates it takes the road a repository's item does:** shared aimed at the installer alone, offered to
+  their company, installed, and carrying the report it passed on. Its version in the catalogue is the registry's. A
+  skill whose name the installer already has on another item is refused.
+- **The copy is pinned to the registry's version and our source hash,** kept beside the store's own rows with the
+  verdict, the installer, when the registry was last looked at and the newest version seen there. A newer version
+  makes an update wait, and nothing moves by itself; asking for the update, which only the installer does, puts the
+  newest version through the same gates.
+
 ### Built-in extensions
 
 - **The platform's own services stand in the store as built-in extensions,** as VS Code lists its built-ins: each

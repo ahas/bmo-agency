@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bmo_agency_client::{
-  CatalogueApp, CatalogueRegistryHits, CatalogueRegistryOrigin, CatalogueRegistryPick,
-  CatalogueRegistryPreview, CatalogueRegistryVerdict,
+  CatalogueApp, CatalogueRegistries, CatalogueRegistry, CatalogueRegistryHits, CatalogueRegistryOrigin,
+  CatalogueRegistryPick, CatalogueRegistryPreview, CatalogueRegistryVerdict,
 };
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
@@ -137,6 +137,23 @@ async fn held_to(ground: &Ground, reader: &Reader, registry: Registry) -> Result
   }
 
   Err(Fault::Forbidden(format!("{} is not attached to the store here", registry.title())))
+}
+
+/// The registries attached for the reader.
+pub async fn list(ground: &Ground, reader: &Reader) -> CatalogueRegistries {
+  let mut items = vec![];
+
+  for registry in Registry::ALL {
+    if attached(ground, reader, registry).await {
+      items.push(CatalogueRegistry {
+        id: registry.id().to_owned(),
+        title: registry.title().to_owned(),
+        site: registry.site().to_owned(),
+      });
+    }
+  }
+
+  CatalogueRegistries { items }
 }
 
 /// The registry's skills for a query, where it is attached for the reader.

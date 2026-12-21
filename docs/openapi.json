@@ -14296,6 +14296,327 @@
         }
       }
     },
+    "/catalogue/{ownerAccount}/registries": {
+      "get": {
+        "operationId": "listCatalogueRegistries",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "The outside skill registries attached to the store for the account.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRegistries"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked",
+          "other-company"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the company, for the administrator"
+            }
+          }
+        ]
+      }
+    },
+    "/catalogue/{ownerAccount}/registries/{registry}/search": {
+      "get": {
+        "operationId": "searchCatalogueRegistry",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "A registry's skills for a query, or its most downloaded ones a page at a time for none.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRegistryHits"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "rate-limited",
+          "access-unchecked",
+          "other-company"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the registry's id"
+            }
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the company, for the administrator"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "what to search for"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "the next page's cursor, of a listing with no query"
+            }
+          }
+        ]
+      }
+    },
+    "/catalogue/{ownerAccount}/registries/{registry}/preview": {
+      "post": {
+        "operationId": "previewCatalogueRegistry",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "A registry's skill read whole and shown before anything is kept: its manifest, what it asks for, the version and source hash it would be pinned to, and the registry's verdict.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueRegistryPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "app-refused",
+          "rate-limited",
+          "access-unchecked",
+          "other-company"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the registry's id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueRegistryPick"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalogue/{ownerAccount}/registries/{registry}/install": {
+      "post": {
+        "operationId": "installCatalogueRegistry",
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "A registry's skill installed for the account once it passes the hash check, the registry's malware flag and our review, pinned to its version and source hash.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueApp"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NoRunner"
+          },
+          "502": {
+            "$ref": "#/components/responses/RunnerUnreached"
+          },
+          "422": {
+            "$ref": "#/components/responses/AppRefused"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "no-runner",
+          "runner-unreached",
+          "app-refused",
+          "rate-limited",
+          "access-unchecked",
+          "scope-withheld",
+          "other-company",
+          "personal-apps-withheld",
+          "install-withheld",
+          "name-taken",
+          "locked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the account"
+            }
+          },
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the registry's id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueRegistryPick"
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalogue/{ownerAccount}/builtins/{name}": {
       "post": {
         "operationId": "switchCatalogueBuiltin",
@@ -14571,6 +14892,7 @@
           "no-runner",
           "runner-unreached",
           "app-refused",
+          "rate-limited",
           "access-unchecked",
           "awaiting-approval",
           "permission-withheld"
@@ -33099,6 +33421,249 @@
         ],
         "description": "CatalogueGithub: an item the store is asked to install from a GitHub repository: its address, with the ref to\npin where the address names none, and the language its plain text is written in where the item names none."
       },
+      "CatalogueRegistries": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueRegistry"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "CatalogueRegistries: the registries attached to the store for a reader."
+      },
+      "CatalogueRegistry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "site"
+        ],
+        "description": "CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site."
+      },
+      "CatalogueRegistryHits": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueRegistryHit"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "CatalogueRegistryHits: a page of a registry's skills, with the cursor of the next where one stands."
+      },
+      "CatalogueRegistryHit": {
+        "type": "object",
+        "properties": {
+          "publisher": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest version, where the registry's listing says it.",
+            "default": null
+          },
+          "page": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "publisher",
+          "slug",
+          "title",
+          "summary",
+          "version",
+          "page"
+        ],
+        "description": "CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page."
+      },
+      "CatalogueRegistryPreview": {
+        "type": "object",
+        "properties": {
+          "registry": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sourceHash": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/CatalogueRegistryVerdict"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "readme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The texts as the item writes them: one string, or the text of each locale it is written in."
+          },
+          "description": true,
+          "language": true,
+          "permissions": {
+            "$ref": "#/components/schemas/PersonalAppPermissions"
+          },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLesson"
+            }
+          },
+          "extension": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueExtension"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "registry",
+          "publisher",
+          "slug",
+          "version",
+          "sourceHash",
+          "page",
+          "verdict",
+          "fileCount",
+          "readme",
+          "kind",
+          "name",
+          "title",
+          "description",
+          "language",
+          "permissions",
+          "memories",
+          "extension"
+        ],
+        "description": "CatalogueRegistryPreview: what the store shows of a registry's skill before it installs anything: the item as\nits own manifest gives it, the version and source hash it would be pinned to, and the registry's verdict."
+      },
+      "CatalogueRegistryVerdict": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "summary",
+          "page"
+        ],
+        "description": "CatalogueRegistryVerdict: what the registry's own scan says of a version: `clean`, `suspicious`, `malicious`\nor `unscanned`, with its words and the page they stand on."
+      },
+      "CatalogueRegistryPick": {
+        "type": "object",
+        "properties": {
+          "publisher": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "sourceHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "publisher",
+          "slug",
+          "version",
+          "sourceHash",
+          "language"
+        ],
+        "description": "CatalogueRegistryPick: a skill of a registry the store is asked to show or install. An install names the\npublisher, version and source hash its reader was shown."
+      },
       "CatalogueBuiltin": {
         "type": "object",
         "properties": {
@@ -35738,6 +36303,16 @@
       },
       "ProviderNameTaken": {
         "description": "provider-name-taken",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "rate-limited",
         "content": {
           "application/json": {
             "schema": {

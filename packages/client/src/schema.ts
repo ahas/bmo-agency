@@ -3368,6 +3368,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/{ownerAccount}/registries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The outside skill registries attached to the store for the account. */
+        get: operations["listCatalogueRegistries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{ownerAccount}/registries/{registry}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A registry's skills for a query, or its most downloaded ones a page at a time for none. */
+        get: operations["searchCatalogueRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{ownerAccount}/registries/{registry}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A registry's skill read whole and shown before anything is kept: its manifest, what it asks for, the version and source hash it would be pinned to, and the registry's verdict. */
+        post: operations["previewCatalogueRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogue/{ownerAccount}/registries/{registry}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A registry's skill installed for the account once it passes the hash check, the registry's malware flag and our review, pinned to its version and source hash. */
+        post: operations["installCatalogueRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalogue/{ownerAccount}/builtins/{name}": {
         parameters: {
             query?: never;
@@ -10296,6 +10364,85 @@ export interface components {
             /** @default null */
             language: string | null;
         };
+        /** @description CatalogueRegistries: the registries attached to the store for a reader. */
+        CatalogueRegistries: {
+            items: components["schemas"]["CatalogueRegistry"][];
+        };
+        /** @description CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site. */
+        CatalogueRegistry: {
+            id: string;
+            title: string;
+            site: string;
+        };
+        /** @description CatalogueRegistryHits: a page of a registry's skills, with the cursor of the next where one stands. */
+        CatalogueRegistryHits: {
+            items: components["schemas"]["CatalogueRegistryHit"][];
+            /** @default null */
+            nextCursor: string | null;
+        };
+        /** @description CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page. */
+        CatalogueRegistryHit: {
+            publisher: string;
+            slug: string;
+            title: string;
+            summary: string;
+            /**
+             * @description The newest version, where the registry's listing says it.
+             * @default null
+             */
+            version: string | null;
+            page: string;
+        };
+        /**
+         * @description CatalogueRegistryPreview: what the store shows of a registry's skill before it installs anything: the item as
+         *     its own manifest gives it, the version and source hash it would be pinned to, and the registry's verdict.
+         */
+        CatalogueRegistryPreview: {
+            registry: string;
+            publisher: string;
+            slug: string;
+            version: string;
+            sourceHash: string;
+            page: string;
+            verdict: components["schemas"]["CatalogueRegistryVerdict"];
+            /** Format: int64 */
+            fileCount: number;
+            /** @default null */
+            readme: string | null;
+            kind: string;
+            name: string;
+            /** @description The texts as the item writes them: one string, or the text of each locale it is written in. */
+            title: unknown;
+            description: unknown;
+            language: unknown;
+            permissions: components["schemas"]["PersonalAppPermissions"];
+            memories: components["schemas"]["CatalogueLesson"][];
+            /** @default null */
+            extension: components["schemas"]["CatalogueExtension"] | null;
+        };
+        /**
+         * @description CatalogueRegistryVerdict: what the registry's own scan says of a version: `clean`, `suspicious`, `malicious`
+         *     or `unscanned`, with its words and the page they stand on.
+         */
+        CatalogueRegistryVerdict: {
+            state: string;
+            summary: string;
+            page: string;
+        };
+        /**
+         * @description CatalogueRegistryPick: a skill of a registry the store is asked to show or install. An install names the
+         *     publisher, version and source hash its reader was shown.
+         */
+        CatalogueRegistryPick: {
+            publisher: string;
+            slug: string;
+            /** @default null */
+            version: string | null;
+            /** @default null */
+            sourceHash: string | null;
+            /** @default null */
+            language: string | null;
+        };
         /** @description CatalogueBuiltin: a built-in extension switched off or on: for the reader themselves where `unit` is left out. */
         CatalogueBuiltin: {
             on: boolean;
@@ -11861,6 +12008,15 @@ export interface components {
         };
         /** @description provider-name-taken */
         ProviderNameTaken: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description rate-limited */
+        RateLimited: {
             headers: {
                 [name: string]: unknown;
             };
@@ -19665,6 +19821,133 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CatalogueGithub"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueApp"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NoRunner"];
+            422: components["responses"]["AppRefused"];
+            502: components["responses"]["RunnerUnreached"];
+        };
+    };
+    listCatalogueRegistries: {
+        parameters: {
+            query?: {
+                company?: string;
+            };
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueRegistries"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    searchCatalogueRegistry: {
+        parameters: {
+            query?: {
+                company?: string;
+                q?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                ownerAccount: string;
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueRegistryHits"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["RateLimited"];
+        };
+    };
+    previewCatalogueRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueRegistryPick"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueRegistryPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AppRefused"];
+        };
+    };
+    installCatalogueRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueRegistryPick"];
             };
         };
         responses: {

@@ -500,6 +500,9 @@
   - any kind's memory pack, `memory.toml`, whose lessons stand in the brain of every agent a receiver owns and are
     read whenever a send meets their situation: what each tells the agents to do and when, and the same dangers as a
     skill's, a lesson reaching past the item's own work among them.
+  The report ends on a line of its verdict, `Verdict: install` or `Verdict: refuse`. It decides nothing for an item a
+  person shared or a repository's; an item from an outside registry is installed only on `install`, and not at all
+  where no report comes back (`docs/person-nodes.md`, 「Installing from a registry」).
   The run holds no role and no seat: it goes out under the name `app-review`, which no store holds, so it opens a
   fresh session, and it stands under no account.
 - **Browse runner**: the line a browse goes out on, carried by agency and composed, as the search line is,

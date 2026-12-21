@@ -6574,6 +6574,12 @@ pub struct CatalogueRegistry {
   pub site: String,
 }
 
+/// CatalogueRegistries: the registries attached to the store for a reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CatalogueRegistries {
+  pub items: Vec<CatalogueRegistry>,
+}
+
 /// CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
