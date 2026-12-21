@@ -572,8 +572,9 @@ async fn the_owner_params_narrow_lists_and_a_member_names_only_what_they_reach()
 async fn the_platform_param_lists_the_platform_s_own_rows_to_who_reaches_them() {
   let scratch = Scratch::new().await;
   let home = tempfile::tempdir().unwrap();
-  let (port, stub, _ground, _relations) = stand(&scratch, home.path()).await;
+  let (port, stub, _ground, relations) = stand(&scratch, home.path()).await;
 
+  relations.admin(9);
   stub.grant(&[("models", true, false)]);
 
   for (side, account, unit) in
@@ -592,6 +593,10 @@ async fn the_platform_param_lists_the_platform_s_own_rows_to_who_reaches_them() 
       "{body}"
     );
   }
+
+  let (status, body) =
+    call(port, reqwest::Method::GET, "/repositories?platform=true", Some("9"), Some("member")).await;
+  assert_eq!((status, shown(&body, "name", "repo-")), (200, names(&["repo-platform"])), "{body}");
 
   let (status, body) = keyless(port, "/runs?platform=true").await;
   assert_eq!(status, 200, "{body}");

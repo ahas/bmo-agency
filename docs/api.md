@@ -677,8 +677,8 @@ performs.
   role the store does not hold. A change reaches the role's next run; a run already let in finishes under the
   row it began under.
 - **Role agents.** `GET /role-agents` answers `items`, every agent the caller reaches by role and by name,
-  narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree` (「Who a
-  caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
+  narrowed to one role's by `role` and to one owner's by `ownerAccount`, `unit` and `unitSubtree`, or to the
+  platform's own by `platform=true` (「Who a caller acts for」); each is its row (`docs/role-agents.md`, 「What an agent row holds」):
   `name`, `role`, `ownerAccount`, `ownerUnit`, `homeNode`, `provider`, `account`, `model`, `effort`, `thinking`, `thinkingBudget`, `answerTokens`, `advisor`, `subagentModel` — its first road's, null where it holds none —, `enabled`,
   `keepsCache`, `place` (the one queue the seat takes work of its own from, or null for a seat of no place, which
   takes only the runs that name it, `docs/role-agents.md`, 「The place a seat belongs to」), `rest` (whether it rests,
@@ -1306,7 +1306,8 @@ older ones, or with `after` newer ones. It narrows by `live` — `true` the runs
 closed ones —, by `agentName`, by `roomId`, by `round`, and by `names`, a comma-separated list each
 matched against a run's work unit and its round, every filter named holding at once; `search` answers instead
 every run that carried that search, newest first. By `ownerAccount`, `unit` and `unitSubtree=true` it narrows
-to one owner's runs — a unit and, with the subtree, every unit under it (「Who a caller acts for」) — and a
+to one owner's runs — a unit and, with the subtree, every unit under it — and by `platform=true` to the platform's
+own (「Who a caller acts for」); a
 member sees only the runs standing under the accounts and units they reach. A query naming anything else, or a
 value that does not read as its filter's kind, is refused 400. Each run answers `ownerAccount` and `ownerUnit`,
 the owners its agent was seated on when it opened, and `unitName`, the name its log lines are written under —
