@@ -247,9 +247,12 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 
 - **One seat, one place.** A seat belongs to exactly one queue: the global one the supervisor's own chat works
   out of, `todo`, or one project's, `project-<number>` (`docs/agent-control.md`, 「A free seat asks for the top item
-  of its place」). A seat takes no run of another queue than its own, a run naming it included.
-- **A queue is served by its own seats alone.** A run of a project's queue takes that project's seats and never a
-  global one, however it is started and at every stage of its job.
+  of its place」). A seat of a project's queue takes no run of any other that names no agent, and a job's launch or stage takes
+  no seat of another queue even where its item names it.
+- **A queue is served by its own seats alone.** A run of a project's queue that names no agent takes that
+  project's seats and never a global one. Where the queue holds none of its role that the run's account may take,
+  the queue's own take waits for one and a job's launch by hand is refused 422 `no-seat-in-place`. A job of a
+  project's item is seated on that project's seats at every stage.
 - **A key of another queue's seat is read as its copy.** Where an `agent` label names by its key a seat of another
   queue than the run's and a copy of that seat stands in the run's queue (「A seat copied into a place」), the copy
   is seated; with no copy there the run is refused 422 `seat-refused`.
