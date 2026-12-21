@@ -1043,6 +1043,19 @@ pub async fn on_seat(
     }
   }
 
+  // A role its owner switched off takes no run of theirs, with a slot or without one.
+  let owner = match seat {
+    Some(seat) => seat.owner_account,
+    None => asker.as_ref().and_then(|asker| asker.account.as_deref()?.parse().ok()),
+  };
+
+  if held.layer(owner).is_some_and(|layer| layer.off) {
+    return Err(
+      Refused::new(StatusCode::FORBIDDEN, format!("The role {role} is off for the person"))
+        .with_code("role-off"),
+    );
+  }
+
   // A seat that names no road, and a role whose order is a supervisor's, go out on the road of the supervisor
   // that asks the run (docs/role-slots.md, 「A role that follows its supervisor」) — and a run that holds no
   // slot asks no supervisor unless its start names one, so where it names none and no road either it has no

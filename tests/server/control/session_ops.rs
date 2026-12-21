@@ -921,7 +921,31 @@ async fn a_roles_run_that_names_no_slot_is_refused_by_its_seat_its_road_or_its_r
     switched_off.error
   );
   scratch
-    .run(r#"UPDATE "role_agents" SET "enabled" = 1 WHERE "name" = 'worker-01'"#, vec![])
+    .run(
+      r#"UPDATE "role_agents" SET "enabled" = 1, "owner_account" = 7 WHERE "name" = 'worker-01'"#,
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "role_layers" ("role", "account", "off", "updated_at") VALUES ('worker', 7, 1, 0)"#,
+      vec![],
+    )
+    .await;
+
+  let role_off = started_without_a_slot(&ground, start(json!({ "agentName": "worker-01" })))
+    .await
+    .unwrap_err();
+
+  assert_eq!(
+    (role_off.status.as_u16(), role_off.code.as_deref()),
+    (403, Some("role-off")),
+    "{}",
+    role_off.error
+  );
+  scratch.run(r#"DELETE FROM "role_layers""#, vec![]).await;
+  scratch
+    .run(r#"UPDATE "role_agents" SET "owner_account" = NULL WHERE "name" = 'worker-01'"#, vec![])
     .await;
 
   // A seat goes out on its own road: a provider or a model other than that road's own is refused.
