@@ -1787,3 +1787,49 @@ async fn an_agent_resting_at_peak_says_when_it_is_free_and_can_be_told_to_work_n
   assert_eq!((&off["peakRestUntil"], &off["peakWorkUntil"]), (&Value::Null, &Value::Null));
   assert!(!role_agents::named(db, &copy.name).await.unwrap().unwrap().peak_rest);
 }
+
+// The Anthropic API's road takes an advisor: a member of the road named by its API id, never a family word
+// (docs/provider-order.md, 「The advisor」).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_on_the_anthropic_api_names_a_member_as_its_advisor() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let data = home.path().join("data");
+
+  std::fs::create_dir_all(&data).unwrap();
+  grounds::deepseek_road(home.path());
+
+  let members = data.join("llm-gateway/members.json");
+  let mut listed: Vec<Value> = serde_json::from_slice(&std::fs::read(&members).unwrap()).unwrap();
+
+  for model in ["claude-sonnet-5-5", "claude-opus-5-5"] {
+    listed.push(json!({
+      "name": model, "road": "anthropic", "provider": "anthropic", "model": model, "key_file": "anthropic.key",
+      "context_tokens": 200_000, "answer_tokens": 32_000, "thinking": true,
+    }));
+  }
+  std::fs::write(&members, json!(listed).to_string()).unwrap();
+  std::fs::write(data.join("env/anthropic.key"), "a key\n").unwrap();
+
+  let server = standing::stand_server(home.path(), &data, &scratch.address(), TOKEN);
+  let port = server.port;
+  let path = "/role-agents/worker-01";
+
+  let (status, advised) = ask(
+    reqwest::Method::PATCH,
+    port,
+    path,
+    Some(json!({ "provider": "anthropic", "model": "claude-sonnet-5-5", "effort": null, "advisor": "claude-opus-5-5" })),
+  )
+  .await;
+  assert_eq!((status, &advised["advisor"]), (200, &json!("claude-opus-5-5")), "{advised}");
+
+  let (status, refused) = ask(reqwest::Method::PATCH, port, path, Some(json!({ "advisor": "opus" }))).await;
+  assert_eq!(status, 422, "{refused}");
+  assert!(refused.to_string().contains("advisor: "), "{refused}");
+
+  let (_, listing) = ask(reqwest::Method::GET, port, "/roles", None).await;
+  let worker = &role(&listing, "worker").unwrap()["agents"][0];
+
+  assert_eq!(worker["advisor"], json!("claude-opus-5-5"), "{worker}");
+}

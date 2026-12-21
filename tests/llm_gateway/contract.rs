@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use axum::response::IntoResponse;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper_util::rt::TokioIo;
@@ -1503,6 +1504,168 @@ async fn through_litellm_a_runs_thinking_budget_reaches_the_backend() {
   assert_eq!(seen[0]["reasoning_budget_tokens"], 32_000, "{}", seen[0]);
   assert_eq!(seen[0]["chat_template_kwargs"]["enable_thinking"], true, "{}", seen[0]);
   assert!(seen[1].get("reasoning_budget_tokens").is_none(), "{}", seen[1]);
+}
+
+// Anthropic's Messages API, standing in: it keeps each request's headers and body and answers with an advisor's
+// call and result, streamed where the request asks for a stream.
+async fn anthropic_backend() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<(hyper::HeaderMap, Value)>>>) {
+  let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+  let kept = seen.clone();
+  let app =
+    axum::Router::new().fallback(move |headers: hyper::HeaderMap, axum::Json(body): axum::Json<Value>| {
+      let kept = kept.clone();
+      async move {
+        let streamed = body["stream"] == true;
+        kept.lock().unwrap().push((headers, body));
+        if streamed {
+          ([("content-type", "text/event-stream")], advised_events()).into_response()
+        } else {
+          let mut answer = advised_message();
+          answer["content"] = advised_blocks();
+          answer["usage"] = advised_usage();
+          axum::Json(answer).into_response()
+        }
+      }
+    });
+  let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+  let port = listener.local_addr().unwrap().port();
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  (port, seen)
+}
+
+fn advised_message() -> Value {
+  json!({
+    "id": "msg_advised", "type": "message", "role": "assistant", "model": "claude-sonnet-4-6",
+    "content": [], "stop_reason": "end_turn", "stop_sequence": null,
+    "usage": { "input_tokens": 400, "output_tokens": 1 },
+  })
+}
+
+fn advised_blocks() -> Value {
+  json!([
+    { "type": "server_tool_use", "id": "srvtoolu_02", "name": "advisor", "input": {} },
+    { "type": "advisor_tool_result", "tool_use_id": "srvtoolu_02",
+      "content": { "type": "advisor_result", "text": "Read the test first." } },
+    { "type": "text", "text": "done" },
+  ])
+}
+
+// Two iterations of the executor around one of the advisor, the top-level counts the executor's alone, as
+// Anthropic reports them.
+fn advised_usage() -> Value {
+  json!({
+    "input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 0,
+    "iterations": [
+      { "type": "message", "input_tokens": 400, "output_tokens": 50, "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 0 },
+      { "type": "advisor_message", "model": "claude-opus-4-6", "input_tokens": 1500, "output_tokens": 900,
+        "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0 },
+      { "type": "message", "input_tokens": 600, "output_tokens": 150, "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0 },
+    ],
+  })
+}
+
+fn advised_events() -> String {
+  let mut events = vec![json!({ "type": "message_start", "message": advised_message() })];
+  for (index, block) in advised_blocks().as_array().unwrap().iter().enumerate() {
+    let text = block["type"] == "text";
+    let opened = if text { json!({ "type": "text", "text": "" }) } else { block.clone() };
+    events.push(json!({ "type": "content_block_start", "index": index, "content_block": opened }));
+    if text {
+      let delta = json!({ "type": "text_delta", "text": block["text"] });
+      events.push(json!({ "type": "content_block_delta", "index": index, "delta": delta }));
+    }
+    events.push(json!({ "type": "content_block_stop", "index": index }));
+  }
+  events.push(json!({
+    "type": "message_delta", "delta": { "stop_reason": "end_turn", "stop_sequence": null },
+    "usage": advised_usage(),
+  }));
+  events.push(json!({ "type": "message_stop" }));
+
+  events
+    .iter()
+    .map(|event| format!("event: {}\ndata: {event}\n\n", event["type"].as_str().unwrap()))
+    .collect()
+}
+
+// An advisor's request reaches Anthropic's API as it was sent and its answer comes back whole, each iteration
+// priced by the model that ran it (docs/provider-order.md, 「The advisor」; docs/own-llm.md, 「What a request
+// costs」).
+#[tokio::test(flavor = "multi_thread")]
+async fn through_litellm_an_advisor_passes_to_the_anthropic_api_and_is_priced_at_its_own_model() {
+  let (port, seen) = anthropic_backend().await;
+  let world = World::new("").await.on_litellm().with_members(json!([{
+    "name": "advised", "road": "anthropic", "provider": "anthropic", "model": "claude-sonnet-4-6",
+    "api_base": format!("http://127.0.0.1:{port}"), "key_file": "anthropic.key",
+    "context_tokens": 200_000, "answer_tokens": 32_000, "thinking": true,
+  }]));
+  private(&world.root().join("data/env/anthropic.key"), "platform-key\n", 0o600);
+  let world = world.start().await;
+  world.serving_holding("advised").await;
+
+  let tool = json!({ "type": "advisor_20260301", "name": "advisor", "model": "claude-opus-4-6", "max_tokens": 2048 });
+  let consulted = json!([
+    { "type": "server_tool_use", "id": "srvtoolu_01", "name": "advisor", "input": {} },
+    { "type": "advisor_tool_result", "tool_use_id": "srvtoolu_01",
+      "content": { "type": "advisor_result", "text": "Plan it." } },
+    { "type": "text", "text": "Planned." },
+  ]);
+  let key = format!("Bearer {GATEWAY_KEY}");
+  let headers = [
+    ("authorization", key.as_str()),
+    ("content-type", "application/json"),
+    ("anthropic-version", "2023-06-01"),
+    ("anthropic-beta", "advisor-tool-2026-03-01"),
+  ];
+
+  for stream in [false, true] {
+    let send = json!({
+      "model": "advised",
+      "max_tokens": 64,
+      "stream": stream,
+      "tools": [tool],
+      "messages": [
+        { "role": "user", "content": "Plan." },
+        { "role": "assistant", "content": consulted },
+        { "role": "user", "content": "Go on." },
+      ],
+    })
+    .to_string();
+    let (status, _, answer) = world.ask("POST", "/v1/messages", &headers, &send).await;
+    assert_eq!(status, 200, "{answer}\n{}", world.said());
+
+    let (blocks, usage) = if stream {
+      let events: Vec<Value> = answer
+        .lines()
+        .filter_map(|line| serde_json::from_str(line.strip_prefix("data:")?.trim()).ok())
+        .collect();
+      let blocks: Vec<Value> = events
+        .iter()
+        .filter(|event| event["type"] == "content_block_start")
+        .map(|event| event["content_block"].clone())
+        .collect();
+      let delta = events.iter().find(|event| event["type"] == "message_delta").expect(&answer);
+      (blocks, delta["usage"].clone())
+    } else {
+      let answer: Value = serde_json::from_str(&answer).unwrap();
+      (answer["content"].as_array().unwrap().clone(), answer["usage"].clone())
+    };
+    assert_eq!(blocks[..2], advised_blocks().as_array().unwrap()[..2], "{answer}");
+    assert_eq!(usage["iterations"], advised_usage()["iterations"], "{answer}");
+
+    let (headers, body) = seen.lock().unwrap().last().cloned().unwrap();
+    let beta = headers["anthropic-beta"].to_str().unwrap();
+    assert!(beta.contains("advisor-tool-2026-03-01"), "{beta}");
+    assert_eq!(body["tools"], json!([tool]), "{body}");
+    assert_eq!(body["messages"][1]["content"], consulted, "{body}");
+  }
+
+  // Sonnet's iterations at $3, $15 and $0.30 a million input, output and cached tokens, Opus's at $5 and $25.
+  let recorded = world.recorded_once(2).await;
+  let costs: Vec<&Value> = recorded.iter().map(|row| &row["costMicros"]).collect();
+  assert_eq!(costs, [&json!(36_030), &json!(36_030)], "{recorded:?}\n{}", world.said());
 }
 
 // A reranker of the test's own, as vLLM serves one: it keeps every request on its rerank route and answers the

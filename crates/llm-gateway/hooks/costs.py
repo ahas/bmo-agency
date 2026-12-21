@@ -6,14 +6,23 @@ dollars — the provider's own word where its answer's usage names a cost, else 
 `x-bmo-payer`, the run its `x-bmo-run` header names and the program's session its Claude Code session header
 names. The front writes one request record of it (docs/own-llm.md, 「What a request costs」).
 
+A request an advisor took part in is priced an iteration at a time, each at the model that ran it, since LiteLLM
+prices the sum of them all at the caller's model.
+
 Nothing here may fail a request: a cost that cannot be told is said in one line and dropped.
 """
 
 import os
 
 import httpx
+import litellm
 
 from litellm.integrations.custom_logger import CustomLogger
+from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+from litellm.proxy.pass_through_endpoints.llm_provider_handlers.anthropic_passthrough_logging_handler import (
+    AnthropicPassthroughLoggingHandler,
+)
+from litellm.proxy.pass_through_endpoints.streaming_handler import PassThroughStreamingHandler
 
 # The headers a request is told by: its payer, as the front names it, its run and its program's session.
 PAYER_HEADER = "x-bmo-payer"
@@ -21,6 +30,8 @@ RUN_HEADER = "x-bmo-run"
 SESSION_HEADER = "x-claude-code-session-id"
 # Where the front takes a cost, under its own address.
 COSTS_PATH = "/gateway/costs"
+# Where a streamed answer's iterations are kept for its cost: LiteLLM's rebuilt usage holds none.
+ITERATIONS_KEY = "bmo_iterations"
 
 
 def request_headers(kwargs: dict) -> dict:
@@ -77,12 +88,52 @@ def provider_cost(response_obj):
     return number(read("cost")) if read is not None else None
 
 
+def takes_advice(request: dict) -> bool:
+    """Whether the request offers Anthropic's advisor tool."""
+    tools = request.get("tools")
+    return isinstance(tools, list) and any(
+        isinstance(tool, dict) and str(tool.get("type", "")).startswith("advisor_") for tool in tools
+    )
+
+
+def streamed_iterations(chunks: list):
+    """The iterations the last usage of a Messages stream names, or None."""
+    for line in reversed(PassThroughStreamingHandler._convert_raw_bytes_to_str_lines(chunks)):
+        event = AnthropicPassthroughLoggingHandler._extract_sse_data(line)
+        if isinstance(event, dict) and event.get("type") == "message_delta":
+            return (event.get("usage") or {}).get("iterations")
+    return None
+
+
+def advised_cost(kwargs: dict, response_obj):
+    """What a request an advisor took part in cost in US dollars, or None where none did or a price is unknown."""
+    try:
+        read = usage_read(response_obj)
+        iterations = kwargs.get(ITERATIONS_KEY) or (read("iterations") if read is not None else None)
+        if not iterations or not any(entry.get("type") == "advisor_message" for entry in iterations):
+            return None
+        total = 0.0
+        for entry in iterations:
+            prompt, completion = litellm.cost_per_token(
+                model=entry.get("model") or kwargs.get("model"),
+                custom_llm_provider="anthropic",
+                usage_object=AnthropicConfig().calculate_usage(usage_object=entry, reasoning_content=None),
+            )
+            total += prompt + completion
+        return total
+    except Exception as fault:  # noqa: BLE001 - LiteLLM's own figure stands in its place
+        print(f"costs: an advisor's request could not be priced: {type(fault).__name__}: {fault}", flush=True)
+        return None
+
+
 def cost_of(kwargs: dict, response_obj) -> dict:
     """What the front is told of one request."""
     logged = kwargs.get("standard_logging_object")
     logged = logged if isinstance(logged, dict) else {}
     headers = request_headers(kwargs)
-    cost = provider_cost(response_obj)
+    cost = advised_cost(kwargs, response_obj)
+    if cost is None:
+        cost = provider_cost(response_obj)
     if cost is None:
         cost = number(kwargs.get("response_cost"))
     if cost is None:
@@ -120,6 +171,21 @@ async def tell(kwargs: dict, response_obj):
 
 
 class CostTeller(CustomLogger):
+    async def async_post_call_streaming_iterator_hook(self, user_api_key_dict, response, request_data: dict):
+        logged = request_data.get("litellm_logging_obj")
+        chunks = [] if logged is not None and takes_advice(request_data) else None
+        try:
+            async for chunk in response:
+                if chunks is not None and isinstance(chunk, bytes):
+                    chunks.append(chunk)
+                yield chunk
+        finally:
+            if chunks:
+                try:
+                    logged.model_call_details[ITERATIONS_KEY] = streamed_iterations(chunks)
+                except Exception as fault:  # noqa: BLE001 - nothing of the hook's may reach the request
+                    print(f"costs: a stream's iterations could not be read: {type(fault).__name__}: {fault}", flush=True)
+
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
         await tell(kwargs, response_obj)
 

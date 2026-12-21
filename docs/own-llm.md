@@ -948,7 +948,8 @@ A reranker is an engine that scores documents against a query, such as a cross-e
   that unit's names and no others (「An owned member or registration answers its owner alone」 above).
 - **What a request costs is recorded.** A hook of the gateway's own, `costs`, reads the cost of each request
   that ends, answered or failed — the provider's own word where its answer's usage names one, as OpenRouter's
-  does, else LiteLLM's price of it — with its model, its tokens, its payer, the run name its `x-bmo-run`
+  does, else LiteLLM's price of it; a request an advisor took part in is priced an iteration at a time, each at
+  the model that ran it — with its model, its tokens, its payer, the run name its `x-bmo-run`
   header names and the program's session its `x-claude-code-session-id` header names, and hands it to the front at `POST /gateway/costs` under the child's own key, at the address
   the launcher hands the child as `LLM_GATEWAY_FRONT`. The front writes one row of `gateway_requests` for it:
   when, the account or none for the platform, the model, the run name and the session or none, the input and
