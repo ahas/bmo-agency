@@ -781,6 +781,54 @@ pub struct PeakHours {
   pub ends_at: Option<i64>,
 }
 
+/// One window of the hours a person's agents rest at a provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RestWindow {
+  /// The provider's window's, or null on a window of the person's own.
+  pub id: Option<i64>,
+  /// ISO weekdays it starts on, 1 Monday to 7 Sunday.
+  pub days: Vec<i64>,
+  /// `HH:MM` on the zone's clock.
+  pub starts: String,
+  /// `HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours.
+  pub ends: String,
+  /// An IANA time zone name.
+  pub timezone: String,
+  /// The start of the occurrence running or to come, in epoch seconds.
+  pub starts_at: Option<i64>,
+  /// That occurrence's end, in epoch seconds.
+  pub ends_at: Option<i64>,
+}
+
+/// The rest hours of one provider for a person (docs/peak-hours.md, 「A person's own rest hours」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderRestHours {
+  pub name: String,
+  pub label: String,
+  /// Whether the person set a list of their own.
+  pub own: bool,
+  /// The list that holds: theirs where they set one, an empty one resting at none, else the provider's.
+  pub windows: Vec<RestWindow>,
+  /// The provider's peak hours, which hold where the person set no list.
+  pub defaults: Vec<PeakHours>,
+}
+
+/// The rest hours of every provider for a person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRestHours {
+  pub providers: Vec<ProviderRestHours>,
+}
+
+/// A person's whole list of rest hours for a provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRestHoursWrite {
+  pub windows: Vec<PeakHoursAdd>,
+}
+
 /// The body that adds a window of peak hours.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -752,6 +752,9 @@ performs.
 | PATCH | `/own-agents/{ownerAccount}/{agentName}` | Lay a person's agent on another road, or switch it on or off. |
 | POST | `/own-agents/{ownerAccount}/{agentName}/back` | Stand a seat supplied to the person again as supplied, made where it no longer stands. |
 | DELETE | `/own-agents/{ownerAccount}/{agentName}` | Remove an agent of the person's own; a supplied one is switched off instead. |
+| GET | `/own-agents/{ownerAccount}/rest-hours` | The hours a person's agents rest at each provider (`docs/peak-hours.md`, 「A person's own rest hours」). |
+| PUT | `/own-agents/{ownerAccount}/rest-hours/{providerName}` | Write the person's whole list for a provider. |
+| DELETE | `/own-agents/{ownerAccount}/rest-hours/{providerName}` | Take the person's list away, the provider's peak hours holding again. |
 | GET | `/own-instructions/{ownerAccount}` | A person's own instructions, whether they may give any, and the organisation's, which stand before them. |
 | POST | `/own-instructions/{ownerAccount}/judge` | Judge a person's own instructions, which the console then writes on their own link of its chain. |
 
@@ -790,6 +793,12 @@ performs.
 - **`POST /own-agents/{ownerAccount}/{agentName}/back`** answers the agent standing as supplied; 404 `not-supplied`
   for a name no seat supplied to the person holds. **`DELETE`** answers 204; 409 `supplied-agent` for a seat
   supplied and 409 `agent-busy` while it carries a run.
+- **`GET /own-agents/{ownerAccount}/rest-hours`** answers `providers`, each `name`, `label`, `own`, `windows`, the list
+  that holds, and `defaults`, the provider's peak hours; a window of the person's own has a null `id`. It lists every
+  built-in provider, each custom one holding peak hours that is not another person's or a unit's they do not stand on,
+  and each they keep a list for. **`PUT`** takes `windows`, each `days`, `starts`, `ends` and `timezone`, and
+  **`DELETE`** takes nothing; both answer the provider's entry, 400 with `field` for a list that does not read and 404
+  for a name that is no provider the person may set.
 - **`GET /own-instructions/{ownerAccount}`** answers `allowed` (`allowed`, `from`), `all`, `agents` (a text by an
   agent's name, the names of agents the person no longer holds left out), `named` (the person's supervisors and role
   agents, each `name`, `label`, `kind` and `role`), `organisation` (every link's text of the organisation's
@@ -2244,6 +2253,7 @@ new login the same way where it names neither, a name another account here holds
   and calls these routes in its cascade. Agency removes what is keyed to the number it is handed.
 - **A count changes nothing** and answers `{"counts": {<kind>: <n>}}`, exactly what the removal would take now; the
   removal answers `{"removed": {<kind>: <n>}}`. Every kind is present in both, 0 where there is none.
+- **An account's own rest hours** (`docs/peak-hours.md`) go with its removal under no kind.
 - **An account's kinds:**
   - `supervisors`: the supervisors filed under the account, each removed as `DELETE /supervisors/{supervisorName}`
     removes one with every room read as shared and its brain kept, since the brain's own removal takes it: its

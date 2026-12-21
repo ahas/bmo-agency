@@ -91,6 +91,7 @@ mod control {
   mod own_agents_view;
   mod own_llm;
   mod own_node_login;
+  mod own_rest_hours;
   mod owned_accounts;
   mod owner_removal;
   mod path_params;

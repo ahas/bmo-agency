@@ -81,6 +81,7 @@ mod m20280111_000001_job_review_part_repositories;
 mod m20280112_000001_work_checks;
 mod m20280113_000001_supervisor_live_talk;
 mod m20280114_000001_peak_hours;
+mod m20280115_000001_account_rest_hours;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -270,6 +271,8 @@ pub const WORK_CHECKS: &str = m20280112_000001_work_checks::NAME;
 pub const SUPERVISOR_LIVE_TALK: &str = m20280113_000001_supervisor_live_talk::NAME;
 /// The migration that keeps the providers' peak hours.
 pub const PEAK_HOURS: &str = m20280114_000001_peak_hours::NAME;
+/// The migration that keeps the rest hours an account sets of its own.
+pub const ACCOUNT_REST_HOURS: &str = m20280115_000001_account_rest_hours::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -283,7 +286,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 82] = [
+pub const OWN_TABLES: [&str; 83] = [
   "supervisors",
   "roles",
   "role_seeded",
@@ -366,6 +369,7 @@ pub const OWN_TABLES: [&str; 82] = [
   "work_check_seeded",
   "provider_peak_hours",
   "provider_peak_seeded",
+  "account_rest_hours",
 ];
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema is
@@ -566,6 +570,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280112_000001_work_checks::Migration),
       Box::new(m20280113_000001_supervisor_live_talk::Migration),
       Box::new(m20280114_000001_peak_hours::Migration),
+      Box::new(m20280115_000001_account_rest_hours::Migration),
     ]
   }
 

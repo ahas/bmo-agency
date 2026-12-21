@@ -33,3 +33,14 @@ A provider holds windows of peak hours, added, changed and removed through `/pro
   resting so asks for nothing, and what it had asked is taken back.
 - **A job's stage** is under way from the first seat one of its sends is let in on, a rework of it included, as the
   final report always is. A stage not yet under way passes the roads at their peak and, with none left, waits.
+
+## A person's own rest hours
+
+An account may keep its own hours for a provider through `/own-agents/{ownerAccount}/rest-hours`
+(`docs/api.md`, 「own-agents」).
+
+- **Three states of a provider:** no list, the provider's peak hours hold, its later changes with them; a list, it
+  holds instead; an empty list, the account's agents rest at none of that provider's hours.
+- **A list is written whole** and taken away whole, which returns to the provider's.
+- **The agent's `owner_account` decides,** a project's copy carrying its source's; an agent of no account rests at
+  the provider's peak hours.

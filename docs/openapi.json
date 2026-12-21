@@ -11105,6 +11105,190 @@
         ]
       }
     },
+    "/own-agents/{ownerAccount}/rest-hours": {
+      "get": {
+        "operationId": "ownRestHours",
+        "tags": [
+          "own-agents"
+        ],
+        "summary": "The hours a person's agents rest at each provider, and the providers' peak hours they stand over.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRestHours"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          }
+        ]
+      }
+    },
+    "/own-agents/{ownerAccount}/rest-hours/{providerName}": {
+      "put": {
+        "operationId": "setOwnRestHours",
+        "tags": [
+          "own-agents"
+        ],
+        "summary": "Write a person's whole list of rest hours for a provider; an empty one rests at none of it.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRestHours"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          },
+          {
+            "name": "providerName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnRestHoursWrite"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "dropOwnRestHours",
+        "tags": [
+          "own-agents"
+        ],
+        "summary": "Take a person's list for a provider away, so the provider's peak hours hold for them again.",
+        "responses": {
+          "200": {
+            "description": "Answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRestHours"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccessUnchecked"
+          }
+        },
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "forbidden",
+          "not-found",
+          "access-unchecked"
+        ],
+        "parameters": [
+          {
+            "name": "ownerAccount",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "the person's account"
+            }
+          },
+          {
+            "name": "providerName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": ""
+            }
+          }
+        ]
+      }
+    },
     "/own-instructions/{ownerAccount}": {
       "get": {
         "operationId": "ownInstructions",
@@ -28873,6 +29057,132 @@
           "projectUse"
         ],
         "description": "A change of a person's agent: its road, a provider with a model or both null to follow the asker, its switch,\nwhether it is used in projects, or what it does at its provider's peak hours."
+      },
+      "OwnRestHours": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderRestHours"
+            }
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "description": "The rest hours of every provider for a person."
+      },
+      "ProviderRestHours": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean",
+            "description": "Whether the person set a list of their own."
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestWindow"
+            },
+            "description": "The list that holds: theirs where they set one, an empty one resting at none, else the provider's."
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeakHours"
+            },
+            "description": "The provider's peak hours, which hold where the person set no list."
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "own",
+          "windows",
+          "defaults"
+        ],
+        "description": "The rest hours of one provider for a person (docs/peak-hours.md, 「A person's own rest hours」)."
+      },
+      "RestWindow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The provider's window's, or null on a window of the person's own."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "ISO weekdays it starts on, 1 Monday to 7 Sunday."
+          },
+          "starts": {
+            "type": "string",
+            "description": "`HH:MM` on the zone's clock."
+          },
+          "ends": {
+            "type": "string",
+            "description": "`HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "An IANA time zone name."
+          },
+          "startsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The start of the occurrence running or to come, in epoch seconds."
+          },
+          "endsAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "That occurrence's end, in epoch seconds."
+          }
+        },
+        "required": [
+          "id",
+          "days",
+          "starts",
+          "ends",
+          "timezone",
+          "startsAt",
+          "endsAt"
+        ],
+        "description": "One window of the hours a person's agents rest at a provider."
+      },
+      "OwnRestHoursWrite": {
+        "type": "object",
+        "properties": {
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeakHoursAdd"
+            }
+          }
+        },
+        "required": [
+          "windows"
+        ],
+        "description": "A person's whole list of rest hours for a provider."
       },
       "OwnInstructions": {
         "type": "object",

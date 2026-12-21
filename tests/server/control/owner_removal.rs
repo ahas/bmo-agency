@@ -85,6 +85,15 @@ async fn three_owners(scratch: &Scratch, data: &Path) {
       .await;
   }
 
+  for account in [7i64, 8] {
+    scratch
+      .run(
+        r#"INSERT INTO "account_rest_hours" ("account", "provider", "windows", "updated_at") VALUES ($1, 'codex', '[]', 0)"#,
+        vec![account.into()],
+      )
+      .await;
+  }
+
   for (token, state, account) in [
     ("t7a", "waiting", Some("7")),
     ("t7b", "released", Some("7")),
@@ -311,6 +320,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
   // Nothing of person 7's is left.
   for (table, column) in [
     ("supervisors", r#""owner_account" = 7"#),
+    ("account_rest_hours", r#""account" = 7"#),
     ("role_agents", r#""owner_account" = '7'"#),
     ("role_slot_requests", r#""account" = '7'"#),
     ("agent_attachments", r#""account" = '7'"#),
@@ -349,6 +359,7 @@ async fn an_owner_s_count_is_what_its_removal_takes_and_another_s_and_the_platfo
   // Person 8's and the platform's stand as they stood, the platform's supervisor filed under account 1.
   for (table, column, left) in [
     ("supervisors", r#""owner_account" IN (8, 1)"#, 2),
+    ("account_rest_hours", r#""account" = 8"#, 1),
     ("role_agents", r#""owner_account" = '8' OR "owner_account" IS NULL"#, 2),
     (
       "role_slot_requests",

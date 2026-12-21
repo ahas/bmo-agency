@@ -2673,6 +2673,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/own-agents/{ownerAccount}/rest-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The hours a person's agents rest at each provider, and the providers' peak hours they stand over. */
+        get: operations["ownRestHours"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/own-agents/{ownerAccount}/rest-hours/{providerName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Write a person's whole list of rest hours for a provider; an empty one rests at none of it. */
+        put: operations["setOwnRestHours"];
+        post?: never;
+        /** Take a person's list for a provider away, so the provider's peak hours hold for them again. */
+        delete: operations["dropOwnRestHours"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/own-instructions/{ownerAccount}": {
         parameters: {
             query?: never;
@@ -8904,6 +8939,51 @@ export interface components {
             peakRest?: boolean | null;
             /** @description true works through the peak it rests for now, false rests again */
             peakWork?: boolean | null;
+        };
+        /** @description The rest hours of every provider for a person. */
+        OwnRestHours: {
+            providers: components["schemas"]["ProviderRestHours"][];
+        };
+        /** @description The rest hours of one provider for a person (docs/peak-hours.md, 「A person's own rest hours」). */
+        ProviderRestHours: {
+            name: string;
+            label: string;
+            /** @description Whether the person set a list of their own. */
+            own: boolean;
+            /** @description The list that holds: theirs where they set one, an empty one resting at none, else the provider's. */
+            windows: components["schemas"]["RestWindow"][];
+            /** @description The provider's peak hours, which hold where the person set no list. */
+            defaults: components["schemas"]["PeakHours"][];
+        };
+        /** @description One window of the hours a person's agents rest at a provider. */
+        RestWindow: {
+            /**
+             * Format: int64
+             * @description The provider's window's, or null on a window of the person's own.
+             */
+            id: number | null;
+            /** @description ISO weekdays it starts on, 1 Monday to 7 Sunday. */
+            days: number[];
+            /** @description `HH:MM` on the zone's clock. */
+            starts: string;
+            /** @description `HH:MM`; earlier than the start it ends the next day, equal to it it lasts 24 hours. */
+            ends: string;
+            /** @description An IANA time zone name. */
+            timezone: string;
+            /**
+             * Format: int64
+             * @description The start of the occurrence running or to come, in epoch seconds.
+             */
+            startsAt: number | null;
+            /**
+             * Format: int64
+             * @description That occurrence's end, in epoch seconds.
+             */
+            endsAt: number | null;
+        };
+        /** @description A person's whole list of rest hours for a provider. */
+        OwnRestHoursWrite: {
+            windows: components["schemas"]["PeakHoursAdd"][];
         };
         /**
          * @description A person's own instructions, whether they may give any, the agents they may give one to, and the organisation's,
@@ -17841,6 +17921,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAgent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    ownRestHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnRestHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    setOwnRestHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                providerName: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnRestHoursWrite"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderRestHours"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["AccessUnchecked"];
+        };
+    };
+    dropOwnRestHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ownerAccount: string;
+                providerName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderRestHours"];
                 };
             };
             400: components["responses"]["BadRequest"];

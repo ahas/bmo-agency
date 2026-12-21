@@ -252,6 +252,8 @@ seeds. The other crates and the server reach the store only through it.
     on (a JSON list), its start and end as `HH:MM`, its IANA time zone and when it was last written — and
     `provider_peak_seeded`, the name of every window the policy has given; an agent keeps `peak_rest` and
     `peak_work_until`, a slot request `under_way` (`docs/peak-hours.md`);
+  - an account's own rest hours: `account_rest_hours`, one row an account and provider it set — the windows as a
+    JSON list and when it was last written — gone with the account or the custom provider;
   - the settings, below.
 - **The run records are the receiver's,** not this store's: what a send wrote down beside its run is
   kept by the receiver, beside the run it was written under (`docs/api.md`, 「Tables a consumer

@@ -363,15 +363,6 @@ async fn going_on(db: &sea_orm::DatabaseConnection, provider: &str) -> Result<bo
 
 crate::moved!(ChangeProvider);
 
-// The provider a peak-hours write names, 404 where no provider holds the name.
-async fn peak_provider(db: &sea_orm::DatabaseConnection, name: String) -> Result<String, Refused> {
-  if !ARCHIVE_PROVIDERS.contains(&name.as_str()) && custom_providers::named(db, &name).await?.is_none() {
-    return Err(Refused::new(StatusCode::NOT_FOUND, format!("no provider named {name}")));
-  }
-
-  Ok(name)
-}
-
 /// `POST /providers/{providerName}/peak-hours`: a window of peak hours added to a provider.
 pub struct AddPeakHours;
 
@@ -383,7 +374,7 @@ impl Route for AddPeakHours {
     platform_only(&call).await?;
 
     let name = call.param("providerName").unwrap_or_default().to_owned();
-    let provider = peak_provider(call.store(), name).await?;
+    let provider = peak_hours::known_provider(call.store(), name).await?;
     let asked = call.body().await?;
     let added = peak_hours::added(call.store(), &provider, &asked).await.map_err(field_refused)?;
 
@@ -404,7 +395,7 @@ impl Route for ChangePeakHours {
     platform_only(&call).await?;
 
     let name = call.param("providerName").unwrap_or_default().to_owned();
-    let provider = peak_provider(call.store(), name).await?;
+    let provider = peak_hours::known_provider(call.store(), name).await?;
     let id = call.param("id").unwrap_or_default().to_owned();
     let asked = call.body().await?;
     let changed = peak_hours::changed(call.store(), &provider, &id, &asked).await.map_err(field_refused)?;
@@ -426,7 +417,7 @@ impl Route for RemovePeakHours {
     platform_only(&call).await?;
 
     let name = call.param("providerName").unwrap_or_default().to_owned();
-    let provider = peak_provider(call.store(), name).await?;
+    let provider = peak_hours::known_provider(call.store(), name).await?;
     let id = call.param("id").unwrap_or_default().to_owned();
 
     peak_hours::removed(call.store(), &provider, &id).await.map_err(field_refused)?;

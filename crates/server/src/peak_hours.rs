@@ -1,5 +1,6 @@
 //! The providers' peak hours (docs/peak-hours.md): the windows the store holds, when each and all of them are on,
-//! and which provider's windows a road falls under. Moments are epoch seconds.
+//! which provider's windows a road falls under and the windows an account keeps of its own over them. Moments are
+//! epoch seconds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,10 +9,12 @@ use chrono::{
   DateTime, Datelike, Days, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone,
 };
 use chrono_tz::Tz;
+use harness_providers::ARCHIVE_PROVIDERS;
 use policy::fill_marks;
 use policy::peak_hours::PEAK_HOURS;
 use policy::roads::ROADS;
 use sea_orm::{ConnectionTrait, DatabaseConnection, QueryResult};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::{all, one, run};
 
@@ -172,6 +175,8 @@ pub fn supplier<'a>(
 #[derive(Clone, Debug, Default)]
 pub struct Peaks {
   windows: BTreeMap<String, Vec<Window>>,
+  // By account and provider; an empty list is an account resting at none of the provider's hours.
+  own: BTreeMap<(i64, String), Vec<Window>>,
   customs: Vec<Custom>,
   endpoint_accounts: BTreeSet<String>,
   // Of the agents' roads, the providers switched off and the `provider::model` selections a block stands on.
@@ -181,7 +186,7 @@ pub struct Peaks {
 
 impl Peaks {
   /// The reading the roads of these agents are judged by; empty, judging nothing closed, where none of them rests
-  /// at peak or no provider holds a window.
+  /// at peak or neither a provider nor an account of theirs holds a window.
   pub async fn read<'a>(
     db: &DatabaseConnection,
     agents: impl IntoIterator<Item = &'a RoleAgent>,
@@ -197,7 +202,13 @@ impl Peaks {
       peaks.windows.insert(provider, held.into_iter().map(|held| held.window).collect());
     }
 
-    if peaks.windows.is_empty() {
+    for account in resting.iter().filter_map(|agent| agent.owner_account).collect::<BTreeSet<_>>() {
+      for (provider, held) in own_of(db, account).await? {
+        peaks.own.insert((account, provider), held.into_iter().map(|own| own.window).collect());
+      }
+    }
+
+    if peaks.windows.is_empty() && peaks.own.is_empty() {
       return Ok(peaks);
     }
 
@@ -229,8 +240,8 @@ impl Peaks {
     Ok(peaks)
   }
 
-  // When the peak a road falls under ends, none outside one.
-  fn end(&self, road: &Entry, now: i64) -> Option<i64> {
+  // When the peak a road falls under ends for the agent, none outside one.
+  fn end(&self, agent: &RoleAgent, road: &Entry, now: i64) -> Option<i64> {
     let supplier = supplier(
       &road.provider,
       Some(&road.model),
@@ -239,7 +250,9 @@ impl Peaks {
       &self.endpoint_accounts,
     )?;
 
-    until(self.windows.get(supplier)?, now)
+    let own = agent.owner_account.and_then(|account| self.own.get(&(account, supplier.to_owned())));
+
+    until(own.or_else(|| self.windows.get(supplier))?, now)
   }
 
   /// The closure peak hours lay on a road for an agent: none where the agent does not rest at peak, was told to
@@ -249,7 +262,7 @@ impl Peaks {
       return None;
     }
 
-    let end = self.end(road, now)?;
+    let end = self.end(agent, road, now)?;
 
     Some(Closed {
       account: road.account.clone(),
@@ -282,7 +295,7 @@ impl Peaks {
 
   /// The latest end of the peaks an agent's roads stand in now, which working through this one lasts to.
   pub fn latest_end(&self, agent: &RoleAgent, now: i64) -> Option<i64> {
-    agent.roads().iter().filter_map(|road| self.end(road, now)).max()
+    agent.roads().iter().filter_map(|road| self.end(agent, &road, now)).max()
   }
 
   /// The roads a walk over several seats passes for their peak hours: each closed for every seat that holds it.
@@ -325,18 +338,30 @@ pub struct Held {
 impl Held {
   /// The window as a route answers it, with the occurrence running or to come.
   pub fn view(&self, now: i64) -> Value {
-    let next = self.window.next(now);
-
-    json!({
-      "id": self.id,
-      "days": self.days,
-      "starts": self.starts,
-      "ends": self.ends,
-      "timezone": self.timezone,
-      "startsAt": next.map(|span| span.starts_at),
-      "endsAt": next.map(|span| span.ends_at),
-    })
+    viewed(Some(self.id), &self.days, &self.starts, &self.ends, &self.timezone, &self.window, now)
   }
+}
+
+fn viewed(
+  id: Option<i64>,
+  days: &[u8],
+  starts: &str,
+  ends: &str,
+  timezone: &str,
+  window: &Window,
+  now: i64,
+) -> Value {
+  let next = window.next(now);
+
+  json!({
+    "id": id,
+    "days": days,
+    "starts": starts,
+    "ends": ends,
+    "timezone": timezone,
+    "startsAt": next.map(|span| span.starts_at),
+    "endsAt": next.map(|span| span.ends_at),
+  })
 }
 
 fn held(row: &QueryResult) -> Result<Held, Refused> {
@@ -409,6 +434,7 @@ async fn one_of<C: ConnectionTrait>(db: &C, provider: &str, id: &str) -> Result<
 }
 
 // The body's fields laid over what stands, then the whole read as a window.
+#[derive(Deserialize, Serialize)]
 struct Written {
   days: Vec<u8>,
   starts: String,
@@ -525,6 +551,147 @@ pub async fn removed<C: ConnectionTrait>(db: &C, provider: &str, id: &str) -> Re
   run(db, r#"DELETE FROM "provider_peak_hours" WHERE "id" = $1"#, vec![standing.id.into()]).await?;
 
   Ok(())
+}
+
+/// A window of an account's own, which holds no id: the account's list for a provider is written whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Own {
+  days: Vec<u8>,
+  starts: String,
+  ends: String,
+  timezone: String,
+  window: Window,
+}
+
+impl Own {
+  /// The window as a route answers it, with the occurrence running or to come.
+  pub fn view(&self, now: i64) -> Value {
+    viewed(None, &self.days, &self.starts, &self.ends, &self.timezone, &self.window, now)
+  }
+}
+
+/// The windows an account keeps of its own, by provider; a provider it set none for is absent.
+pub async fn own_of<C: ConnectionTrait>(
+  db: &C,
+  account: i64,
+) -> Result<BTreeMap<String, Vec<Own>>, Refused> {
+  let mut read = BTreeMap::new();
+
+  for row in all(
+    db,
+    r#"SELECT "provider", "windows" FROM "account_rest_hours" WHERE "account" = $1"#,
+    vec![account.into()],
+  )
+  .await?
+  {
+    let provider: String = row.try_get("", "provider")?;
+    let written: Vec<Written> =
+      serde_json::from_str(&row.try_get::<String>("", "windows")?).map_err(Refused::failed)?;
+    let windows = written
+      .into_iter()
+      .map(
+        |Written {
+           days,
+           starts,
+           ends,
+           timezone,
+         }| {
+          let window = Window::read(&days, &starts, &ends, &timezone).map_err(|_| {
+            Refused::failed(format!(
+              "the stored rest hours of account {account} for {provider} do not read"
+            ))
+          })?;
+
+          Ok(Own {
+            days,
+            starts,
+            ends,
+            timezone,
+            window,
+          })
+        },
+      )
+      .collect::<Result<_, Refused>>()?;
+
+    read.insert(provider, windows);
+  }
+
+  Ok(read)
+}
+
+/// An account's whole list for a provider written from the body's `windows`, an empty one resting at none.
+pub async fn set_own<C: ConnectionTrait>(
+  db: &C,
+  account: i64,
+  provider: &str,
+  body: &Value,
+) -> Result<(), Fault> {
+  let Some(fields) = body.as_object() else {
+    return refused("windows", "The body is an object of windows.");
+  };
+
+  if let Some(field) = fields.keys().find(|field| *field != "windows") {
+    return refused(field, format!("{field} is no field of an account's rest hours."));
+  }
+
+  let Some(Value::Array(windows)) = fields.get("windows") else {
+    return refused("windows", "windows: a list of windows is needed.");
+  };
+
+  if windows.len() > PEAK_HOURS.most_per_provider {
+    return refused(
+      "windows",
+      format!("A provider holds at most {} windows of rest hours.", PEAK_HOURS.most_per_provider),
+    );
+  }
+
+  let written = windows
+    .iter()
+    .map(|window| Written::from(window, None))
+    .collect::<Result<Vec<_>, _>>()?;
+
+  run(
+    db,
+    r#"INSERT INTO "account_rest_hours" ("account", "provider", "windows", "updated_at")
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT ("account", "provider")
+       DO UPDATE SET "windows" = excluded."windows", "updated_at" = excluded."updated_at""#,
+    vec![
+      account.into(),
+      provider.into(),
+      serde_json::to_string(&written).map_err(Refused::failed)?.into(),
+      (now() * 1000).into(),
+    ],
+  )
+  .await?;
+
+  Ok(())
+}
+
+/// An account's list for a provider taken away, leaving the provider's own hours to hold.
+pub async fn drop_own<C: ConnectionTrait>(db: &C, account: i64, provider: &str) -> Result<(), Refused> {
+  run(
+    db,
+    r#"DELETE FROM "account_rest_hours" WHERE "account" = $1 AND "provider" = $2"#,
+    vec![account.into(), provider.into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
+/// The provider a write of hours names, 404 where no provider holds the name.
+pub async fn known_provider(db: &DatabaseConnection, name: String) -> Result<String, Refused> {
+  if !ARCHIVE_PROVIDERS.contains(&name.as_str()) && custom_providers::named(db, &name).await?.is_none() {
+    return Err(unknown_provider(&name));
+  }
+
+  Ok(name)
+}
+
+/// The refusal of a name no provider holds.
+pub fn unknown_provider(name: &str) -> Refused {
+  Refused::new(StatusCode::NOT_FOUND, format!("no provider named {name}"))
 }
 
 /// This moment, in epoch seconds.

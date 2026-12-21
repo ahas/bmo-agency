@@ -13,11 +13,14 @@ use policy::prompt_layers::PROMPT_LAYERS;
 use serde_json::{Value, json};
 
 use super::claude_accounts::Judging;
+use super::custom_providers::{self, Custom};
+use super::fault::Fault;
 use super::role_agents::{queue_told, seats_changed, view};
 use super::{Call, Refused, Route, answer};
 use crate::access::Acting;
 use crate::chain::{self, Subject};
 use crate::organisation::own_agents::{self, RoleSupply, Supplied};
+use crate::peak_hours::{self, Own};
 use crate::places::Ground;
 use crate::role_agents::{self, RoleAgent};
 
@@ -705,3 +708,147 @@ impl Route for OwnInstructionsWrite {
 }
 
 crate::moved!(OwnInstructionsWrite);
+
+// Whether a person may be told of a custom provider: not another person's, nor a unit's they do not stand on.
+async fn told_of(ground: &Ground, custom: &Custom, person: i64) -> bool {
+  if custom.owner_account.is_some_and(|owner| owner != person) {
+    return false;
+  }
+
+  match custom.owner_unit {
+    Some(unit) => crate::supply::sources::path_for(ground, person).await.contains(&unit),
+    None => true,
+  }
+}
+
+// A provider's rest hours for a person: the list that holds, their own where they set one, and the provider's.
+fn rest_hours_entry(
+  name: &str,
+  label: &str,
+  own: Option<&Vec<Own>>,
+  defaults: &[peak_hours::Held],
+) -> Value {
+  let now = peak_hours::now();
+  let defaults: Vec<Value> = defaults.iter().map(|held| held.view(now)).collect();
+  let windows = match own {
+    Some(own) => own.iter().map(|window| window.view(now)).collect(),
+    None => defaults.clone(),
+  };
+
+  json!({ "name": name, "label": label, "own": own.is_some(), "windows": windows, "defaults": defaults })
+}
+
+// Every provider a person has rest hours to read or set at: each built in, each custom one holding peak hours they
+// may be told of, and each they set their own for.
+async fn rest_hours_view(ground: &Ground, person: i64) -> Result<Vec<Value>, Refused> {
+  let defaults = peak_hours::every(&ground.db).await?;
+  let own = peak_hours::own_of(&ground.db, person).await?;
+  let entry = |name: &str, label: &str| {
+    rest_hours_entry(name, label, own.get(name), defaults.get(name).map_or(&[], Vec::as_slice))
+  };
+  let mut out = Vec::new();
+
+  for name in ARCHIVE_PROVIDERS {
+    out.push(entry(name, &super::harness::named(name)?.declared().label));
+  }
+
+  for custom in custom_providers::every(&ground.db).await? {
+    if own.contains_key(&custom.name)
+      || (defaults.contains_key(&custom.name) && told_of(ground, &custom, person).await)
+    {
+      out.push(entry(&custom.name, &custom.label));
+    }
+  }
+
+  Ok(out)
+}
+
+// The provider a rest-hours write names and its label, 404 for a name that is none the person may set.
+async fn rest_provider(ground: &Ground, person: i64, name: &str) -> Result<String, Refused> {
+  if ARCHIVE_PROVIDERS.contains(&name) {
+    return Ok(super::harness::named(name)?.declared().label.clone());
+  }
+
+  let held = peak_hours::own_of(&ground.db, person).await?.contains_key(name);
+
+  match custom_providers::named(&ground.db, name).await? {
+    Some(custom) if held || told_of(ground, &custom, person).await => Ok(custom.label),
+    _ => Err(peak_hours::unknown_provider(name)),
+  }
+}
+
+async fn rest_hours_of(ground: &Ground, person: i64, name: &str, label: &str) -> Result<Value, Refused> {
+  let own = peak_hours::own_of(&ground.db, person).await?;
+  let defaults = peak_hours::of(&ground.db, name).await?;
+
+  Ok(rest_hours_entry(name, label, own.get(name), &defaults))
+}
+
+/// `GET /own-agents/{ownerAccount}/rest-hours`: the hours the person's agents rest at each provider, and the
+/// provider's own they stand over.
+pub struct OwnRestHoursList;
+
+impl Route for OwnRestHoursList {
+  const METHOD: Method = Method::GET;
+  const PATH: &'static str = "/own-agents/{ownerAccount}/rest-hours";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let person = account_of(&call).await?;
+
+    Ok(answer(
+      StatusCode::OK,
+      json!({ "providers": rest_hours_view(call.ground(), person).await? }),
+    ))
+  }
+}
+
+crate::moved!(OwnRestHoursList);
+
+/// `PUT /own-agents/{ownerAccount}/rest-hours/{providerName}`: the person's whole list for a provider written.
+pub struct OwnRestHoursSet;
+
+impl Route for OwnRestHoursSet {
+  const METHOD: Method = Method::PUT;
+  const PATH: &'static str = "/own-agents/{ownerAccount}/rest-hours/{providerName}";
+
+  async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
+    let person = account_of(&call).await?;
+    let name = call.param("providerName").unwrap_or_default().to_owned();
+    let label = rest_provider(call.ground(), person, &name).await?;
+    let body = call.body().await?;
+
+    peak_hours::set_own(call.store(), person, &name, &body)
+      .await
+      .map_err(|fault| match fault {
+        Fault::Field(field, error) => Refused::new(StatusCode::BAD_REQUEST, error).with_field(field),
+        Fault::Failed(failed) => failed,
+      })?;
+    queue_told(&call);
+
+    Ok(answer(StatusCode::OK, rest_hours_of(call.ground(), person, &name, &label).await?))
+  }
+}
+
+crate::moved!(OwnRestHoursSet);
+
+/// `DELETE /own-agents/{ownerAccount}/rest-hours/{providerName}`: the person's list taken away, the provider's
+/// answered as what holds again.
+pub struct OwnRestHoursDrop;
+
+impl Route for OwnRestHoursDrop {
+  const METHOD: Method = Method::DELETE;
+  const PATH: &'static str = "/own-agents/{ownerAccount}/rest-hours/{providerName}";
+
+  async fn answer(&self, call: Call) -> Result<Response, Refused> {
+    let person = account_of(&call).await?;
+    let name = call.param("providerName").unwrap_or_default().to_owned();
+    let label = rest_provider(call.ground(), person, &name).await?;
+
+    peak_hours::drop_own(call.store(), person, &name).await?;
+    queue_told(&call);
+
+    Ok(answer(StatusCode::OK, rest_hours_of(call.ground(), person, &name, &label).await?))
+  }
+}
+
+crate::moved!(OwnRestHoursDrop);

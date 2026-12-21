@@ -853,6 +853,7 @@ pub async fn removed(db: &DatabaseConnection, data_root: &Path, name: &str) -> R
   run(&written, "DELETE FROM custom_provider_addresses WHERE provider = $1", vec![name.into()]).await?;
   run(&written, "DELETE FROM custom_providers WHERE name = $1", vec![name.into()]).await?;
   run(&written, "DELETE FROM provider_peak_hours WHERE provider = $1", vec![name.into()]).await?;
+  run(&written, "DELETE FROM account_rest_hours WHERE provider = $1", vec![name.into()]).await?;
   if held.enabled {
     change.none_left_bare(&held.models.iter().cloned().collect()).await?;
   }
