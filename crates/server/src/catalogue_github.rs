@@ -21,7 +21,7 @@ const GITHUB: &str = "github.com";
 
 // The bounds of what one repository may bring.
 const WORD_MOST: usize = 100;
-const FILE_MOST: usize = 512 * 1024;
+pub(crate) const FILE_MOST: usize = 512 * 1024;
 const FILES_MOST: usize = 500;
 
 // How long a row's look upstream stands before the store looks again.
@@ -78,7 +78,7 @@ impl Source {
 }
 
 // One path part of an address: letters, digits, `.`, `_` and `-`, never leading with the last.
-fn word(one: &str) -> bool {
+pub(crate) fn word(one: &str) -> bool {
   !one.is_empty()
     && one.len() <= WORD_MOST
     && !one.starts_with('-')

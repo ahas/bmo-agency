@@ -9,9 +9,9 @@ use store::migration::{
   ACCOUNT_NAMES_PER_OWNER, ACCOUNT_REST_HOURS, AGENT_COPIED_FROM, AGENT_DECLARATIONS, AGENT_FALLBACKS,
   AGENT_FOLLOWS_SOURCE, AGENT_KIND, AGENT_LABEL, AGENT_LABELS, AGENT_NAMED_ONLY, AGENT_PROJECT_USE,
   AGENT_ROAD_IN_USE, BASELINE, BEFORE, BUILTIN_HOLDS, CARD_WINDOW, CATALOGUE_GITHUB, CATALOGUE_PIECES,
-  CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS, DECLARATION_DECLARED_BY,
-  DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED, JOB_END_CAUSE,
-  JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
+  CATALOGUE_REGISTRY, CUSTOM_PROVIDER_HEADERS, CUSTOM_PROVIDER_OWNERS, CUSTOM_PROVIDERS,
+  DECLARATION_DECLARED_BY, DECLARATION_EDITABLE, DECLARATION_TERMS, FRONT_TABLES_GONE, JOB_CLOSE_MERGED,
+  JOB_END_CAUSE, JOB_HELD_KIND, JOB_LINE_STAGE, JOB_ORDERED_BY, JOB_RESUMED_FROM, JOB_REVIEW_LIVE_CHECKS,
   JOB_REVIEW_NODES, JOB_REVIEW_PART_REPOSITORIES, JOB_REVIEW_PARTS, JOB_STAGE_SEATS, JOB_STAGE_TAKEN,
   JOB_STANDING_ROAD, JOB_START_TOLD, JOB_WORD_TOLD, MIGRATIONS_TABLE, Migrator, NODE_OWNERS, OWN_ROOMS,
   OWN_TABLES, OWNER_RELATIONS, OWNERSHIP, PEAK_HOURS, PERSONAL_ROLES, PIPELINES, PLATFORM_SUPERVISORS,
@@ -104,6 +104,8 @@ const WORK_CHECKS_SQL: &str = include_str!("../../crates/store/src/migration/wor
 const PEAK_HOURS_SQL: &str = include_str!("../../crates/store/src/migration/peak_hours.sql");
 const ACCOUNT_REST_HOURS_SQL: &str =
   include_str!("../../crates/store/src/migration/account_rest_hours.sql");
+const CATALOGUE_REGISTRY_SQL: &str =
+  include_str!("../../crates/store/src/migration/catalogue_registry.sql");
 const PERSONAL_ROLES_SQL: &str = include_str!("../../crates/store/src/migration/personal_roles.sql");
 const SUBAGENT_MODEL_SQL: &str = include_str!("../../crates/store/src/migration/subagent_model.sql");
 const TRANSLITERATOR_GONE_SQL: &str =
@@ -419,6 +421,7 @@ fn every_run() -> Vec<String> {
       PEAK_HOURS.to_owned(),
       ACCOUNT_REST_HOURS.to_owned(),
       PERSONAL_ROLES.to_owned(),
+      CATALOGUE_REGISTRY.to_owned(),
     ])
     .collect()
 }
@@ -530,6 +533,7 @@ async fn a_blank_database_gets_the_baseline_and_every_migration_made_since() {
   laid.db().execute_unprepared(PEAK_HOURS_SQL).await.unwrap();
   laid.db().execute_unprepared(ACCOUNT_REST_HOURS_SQL).await.unwrap();
   laid.db().execute_unprepared(PERSONAL_ROLES_SQL).await.unwrap();
+  laid.db().execute_unprepared(CATALOGUE_REGISTRY_SQL).await.unwrap();
 
   assert_eq!(shape(migrated.db()).await, shape(laid.db()).await);
   assert_eq!(recorded(migrated.db()).await, every_run());

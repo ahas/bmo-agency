@@ -6497,6 +6497,9 @@ pub struct CatalogueApp {
   /// Where the store installed the item from outside the catalogue, null for one a person shared.
   #[serde(default)]
   pub origin: Option<CatalogueOrigin>,
+  /// Where the store installed the item from an outside skill registry, null for any other.
+  #[serde(default)]
+  pub registry_origin: Option<CatalogueRegistryOrigin>,
   pub update_waiting: bool,
   pub permissions_grown: bool,
   pub may: CatalogueMay,
@@ -6560,6 +6563,107 @@ pub struct CatalogueGithub {
   pub url: String,
   #[serde(default)]
   pub language: Option<String>,
+}
+
+/// CatalogueRegistry: an outside skill registry the store is attached to: its id, its name and its site.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistry {
+  pub id: String,
+  pub title: String,
+  pub site: String,
+}
+
+/// CatalogueRegistryHit: one skill a registry lists, under its publisher, with its canonical page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryHit {
+  pub publisher: String,
+  pub slug: String,
+  pub title: String,
+  pub summary: String,
+  /// The newest version, where the registry's listing says it.
+  #[serde(default)]
+  pub version: Option<String>,
+  pub page: String,
+}
+
+/// CatalogueRegistryHits: a page of a registry's skills, with the cursor of the next where one stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryHits {
+  pub items: Vec<CatalogueRegistryHit>,
+  #[serde(default)]
+  pub next_cursor: Option<String>,
+}
+
+/// CatalogueRegistryPick: a skill of a registry the store is asked to show or install. An install names the
+/// publisher, version and source hash its reader was shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryPick {
+  pub publisher: String,
+  pub slug: String,
+  #[serde(default)]
+  pub version: Option<String>,
+  #[serde(default)]
+  pub source_hash: Option<String>,
+  #[serde(default)]
+  pub language: Option<String>,
+}
+
+/// CatalogueRegistryVerdict: what the registry's own scan says of a version: `clean`, `suspicious`, `malicious`
+/// or `unscanned`, with its words and the page they stand on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryVerdict {
+  pub state: String,
+  pub summary: String,
+  pub page: String,
+}
+
+/// CatalogueRegistryPreview: what the store shows of a registry's skill before it installs anything: the item as
+/// its own manifest gives it, the version and source hash it would be pinned to, and the registry's verdict.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryPreview {
+  pub registry: String,
+  pub publisher: String,
+  pub slug: String,
+  pub version: String,
+  pub source_hash: String,
+  pub page: String,
+  pub verdict: CatalogueRegistryVerdict,
+  pub file_count: i64,
+  #[serde(default)]
+  pub readme: Option<String>,
+  pub kind: String,
+  pub name: String,
+  /// The texts as the item writes them: one string, or the text of each locale it is written in.
+  pub title: Value,
+  pub description: Value,
+  pub language: Value,
+  pub permissions: PersonalAppPermissions,
+  pub memories: Vec<CatalogueLesson>,
+  #[serde(default)]
+  pub extension: Option<CatalogueExtension>,
+}
+
+/// CatalogueRegistryOrigin: what the store installed of a company from an outside registry: the pinned version and
+/// source hash, the verdict, and the newest version seen upstream, with whether that makes an update wait.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueRegistryOrigin {
+  pub registry: String,
+  pub publisher: String,
+  pub slug: String,
+  pub version: String,
+  pub source_hash: String,
+  pub verdict: String,
+  #[serde(default)]
+  pub upstream: Option<String>,
+  #[serde(default)]
+  pub waiting: bool,
 }
 
 /// CataloguePreview: what the store shows of a repository before it installs anything — the item as its own manifest

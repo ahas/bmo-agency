@@ -10028,6 +10028,11 @@ export interface components {
              * @default null
              */
             origin: components["schemas"]["CatalogueOrigin"] | null;
+            /**
+             * @description Where the store installed the item from an outside skill registry, null for any other.
+             * @default null
+             */
+            registryOrigin: components["schemas"]["CatalogueRegistryOrigin"] | null;
             updateWaiting: boolean;
             permissionsGrown: boolean;
             may: components["schemas"]["CatalogueMay"];
@@ -10166,6 +10171,22 @@ export interface components {
             repository: string;
             gitRef: string;
             commit: string;
+            /** @default null */
+            upstream: string | null;
+            /** @default false */
+            waiting: boolean;
+        };
+        /**
+         * @description CatalogueRegistryOrigin: what the store installed of a company from an outside registry: the pinned version and
+         *     source hash, the verdict, and the newest version seen upstream, with whether that makes an update wait.
+         */
+        CatalogueRegistryOrigin: {
+            registry: string;
+            publisher: string;
+            slug: string;
+            version: string;
+            sourceHash: string;
+            verdict: string;
             /** @default null */
             upstream: string | null;
             /** @default false */

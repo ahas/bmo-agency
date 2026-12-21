@@ -83,6 +83,7 @@ mod m20280113_000001_supervisor_live_talk;
 mod m20280114_000001_peak_hours;
 mod m20280115_000001_account_rest_hours;
 mod m20280116_000001_personal_roles;
+mod m20280117_000001_catalogue_registry;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait};
 use sea_orm_migration::prelude::*;
@@ -276,6 +277,8 @@ pub const PEAK_HOURS: &str = m20280114_000001_peak_hours::NAME;
 pub const ACCOUNT_REST_HOURS: &str = m20280115_000001_account_rest_hours::NAME;
 /// The migration that keeps a person's own roles and their changes over the others.
 pub const PERSONAL_ROLES: &str = m20280116_000001_personal_roles::NAME;
+/// The migration that records what the store installed of a company from an outside skill registry.
+pub const CATALOGUE_REGISTRY: &str = m20280117_000001_catalogue_registry::NAME;
 /// The migration that keeps a supervisor's step recall switch.
 pub const SUPERVISOR_LOOP_RECALL: &str = m20271230_000001_supervisor_loop_recall::NAME;
 /// The migration that marks a registration a reranker.
@@ -289,7 +292,7 @@ pub const SUPERVISOR_RESEARCH_ROAD: &str = m20271209_000001_supervisor_research_
 
 /// Every table the store's migrations make, beside the record of what ran: what reads every table of the
 /// store reads these and no other service's beside them (docs/store.md, 「Its tables」).
-pub const OWN_TABLES: [&str; 84] = [
+pub const OWN_TABLES: [&str; 85] = [
   "supervisors",
   "roles",
   "role_layers",
@@ -365,6 +368,7 @@ pub const OWN_TABLES: [&str; 84] = [
   "queue_reasons",
   "catalogue_pieces",
   "catalogue_github",
+  "catalogue_registry",
   "usage_sources",
   "relation_writes",
   "pipelines",
@@ -576,6 +580,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20280114_000001_peak_hours::Migration),
       Box::new(m20280115_000001_account_rest_hours::Migration),
       Box::new(m20280116_000001_personal_roles::Migration),
+      Box::new(m20280117_000001_catalogue_registry::Migration),
     ]
   }
 

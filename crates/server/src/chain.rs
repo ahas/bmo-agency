@@ -17,6 +17,8 @@ use policy::prompt_layers::{Kind, PROMPT_LAYERS};
 use serde_json::{Value, json};
 use tool_call::account_service::{AccountService, Mode};
 
+use crate::catalogue_registry::Registry;
+
 /// The chain as agency asks it: the account service's address and token, agency's key beside the token where it
 /// holds one, agency named as the unit declaring its kinds (bmo-chat's `docs/chain.md`).
 pub fn of(service: &AccountService) -> Chain {
@@ -98,6 +100,24 @@ pub fn kinds() -> Vec<Kind> {
     unit_permission: "manage".to_owned(),
     person_writer: "heads".to_owned(),
     default: Some(toml::Value::Boolean(true)),
+  }));
+
+  // One switch per outside skill registry this build carries an adapter for, its default the adapter's own.
+  kinds.extend(Registry::ALL.map(|registry| Kind {
+    key: registry.attached_key(),
+    description: format!(
+      "Whether the store searches and installs from {} under this link: a link turns the registry off for \
+       everyone below it; none turns it back on.",
+      registry.title()
+    ),
+    shape: "flag".to_owned(),
+    choices: Vec::new(),
+    mode: "narrowing".to_owned(),
+    rules: true,
+    levels: vec!["platform".to_owned(), "unit".to_owned()],
+    unit_permission: "manage".to_owned(),
+    person_writer: "heads".to_owned(),
+    default: Some(toml::Value::Boolean(registry.attached_by_default())),
   }));
 
   // One list per provider of the models withheld under a link (docs/supply.md, 「The sources a run walks」): a

@@ -189,6 +189,7 @@ mod order_run {
   mod places;
 }
 mod catalogue;
+mod catalogue_registry;
 mod person_nodes;
 mod personal_apps;
 mod platform_reads;

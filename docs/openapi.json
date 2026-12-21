@@ -32420,6 +32420,18 @@
             "description": "Where the store installed the item from outside the catalogue, null for one a person shared.",
             "default": null
           },
+          "registryOrigin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueRegistryOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the store installed the item from an outside skill registry, null for any other.",
+            "default": null
+          },
           "updateWaiting": {
             "type": "boolean"
           },
@@ -32459,6 +32471,7 @@
           "promotion",
           "installed",
           "origin",
+          "registryOrigin",
           "updateWaiting",
           "permissionsGrown",
           "may"
@@ -32795,6 +32808,51 @@
           "waiting"
         ],
         "description": "CatalogueOrigin: what the store installed of a company from a GitHub repository: the ref and commit the\ninstalled version was pinned to, and the newest commit the store has seen upstream, with whether that makes an\nupdate wait (`docs/person-nodes.md`, 「Installing from a repository」)."
+      },
+      "CatalogueRegistryOrigin": {
+        "type": "object",
+        "properties": {
+          "registry": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "sourceHash": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          },
+          "upstream": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "waiting": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "registry",
+          "publisher",
+          "slug",
+          "version",
+          "sourceHash",
+          "verdict",
+          "upstream",
+          "waiting"
+        ],
+        "description": "CatalogueRegistryOrigin: what the store installed of a company from an outside registry: the pinned version and\nsource hash, the verdict, and the newest version seen upstream, with whether that makes an update wait."
       },
       "CatalogueMay": {
         "type": "object",

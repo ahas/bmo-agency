@@ -78,6 +78,8 @@ pub enum Fault {
   Locked(String),
   Forbidden(String),
   BadRequest(String),
+  /// An outside registry refused the call for now, said with its `Retry-After`.
+  RateLimited(String),
   Unchecked,
 }
 
@@ -144,6 +146,7 @@ impl From<Fault> for Refused {
       Fault::Locked(why) => Refused::new(StatusCode::CONFLICT, why).with_code("locked"),
       Fault::Forbidden(why) => Refused::new(StatusCode::FORBIDDEN, why).with_code("forbidden"),
       Fault::BadRequest(why) => Refused::new(StatusCode::BAD_REQUEST, why),
+      Fault::RateLimited(why) => Refused::new(StatusCode::TOO_MANY_REQUESTS, why).with_code("rate-limited"),
       Fault::Unchecked => crate::organisation::unchecked(),
     }
   }
@@ -715,6 +718,7 @@ async fn view(
     built_in: false,
     on: None,
     origin: crate::catalogue_github::origin_of(ground, reader.company(), &app.id).await,
+    registry_origin: None,
     update_waiting,
     permissions_grown: grown,
     may,
@@ -1062,6 +1066,7 @@ async fn builtins(
       built_in: true,
       on: Some(on),
       origin: None,
+      registry_origin: None,
       update_waiting: false,
       permissions_grown: false,
       may,
