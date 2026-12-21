@@ -295,7 +295,7 @@ impl Peaks {
 
   /// The latest end of the peaks an agent's roads stand in now, which working through this one lasts to.
   pub fn latest_end(&self, agent: &RoleAgent, now: i64) -> Option<i64> {
-    agent.roads().iter().filter_map(|road| self.end(agent, &road, now)).max()
+    agent.roads().iter().filter_map(|road| self.end(agent, road, now)).max()
   }
 
   /// The roads a walk over several seats passes for their peak hours: each closed for every seat that holds it.
