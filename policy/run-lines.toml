@@ -183,8 +183,9 @@ holds_stops = true
 guards_job_shell = true
 # `bmo` and `review` stand in the record alone, reached with `bmo use`: `bmo` for the brain's lessons form, `review`
 # for bmo-review's code review, which a pull request's review job is told to use whatever role it runs as
-# (docs/pull-request-reviews.md, 「Its reach」); no configuration names either.
-capabilities = ["review.code"]
+# (docs/pull-request-reviews.md, 「Its reach」); no configuration names either. `node.exec` opens bmo/node_exec,
+# the one way a job's change rules let it run a command on a node; the tool bounds it to the nodes its account owns.
+capabilities = ["review.code", "node.exec"]
 namespaces = ["web", "worker", "bmo", "review"]
 # The gate's address and the path of its token file, which the queue tools read the titles' kept translations with.
 variables = ["BMO_GATE_URL", "BMO_GATE_TOKEN_FILE"]

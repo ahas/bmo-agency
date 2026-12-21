@@ -167,7 +167,8 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   brain it reads before the work and writes its lessons into once the work is done. The site tools are the
   voyager's and the seeker's alone. Beside them every run of the worker line, whatever its role, holds the line's
   own `review.code`, bmo-review's code review a pull request's review job uses (`docs/pull-request-reviews.md`,
-  「Its reach」).
+  「Its reach」), and `node.exec`, which opens `bmo/node_exec` on the nodes the run's account owns, as the tool
+  checks for each node.
 - **A job's stages run as the plan's roles,** the scout, the coder and the verifier, and each holds its role's
   prompt and bundles, on one of that role's agents, in the same repository's checkout. An item may name another
   agent or model for a stage, and that stage runs as the named agent's role (`docs/repositories.md`, 「A job」).
