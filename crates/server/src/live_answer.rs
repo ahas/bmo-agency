@@ -1,9 +1,10 @@
 //! A turn of a live voice talk answered as its supervisor (docs/supervisors.md, 「The live talk」): one streamed
 //! request through the model gateway on the registration the supervisor's `liveModel` names, its words told as
-//! they are written, and a request that needs records or work handed back to the caller. A caller that lets go
-//! cuts the request and gives back what it held.
+//! they are written; a request that needs records or work handed back to the caller, and so are words that were
+//! not meant for the supervisor and a speaker's claim of their voice. A caller that lets go cuts the request and
+//! gives back what it held.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -14,6 +15,7 @@ use futures_util::StreamExt;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use policy::supervisors::SUPERVISORS;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sse_stream::SseStream;
 use tokio::sync::mpsc;
@@ -34,6 +36,11 @@ pub const KEY: &str = "live";
 
 // The agent folder the live talk's instructions stand in.
 const AGENT: &str = "live";
+
+// The tools a turn may call.
+const HAND_OVER: &str = "hand_over";
+const LET_PASS: &str = "let_pass";
+const CLAIM_VOICE: &str = "claim_voice";
 
 /// How long the model is waited for: its first word, and then each piece after the one before.
 #[derive(Clone, Copy, Debug)]
@@ -61,7 +68,7 @@ pub enum Failure {
   Full,
   /// The model did not answer soon enough.
   Slow,
-  /// The model answered neither words nor a hand-over.
+  /// The model answered neither words nor a tool call it can be read by.
   Silent,
 }
 
@@ -81,6 +88,10 @@ impl Failure {
 pub enum Told {
   Words(String),
   Handed(String),
+  /// What was said was not meant for the supervisor.
+  Passed,
+  /// The speaker claimed the voice as theirs: under the name given, or as the account's owner.
+  Claimed(Option<String>),
   Ended {
     first_word_ms: Option<i64>,
     total_ms: i64,
@@ -94,6 +105,8 @@ impl Told {
     match self {
       Self::Words(text) => ("words", json!({ "text": text })),
       Self::Handed(request) => ("handed", json!({ "request": request })),
+      Self::Passed => ("passed", json!({})),
+      Self::Claimed(name) => ("claimed", json!({ "name": name })),
       Self::Ended {
         first_word_ms,
         total_ms,
@@ -200,7 +213,8 @@ async fn system_prompt(ground: &Ground, supervisor: &str) -> Result<String, Refu
 }
 
 /// The request a turn is: the system prompt, the talk so far, then what changes turn by turn — the room's recent
-/// messages where any go, and what was just said — streamed, with thinking off and the hand-over its one tool.
+/// messages where any go, and what was just said — streamed, with thinking off and its three tools: the hand-over, letting words pass and
+/// claiming a voice.
 pub fn gateway_request(
   registration: &str,
   system: &str,
@@ -246,19 +260,60 @@ pub fn gateway_request(
     "stream_options": { "include_usage": true },
     "max_tokens": SUPERVISORS.live_answer_tokens,
     "chat_template_kwargs": { "enable_thinking": false },
-    "tools": [{
-      "type": "function",
-      "function": {
-        "name": "hand_over",
-        "description": "Hand what was asked to the one who has the records, the tools and the time.",
-        "parameters": {
-          "type": "object",
-          "properties": { "request": { "type": "string" } },
-          "required": ["request"],
-        },
-      },
-    }],
+    "tools": [
+      tool(
+        HAND_OVER,
+        "Hand what was asked to the one who has the records, the tools and the time.",
+        json!({ "request": { "type": "string" } }),
+        &["request"],
+      ),
+      tool(LET_PASS, "What was just said was not said to you: say nothing.", json!({}), &[]),
+      tool(
+        CLAIM_VOICE,
+        "The speaker said that the voice just heard is theirs.",
+        json!({ "name": {
+          "type": "string",
+          "description": "The speaker's name, only where they are not the account's owner.",
+        } }),
+        &[],
+      ),
+    ],
   })
+}
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+  json!({
+    "type": "function",
+    "function": {
+      "name": name,
+      "description": description,
+      "parameters": { "type": "object", "properties": properties, "required": required },
+    },
+  })
+}
+
+// One tool call, gathered from the pieces the stream gives it in.
+#[derive(Default)]
+struct Call {
+  name: String,
+  arguments: String,
+}
+
+#[derive(Deserialize)]
+struct Claim {
+  name: Option<String>,
+}
+
+// Whose voice a claim names. Arguments that cannot be read are no claim: one read as naming nobody would give the
+// voice to the account's owner.
+fn claim(arguments: &str) -> Option<Option<String>> {
+  if arguments.trim().is_empty() {
+    return Some(None);
+  }
+
+  let claim: Claim = serde_json::from_str(arguments).ok()?;
+
+  Some(claim.name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()))
 }
 
 struct Turn {
@@ -277,6 +332,8 @@ struct Heard {
   first_word_ms: Option<i64>,
   characters: usize,
   handed: Option<String>,
+  passed: bool,
+  claimed: Option<Option<String>>,
   spent: Option<run_ledger::Spent>,
 }
 
@@ -335,10 +392,17 @@ impl Turn {
       Some(Err(why)) => ("failed", Err(why.code())),
       None => ("cut", Ok("the caller let go")),
     };
-    let handed = if heard.handed.is_some() { ", handed over" } else { "" };
+    let called: String = [
+      (heard.handed.is_some(), ", handed over"),
+      (heard.passed, ", passed"),
+      (heard.claimed.is_some(), ", voice claimed"),
+    ]
+    .into_iter()
+    .filter_map(|(made, note)| made.then_some(note))
+    .collect();
 
     log
-      .write(db, Line::note(format!("live talk · {} characters back{handed}", heard.characters)))
+      .write(db, Line::note(format!("live talk · {} characters back{called}", heard.characters)))
       .await;
     log.apart_ended(db, registry::PROVIDER, ended).await;
 
@@ -441,8 +505,7 @@ impl Turn {
     }
 
     let mut events = std::pin::pin!(SseStream::from_bytes_stream(answer.bytes_stream()));
-    let mut hand: Option<String> = None;
-    let mut named = false;
+    let mut calls: BTreeMap<u64, Call> = BTreeMap::new();
     let mut deadline = first;
     let mut finished = false;
 
@@ -470,7 +533,7 @@ impl Turn {
 
       let Some(choice) = chunk.pointer("/choices/0") else { continue };
       let words = choice.pointer("/delta/content").and_then(Value::as_str).filter(|text| !text.is_empty());
-      let call = choice.pointer("/delta/tool_calls/0/function");
+      let pieces = choice.pointer("/delta/tool_calls").and_then(Value::as_array);
 
       if let Some(text) = words {
         heard.first_word_ms.get_or_insert_with(|| started.elapsed().as_millis() as i64);
@@ -479,14 +542,20 @@ impl Turn {
         let _ = tell.send(Told::Words(text.to_owned())).await;
       }
 
-      if let Some(call) = call {
-        named |= call.get("name").and_then(Value::as_str) == Some("hand_over");
-        hand
-          .get_or_insert_default()
-          .push_str(call.get("arguments").and_then(Value::as_str).unwrap_or_default());
+      for piece in pieces.into_iter().flatten() {
+        let index = piece.get("index").and_then(Value::as_u64).unwrap_or_default();
+        let call = calls.entry(index).or_default();
+
+        if let Some(name) = piece.pointer("/function/name").and_then(Value::as_str) {
+          call.name.push_str(name);
+        }
+
+        if let Some(arguments) = piece.pointer("/function/arguments").and_then(Value::as_str) {
+          call.arguments.push_str(arguments);
+        }
       }
 
-      if words.is_some() || call.is_some() {
+      if words.is_some() || pieces.is_some() {
         deadline = Instant::now() + self.patience.stall;
       }
 
@@ -497,18 +566,35 @@ impl Turn {
       return Err(Failure::Refused);
     }
 
-    if named {
-      let request = hand
-        .and_then(|arguments| serde_json::from_str::<Value>(&arguments).ok())
-        .and_then(|arguments| arguments["request"].as_str().map(str::trim).map(str::to_owned))
-        .filter(|request| !request.is_empty())
-        .unwrap_or_else(|| self.said.clone());
+    for call in calls.into_values() {
+      match call.name.as_str() {
+        HAND_OVER => {
+          let request = serde_json::from_str::<Value>(&call.arguments)
+            .ok()
+            .and_then(|arguments| arguments["request"].as_str().map(str::trim).map(str::to_owned))
+            .filter(|request| !request.is_empty())
+            .unwrap_or_else(|| self.said.clone());
 
-      heard.handed = Some(request.clone());
-      let _ = tell.send(Told::Handed(request)).await;
+          heard.handed = Some(request.clone());
+          let _ = tell.send(Told::Handed(request)).await;
+        }
+        LET_PASS => {
+          heard.passed = true;
+          let _ = tell.send(Told::Passed).await;
+        }
+        CLAIM_VOICE => {
+          if let Some(name) = claim(&call.arguments) {
+            heard.claimed = Some(name.clone());
+            let _ = tell.send(Told::Claimed(name)).await;
+          } else {
+            eprintln!("{}: the live talk's voice claim was not read", self.supervisor);
+          }
+        }
+        _ => {}
+      }
     }
 
-    if heard.characters == 0 && heard.handed.is_none() {
+    if heard.characters == 0 && heard.handed.is_none() && !heard.passed && heard.claimed.is_none() {
       return Err(Failure::Silent);
     }
 

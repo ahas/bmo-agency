@@ -3152,7 +3152,7 @@ pub const OPERATIONS: &[Operation] = &[
     path: "/supervisors/{supervisorName}/live-answers",
     id: "createLiveAnswer",
     tag: "supervisors",
-    summary: "Answer one turn of a supervisor's live talk as server-sent events: words, handed, then ended or failed.",
+    summary: "Answer one turn of a supervisor's live talk as server-sent events: words, handed, passed, claimed, then ended or failed.",
     params: &[SUPERVISOR_NAME_IN_PATH],
     body: Some("LiveAnswerAsk"),
     answers: &[(200, None, false)],

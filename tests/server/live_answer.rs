@@ -95,7 +95,11 @@ fn finished() -> Value {
 }
 
 fn call(function: Value) -> Value {
-  json!({ "choices": [{ "delta": { "tool_calls": [{ "index": 0, "function": function }] } }] })
+  call_at(0, function)
+}
+
+fn call_at(index: u64, function: Value) -> Value {
+  json!({ "choices": [{ "delta": { "tool_calls": [{ "index": index, "function": function }] } }] })
 }
 
 struct Talk {
@@ -230,8 +234,14 @@ async fn words_are_told_in_order_and_the_room_s_messages_go_only_while_their_swi
   assert_eq!(request["model"], "talker");
   assert_eq!(request["stream"], true);
   assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
-  assert_eq!(request["tools"].as_array().unwrap().len(), 1);
-  assert_eq!(request["tools"][0]["function"]["name"], "hand_over");
+  let tools: Vec<&Value> = request["tools"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|tool| &tool["function"]["name"])
+    .collect();
+
+  assert_eq!(tools, ["hand_over", "let_pass", "claim_voice"]);
   assert_eq!(
     request["messages"].as_array().unwrap()[1..],
     [
@@ -259,6 +269,50 @@ async fn what_the_model_hands_over_is_told_after_its_word() {
   let told = talk.told(Reply::Stream(chunks), AMPLE).await;
 
   assert_eq!(told[..2], [Told::Words("Let me look.".into()), Told::Handed("read the list".into())]);
+  assert!(matches!(told[2..], [Told::Ended { .. }]), "{told:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_passed_turn_and_a_claimed_voice_are_told_without_a_word() {
+  let talk = talk().await;
+
+  talk.switched(json!({ "liveModel": "talker" })).await;
+
+  let claim = |arguments: &str| call(json!({ "name": "claim_voice", "arguments": arguments }));
+
+  for (piece, expected) in [
+    (call(json!({ "name": "let_pass", "arguments": "{}" })), Told::Passed),
+    (claim("{}"), Told::Claimed(None)),
+    (claim("{\"name\":\" Mina \"}"), Told::Claimed(Some("Mina".into()))),
+  ] {
+    let told = talk.told(Reply::Stream(vec![piece, finished()]), AMPLE).await;
+
+    assert_eq!(told[..1], [expected]);
+    assert!(matches!(told[1..], [Told::Ended { .. }]), "{told:?}");
+  }
+
+  // A claim cut short names nobody, which is not the same as naming the owner.
+  let told = talk.told(Reply::Stream(vec![claim("{\"name\":\"Mi"), finished()]), AMPLE).await;
+
+  assert_eq!(told, [Told::Failed(Failure::Silent)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_tools_called_in_one_turn_are_each_read() {
+  let talk = talk().await;
+
+  talk.switched(json!({ "liveModel": "talker" })).await;
+
+  let chunks = vec![
+    call_at(0, json!({ "name": "claim_voice", "arguments": "{\"name\":" })),
+    call_at(1, json!({ "name": "hand_over", "arguments": "{\"request\":" })),
+    call_at(0, json!({ "arguments": "\"Mina\"}" })),
+    call_at(1, json!({ "arguments": "\"read the list\"}" })),
+    finished(),
+  ];
+  let told = talk.told(Reply::Stream(chunks), AMPLE).await;
+
+  assert_eq!(told[..2], [Told::Claimed(Some("Mina".into())), Told::Handed("read the list".into())]);
   assert!(matches!(told[2..], [Told::Ended { .. }]), "{told:?}");
 }
 

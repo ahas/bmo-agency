@@ -325,8 +325,12 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **Its system prompt** is the supervisor's base persona and then `prompts/agents/live/system.md`. The talk so far
   follows, then what was just said, with the room's recent messages beside it only where `liveRecentOn` is on,
   off by default.
-- **What needs records, a look-up, a tool or work is handed back** by its one tool, `hand_over`, for the caller
-  to give the supervisor's own round.
+- **What needs records, a look-up, a tool or work is handed back** by the tool `hand_over`, for the caller to give
+  the supervisor's own round.
+- **What was not said to the supervisor passes** by the tool `let_pass`: no answer is owed and the turn does not
+  fail.
+- **A speaker's claim of their voice is told** by the tool `claim_voice`, with their name where they are not the
+  account's owner; what is kept of the voice is the caller's.
 - **A model that refuses, is full or does not answer soon** ends the turn under a code of its own, so the caller
   says so and hands the turn on. The waits stand in `policy/supervisors.toml`.
 - **A card is held** as a translation holds one where the registration names a card service, and given back with
