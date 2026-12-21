@@ -3397,8 +3397,8 @@ service.
   in that room, as its own manual says, the report itself staying whole on the item. The orderer is
   the item's room, else its parent's up the chain it was raised from, read from the job service
   (`docs/agent-control.md`, 「An item's change is told to its orderer」); where the job service cannot
-  be read or the chain finds no room, the job's own `roomId` from the launch, which the harness
-  hands over as the item's `scope`; and where none is found, the owner's private room, which is the
+  be read or the chain finds no room, the job's own `roomId` from the launch, which is the room bound
+  to the item's scope, its `roomId`, else the one the harness hands over as the item's `scope`; and where none is found, the owner's private room, which is the
   room the receiver gives an instruction that names none. A job that ends `failed` or `blocked` in a
   room other than the owner's private room, and not bound to the item's scope, is also queued as an instruction in the owner's private
   room, under the kind `job-failed:<item>`.
