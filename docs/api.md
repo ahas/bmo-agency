@@ -2801,7 +2801,7 @@ where the shell stands in an agent's program, else the owner.
 | POST | `/catalogue/{ownerAccount}/apps/{appId}/translate` | Fill each locale holding no text by the translator role, for the maker, the owner or a head of the maker's home unit. |
 | POST | `/catalogue/{ownerAccount}/github/preview` | Read an item of a GitHub repository and show it, keeping nothing: its kind, name, texts, publisher, icon, categories, what it contributes and asks for, the commit it would pin to, its README. |
 | POST | `/catalogue/{ownerAccount}/github/install` | Install an item of a GitHub repository: shared into the company's catalogue aimed at the account alone, offered at its home unit, installed, pinned to its commit and reviewed. |
-| GET | `/catalogue/{ownerAccount}/registries` | The outside skill registries attached for the account, each `id`, `title` and `site`. |
+| GET | `/catalogue/{ownerAccount}/registries` | The outside skill registries attached for the account: `items`, each `id`, `title` and `site`. |
 | GET | `/catalogue/{ownerAccount}/registries/{registry}/search` | A registry's skills for `q`, or its most downloaded ones for none, a page at a time by `cursor`. |
 | POST | `/catalogue/{ownerAccount}/registries/{registry}/preview` | Read a registry's skill, `publisher`, `slug` and optionally `version`, and show it with the source hash and the registry's verdict, keeping nothing. |
 | POST | `/catalogue/{ownerAccount}/registries/{registry}/install` | Install a registry's skill at the `publisher`, `version` and `sourceHash` shown, once it passes the gates; the answer waits out the review. |
@@ -2848,7 +2848,9 @@ where the shell stands in an agent's program, else the owner.
   its pinned commit; and `seenAt`.
 - **A registry** is read and installed as `docs/person-nodes.md`, 「Installing from a registry」 tells; one that is
   not attached for the account is 403 `forbidden`, one the build carries no adapter for 404 `not-found`, and a
-  registry refusing more calls 429 `rate-limited`.
+  registry refusing more calls 429 `rate-limited`. A `malicious` verdict or a review that refuses is 403
+  `forbidden`; a file off its hash, past the bounds or not text, a source hash that differs from the one shown,
+  and a review that does not come back are 400.
 - **A GitHub install** names the `url` and, where the item gives none, the `language` its plain text is written in.
   The preview answers `repository`, `gitRef`, `commit`, `fileCount`, `readme`, `kind`, `name`, `title`, `description`,
   `language`, `permissions`, `memories` and `extension`, the texts standing as the item writes them — one string, or
