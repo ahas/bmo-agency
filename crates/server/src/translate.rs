@@ -601,6 +601,7 @@ impl Attempt<String> for OnLogin<'_> {
         mcp_config: None,
         tools_shown: "",
         tools_allowed: "",
+        tools_denied: "",
         host_commands: policy::run_lines::RUN_LINES.carries(LINE).slash_commands,
         advisor: self.advisor.as_deref(),
       },

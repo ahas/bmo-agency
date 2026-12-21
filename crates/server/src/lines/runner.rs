@@ -27,6 +27,9 @@ pub const PROVIDER: &str = "claude-code";
 // A hosted tool the namespaces do not show is reached with `bmo use`.
 const WEB_TOOLS: &str = "mcp__bmo,mcp__web,mcp__eye,mcp__research";
 
+/// Claude Code's own tool that opens a subagent.
+const SUBAGENT_TOOL: &str = "Agent";
+
 /// One runner line: the line, the work key and the agent it is all at once.
 pub trait Runner: Sync {
   fn name(&self) -> &'static str;
@@ -58,6 +61,8 @@ pub struct RunnerRun {
   pub mcp_config: PathBuf,
   pub tools_allowed: &'static str,
   pub host_commands: bool,
+  /// Whether the run is shown the subagent tool for the types its line keeps.
+  pub delegates: bool,
   pub thinking: bool,
   /// The most its thinking may spend, where its road names a budget; none for the program's own.
   pub thinking_budget: Option<i64>,
@@ -322,6 +327,7 @@ pub async fn given_run(
     mcp_config,
     tools_allowed: runner.tools_allowed(),
     host_commands: carries.slash_commands,
+    delegates: false,
     thinking: reasoning_of(ground, name).await?.thinking.unwrap_or(true),
     thinking_budget: None,
     cwd: trees.agents.join(name),
@@ -348,6 +354,20 @@ pub fn given_prompt(trees: &Trees, pieces: &[String], instructions: &str) -> Res
 impl RunnerRun {
   /// The run as Claude Code's words for it, opening the session named.
   pub fn args(&self, session: &str) -> Result<Vec<String>, Refusal> {
+    let mut shown = "";
+    let mut allowed = self.tools_allowed.to_owned();
+    let mut denied = String::new();
+
+    if self.delegates {
+      shown = SUBAGENT_TOOL;
+
+      for kind in &RUN_LINES.carries(self.line).subagents {
+        allowed.push_str(&format!(",{SUBAGENT_TOOL}({kind})"));
+      }
+
+      denied = super::claude::line_denied(self.line);
+    }
+
     super::claude::apart_args(
       &super::claude::ApartRun {
         line: self.line,
@@ -355,8 +375,9 @@ impl RunnerRun {
         effort: &self.effort,
         system_prompt: Some(&self.system_prompt),
         mcp_config: Some(&self.mcp_config),
-        tools_shown: "",
-        tools_allowed: self.tools_allowed,
+        tools_shown: shown,
+        tools_allowed: &allowed,
+        tools_denied: &denied,
         host_commands: self.host_commands,
         advisor: self.advisor.as_deref(),
       },

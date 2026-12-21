@@ -13,6 +13,7 @@ use super::fault;
 use super::worker::{LINE, WorkerRun};
 use crate::Refusal;
 use crate::control::claude_accounts::{Account, Credential};
+use crate::notice_settings::CONCURRENT_SUBAGENTS_VARIABLE;
 use crate::watches::links::place_node;
 
 // The variable a run is told its own name in, and the job runner's marker.
@@ -194,6 +195,8 @@ pub struct ApartRun<'a> {
   pub mcp_config: Option<&'a Path>,
   pub tools_shown: &'a str,
   pub tools_allowed: &'a str,
+  /// What the program is never shown; empty for none.
+  pub tools_denied: &'a str,
   pub host_commands: bool,
   /// The model the program may consult, where the run's road names one.
   pub advisor: Option<&'a str>,
@@ -237,6 +240,10 @@ pub fn apart_args(run: &ApartRun, session: &str) -> Result<Vec<String>, Refusal>
     ]
     .map(str::to_owned),
   );
+
+  if !run.tools_denied.is_empty() {
+    args.extend(["--disallowedTools", run.tools_denied].map(str::to_owned));
+  }
 
   Ok(args)
 }
@@ -440,6 +447,12 @@ pub const SUBAGENT_MODEL: &str = "CLAUDE_CODE_SUBAGENT_MODEL";
 /// The variable that holds every subagent to that model, over a call's own and a definition's.
 pub const SUBAGENT_MODEL_FORCE: &str = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE";
 
+/// The variable Claude Code reads how deep its subagents may open others off.
+pub const SUBAGENT_SPAWN_DEPTH: &str = "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH";
+
+/// The variable that switches Claude Code's fork mode, under which subagents run in the background.
+pub const FORK_SUBAGENT: &str = "CLAUDE_CODE_FORK_SUBAGENT";
+
 /// Both variables in the program's environment, where its road names a model for its subagents.
 pub fn name_subagent_model(env: &mut BTreeMap<String, Option<String>>, model: Option<&str>) {
   if let Some(model) = model {
@@ -483,6 +496,7 @@ pub const COMPACT_SHARE: &str = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
 /// variable but the job runner's marker, the marker where the launcher holds it, the runtime directory and the
 /// session bus of the user's service manager unless that bus is disabled, the line's own variables and the
 /// login's, the thinking switch where the run turns thinking off, the subagents' model where its road names one,
+/// the subagents' limits where the run shows the subagent tool,
 /// and the run's name last. The login is the account's own where the run stands on one, and the machine's where
 /// it stands on none.
 pub fn line_environment(
@@ -526,7 +540,14 @@ pub fn line_environment(
     }
   }
 
-  for variable in [THINKING_TOKENS, SUBAGENT_MODEL, SUBAGENT_MODEL_FORCE] {
+  for variable in [
+    THINKING_TOKENS,
+    SUBAGENT_MODEL,
+    SUBAGENT_MODEL_FORCE,
+    SUBAGENT_SPAWN_DEPTH,
+    CONCURRENT_SUBAGENTS_VARIABLE,
+    FORK_SUBAGENT,
+  ] {
     if let Some(value) = set(variable) {
       env.insert(variable.to_owned(), value);
     }

@@ -45,6 +45,7 @@ use crate::lines::place::Place;
 use crate::lines::runner::{RunnerRun, given_run};
 use crate::lines::standing::session_ttl_ms;
 use crate::lines::worker::{LINE, WorkerRun, effort_of, role_run, worker_run};
+use crate::notice_settings;
 use crate::places::branch::{self, BranchRun};
 use crate::places::home::Home;
 use crate::places::{Ground, locks};
@@ -59,6 +60,8 @@ use crate::session_questions::{Questions, SendQuestion};
 use crate::worker_session::held;
 use crate::worker_session::records;
 use crate::worker_session::{Composed, PROVIDER, compose_at, evidence};
+use policy::providers::claude_code::CLAUDE_CODE;
+use policy::run_lines::RUN_LINES;
 
 /// The variable the agent a send's program is a send of goes by, so what the verbs it runs file stands
 /// under that agent.
@@ -134,6 +137,8 @@ pub async fn runner_command(
   let mut run = given_run(ground, &trees, line, instructions, (apart.model.as_str(), effort, tier)).await?;
   run.thinking = work.mapping.thinking.unwrap_or(run.thinking);
   run.thinking_budget = work.mapping.thinking_budget;
+  // A gateway road takes no subagent model of a call's own, so only Claude Code's own road delegates.
+  run.delegates = apart.provider == PROVIDER && !RUN_LINES.carries(run.line).subagents.is_empty();
   let mut env = command_env(ground.env(), account, &Runs::here(ground), run.thinking, run.thinking_budget)?;
   claude::name_subagent_model(&mut env, work.mapping.subagent_model.as_deref());
 
@@ -141,6 +146,17 @@ pub async fn runner_command(
     work.variables.clone().into_iter().chain(crate::lines::token::record_variables(apart))
   {
     env.insert(name, Some(value));
+  }
+
+  if run.delegates {
+    if let Some(depth) = CLAUDE_CODE.launch.job_variables.get(claude::SUBAGENT_SPAWN_DEPTH) {
+      env.insert(claude::SUBAGENT_SPAWN_DEPTH.to_owned(), Some(depth.clone()));
+    }
+
+    let cap = notice_settings::max_subagents(&ground.db).await;
+
+    env.insert(notice_settings::CONCURRENT_SUBAGENTS_VARIABLE.to_owned(), Some(cap.to_string()));
+    env.insert(claude::FORK_SUBAGENT.to_owned(), Some("0".to_owned()));
   }
 
   let cwd = match apart.cwd.trim() {
@@ -271,7 +287,6 @@ pub fn with_work(
 /// clock's in-process bound, and at it the program aborts the call and hands the model a failed result
 /// (docs/agent-control.md, 「A run's tool calls are held to a clock」). A value the caller set stands.
 pub fn mcp_idle_window() -> (String, String) {
-  use policy::providers::claude_code::CLAUDE_CODE;
   use policy::tool_clock::TOOL_CLOCK;
 
   let seconds = TOOL_CLOCK.call.in_process_seconds.max(TOOL_CLOCK.call.min_seconds);

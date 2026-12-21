@@ -222,6 +222,7 @@ pub async fn run(ground: &Ground, account: &Account) -> Result<(), Failure> {
       mcp_config: None,
       tools_shown: "",
       tools_allowed: "",
+      tools_denied: "",
       host_commands: false,
       advisor: None,
     },

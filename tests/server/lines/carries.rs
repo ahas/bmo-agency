@@ -98,6 +98,21 @@ fn subagents_denied(denied: &str, carries: &Carries) {
   }
 }
 
+// A run shown the subagent tool: allowed the types its line keeps and denied every other, no fork and no
+// Workflow.
+fn delegating(args: &[String], role: &str, carries: &Carries) {
+  let allowed: Vec<&str> = after(args, "--allowedTools").unwrap().split(',').collect();
+  let denied = after(args, "--disallowedTools").unwrap();
+
+  assert_eq!(after(args, "--tools"), Some("Agent"), "{role}");
+  assert_eq!(carries.subagents, ["Explore"], "{role}");
+  assert!(allowed.contains(&"Agent(Explore)"), "{role}: {allowed:?}");
+  for kind in ["Agent(general-purpose)", "Agent(fork)", "Workflow"] {
+    assert!(denied.split(',').any(|named| named == kind), "{role}: {kind}");
+  }
+  subagents_denied(denied, carries);
+}
+
 // A runner line's run: its whole system prompt is its carries' pieces in order, its setting sources and its own
 // commands are theirs, and it is handed no plugin and no settings.
 async fn runner(ground: &Ground, trees: &Trees, role: &str, line: &str, carries: &Carries) {
@@ -136,7 +151,21 @@ async fn runner(ground: &Ground, trees: &Trees, role: &str, line: &str, carries:
     !carries.slash_commands,
     "{role}"
   );
-  assert_eq!(after(args, "--tools"), Some(""), "{role}: no built-in tool, so no subagent type");
+  if carries.subagents.is_empty() {
+    assert_eq!(after(args, "--tools"), Some(""), "{role}: no built-in tool, so no subagent type");
+  } else {
+    delegating(args, role, carries);
+
+    let elsewhere = Apart {
+      provider: "deepseek".into(),
+      ..apart.clone()
+    };
+    let (_, command) = runner_command(ground, &elsewhere, &work(), None, "a-session").await.unwrap();
+
+    assert_eq!(after(&command.args, "--tools"), Some(""), "{role}: another road shows no tool");
+    assert_eq!(after(&command.args, "--disallowedTools"), None, "{role}");
+    assert!(!after(&command.args, "--allowedTools").unwrap().contains("Agent"), "{role}");
+  }
   assert!(carries.skills.is_empty(), "{role}");
   assert_eq!(carries.mcp, [McpSource::Line], "{role}");
   assert!(!args.iter().any(|arg| arg == "--plugin-dir" || arg == "--settings"), "{role}: {args:?}");

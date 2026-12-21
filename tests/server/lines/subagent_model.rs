@@ -11,6 +11,7 @@ use agency_server::lines::Trees;
 use agency_server::lines::claude::{Command, Runs, command_env, line_environment, name_subagent_model};
 use agency_server::lines::role::{Sent, compose};
 use agency_server::lines::worker::{configured_for, worker_run};
+use agency_server::notice_settings::MAX_SUBAGENTS;
 use agency_server::places::Ground;
 use agency_server::seeds::deployment;
 use agency_server::worker_session::{Composed, compose_at};
@@ -198,5 +199,45 @@ async fn a_resident_worker_s_send_takes_the_subagent_model_of_the_road_laid_on_i
     let elsewhere = configured_for(&ground, &machine, run, "worker", "deepseek").await.unwrap();
 
     assert_eq!(elsewhere.subagent_model, None, "a provider that takes none is laid none");
+  }
+}
+
+// A search on Claude Code's own road holds its subagents to the depth, the cap in force and no fork mode, on
+// every pane it may be handed; a line keeping no subagent type is handed none of the three.
+#[tokio::test]
+async fn a_run_showing_the_subagent_tool_is_handed_its_limits_and_no_other_is() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+  let ground = ground(&scratch, home.path()).await;
+  let limits = |env: &BTreeMap<String, String>| {
+    [
+      "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH",
+      "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
+      "CLAUDE_CODE_FORK_SUBAGENT",
+    ]
+    .map(|name| env.get(name).cloned())
+  };
+  let held = |values: [&str; 3]| values.map(|value| Some(value.to_owned()));
+
+  for (line, set, expected) in [
+    ("search", None, held(["1", "3", "0"])),
+    ("search", Some(2), held(["1", "2", "0"])),
+    ("plain", Some(2), [None, None, None]),
+  ] {
+    MAX_SUBAGENTS.write(&ground.db, set).await.unwrap();
+
+    let apart = Apart {
+      provider: "claude-code".into(),
+      model: MODEL.into(),
+      line: Some(line.into()),
+      system_prompt: Some("THE INSTRUCTIONS".into()),
+      role: Some("voyager".into()),
+      ..Apart::default()
+    };
+    let (_, command) = runner_command(&ground, &apart, &work(None), None, "s-1").await.unwrap();
+
+    for pane in panes(ground.env(), &command) {
+      assert_eq!(limits(&pane), expected, "{line} {set:?}");
+    }
   }
 }

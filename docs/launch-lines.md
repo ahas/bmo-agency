@@ -421,7 +421,7 @@
   session on it (`docs/api.md`, 「sessions」) — the research unit for its searches, their rounds and their
   branches. Its instructions are handed in whole by that caller; agency composes none and asks nothing of a
   run after its answer. On Claude Code: the model and effort the session names, else those the voyager
-  role's order names for the provider it goes out on, don't-ask mode, no built-in tool shown, the web MCP
+  role's order names for the provider it goes out on, don't-ask mode, no built-in tool shown but the subagent tool below, the web MCP
   server's tools and the brain's `bmo` namespace, and nothing else allowed; any other hosted tool it holds
   is reached with `bmo use`; no settings sources, no other MCP, no Chrome, run in its deployed directory
   unless the session names a folder. It is handed the standing `search.mcp.json`, and the run's session
@@ -431,8 +431,11 @@
   establishes is written into the supervisor's brain while the run itself stays the runner's. The voyager role's bundles show it
   bmo-explorer's `research` tool, which opens a branch through the research unit, and the research unit's
   `rulebook` reader where the record holds `web.rulebooks`; the line's `eye` namespace shows it `eye/see`,
-  which looks at a picture by its address and answers a question about it. No native Claude Code subagent is
-  opened by any run on it.
+  which looks at a picture by its address and answers a question about it. On Claude Code's own road it
+  is shown `Agent` as well and keeps the `Explore` type alone, allowed `Agent(Explore)` and denied every other
+  type, `Agent(fork)` and `Workflow`; its environment holds its subagents to a spawn depth of one, to the setting
+  `maxSubagents` at once and out of fork mode. On a gateway road, which takes no subagent model, and in a run
+  stood in a place of its own it is shown no built-in tool and opens no subagent.
   - **Its system prompt is the platform's harness opening and then the instructions handed in**, as one
     file replacing the CLI's own, written under a name its text gives, so two sessions handed the same
     instructions read one prefix. What differs per run is the prompt. The program's own prompt is not sent
@@ -649,7 +652,8 @@
   | chat | harness, persona, platform-rules, organisation, role, personal | none | own, attached | line, attached | yes | `Explore`, `general-purpose` |
   | gate | instructions | none | none | none | yes | none |
   | worker | opening, organisation, role, personal, rules | project, local | role, attached | line, attached | yes | `Explore` |
-  | search, browse | harness, instructions | none | none | line | yes | none |
+  | search | harness, instructions | none | none | line | yes | `Explore` |
+  | browse | harness, instructions | none | none | line | yes | none |
   | plain | instructions | none | none | line | no | none |
   | translate | role, purpose | none | none | none | no | none |
 

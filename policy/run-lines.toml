@@ -219,7 +219,8 @@ carries.subagents = []
 # room.tools capability its entries ask for give a run its look at a picture, eye/see. The brain tools it
 # holds are the supervisor's own memory (docs/agent-roles.md, 「The voyager and the seeker roles」): the
 # record names the supervisor, the default answerer, as the send its brain tools write, so a run
-# establishes what it found in the same brain the supervisor reads.
+# establishes what it found in the same brain the supervisor reads. A search on Claude Code's own road keeps the
+# `Explore` subagent type alone, shown the subagent tool for it; no fork and no Workflow.
 [search]
 needs = ["tool-gate", "mcp-only-tools"]
 keeps_session = false
@@ -228,11 +229,12 @@ carries.setting_sources = []
 carries.skills = []
 carries.mcp = ["line"]
 carries.slash_commands = true
-carries.subagents = []
+carries.subagents = ["Explore"]
 capabilities = ["room.chat", "room.tools"]
 namespaces = ["bmo", "web", "eye", "research"]
 shown = ["bmo/brain_learn", "bmo/brain_similar", "research/rulebook", "web/research", "web/web_fetch", "web/web_search", "eye/see"]
 brain_agent = true
+tools_denied = ["Agent(fork)", "Workflow"]
 
 [browse]
 needs = ["tool-gate", "mcp-only-tools"]
