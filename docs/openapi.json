@@ -9630,7 +9630,7 @@
         "tags": [
           "supervisors"
         ],
-        "summary": "Answer one turn of a supervisor's live talk as server-sent events: words, handed, passed, claimed, then ended or failed.",
+        "summary": "Answer one turn of a supervisor's live talk as server-sent events: words, handed, passed, claimed, misheard, then ended or failed.",
         "responses": {
           "200": {
             "description": "Answered."

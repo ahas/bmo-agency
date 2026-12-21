@@ -278,7 +278,7 @@ async fn words_are_told_in_order_and_the_room_s_messages_go_only_while_their_swi
     .map(|tool| &tool["function"]["name"])
     .collect();
 
-  assert_eq!(tools, ["hand_over", "let_pass", "claim_voice"]);
+  assert_eq!(tools, ["hand_over", "let_pass", "claim_voice", "correct_hearing"]);
   assert_eq!(
     request["messages"].as_array().unwrap()[1..],
     [
@@ -332,6 +332,36 @@ async fn a_passed_turn_and_a_claimed_voice_are_told_without_a_word() {
   let told = talk.told(Reply::Stream(vec![claim("{\"name\":\"Mi"), finished()]), AMPLE).await;
 
   assert_eq!(told, [Told::Failed(Failure::Silent)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_misheard_word_is_told_only_where_it_can_be_read_and_differs() {
+  let talk = talk().await;
+
+  talk.switched(json!({ "liveModel": "talker" })).await;
+
+  let correct = |arguments: &str| call(json!({ "name": "correct_hearing", "arguments": arguments }));
+  let chunks = vec![correct("{\"heard\":\" lost \",\"meant\":\" list \"}"), finished()];
+  let told = talk.told(Reply::Stream(chunks), AMPLE).await;
+
+  assert_eq!(
+    told[..1],
+    [Told::Misheard {
+      heard: "lost".into(),
+      meant: "list".into(),
+    }]
+  );
+  assert!(matches!(told[1..], [Told::Ended { .. }]), "{told:?}");
+
+  for arguments in [
+    "{\"heard\":\"lo",
+    "{\"heard\":\"lost\",\"meant\":\" \"}",
+    "{\"heard\":\"list\",\"meant\":\" list\"}",
+  ] {
+    let told = talk.told(Reply::Stream(vec![correct(arguments), finished()]), AMPLE).await;
+
+    assert_eq!(told, [Told::Failed(Failure::Silent)], "{arguments}");
+  }
 }
 
 #[tokio::test(flavor = "multi_thread")]

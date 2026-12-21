@@ -341,6 +341,8 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   fail.
 - **A speaker's claim of their voice is told** by the tool `claim_voice`, with their name where they are not the
   account's owner; what is kept of the voice is the caller's.
+- **A correction of a misheard word is told** by the tool `correct_hearing`, with the word as heard and as said;
+  what is learned from it is the caller's.
 - **A model that refuses, is full or does not answer soon** ends the turn under a code of its own, so the caller
   says so and hands the turn on. The waits stand in `policy/supervisors.toml`.
 - **A model that ran and said nothing** ends the turn under the code `silent`: the caller asks the speaker to say it

@@ -515,7 +515,7 @@ impl AgencyClient {
   }
 
   /// `POST /supervisors/{supervisorName}/live-answers`: one turn of a live talk, its answer's body carrying the
-  /// server-sent events `words`, `handed`, `passed`, `claimed`, then `ended` or `failed`.
+  /// server-sent events `words`, `handed`, `passed`, `claimed`, `misheard`, then `ended` or `failed`.
   pub async fn open_live_answer(
     &self,
     supervisor_name: &str,

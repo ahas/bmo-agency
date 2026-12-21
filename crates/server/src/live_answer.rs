@@ -1,9 +1,9 @@
 //! A turn of a live voice talk answered as its supervisor (docs/supervisors.md, 「The live talk」): one streamed
 //! request through the model gateway on the registration or member the supervisor's `liveModel` names, its words
 //! told as they are written; a request that needs records or work handed back to the caller, and so are words
-//! that were not meant for the supervisor and a speaker's claim of their voice. Where `liveModel` names none,
-//! the whole of what was said is handed back without asking any model. A caller that lets go cuts the request
-//! and gives back what it held.
+//! that were not meant for the supervisor, a speaker's claim of their voice and a correction of a misheard word.
+//! Where `liveModel` names none, the whole of what was said is handed back without asking any model. A caller
+//! that lets go cuts the request and gives back what it held.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -44,6 +44,7 @@ const AGENT: &str = "live";
 const HAND_OVER: &str = "hand_over";
 const LET_PASS: &str = "let_pass";
 const CLAIM_VOICE: &str = "claim_voice";
+const CORRECT_HEARING: &str = "correct_hearing";
 
 /// How long the model is waited for: its first word, and then each piece after the one before.
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +96,11 @@ pub enum Told {
   Passed,
   /// The speaker claimed the voice as theirs: under the name given, or as the account's owner.
   Claimed(Option<String>),
+  /// The speaker corrected a word of the talk that was heard wrong.
+  Misheard {
+    heard: String,
+    meant: String,
+  },
   Ended {
     first_word_ms: Option<i64>,
     total_ms: i64,
@@ -110,6 +116,7 @@ impl Told {
       Self::Handed(request) => ("handed", json!({ "request": request })),
       Self::Passed => ("passed", json!({})),
       Self::Claimed(name) => ("claimed", json!({ "name": name })),
+      Self::Misheard { heard, meant } => ("misheard", json!({ "heard": heard, "meant": meant })),
       Self::Ended {
         first_word_ms,
         total_ms,
@@ -298,8 +305,8 @@ async fn system_prompt(ground: &Ground, held: &Supervisor) -> Result<String, Ref
 }
 
 /// The request a turn is: the system prompt, the talk so far, then what changes turn by turn — the room's recent
-/// messages where any go, and what was just said — streamed, with thinking off and its three tools: the hand-over, letting words pass and
-/// claiming a voice.
+/// messages where any go, and what was just said — streamed, with thinking off and its four tools: the hand-over,
+/// letting words pass, claiming a voice and correcting a misheard word.
 pub fn gateway_request(
   model: &str,
   system: &str,
@@ -362,6 +369,18 @@ pub fn gateway_request(
         } }),
         &[],
       ),
+      tool(
+        CORRECT_HEARING,
+        "The speaker corrected a word of this talk that was heard wrong.",
+        json!({
+          "heard": {
+            "type": "string",
+            "description": "The misheard word as written in an earlier line of the talk, without its particle.",
+          },
+          "meant": { "type": "string", "description": "The word the speaker said." },
+        }),
+        &["heard", "meant"],
+      ),
     ],
   })
 }
@@ -401,6 +420,20 @@ fn claim(arguments: &str) -> Option<Option<String>> {
   Some(claim.name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()))
 }
 
+#[derive(Deserialize)]
+struct Correction {
+  heard: String,
+  meant: String,
+}
+
+// The misheard word and what was said, none where either is missing or they are the same.
+fn correction(arguments: &str) -> Option<(String, String)> {
+  let correction: Correction = serde_json::from_str(arguments).ok()?;
+  let (heard, meant) = (correction.heard.trim(), correction.meant.trim());
+
+  (!heard.is_empty() && !meant.is_empty() && heard != meant).then(|| (heard.to_owned(), meant.to_owned()))
+}
+
 struct Turn {
   ground: Arc<Ground>,
   supervisor: String,
@@ -419,6 +452,7 @@ struct Heard {
   handed: Option<String>,
   passed: bool,
   claimed: Option<Option<String>>,
+  corrected: bool,
   spent: Option<run_ledger::Spent>,
 }
 
@@ -481,6 +515,7 @@ impl Turn {
       (heard.handed.is_some(), ", handed over"),
       (heard.passed, ", passed"),
       (heard.claimed.is_some(), ", voice claimed"),
+      (heard.corrected, ", hearing corrected"),
     ]
     .into_iter()
     .filter_map(|(made, note)| made.then_some(note))
@@ -686,11 +721,26 @@ impl Turn {
             eprintln!("{}: the live talk's voice claim was not read", self.supervisor);
           }
         }
+        CORRECT_HEARING => {
+          if let Some((said_wrong, meant)) = correction(&call.arguments) {
+            heard.corrected = true;
+            let _ = tell
+              .send(Told::Misheard {
+                heard: said_wrong,
+                meant,
+              })
+              .await;
+          } else {
+            eprintln!("{}: the live talk's hearing correction was not read", self.supervisor);
+          }
+        }
         _ => {}
       }
     }
 
-    if heard.characters == 0 && heard.handed.is_none() && !heard.passed && heard.claimed.is_none() {
+    let called = heard.handed.is_some() || heard.passed || heard.claimed.is_some() || heard.corrected;
+
+    if heard.characters == 0 && !called {
       return Err(Failure::Silent);
     }
 
