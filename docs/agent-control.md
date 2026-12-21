@@ -4397,7 +4397,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   review — whose orderer cannot be read because the job service does not answer goes to the room the job was
   launched for, so none waits on that answer or is lost for it.
 - **A room bound to the item's scope is told alone.** Where the orderer's room is the `roomId` of the item it
-  was found on, neither a failed or blocked end of its job nor a job's long wait or long review is copied to a private room.
+  was found on, neither a failed or blocked end of its job nor a job's long wait or long review, nor a commit's long wait for its deployment, is copied to a private room.
 - **A job's end belongs to the account that ordered it.** Its report goes to the room its item was asked in, else
   to the private room the receiver names for the account owning the supervisor that ordered the item
   (`GET /accounts/{account}/private-room`); a job ordered by no supervisor of an account, or whose account the
@@ -4775,7 +4775,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
     one flush's minutes short. A flush that finds it still waiting `deployStaleMinutes`
     (agency's setting, six hours unless the owner sets another) after that moment tells the orderer of its item, and tells it again
     each further `deployStaleMinutes` it waits, the second telling and every later one raised to the owner's
-    private room as well, one instruction a room for the items the flush finds so, naming each item, the repository, the
+    private room as well (not for an item whose orderer's room is bound to its scope), one instruction a room for the items the flush finds so, naming each item, the repository, the
     commit, how long it has waited and why it is not going live as that flush read it: agency holds no checkout
     of it here, its declaration places no deployment, its main could not be read, its last deployment failed at
     main's commit and main waits for a mend (that run's unit, outcome and reason), the testbed refused the
