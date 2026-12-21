@@ -1240,8 +1240,8 @@ session, 409 `no-run` where no run goes in the session, and 410 `run-ended` wher
 carried has ended.
 
 - **The words are offered to the run the session carries now,** and taken only where its provider declares it
-  takes words mid-send (`docs/agent-control.md`, 「Words that arrive while a send is working」). A job's run
-  takes them while it works and while it rests on background work of its own round that still goes. A provider
+  takes words mid-send (`docs/agent-control.md`, 「Words that arrive while a send is working」). A run takes
+  them while it works and while it rests. A provider
   that takes no words mid-send, or a program that holds its pane on a person, answers them `refused` or
   `waiting`; agency keeps nothing, and they belong to whoever said them.
 - **The run's record says what was sent and what became of it:** a `prompt` line named `word` under the

@@ -1478,16 +1478,40 @@ fn spoken_text(record: &Value) -> String {
 }
 
 // Whether a line is words handed to the program — the round's prompt or words pushed into it — rather
-// than a tool's answer, the program's own bookkeeping, a background task's notice or an interruption.
+// than a tool's answer, the program's own bookkeeping, a background task's notice or an interruption. Words
+// the program took inside a send of its own are written as an attachment rather than a user line.
 fn handed_words(record: &Value) -> bool {
-  if kind(record) != Some("user") || is_true(record, "isSidechain") || is_true(record, "isMeta") {
+  if is_true(record, "isSidechain") || is_true(record, "isMeta") || is_true(record, "isCompactSummary") {
     return false;
   }
 
-  let spoken = spoken_text(record);
+  let spoken = match kind(record) {
+    Some("user") => spoken_text(record),
+    Some("attachment") => match absorbed_words(record) {
+      Some(words) => words.to_owned(),
+      None => return false,
+    },
+    _ => return false,
+  };
   let text = spoken.trim_start();
 
   !text.is_empty() && !text.starts_with(NOTICE_MARK) && !text.starts_with(INTERRUPTED_MARK)
+}
+
+// The words of a queued prompt the program took mid-send.
+fn absorbed_words(record: &Value) -> Option<&str> {
+  let attachment = record.get("attachment")?;
+
+  (text_of(attachment, "type") == Some("queued_command")
+    && text_of(attachment, "commandMode") == Some("prompt"))
+  .then(|| attachment.get("prompt").and_then(Value::as_str))
+  .flatten()
+}
+
+/// Where the program first took words handed over at or after `from`, as a send's own first line or inside
+/// one; a word still standing in its queue is not taken yet.
+pub fn taken_in(records: &[Value], from: usize) -> Option<usize> {
+  records.get(from..)?.iter().position(handed_words).map(|at| at + from)
 }
 
 // Whether a line is a send's own first line: the words handed over that opened the send, or the background

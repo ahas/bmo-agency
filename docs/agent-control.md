@@ -1019,21 +1019,23 @@ The owner's words:
 - **The room queue does not wait for the round.** When `roomQueueMs` fires for the room whose round
   is working, and the surface takes words mid-send, the batch goes into the running send at the send's next look, a second at most, rather than waiting for the round to end. A quiet instruction
   for that chat goes the same road.
-- **Words go in while the send works, and while its round waits on background work the send itself left
-  going.** A word put into a program whose round is over opens a send of its own, and herdr's word that the
-  pane is working can trail the send's real end by a look, while making the push — selecting for it, composing
-  it — takes seconds more. So the push is decided twice:
-  - on the look: while herdr reads the pane working, or while it reads the program at rest on background work
-    of the round's own that still goes, which is the round waiting and not ended
-    (「Words for a running job」 below);
+- **A send put to a standing program at work goes in at once.** Where the program takes words mid-send, its
+  prompt waits for no rest: it is typed into whatever the program is at, work of its own on a background
+  task's notice included. Until the record shows the prompt taken, as a send's first line or inside the work
+  ahead of it (a `queued_command` attachment), nothing the program writes is this send's answer or end, and the
+  run is marked as pushing, so that work's end closes no run. A prompt gone from the queue of a resting program
+  untaken ends the send with no answer. A command of the program's own waits for rest.
+- **Words go in while the send works and while it rests.** A word put into a program whose round is over opens
+  a send of its own, and herdr's word that the pane is working can trail the send's real end by a look, while
+  making the push — selecting for it, composing it — takes seconds more. So the push is decided twice:
+  - on the look: while herdr reads the pane working or at rest;
   - again just before the words are typed, off the place and the record: a run the place says has
     ended, or a record whose round has nothing queued and every owed send ended, refuses the push,
     and its words go back to the buffer for the next round.
 - **The consumer pushes; agency puts the words in.** The consumer holding the room decides what goes
   and when, and hands the paragraph to the session's push (`docs/api.md`, 「sessions」). Agency offers
-  it to the run the session's send is carrying; the door takes it at its next look at the working
-  program, or at the program resting on the round's own background work, only where the send's provider
-  declares that it takes words mid-send, and answers what became of it.
+  it to the run the session's send is carrying; the door takes it at its next look at the program, working or
+  resting, only where the send's provider declares that it takes words mid-send, and answers what became of it.
   - **A look that cannot put an offer in answers it as it reads the program:** waiting where the send stands
     on a person's answer, refused where it does not. What is not taken stays where it belongs — a room's batch
     back in its buffer, a job's word kept on the job — and is offered again to the next look that can take it,
@@ -1438,9 +1440,9 @@ takes them, however the job stands when they arrive.
   for, or a restart.
 - **The send working now takes them at its next look,** in the order they were kept, by the same door a room's
   batch goes through (「Words that arrive while a send is working」 above), where its provider takes words
-  mid-send. A program at rest while its round waits on background work the send itself left going takes them
-  then: the word reaches the job while that work still runs, which is the whole point of a word that asks the
-  job to stop it, and the round goes on counting that work as before. A send picked up across a restart
+  mid-send. A program at rest takes them too: the word reaches a job resting on background work while that
+  work still runs, which is the whole point of a word that asks the job to stop it, and the round goes on
+  counting that work as before. A send picked up across a restart
   listens the same way: each word offered is typed into it as the live door would type it.
 - **A word a look cannot put in is answered by that look,** and stays kept: waiting where the send stands on a
   person's answer, kept where it does not, either way saying when the word will be taken. The minute pass

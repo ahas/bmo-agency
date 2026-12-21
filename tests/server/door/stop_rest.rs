@@ -869,6 +869,122 @@ async fn a_word_pushed_as_the_send_ends_holds_the_run_open_until_the_record_hold
   assert_eq!(reply.text, "Done, both taken in.");
 }
 
+// A prompt the program took inside work of its own, as the record writes it.
+fn absorbed(words: &str) -> [Value; 2] {
+  [
+    queued("remove", words),
+    json!({ "type": "attachment", "isSidechain": false,
+      "attachment": { "type": "queued_command", "commandMode": "prompt", "prompt": words } }),
+  ]
+}
+
+// A chat line's send whose standing program is already at work of its own, on a notice it handed itself.
+async fn busy_stage(name: &str) -> StandingStage {
+  let mut stage = standing_stage(name).await;
+
+  stage.send.line = "chat".into();
+  append(&stage.record, &[handed(NOTICE), background_call(), call_started()]);
+  stage.herdr.agent_status(&stage.pane, "working");
+
+  stage
+}
+
+// A send put to a program at work goes in at once and so do the words offered meanwhile; what the program says
+// of its own work before it takes them is no answer of the send's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_to_a_working_program_goes_in_at_once_and_answers_with_what_follows_its_prompt() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = busy_stage("busy-47").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
+    append(&record, &[queued("enqueue", "the work"), answer("Still at my own work.")]);
+
+    let word = pushed(&herdr, &run, "one more thing", vec![31]).await;
+
+    append(&record, &[queued("enqueue", "one more thing")]);
+    assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+    append(&record, &absorbed("the work"));
+    append(&record, &absorbed("one more thing"));
+    append(&record, &[answer("Both taken in."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the send answers: {ended:?}")
+  };
+
+  assert_eq!(reply.text, "Both taken in.");
+}
+
+// The program's own work can end with the prompt still queued behind it: that end closes no run and answers no
+// send, and words offered then still go in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prompt_still_queued_as_the_programs_own_work_ends_holds_the_send() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = busy_stage("busy-48").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let run = stage.send.name.clone();
+  let place = Place::of(&stage.ground.roots.data, "worker-busy-48").path;
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
+    append(&record, &[queued("enqueue", "the work"), answer("My own work is done."), send_end()]);
+    record_call(&place, "stop", &Value::Null, agency_server::now_ms(), false, None).unwrap();
+    assert_eq!(read_run(&place).expect("the send's run").ended_at, None);
+    herdr.agent_status(&pane, "idle");
+
+    let word = pushed(&herdr, &run, "and another", vec![]).await;
+
+    append(&record, &[queued("enqueue", "and another")]);
+    assert_eq!(word.await.unwrap(), AsideOutcome::Delivered);
+    herdr.agent_status(&pane, "working");
+    append(&record, &[queued("dequeue", ""), queued("dequeue", ""), handed("the work")]);
+    append(&record, &[handed("and another"), answer("Taken in after it."), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  let Ending::Answered { reply, .. } = ended else {
+    panic!("the send answers: {ended:?}")
+  };
+
+  assert_eq!(reply.text, "Taken in after it.");
+}
+
+// A queue emptied without the prompt being taken leaves a send nothing answers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prompt_pulled_off_the_queue_of_a_resting_program_ends_the_send_silent() {
+  let notes = Arc::new(Mutex::new(Vec::new()));
+  let stage = busy_stage("busy-49").await;
+  let herdr = stage.herdr.clone();
+  let record = stage.record.clone();
+  let pane = stage.pane.clone();
+  let writing = tokio::spawn(async move {
+    comes_to("the prompt goes into the working program", || !herdr.prompts().is_empty()).await;
+    append(&record, &[queued("enqueue", "the work"), answer("Still at my own work.")]);
+    append(&record, &[queued("popAll", ""), send_end()]);
+    herdr.agent_status(&pane, "idle");
+  });
+
+  let ended = put_unstopped(&stage.ground, &stage.send, &stage.record, &notes).await;
+
+  writing.await.unwrap();
+
+  assert!(matches!(ended, Ending::Silent { .. }), "{ended:?}");
+}
+
 // "an interrupt of a job's working send cuts that send with the surface's interrupt and puts no stop's words in"
 #[tokio::test(flavor = "multi_thread")]
 async fn an_interrupt_of_a_jobs_working_send_cuts_it_and_puts_no_stop_words_in() {

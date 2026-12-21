@@ -332,16 +332,12 @@ fn a_take_off_the_record_never_showed_queued_holds_the_send_no_further() {
 // model's answer, and while it rests on background work of the round's own that still goes. A program at rest
 // with nothing of its round going takes none (docs/agent-control.md, 「Words for a running job」).
 #[test]
-fn a_word_goes_in_while_the_send_works_or_rests_on_its_own_background_work() {
-  assert!(takes_word(true, false, false), "a shell command of the send");
-  assert!(takes_word(true, false, true), "the model's answer, with work going");
-  assert!(takes_word(false, true, true), "at rest on its own background work");
-  assert!(!takes_word(false, true, false), "at rest with nothing of its round going");
-  assert!(!takes_word(false, false, true), "gone, or standing on a person's answer");
+fn a_word_goes_in_while_the_send_works_or_rests() {
+  assert!(takes_word(true, false), "at work");
+  assert!(takes_word(false, true), "at rest");
+  assert!(!takes_word(false, false), "gone, or standing on a person's answer");
 }
 
-// What a word this look cannot put in is answered with: waiting where the send stands on a person's answer,
-// kept where it does not, so the speaker is never left waiting on the send's end.
 #[test]
 fn a_word_that_cannot_go_in_now_is_answered_waiting_or_kept() {
   assert_eq!(standing_outcome(true), AsideOutcome::Waiting);

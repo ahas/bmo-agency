@@ -1942,8 +1942,8 @@ fn target_of(place: &Place, pane: Option<&OwnPane>) -> Option<String> {
     .or_else(|| place.running().and_then(|running| running.pane_id))
 }
 
-// The words offered to a picked-up send typed into its program wherever a word goes in — at work, or at rest on
-// background work of the round's own that still goes — one offer a look, each answered with what became of it.
+// The words offered to a picked-up send typed into its program wherever a word goes in — at work or at rest —
+// one offer a look, each answered with what became of it.
 // An offer this look cannot put in is answered by it, so the speaker waits a look and not the send's end. An
 // offer is typed as its speaker composed it, a room's lines among them; only the door's own words are worded for
 // the send's line.
@@ -1958,9 +1958,7 @@ async fn took_words(
   let (Some(herdr), Some(target), Some(looked)) = (&ground.herdr, target_of(place, pane), looked) else {
     return;
   };
-  let going = round.is_some_and(HookedRound::work_going);
-
-  if !crate::door::resident::takes_word(looked.is("working"), looked.at_rest(), going) {
+  if !crate::door::resident::takes_word(looked.is("working"), looked.at_rest()) {
     listening.answer_standing(crate::door::resident::standing_outcome(looked.is("blocked")));
 
     return;

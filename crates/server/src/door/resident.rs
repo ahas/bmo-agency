@@ -53,7 +53,7 @@ use super::record::{
   answered_since, at_round_end, background_going, command_closing_since, command_words, compacted_since,
   duration_ends, ended_on_error, last_activity, prompted_since, read_round, read_send, rests_on_error,
   send_closed_since, send_coming, send_ended_since, send_error, sends_owed, shells_left, status_figures,
-  word_written_down, words_handed_over,
+  taken_in, word_written_down, words_handed_over,
 };
 use super::stand::{
   Interrupt, end_program, interrupt_program, person_send_done, stand_resident, stood_again,
@@ -515,14 +515,11 @@ pub fn round_waited(standing: bool, notices: Notices, round: &[Value]) -> bool {
   standing || (notices == Notices::Joined && (background_going(round) || send_coming(round, notices)))
 }
 
-/// Where a word for a job goes into its program (docs/agent-control.md, 「Words for a running job」): while the
-/// program works, on a shell command of the send or on the model's answer, and while it rests on background
-/// work of its own round that still goes. The rest is the round waiting, not the round ended, and a word that
-/// asks the job to stop the run it waits on reaches it only there. A program at rest with nothing of its round
-/// going takes none: the word belongs to the send that follows, and one put in now would open a send of the
-/// program's own the round never owed.
-pub fn takes_word(working: bool, at_rest: bool, going: bool) -> bool {
-  working || (at_rest && going)
+/// Where a word goes into a send's program (docs/agent-control.md, 「Words for a running job」): while it works
+/// and while it rests, whether or not background work of the round still goes. A program that is gone or stands
+/// on a person's answer takes none.
+pub fn takes_word(working: bool, at_rest: bool) -> bool {
+  working || at_rest
 }
 
 /// What a word this look cannot put in is answered with (docs/agent-control.md, 「Words for a running job」):
@@ -1628,9 +1625,10 @@ impl<W: Watch> Door<'_, W> {
   }
 
   // Waiting for the program to be ready to be told something, keeping what its screen said meanwhile —
-  // the most worth reading is said by a program about to be gone. The wait lasts until the program is at
-  // rest, stands at a question, or its pane is gone, and a herdr that does not answer is waited out. A
-  // question the line answers itself is answered here, a counted number of times, and the wait goes on.
+  // the most worth reading is said by a program about to be gone. A standing program at work that takes words
+  // mid-send is ready at once; any other wait lasts until the program is at rest, stands at a question, or its
+  // pane is gone, and a herdr that does not answer is waited out. A question the line answers itself is
+  // answered here, a counted number of times, and the wait goes on.
   async fn settled(&mut self, pane: &str) -> Result<Rest, String> {
     let timings = self.send.timings.clone();
     let mut screen = String::new();
@@ -1681,6 +1679,15 @@ impl<W: Watch> Door<'_, W> {
         continue;
       }
 
+      // A command of the program's own runs at rest alone; any other words go into the work under way.
+      if now.is("working")
+        && !self.send.prompt.starts_with('/')
+        && takes_words_mid_send(&self.send.provider)
+        && self.standing.as_ref().is_some_and(|(place, _)| program_drawn(place))
+      {
+        return Ok(Rest::Ready(now, screen));
+      }
+
       // A program started again for this send reads at rest from the one before it until it is up, and
       // words put in meanwhile are lost whole. A pane of the send's own has only its own program.
       if now.at_rest() && self.standing.as_ref().is_none_or(|(place, _)| program_drawn(place)) {
@@ -1702,18 +1709,22 @@ impl<W: Watch> Door<'_, W> {
   // Whether a prompt put in was submitted: the record gained a person's prompt after the send began, or
   // the pane went to work, within the submit pace; `Unsent` once the pace has passed with neither, for
   // `enter` to be pressed again. A pane gone, or stopped on a question, counts as taken, so the send's own
-  // watching reads what it is doing.
-  async fn taken(&mut self, pane: &str, from: usize) -> Submit {
+  // watching reads what it is doing. Words put in behind work under way are submitted once the record holds
+  // them, queued or taken: the pane working says nothing of them.
+  async fn taken(&mut self, pane: &str, from: usize, behind: bool) -> Submit {
     let by = tokio::time::Instant::now() + self.send.timings.submit;
 
     loop {
-      if prompted_since(self.lines(), from) {
+      let records = self.lines();
+      let written = if behind { word_written_down(records, from) } else { prompted_since(records, from) };
+
+      if written {
         return Submit::Seen;
       }
 
       let now = self.look(pane, GoneConfirm::default(), i64::MIN).await;
 
-      if now.is("working") {
+      if now.is("working") && !behind {
         return Submit::Working;
       }
 
@@ -1759,8 +1770,39 @@ impl<W: Watch> Door<'_, W> {
         message: DOOR_WORDS.agent_view.stuck.clone(),
       })
     } else {
-      prompt_with_lead(self.herdr, pane, &self.send.lead, text).await
+      let send = self.send;
+
+      self.type_marked(pane, from, at, &send.lead, text).await
     };
+
+    if said.is_err() {
+      self.pushing(false);
+      self.hand(false);
+
+      return said;
+    }
+
+    // A word the record never took has no submit coming, which would leave its mark to a person's line.
+    if !word_written_down(self.lines(), at) {
+      self.hand(false);
+    }
+
+    self.pushing(false);
+
+    said
+  }
+
+  // Words typed into the program under the run's `handed` and `pushing` marks, which the caller has set, and
+  // waited on until the record holds them past `at`. A refusal takes both marks back.
+  async fn type_marked(
+    &mut self,
+    pane: &str,
+    from: usize,
+    at: usize,
+    lead: &str,
+    text: &str,
+  ) -> Result<Value, Fault> {
+    let said = prompt_with_lead(self.herdr, pane, lead, text).await;
 
     if said.is_err() {
       self.pushing(false);
@@ -1780,13 +1822,6 @@ impl<W: Watch> Door<'_, W> {
     {
       tokio::time::sleep(self.send.timings.poll).await;
     }
-
-    // A word the record never took has no submit coming, which would leave its mark to a person's line.
-    if !word_written_down(self.lines(), at) {
-      self.hand(false);
-    }
-
-    self.pushing(false);
 
     said
   }
@@ -2430,6 +2465,8 @@ async fn watch_run<W: Watch>(
 
   // One reset and one retry per send, never a loop.
   let mut reset = false;
+  // Whether the prompt went in behind work the program was already at.
+  let mut behind;
 
   loop {
     let (ready, screen) = match door.settled(pane).await? {
@@ -2460,7 +2497,9 @@ async fn watch_run<W: Watch>(
       });
     }
 
-    if !ready.at_rest() {
+    behind = ready.is("working");
+
+    if !behind && !ready.at_rest() {
       // A question nobody is coming to answer, or no state at all: a wedge, given its one reset. The
       // folder-trust question in a run that trusts its folder is nobody's to answer: the trust is
       // written again and the program stood up again, and where even that leaves it standing the send
@@ -2556,13 +2595,25 @@ async fn watch_run<W: Watch>(
         format!("{} {}", run_header(&send.name, &send.title, prompted_at), send.lead)
       };
 
-      prompt_with_lead(door.herdr, pane, &lead, &send.prompt).await
+      if behind {
+        door.hand(true);
+        door.pushing(true);
+        door.type_marked(pane, from, from, &lead, &send.prompt).await
+      } else {
+        prompt_with_lead(door.herdr, pane, &lead, &send.prompt).await
+      }
     } else {
       // A pane of the send's own runs nothing else, so its first line needs no name of the run.
       prompt_with_lead(door.herdr, pane, &send.lead, &send.prompt).await
     };
 
     if let Err(fault) = sent {
+      // A question come up since the look is the next look's to settle: the program's work is not reset over it.
+      if behind && is_blocked(&fault) {
+        tokio::time::sleep(every).await;
+        continue;
+      }
+
       let shown = door.screen(pane).await;
       let screen = door
         .kept_screen(
@@ -2608,7 +2659,7 @@ async fn watch_run<W: Watch>(
   // with words in its box reads exactly like one that has finished.
   // `enter` is pressed again at each submit pace until the words are seen taken; an unsent box ends
   // nothing.
-  let mut taken = door.taken(pane, from).await;
+  let mut taken = door.taken(pane, from, behind).await;
 
   while matches!(taken, Submit::Unsent) {
     if door.cancelled().await {
@@ -2630,7 +2681,7 @@ async fn watch_run<W: Watch>(
 
     door.watch.note(&DOOR_WORDS.notes.enter_pressed).await;
     let _ = send_keys(door.herdr, pane, &["enter"]).await;
-    taken = door.taken(pane, from).await;
+    taken = door.taken(pane, from, behind).await;
   }
 
   door.row.set("state", json!("running"));
@@ -2648,6 +2699,11 @@ async fn watch_run<W: Watch>(
   let mut command = send.prompt.starts_with('/');
   let mut rested_at: Option<usize> = None;
   let mut answer_from = from;
+  // Where a prompt standing in the program's queue behind its own work was typed, until the record shows it
+  // taken: nothing the program writes before then is this send's answer or its end. `own_from` is where the
+  // send's own answer is read from.
+  let mut queued = behind.then_some(from);
+  let mut own_from = from;
   // The moment since which a failed request's end is this send's, moved with the words owed after a
   // refusal.
   let mut failed_from = prompted_at;
@@ -2662,6 +2718,18 @@ async fn watch_run<W: Watch>(
   let mut offers = OwnAnswers::new(timings.redraw);
 
   loop {
+    if let Some(typed) = queued {
+      if let Some(at) = taken_in(door.lines(), typed) {
+        queued = None;
+        door.pushing(false);
+        (answer_from, own_from, worked, rested_at) = (at, at, true, None);
+      } else {
+        // The end of the work ahead of the prompt closes no run of the bot's, nor is its failure this send's.
+        door.pushing(true);
+        failed_from = now_ms();
+      }
+    }
+
     // A job's or a role session's tool calls, read off the record as it goes: each start with its pid and
     // summary, a still-running line past its threshold, each end with its duration and outcome, and a call
     // that has stopped burning processor time cut so it cannot hold the send for ever.
@@ -3030,14 +3098,15 @@ async fn watch_run<W: Watch>(
     // well; a record that closed the send meanwhile is read as it stands.
     let signals = door.signals();
     let peer = door.peer();
-    let closed = {
-      let records = door.lines();
+    let closed = queued.is_none()
+      && ({
+        let records = door.lines();
 
-      send_closed_since(records, answer_from)
-        || ended_on_error(records, answer_from)
-        || rests_on_error(records, answer_from)
-        || (command && command_words(records, answer_from).is_some())
-    } || door.failure_since(failed_from).is_some();
+        send_closed_since(records, answer_from)
+          || ended_on_error(records, answer_from)
+          || rests_on_error(records, answer_from)
+          || (command && command_words(records, answer_from).is_some())
+      } || door.failure_since(failed_from).is_some());
 
     if matches!(peer, Peer::Gone(_)) {
       if closed {
@@ -3094,7 +3163,7 @@ async fn watch_run<W: Watch>(
 
     door.record_children().await;
 
-    if now.is("working") {
+    if now.is("working") && queued.is_none() {
       worked = true;
     }
 
@@ -3114,11 +3183,13 @@ async fn watch_run<W: Watch>(
     // the send's, and before any word is pushed in: a failure the program reported is its own word that
     // the send is over, however herdr still reads the pane, and a word pushed after it would open a send of
     // the program's own that hides it.
-    if over_on_error(
-      now.is("working"),
-      ended_on_error(door.lines(), answer_from) || rests_on_error(door.lines(), answer_from),
-      door.failure_since(failed_from).is_some(),
-    ) {
+    if queued.is_none()
+      && over_on_error(
+        now.is("working"),
+        ended_on_error(door.lines(), answer_from) || rests_on_error(door.lines(), answer_from),
+        door.failure_since(failed_from).is_some(),
+      )
+    {
       if now.is("blocked") {
         door.watch.note(&DOOR_WORDS.notes.error_menu).await;
         door.interrupt(pane, &send.interrupt).await;
@@ -3141,6 +3212,32 @@ async fn watch_run<W: Watch>(
     }
 
     door.questions.look(door.herdr, pane, &now, door.watch).await;
+
+    if let Some(typed) = queued {
+      let records = door.lines();
+      let waiting = sends_owed(records.get(typed..).unwrap_or_default(), Notices::Apart).queued > 0;
+      let at_rest = now.at_rest() && !waiting;
+
+      // A prompt gone from the queue of a resting program without being taken is never answered.
+      if at_rest && rested_at == Some(records.len()) {
+        own_from = records.len();
+        answer_from = own_from;
+        door.pushing(false);
+        break;
+      }
+
+      rested_at = at_rest.then_some(records.len());
+
+      if takes_word(now.is("working"), now.at_rest()) {
+        door.take_word(pane, from, listening.as_ref()).await?;
+        door.pushing(true);
+      } else if let Some(listening) = &listening {
+        listening.answer_standing(standing_outcome(now.is("blocked")));
+      }
+
+      tokio::time::sleep(every).await;
+      continue;
+    }
 
     // Words led by a slash the program took for a prompt answer as any prompt does, and are read as one.
     command = command && !answered_since(door.lines(), answer_from);
@@ -3299,7 +3396,7 @@ async fn watch_run<W: Watch>(
   let mut stop_from: Option<usize> = None;
 
   if round_waited(door.standing.is_some(), door.notices, door.lines().get(from..).unwrap_or_default())
-    && answered_since(door.lines(), from)
+    && answered_since(door.lines(), own_from)
   {
     let mut rest = RoundRest::default();
     let wake_after = Some(wake_looks(every));
@@ -3401,10 +3498,10 @@ async fn watch_run<W: Watch>(
       // busy」).
       crate::run_waits::park(&door.send.name, going && now.at_rest());
 
-      // A word for the job goes into a program resting on its own background work at once, as it goes into a
-      // working one: this send still holds the round, and a word that asks the job to stop the run it waits on
-      // comes too late after that run has ended. The round goes on counting its background work as before.
-      if takes_word(now.is("working"), now.at_rest(), going) {
+      // A word goes into a resting program at once, as into a working one: this send still holds the round, and a
+      // word that asks a job to stop the run it waits on comes too late after that run has ended. The round goes
+      // on counting its background work as before.
+      if takes_word(now.is("working"), now.at_rest()) {
         door.take_word(pane, from, listening.as_ref()).await?;
       } else if let Some(listening) = &listening {
         listening.answer_standing(standing_outcome(now.is("blocked")));
@@ -3532,7 +3629,7 @@ async fn watch_run<W: Watch>(
   // The send's lines as they stand at its end, read across the waits below: the reader holds them from the
   // send's beginning, so this is the one copy a send makes of them.
   let records = door.lines().to_vec();
-  let answered = answered_since(&records, from);
+  let answered = answered_since(&records, own_from);
   let read = read_send(&records, from);
   let failure = door.failure_since(failed_from).map(|failure| failure.failure());
 
@@ -3542,7 +3639,7 @@ async fn watch_run<W: Watch>(
 
   // The failure the program reported stands unless a send of the round wrote its end after an answer: the steps
   // the send took before its failed request reach the record, with the error, only after the hook reported it.
-  if let Some((error, kind)) = send_error(&read, answer_written(&records, from), failure) {
+  if let Some((error, kind)) = send_error(&read, answer_written(&records, own_from), failure) {
     if answered {
       door.record_children().await;
     }
@@ -3680,7 +3777,7 @@ async fn watch_run<W: Watch>(
   // The round is read whole from the send's beginning: where its answer went in beside a background notice the
   // program took up itself, the answer of that notice's send belongs to this send's answer too
   // (docs/agent-control.md, 「What a round owes, read off the record」).
-  let round = read_round(records.get(from..).unwrap_or_default(), door.notices);
+  let round = read_round(records.get(own_from..).unwrap_or_default(), door.notices);
   let answered_by = wrote.clone().or_else(|| account_of_login(&accounts, &login, data));
 
   door.close("exited").await;
