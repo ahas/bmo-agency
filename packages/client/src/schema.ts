@@ -2382,7 +2382,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer one turn of a supervisor's live talk as server-sent events: words, handed, then ended or failed. */
+        /** Answer one turn of a supervisor's live talk as server-sent events: words, handed, passed, claimed, then ended or failed. */
         post: operations["createLiveAnswer"];
         delete?: never;
         options?: never;
