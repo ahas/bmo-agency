@@ -501,7 +501,7 @@ impl Provider for ClaudeCode {
 }
 
 // The sentence an advisor the model is not paired with is refused with, naming the model a family word stands for.
-fn advisor_below(model: &str, advisor: &str, resolved: &str) -> String {
+pub(crate) fn advisor_below(model: &str, advisor: &str, resolved: &str) -> String {
   let named = if advisor == resolved { advisor.to_owned() } else { format!("{advisor} ({resolved})") };
 
   format!(

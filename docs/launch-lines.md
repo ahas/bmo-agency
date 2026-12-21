@@ -44,15 +44,17 @@
   the gateway serves the budget is the request's instead: the run sends it in the `x-bmo-thinking-budget`
   header, and the gateway writes it into the model request (`docs/own-llm.md`, 「How requests go」). No other
   word of the line moves, so the budget never changes the prefix the program is given.
-- **The advisor is the road's too, on Claude Code's own road alone.** A road naming one puts `--advisor` and
+- **The advisor is the road's too, where its provider takes one.** A road naming one puts `--advisor` and
   its model right after the effort word, or after the model where the road names no effort, on the chat line,
   the worker line and the runner lines, as the server's lines
-  compose them; a road naming none, and every road the gateway serves, carries no such word, so the line of a
-  road that names none is the line as written. The flag goes out only where the program would attach the
+  compose them; a road naming none, and every road whose provider takes none, carries no such word, so the line
+  of a road that names none is the line as written. The flag goes out only where the program would attach the
   advisor to the model the run really goes out on, judged by the provider's declared pairings, since the program
   refuses to start on one it cannot pair; one dropped so is said in the server's log (`docs/provider-order.md`,
   「The advisor」). A role's run takes its seat's advisor, or the asking supervisor's for a seat that follows it; a
   translation, which holds no seat, takes the advisor of the agent its road was taken from (「Translate runner」).
+  Every Claude Code line sets `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1`, without which the program turns the
+  advisor off where its nonessential traffic is off, as on a gateway road.
   The CLI's own `/advisor` command, which writes the login's user settings every session on the login reads, is
   never used, and no line reads the user settings it would write.
 

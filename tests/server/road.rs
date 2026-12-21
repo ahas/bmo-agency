@@ -1378,6 +1378,15 @@ fn a_road_that_moved_only_its_advisor_has_not_moved() {
   assert_eq!(advised.advisor_taken().as_deref(), Some("opus"));
   assert_eq!(
     Entry {
+      advisor: Some("claude-opus-5-5".to_owned()),
+      ..entry("anthropic", "claude-sonnet-5-5")
+    }
+    .advisor_taken()
+    .as_deref(),
+    Some("claude-opus-5-5")
+  );
+  assert_eq!(
+    Entry {
       advisor: Some("opus".to_owned()),
       ..entry("deepseek", "deepseek-flash")
     }

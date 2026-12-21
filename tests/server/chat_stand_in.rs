@@ -125,7 +125,10 @@ fn step(provider: &str, model: &str) -> Step {
 async fn a_codex_step_goes_out_on_the_kept_thread_with_the_sends_variables_beside_the_command() {
   let home = tempfile::tempdir().unwrap();
   let ground = ground_on(DatabaseConnection::Disconnected, home.path(), &[]);
-  let run = chat_run(home.path());
+  let run = ChatRun {
+    advisor: Some("claude-opus-5-5".into()),
+    ..chat_run(home.path())
+  };
   let thread = Door::Codex {
     thread: Some("thread-1".into()),
   };
@@ -138,6 +141,7 @@ async fn a_codex_step_goes_out_on_the_kept_thread_with_the_sends_variables_besid
   let launch = CLAUDE_CODE.launch.variables.keys().next().unwrap();
 
   assert_eq!(args[0], "codex");
+  assert!(!args.iter().any(|arg| arg == "--advisor"), "{args:?}");
   assert!(args.windows(2).any(|pair| pair == ["resume", "thread-1"]), "{args:?}");
   assert!(args.windows(2).any(|pair| pair == ["--model", "gpt-x"]), "{args:?}");
   assert_eq!(composed.session, "thread-1");
@@ -207,10 +211,14 @@ async fn an_openrouter_member_step_stands_claude_code_on_the_gateway() {
     registration: None,
     road: Some("openrouter"),
   };
+  let run = ChatRun {
+    advisor: Some("claude-opus-5-5".into()),
+    ..chat_run(home.path())
+  };
   let composed = compose_stand_in(
     &ground,
     &ground.machine(),
-    &chat_run(home.path()),
+    &run,
     &step("openrouter", "vendor/model"),
     &Door::Gateway {
       held: Box::new(held),
@@ -223,6 +231,11 @@ async fn an_openrouter_member_step_stands_claude_code_on_the_gateway() {
   .unwrap();
   let args = &composed.command.args;
   let env = &composed.command.env;
+
+  assert!(
+    !args.iter().any(|arg| arg == "--advisor"),
+    "a road that takes none carries none: {args:?}"
+  );
 
   assert_eq!(args.first().map(String::as_str), Some("claude"));
   assert_eq!(env.get("ANTHROPIC_MODEL").map(String::as_str), Some("vendor/model"));
@@ -305,20 +318,25 @@ async fn an_anthropic_member_step_keeps_claude_code_s_attribution_block() {
   std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
 
   let held = GatewayModel {
-    name: "claude-model".into(),
+    name: "claude-sonnet-5-5".into(),
     label: "Claude Model".into(),
-    home: ground.roots.data.join("claude-roads/anthropic/claude-model"),
+    home: ground.roots.data.join("claude-roads/anthropic/claude-sonnet-5-5"),
     context_tokens: 200_000,
     answer_tokens: 32_000,
     thinking: true,
     registration: None,
     road: Some("anthropic"),
   };
+  let run = ChatRun {
+    model: "claude-sonnet-5-5".into(),
+    advisor: Some("claude-opus-5-5".into()),
+    ..chat_run(home.path())
+  };
   let composed = compose_stand_in(
     &ground,
     &ground.machine(),
-    &chat_run(home.path()),
-    &step("anthropic", "claude-model"),
+    &run,
+    &step("anthropic", "claude-sonnet-5-5"),
     &Door::Gateway {
       held: Box::new(held),
       placement: None,
@@ -329,6 +347,11 @@ async fn an_anthropic_member_step_keeps_claude_code_s_attribution_block() {
   .await
   .unwrap();
   let env = &composed.command.env;
+  let args = &composed.command.args;
+  let advised = args.iter().position(|arg| arg == "--advisor").map(|at| args[at + 1].as_str());
+
+  assert_eq!(advised, Some("claude-opus-5-5"), "{args:?}");
+  assert_eq!(env.get("CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR").map(String::as_str), Some("1"));
 
   assert_eq!(env.get("ANTHROPIC_BASE_URL").map(String::as_str), Some("http://127.0.0.1:18030"));
   assert_eq!(

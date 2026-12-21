@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 
 use policy::providers::Declared;
 use policy::providers::anthropic::ANTHROPIC;
+use policy::providers::claude_code::CLAUDE_CODE;
 use serde_json::{Value, json};
 
-use crate::claude_code::ClaudeCode;
+use crate::claude_code::{ClaudeCode, advisor_below};
 use crate::member;
-use crate::{Machine, Offering, PlaceCache, Provider, Reading, Reason};
+use crate::{Judged, Machine, Offering, PlaceCache, Provider, Reading, Reason};
 
 pub struct Anthropic;
 
@@ -46,6 +47,45 @@ impl Provider for Anthropic {
 
   fn holds_model(&self, machine: &Machine, model: &str) -> bool {
     member::member_named(machine, self.name(), model).ok().flatten().is_some()
+  }
+
+  // Anthropic runs the advisor tool, which the gateway hands on as it came (docs/provider-order.md, 「The
+  // advisor」). No family word: a gateway road reads every family as the run's own model.
+  fn takes_advisor(&self) -> bool {
+    true
+  }
+
+  // A member of the road, named by its API id since the program sends the name as the tool's model, ranking at or
+  // above the run's.
+  fn advisor_refusal<'a>(
+    &'a self,
+    machine: &'a Machine,
+    _config_dir: Option<&'a Path>,
+    model: &'a str,
+    advisor: &'a str,
+  ) -> Judged<'a> {
+    Box::pin(async move {
+      let declared = &CLAUDE_CODE.advisor;
+
+      if declared.pair_of(model).is_none() {
+        return Some(format!("Claude Code pairs no advisor with {model}."));
+      }
+
+      let member = match member::member_named(machine, self.name(), advisor) {
+        Ok(Some(member)) => member,
+        Ok(None) => return Some(format!("The Anthropic API holds no model {advisor} to advise with.")),
+        Err(why) => return Some(why),
+      };
+
+      if member.model != member.name {
+        return Some(format!(
+          "{advisor} cannot advise: the Anthropic API knows it as {}, and an advisor is named by that id.",
+          member.model
+        ));
+      }
+
+      (!declared.pairs(model, advisor)).then(|| advisor_below(model, advisor, advisor))
+    })
   }
 
   fn catalogue<'a>(&'a self, machine: &'a Machine, _config_dir: Option<&'a Path>) -> Reading<'a> {

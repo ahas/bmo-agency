@@ -1603,6 +1603,9 @@ pub async fn compose_stand_in(
       // A role's run on the worker line stands on the line whole, as on Claude Code's own road: its settings
       // and their hooks, its own guard among them, and its co-workers resolved on the road's provider.
       let worker = sent_run.worker.as_deref();
+      // A step on a provider that takes no advisor carries none, whatever the run's own road names.
+      let advised =
+        harness_providers::provider(&step.provider).is_some_and(|provider| provider.takes_advisor());
       let on = OnGateway {
         agent: &sent_run.agent,
         place: &sent_run.place,
@@ -1640,7 +1643,7 @@ pub async fn compose_stand_in(
               effort: effort.to_owned(),
               thinking,
               thinking_budget: step.thinking_budget,
-              advisor: None,
+              advisor: worker.advisor.clone().filter(|_| advised),
               ..worker.clone()
             };
             let session = match &sent_run.resume {
@@ -1655,7 +1658,7 @@ pub async fn compose_stand_in(
               model: name.to_owned(),
               effort: effort.to_owned(),
               thinking,
-              advisor: None,
+              advisor: sent_run.advisor.clone().filter(|_| advised),
               ..sent_run.clone()
             };
 

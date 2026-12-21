@@ -864,6 +864,7 @@ A reranker is an engine that scores documents against a query, such as a cross-e
     keeps the table's off. The `thinking` field and the effort are taken out, the Anthropic form of a
     choice already carried, and the model's thinking comes back as the answer's thinking block, streamed
     or not.
+  - **An `anthropic` member's advisor tool passes as it came,** LiteLLM adding the beta header it takes.
   - **The system prompt passes as it stands.** What a run is told is composed before the program starts
     — its line's prompt, or the agent's base prompt with its rules (`docs/base-prompts.md`) — and no hook
     reads or rewrites it.

@@ -454,7 +454,7 @@ pub async fn compose(
   };
   let denied = limits.denied(&denied());
   let kept = limits.kept();
-  // The advisor goes out on the supervisor's own road on Claude Code alone; a road the gateway serves takes none
+  // The advisor goes out on the supervisor's own road alone, where its provider takes one
   // (docs/provider-order.md, 「The advisor」).
   let advisor = supervisor
     .as_ref()
@@ -583,7 +583,7 @@ pub async fn compose(
   };
   let (mut command, _) =
     gateway_command(ground, machine, &model, on, ceiling, placement, |name, effort, _, settings| {
-      line(name, effort, None, settings)
+      line(name, effort, advisor.as_deref(), settings)
     })
     .await?;
 

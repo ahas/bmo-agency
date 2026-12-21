@@ -315,9 +315,12 @@ person's run goes out inside its road is `docs/supply.md`.
   words the provider names its families by. A run of a road naming none consults nothing.
 - **Each provider answers for itself whether its runs take an advisor,** declared beside its harness, and
   answers `takesAdvisor` on the provider (`docs/api.md`, 「providers, models and model files」). Claude Code
-  on its own logins takes one, as `--advisor` on its program's line (`docs/launch-lines.md`); every provider
-  carried through agency's gateway takes none, since the advisor is a tool Anthropic's own service runs and the
-  gateway hands no request to it. A road of a provider that takes none is refused an advisor as it is written.
+  on its own logins takes one, as `--advisor` on its program's line (`docs/launch-lines.md`), and so does the
+  Anthropic API, whose requests the gateway hands on with the advisor tool as it came; every other provider
+  carried through agency's gateway takes none, since the advisor is a tool Anthropic's own service runs. A road
+  of a provider that takes none is refused an advisor as it is written.
+- **The Anthropic API's advisor is a member of its road whose name is its API id,** since the program sends the
+  name as the advisor's model; a family word is refused there, every family being read as the run's own model.
 - **An advisor ranks at or above the model it advises.** Claude Code's declaration holds the pairings its
   program attaches (`policy/providers/claude-code.toml`, `[advisor]`): for each model, by the start of its name,
   the models that may advise it, also by the start of theirs, the longest start naming a model taking it. A

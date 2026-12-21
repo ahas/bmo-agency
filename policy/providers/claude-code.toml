@@ -39,8 +39,9 @@ suffix = "-cc.json"
 # answers in the call that ran it rather than in a notice that wakes the session and a second call that reads
 # it. The tool clock watches no call shorter than its own floor, which stands above this wait. And the tool search
 # switched off, so every tool a line shows is loaded up front and no call is spent fetching a deferred one's
-# schema, the line's own few tools and `TaskStop` among them.
-variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1", CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = "120000", ENABLE_TOOL_SEARCH = "false" }
+# schema, the line's own few tools and `TaskStop` among them. And the advisor kept on where the program turns it
+# off: without the program's nonessential traffic, as a gateway road runs, and on the program's own end date.
+variables = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS = "1", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "0", CLAUDE_CODE_ENABLE_AWAY_SUMMARY = "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS = "1", CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS = "120000", ENABLE_TOOL_SEARCH = "false", CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR = "1" }
 # The variables a job's program takes beside them, in its settings' env: a subagent opens no agent of its own,
 # and no more run at once than the setting `maxSubagents`, whose default the concurrent count here is (the
 # maker's sub-agents document, code.claude.com/docs/en/sub-agents).

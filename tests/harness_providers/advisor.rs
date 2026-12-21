@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use harness_providers::anthropic::Anthropic;
+
 use harness_providers::claude_code::{ClaudeCode, catalogue};
 use harness_providers::deepseek::DeepSeek;
 use harness_providers::{Machine, Provider};
@@ -102,4 +104,44 @@ async fn a_provider_whose_program_takes_no_advisor_refuses_every_one() {
       .unwrap()
       .contains("takes no advisor")
   );
+}
+
+/// the Anthropic API takes a member of its road named by its API id and ranking at or above the model
+#[tokio::test]
+async fn the_anthropic_api_takes_a_member_named_by_its_id() {
+  let dir = tempfile::tempdir().unwrap();
+  let member = |name: &str, model: &str| {
+    json!({
+      "name": name, "road": "anthropic", "provider": "anthropic", "model": model, "key_file": "anthropic.key",
+      "context_tokens": 200_000, "answer_tokens": 32_000, "thinking": true,
+    })
+  };
+  let members = json!([
+    member("claude-sonnet-5-5", "claude-sonnet-5-5"),
+    member("claude-opus-5-5", "claude-opus-5-5"),
+    member("opus-renamed", "claude-opus-5"),
+  ]);
+
+  std::fs::create_dir_all(dir.path().join("llm-gateway")).unwrap();
+  std::fs::write(dir.path().join("llm-gateway/members.json"), members.to_string()).unwrap();
+
+  let machine = Machine::with_env([], dir.path());
+
+  assert!(Anthropic.takes_advisor());
+  assert!(Anthropic.advisor_words().is_empty());
+  assert_eq!(
+    Anthropic.advisor_refusal(&machine, None, "claude-sonnet-5-5", "claude-opus-5-5").await,
+    None
+  );
+
+  for (model, advisor, why) in [
+    ("claude-sonnet-5-5", "claude-fable-5", "holds no model"),
+    ("claude-sonnet-5-5", "opus", "holds no model"),
+    ("claude-sonnet-5-5", "opus-renamed", "named by that id"),
+    ("claude-opus-5-5", "claude-sonnet-5-5", "ranks at or above"),
+  ] {
+    let said = Anthropic.advisor_refusal(&machine, None, model, advisor).await.unwrap();
+
+    assert!(said.contains(why), "{model} {advisor}: {said}");
+  }
 }

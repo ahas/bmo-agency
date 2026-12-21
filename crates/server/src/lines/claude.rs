@@ -70,8 +70,8 @@ pub fn without_advisor(args: &[String]) -> Vec<&String> {
 }
 
 /// The words that start the program with its advisor (docs/provider-order.md, 「The advisor」): none where the run
-/// names none, and none where the program would not attach it to the model the run goes out on — a model a
-/// gateway serves under a name of its own among them —, which the server's log says, since the program refuses
+/// names none, and none where the program would not attach it to the model the run goes out on — one no pairing
+/// names, such as a registered model —, which the server's log says, since the program refuses
 /// to start on an advisor it cannot pair.
 pub fn advisor_words(model: &str, advisor: Option<&str>) -> Vec<String> {
   let Some(advisor) = advisor else {

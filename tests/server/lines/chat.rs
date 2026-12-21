@@ -1571,24 +1571,68 @@ async fn the_chat_s_agency_plugin_is_named_through_the_deploy_link_and_never_a_r
   assert!(!command.contains("deploy-releases"), "{command}");
 }
 
+// A pieces-shaped send on the Anthropic API's gateway road carries its road's advisor (docs/provider-order.md,
+// 「The advisor」).
+#[tokio::test]
+async fn a_pieces_send_on_the_anthropic_api_carries_its_road_s_advisor() {
+  let scratch = Scratch::new().await;
+  let home = tempfile::tempdir().unwrap();
+
+  supervisor(
+    scratch.db(),
+    "chat-agent",
+    &[
+      ("prompt_shape", "pieces".into()),
+      ("provider", "anthropic".into()),
+      ("model", "claude-sonnet-5-5".into()),
+      ("advisor", "claude-opus-5-5".into()),
+    ],
+  )
+  .await;
+
+  let machine = launch_machine(home.path());
+  let member = |name: &str| {
+    serde_json::json!({
+      "name": name, "road": "anthropic", "provider": "anthropic", "model": name, "key_file": "anthropic.key",
+      "context_tokens": 200_000, "answer_tokens": 32_000, "thinking": true,
+    })
+  };
+  let key = home.path().join("data/env/anthropic.key");
+
+  std::fs::write(
+    home.path().join("data/llm-gateway/members.json"),
+    serde_json::json!([member("claude-sonnet-5-5"), member("claude-opus-5-5")]).to_string(),
+  )
+  .unwrap();
+  std::fs::write(&key, "sk-member\n").unwrap();
+  std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+
+  let words = pieces_words_on(&scratch, &machine, "anthropic", "claude-sonnet-5-5").await;
+
+  assert_eq!(after(&words, "--advisor"), Some("claude-opus-5-5"), "{words:?}");
+}
+
 // The words `chat-agent`'s pieces-shaped send in its room goes out with on Claude Code's own road.
 async fn pieces_words(scratch: &Scratch, home: &Path) -> Vec<String> {
-  let machine = launch_machine(home);
+  pieces_words_on(scratch, &launch_machine(home), "claude-code", "claude-model").await
+}
+
+async fn pieces_words_on(scratch: &Scratch, machine: &Machine, provider: &str, model: &str) -> Vec<String> {
   let variables: HashMap<String, String> = HashMap::new();
   let service =
     Service::new(scratch.db().clone(), Config::read(|name| variables.get(name).cloned()).unwrap());
-  let ground = Ground::new(&service, &machine, None);
+  let ground = Ground::new(&service, machine, None);
   let generation = indexmap::IndexMap::new();
 
   agency_server::lines::pieces::compose(
     &ground,
-    &machine,
+    machine,
     &agency_server::lines::pieces::SupervisorSend {
       agent: "chat-agent",
       place: "chat-agent",
       chat_id: -5,
-      provider: "claude-code",
-      model: "claude-model",
+      provider,
+      model,
       system: "the supervisor's system prompt",
       prompt: "hello",
       resume: None,

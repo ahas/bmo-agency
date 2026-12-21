@@ -217,6 +217,7 @@ fn the_pane_is_handed_the_lines_variables_by_name_and_never_the_launchers_whole_
     env["ENABLE_TOOL_SEARCH"], "false",
     "every tool loaded up front, none fetched by a search"
   );
+  assert_eq!(env["CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR"], "1", "the advisor stays on");
   assert!(!env.contains_key("CLAUDECODE"));
   assert!(!env.contains_key("HOME"));
   assert!(!env.contains_key("BMO_TASK_LOCKED"));
