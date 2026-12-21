@@ -4397,7 +4397,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   review — whose orderer cannot be read because the job service does not answer goes to the room the job was
   launched for, so none waits on that answer or is lost for it.
 - **A room bound to the item's scope is told alone.** Where the orderer's room is the `roomId` of the item it
-  was found on, neither a failed or blocked end of its job nor a job's long wait is copied to a private room.
+  was found on, neither a failed or blocked end of its job nor a job's long wait or long review is copied to a private room.
 - **A job's end belongs to the account that ordered it.** Its report goes to the room its item was asked in, else
   to the private room the receiver names for the account owning the supervisor that ordered the item
   (`GET /accounts/{account}/private-room`); a job ordered by no supervisor of an account, or whose account the
@@ -4522,7 +4522,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins only for a wait with no end in sight (a road with no known reopening, no supply, no seat in the queue); a stage's wait for a busy agent once it has lasted `busy_seat_offer_seconds`; else when the wait has lasted `waitRetellSeconds`, and again at twice, four times and eight times that, then every `wait_retell_cap_seconds` (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
 | A job that has waited `waitRaiseSeconds`, unless the orderer's room is the owner's private room or bound to the item's scope | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
 | A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
-| A job that has so stood `reviewRaiseSeconds` | the owner's private room, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
+| A job that has so stood `reviewRaiseSeconds`, unless the orderer's room is bound to the item's scope | the owner's private room, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
 | A job that has so stood `reviewParkSeconds`, its checkout given up and its review parked so it holds no seat (`docs/job-review.md`, 「The checks」) | the orderer | instruction, from the minute pass, once for each wait | `job-review-held:<item>`, `job-review-held:#<item>` |
 | A job's send first going out, the job moving from `starting` to `running` | the orderer | instruction that rides with the next round, as the job runs | `job-started:<item>`, `job-started:#<item>` |
 | A job standing `starting` past the starting span (「A job that stays starting is told once more」) | the orderer | instruction, from the minute pass, once a job | `job-starting-long:<item>`, `job-starting-long:#<item>` |

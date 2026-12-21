@@ -395,7 +395,7 @@ launched and how its end is told stand in `docs/api.md`, 「assignments and jobs
   so waiting `reviewRetellSeconds` (agency's setting, ten minutes unless the owner sets another) after it was last
   told is told to its orderer again as `job-review-waiting`, with how long it has waited and the send it waits on;
   one that has waited `reviewRaiseSeconds` (thirty minutes unless the owner sets another) is told once to the
-  owner's private room as well, `job-review-waiting-long`; and one that has waited `reviewParkSeconds` (an hour
+  owner's private room as well, `job-review-waiting-long`, unless the orderer's room is bound to the item's scope; and one that has waited `reviewParkSeconds` (an hour
   unless the owner sets another) gives its checkout up, its row marked `review_parked` so it holds no seat
   («The states of a job under review»), and its orderer told `job-review-held` to hand the send it waits on, or
   settle why none can be. The time it was last told and whether it was raised are kept on the job, so a restart
