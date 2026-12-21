@@ -331,7 +331,7 @@ async fn a_passed_turn_and_a_claimed_voice_are_told_without_a_word() {
   // A claim cut short names nobody, which is not the same as naming the owner.
   let told = talk.told(Reply::Stream(vec![claim("{\"name\":\"Mi"), finished()]), AMPLE).await;
 
-  assert_eq!(told, [Told::Failed(Failure::Silent)]);
+  assert!(matches!(told[..], [Told::Handed(_), Told::Ended { .. }]), "{told:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -360,7 +360,7 @@ async fn a_misheard_word_is_told_only_where_it_can_be_read_and_differs() {
   ] {
     let told = talk.told(Reply::Stream(vec![correct(arguments), finished()]), AMPLE).await;
 
-    assert_eq!(told, [Told::Failed(Failure::Silent)], "{arguments}");
+    assert!(matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"), "{arguments}: {told:?}");
   }
 }
 
@@ -392,12 +392,22 @@ async fn a_refused_a_full_and_a_slow_model_are_told_apart() {
   for (reply, patience, failure) in [
     (Reply::Status(403), AMPLE, Failure::Refused),
     (Reply::Status(429), AMPLE, Failure::Full),
-    (Reply::Stream(vec![finished()]), AMPLE, Failure::Silent),
     // Last, since a wait of nothing may end before the gateway takes its reply.
     (Reply::Nothing, Duration::ZERO, Failure::Slow),
   ] {
     assert_eq!(talk.told(reply, patience).await, [Told::Failed(failure)]);
   }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_that_said_nothing_has_the_whole_of_what_was_said_handed_back() {
+  let talk = talk().await;
+
+  talk.switched(json!({ "liveModel": "talker" })).await;
+
+  let told = talk.told(Reply::Stream(vec![finished()]), AMPLE).await;
+
+  assert!(matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"), "{told:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -437,7 +447,9 @@ async fn reasoning_keeps_a_turn_alive_without_being_a_word() {
 
   let chunks = vec![reasoning("reasoning_content"), finished()];
 
-  assert_eq!(talk.told(Reply::Stream(chunks), AMPLE).await, [Told::Failed(Failure::Silent)]);
+  let told = talk.told(Reply::Stream(chunks), AMPLE).await;
+
+  assert!(matches!(&told[..], [Told::Handed(said), Told::Ended { .. }] if said == "what is on the list"), "{told:?}");
 
   // With no stall to wait, only a reasoning piece that moves the deadline ends the turn before the first wait.
   for field in ["reasoning_content", "reasoning"] {

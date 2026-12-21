@@ -344,9 +344,9 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 - **A correction of a misheard word is told** by the tool `correct_hearing`, with the word as heard and as said;
   what is learned from it is the caller's.
 - **A model that refuses, is full or does not answer soon** ends the turn under a code of its own, so the caller
-  says so and hands the turn on. The waits stand in `policy/supervisors.toml`.
-- **A model that ran and said nothing** ends the turn under the code `silent`: the caller asks the speaker to say it
-  again and does not hand the turn on.
+  hands the turn on with no fixed sentence said. The waits stand in `policy/supervisors.toml`.
+- **A model that ran and said nothing** (no words and no tool call it can be read by) has the whole of what was
+  said handed back, as a supervisor answering alone does; the turn does not fail.
 - **A card is held** as a translation holds one where the registration names a card service, and given back with
   the turn.
 - **The run ledger records each turn a model is asked** and none of its words.

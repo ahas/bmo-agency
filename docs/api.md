@@ -490,8 +490,7 @@ performs.
   written, `handed` (`request`) where the turn is handed back, `passed` where what was said was not meant for the
   supervisor, `claimed` (`name`, or null for the account's owner) where the speaker said the voice is theirs,
   `misheard` (`heard`, `meant`) where the speaker corrected a word of the talk that was heard wrong, then
-  `ended` (`firstWordMs`, `totalMs`) or `failed` (`code`: `refused`, `full`, `slow` or `silent`, which is neither
-  words nor a tool call). A caller that closes the connection cuts the model's request. A supervisor answering
+  `ended` (`firstWordMs`, `totalMs`) or `failed` (`code`: `refused`, `full` or `slow`). A caller that closes the connection cuts the model's request. A supervisor answering
   alone (`liveModel` null) answers `handed` with what was said and then `ended`, `firstWordMs` null and `totalMs`
   0. 400 `bad-request` for nothing said, 404 `not-found` for no supervisor, 409 `live-off` where `liveOn` is off,
   or `liveModel` names a model that is not offered or the supervisor is of no account.

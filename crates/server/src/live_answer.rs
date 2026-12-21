@@ -72,8 +72,6 @@ pub enum Failure {
   Full,
   /// The model did not answer soon enough.
   Slow,
-  /// The model answered neither words nor a tool call it can be read by.
-  Silent,
 }
 
 impl Failure {
@@ -82,7 +80,6 @@ impl Failure {
       Self::Refused => "refused",
       Self::Full => "full",
       Self::Slow => "slow",
-      Self::Silent => "silent",
     }
   }
 }
@@ -734,14 +731,17 @@ impl Turn {
             eprintln!("{}: the live talk's hearing correction was not read", self.supervisor);
           }
         }
-        _ => {}
+        other => eprintln!("{}: the live talk's model called an unknown tool: {other:?}", self.supervisor),
       }
     }
 
     let called = heard.handed.is_some() || heard.passed || heard.claimed.is_some() || heard.corrected;
 
     if heard.characters == 0 && !called {
-      return Err(Failure::Silent);
+      let request = self.said.clone();
+
+      heard.handed = Some(request.clone());
+      let _ = tell.send(Told::Handed(request)).await;
     }
 
     Ok(())
