@@ -44,7 +44,8 @@ machine.
   checks and refusals stand as they stand for the console. A name holds letters, digits, dots, dashes and
   underscores, as every row's name does; another is refused before anything is asked.
 - **A supervisor's session holds no control token.** Its `list` and `show` of `role`, `role-agent`, `repository`
-  and `supervisor`, and its `repository set`, `add` and `remove`, are asked with its session token and reach what
-  its supervisor's account reaches (`docs/api.md`, 「The control port」). Every other step needs the control token.
+  and `supervisor`, and its `add`, `set` and `remove` of `repository` and `role-agent`, are asked with its session
+  token and reach what its supervisor's account reaches (`docs/api.md`, 「The control port」). Every other step needs
+  the control token.
 - **A refusal says the route's words and the step past it:** a name the collection does not hold points to `list`, a
   name taken to `set`, a field out of shape to `show`, which shows a row's fields as they stand.

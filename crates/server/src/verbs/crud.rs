@@ -30,7 +30,7 @@ pub const ROLE_AGENTS: Collection = Collection {
   path: "/role-agents",
   name_field: "name",
   rows: "items",
-  run_steps: &["list", "show"],
+  run_steps: &["list", "show", "add", "set", "remove"],
 };
 
 /// The roles, in the order they are listed in.

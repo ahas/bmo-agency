@@ -13,8 +13,8 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::claude_accounts::Judging;
-use super::{Call, Refused, Route, answer, unprocessable, whole};
-use crate::access::Acting;
+use super::{Bearer, Call, Refused, Route, answer, unprocessable, whole};
+use crate::access::{self, Acting, Part};
 use crate::agent_roles::{self, AgentRole};
 use crate::now_ms;
 use crate::order::{self, Empty};
@@ -733,9 +733,11 @@ pub struct RoleAgentCreate;
 impl Route for RoleAgentCreate {
   const METHOD: Method = Method::POST;
   const PATH: &'static str = "/role-agents";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
+    let acting = Acting::of(&call).await?;
     let db = call.store();
     let role = body.get("role").and_then(Value::as_str).map(str::trim).unwrap_or_default().to_owned();
     let Some(held) = agent_roles::named(db, &role).await? else {
@@ -757,7 +759,7 @@ impl Route for RoleAgentCreate {
 
     let name = given.clone().unwrap_or_else(|| role.clone());
 
-    let fresh = RoleAgent {
+    let mut fresh = RoleAgent {
       name,
       label: None,
       role,
@@ -801,8 +803,12 @@ impl Route for RoleAgentCreate {
       overrides: Vec::new(),
       ending: false,
     };
+    // The road's account is judged for the owner the agent is filed under, so a person's is set before it.
+    if body.get("ownerAccount").is_none() && body.get("ownerUnit").is_none() {
+      fresh.owner_account = acting.person();
+    }
+
     let mut agent = judged(call.ground(), fresh, &body).await?;
-    let acting = Acting::of(&call).await?;
 
     // A role the person's composition turns off takes no agent of theirs (docs/role-agents.md, 「The agents an
     // account is given」).
@@ -907,10 +913,12 @@ pub struct RoleAgentChange;
 impl Route for RoleAgentChange {
   const METHOD: Method = Method::PATCH;
   const PATH: &'static str = "/role-agents/{agentName}";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, mut call: Call) -> Result<Response, Refused> {
     let body = call.body().await?;
     let name = call.param("agentName").unwrap_or_default().to_owned();
+    run_may_change(&call, &name).await?;
     let db = call.store();
     let held = role_agents::named(db, &name).await?.ok_or_else(|| unknown(&name))?;
     let role = agent_roles::named(db, &held.role)
@@ -1028,9 +1036,11 @@ pub struct RoleAgentDelete;
 impl Route for RoleAgentDelete {
   const METHOD: Method = Method::DELETE;
   const PATH: &'static str = "/role-agents/{agentName}";
+  const TAKES_RUN_TOKEN: bool = true;
 
   async fn answer(&self, call: Call) -> Result<Response, Refused> {
     let name = call.param("agentName").unwrap_or_default().to_owned();
+    run_may_change(&call, &name).await?;
     let db = call.store();
     let held = role_agents::named(db, &name).await?.ok_or_else(|| unknown(&name))?;
 
@@ -1047,6 +1057,20 @@ impl Route for RoleAgentDelete {
 }
 
 crate::moved!(RoleAgentDelete);
+
+// A run's change of the agent `name`, judged here since the front judges a console caller's alone.
+fn run_may_change(call: &Call, name: &str) -> impl Future<Output = Result<(), Refused>> + Send + 'static {
+  let run = matches!(call.bearer(), Bearer::Run { .. }).then(|| (Acting::of(call), call.shared_ground()));
+  let name = name.to_owned();
+
+  async move {
+    if let Some((acting, ground)) = run {
+      access::judge_as(&ground, acting.await?, Part::RoleAgents, Some(name)).await?;
+    }
+
+    Ok(())
+  }
+}
 
 /// The queue told, apart from the request, of what an agent's or a role's change leaves no launch to take, and the
 /// label values published (docs/agent-control.md, 「A label agency does not hold is refused as it is set」).

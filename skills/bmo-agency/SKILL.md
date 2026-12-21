@@ -29,6 +29,8 @@ account reaches:
 | `bmo repository set <name> --set field=value` | changes its `path`, `label`, `umbrella`, `preamble` or `rules`; every other field is the console's |
 | `bmo role list`, `bmo role show <name>` | reads the roles, each with your account's agents |
 | `bmo role-agent list`, `bmo role-agent show <name>` | reads your account's agents |
+| `bmo role-agent add <name> --set role=<role>` | adds an agent under your account; further fields as `--set field=value` |
+| `bmo role-agent set <name> --set field=value`, `bmo role-agent remove <name>` | changes or removes your account's agent |
 | `bmo supervisor list`, `bmo supervisor show <name>` | reads your account's supervisors |
 
 Every other step of `bmo role`, `bmo role-agent` and `bmo supervisor` is the console's or the platform

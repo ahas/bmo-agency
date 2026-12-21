@@ -1,6 +1,6 @@
 //! What a run's session token reads and changes (docs/api.md, 「The control port」): a supervisor's run acts for
 //! its supervisor's account alone, whatever headers it sends, changes that account's repositories in the fields a
-//! run may set, and changes nothing of the roles, agents and supervisors.
+//! run may set and its agents, and changes nothing of the roles and supervisors.
 
 use std::process::{Command, Stdio};
 
@@ -133,6 +133,18 @@ impl Stood {
     self.send(session, Method::PATCH, &format!("/repositories/{name}"), None, &body).await
   }
 
+  /// The owner an agent's row is filed under and its label, none where no row stands.
+  async fn agent(&self, name: &str) -> Option<(Option<i64>, Option<String>)> {
+    store::one(
+      self.scratch.db(),
+      r#"SELECT "owner_account", "label" FROM "role_agents" WHERE "name" = $1"#,
+      vec![name.into()],
+    )
+    .await
+    .unwrap()
+    .map(|row| (row.try_get("", "owner_account").unwrap(), row.try_get("", "label").unwrap()))
+  }
+
   /// What the row keeps of the fields a change may or may not write.
   async fn row(&self, name: &str) -> Value {
     let row = store::one(
@@ -229,7 +241,7 @@ async fn a_supervisors_run_reads_its_own_accounts_rows_alone() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_run_of_no_accounts_supervisor_reads_nothing_and_no_run_changes_roles_agents_or_supervisors() {
+async fn a_run_of_no_accounts_supervisor_reads_nothing_and_no_run_changes_roles_or_supervisors() {
   let stood = Stood::new().await;
 
   for session in ["job-token", "platform-token"] {
@@ -253,9 +265,6 @@ async fn a_run_of_no_accounts_supervisor_reads_nothing_and_no_run_changes_roles_
     (Method::POST, "/roles"),
     (Method::PATCH, "/roles/worker"),
     (Method::DELETE, "/roles/worker"),
-    (Method::POST, "/role-agents"),
-    (Method::PATCH, "/role-agents/worker-mine"),
-    (Method::DELETE, "/role-agents/worker-mine"),
     (Method::POST, "/supervisors"),
     (Method::PATCH, "/supervisors/person-bmo"),
     (Method::DELETE, "/supervisors/person-bmo"),
@@ -266,6 +275,96 @@ async fn a_run_of_no_accounts_supervisor_reads_nothing_and_no_run_changes_roles_
     assert_eq!((status, body["code"].as_str()), (403, Some("forbidden")), "{method} {path}: {body}");
     assert_eq!(body["error"], "The key names no unit the account service knows", "{method} {path}");
   }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_supervisors_run_adds_changes_and_removes_its_own_accounts_agents_alone() {
+  let stood = Stood::new().await;
+
+  store::run(
+    stood.scratch.db(),
+    r#"INSERT INTO "role_agents" ("name", "role", "owner_account") VALUES ('worker-platform', 'worker', NULL)"#,
+    vec![],
+  )
+  .await
+  .unwrap();
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "claude_accounts"
+           ("id", "name", "place", "enabled", "credential_kind", "credential_path", "added_at", "owner_account")
+         VALUES ('five', 'five', 1, 1, 'directory', '/logins/five', 0, 5)"#,
+      vec![],
+    )
+    .await;
+
+  // An add naming no owner is filed under the run's account, whose own login its road may then name.
+  for (name, road) in [
+    ("added", json!({})),
+    (
+      "roaded",
+      json!({ "provider": "claude-code", "model": "claude-opus-5", "account": "five" }),
+    ),
+  ] {
+    let mut body = road;
+
+    body["name"] = name.into();
+    body["role"] = "worker".into();
+
+    let (status, answered) = stood.send("person-token", Method::POST, "/role-agents", None, &body).await;
+
+    assert_eq!(status, 201, "{name}: {answered}");
+    assert_eq!(stood.agent(name).await.map(|row| row.0), Some(Some(5)), "{name}");
+  }
+
+  let theirs = json!({ "name": "refused", "role": "worker", "ownerAccount": 7 });
+  let (status, body) = stood.send("person-token", Method::POST, "/role-agents", Some(1), &theirs).await;
+
+  assert_eq!(status, 403, "{body}");
+  assert_eq!(stood.agent("refused").await, None);
+
+  let change = json!({ "label": "Changed" });
+
+  for (name, owner) in [("worker-theirs", Some(7)), ("worker-platform", None)] {
+    for method in [Method::PATCH, Method::DELETE] {
+      let path = format!("/role-agents/{name}");
+      let (status, body) = stood.send("person-token", method.clone(), &path, Some(1), &change).await;
+
+      assert_eq!((status, body["code"].as_str()), (403, Some("forbidden")), "{method} {name}: {body}");
+      assert_eq!(stood.agent(name).await, Some((owner, None)), "{method} {name}");
+    }
+  }
+
+  let added = json!({ "name": "refused", "role": "worker" });
+
+  for session in ["job-token", "platform-token"] {
+    for (method, path) in [
+      (Method::POST, "/role-agents"),
+      (Method::PATCH, "/role-agents/worker-mine"),
+      (Method::DELETE, "/role-agents/worker-mine"),
+    ] {
+      let (status, body) = stood.send(session, method.clone(), path, Some(5), &added).await;
+
+      assert_eq!(
+        (status, body["code"].as_str()),
+        (403, Some("run-withheld")),
+        "{session} {method}: {body}"
+      );
+    }
+  }
+
+  assert_eq!(stood.agent("refused").await, None);
+  assert_eq!(stood.agent("worker-mine").await, Some((Some(5), None)));
+
+  let (status, body) = stood.send("person-token", Method::PATCH, "/role-agents/added", None, &change).await;
+
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(stood.agent("added").await, Some((Some(5), Some("Changed".to_owned()))));
+
+  let (status, body) = stood.call("person-token", Method::DELETE, "/role-agents/added", None).await;
+
+  assert_eq!(status, 204, "{body}");
+  assert_eq!(stood.agent("added").await, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -355,6 +454,9 @@ async fn the_shell_verbs_of_a_supervisors_run_take_the_steps_its_session_token_t
     (&["role", "show", "worker"], r#""name": "worker-mine""#),
     (&["role-agent", "list"], "worker-mine"),
     (&["role-agent", "show", "worker-mine"], r#""name": "worker-mine""#),
+    (&["role-agent", "add", "shell", "--set", "role=worker"], r#""name": "shell""#),
+    (&["role-agent", "set", "shell", "--set", "label=Shelled"], r#""label": "Shelled""#),
+    (&["role-agent", "remove", "shell"], "shell"),
     (&["supervisor", "list"], "person-bmo"),
     (&["supervisor", "show", "person-bmo"], r#""name": "person-bmo""#),
   ] {
@@ -372,7 +474,6 @@ async fn the_shell_verbs_of_a_supervisors_run_take_the_steps_its_session_token_t
     &["role", "add", "extra"],
     &["role", "remove", "worker"],
     &["role", "move", "worker", "0"],
-    &["role-agent", "set", "worker-mine", "--set", "label=Refused"],
     &["role-agent", "road", "remove", "worker-mine", "0"],
     &["supervisor", "set", "person-bmo", "--set", "label=Refused"],
   ] {

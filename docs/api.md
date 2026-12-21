@@ -51,18 +51,18 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   holds. These routes take it:
   - `POST /borrowings` and `POST /work-done`, a job's own calls;
   - `GET` and `POST /repositories`, and `GET`, `PATCH` and `DELETE /repositories/{repositoryName}`;
-  - `GET /roles`, `GET /roles/{roleName}`, `GET /role-agents`, `GET /role-agents/{agentName}`,
-    `GET /supervisors` and `GET /supervisors/{supervisorName}`.
+  - `GET /roles`, `GET /roles/{roleName}`, `GET /supervisors` and `GET /supervisors/{supervisorName}`;
+  - `GET` and `POST /role-agents`, and `GET`, `PATCH` and `DELETE /role-agents/{agentName}`.
 
   A session token on any other route is judged as a unit's key, which it is none of, and refused 401 or 403, as
   is one the host does not know or cannot be asked about. On each of these routes the run's own tuple judges the
   call as well (`docs/account-isolation.md`, 「Relations」): the run must be open and act for an owner who holds
   what the route needs, else 403 `run-ended` or `run-not-acting`.
-- **On the repository, role, role agent and supervisor routes, a removal aside, a session token acts as its
-  supervisor's account,** whatever `Owner-Key` or `Owner-Role` it carries, and reaches what that account reaches
+- **On the repository, role, role agent and supervisor routes, a repository's removal aside, a session token acts
+  as its supervisor's account,** whatever `Owner-Key` or `Owner-Role` it carries, and reaches what that account reaches
   (「Who a caller acts for」). A holder that is no supervisor of an account, a job's or a seat's token among them,
-  is refused 403 `run-withheld` on a read and `addition-withheld` on a repository's add or change. A read of a
-  role keeps the agents that account reaches alone.
+  is refused 403 `run-withheld` on a read and on a role agent's add, change or removal, and `addition-withheld`
+  on a repository's add or change. A read of a role keeps the agents that account reaches alone.
 - **A unit also calls under its key,** `Authorization: Bearer <key>`: the account service answers which unit the key
   belongs to and whether it holds `viewer` (a GET) or `editor` (any other method) on `agency/route:<first path
   segment>`, and, where the call names a person with `Owner-Key`, `act_for` on that person's `agency/user:<id>`.
