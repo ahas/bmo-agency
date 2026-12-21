@@ -115,6 +115,7 @@ pub async fn view(ground: &Ground, supervisor: &Supervisor) -> Result<Value, Ref
     "researchRoad": supervisor.research_road,
     "gates": gates_view(db, &supervisor.name).await?,
     "voice": supervisor.voice,
+    "liveOn": settings.live_on,
     "liveModel": settings.live_model,
     "sampling": sampling,
     "seeded": supervisor.builtin,

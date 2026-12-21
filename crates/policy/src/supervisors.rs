@@ -1,6 +1,8 @@
 //! The pieces role and the supervisors' limits (docs/supervisors.md, 「What a send is given」, 「Its
 //! settings」), and the generation settings their sends are asked with (「Its generation settings」).
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use crate::model_catalogue::NumberBounds;
@@ -34,6 +36,9 @@ pub struct SupervisorRules {
   pub live_stall_ms: u64,
   /// The most tokens a live answer holds.
   pub live_answer_tokens: u64,
+  /// By provider, the other member roads whose models answer its live talk: a provider whose own road the gateway
+  /// serves no model of.
+  pub live_member_roads: BTreeMap<String, Vec<String>>,
 }
 
 crate::part!(pub SUPERVISORS: SupervisorRules = "supervisors.toml");

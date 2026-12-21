@@ -158,8 +158,10 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   of its sends, on where its settings never held it. Off, a record issued for a run that works for that brain, the
   one `BMO_BRAIN_AGENT` names or else the send's agent, names `BMO_BRAIN_LOOP_RECALL` as `off`, and the brain's
   tool answers a step recall empty.
-- **The live talk** (「The live talk」) is set by `liveModel` and `liveRecentOn`. A save of either starts no
-  session afresh, and `GET /supervisors` states `liveModel` on each supervisor.
+- **The live talk** (「The live talk」) is set by `liveOn`, `liveModel` and `liveRecentOn`. `liveOn` says whether
+  it is on, off by default; `liveModel` names what answers a turn first, and none has the supervisor answer
+  alone. A save of any of them starts no session afresh, and `GET /supervisors` states `liveOn` and `liveModel`
+  on each supervisor.
 - **The tool limit** narrows what the supervisor's sessions hold, in the shape a role's session's
   `toolsAllowed` has (`docs/api.md`, 「sessions」): a list of capabilities, or none for everything, as every
   supervisor holds by default. A list is the whole of what its sessions keep, on its own sends, and it
@@ -319,9 +321,14 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
 
 ## The live talk
 
-- **A turn is one request through the model gateway** on the registration `liveModel` names, under the owner's
-  call key, streamed, with thinking off. It is no session of the supervisor's and no round. The live talk is off
-  where `liveModel` names none, as it is by default.
+- **A turn is answered first by what `liveModel` names,** where `liveOn` is on: one request through the model
+  gateway, under the owner's call key, streamed, with thinking off. It is no session of the supervisor's and no
+  round.
+- **What `liveModel` may name** is an offered registration, or a gateway member (`docs/own-llm.md`, 「The
+  gateway's members」) of the supervisor's owner on a road of its own providers, or on the member road
+  `policy/supervisors.toml` names for one of them.
+- **With no `liveModel` the supervisor answers alone:** what was said is handed back whole for its own round,
+  with no model asked and nothing recorded in the run ledger.
 - **Its system prompt** is the supervisor's base persona and then `prompts/agents/live/system.md`. The talk so far
   follows, then what was just said, with the room's recent messages beside it only where `liveRecentOn` is on,
   off by default.
@@ -335,7 +342,7 @@ hands to a role. What each supervisor owns apart from the others is `docs/agent-
   says so and hands the turn on. The waits stand in `policy/supervisors.toml`.
 - **A card is held** as a translation holds one where the registration names a card service, and given back with
   the turn.
-- **The run ledger records each turn** and none of its words.
+- **The run ledger records each turn a model is asked** and none of its words.
 
 ## One runner
 

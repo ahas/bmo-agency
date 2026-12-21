@@ -1,8 +1,9 @@
 //! A turn of a live voice talk answered as its supervisor (docs/supervisors.md, 「The live talk」): one streamed
-//! request through the model gateway on the registration the supervisor's `liveModel` names, its words told as
-//! they are written; a request that needs records or work handed back to the caller, and so are words that were
-//! not meant for the supervisor and a speaker's claim of their voice. A caller that lets go cuts the request and
-//! gives back what it held.
+//! request through the model gateway on the registration or member the supervisor's `liveModel` names, its words
+//! told as they are written; a request that needs records or work handed back to the caller, and so are words
+//! that were not meant for the supervisor and a speaker's claim of their voice. Where `liveModel` names none,
+//! the whole of what was said is handed back without asking any model. A caller that lets go cuts the request
+//! and gives back what it held.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,6 +13,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use bmo_agency_client::{LiveAnswerAsk, LiveLine};
 use futures_util::StreamExt;
+use harness_machine::members::Member;
 use policy::control_words::CONTROL_WORDS;
 use policy::fill_marks;
 use policy::supervisors::SUPERVISORS;
@@ -24,7 +26,7 @@ use tokio::time::{Instant, timeout_at};
 use crate::cards;
 use crate::control::Refused;
 use crate::control::registry::{self, Registration};
-use crate::control::supervisor_settings::Settings;
+use crate::control::supervisor_settings::{Settings, live_members};
 use crate::lines::{Trees, read_required};
 use crate::places::Ground;
 use crate::run_ledger;
@@ -140,7 +142,7 @@ static ANSWERING: LazyLock<Arc<cards::Sharing>> = LazyLock::new(Arc::default);
 static RECORDED: AtomicU64 = AtomicU64::new(0);
 
 /// One turn of a supervisor's live talk, told as it is answered; refused before anything is asked where the
-/// supervisor is none or its live talk is off, as it is for a supervisor of no account.
+/// supervisor is none or its live talk is off, as it is for a model to ask where the supervisor is of no account.
 pub async fn answer(
   ground: Arc<Ground>,
   supervisor: &str,
@@ -162,28 +164,40 @@ pub async fn answer(
     .with_code("not-found")
   })?;
   let settings = Settings::of(&ground.db, supervisor).await?;
-  let registration = match &settings.live_model {
-    Some(name) => registry::registration(&ground.db, name).await?.filter(Registration::offered),
-    None => None,
+  let off = || {
+    Refused::new(StatusCode::CONFLICT, CONTROL_WORDS.supervisors.live_off.as_str()).with_code("live-off")
+  };
+
+  if !settings.live_on {
+    return Err(off());
+  }
+
+  let Some(named) = &settings.live_model else {
+    return Ok(alone(asked.said));
+  };
+  let speaker = match registry::registration(&ground.db, named).await?.filter(Registration::offered) {
+    Some(registration) => Some(Speaker::Registration(Box::new(registration))),
+    None => live_members(&ground.roots.data, &held)
+      .into_iter()
+      .find(|member| member.name == *named)
+      .map(|member| Speaker::Member(Box::new(member))),
   };
   // A turn goes out on the owner's call key, so a supervisor of no account has none to ask under.
-  let Some((registration, owner)) = registration.zip(held.owner_account) else {
-    return Err(
-      Refused::new(StatusCode::CONFLICT, CONTROL_WORDS.supervisors.live_off.as_str()).with_code("live-off"),
-    );
+  let Some((speaker, owner)) = speaker.zip(held.owner_account) else {
+    return Err(off());
   };
   let recent = match settings.live_recent_on {
     true => asked.recent.as_slice(),
     false => &[],
   };
   let system = system_prompt(&ground, supervisor).await?;
-  let request = gateway_request(&registration.name, &system, &asked.talk, recent, &asked.said);
+  let request = speaker.request(&system, &asked.talk, recent, &asked.said);
   let (tell, told) = mpsc::channel(32);
   let turn = Turn {
     ground,
     supervisor: held.name,
     owner,
-    registration,
+    speaker,
     request,
     said: asked.said,
     patience,
@@ -192,6 +206,60 @@ pub async fn answer(
   tokio::spawn(turn.run(tell));
 
   Ok(told)
+}
+
+// A supervisor answering alone: what was said handed back, with no model asked and nothing recorded.
+fn alone(said: String) -> mpsc::Receiver<Told> {
+  let (tell, told) = mpsc::channel(2);
+  let ended = Told::Ended {
+    first_word_ms: None,
+    total_ms: 0,
+  };
+
+  for one in [Told::Handed(said), ended] {
+    tell.try_send(one).expect("the channel holds both");
+  }
+
+  told
+}
+
+// What answers a turn first.
+enum Speaker {
+  Registration(Box<Registration>),
+  Member(Box<Member>),
+}
+
+impl Speaker {
+  fn name(&self) -> &str {
+    match self {
+      Self::Registration(registration) => &registration.name,
+      Self::Member(member) => &member.name,
+    }
+  }
+
+  // The provider its run is filed under.
+  fn source(&self) -> &str {
+    match self {
+      Self::Registration(_) => registry::PROVIDER,
+      Self::Member(member) => member.road.as_deref().unwrap_or(&member.provider),
+    }
+  }
+
+  fn request(&self, system: &str, talk: &[LiveLine], recent: &[LiveLine], said: &str) -> Value {
+    let mut request = gateway_request(self.name(), system, talk, recent, said);
+
+    // A member is a provider's API, which refuses a local engine's template keys, and it thinks by default, which
+    // would spend a live answer's few tokens before its first word.
+    if let Self::Member(_) = self {
+      if let Some(fields) = request.as_object_mut() {
+        fields.remove("chat_template_kwargs");
+      }
+
+      request["thinking"] = json!({ "type": "disabled" });
+    }
+
+    request
+  }
 }
 
 // The persona, then the live talk's instructions: the part of the request no turn changes.
@@ -216,7 +284,7 @@ async fn system_prompt(ground: &Ground, supervisor: &str) -> Result<String, Refu
 /// messages where any go, and what was just said — streamed, with thinking off and its three tools: the hand-over, letting words pass and
 /// claiming a voice.
 pub fn gateway_request(
-  registration: &str,
+  model: &str,
   system: &str,
   talk: &[LiveLine],
   recent: &[LiveLine],
@@ -254,7 +322,7 @@ pub fn gateway_request(
   messages.extend(turns.into_iter().map(|(role, content)| json!({ "role": role, "content": content })));
 
   json!({
-    "model": registration,
+    "model": model,
     "messages": messages,
     "stream": true,
     "stream_options": { "include_usage": true },
@@ -320,7 +388,7 @@ struct Turn {
   ground: Arc<Ground>,
   supervisor: String,
   owner: i64,
-  registration: Registration,
+  speaker: Speaker,
   request: Value,
   said: String,
   patience: Patience,
@@ -380,7 +448,7 @@ impl Turn {
       job_id: None,
     });
 
-    log.apart_started(db, registry::PROVIDER, &self.registration.name).await;
+    log.apart_started(db, self.speaker.source(), self.speaker.name()).await;
 
     let mut heard = Heard::default();
     let answered = tokio::select! {
@@ -404,7 +472,7 @@ impl Turn {
     log
       .write(db, Line::note(format!("live talk · {} characters back{called}", heard.characters)))
       .await;
-    log.apart_ended(db, registry::PROVIDER, ended).await;
+    log.apart_ended(db, self.speaker.source(), ended).await;
 
     if let Some(id) = ledger {
       let closing = run_ledger::Closing {
@@ -439,18 +507,26 @@ impl Turn {
   ) -> Result<(), Failure> {
     let ground = self.ground.clone();
     let first = started + self.patience.first;
-    let card =
-      timeout_at(first, cards::hold_shared(&ground, &ANSWERING, &self.registration, &self.supervisor))
-        .await
-        .map_err(|_| Failure::Slow)?
-        .map_err(|why| {
-          eprintln!("{}: the live talk's card was refused: {}", self.supervisor, why.detail);
-          Failure::Full
-        })?;
+    // A member stands on no card of the deployment's.
+    let card = match &self.speaker {
+      Speaker::Member(_) => None,
+      Speaker::Registration(registration) => {
+        let card =
+          timeout_at(first, cards::hold_shared(&ground, &ANSWERING, registration, &self.supervisor))
+            .await
+            .map_err(|_| Failure::Slow)?
+            .map_err(|why| {
+              eprintln!("{}: the live talk's card was refused: {}", self.supervisor, why.detail);
+              Failure::Full
+            })?;
 
-    if let Some(card) = &card {
-      self.request["model"] = format!("{}@{}", self.registration.name, card.held.node).into();
-    }
+        if let Some(card) = &card {
+          self.request["model"] = format!("{}@{}", registration.name, card.held.node).into();
+        }
+
+        card
+      }
+    };
 
     let answered = self.asked(started, heard, tell).await;
 

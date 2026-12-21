@@ -27003,12 +27003,17 @@
               "null"
             ]
           },
+          "liveOn": {
+            "type": "boolean",
+            "description": "whether its live talk is on",
+            "default": false
+          },
           "liveModel": {
             "type": [
               "string",
               "null"
             ],
-            "description": "the registration that answers its live talk, none where the live talk is off",
+            "description": "the registration or member that answers its live talk first, none where the supervisor answers alone",
             "default": null
           },
           "sampling": true,
@@ -27060,6 +27065,7 @@
           "researchRoad",
           "gates",
           "voice",
+          "liveOn",
           "liveModel",
           "sampling",
           "seeded",
@@ -27871,6 +27877,11 @@
             "items": true,
             "description": "Every offered registration, each `name` and `label`."
           },
+          "members": {
+            "type": "array",
+            "items": true,
+            "description": "The gateway members of its provider its live talk may name beside them, each `name` and `label`."
+          },
           "entries": {
             "type": "array",
             "items": true,
@@ -27884,7 +27895,7 @@
           },
           "modelUse": true,
           "settings": {
-            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveModel`, `liveRecentOn`,\n`generation`, `updatedAt` and `updatedBy`."
+            "description": "`referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,\n`liveRecentOn`,\n`generation`, `updatedAt` and `updatedBy`."
           },
           "generationSettings": {
             "type": "array",
@@ -27929,6 +27940,7 @@
           "model",
           "registration",
           "registrations",
+          "members",
           "entries",
           "serving",
           "modelUse",
@@ -27981,8 +27993,15 @@
               "null"
             ]
           },
+          "liveOn": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether its live talk is on."
+          },
           "liveModel": {
-            "description": "The offered registration that answers its live talk, or null to switch the live talk off."
+            "description": "The offered registration or member of its provider that answers its live talk first, or null for the\nsupervisor to answer alone."
           },
           "liveRecentOn": {
             "type": [

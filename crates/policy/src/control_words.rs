@@ -247,6 +247,7 @@ pub struct SupervisorsWords {
   pub reference: String,
   pub brain: String,
   pub loop_recall: String,
+  pub live_on: String,
   pub live_model: String,
   pub live_recent: String,
   pub live_off: String,

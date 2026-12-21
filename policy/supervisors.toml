@@ -28,6 +28,10 @@ live_first_word_ms = 5000
 live_stall_ms = 5000
 live_answer_tokens = 400
 
+# A Claude Code subscription has no model the gateway serves, so its supervisor's provider models are the Anthropic
+# API members.
+live_member_roads = { "claude-code" = ["anthropic"] }
+
 # How long, in characters, a persona its settings hold may be.
 persona_most = 100000
 

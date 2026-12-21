@@ -645,7 +645,14 @@ async fn a_supervisor_with_step_recall_off_has_the_records_working_for_its_brain
 
   rows::supervisor(db, "quiet", &[]).await;
   rows::supervisor(db, "loud", &[]).await;
-  saved(db, &json!({ "agent": "quiet", "loopRecallOn": false }), "tester").await.unwrap();
+  saved(
+    db,
+    std::path::Path::new("/nonexistent"),
+    &json!({ "agent": "quiet", "loopRecallOn": false }),
+    "tester",
+  )
+  .await
+  .unwrap();
 
   for (agent, expected) in [("quiet", Some("off")), ("loud", None)] {
     let env = BTreeMap::from([("BMO_RUN_AGENT".to_owned(), agent.to_owned())]);

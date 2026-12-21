@@ -229,6 +229,7 @@ async fn a_supervisor_at_home_holds_the_web_namespace_only_with_web_pages() {
 
     agency_server::control::supervisor_settings::saved(
       scratch.db(),
+      Path::new("/nonexistent"),
       &json!({ "agent": name, "toolsAllowed": allowed }),
       "tester",
     )

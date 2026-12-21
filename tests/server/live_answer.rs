@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::support::rows::supervisor;
+use crate::support::rows::{OWNER, supervisor};
 use crate::support::scratch::Scratch;
 
 enum Reply {
@@ -141,12 +141,16 @@ async fn talk() -> Talk {
     )
     .await;
 
-  Talk {
+  let talk = Talk {
     scratch,
     ground: Arc::new(ground),
     gateway,
     _home: home,
-  }
+  };
+
+  talk.switched(json!({ "liveOn": true })).await;
+
+  talk
 }
 
 impl Talk {
@@ -154,7 +158,7 @@ impl Talk {
     let mut settings = settings;
 
     settings["agent"] = "supervisor-a".into();
-    saved(self.scratch.db(), &settings, "tester").await.unwrap();
+    saved(self.scratch.db(), &self.ground.roots.data, &settings, "tester").await.unwrap();
   }
 
   async fn asks(&self, reply: Reply, patience: Duration) -> mpsc::Receiver<Told> {
@@ -223,11 +227,8 @@ async fn words_are_told_in_order_and_the_room_s_messages_go_only_while_their_swi
   talk.told(Reply::Stream(vec![words("Yes."), finished()]), AMPLE).await;
 
   let asked = talk.gateway.lock().unwrap().asked.clone();
-  let key = std::fs::read_to_string(agency_server::call_keys::path(
-    &talk.ground.roots.data,
-    crate::support::rows::OWNER,
-  ))
-  .unwrap();
+  let key =
+    std::fs::read_to_string(agency_server::call_keys::path(&talk.ground.roots.data, OWNER)).unwrap();
   let (bearer, request) = &asked[0];
 
   assert_eq!(bearer, &format!("Bearer {}", key.trim()), "the owner's call key");
@@ -348,21 +349,69 @@ async fn a_caller_that_lets_go_cuts_the_model_s_request() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_supervisor_with_no_live_model_or_no_account_answers_no_turn() {
+async fn a_supervisor_answering_alone_hands_what_was_said_back_and_asks_no_model() {
+  let talk = talk().await;
+  let asked = LiveAnswerAsk {
+    talk: vec![],
+    recent: vec![],
+    said: "what is on the list".into(),
+  };
+  let mut receiver =
+    answer(talk.ground.clone(), "supervisor-a", asked, Patience::standing()).await.unwrap();
+
+  assert_eq!(receiver.recv().await, Some(Told::Handed("what is on the list".into())));
+  assert_eq!(
+    receiver.recv().await,
+    Some(Told::Ended {
+      first_word_ms: None,
+      total_ms: 0,
+    })
+  );
+  assert_eq!(receiver.recv().await, None);
+  assert!(talk.gateway.lock().unwrap().asked.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_answers_by_its_name_with_thinking_off() {
+  let talk = talk().await;
+
+  crate::support::members::write(&talk.ground.roots.data, &[("claude-a", "anthropic", Some(OWNER))]);
+  talk.switched(json!({ "liveModel": "claude-a" })).await;
+
+  let told = talk.told(Reply::Stream(vec![words("Yes."), finished()]), AMPLE).await;
+
+  assert_eq!(told[0], Told::Words("Yes.".into()));
+
+  let asked = talk.gateway.lock().unwrap().asked.clone();
+
+  assert_eq!(asked[0].1["model"], "claude-a");
+  assert_eq!(asked[0].1["thinking"]["type"], "disabled");
+  assert!(asked[0].1.get("chat_template_kwargs").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_talk_switched_off_or_with_a_model_and_no_account_answers_no_turn() {
   let talk = talk().await;
   let asked = LiveAnswerAsk {
     talk: vec![],
     recent: vec![],
     said: "hello".into(),
   };
+  talk.switched(json!({ "liveOn": false, "liveModel": "talker" })).await;
+
   let refused = answer(talk.ground.clone(), "supervisor-a", asked.clone(), Patience::standing()).await;
 
   assert_eq!(refused.unwrap_err().status, StatusCode::CONFLICT);
 
   supervisor(talk.scratch.db(), "supervisor-b", &[("owner_account", None::<i64>.into())]).await;
-  saved(talk.scratch.db(), &json!({ "agent": "supervisor-b", "liveModel": "talker" }), "tester")
-    .await
-    .unwrap();
+  saved(
+    talk.scratch.db(),
+    &talk.ground.roots.data,
+    &json!({ "agent": "supervisor-b", "liveOn": true, "liveModel": "talker" }),
+    "tester",
+  )
+  .await
+  .unwrap();
 
   let refused = answer(talk.ground.clone(), "supervisor-b", asked, Patience::standing()).await;
 

@@ -14,6 +14,7 @@ pub mod connections;
 pub mod gates;
 pub mod git;
 pub mod grounds;
+pub mod members;
 pub mod minted;
 pub mod peers;
 pub mod relations;

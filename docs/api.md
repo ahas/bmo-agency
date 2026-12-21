@@ -475,9 +475,9 @@ performs.
   (`docs/supervisors.md`, 「Its settings」): `agent` and `label`; `icon`; `builtin`, whether the deployment
   seeds it; `promptShape`; `provider` and `model`, its road; `registration`, the registration its road names
   where it stands on the registry's provider, or null, and `registrations`, every offered registration, each
-  `name` and `label`; `entries`, the model files behind that registration, `serving`, the one its engine
+  `name` and `label`; `members`, the gateway members its live talk may name beside them, shaped the same; `entries`, the model files behind that registration, `serving`, the one its engine
   serves now, and `modelUse`, the engine's latest use; `settings` — `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed` (a
-  list of capabilities, or null for everything), `persona`, `liveModel`, `liveRecentOn`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
+  list of capabilities, or null for everything), `persona`, `liveOn`, `liveModel`, `liveRecentOn`, `generation`, `updatedAt` and `updatedBy`; `generationSettings`, every generation setting with its bounds, as a
   repository's `samplingSettings` are answered (「repositories」), `max_tokens` held under the registration's
   window where it holds one of its own; `thinking`, on, off or null for the provider's own; `personaFile`, the persona its prompt folder's
   file holds; `basePrompt` and `basePrompts`; `system`, the system prompt its next send carries —
@@ -490,12 +490,14 @@ performs.
   written, `handed` (`request`) where the turn is handed back, `passed` where what was said was not meant for the
   supervisor, `claimed` (`name`, or null for the account's owner) where the speaker said the voice is theirs, then
   `ended` (`firstWordMs`, `totalMs`) or `failed` (`code`: `refused`, `full`, `slow` or `silent`, which is neither
-  words nor a tool call). A caller that closes the connection cuts the model's
-  request. 400 `bad-request` for nothing said, 404 `not-found` for no supervisor, 409 `live-off` where
-  `liveModel` names none or the supervisor is of no account.
+  words nor a tool call). A caller that closes the connection cuts the model's request. A supervisor answering
+  alone (`liveModel` null) answers `handed` with what was said and then `ended`, `firstWordMs` null and `totalMs`
+  0. 400 `bad-request` for nothing said, 404 `not-found` for no supervisor, 409 `live-off` where `liveOn` is off,
+  or `liveModel` names a model that is not offered or the supervisor is of no account.
 - **`PATCH /supervisors/{supervisorName}/settings`** takes `referenceOn`, `brainOn`, `loopRecallOn`, switches, `toolsAllowed`,
   a list of capabilities the supervisor could hold or null for everything (`docs/supervisors.md`, 「Its
-  settings」), `persona`, `liveModel`, an offered registration or null, `liveRecentOn`, a switch,
+  settings」), `persona`, `liveOn`, a switch, `liveModel`, an offered registration, one of `members` or null, `liveRecentOn`,
+  a switch,
   `generation`, an object
   of settings by name, a null letting one go back to the engine's default, `registration`, an offered
   registration its road is moved to on the registry's provider, or null, which leaves the road as it stands,

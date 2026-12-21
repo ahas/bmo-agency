@@ -1,8 +1,9 @@
 use agency_server::control::supervisor_settings::*;
 use policy::supervisors::GENERATION;
 use serde_json::json;
+use std::path::Path;
 
-use crate::support::rows::supervisor;
+use crate::support::rows::{OWNER, supervisor};
 use crate::support::scratch::Scratch;
 
 #[tokio::test]
@@ -28,11 +29,21 @@ async fn the_live_talk_starts_off_and_a_save_takes_an_offered_registration_alone
 
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
+  assert!(!held.live_on);
   assert_eq!(held.live_model, None);
   assert!(!held.live_recent_on);
 
+  let alone = json!({ "agent": "supervisor-a", "liveOn": true, "liveModel": null });
+
+  saved(scratch.db(), Path::new("/nonexistent"), &alone, "tester").await.unwrap();
+
+  let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
+
+  assert!(held.live_on, "on with no model of its own");
+  assert_eq!(held.live_model, None);
+
   let change = json!({ "agent": "supervisor-a", "liveModel": "talker", "liveRecentOn": true });
-  let resets = saved(scratch.db(), &change, "tester").await.unwrap();
+  let resets = saved(scratch.db(), Path::new("/nonexistent"), &change, "tester").await.unwrap();
   let held = Settings::of(scratch.db(), "supervisor-a").await.unwrap();
 
   assert!(!resets, "no session starts afresh over the live talk");
@@ -42,29 +53,75 @@ async fn the_live_talk_starts_off_and_a_save_takes_an_offered_registration_alone
   for (change, refusal) in [
     (
       json!({ "agent": "supervisor-a", "liveModel": "nobody" }),
-      "The live talk model is null or an offered registration.",
+      "The live talk model is null, an offered registration or a model of the supervisor's provider.",
     ),
+    (json!({ "agent": "supervisor-a", "liveOn": 1 }), "The live talk switch is on or off."),
     (
       json!({ "agent": "supervisor-a", "liveRecentOn": "yes" }),
       "The live talk's recent messages switch is on or off.",
     ),
   ] {
-    assert_eq!(saved(scratch.db(), &change, "tester").await.unwrap_err(), refusal);
+    assert_eq!(
+      saved(scratch.db(), Path::new("/nonexistent"), &change, "tester").await.unwrap_err(),
+      refusal
+    );
   }
 
-  saved(scratch.db(), &json!({ "agent": "supervisor-a", "brainOn": false }), "tester")
-    .await
-    .unwrap();
+  saved(
+    scratch.db(),
+    Path::new("/nonexistent"),
+    &json!({ "agent": "supervisor-a", "brainOn": false }),
+    "tester",
+  )
+  .await
+  .unwrap();
   assert_eq!(
     Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model.as_deref(),
     Some("talker"),
     "a save naming other settings leaves this one"
   );
 
-  saved(scratch.db(), &json!({ "agent": "supervisor-a", "liveModel": null }), "tester")
-    .await
-    .unwrap();
+  saved(
+    scratch.db(),
+    Path::new("/nonexistent"),
+    &json!({ "agent": "supervisor-a", "liveModel": null }),
+    "tester",
+  )
+  .await
+  .unwrap();
   assert_eq!(Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model, None);
+}
+
+#[tokio::test]
+async fn a_member_of_the_supervisor_s_provider_is_taken_only_where_its_owner_holds_it() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+
+  supervisor(scratch.db(), "supervisor-a", &[]).await;
+  crate::support::members::write(
+    data.path(),
+    &[
+      ("claude-a", "anthropic", Some(OWNER)),
+      ("claude-b", "anthropic", Some(OWNER + 1)),
+      ("ds-a", "deepseek", Some(OWNER)),
+    ],
+  );
+
+  let take = |model: &str| json!({ "agent": "supervisor-a", "liveModel": model });
+
+  saved(scratch.db(), data.path(), &take("claude-a"), "tester").await.unwrap();
+  assert_eq!(
+    Settings::of(scratch.db(), "supervisor-a").await.unwrap().live_model.as_deref(),
+    Some("claude-a")
+  );
+
+  for refused in ["claude-b", "ds-a"] {
+    assert!(saved(scratch.db(), data.path(), &take(refused), "tester").await.is_err(), "{refused}");
+  }
+
+  let pinned = json!({ "agent": "supervisor-a", "registration": "claude-a" });
+
+  assert!(saved(scratch.db(), data.path(), &pinned, "tester").await.is_err(), "a member is no pin");
 }
 
 #[test]

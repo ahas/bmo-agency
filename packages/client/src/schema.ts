@@ -8014,7 +8014,12 @@ export interface components {
             gates: unknown;
             voice: string | null;
             /**
-             * @description the registration that answers its live talk, none where the live talk is off
+             * @description whether its live talk is on
+             * @default false
+             */
+            liveOn: boolean;
+            /**
+             * @description the registration or member that answers its live talk first, none where the supervisor answers alone
              * @default null
              */
             liveModel: string | null;
@@ -8348,12 +8353,15 @@ export interface components {
             registration: string | null;
             /** @description Every offered registration, each `name` and `label`. */
             registrations: unknown[];
+            /** @description The gateway members of its provider its live talk may name beside them, each `name` and `label`. */
+            members: unknown[];
             /** @description The model files behind its registration. */
             entries: unknown[];
             serving: string | null;
             modelUse: unknown;
             /**
-             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveModel`, `liveRecentOn`,
+             * @description `referenceOn`, `brainOn`, `loopRecallOn`, `toolsAllowed`, `persona`, `liveOn`, `liveModel`,
+             *     `liveRecentOn`,
              *     `generation`, `updatedAt` and `updatedBy`.
              */
             settings: unknown;
@@ -8379,7 +8387,12 @@ export interface components {
             /** @description The capabilities its sessions keep, a list, or null for everything they are given. */
             toolsAllowed?: unknown;
             persona?: string | null;
-            /** @description The offered registration that answers its live talk, or null to switch the live talk off. */
+            /** @description Whether its live talk is on. */
+            liveOn?: boolean | null;
+            /**
+             * @description The offered registration or member of its provider that answers its live talk first, or null for the
+             *     supervisor to answer alone.
+             */
             liveModel?: unknown;
             /** @description Whether its room's recent messages go with a turn of the live talk. */
             liveRecentOn?: boolean | null;
