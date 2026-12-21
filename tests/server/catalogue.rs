@@ -2102,10 +2102,24 @@ async fn a_registrys_skill_is_pinned_past_the_gates_and_updated_past_them_again(
   assert_eq!(again.versions.len(), 1);
   assert!(again.installed.is_some());
 
+  // A newer version the catalogue cannot name makes no update wait.
+  let company = 3;
+
+  latest.lock().unwrap().insert("minutes".to_owned(), "1.0.1+build".to_owned());
+  catalogue_registry::look(&ground.db, ground.vars(), company, &installed.id)
+    .await
+    .unwrap();
+
+  let unkept = catalogue::update(ground, &teammate, &installed.id)
+    .await
+    .unwrap()
+    .registry_origin
+    .unwrap();
+
+  assert_eq!((unkept.version.as_str(), unkept.waiting), ("1.0.0", false));
+
   // A newer version upstream makes an update wait, and the update moves the copy onto it.
   latest.lock().unwrap().insert("minutes".to_owned(), "1.1.0".to_owned());
-
-  let company = 3;
 
   catalogue_registry::look(&ground.db, ground.vars(), company, &installed.id)
     .await

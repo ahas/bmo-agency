@@ -171,6 +171,12 @@ impl Read {
   }
 }
 
+// Whether the catalogue can keep a version of this name: it takes letters, digits, `-`, `_` and `.`, so a semver's
+// build part has no name there.
+fn nameable(version: &str) -> bool {
+  !version.contains('+')
+}
+
 // Every listed path and size, judged before any file is fetched.
 fn bounded(files: &[Listed]) -> Result<(), Fault> {
   if files.len() > FILES_MOST {
@@ -251,8 +257,7 @@ async fn read_of(
 ) -> Result<Read, Fault> {
   let described = registry.describe(ground.vars(), publisher, slug, version).await?;
 
-  // The catalogue names a version by letters, digits, `-`, `_` and `.`, so a semver's build part has no name there.
-  if described.version.contains('+') {
+  if !nameable(&described.version) {
     return Err(Fault::BadRequest(format!(
       "the catalogue keeps no version named {:?}: a `+` stands in it",
       described.version
@@ -469,9 +474,11 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
 
   let newest = registry.describe(ground.vars(), &held.publisher, &held.slug, None).await?.version;
 
-  settle(&ground.db, company, id, &newest, newest != held.version).await?;
+  let waiting = newest != held.version && nameable(&newest);
 
-  if newest == held.version {
+  settle(&ground.db, company, id, &newest, waiting).await?;
+
+  if !waiting {
     return Ok(false);
   }
 
@@ -508,7 +515,11 @@ pub async fn look(db: &DatabaseConnection, vars: &Vars, company: i64, id: &str) 
   };
 
   match registry.describe(vars, &held.publisher, &held.slug, None).await {
-    Ok(newest) => settle(db, company, id, &newest.version, newest.version != held.version).await,
+    Ok(newest) => {
+      let waiting = newest.version != held.version && nameable(&newest.version);
+
+      settle(db, company, id, &newest.version, waiting).await
+    }
     Err(why) => {
       let upstream = if held.upstream.is_empty() { &held.version } else { &held.upstream };
 
