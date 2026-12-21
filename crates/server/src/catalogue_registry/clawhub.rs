@@ -12,8 +12,7 @@ use serde::de::DeserializeOwned;
 
 use crate::catalogue::Fault;
 use crate::catalogue_github::{FILE_MOST, word};
-use crate::catalogue_registry::{Described, Listed};
-use crate::places::Ground;
+use crate::catalogue_registry::{Described, Listed, Vars};
 
 pub const ID: &str = "clawhub";
 pub const TITLE: &str = "ClawHub";
@@ -119,8 +118,8 @@ struct Scanner {
 }
 
 // The API's address for these path segments and query pairs, each escaped by the URL library.
-fn address(ground: &Ground, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, Fault> {
-  let base = ground.vars().get(BASE).map_or(SITE, String::as_str);
+fn address(vars: &Vars, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, Fault> {
+  let base = vars.get(BASE).map_or(SITE, String::as_str);
   let no_address = || Fault::BadRequest(format!("{base} is no address of {TITLE}"));
   let mut url = Url::parse(base).map_err(|_| no_address())?;
 
@@ -257,7 +256,7 @@ fn hit(one: Hit) -> Option<CatalogueRegistryHit> {
 /// The skills of a query, or the most downloaded ones a page at a time for an empty one: ClawHub's search has no
 /// cursor.
 pub async fn search(
-  ground: &Ground,
+  vars: &Vars,
   query: &str,
   cursor: Option<&str>,
 ) -> Result<CatalogueRegistryHits, Fault> {
@@ -267,11 +266,11 @@ pub async fn search(
 
     pairs.extend(cursor.map(|cursor| ("cursor", cursor)));
 
-    let listing: Listing = kept(address(ground, &["skills"], &pairs)?).await?;
+    let listing: Listing = kept(address(vars, &["skills"], &pairs)?).await?;
 
     (listing.items, listing.next_cursor)
   } else {
-    let found: Found = kept(address(ground, &["search"], &[("q", query), ("limit", PAGE)])?).await?;
+    let found: Found = kept(address(vars, &["search"], &[("q", query), ("limit", PAGE)])?).await?;
 
     (found.results, None)
   };
@@ -314,7 +313,7 @@ fn verdict(
 /// One version of a publisher's skill, the newest where none is named. The skill itself is asked every time, so the
 /// newest version and a malware block are never a kept answer.
 pub async fn describe(
-  ground: &Ground,
+  vars: &Vars,
   publisher: &str,
   slug: &str,
   version: Option<&str>,
@@ -322,7 +321,7 @@ pub async fn describe(
   named(publisher, slug, version)?;
 
   let owned = [("ownerHandle", publisher)];
-  let skill: Skill = read(&get(address(ground, &["skills", slug], &owned)?, ANSWER_MOST).await?)?;
+  let skill: Skill = read(&get(address(vars, &["skills", slug], &owned)?, ANSWER_MOST).await?)?;
 
   if !skill.owner.handle.eq_ignore_ascii_case(publisher) {
     return Err(Fault::NotFound(format!("{TITLE} holds no {slug} of {publisher}")));
@@ -336,7 +335,7 @@ pub async fn describe(
       .filter(|version| version_word(version))
       .ok_or_else(|| Fault::BadRequest(format!("{TITLE} names no version of {slug}")))?,
   };
-  let held: Versioned = kept(address(ground, &["skills", slug, "versions", &version], &owned)?).await?;
+  let held: Versioned = kept(address(vars, &["skills", slug, "versions", &version], &owned)?).await?;
   let page = page(publisher, slug);
 
   Ok(Described {
@@ -360,7 +359,7 @@ pub async fn describe(
 
 /// The exact bytes of one file of a version.
 pub async fn file(
-  ground: &Ground,
+  vars: &Vars,
   publisher: &str,
   slug: &str,
   version: &str,
@@ -370,5 +369,5 @@ pub async fn file(
 
   let pairs = [("path", path), ("version", version), ("ownerHandle", publisher)];
 
-  get(address(ground, &["skills", slug, "file"], &pairs)?, FILE_MOST).await
+  get(address(vars, &["skills", slug, "file"], &pairs)?, FILE_MOST).await
 }

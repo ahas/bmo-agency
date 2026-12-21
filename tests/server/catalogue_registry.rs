@@ -93,12 +93,12 @@ async fn clawhub_is_searched_described_and_read_under_its_publisher() {
   );
   let hub = Registry::of("clawhub").unwrap();
 
-  let found = hub.search(&ground, "minutes", None).await.unwrap();
+  let found = hub.search(ground.vars(), "minutes", None).await.unwrap();
 
   assert_eq!(found.items[0].page, "https://clawhub.ai/team/skills/minutes");
   assert_eq!((found.items[0].version.as_deref(), found.next_cursor), (None, None));
 
-  let listed = hub.search(&ground, " ", None).await.unwrap();
+  let listed = hub.search(ground.vars(), " ", None).await.unwrap();
 
   assert_eq!(listed.items.len(), 1, "a name no address could carry is left out");
   assert_eq!(listed.items[0].version.as_deref(), Some("1.0.0"));
@@ -111,20 +111,23 @@ async fn clawhub_is_searched_described_and_read_under_its_publisher() {
     ("doubted", "suspicious"),
     ("unscanned", "unscanned"),
   ] {
-    let described = hub.describe(&ground, "team", slug, None).await.unwrap();
+    let described = hub.describe(ground.vars(), "team", slug, None).await.unwrap();
 
     assert_eq!(described.verdict.state, state, "{slug}");
     assert_eq!(described.version, "1.2.0+build.1");
     assert_eq!(described.files[0].sha256, "abc");
   }
 
-  let bytes = hub.file(&ground, "team", "minutes", "1.0.0", "a b&c.md").await.unwrap();
+  let bytes = hub.file(ground.vars(), "team", "minutes", "1.0.0", "a b&c.md").await.unwrap();
 
   assert_eq!(bytes, b"a b&c.md of team at 1.0.0");
 
-  assert!(matches!(hub.describe(&ground, "team", "another", None).await, Err(Fault::NotFound(_))));
   assert!(matches!(
-    hub.describe(&ground, "team", "busy", None).await,
+    hub.describe(ground.vars(), "team", "another", None).await,
+    Err(Fault::NotFound(_))
+  ));
+  assert!(matches!(
+    hub.describe(ground.vars(), "team", "busy", None).await,
     Err(Fault::RateLimited(why)) if why.ends_with("Retry-After: 17")
   ));
 
@@ -132,7 +135,7 @@ async fn clawhub_is_searched_described_and_read_under_its_publisher() {
     [("team", "..", None), ("a/b", "minutes", None), ("team", "m", Some("1?x"))]
   {
     assert!(matches!(
-      hub.describe(&ground, publisher, slug, version).await,
+      hub.describe(ground.vars(), publisher, slug, version).await,
       Err(Fault::BadRequest(_))
     ));
   }

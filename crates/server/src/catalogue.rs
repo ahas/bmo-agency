@@ -533,6 +533,31 @@ impl Asked {
   }
 }
 
+// A flag resolved for the person, for a road of the store's outside this module.
+pub(crate) async fn flagged(ground: &Ground, person: i64, key: &str, fallback: bool) -> bool {
+  Asked::default().flag(ground, person, key, fallback).await
+}
+
+/// An item's newest version as the company's catalogue holds it.
+pub(crate) struct Newest {
+  pub key: String,
+  pub version: String,
+  pub source_hash: String,
+  pub withdrawn: bool,
+}
+
+pub(crate) async fn newest_of(ground: &Ground, company: i64, id: &str) -> Option<Newest> {
+  let app = one(ground, company, id).await.ok()?;
+  let latest = app.latest()?;
+
+  Some(Newest {
+    version: latest.version.clone(),
+    source_hash: latest.source_hash.clone(),
+    withdrawn: app.withdrawn.is_some(),
+    key: app.key,
+  })
+}
+
 // Whether a target takes the person in.
 async fn takes_in(ground: &Ground, asked: &mut Asked, place: &Place, app: &Kept, target: &Value) -> bool {
   let maker_unit = app.unit().unwrap_or_default();
@@ -718,7 +743,7 @@ async fn view(
     built_in: false,
     on: None,
     origin: crate::catalogue_github::origin_of(ground, reader.company(), &app.id).await,
-    registry_origin: None,
+    registry_origin: crate::catalogue_registry::origin_of(ground, reader.company(), &app.id).await,
     update_waiting,
     permissions_grown: grown,
     may,
@@ -1441,40 +1466,60 @@ pub(crate) fn spawn_review(
         }
         Err(why) => ("failed", Refused::from(why).error),
       };
-    let file = ground
-      .roots
-      .data
-      .join(STAGING)
-      .join(format!("review-{id}-{version}-{}.txt", crate::now_ms()));
-    let written = std::fs::create_dir_all(file.parent().unwrap_or(&ground.roots.data))
-      .and_then(|()| std::fs::write(&file, &report));
-
-    if written.is_ok() {
-      let report_file = file.to_string_lossy().into_owned();
-
-      if let Err(why) = kept_json(
-        &ground,
-        &[
-          "review",
-          "--company",
-          &company,
-          &id,
-          "--version",
-          &version,
-          "--state",
-          state,
-          "--report",
-          &report_file,
-        ],
-      )
-      .await
-      {
-        eprintln!("catalogue: the review of {id} {version} was not written: {}", Refused::from(why).error);
-      }
-    }
-
-    let _ = std::fs::remove_file(&file);
+    write_review(&ground, &company, &id, &version, state, &report).await;
   });
+}
+
+/// A review's report written onto its version; one that cannot be written is said and left pending.
+pub(crate) async fn write_review(
+  ground: &Ground,
+  company: &str,
+  id: &str,
+  version: &str,
+  state: &str,
+  report: &str,
+) {
+  let file = ground
+    .roots
+    .data
+    .join(STAGING)
+    .join(format!("review-{id}-{version}-{}.txt", crate::now_ms()));
+  let written = std::fs::create_dir_all(file.parent().unwrap_or(&ground.roots.data))
+    .and_then(|()| std::fs::write(&file, report));
+
+  if written.is_ok() {
+    let report_file = file.to_string_lossy().into_owned();
+
+    if let Err(why) = kept_json(
+      ground,
+      &[
+        "review",
+        "--company",
+        company,
+        id,
+        "--version",
+        version,
+        "--state",
+        state,
+        "--report",
+        &report_file,
+      ],
+    )
+    .await
+    {
+      eprintln!("catalogue: the review of {id} {version} was not written: {}", Refused::from(why).error);
+    }
+  }
+
+  let _ = std::fs::remove_file(&file);
+}
+
+/// Whether a review's report lets an item from an outside registry be installed: its last line is
+/// `Verdict: install`. A report ending on anything else refuses.
+pub fn review_installs(report: &str) -> bool {
+  let last = report.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or_default();
+
+  last.replace(['*', '_', '`'], "").trim().eq_ignore_ascii_case("verdict: install")
 }
 
 /// What a shared item's review is handed (docs/launch-lines.md, 「The app review」): a first line naming its
@@ -1879,6 +1924,7 @@ pub async fn update(ground: &Ground, reader: &Reader, id: &str) -> Result<Catalo
   // An item installed from a repository is read from it again first: what its ref stands on now is shared as a new
   // version, and the copy then moves onto it as any copy does.
   crate::catalogue_github::share_newest(ground, reader, id).await?;
+  crate::catalogue_registry::share_newest(ground, reader, id).await?;
   let (app, _) = seen_app(ground, reader, id).await?;
   let account = reader.account();
   let copy = app

@@ -22,13 +22,13 @@ const GITHUB: &str = "github.com";
 // The bounds of what one repository may bring.
 const WORD_MOST: usize = 100;
 pub(crate) const FILE_MOST: usize = 512 * 1024;
-const FILES_MOST: usize = 500;
+pub(crate) const FILES_MOST: usize = 500;
 
 // How long a row's look upstream stands before the store looks again.
 const LOOK_AFTER: i64 = 6 * 60 * 60 * 1000;
 
 // The most bytes one bundle may hold, which is what the tool host keeps of a shared item's source.
-const BUNDLE_MOST: usize = 8 * 1024 * 1024;
+pub(crate) const BUNDLE_MOST: usize = 8 * 1024 * 1024;
 
 // What a row names the ref of an install that followed the repository's own default branch.
 const DEFAULT_REF: &str = "HEAD";
@@ -358,7 +358,7 @@ async fn checkout(ground: &Ground, source: &Source) -> Result<(BTreeMap<String, 
 
 // The bundle handed to the tool host to read as an item, which keeps nothing of it (the tool host's
 // `docs/catalogue.md`, 「A source bundle」).
-async fn previewed(ground: &Ground, files: &BTreeMap<String, String>) -> Result<Value, Fault> {
+pub(crate) async fn previewed(ground: &Ground, files: &BTreeMap<String, String>) -> Result<Value, Fault> {
   let root = ground.roots.data.join(catalogue::STAGING);
   let file = root.join(reading("preview"));
 
@@ -413,21 +413,20 @@ pub async fn preview(ground: &Ground, asked: &str) -> Result<CataloguePreview, F
   serde_json::from_value(one).map_err(|why| Fault::BadRequest(format!("the preview does not hold: {why}")))
 }
 
-// The bundle shared into the company's catalogue as the installer's own item, aimed at them alone, and the version
-// named for what it was pinned to.
-async fn shared(
+// The bundle shared into the company's catalogue as the installer's own item, aimed at them alone, under the
+// version its road pinned it to.
+pub(crate) async fn shared(
   ground: &Ground,
   reader: &Reader,
-  source: &Source,
   files: &BTreeMap<String, String>,
-  commit: &str,
+  version: &str,
   language: &str,
 ) -> Result<(String, String), Fault> {
   let place = reader
     .member()
     .ok_or_else(|| Fault::Forbidden("the administrator installs no item of a company".to_owned()))?;
   let root = ground.roots.data.join(catalogue::STAGING);
-  let file = root.join(reading("github"));
+  let file = root.join(reading("share"));
 
   std::fs::create_dir_all(&root).map_err(|why| Fault::BadRequest(format!("{}: {why}", root.display())))?;
   std::fs::write(&file, json!({ "files": files }).to_string())
@@ -436,7 +435,6 @@ async fn shared(
   let account = reader.account();
   let company = reader.company().to_string();
   let unit = place.home().to_string();
-  let version = source.version(commit);
   let targets = json!([{ "person": place.person }]).to_string();
   let bundle = file.to_string_lossy().into_owned();
   // The organisation's own word on whether a head must approve what its people share is asked here too: an item
@@ -452,7 +450,7 @@ async fn shared(
     "--unit",
     &unit,
     "--version",
-    &version,
+    version,
     "--targets",
     &targets,
     "--bundle",
@@ -504,7 +502,7 @@ pub async fn install(
       catalogue::LOCALES.map(|(locale, _)| locale).join(", ")
     )));
   }
-  let (id, key) = shared(ground, reader, &source, &files, &commit, language).await?;
+  let (id, key) = shared(ground, reader, &files, &source.version(&commit), language).await?;
   let kind = read["kind"].as_str().unwrap_or("app").to_owned();
 
   stand(&ground.db, reader.company(), &id, &source, &commit, &reader.account()).await?;
@@ -558,7 +556,7 @@ pub async fn share_newest(ground: &Ground, reader: &Reader, id: &str) -> Result<
     ));
   }
 
-  shared(ground, reader, &source, &files, &commit, "en").await?;
+  shared(ground, reader, &files, &source.version(&commit), "en").await?;
 
   // The copy now stands on what was just shared, so the store stops telling of an update it has already made.
   stand(&ground.db, reader.company(), id, &source, &commit, &held.installed_by).await?;
