@@ -387,6 +387,27 @@ their bundles. How a role's runs are let in is `docs/role-slots.md`; how a run g
   removal does, and is refused 409 while a run of any of them goes or waits, nothing removed. A role no unit
   declared is never taken this way.
 
+## A person's own roles
+
+- **A person makes roles of their own, and lays their own changes over the platform's.** A role of theirs is a row
+  of `roles` with `owner_account`, its key the name they gave it marked `-u<account>`, so two people may use one
+  name; it comes with one agent of it that follows its asker, and only its owner's agents take its runs. A person
+  holds at most the policy's number of them (`policy/organisation.toml`, `[own_roles]`).
+- **A change over a role of the platform's is a layer,** one row of `role_layers` a role and an account: its prompt,
+  description, bundles and skills, and whether it is off. A field left out of the layer follows the role, whatever
+  the platform later makes it. A run reads the agent's own value, then its owner's layer, then the role's
+  (「Where the role is read」).
+- **A role a person switched off takes none of their runs** and no new agent of theirs. The seats the declarations
+  supply stay theirs, so switching it on again finds them. The role a job runs as where its item names none, and
+  each role a stage of the job pipeline names, is not switched off.
+- **Whether they may is one setting of the delegation chain,** `agency.own-roles`, a flag, `nearest`, allowed by
+  default. Putting a role back as it stands on the platform, and removing a role of their own, is open whatever it
+  says.
+- **An organisation's hold on a role holds against its people:** a role a declaration above them locks takes no
+  change of theirs, and a field of a group a standing declaration holds fixed, its instructions or its extensions,
+  takes none. Both are judged as a change is asked; a layer already written stays.
+- **The routes** are `docs/api.md`, 「own-roles」.
+
 ## Changing the roles
 
 - **`GET /roles`** lists every role the store holds, in the order a screen lists them, each with every field

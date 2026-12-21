@@ -38,10 +38,14 @@ seeds. The other crates and the server reach the store only through it.
     the bundles it gives as a JSON list, the skills its runs carry as a JSON list or none, its line, what its declaration gave the agents it was seeded with —
     a road list, a count, a sessions setting, a compaction threshold and a callability, which nothing reads
     once its agents stand — whether its agents follow the supervisor that asks a run of them, whether its prompt
-    text is the release's or a person's own, `follows_release`, the place a screen
+    text is the release's or a person's own, `follows_release`, the account whose own role it is or none,
+    `owner_account`, the place a screen
     lists it at, and when it was made and last changed in epoch milliseconds
     — and `role_seeded`, the name of every role the policy's seed has given (`docs/agent-roles.md`, 「What a
     role row holds」);
+  - what an account lays over a role: `role_layers`, one row a role and an account — a prompt, a description,
+    bundles and skills, each none where the role's value stands, whether the account switched the role off, and
+    when it was written; it goes with its role (`docs/agent-roles.md`, 「A person's own roles」);
   - the repositories: `repositories`, one row a repository — its name, label, owner account or owner unit,
     path, node,
     prefix documents, preamble, rules folder, dev command, pinned provider

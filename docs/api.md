@@ -200,8 +200,8 @@ a field's exact shape matters, the OpenAPI document is the one to read.
   a role agent excepted, which a unit never holds (「role agents」); a body naming another account as
   `ownerAccount` is refused 403 `forbidden`; a member's change of a role agent keeps its filing the same way. A change naming `ownerAccount` or `ownerUnit` files a repository anew, as an add
   would file it: under an account the caller reaches, under a unit they head, or under the platform where
-  `ownerAccount` is null, the platform's and the administrator's call alone; naming both is refused 400. A role is no account's: the roles are the platform's presets, and a
-  member's `POST`, `PATCH` or `DELETE` under `/roles` is refused 403 `forbidden` whatever the section grants. A
+  `ownerAccount` is null, the platform's and the administrator's call alone; naming both is refused 400. The roles under `/roles` are the platform's presets, and a
+  member's `POST`, `PATCH` or `DELETE` under `/roles` is refused 403 `forbidden` whatever the section grants; a person's own roles and their changes over the platform's stand under 「own-roles」. A
   path naming a row the store does not hold goes on to its route, which answers it as it does. The caller
   carrying no key changes every row and files it where the body says. The administrator's call changes the rows
   of its own account and the platform's, and those of the units it heads; a row it adds is filed under the
@@ -578,6 +578,11 @@ performs.
 - **The agents an account is given** are `docs/role-agents.md`, 「The agents an account is given」: the agents
   made by the deployment's own call alone, and a role off for a member refused their `POST /role-agents` with 403
   `role-off`.
+- **A person's own role stands apart from these routes** (`docs/agent-roles.md`, 「A person's own roles」): `GET
+  /roles` leaves it out; `GET /roles/{roleName}` and its sessions answer it to its owner and to the call naming
+  nobody, and 404 to anyone else; `PATCH`, `DELETE` and `move` answer it 404; `POST /roles` refuses a name ending
+  in `-u` and digits, 422; `POST /role-agents` under another owner and `POST /declarations` refuse it 422
+  `unknown-role`.
 
 ### declarations
 
@@ -741,6 +746,28 @@ performs.
   `runs`, how many runs it carried, `context`, the tokens its last answered send carried and the share of the
   window they filled, and `valid`, whether the next run of that key would resume it (`docs/sessions.md`,
   「The session history of a role」).
+
+### own-roles
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/own-roles/{ownerAccount}` | The platform's roles as a person reads them, their own roles, and what they may change. |
+| POST | `/own-roles/{ownerAccount}` | Add a role of the person's own, with one agent of it. |
+| PATCH | `/own-roles/{ownerAccount}/{roleName}` | Change a role of the person's own, or what they lay over one of the platform's. |
+| DELETE | `/own-roles/{ownerAccount}/{roleName}` | Remove a role of the person's own, or put a role of the platform's back as it stands there. |
+
+- **What they do is `docs/agent-roles.md`, 「A person's own roles」.** Who acts on which account is as under
+  「own-agents」. `docs/openapi.json` states the bodies and answers.
+- **`POST`** takes `name`, `label`, `line` and `bundles`, and optionally `prompt`, `description`, `skills` and
+  `followsAsker`; it answers 201. Refusals: 403 `own-roles-withheld`, 409 `too-many-roles`, 409
+  `agent-added-meanwhile`, and 422 for a field out of shape, a name of theirs taken, or `providerPrompts`,
+  `providerPromptsFollowRelease`, `declaredBy` or `promptFollowsRelease`.
+- **`PATCH`** of a role of their own takes the same fields but `name`; of one of the platform's, `prompt`,
+  `description`, `bundles`, `skills` and `off`, a field given as null following the role again, any other field
+  refused 422. Refusals: 404 `not-found`, 403 `own-roles-withheld`, 403 `declaration-locked`, 403
+  `declared-fixed`, 409 `role-needed`.
+- **`DELETE`** answers 204, open whatever the chain withholds. A role of their own is refused 409 `conflict` while
+  a run of it goes or waits.
 
 ### own-agents
 

@@ -580,6 +580,9 @@ rest, so an unnamed run of its role may be let in on it while it asks for no ite
 
 ## A person's own agents
 
+- **A role the person switched off themselves stands off for them** (`docs/agent-roles.md`, 「A person's own
+  roles」): adding an agent of it is refused `role-off` and none is made for them, while the seats already supplied
+  stay supplied.
 - **The organisation supplies a person's agents, and the person lays their own changes over that set.** The set
   supplied is what the locked declarations standing for the person give now (「The agents an account is given」): for
   each role that does not stand off, one seat of each locked declaration, each `<role>-u<user>` and then numbered in

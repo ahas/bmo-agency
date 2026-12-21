@@ -7,6 +7,7 @@ use std::sync::Arc;
 use agency_server::control::{Front, router};
 use agency_server::organisation::declared;
 use agency_server::role_agents;
+use bmo_agency_client::{OwnMadeRole, OwnRoleList, OwnRoleShown};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -117,6 +118,7 @@ impl Stood {
     let (status, read) = self.ask(Some(person), "GET", &format!("/own-roles/{person}"), None).await;
 
     assert_eq!(status, 200, "{read}");
+    serde_json::from_value::<OwnRoleList>(read.clone()).expect("the reading holds the stated shape");
     read[list].as_array().unwrap().iter().find(|role| role["name"] == name).cloned()
   }
 }
@@ -131,6 +133,7 @@ async fn a_person_s_own_role_comes_with_an_agent_and_is_theirs_alone() {
   let (status, made) = stood.ask(Some(7), "POST", "/own-roles/7", Some(writer())).await;
 
   assert_eq!(status, 201, "{made}");
+  serde_json::from_value::<OwnMadeRole>(made.clone()).expect("the role made holds the stated shape");
   assert_eq!((&made["name"], &made["followsAsker"]), (&json!("writer-u7"), &json!(true)), "{made}");
 
   let agent = role_agents::named(stood.scratch.db(), "writer-u7-u7").await.unwrap().unwrap();
@@ -218,6 +221,10 @@ async fn what_a_person_lays_over_a_role_is_theirs_until_they_take_it_back() {
   let (status, laid) = patch(json!({ "prompt": "Mine.", "description": "Mine too." })).await;
 
   assert_eq!(status, 200, "{laid}");
+  assert!(
+    matches!(serde_json::from_value(laid.clone()), Ok(OwnRoleShown::Platform(_))),
+    "the change answers the stated shape: {laid}"
+  );
   assert_eq!(
     (&laid["prompt"], &laid["layer"]["prompt"]),
     (&json!("Make."), &json!("Mine.")),

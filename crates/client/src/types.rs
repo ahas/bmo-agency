@@ -7520,6 +7520,127 @@ pub struct OwnInstructionsAsk {
   pub agents: Option<BTreeMap<String, String>>,
 }
 
+/// What one person lays over a role of the platform's; a field none keeps the role's value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoleLayer {
+  pub prompt: Option<String>,
+  pub description: Option<String>,
+  pub bundles: Option<Vec<String>>,
+  pub skills: Option<Vec<String>>,
+}
+
+/// A role of the platform's as a person reads it: its own values, what they lay over it, whether it is off for them
+/// and what keeps them from changing it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnPlatformRole {
+  pub name: String,
+  pub label: String,
+  pub line: String,
+  pub prompt: Option<String>,
+  pub description: Option<String>,
+  /// The bundles' names.
+  pub bundles: Vec<String>,
+  pub skills: Option<Vec<String>>,
+  /// None where they lay nothing over it.
+  pub layer: Option<OwnRoleLayer>,
+  pub off: bool,
+  /// The link that turned the role off: `platform`, `unit:<id>` or the person's own `person:<id>`.
+  pub off_from: Option<String>,
+  /// Whether their jobs run on it, so they may not switch it off.
+  pub needed: bool,
+  /// The link above them that locks it, so they may change nothing of it.
+  pub locked: Option<String>,
+  /// The groups, `instructions` and `extensions`, a declaration standing for them holds fixed.
+  pub fixed: Vec<String>,
+}
+
+/// A role of a person's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnMadeRole {
+  /// Its key: the name they gave it with their mark.
+  pub name: String,
+  pub label: String,
+  pub line: String,
+  pub prompt: Option<String>,
+  pub description: Option<String>,
+  /// The bundles' names.
+  pub bundles: Vec<String>,
+  pub skills: Option<Vec<String>>,
+  pub follows_asker: bool,
+}
+
+/// The platform's roles as a person reads them, their own, whether they may change any, and what an editor offers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoleList {
+  pub account: i64,
+  /// Whether they may make roles of their own and lay changes over the platform's.
+  pub change: OwnPermission,
+  pub roles: Vec<OwnPlatformRole>,
+  pub own: Vec<OwnMadeRole>,
+  /// The most roles of their own they hold.
+  pub most: i64,
+  /// The most characters the name of a role of their own holds.
+  pub name_most: i64,
+  pub bundles: Vec<RoleBundle>,
+  pub skills: Vec<String>,
+  pub lines: Vec<String>,
+}
+
+/// A role of a person's own asked for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoleAsk {
+  /// kebab-case, at most the list's `nameMost` characters
+  pub name: String,
+  pub label: String,
+  pub line: String,
+  pub bundles: Vec<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub prompt: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub description: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub skills: Option<Vec<String>>,
+  /// true where none is named
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub follows_asker: Option<bool>,
+}
+
+/// A change of a role. Of a person's own: any field but `off`. Of one of the platform's: `prompt`, `description`,
+/// `bundles`, `skills` and `off`, a field given as null following the role again. A field left out stands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnRoleChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub label: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub line: Option<String>,
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub prompt: Option<Option<String>>,
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub description: Option<Option<String>>,
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub bundles: Option<Option<Vec<String>>>,
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub skills: Option<Option<Vec<String>>>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub follows_asker: Option<bool>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub off: Option<bool>,
+}
+
+/// The role a change left: one of the platform's, or one of the person's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum OwnRoleShown {
+  Platform(Box<OwnPlatformRole>),
+  Own(OwnMadeRole),
+}
+
 /// One road added to an agent's list (docs/role-agents.md, 「An agent's roads」).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
