@@ -267,6 +267,9 @@ preamble, the workbench, the dev server — is `docs/worker-bench.md`.
   follows the road of the supervisor that ordered the job; where that supervisor names no road, the launch is
   refused 422 `agent-names-no-road` with the agent's name. An agent the agency does not register refuses the
   launch 422 `unknown-agent` with the label's text.
+- **A project's item takes its project's seats alone** (`docs/role-agents.md`, 「The place a seat belongs to」).
+  Where the project's queue holds no seat of the role, a launch naming no agent is refused 422 `no-seat-in-place`,
+  and the item's orderer is told.
 - **A role an item names** with its label `role=<name>` must be a role the store holds, and one it does not
   hold refuses the launch 422 `unknown-role` with the label's text. The label no longer chooses a stage's role,
   which the plan's stages give; it is checked alone.

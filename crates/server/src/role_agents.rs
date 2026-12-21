@@ -420,13 +420,18 @@ impl RoleAgent {
   /// role's line, a start naming no seat, the candidates an item's `model` label is read from — asks this and
   /// no other, so a run of one place never reaches another place's seat.
   pub fn closed_to_unnamed(&self, for_place: &str) -> Option<String> {
-    match self.place.as_deref() {
+    match self.place {
       None => Some("of no place, so it takes only the runs that name it".to_owned()),
-      Some(place) if place != for_place => {
-        Some(format!("of the place {place}, which takes no run of {for_place}"))
-      }
-      Some(_) => None,
+      Some(_) => self.of_another_place(for_place),
     }
+  }
+
+  /// Why a run of `for_place` is none of this seat's however it is named: it belongs to another place. None for a
+  /// seat of that place or of no place.
+  fn of_another_place(&self, for_place: &str) -> Option<String> {
+    let place = self.place.as_deref().filter(|place| *place != for_place)?;
+
+    Some(format!("of the place {place}, which takes no run of {for_place}"))
   }
 
   /// Whether this seat takes a run that names no agent, judged by `closed_to_unnamed`.
@@ -573,7 +578,8 @@ impl Unseated {
 /// The one way a run takes an agent from what its item names (docs/role-agents.md, 「Which agent a run takes」):
 /// `agent` and `model` as the item's labels name them, `auto` and blank read as none, for the role it runs as,
 /// a launch of `account` and a run of `for_place` — the place its item stands in. A named agent is seated only
-/// on a seat the launch may take; a model's candidates are those the launch may take in the run's place, possibly
+/// on a seat the launch may take and of no other place, a key of another place's seat read as its copy in this
+/// one; a model's candidates are those the launch may take in the run's place, possibly
 /// none. An item naming neither takes a free agent of `role`; an agent that names
 /// no road of its own is one of them only where `follow` says the supervisor that ordered the job names a road
 /// for it to follow.
@@ -589,6 +595,12 @@ pub async fn item_seats(
   if let Some(name) = agent {
     if let Some(held) = named(&ground.db, name).await? {
       let launcher = Launcher::of(ground, account).await?.for_place(for_place);
+
+      let copy = match held.of_another_place(launcher.run_place()) {
+        Some(_) => standing_copy(&ground.db, &held.name, launcher.run_place()).await?,
+        None => None,
+      };
+      let held = copy.filter(|copy| launcher.may_seat(copy)).unwrap_or(held);
 
       return Ok(launcher.seat(held).map(|seated| ItemSeats::Named(Box::new(seated))));
     }
@@ -672,16 +684,22 @@ impl Launcher {
     self.run_place.as_deref().unwrap_or(crate::queue::GLOBAL_PLACE)
   }
 
-  /// The agent seated where this launch may take its seat, whatever else it is: one named runs alone may take,
-  /// or switched off, is seated all the same, a run naming it being what takes it; else why not.
+  /// The agent seated where this launch may take its seat and it is of the run's place or of none, whatever else
+  /// it is: one named runs alone may take, or switched off, is seated all the same, a run naming it being what
+  /// takes it; else why not.
   pub fn seat(&self, agent: RoleAgent) -> Result<Seated, Unseated> {
-    if agent.launch_may_take(self) {
-      Ok(Seated(agent))
+    let why = if agent.launch_may_take(self) {
+      agent.of_another_place(self.run_place())
     } else {
-      Err(Unseated::Refused {
-        why: agent.seat_closed_to(self),
+      Some(agent.seat_closed_to(self))
+    };
+
+    match why {
+      None => Ok(Seated(agent)),
+      Some(why) => Err(Unseated::Refused {
         agent: agent.name,
-      })
+        why,
+      }),
     }
   }
 
@@ -946,6 +964,24 @@ pub async fn write_alone<C: ConnectionTrait + TransactionTrait>(
   Ok(Ok(()))
 }
 
+/// The copy of the seat `source` that stands in `place`, ending ones aside.
+async fn standing_copy<C: ConnectionTrait>(
+  db: &C,
+  source: &str,
+  place: &str,
+) -> Result<Option<RoleAgent>, Fault> {
+  one(
+    db,
+    r#"SELECT * FROM "role_agents"
+       WHERE "copied_from" = $1 AND "place" = $2 AND "ending" = 0 ORDER BY "added_at" LIMIT 1"#,
+    vec![source.into(), place.into()],
+  )
+  .await?
+  .as_ref()
+  .map(RoleAgent::of)
+  .transpose()
+}
+
 /// The seat `source` stands as in `place` (docs/role-agents.md, 「A seat copied into a place」), and whether it was
 /// made now: the copy of it already there, else one of its whole row and every road under the same owner, checked
 /// and written as one step. A copy keeps its source's label unless an agent of that place already reads alike, and
@@ -959,18 +995,7 @@ pub async fn copy_alone<C: ConnectionTrait + TransactionTrait>(
 
   run(&transaction, r#"SELECT pg_advisory_xact_lock(hashtext('role_agents'))"#, vec![]).await?;
 
-  let standing = one(
-    &transaction,
-    r#"SELECT * FROM "role_agents"
-       WHERE "copied_from" = $1 AND "place" = $2 AND "ending" = 0 ORDER BY "added_at" LIMIT 1"#,
-    vec![source.name.clone().into(), place.into()],
-  )
-  .await?
-  .as_ref()
-  .map(RoleAgent::of)
-  .transpose()?;
-
-  if let Some(copy) = standing {
+  if let Some(copy) = standing_copy(&transaction, &source.name, place).await? {
     return Ok(Ok((copy, false)));
   }
 

@@ -3504,7 +3504,11 @@ service.
   reading hands at its start, a job's run reads that brain itself through its memory tools.
 - **A job goes out on the road of the agent its item names, or its launch takes for its item's model**
   (`docs/repositories.md`, 「An agent an item names」), let in on that agent alone. The item's `agent`, `model`
-  and `role` labels are read off the item `POST /jobs` is handed, its `labels`. An item naming a model and no
+  and `role` labels are read off the item `POST /jobs` is handed, its `labels`. The run's place is the
+  `queueName` of the item as the job service answers it; the `queueName` the call's `item` carries is used only
+  where there is no job service or it answers that it holds no such item. A launch takes no seat of another
+  place, and one naming no agent whose project queue holds no seat of the role is refused 422 `no-seat-in-place`
+  (`docs/role-agents.md`, 「The place a seat belongs to」). An item naming a model and no
   agent takes the first agent by name of its role, switched on, of the holder's account, whose road runs the
   model, and free, chosen in the same transaction that writes the job with every candidate's row held, so two
   launches at once take two different agents; where every candidate is busy it is refused 409 `agent-busy`,
@@ -3518,7 +3522,8 @@ service.
   among the seats the launch may take; an agent the agency does not register so refuses it 422
   `unknown-agent`, a label two of those seats read alike 422 `agent-ambiguous`, naming each by its key, one that
   names no road 422 `agent-names-no-road`, and one on a seat the launch may not take
-  422 `seat-refused`, its sentence naming the agent and whose seat it is: the seats a launch may take are the
+  422 `seat-refused`, its sentence naming the agent and whose seat it is, or the other place its seat is of, a
+  key of another place's seat being read as its copy in the run's place: the seats a launch may take are the
   same whether the item names its agent or a model (`docs/role-agents.md`, 「Which agent a run takes」). A refusal writes nothing and leaves
   the assignment held; the item's orderer is told once for that label (`item-unlaunchable`,
   `docs/agent-control.md`, 「An item's change is told to its orderer」), and the mark is let go as a job of the

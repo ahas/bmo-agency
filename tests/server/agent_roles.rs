@@ -405,8 +405,20 @@ fn a_seat_takes_a_run_naming_no_agent_only_from_its_own_place() {
     there.untaken_for("coder", "example-q38fn", &global).as_deref(),
     Some("of the place project-7, which takes no run of todo")
   );
-  assert!(global.seat(nowhere).is_ok(), "a run that names its seat takes one of no place");
-  assert!(global.seat(there).is_ok(), "and one of another place, naming being what takes it");
+  assert!(global.seat(nowhere.clone()).is_ok(), "a run that names its seat takes one of no place");
+  assert!(project.seat(nowhere).is_ok(), "a project's run too");
+  assert!(project.seat(there.clone()).is_ok(), "and a run takes a named seat of its own place");
+
+  for (launcher, seat, why) in [
+    (&global, there, "of the place project-7, which takes no run of todo"),
+    (&project, here.clone(), "of the place todo, which takes no run of project-7"),
+  ] {
+    let refused = launcher.seat(seat).err().and_then(|unseated| unseated.refusal("Job#1"));
+    let (code, sentence) = refused.expect("naming takes no seat of another place");
+
+    assert_eq!(code, "seat-refused");
+    assert!(sentence.ends_with(why), "{sentence}");
+  }
 
   let resting = agency_server::role_agents::RoleAgent {
     rest: true,

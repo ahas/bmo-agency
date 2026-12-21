@@ -247,10 +247,12 @@ holds is `docs/agent-roles.md`; how a run waits for its slot is `docs/role-slots
 
 - **One seat, one place.** A seat belongs to exactly one queue: the global one the supervisor's own chat works
   out of, `todo`, or one project's, `project-<number>` (`docs/agent-control.md`, 「A free seat asks for the top item
-  of its place」). A seat of a project's queue takes no run of any other.
-- **A queue is served by its own seats alone.** A run of a project's queue that names no agent takes that
-  project's seats; where the queue holds none of its role that the run's account may take, the run waits for one
-  and never takes a global seat.
+  of its place」). A seat takes no run of another queue than its own, a run naming it included.
+- **A queue is served by its own seats alone.** A run of a project's queue takes that project's seats and never a
+  global one, however it is started and at every stage of its job.
+- **A key of another queue's seat is read as its copy.** Where an `agent` label names by its key a seat of another
+  queue than the run's and a copy of that seat stands in the run's queue (「A seat copied into a place」), the copy
+  is seated; with no copy there the run is refused 422 `seat-refused`.
 - **A seat of no place takes only the runs that name it.** It asks for nothing and is no launch's candidate; a
   start, a job or a send naming it by its key is let in on it. That is what a personal seat, a supervisor's own
   coder, and every seat somebody keeps back are.
@@ -342,7 +344,8 @@ A seat whose `peakRest` is on takes no new work on a road whose provider is at i
   that launches it, and the queue's own take launches an item as the account it is for, taking that account's seats
   alone; a person's supervisor takes no seat of another account, and no launch takes a declaration. An agent an item names whose seat the launch may not take is refused 422
   `seat-refused`, its sentence naming the agent and whose seat it is; the naming never widens the launch's
-  seats. A label two agents of those seats read alike is refused 422 `agent-ambiguous`, naming each by its key. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
+  seats. The judgement refuses a seat of another queue than the run's the same way, its sentence naming both
+  queues (「The place a seat belongs to」). A label two agents of those seats read alike is refused 422 `agent-ambiguous`, naming each by its key. The judgement asks nothing of whether the named agent is switched on or held for named runs alone:
   naming such an agent is what lets a run take it, and one switched off is waited for (「The cap」 in
   `docs/role-slots.md`). A job already under way is the exception: a stage of it naming an agent that is deleted or
   switched off, with no active request of the job on it, moves to another seat of its role (`docs/job-review.md`,

@@ -211,6 +211,30 @@ async fn a_project_s_copy_keeps_its_source_s_label_and_each_place_reads_its_own(
   assert_eq!(named("todo").await, "coder-01");
   assert_eq!(named("project-3").await, copy.name);
 
+  let keyed = |place: &'static str| {
+    let ground = &ground;
+
+    async move {
+      role_agents::item_seats(ground, Some("coder-01"), None, "coder", Some(7), place, false)
+        .await
+        .unwrap()
+    }
+  };
+
+  assert!(
+    matches!(keyed("project-3").await, Ok(ItemSeats::Named(seated)) if seated.name == copy.name),
+    "a key of another place's seat is read as its copy in the run's place"
+  );
+  assert_eq!(
+    keyed("project-5")
+      .await
+      .err()
+      .and_then(|unseated| unseated.refusal("Job#1"))
+      .map(|(code, _)| code),
+    Some("seat-refused"),
+    "and refused where the place holds no copy of it"
+  );
+
   let mut declared = agent("coder-03", Some("Builder"), Some(7));
 
   declared.place = Some("project-4".to_owned());
