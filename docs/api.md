@@ -3400,7 +3400,7 @@ service.
   be read or the chain finds no room, the job's own `roomId` from the launch, which the harness
   hands over as the item's `scope`; and where none is found, the owner's private room, which is the
   room the receiver gives an instruction that names none. A job that ends `failed` or `blocked` in a
-  room other than the owner's private room is also queued as an instruction in the owner's private
+  room other than the owner's private room, and not bound to the item's scope, is also queued as an instruction in the owner's private
   room, under the kind `job-failed:<item>`.
 
 - **A job whose send goes on across agency's restart ends as its send does.** Its send is kept in flight

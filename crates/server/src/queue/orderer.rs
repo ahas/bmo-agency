@@ -42,6 +42,9 @@ pub struct Orderer {
   /// The supervisor that ordered the item the room was found on, its `ordered-by` label, where it names one:
   /// the voice a notice of that item takes, the room's own where none is named.
   pub ordered_by: Option<String>,
+  /// Whether the room is the one bound to the scope of the item it was found on, that item's `roomId`: such a
+  /// notice is told in that room alone, with no copy to a private room.
+  pub scope_room: bool,
 }
 
 /// The room an item was asked in: its `roomId`, else the room its `scope` names; none for an item that names
@@ -52,6 +55,16 @@ pub fn room_of(item: &Value) -> Option<i64> {
     .or_else(|| item["scope"].as_str().and_then(|scope| scope.trim().parse().ok()))
     .or_else(|| item["scope"].as_i64())
     .filter(|room| *room != 0)
+}
+
+// The orderer found on an item that names `room`.
+fn found_on(item: &Value, room: i64) -> Orderer {
+  Orderer {
+    room: Some(room),
+    requester: requester_of(item),
+    ordered_by: ordered_by_of(item),
+    scope_room: item["roomId"].as_i64() == Some(room),
+  }
 }
 
 /// The item an item was raised from: its `raisedBy` field where the job service answers one, else the item
@@ -420,11 +433,7 @@ impl JobService {
   /// service no longer holds, an item already passed, or the policy's depth.
   pub async fn orderer_of(&self, item: &Value) -> Result<Orderer, String> {
     if let Some(room) = room_of(item) {
-      return Ok(Orderer {
-        room: Some(room),
-        requester: requester_of(item),
-        ordered_by: ordered_by_of(item),
-      });
+      return Ok(found_on(item, room));
     }
 
     let mut passed: BTreeSet<i64> = item["id"].as_i64().into_iter().collect();
@@ -441,11 +450,7 @@ impl JobService {
       let Some(parent) = self.item(id).await? else { break };
 
       if let Some(room) = room_of(&parent) {
-        return Ok(Orderer {
-          room: Some(room),
-          requester: requester_of(&parent),
-          ordered_by: ordered_by_of(&parent),
-        });
+        return Ok(found_on(&parent, room));
       }
 
       next = parent_of(&parent);
@@ -455,6 +460,7 @@ impl JobService {
       room: None,
       requester: requester_of(item),
       ordered_by: ordered_by_of(item),
+      scope_room: false,
     })
   }
 
@@ -495,5 +501,6 @@ pub async fn orderer_of_job(vars: &BTreeMap<String, String>, member: &Value) -> 
     room: found.room.or(launched),
     requester: found.requester,
     ordered_by: found.ordered_by,
+    scope_room: found.scope_room,
   }
 }

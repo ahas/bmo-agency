@@ -3,7 +3,9 @@
 //! private room, where the chain reaches no room, a parent the job service no longer holds, an item already
 //! passed or the policy's depth, with the supervisor whose voice a notice of it takes.
 
-use agency_server::queue::orderer::{JobService, Orderer, ordered_by_of, parent_of, room_of};
+use agency_server::queue::orderer::{
+  JobService, Orderer, ordered_by_of, orderer_of_job, parent_of, room_of,
+};
 use policy::job_notices::JOB_NOTICES;
 use serde_json::json;
 
@@ -88,6 +90,7 @@ async fn the_orderer_is_found_up_the_chain_or_is_the_owner_s_private_room() {
       room: Some(-100),
       requester: Some("agent-a".to_owned()),
       ordered_by: Some("supervisor-a".to_owned()),
+      scope_room: false,
     },
     "its parent's room, its requester and the supervisor that ordered it"
   );
@@ -100,6 +103,7 @@ async fn the_orderer_is_found_up_the_chain_or_is_the_owner_s_private_room() {
       room: None,
       requester: Some("agent-b".to_owned()),
       ordered_by: Some("supervisor-b".to_owned()),
+      scope_room: false,
     },
     "a parent the job service answers 404 for: the item's own requester and ordering supervisor"
   );
@@ -108,6 +112,42 @@ async fn the_orderer_is_found_up_the_chain_or_is_the_owner_s_private_room() {
   let (missing, orderer) = service.orderer_of_id(99).await.unwrap();
 
   assert_eq!((missing, orderer), (None, Orderer::default()), "an item the service no longer holds");
+}
+
+#[tokio::test]
+async fn a_room_bound_to_the_item_s_scope_is_marked_as_such() {
+  let (peers, vars) = stand().await;
+  let service = JobService::of(&vars).unwrap();
+  let bound = json!({ "scope": "project:x", "roomId": -200 });
+
+  peers.lock().unwrap().items.insert(1, item(1, "done", bound));
+
+  let own = service
+    .orderer_of(&json!({ "id": 10, "scope": "project:x", "roomId": -200 }))
+    .await
+    .unwrap();
+  let parent = service.orderer_of(&json!({ "id": 11, "raisedBy": 1 })).await.unwrap();
+  let numbered = service.orderer_of(&json!({ "id": 12, "scope": "-50" })).await.unwrap();
+  let job = orderer_of_job(&vars, &json!({ "id": 5, "itemId": 1, "roomId": -300 })).await;
+  let launched = orderer_of_job(&vars, &json!({ "id": 6, "itemId": 99, "roomId": -300 })).await;
+
+  assert_eq!((own.room, own.scope_room), (Some(-200), true), "its own bound room");
+  assert_eq!((parent.room, parent.scope_room), (Some(-200), true), "its parent's bound room");
+  assert_eq!(
+    (numbered.room, numbered.scope_room),
+    (Some(-50), false),
+    "a scope that is a room number"
+  );
+  assert_eq!(
+    (job.room, job.scope_room),
+    (Some(-200), true),
+    "a job's item's bound room over its launch"
+  );
+  assert_eq!(
+    (launched.room, launched.scope_room),
+    (Some(-300), false),
+    "the room a job was launched for"
+  );
 }
 
 #[tokio::test]

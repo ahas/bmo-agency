@@ -4370,7 +4370,8 @@ No notice carries it as text: it is read from the store and `GET /queue/standing
 Every change of an item or of a job that calls for a judgement or an action is told to the supervisor that
 ordered the work, as a quiet instruction in the orderer's room, and by no other road: the job plugin a
 supervisor's session holds subscribes to no queue, so nothing of the queue reaches a session as the plugin's
-facts. One notice is told in a private room as well: a job that ended `failed` or `blocked` in a room of its own,
+facts. One notice is told in a private room as well: a job that ended `failed` or `blocked` in a room of its own
+that is not bound to its item's scope,
 told beside the instruction its orderer has in the private room of the account owning the supervisor that ordered
 it, since that account's supervisor keeps its rooms' broken work in view and a room may not mend it alone.
 
@@ -4384,7 +4385,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   move of the item was its orderer's own (「An item closed by somebody else is told to its orderer」), and a
   notice names no person as the one telling it.
 - **The orderer of an item** is the supervisor of the room the item was asked in, found in this order: the
-  item's `roomId`, else the room its `scope` names; else, where the item was raised from another, that item's
+  item's `roomId`, the room the job service keeps bound to the item's scope, else the room its `scope` names;
+  else, where the item was raised from another, that item's
   orderer, the parent read with the job service's `GET /items/{itemId}` — named by the item's `raisedBy`
   field where the job service answers one, else by its `raised-by` label — followed up the chain while each
   names no room of its own; else the owner's private room. So a worker's follow-ups, and follow-ups of
@@ -4394,6 +4396,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   this for every notice below; nothing else finds an orderer. A notice of a job's own — its end, its wait, its
   review — whose orderer cannot be read because the job service does not answer goes to the room the job was
   launched for, so none waits on that answer or is lost for it.
+- **A room bound to the item's scope is told alone.** Where the orderer's room is the `roomId` of the item it
+  was found on, neither a failed or blocked end of its job nor a job's long wait is copied to a private room.
 - **A job's end belongs to the account that ordered it.** Its report goes to the room its item was asked in, else
   to the private room the receiver names for the account owning the supervisor that ordered the item
   (`GET /accounts/{account}/private-room`); a job ordered by no supervisor of an account, or whose account the
@@ -4516,7 +4520,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's question the supervisor holds whose wait passed once, so it settles it or puts it to the owner before its recommendation settles it (`job-question-due-supervisor`); a question open with the owner past its due time (`job-question-due`) | the orderer | instruction, from the events | `job-question-due-supervisor:<question>` or `job-question-due:<question>`, and `…:#<question>` |
 | A job's question settled on its recommendation because its due time passed with no answer (a settling `reply.created` whose `source` is `recommendation`) | the orderer | instruction, from the events | `job-question-settled:<question>`, `job-question-settled:#<question>` |
 | A job waiting for a road, for its card or for a slot of its role | the orderer | instruction, as the wait begins only for a wait with no end in sight (a road with no known reopening, no supply, no seat in the queue); a stage's wait for a busy agent once it has lasted `busy_seat_offer_seconds`; else when the wait has lasted `waitRetellSeconds`, and again at twice, four times and eight times that, then every `wait_retell_cap_seconds` (「A long wait is told again and raised」) | `job-waiting:<item>`, `job-waiting:#<item>` |
-| A job that has waited `waitRaiseSeconds`, unless the orderer's room is the owner's private room | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
+| A job that has waited `waitRaiseSeconds`, unless the orderer's room is the owner's private room or bound to the item's scope | the owner's private room, beside the orderer's `job-waiting` | instruction, once for each wait | `job-waiting-long:<item>`, `job-waiting-long:#<item>` |
 | A job standing under review with no send running, owing a send agency itself | the orderer | instruction, from the minute pass, told again every `reviewRetellSeconds` while it waits (`docs/job-review.md`, 「The checks」) | `job-review-waiting:<item>`, `job-review-waiting:#<item>` |
 | A job that has so stood `reviewRaiseSeconds` | the owner's private room, beside the orderer's `job-review-waiting` | instruction, once for each wait | `job-review-waiting-long:<item>`, `job-review-waiting-long:#<item>` |
 | A job that has so stood `reviewParkSeconds`, its checkout given up and its review parked so it holds no seat (`docs/job-review.md`, 「The checks」) | the orderer | instruction, from the minute pass, once for each wait | `job-review-held:<item>`, `job-review-held:#<item>` |
@@ -4529,7 +4533,7 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
 | A job's report awaiting the one check of its review (`docs/job-review.md`, 「The checks」) | the orderer | instruction, as the report, the answer or the owner's word comes, standing until the orderer moves | `job-review:<item>`, `job-review:#<item>` |
 | A job whose work waits on the owner's question past its due time, its checkout given up (`docs/job-review.md`, 「The owner's word」) | the orderer | instruction, from the events | `job-review-parked:<item>`, `job-review-parked:#<item>` |
 | A job's end, however it came | the orderer; the private room of the ordering supervisor's account where the item names no room | instruction (`docs/api.md`, 「assignments and jobs」) | `job-ended:<item>`, `job-ended:#<item>` |
-| A job ended `failed` or `blocked`, a dead pane's among them, whose orderer is a room other than the private room of the ordering supervisor's account | that account's private room, beside the orderer's `job-ended` | instruction | `job-failed:<item>`, `job-failed:#<item>` |
+| A job ended `failed` or `blocked`, a dead pane's among them, whose orderer is a room other than the private room of the ordering supervisor's account and not bound to the item's scope | that account's private room, beside the orderer's `job-ended` | instruction | `job-failed:<item>`, `job-failed:#<item>` |
 | An ended job's item still leased `close_wait_seconds` after the lease pass first found it so, counted from the moment its commit went live where one waited for its repository's batch deployment | the orderer | instruction, from the lease pass, told once for each lease and kept until the lease ends or the commit waits for its deployment | `job-awaits-close:<item>`, `job-awaits-close:#<item>` |
 
 - **An item's after-work memories stand on its notices.** The `job-ended`, `job-failed`, `item-closed` and
@@ -4659,7 +4663,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   to its orderer under the kind `job-waiting`, with how long it has waited and why it waits now, and again after a
   gap as long as the wait had lasted when it was last told, so at 15, 30, 60 and 120 minutes, the gap never past
   `wait_retell_cap_seconds` (policy, two hours); a job that has waited `waitRaiseSeconds` (an hour unless the owner
-  sets another) is told once to the owner's private room as well, `job-waiting-long`, with the item, the checkout,
+  sets another) is told once to the owner's private room as well (not where the orderer's room is bound to the
+  item's scope), `job-waiting-long`, with the item, the checkout,
   the minutes and the reason, so a wait nobody acted on reaches the one who can, unless the orderer's room already
   is that room. When it was
   last told and whether it was raised are kept on the job (`docs/store.md`), so a restart tells neither again
@@ -4682,8 +4687,8 @@ it, since that account's supervisor keeps its rooms' broken work in view and a r
   as moving from or to `absent`, once any registration's state has been kept; the first pass, and a node first
   read, keep the state and tell nothing.
 - **A failed job is told to its owning account as well.** A job's end whose outcome is `failed` or `blocked` is
-  told to its orderer as every end is, and, where the orderer is a room of its own other than the private room of
-  the account owning the ordering supervisor, also queued as a notice `job-failed` in that private room, naming
+  told to its orderer as every end is, and, where the orderer is a room of its own, not bound to the item's scope,
+  other than the private room of the account owning the ordering supervisor, also queued as a notice `job-failed` in that private room, naming
   the job, the item, the checkout, the outcome and the room, so the account hears of a failure in a room it may
   not read.
 - **An ended job's item left unclosed is told once for its lease.** An ended job keeps its item's lease for
