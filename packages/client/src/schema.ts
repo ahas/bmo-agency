@@ -2578,7 +2578,7 @@ export interface paths {
         /** Every agent of every role the caller reaches, by role and name, or one role's. A run's session token takes it. */
         get: operations["listRoleAgents"];
         put?: never;
-        /** Add an agent to a role. */
+        /** Add an agent to a role. A run's session token takes it. */
         post: operations["createRoleAgent"];
         delete?: never;
         options?: never;
@@ -2876,11 +2876,11 @@ export interface paths {
         get: operations["getRoleAgent"];
         put?: never;
         post?: never;
-        /** Remove an agent that carries no run. */
+        /** Remove an agent that carries no run. A run's session token takes it. */
         delete: operations["deleteRoleAgent"];
         options?: never;
         head?: never;
-        /** Change any field of an agent. */
+        /** Change any field of an agent. A run's session token takes it. */
         patch: operations["changeRoleAgent"];
         trace?: never;
     };

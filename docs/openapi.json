@@ -10636,7 +10636,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "Add an agent to a role.",
+        "summary": "Add an agent to a role. A run's session token takes it.",
         "responses": {
           "201": {
             "description": "Answered.",
@@ -12074,7 +12074,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "Change any field of an agent.",
+        "summary": "Change any field of an agent. A run's session token takes it.",
         "responses": {
           "200": {
             "description": "Answered.",
@@ -12139,7 +12139,7 @@
         "tags": [
           "roles"
         ],
-        "summary": "Remove an agent that carries no run.",
+        "summary": "Remove an agent that carries no run. A run's session token takes it.",
         "responses": {
           "204": {
             "description": "Answered."
